@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isStale, effective, ageLabel, ago, type Answer, type QMember } from './quorum.ts';
+import { nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isStale, effective, ageLabel, ago, type Answer, type QMember } from './quorum.ts';
 
 const band: QMember[] = [
   { id: 1, name: 'Anna', roles: ['zang', 'gitaar'] },
@@ -90,4 +90,12 @@ test('age labels', () => {
   assert.equal(ago(20_000), 'net');
   assert.equal(ago(3 * 3600_000), '3 uur geleden');
   assert.equal(ago(30 * 3600_000), 'gisteren');
+});
+
+test('right-click cycles backwards, undoing a tap', () => {
+  for (const a of [undefined, 'kan', 'misschien', 'niet'] as (Answer | undefined)[]) {
+    assert.equal(prevAnswer(nextAnswer(a)), a);
+    assert.equal(nextAnswer(prevAnswer(a)), a);
+  }
+  assert.equal(prevAnswer(undefined), 'niet');
 });

@@ -7,7 +7,7 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export interface Me { id: number; name: string; workspace: { id: number; name: string } }
+export interface Me { id: number; name: string; workspace: { id: number; name: string }; avatar?: number; roles?: string[] }
 export interface ApiRes<T = any> { ok: boolean; status: number; j: T }
 
 // ---------- mascot: the header pick reacts to what happens ----------
@@ -115,7 +115,8 @@ export const look = () => ({ lefty: settings.lefty, lab: settings.lab, ink: 'var
 
 // ---------- app state + events ----------
 export const app: { me: Me | null } = { me: null };
-type Ev = 'me' | 'settings' | 'route';
+/** me: logged in/out or renamed; profile: my avatar or roles changed. */
+type Ev = 'me' | 'settings' | 'route' | 'profile';
 const subs: Record<string, Array<() => void>> = {};
 export const on = (e: Ev, f: () => void) => { (subs[e] ||= []).push(f) };
 export const emit = (e: Ev) => { for (const f of subs[e] || []) f() };
