@@ -1,0 +1,43 @@
+# Written for this repo (original, Unlicense). Exercises the ChordPro import.
+{title: Fietsbel}
+{subtitle: De Testband}
+{key: G}
+{capo: 2}
+{tempo: 104}
+{time: 3/4}
+{duration: 185}
+{composer: Anna}
+{lyricist: Bas}
+{album: Nooit uitgebracht}
+{define: G base-fret 1 frets 3 2 0 0 0 3}
+{define: Bm7 base-fret 7 frets x 1 3 1 2 1}
+{textfont: Times}
+
+{start_of_verse}
+[G]Ring ring, de [Em]bel is [C]stuk
+de [D]ketting [D7]piept, de [G]zadel draait
+{comment: zacht beginnen}
+[Am][C]Kort na elkaar
+{end_of_verse}
+
+{soc}
+[C]Trap maar [G]door, trap maar [D]door
+[C] / / / [D] / / /
+{eoc}
+
+{sov: Couplet 2}
+[G]Wind van voren, [Em]wind van [Bm7]achter
+{ci: iedereen stil}
+{eov}
+
+{chorus}
+
+{start_of_tab: Riff}
+e|-----3-----|
+B|---0---0---|
+{end_of_tab}
+
+{c: Outro}
+[G]  [C]  [G]
+{np}
+{unknown_directive: weg ermee}
