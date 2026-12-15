@@ -39,9 +39,10 @@ test('no headers: one unnamed section, leading key/values are metadata', () => {
   assert.equal(s.sections[0].lines[0].kind, 'pair');
 });
 
-test('unknown Order entries warn', () => {
-  const s = parseSong('Order: A, Nope\n[A]\nC\n');
-  assert.equal(s.warnings.length, 1);
+test('unknown Order entries and sections left out of Order warn', () => {
+  const s = parseSong('Order: A, Nope\n[A]\nC\n[B]\nD\n');
+  assert.equal(s.warnings.length, 2);
+  assert.match(s.warnings[1], /Niet in Order.*B/);
 });
 
 test('real-world shapes: bare headers, "=" grips, tab staff, rules', () => {

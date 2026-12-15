@@ -1,16 +1,20 @@
-.PHONY: run build build-linux test test-go test-web vet e2e corpus deploy invite clean
+.PHONY: web run build build-linux test test-go test-web vet e2e corpus deploy invite clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
 ADDR ?= 127.0.0.1:8080
 
-run:
+# Bundle web/src -> web/dist (esbuild via Go, no npm). Commit the result.
+web:
+	go run ./cmd/webbuild
+
+run: web
 	go run ./cmd/akkoord -addr $(ADDR) -data $(DATA)
 
-build:
+build: web
 	CGO_ENABLED=0 go build -trimpath -o $(BIN) ./cmd/akkoord
 
-build-linux:
+build-linux: web
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o $(BIN)-linux-amd64 ./cmd/akkoord
 
 test: test-go test-web

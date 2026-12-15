@@ -1,62 +1,9 @@
-// Headless end-to-end check of the band sync, driven over CDP.
+// Browser test of band login, set sync and share links.
 // usage: node test/e2e/band.mjs <baseURL> <invite1> <invite2>   (see test/e2e/run.sh)
 // CHROME=/path/to/chromium overrides the browser.
-import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
-import { existsSync } from 'node:fs';
-const BRAVE = process.env.CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
-].find(existsSync);
-if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); process.exit(2) }
-const port = 9333;
-const prof = mkdtempSync(join(tmpdir(), 'prof-'));
-const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-let ver;
-for (let i = 0; i < 50; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); break } catch { await sleep(200) } }
-const ws = new WebSocket(ver.webSocketDebuggerUrl);
-await new Promise(r => ws.onopen = r);
-let seq = 0; const waits = new Map(); const errors = [];
-ws.onmessage = ev => {
-  const m = JSON.parse(ev.data);
-  if (m.id && waits.has(m.id)) { const w = waits.get(m.id); waits.delete(m.id); m.error ? w.rej(new Error(JSON.stringify(m.error))) : w.res(m.result) }
-  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value).join(' '));
-};
-const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) });
-
-async function page() {
-  const { browserContextId } = await send('Target.createBrowserContext');
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  await send('Runtime.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
-  const p = {
-    async go(path) { await send('Page.navigate', { url: BASE + path }, sessionId); await sleep(1200) },
-    async ev(expr) {
-      const r = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }, sessionId);
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-      return r.result.value;
-    },
-    click: sel => p.ev(`document.querySelector(${JSON.stringify(sel)}).click()`),
-    text: sel => p.ev(`return document.querySelector(${JSON.stringify(sel)}).textContent`),
-    async type(sel, v) { await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`) },
-    sheets: () => p.ev(`return (await fetch('/api/sheets')).json()`),
-    setNames: () => p.ev(`return [...document.querySelectorAll('#sets option')].map(o=>o.textContent)`),
-    pull: () => p.ev(`document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))`),
-  };
-  return p;
-}
-
-let fails = 0;
-const check = (ok, msg, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}${ok || extra === undefined ? '' : ' :: ' + JSON.stringify(extra)}`); if (!ok) fails++ };
+const page = () => newPage(BASE);
 
 try {
   const A = await page(), B = await page(), C = await page();
@@ -134,10 +81,7 @@ try {
   check((await A.text('#bandInfo')).includes('niet aangemeld'), 'logout: back to logged out');
   check(!(await A.setNames()).some(n => n.startsWith('Versie')), 'logout: band sets removed from device', await A.setNames());
   check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'logout: session gone');
+  finish();
 } catch (e) {
-  console.log('FAIL exception', e.message); fails++;
-} finally {
-  check(errors.length === 0, 'no page errors', errors);
-  ws.close(); br.kill();
-  process.exit(fails ? 1 : 0);
+  finish(e);
 }

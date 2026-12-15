@@ -42,7 +42,18 @@ rsync -az "$out/akkoord.service" "$DEPLOY_HOST:$DEPLOY_DIR/akkoord.service"
 echo "==> installing and restarting"
 ssh "$DEPLOY_HOST" "set -e
   cd '$DEPLOY_DIR'
-  id akkoord >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /var/lib/akkoord --shell /usr/sbin/nologin akkoord
+  # Older units use DynamicUser. Release that temporary identity before
+  # checking for the permanent account used by the service and invite CLI.
+  if systemctl show -p DynamicUser --value akkoord | grep -qx yes; then
+    systemctl stop akkoord
+    trap 'systemctl start akkoord' EXIT
+  fi
+  id akkoord >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /var/lib/akkoord --shell /usr/sbin/nologin akkoord
+  # systemd moves the old private StateDirectory on restart. An id-mapped
+  # directory can otherwise stay owned by nobody outside the service.
+  if [ -L /var/lib/akkoord ] && [ -d /var/lib/private/akkoord ]; then
+    chown -R akkoord:akkoord /var/lib/private/akkoord
+  fi
   mv -f akkoord.new akkoord
   if ! cmp -s akkoord.service /etc/systemd/system/akkoord.service; then
     install -m 0644 akkoord.service /etc/systemd/system/akkoord.service
@@ -50,8 +61,13 @@ ssh "$DEPLOY_HOST" "set -e
     systemctl enable akkoord
   fi
   systemctl restart akkoord
+  trap - EXIT
   sleep 1
   systemctl is-active akkoord
+  if ! runuser -u akkoord -- test -w '$AKKOORD_DATA' || ! runuser -u akkoord -- test -w /var/lib/akkoord; then
+    echo 'Invite CLI cannot write the Akkoord database or its directory' >&2
+    exit 1
+  fi
   curl -fsS 'http://$AKKOORD_ADDR/healthz' || { journalctl -u akkoord -n 30 --no-pager; exit 1; }"
 
 echo "==> deployed"

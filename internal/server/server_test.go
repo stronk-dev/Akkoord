@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/db"
@@ -35,7 +37,27 @@ func TestServesIndexUnchanged(t *testing.T) {
 		t.Fatalf("GET / = %d, %d bytes; want 200, %d bytes", res.StatusCode, len(got), len(want))
 	}
 
-	for path, code := range map[string]int{"/healthz": 200, "/nope": 404} {
+	// Songs page references a content-hashed bundle that is served immutable.
+	res, err = http.Get(ts.URL + "/songs/12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	m := regexp.MustCompile(`/assets/songs\.[0-9a-f]{12}\.js`).Find(page)
+	if m == nil {
+		t.Fatalf("songs page has no hashed bundle reference")
+	}
+	res, err = http.Get(ts.URL + string(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("bundle: %d %q", res.StatusCode, res.Header.Get("Cache-Control"))
+	}
+
+	for path, code := range map[string]int{"/healthz": 200, "/nope": 404, "/assets/songs.js": 404} {
 		res, err := http.Get(ts.URL + path)
 		if err != nil {
 			t.Fatal(err)

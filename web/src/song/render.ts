@@ -1,0 +1,83 @@
+// Fit -> HTML. Every block is absolutely positioned where layout.ts placed it,
+// so what prints is exactly what was measured.
+
+import { tokenize, bareToken } from './chord.ts';
+import type { Song, Section } from './parse.ts';
+import { ROWS, type Fit, type Frame, type FitOptions } from './layout.ts';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Chord line with chord symbols wrapped for styling; spacing kept verbatim. */
+export function chordLineHtml(line: string): string {
+  let out = '', pos = 0;
+  for (const t of tokenize(line)) {
+    out += esc(line.slice(pos, t.col));
+    out += t.chord ? `<b class="ak-c" data-c="${esc(bareToken(t.text).replace(/^\((.*)\)$/, '$1'))}">${esc(t.text)}</b>` : `<span class="ak-m">${esc(t.text)}</span>`;
+    pos = t.col + t.text.length;
+  }
+  return out;
+}
+
+function sectionHtml(s: Section, row: number, unit: string): string {
+  const r = (n: number) => `${(n * row).toFixed(2)}${unit}`;
+  let h = s.name ? `<div class="ak-sh" style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}</div>` : '';
+  for (const l of s.lines) {
+    const ln = (cls: string, html: string) => `<div class="${cls}" style="height:${r(1)};line-height:${r(1)}">${html}</div>`;
+    switch (l.kind) {
+      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords)) + ln('ak-ly', esc(l.lyric) || '&nbsp;'); break;
+      case 'chords': h += ln('ak-cl', chordLineHtml(l.chords)); break;
+      case 'lyric': h += ln('ak-ly', esc(l.lyric)); break;
+      case 'label': h += ln('ak-lb', esc(l.text)); break;
+      case 'tab': h += ln('ak-tb', esc(l.text)); break;
+      case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
+    }
+  }
+  return h;
+}
+
+export interface HeadInfo { title: string; sub: string }
+
+export function headInfo(song: Song): HeadInfo {
+  const bits = [song.artist, song.meta.key && `Toonsoort ${song.meta.key}`,
+    song.meta.capo && song.meta.capo !== '0' && `Capo ${song.meta.capo}`, song.meta.tempo && `${song.meta.tempo} bpm`].filter(Boolean);
+  return { title: song.title, sub: bits.join(' · ') };
+}
+
+/** Render all pages. unit is 'pt' for print or 'px' for screen. */
+export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, unit: 'pt' | 'px', head = headInfo(song)): string {
+  const row = o.lineHeight * f.font;
+  const colW = (frame.width - 2 * frame.margin - (f.columns - 1) * frame.gutter) / f.columns;
+  const u = (n: number) => `${n.toFixed(2)}${unit}`;
+  const pages: string[] = Array.from({ length: f.pages }, () => '');
+  if (frame.headRows > 0 && pages.length) {
+    const hh = frame.headRows * row;
+    pages[0] += `<header class="ak-head" style="left:${u(frame.margin)};top:${u(frame.margin)};width:${u(frame.width - 2 * frame.margin)};height:${u(hh)}">` +
+      `<div class="ak-t" style="font-size:${u(f.font * 1.7)};line-height:${u(row * 1.7)}">${esc(head.title || 'Naamloos')}</div>` +
+      `<div class="ak-s" style="font-size:${u(f.font)};line-height:${u(row)}">${esc(head.sub)}</div></header>`;
+  }
+  for (const p of f.placed) {
+    const b = f.blocks[p.block];
+    const top = frame.margin + (p.page === 0 ? frame.headRows * row : 0) + p.y * row;
+    const left = frame.margin + p.col * (colW + frame.gutter);
+    pages[p.page] += `<section class="ak-b" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit)}</section>`;
+  }
+  return pages.map((h, i) =>
+    `<div class="ak-page" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}">${h}` +
+    (f.pages > 1 ? `<div class="ak-pn" style="right:${u(frame.margin)};bottom:${u(frame.margin / 2)}">${i + 1}/${f.pages}</div>` : '') + `</div>`).join('');
+}
+
+/** Shared CSS for rendered pages (screen and print). */
+export const PAGE_CSS = `
+.ak-page{position:relative;background:#fff;color:#141210;overflow:hidden;font-family:var(--mono,ui-monospace,Menlo,Consolas,"Courier New",monospace)}
+.ak-page *{box-sizing:border-box}
+.ak-head{position:absolute;font-family:Archivo,Inter,system-ui,sans-serif;overflow:hidden}
+.ak-t{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ak-s{color:#6b645c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ak-b{position:absolute}
+.ak-b>div{white-space:pre;overflow:hidden}
+.ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
+.ak-cl{color:#e2462c}.ak-c{font-weight:700}.ak-m{color:#6b645c;font-weight:400}
+.ak-lb{font-style:italic;color:#6b645c}
+.ak-tb{color:#6b645c}
+.ak-pn{position:absolute;color:#a29a90;font-size:9pt;font-family:Inter,system-ui,sans-serif}
+`;

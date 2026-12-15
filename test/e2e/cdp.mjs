@@ -1,0 +1,66 @@
+// Minimal CDP driver over Node's built-in WebSocket: headless Chromium, one
+// browser context (= separate cookie jar) per page().
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { existsSync } from 'node:fs';
+const BRAVE = process.env.CHROME || [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
+].find(existsSync);
+if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); process.exit(2) }
+const port = 9333;
+const prof = mkdtempSync(join(tmpdir(), 'prof-'));
+const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+export const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+export function close() { ws.close(); br.kill() }
+let ver;
+for (let i = 0; i < 50; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); break } catch { await sleep(200) } }
+const ws = new WebSocket(ver.webSocketDebuggerUrl);
+await new Promise(r => ws.onopen = r);
+let seq = 0; const waits = new Map(); export const errors = [];
+ws.onmessage = ev => {
+  const m = JSON.parse(ev.data);
+  if (m.id && waits.has(m.id)) { const w = waits.get(m.id); waits.delete(m.id); m.error ? w.rej(new Error(JSON.stringify(m.error))) : w.res(m.result) }
+  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value).join(' '));
+};
+const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) });
+
+export async function page(BASE) {
+  const { browserContextId } = await send('Target.createBrowserContext');
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  await send('Runtime.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
+  const p = {
+    send: (method, params = {}) => send(method, params, sessionId),
+    async go(path) { await send('Page.navigate', { url: BASE + path }, sessionId); await sleep(1200) },
+    async ev(expr) {
+      const r = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }, sessionId);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r.result.value;
+    },
+    click: sel => p.ev(`document.querySelector(${JSON.stringify(sel)}).click()`),
+    text: sel => p.ev(`return document.querySelector(${JSON.stringify(sel)}).textContent`),
+    async type(sel, v) { await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`) },
+    sheets: () => p.ev(`return (await fetch('/api/sheets')).json()`),
+    setNames: () => p.ev(`return [...document.querySelectorAll('#sets option')].map(o=>o.textContent)`),
+    pull: () => p.ev(`document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))`),
+  };
+  return p;
+}
+
+
+let fails = 0;
+export const check = (ok, msg, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}${ok || extra === undefined ? '' : ' :: ' + JSON.stringify(extra)}`); if (!ok) fails++ };
+export function finish(e) {
+  if (e) { console.log('FAIL exception', e.message); fails++ }
+  check(errors.length === 0, 'no page errors', errors);
+  close();
+  process.exit(fails ? 1 : 0);
+}

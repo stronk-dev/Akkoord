@@ -129,6 +129,11 @@ export function parseSong(src: string): Song {
   for (const name of song.order)
     if (!song.sections.some(s => s.name.toLowerCase() === name.toLowerCase()))
       song.warnings.push(`Order: onbekende sectie “${name}”`);
+  if (song.order.length) {
+    const inOrder = new Set(song.order.map(n => n.toLowerCase()));
+    const left = song.sections.filter(s => s.name && !inOrder.has(s.name.toLowerCase())).map(s => s.name);
+    if (left.length) song.warnings.push(`Niet in Order (wordt niet getoond): ${[...new Set(left)].join(', ')}`);
+  }
   if (!song.sections.length) song.warnings.push('Geen secties gevonden');
   return song;
 }

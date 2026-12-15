@@ -14,7 +14,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 
 ## Stack
 - Go (stdlib `net/http`), `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`), frontend embedded with `embed`.
-- Frontend: TypeScript, no heavy framework required; Vite for build is fine. Existing app is a single vanilla JS file (`web/akkoordkaart.html`) — port it, don't rewrite its music logic from scratch.
+- Frontend: TypeScript, no framework. Bundled by esbuild's Go API (`make web` → `web/dist`, committed; a Go test fails if stale). Tests run on Node's built-in TS stripping (`make test-web`). No npm dependencies. Existing app is a single vanilla JS file (`web/akkoordkaart.html`) — port it, don't rewrite its music logic from scratch.
 - Backups: Litestream (ops concern, not in the binary).
 - Deploy: `make deploy` / `deploy/deploy.sh [user@]host [dir]`. Never commit hostnames; local defaults go in the gitignored `deploy/deploy.env`. Reverse proxy and TLS are not managed by this repo.
 - License: Unlicense (public domain).
@@ -22,7 +22,8 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 ## Conventions
 - UI language: Dutch. Code, comments, commits, docs: English.
 - Music logic (voicing generation, fingering, embellishments, parsing, transpose, scat) lives in pure, framework-free TS modules with unit tests and golden files under `testdata/`.
-- Test songs in `testdata/` must be original or public domain. Never commit copyrighted lyrics.
+- Test songs in `testdata/` must be original or public domain. Never commit copyrighted lyrics. For real band files use `make corpus DIR=…` (prints structure only).
+- Behind Cloudflare: bundles are served content-hashed + immutable; HTML is `no-cache, no-transform`; `/api` is `no-store`.
 - Small PRs, one roadmap item each.
 - Tests: `make test` (Go) and `make e2e` (headless Chromium over CDP, no npm deps). Mutating API calls need the `X-Akkoord: 1` header (CSRF guard).
 
