@@ -77,3 +77,10 @@ test('ruler ticks and labels', () => {
   assert.equal(tickLabel(65, 5), '1:05'); assert.equal(tickLabel(3725, 60), '1:02:05'); assert.equal(tickLabel(10.5, 0.5), '0:10.5');
   assert.deepEqual(ticks({ start: 0, span: 0 }, 100), { step: 1, at: [] });
 });
+
+test('parseTime and clockT', async () => {
+  const { parseTime, clockT } = await import('./viewport.ts');
+  assert.equal(parseTime('83'), 83); assert.equal(parseTime('1:23'), 83); assert.equal(parseTime('1:23,4'), 83.4); assert.equal(parseTime('1:02:03.5'), 3723.5);
+  assert.equal(parseTime('1:75'), null); assert.equal(parseTime('abc'), null); assert.equal(parseTime(''), null);
+  assert.equal(clockT(83.44), '1:23,4'); assert.equal(clockT(3723.5), '1:02:03,5'); assert.equal(clockT(-2), '0:00,0'); assert.equal(clockT(59.96), '1:00,0');
+});

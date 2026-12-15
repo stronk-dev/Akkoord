@@ -104,3 +104,20 @@ export function tickLabel(t: number, step: number): string {
   const ss = step < 1 ? s.toFixed(1).padStart(4, '0') : String(Math.floor(s + 1e-6)).padStart(2, '0');
   return (neg ? '-' : '') + (h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`);
 }
+
+/** A time typed by a person: "83", "1:23", "1:23,4", "1:02:03.5" → seconds, or null. */
+export function parseTime(s: string): number | null {
+  const m = /^\s*(?:(\d+):)?(?:(\d+):)?(\d+(?:[.,]\d+)?)\s*$/.exec(s);
+  if (!m) return null;
+  const parts = [m[1], m[2]].filter(x => x !== undefined).map(Number), sec = Number(m[3].replace(',', '.'));
+  if (parts.length && sec >= 60) return null;
+  return parts.reduce((a, p) => a * 60 + p, 0) * 60 ** (parts.length ? 1 : 0) + sec;
+}
+
+/** A precise clock for the editor: m:ss,t (h:mm:ss,t past an hour). */
+export function clockT(t: number): string {
+  t = Math.max(0, Math.round(t * 10) / 10);
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const ss = s.toFixed(1).padStart(4, '0').replace('.', ',');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
