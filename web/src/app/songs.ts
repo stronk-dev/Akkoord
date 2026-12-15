@@ -68,7 +68,7 @@ const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = 'akkoord.songs.draft.', LS_VIEW = 'akkoord.songs.view';
 let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
-const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
+const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', sheet: 'screen' as 'paper' | 'screen', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
 if ('mode' in view) { view.edit = view.mode !== 'read'; view.tab = view.mode === 'grips' ? 'grips' : 'text'; delete (view as any).mode } // older layout setting
 const narrow = () => innerWidth <= 1100;
 const saveView = () => store(LS_VIEW, view);
@@ -197,15 +197,53 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
+
+/** Screen view: the sheet laid out for this panel instead of paper, like the stage.
+ *  Auto: a tall panel scrolls one column, a wide one shows panel-sized pages. */
+function sheetMode(box: HTMLElement): 'pages' | 'scroll' {
+  const m = settings.stageLayout;
+  return m === 'auto' ? (box.clientHeight > box.clientWidth * 1.1 ? 'scroll' : 'pages') : m;
+}
+function screenOpts(scroll: boolean, k: number): FitOptions {
+  return scroll
+    ? { minFont: 10 * k, readable: 18 * k, maxFont: 18 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
+    : { minFont: 11 * k, readable: 16 * k, maxFont: 30 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
+}
+const SCREEN_K: Record<string, number> = { compact: 0.85, normal: 1, large: 1.2, xl: 1.45 };
+function renderScreen(v: View) {
+  const box = $('pages');
+  const mode = sheetMode(box), scroll = mode === 'scroll';
+  const w = Math.max(240, box.clientWidth - 24), h = Math.max(240, box.clientHeight - 16);
+  const frame: Frame = { width: w, height: h, margin: 14, gutter: 26, headRows: headRows(v.song) };
+  const o = screenOpts(scroll, SCREEN_K[settings.textSize] ?? 1);
+  const { f, html } = layout(v, frame, o, 'px', Math.min(w, h) / 9);
+  last = null;
+  box.classList.remove('across');
+  box.classList.add('screen'); box.classList.toggle('scroll', scroll);
+  const top = box.scrollTop;
+  box.innerHTML = html;
+  box.scrollTop = top;
+  inkAttach(box, cur?.kind === 'band' ? cur.id : null);
+  const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`} · ${f.font}px`];
+  if (f.over) info.push('<b>past niet</b>');
+  for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
+  $('pInfo').innerHTML = info.join(' · ');
+  highlight();
+  drawMatrix();
+  if (!$('stage').hidden) stageRender();
+}
+
 function render() {
   song = parseSong(text());
   useTuning(parseTuning(song.meta.tuning));
   drawHead();
   drawStrip();
   const o = printOpts(), v = makeView();
+  $('vSongs').classList.toggle('transformed', v.semis !== 0);
+  if (view.sheet === 'screen') return renderScreen(v);
   const { f, frame, html } = layout(v, printFrame(v), o, 'pt', 40);
   last = { f, frame, o };
-  $('vSongs').classList.toggle('transformed', v.semis !== 0);
+  $('pages').classList.remove('screen', 'scroll');
   const pageW = frame.width * 4 / 3, pageH = frame.height * 4 / 3;
   const box = $('pages');
   // Wide box: pages side by side, each fitted to the height. Tall box: stacked, fitted to the width.
@@ -486,11 +524,13 @@ function drawPanes() {
   // Narrow screens show one of editor and sheet at a time.
   if (narrow() && view.edit && view.prev) view.prev = false;
   if (!view.edit && !view.prev) view.prev = true;
-  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = view.prev ? '1' : '0'; v.dataset.tab = view.tab;
+  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = view.prev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
   for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', view.prev]] as const) $(id).setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
+  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
+  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sl]')) b.classList.toggle('on', b.dataset.sl === settings.stageLayout);
   const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
@@ -512,6 +552,8 @@ function bindPanes() {
   document.querySelector('.pctl')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
+    if (b.dataset.sv) { view.sheet = b.dataset.sv as 'paper' | 'screen'; saveView(); drawPanes(); rerender() }
+    if (b.dataset.sl) { setSetting('stageLayout', b.dataset.sl as any); drawPanes() }
     if (b.dataset.ts) {
       const order = ['compact', 'normal', 'large', 'xl'] as const, i = order.indexOf(settings.textSize) + +b.dataset.ts;
       if (i >= 0 && i < order.length) setSetting('textSize', order[i]); else toast(i < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet; meer pagina’s toestaan kan onder ⋯ → Blad.');
@@ -974,6 +1016,13 @@ function bind() {
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); stageGo(-1) }
   });
   addEventListener('resize', () => { rerender(); if (!$('stage').hidden) stageRender() });
+  // Screen view follows the panel's own size (split drag, panes opening/closing).
+  let boxSize = '';
+  new ResizeObserver(() => {
+    const b = $('pages'), k = `${b.clientWidth}x${b.clientHeight}`;
+    if (view.sheet !== 'screen' || k === boxSize) return;
+    boxSize = k; rerender();
+  }).observe($('pages'));
   document.addEventListener('fullscreenchange', () => { if (!$('stage').hidden) stageRender() });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });

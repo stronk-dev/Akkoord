@@ -261,6 +261,11 @@ textarea#src:focus-visible{outline:none}
 .prev{display:flex;flex-direction:column;min-height:0;background:var(--desk)}
 .pinfo{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mut);padding:6px 12px}#pInfo b{color:var(--acc);font-weight:500}
 #pages{flex:1;overflow:auto;padding:4px 12px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#pages.screen{display:block;padding:8px 12px 16px}
+#pages.screen .ak-page{margin:0 auto 12px;box-shadow:0 1px 6px #0002;border-radius:6px}
+#pages.screen.scroll .ak-page{margin-bottom:0;border-radius:0;box-shadow:none;border-bottom:1px dashed #e4dfd8}
+#vSongs:not([data-sheet=screen]) #pLay{display:none}
+#pages.screen.scroll .ak-pn{display:none}
 #pages.across{flex-direction:row;align-items:flex-start;justify-content:safe center}
 .pw{flex:none;box-shadow:0 2px 12px rgba(0,0,0,.18)}
 .pw .ak-page{transform-origin:top left}
@@ -485,6 +490,8 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
         <div class="prev"><div class="pinfo"><span id="pInfo"></span><span class="pctl">
+          <span class="seg" role="group" aria-label="Weergave"><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt (A4/Letter, pagina&#39;s)">Papier</button><button data-sv="screen" data-tip="Scherm: het blad vult dit paneel, zoals op het podium">Scherm</button></span>
+          <span class="seg" role="group" aria-label="Schermindeling" id="pLay"><button data-sl="auto" data-tip="Automatisch: staand paneel scrollt, liggend paneel bladert in kolommen">Auto</button><button data-sl="pages" data-tip="Schermvullende pagina&#39;s met kolommen">Pagina&#39;s</button><button data-sl="scroll" data-tip="Eén lange kolom om door te scrollen">Scrollen</button></span>
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
           <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
           <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters (meer pagina's mag via ⋯ → Blad)">A+</button></span></div><div id="pages"></div></div>
