@@ -2,10 +2,9 @@
 // gig cue. There is no scheduling: members decide what needs work and tick it
 // off. Times are unix seconds; days are the device's local days.
 
-import { drillTarget } from './changes.ts';
-
 export interface WorkItem { id: number; song: number; section: string; note: string; pos: number; created: number; done?: number }
-export interface Drill { id?: number; song: number; section: string; change: string; bpm?: number; count: number; seconds: number; at: number }
+/** A drill (no score: what was drilled, from which bron, at which tempo). shapes: vorm keys (music/vorm.ts), '' on rows from before vormen. */
+export interface Drill { id?: number; song: number; sheet?: number; section: string; kind?: 'drill' | 'reeks' | 'mix'; change: string; shapes: string; bpm?: number; count?: number; seconds: number; at: number }
 export interface PGig { day: string; songs: number[]; setlist_name?: string; place?: string; start?: string }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -45,11 +44,6 @@ export function moveId(ids: number[], id: number, dir: -1 | 1): number[] {
   const out = [...ids];
   [out[i], out[j]] = [out[j], out[i]];
   return out;
-}
-
-/** A drill that stayed well under target: worth offering "op werklijst". */
-export function weakDrill(d: { bpm?: number; count: number; seconds?: number }): boolean {
-  return d.count < 0.7 * drillTarget(d.bpm ?? 0) * ((d.seconds || 60) / 60);
 }
 
 /** The note for a change put on the list from the Wisseltrainer. */

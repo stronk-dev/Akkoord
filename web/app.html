@@ -449,9 +449,10 @@ textarea#src:focus-visible{outline:none}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
 .cd{background:var(--card);border-radius:14px;padding:6px}
 .cdb{display:block;width:100%;height:auto;padding:0;border:0;background:none}
-.cd svg{display:block;width:100%;height:auto}
+.cdb svg{display:block;width:100%;height:auto}
 .cd .row{justify-content:center;gap:4px}
 .empty{grid-column:1/-1;padding:30px;text-align:center;color:var(--mut);background:var(--card);border-radius:14px}
+#gColl .gacts{margin-top:4px}.gown{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0}
 #gName{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;width:min(300px,100%)}
 
 /* ---- band ---- */
@@ -689,7 +690,9 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
       <section id="gColl" hidden>
         <div class="row"><select id="gSets" aria-label="Kies een collectie"></select><input id="gName" aria-label="Naam van de collectie">
           <button id="gNew">Nieuw</button><button id="gUndo" disabled>Ongedaan maken</button><button id="gShare">Delen</button><button id="gDel">Verwijderen</button></div>
-        <p class="small" id="gLocal" hidden>Deze collectie staat alleen op dit apparaat. <button class="sm" id="gUp">Naar de band</button></p>
+        <p class="small gown" id="gOwn"></p>
+        <div class="row gacts"><button class="pri" id="gTrain" data-tip="De grepen van deze collectie oefenen: als reeks in deze volgorde, per wissel of door elkaar">Oefenen</button>
+          <button id="gSongs" data-tip="Welke liedjes je met deze grepen kunt spelen, en wat er nog ontbreekt">Liedjes</button></div>
         <div class="cards" id="gCards"></div>
       </section>
     </div>

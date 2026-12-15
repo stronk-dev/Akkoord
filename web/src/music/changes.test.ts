@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSong } from '../song/parse.ts';
 import { resolve, type Grip } from '../song/resolve.ts';
-import { chordSequence, changesOf, changeCost, barreOf, suggestBpm, drillTarget, changeId } from './changes.ts';
+import { chordSequence, changesOf, changeCost, barreOf, changeId } from './changes.ts';
 
 const SONG = `Title: Wissel
 Order: Couplet, Refrein, Couplet, Refrein
@@ -76,16 +76,4 @@ test('cost: staying fingers are free, slides cheaper than jumps', () => {
   const bare = G([-1, 3, 2, 0, 1, 0], [0, 0, 0, 0, 0, 0]);
   assert.equal(changeCost(bare, bare).moved, 0);
   assert.deepEqual(changeCost(bare, bare).stays, [1, 2, 3]);
-});
-
-test('raise the tempo only when it went well twice', () => {
-  assert.equal(drillTarget(60), 30);
-  assert.equal(suggestBpm([{ bpm: 60, count: 28 }], 60), null);
-  assert.equal(suggestBpm([{ bpm: 60, count: 28 }, { bpm: 60, count: 29 }], 60), 68);
-  assert.equal(suggestBpm([{ bpm: 60, count: 28 }, { bpm: 60, count: 20 }], 60), null);
-  assert.equal(suggestBpm([{ bpm: 52, count: 40 }, { bpm: 60, count: 29 }], 60), null);
-  assert.equal(suggestBpm([{ bpm: 120, count: 55 }, { bpm: 120, count: 56 }], 120), 125);
-  assert.equal(suggestBpm([{ bpm: 300, count: 150 }, { bpm: 300, count: 150 }], 300), null);
-  // Half-minute drills count per minute.
-  assert.equal(suggestBpm([{ bpm: 60, count: 14, seconds: 30 }, { bpm: 60, count: 14, seconds: 30 }], 60), 68);
 });

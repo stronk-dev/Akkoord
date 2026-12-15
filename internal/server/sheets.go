@@ -38,6 +38,14 @@ type sheetReq struct {
 	Name   string `json:"name"`
 	Chords []Grip `json:"chords"`
 	Rev    int64  `json:"rev,omitempty"`
+	// Personal: on create, a collectie only the member sees; on save, false
+	// moves the member's own personal collectie to the band ("Deel met de band").
+	Personal *bool `json:"personal,omitempty"`
+	// Source: where a snapshot came from ("Bewaar als collectie"), create only.
+	Source *struct {
+		Kind string `json:"kind"`
+		ID   int64  `json:"id"`
+	} `json:"source,omitempty"`
 }
 
 // validate applies the same limits as the app's clean().
@@ -79,7 +87,7 @@ func sheetOut(sh store.Sheet) map[string]any {
 	if b.Chords == nil {
 		b.Chords = []Grip{}
 	}
-	return map[string]any{"id": sh.ID, "name": sh.Name, "rev": sh.Rev, "chords": b.Chords, "updated_at": sh.UpdatedAt}
+	return map[string]any{"id": sh.ID, "name": sh.Name, "rev": sh.Rev, "chords": b.Chords, "updated_at": sh.UpdatedAt, "personal": sh.Owner != 0}
 }
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -92,7 +100,8 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func (s *server) listSheets(w http.ResponseWriter, r *http.Request) {
-	shs, err := s.st.Sheets(r.Context(), member(r).Workspace.ID)
+	m := member(r)
+	shs, err := s.st.Sheets(r.Context(), m.Workspace.ID, m.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -109,7 +118,8 @@ func (s *server) getSheet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sh, err := s.st.Sheet(r.Context(), member(r).Workspace.ID, id)
+	m := member(r)
+	sh, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.ID, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
@@ -131,7 +141,21 @@ func (s *server) createSheet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	sh, err := s.st.CreateSheet(r.Context(), member(r).Workspace.ID, name, body)
+	m := member(r)
+	var owner int64
+	if req.Personal != nil && *req.Personal {
+		owner = m.ID
+	}
+	source := ""
+	if q := req.Source; q != nil {
+		if (q.Kind != "song" && q.Kind != "setlist" && q.Kind != "gig") || q.ID < 0 {
+			writeErr(w, http.StatusBadRequest, "bad source")
+			return
+		}
+		b, _ := json.Marshal(q)
+		source = string(b)
+	}
+	sh, err := s.st.CreateSheet(r.Context(), m.Workspace.ID, owner, name, body, source)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -159,7 +183,9 @@ func (s *server) putSheet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	sh, err := s.st.UpdateSheet(r.Context(), member(r).Workspace.ID, id, req.Rev, name, body)
+	m := member(r)
+	share := req.Personal != nil && !*req.Personal
+	sh, err := s.st.UpdateSheet(r.Context(), m.Workspace.ID, m.ID, id, req.Rev, name, body, share)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": sheetOut(sh)})
@@ -186,7 +212,8 @@ func (s *server) deleteSheet(w http.ResponseWriter, r *http.Request) {
 		}
 		rev = n
 	}
-	err := s.st.DeleteSheet(r.Context(), member(r).Workspace.ID, id, rev)
+	m := member(r)
+	err := s.st.DeleteSheet(r.Context(), m.Workspace.ID, m.ID, id, rev)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeErr(w, http.StatusConflict, "stale")
@@ -205,7 +232,7 @@ func (s *server) shareSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if _, err := s.st.Sheet(r.Context(), m.Workspace.ID, id); err != nil {
+	if _, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.ID, id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
