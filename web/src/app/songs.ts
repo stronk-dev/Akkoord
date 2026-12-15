@@ -14,7 +14,7 @@ import { useTuning, parseTuning } from '../music/tuning.ts';
 import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
-import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
+import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -198,33 +198,39 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
 
-/** Screen view: the sheet laid out for this panel instead of paper, like the stage.
- *  Auto: a tall panel scrolls one column, a wide one shows panel-sized pages. */
-function sheetMode(box: HTMLElement): 'pages' | 'scroll' {
-  const m = settings.stageLayout;
-  return m === 'auto' ? (box.clientHeight > box.clientWidth * 1.1 ? 'scroll' : 'pages') : m;
+/** The stage layout for this screen: the preview shows exactly this, scaled into the pane. */
+function stageLayout(v: View, scroll: boolean) {
+  const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: headRows(v.song) };
+  const k = settings.stageScale;
+  // Pages: fill each screen (columns as needed). Scroll: one column at a steady size, read top to bottom.
+  const o: FitOptions = scroll
+    ? { minFont: 10 * k, readable: 24 * k, maxFont: 24 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
+    : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
+  return layout(v, frame, o, 'px', Math.min(innerWidth, innerHeight) / 11);
 }
-function screenOpts(scroll: boolean, k: number): FitOptions {
-  return scroll
-    ? { minFont: 10 * k, readable: 18 * k, maxFont: 18 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
-    : { minFont: 11 * k, readable: 16 * k, maxFont: 30 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
-}
-const SCREEN_K: Record<string, number> = { compact: 0.85, normal: 1, large: 1.2, xl: 1.45 };
+/** Podium view in the sheet pane: what the stage will show on this screen, scaled to fit. */
 function renderScreen(v: View) {
   const box = $('pages');
-  const mode = sheetMode(box), scroll = mode === 'scroll';
-  const w = Math.max(240, box.clientWidth - 24), h = Math.max(240, box.clientHeight - 16);
-  const frame: Frame = { width: w, height: h, margin: 14, gutter: 26, headRows: headRows(v.song) };
-  const o = screenOpts(scroll, SCREEN_K[settings.textSize] ?? 1);
-  const { f, html } = layout(v, frame, o, 'px', Math.min(w, h) / 9);
+  const scroll = stageMode() === 'scroll';
+  const { f, html } = stageLayout(v, scroll);
   last = null;
   box.classList.remove('across');
   box.classList.add('screen'); box.classList.toggle('scroll', scroll);
+  const s = Math.min(1, (box.clientWidth - 16) / innerWidth);
   const top = box.scrollTop;
-  box.innerHTML = html;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  box.replaceChildren(...[...tmp.children].map(p => {
+    const w = document.createElement('div');
+    w.className = 'pw';
+    w.style.cssText = `width:${innerWidth * s}px;height:${innerHeight * s}px`;
+    (p as HTMLElement).style.transform = `scale(${s})`;
+    w.append(p);
+    return w;
+  }));
   box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
-  const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`} · ${f.font}px`];
+  const info = [`Podium · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push('<b>past niet</b>');
   for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
   $('pInfo').innerHTML = info.join(' · ');
@@ -484,21 +490,117 @@ function drawMatrix() {
     return `<button class="cell src-${r.source}" data-sym="${esc(sym)}" data-sec="${esc(sec ?? '')}" data-force="${sec ? 1 : ''}" data-tip="${esc(tip)}">${g}<span class="cap">${esc(label)}</span>` +
       (r.source === 'section' ? `<span class="x" role="button" data-reset aria-label="Terug naar hele liedje">${icon('x')}</span>` : '') + `</button>`;
   };
+  gmModel = { syms, secs: secs.map(x => x.name) };
   const sugg = syms.filter(s => resolve(s, null, sheet.chords, song).source === 'library').length;
-  $('gm').innerHTML = `<p>Links de greep voor het <b>hele liedje</b>. Speel je een akkoord in een sectie anders (bv. hoger in het refrein)? Klik dan op <b>=</b> in die kolom. Klik op een kolomkop om die sectie in het blad te zien.</p>` +
+  $('gm').innerHTML = `<p>Links de greep voor het <b>hele liedje</b>. Speel je een akkoord in een sectie anders (bv. hoger in het refrein)? Klik dan op <b>=</b> in die kolom. <b>Sleep</b> over cellen om er meerdere tegelijk te kiezen; sleep een greep naar een andere cel in dezelfde rij om hem daar te gebruiken.</p><div id="gmSel" hidden></div>` +
     (sugg ? `<p><button id="gmFix" data-tip="Zet alle voorstellen vast als gekozen greep, zodat iedereen dezelfde speelt">${sugg} voorstel${sugg > 1 ? 'len' : ''} vastzetten</button></p>` : '') +
     `<table><thead><tr><th class="sym">Akkoord</th><th data-tip="Greep die overal geldt, tenzij een sectie afwijkt">Hele liedje</th>` +
     secs.map(x => `<th class="${view.focus === x.name ? 'focus' : ''}" data-col="${esc(x.name)}" data-tip="Grepen die in ${esc(x.name)} anders zijn">${esc(x.name)}</th>`).join('') + `</tr></thead><tbody>` +
-    syms.map(sym => `<tr><td class="sym">${esc(showChord(sym, n))}</td><td>${cell(sym, null)}</td>` + secs.map(x => {
-      const f = view.focus === x.name ? ' class="focus"' : '';
-      if (!x.chords.has(sym)) return `<td${f}><span class="na" data-tip="${esc(sym)} komt niet voor in ${esc(x.name)}">·</span></td>`;
+    syms.map((sym, ri) => `<tr><td class="sym">${esc(showChord(sym, n))}</td><td data-r="${ri}" data-c="0">${cell(sym, null)}</td>` + secs.map((x, ci) => {
+      const f = (view.focus === x.name ? ' class="focus"' : '') + ` data-r="${ri}" data-c="${ci + 1}"`;
+      if (!x.chords.has(sym)) return `<td${f.replace(/ data-r="\d+" data-c="\d+"/, '')}><span class="na" data-tip="${esc(sym)} komt niet voor in ${esc(x.name)}">·</span></td>`;
       if (sheet.chords.some(g => g.n === sym && g.s === x.name)) return `<td${f}>${cell(sym, x.name)}</td>`;
       return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in het hele liedje. Klik om in ${esc(x.name)} een andere te kiezen.">=</button></td>`;
     }).join('') + `</tr>`).join('') + `</tbody></table>`;
+  if (gmSel && (gmSel.r1 >= syms.length || gmSel.c1 > secs.length)) gmSel = null;
+  gmPaint();
 }
+let gmModel: { syms: string[]; secs: string[] } = { syms: [], secs: [] };
+// Selection: a rectangle of cells (rows = chords, columns: 0 = whole song, 1.. = sections).
+let gmSel: { r0: number; r1: number; c0: number; c1: number } | null = null;
+let gmDragged = false;
+const gmSec = (c: number) => (c === 0 ? null : gmModel.secs[c - 1]);
+function gmCells(): HTMLElement[] { return [...document.querySelectorAll<HTMLElement>('#gm td[data-r]')] }
+function gmPaint(copyFrom?: { r: number; c: number }, over?: { r: number; c: number }) {
+  for (const td of gmCells()) {
+    const r = +td.dataset.r!, c = +td.dataset.c!;
+    const s = gmSel && r >= gmSel.r0 && r <= gmSel.r1 && c >= gmSel.c0 && c <= gmSel.c1;
+    td.classList.toggle('sel', !!s);
+    td.classList.toggle('drop', !!(copyFrom && over && r === copyFrom.r && c === over.c && c !== copyFrom.c));
+    td.classList.toggle('nodrop', !!(copyFrom && over && r !== copyFrom.r && r === over.r && c === over.c));
+  }
+  const bar = document.getElementById('gmSel');
+  if (!bar) return;
+  const n = gmSel ? gmCells().filter(td => td.classList.contains('sel')).length : 0;
+  bar.hidden = n < 2;
+  if (n < 2) return;
+  const one = gmSel!.r0 === gmSel!.r1, sym = gmModel.syms[gmSel!.r0];
+  bar.innerHTML = `<b>${n} cellen</b>` +
+    `<button class="pri" data-ga="pick"${one ? '' : ' disabled'} data-tip="${one ? `Eén greep voor ${esc(sym)} in alle gekozen kolommen` : 'Kies cellen in één rij (één akkoord) om er samen een greep voor te kiezen'}">Greep kiezen</button>` +
+    `<button data-ga="reset" data-tip="Afwijkende grepen in deze cellen terug naar die van het hele liedje">Terug naar hele liedje</button>` +
+    `<button data-ga="fix" data-tip="Voorstellen in deze rijen vastzetten als gekozen greep">Voorstellen vastzetten</button>` +
+    `<button data-ga="x" aria-label="Selectie opheffen">${icon('x')}</button>`;
+}
+function gmApply(a: string) {
+  if (!gmSel) return;
+  const s = gmSel, rows = gmModel.syms.slice(s.r0, s.r1 + 1);
+  const cols = Array.from({ length: s.c1 - s.c0 + 1 }, (_, i) => s.c0 + i);
+  if (a === 'x') { gmSel = null; gmPaint(); return }
+  if (a === 'pick') {
+    const targets = cols.filter(c => document.querySelector(`#gm td[data-r="${s.r0}"][data-c="${c}"]`)).map(gmSec);
+    chordPanel(rows[0], targets.find(t => t) ?? null, true, targets);
+    return;
+  }
+  if (a === 'reset') {
+    saveSheet(chords => rows.reduce((ch, sym) => cols.filter(c => c > 0).reduce((c2, c) => pick(c2, sym, null, gmSec(c)), ch), chords));
+    toast('Terug naar de grepen van het hele liedje.');
+  }
+  if (a === 'fix') {
+    const fix = rows.map(sym => [sym, resolve(sym, null, sheet.chords, song)] as const).filter(([, r]) => r.source === 'library' && r.grip);
+    saveSheet(chords => fix.reduce((c, [sym, r]) => pick(c, sym, r.grip!, null), chords));
+    toast(`${fix.length} grepen vastgezet.`, 4000, 'nod');
+  }
+  gmSel = null;
+}
+function bindMatrixDrag() {
+  const gm = $('gm');
+  let start: { r: number; c: number; x: number; y: number; copy: boolean; pid: number } | null = null, over: { r: number; c: number } | null = null;
+  const at = (x: number, y: number) => {
+    const td = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('#gm td[data-r]');
+    return td ? { r: +td.dataset.r!, c: +td.dataset.c! } : null;
+  };
+  gm.addEventListener('pointerdown', e => {
+    const td = (e.target as HTMLElement).closest<HTMLElement>('td[data-r]');
+    if (!td || e.button > 0 || (e.target as HTMLElement).closest('[data-reset]')) return;
+    // Grabbing a diagram copies it; starting anywhere else selects.
+    const copy = !!(e.target as HTMLElement).closest('.cell svg') && e.pointerType !== 'touch';
+    start = { r: +td.dataset.r!, c: +td.dataset.c!, x: e.clientX, y: e.clientY, copy, pid: e.pointerId };
+    over = null; gmDragged = false;
+  });
+  gm.addEventListener('pointermove', e => {
+    if (!start || e.pointerId !== start.pid) return;
+    if (!gmDragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+    if (!gmDragged) { gmDragged = true; gm.setPointerCapture(e.pointerId); gm.classList.add(start.copy ? 'copying' : 'selecting') }
+    const p = at(e.clientX, e.clientY);
+    if (!p) return;
+    over = p;
+    if (start.copy) gmPaint(start, p);
+    else { gmSel = { r0: Math.min(start.r, p.r), r1: Math.max(start.r, p.r), c0: Math.min(start.c, p.c), c1: Math.max(start.c, p.c) }; gmPaint() }
+  });
+  const end = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.pid) return;
+    const s = start; start = null;
+    gm.classList.remove('copying', 'selecting');
+    if (!gmDragged) return;
+    if (s.copy && over && over.r === s.r && over.c !== s.c) {
+      const sym = gmModel.syms[s.r], g = resolve(sym, gmSec(s.c), sheet.chords, song).grip;
+      const to = gmSec(over.c);
+      if (g) { saveSheet(chords => pick(chords, sym, g, to)); toast(`${sym}: greep gebruikt in ${to ?? 'het hele liedje'}.`, 4000, 'nod') }
+    } else if (s.copy && over && over.r !== s.r) toast('Een greep kan alleen naar dezelfde rij (hetzelfde akkoord).');
+    gmPaint();
+  };
+  gm.addEventListener('pointerup', end);
+  gm.addEventListener('pointercancel', end);
+  gm.addEventListener('keydown', e => { if (e.key === 'Escape' && gmSel) { gmSel = null; gmPaint() } });
+}
+
 function bindMatrix() {
+  bindMatrixDrag();
   $('gm').addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if (gmDragged) { gmDragged = false; return } // the end of a drag, not a click
+    const ga = t.closest<HTMLElement>('[data-ga]');
+    if (ga) { gmApply(ga.dataset.ga!); return }
     if (t.closest('#gmFix')) {
       const fix = [...new Set(chordStrip(song, sheet.chords).map(i => i.sym))].map(s => [s, resolve(s, null, sheet.chords, song)] as const).filter(([, r]) => r.source === 'library' && r.grip);
       saveSheet(chords => fix.reduce((c, [s, r]) => pick(c, s, r.grip!, null), chords));
@@ -530,7 +632,6 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
-  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sl]')) b.classList.toggle('on', b.dataset.sl === settings.stageLayout);
   const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
@@ -553,7 +654,6 @@ function bindPanes() {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
     if (b.dataset.sv) { view.sheet = b.dataset.sv as 'paper' | 'screen'; saveView(); drawPanes(); rerender() }
-    if (b.dataset.sl) { setSetting('stageLayout', b.dataset.sl as any); drawPanes() }
     if (b.dataset.ts) {
       const order = ['compact', 'normal', 'large', 'xl'] as const, i = order.indexOf(settings.textSize) + +b.dataset.ts;
       if (i >= 0 && i < order.length) setSetting('textSize', order[i]); else toast(i < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet; meer pagina’s toestaan kan onder ⋯ → Blad.');
@@ -578,21 +678,23 @@ function bindPanes() {
 }
 
 // ---------- chord inspector ----------
-function chordPanel(sym: string, section: string | null, force = false) {
+function chordPanel(sym: string, section: string | null, force = false, targets?: (string | null)[]) {
+  const multi = targets && targets.length > 1 ? targets : null;
   let scope: string | null = section && (force || sheet.chords.some(g => g.n === sym && g.s === section)) ? section : null;
   let editing: FretEditor | null = null, draft: Grip | null = null;
   const fc = findChord(sym.replace(/\/[A-G][#b♯♭]?$/, ''));
   const lib = fc ? library(fc.r, fc.k) : [];
   let fam = 'Alle';
-  const body = inspector(sym, () => { chordRedraw = null });
+  const body = inspector(sym, () => { chordRedraw = null; dockInsp(false) });
+  dockInsp(true);
   const draw = () => {
     const r = resolve(sym, scope, sheet.chords, song);
     const picked = r.source === 'song' || r.source === 'section';
-    const scopeLabel = scope ? `alleen ${scope}` : 'dit liedje';
+    const scopeLabel = multi ? `${multi.length} kolommen` : scope ? `alleen ${scope}` : 'dit liedje';
     const srcTxt = r.source === 'section' ? `Gekozen voor ${scope}.` : r.source === 'song' ? 'Gekozen voor dit liedje.'
       : r.source === 'text' ? 'Uit de greeptabel in de tekst. Kies hieronder om hem vast te leggen.' : r.source === 'library' ? 'Voorstel: nog niet gekozen. Tik hieronder een greep.' : 'Dit akkoord ken ik niet; teken hem zelf.';
-    inspTitle(showChord(sym, notation()) + (scope ? ` · ${scope}` : ''));
-    body.innerHTML = (section ? `<div class="seg" role="group" aria-label="Geldt voor"><button class="${!scope ? 'on' : ''}" data-scope="">Hele liedje</button><button class="${scope ? 'on' : ''}" data-scope="1">Alleen ${esc(section)}</button></div>` : '') +
+    inspTitle(showChord(sym, notation()) + (multi ? ` · ${multi.length} kolommen` : scope ? ` · ${scope}` : ''));
+    body.innerHTML = (multi ? `<p class="small">Geldt voor: ${multi.map(t => esc(t ?? 'hele liedje')).join(', ')}.</p>` : section ? `<div class="seg" role="group" aria-label="Geldt voor"><button class="${!scope ? 'on' : ''}" data-scope="">Hele liedje</button><button class="${scope ? 'on' : ''}" data-scope="1">Alleen ${esc(section)}</button></div>` : '') +
       `<p class="small">${srcTxt}</p><div class="detail"></div>` +
       `<div class="row acts">${editing ? `<button class="pri" data-a="savedraft">Gebruik voor ${esc(scopeLabel)}</button><button data-a="canceledit">Annuleren</button>`
         : `<button data-a="edit">Zelf aanpassen</button>${picked ? `<button data-a="clear">Keuze wissen</button>` : ''}`}</div>` +
@@ -604,8 +706,9 @@ function chordPanel(sym: string, section: string | null, force = false) {
     else det.innerHTML = '';
   };
   const use = (g: Grip) => {
-    saveSheet(chords => pick(chords, sym, g, scope));
-    toast(`${sym}: greep gekozen voor ${scope ? scope : 'dit liedje'}.`, 5000, 'nod');
+    saveSheet(chords => (multi ?? [scope]).reduce((c, t) => pick(c, sym, g, t), chords));
+    toast(`${sym}: greep gekozen voor ${multi ? multi.length + ' kolommen' : scope ? scope : 'dit liedje'}.`, 5000, 'nod');
+    if (multi) { gmSel = null; gmPaint() }
     editing = null; draft = null; draw();
   };
   body.onclick = e => {
@@ -627,6 +730,21 @@ function chordPanel(sym: string, section: string | null, force = false) {
   chordRedraw = draw;
 }
 let chordRedraw: (() => void) | null = null;
+
+// While a chord is being edited the sheet isn't needed: the chord panel takes
+// the sheet pane's place (wide screens, sheet pane shown); otherwise it stays a side panel.
+let dockRO: ResizeObserver | null = null;
+function dockInsp(on: boolean) {
+  const insp = $('insp'), prev = document.querySelector<HTMLElement>('#vSongs .prev');
+  const ok = on && !!prev && view.prev && !narrow() && $('vSongs').classList.contains('active');
+  insp.classList.toggle('dock', ok);
+  document.body.classList.toggle('insp-dock', ok);
+  dockRO?.disconnect(); dockRO = null;
+  if (!ok) { insp.style.cssText = ''; return }
+  const place = () => { const r = prev!.getBoundingClientRect(); insp.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px` };
+  dockRO = new ResizeObserver(place); dockRO.observe(prev!); dockRO.observe(document.body);
+  place();
+}
 on('settings', () => { rerender(); if (inspectorOpen() && chordRedraw) chordRedraw() });
 
 // ---------- conflicts ----------
@@ -796,14 +914,8 @@ function stageRender() {
     $('stageP').textContent = ''; stagePages = 1; stageQueueInfo(); return 1;
   }
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
-  const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: headRows(v.song) };
-  const k = settings.stageScale;
   scrolling = stageMode() === 'scroll';
-  // Pages: fill each screen (columns as needed). Scroll: one column at a steady size, read top to bottom.
-  const o: FitOptions = scrolling
-    ? { minFont: 10 * k, readable: 24 * k, maxFont: 24 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
-    : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
-  const { f, html } = layout(v, frame, o, 'px', Math.min(innerWidth, innerHeight) / 11);
+  const { f, html } = stageLayout(v, scrolling);
   $('stageT').textContent = viewSemis ? `${viewSemis > 0 ? '+' : ''}${viewSemis}` : '±0';
   $('stageLay').textContent = { auto: 'Auto', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
@@ -903,6 +1015,66 @@ function stageGo(d: number) {
   const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); autoP = 0; stageRender(); drawAuto()
 }
 
+// ---------- context menus ----------
+/** "Op setlijst…": pick a setlist, the song is appended to it (a rev-checked save). */
+async function addToSetMenu(id: number, x: number, y: number) {
+  const r = await api<{ id: number; name: string; date: string }[]>('GET', '/api/setlists');
+  if (!r.ok) { toast('Setlijsten niet geladen.'); return }
+  const sets = [...r.j].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const add = async (sid: number, name: string) => {
+    for (let tries = 0; tries < 2; tries++) {
+      const g = await api<any>('GET', `/api/setlists/${sid}`); if (!g.ok) break;
+      const s = g.j;
+      if (s.items.some((it: any) => it.song === id)) { toast(`Staat al op ${name || 'deze setlijst'}.`); return }
+      const p = await api<any>('PUT', `/api/setlists/${sid}`, { name: s.name, date: s.date, place: s.place, items: [...s.items, { song: id }], rev: s.rev });
+      if (p.ok) { toast(`Toegevoegd aan ${name || 'de setlijst'}.`, 4000, 'nod'); return }
+      if (p.status !== 409) break;
+    }
+    toast('Toevoegen mislukt.');
+  };
+  ctxMenu(x, y, sets.length ? [{ label: 'Op setlijst' }, ...sets.slice(0, 12).map(s => ({ label: s.name || 'Naamloos', hint: s.date || '', icon: 'plus', run: () => add(s.id, s.name) }))]
+    : [{ label: 'Nog geen setlijsten' }]);
+}
+function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
+  const open = () => cur?.kind === 'band' && cur.id === id ? Promise.resolve() : openBand(id);
+  return [
+    { label: 'Openen', icon: 'open', run: () => open() },
+    { label: 'Bewerken', icon: 'pencil', run: () => open().then(() => setPanes({ edit: true, tab: 'text' })) },
+    { label: 'Op het podium', icon: 'play', run: () => open().then(stageOpen) },
+    { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
+    '-',
+    { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id, at.x, at.y) },
+    { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + '/liedjes/' + id).then(() => toast('Link gekopieerd.')) },
+  ];
+}
+function chordCtx(sym: string, sec: string | null): CtxItem[] {
+  const own = sec && sheet.chords.some(g => g.n === sym && g.s === sec);
+  const r = resolve(sym, sec, sheet.chords, song);
+  const items: CtxItem[] = [{ label: showChord(sym, notation()) + (sec ? ` · ${sec}` : '') },
+    { label: 'Greep kiezen voor het hele liedje', icon: 'chords', run: () => chordPanel(sym, null) }];
+  if (sec) items.push({ label: `Andere greep alleen in ${sec}`, icon: 'pencil', run: () => chordPanel(sym, sec, true) });
+  if (own) items.push({ label: `Terug naar hele liedje`, icon: 'undo', run: () => { saveSheet(c => pick(c, sym, null, sec)); toast(`${sym} in ${sec}: weer zoals in het hele liedje.`) } });
+  if (r.source === 'library' && r.grip) items.push({ label: 'Voorstel vastzetten', icon: 'check', run: () => { saveSheet(c => pick(c, sym, r.grip!, null)); toast(`${sym}: vastgezet.`, 3000, 'nod') } });
+  if (r.grip && sec && !own) items.push({ label: `Deze greep in alle secties`, hint: 'Afwijkingen per sectie wissen', icon: 'repeat', run: () => { saveSheet(c => c.filter(g => !(g.n === sym && g.s))); toast(`${sym}: overal dezelfde greep.`) } });
+  if (sec) items.push('-', { label: `${sec} in de grepen-tabel`, icon: 'layout', run: () => { view.focus = sec; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } });
+  return items;
+}
+function matrixCtx(t: HTMLElement): CtxItem[] | null {
+  const td = t.closest<HTMLElement>('#gm td[data-r]');
+  if (!td) return null;
+  const r = +td.dataset.r!, c = +td.dataset.c!;
+  const inSel = gmSel && r >= gmSel.r0 && r <= gmSel.r1 && c >= gmSel.c0 && c <= gmSel.c1 && (gmSel.r0 !== gmSel.r1 || gmSel.c0 !== gmSel.c1);
+  if (inSel) return [{ label: 'Selectie' },
+    { label: 'Greep kiezen', icon: 'chords', off: gmSel!.r0 !== gmSel!.r1, hint: gmSel!.r0 !== gmSel!.r1 ? 'Kan alleen binnen één rij' : '', run: () => gmApply('pick') },
+    { label: 'Terug naar hele liedje', icon: 'undo', run: () => gmApply('reset') },
+    { label: 'Voorstellen vastzetten', icon: 'check', run: () => gmApply('fix') },
+    { label: 'Selectie opheffen', icon: 'x', run: () => gmApply('x') }];
+  const sym = gmModel.syms[r], sec = gmSec(c);
+  const row: CtxItem[] = [{ label: 'Hele rij selecteren', icon: 'layout', run: () => { gmSel = { r0: r, r1: r, c0: 0, c1: gmModel.secs.length }; gmPaint() } }];
+  if (c > 0) row.push({ label: 'Hele kolom selecteren', icon: 'layout', run: () => { gmSel = { r0: 0, r1: gmModel.syms.length - 1, c0: c, c1: c }; gmPaint() } });
+  return [...chordCtx(sym, sec).filter(x => x === '-' || !x.label.endsWith('in de grepen-tabel')), '-', ...row];
+}
+
 // ---------- wiring ----------
 function chordFromEvent(e: Event): { sym: string; sec: string | null } | null {
   const t = e.target as HTMLElement;
@@ -960,6 +1132,16 @@ function bind() {
   $('sStage').onclick = stageOpen;
   $('sPrint').onclick = doPrint;
   $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (c) chordPanel(c.sym, c.sec) });
+  const chordOf = (t: HTMLElement) => chordFromEvent({ target: t } as any);
+  onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
+  onCtx($('pages'), t => {
+    if (document.body.classList.contains('inking')) return null; // drawing
+    const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) return chordCtx(c.sym, c.sec);
+    const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
+    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }] : null;
+  });
+  onCtx($('gm'), matrixCtx);
+  onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null });
   $('pages').addEventListener('click', e => {
     const c = chordFromEvent(e); if (!c) return;
     if ($('vSongs').classList.contains('transformed')) { toast('Je ziet de klinkende akkoorden. Kies grepen in de strook hierboven.'); return }
@@ -1016,12 +1198,12 @@ function bind() {
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); stageGo(-1) }
   });
   addEventListener('resize', () => { rerender(); if (!$('stage').hidden) stageRender() });
-  // Screen view follows the panel's own size (split drag, panes opening/closing).
-  let boxSize = '';
+  // The podium preview scales with the pane (split drag, panes opening/closing).
+  let boxW = 0;
   new ResizeObserver(() => {
-    const b = $('pages'), k = `${b.clientWidth}x${b.clientHeight}`;
-    if (view.sheet !== 'screen' || k === boxSize) return;
-    boxSize = k; rerender();
+    const w = $('pages').clientWidth;
+    if (view.sheet !== 'screen' || w === boxW) return;
+    boxW = w; rerender();
   }).observe($('pages'));
   document.addEventListener('fullscreenchange', () => { if (!$('stage').hidden) stageRender() });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });

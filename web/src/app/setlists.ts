@@ -2,7 +2,7 @@
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, esc, api, app, toast, arm, on } from './core.ts';
+import { $, esc, api, app, toast, arm, on, onCtx, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
@@ -217,6 +217,30 @@ function bind() {
   });
   m.addEventListener('dragend', () => { from = -1; document.querySelectorAll('#lItems .drag,#lItems .over').forEach(x => x.classList.remove('drag', 'over')) });
   $('lBack').onclick = () => openSet(null);
+  // Right click (long press) on a row: the row's actions in one place.
+  const act = (i: number, a: string) => document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] [data-a="${a}"]`)?.click();
+  onCtx(m, t => {
+    const li = t.closest<HTMLElement>('#lItems [data-i]'); if (!li || !cur) return null;
+    const c = cur, i = +li.dataset.i!, it = c.items[i], n = c.items.length;
+    const move = (j: number) => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x); queueSave(); drawMain() };
+    const items: CtxItem[] = [];
+    if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
+      { label: 'Liedje openen', icon: 'open', run: () => { location.assign('/liedjes/' + it.song) } },
+      { label: 'Halve toon omhoog', icon: 'up', run: () => act(i, 'up') }, { label: 'Halve toon omlaag', icon: 'down', run: () => act(i, 'dn') }, '-');
+    items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
+      { label: 'Naar beneden', icon: 'down', off: i === n - 1, run: () => move(n - 1) },
+      { label: 'Pauze hierna', icon: 'pause', run: () => { c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
+    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => { c.items.splice(i + 1, 0, { ...it }); queueSave(); drawMain() } });
+    items.push('-', { label: 'Weghalen', icon: 'x', danger: true, run: () => act(i, 'rm') });
+    return items;
+  });
+  onCtx($('lList'), t => {
+    const b = t.closest<HTMLElement>('[data-id]'); if (!b) return null;
+    const id = +b.dataset.id!;
+    return [{ label: 'Openen', icon: 'open', run: () => openSet(id) },
+      { label: 'Spelen', icon: 'play', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click()) },
+      { label: 'Afdrukken', icon: 'page', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="print"]')?.click()) }];
+  });
 }
 
 export async function showSets(id: number | null) {

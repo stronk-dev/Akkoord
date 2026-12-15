@@ -1,6 +1,7 @@
 // Shared app plumbing: DOM helpers, API, storage, settings, toasts, inspector.
 
 import { useInstrument } from '../music/instrument.ts';
+import { icon } from './icons.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -150,6 +151,81 @@ export function closeInspector() {
   if (inspClose) { const f = inspClose; inspClose = null; f() }
 }
 export const inspectorOpen = () => !$('insp').hidden;
+
+/** A draggable divider that sets a width (CSS variable on :root), kept per device.
+ *  edge 'right': the handle sits on the panel's right edge; 'left': on its left edge. */
+const WIDTHS = 'akkoord.widths';
+export function dragWidth(panel: HTMLElement, cssVar: string, def: number, min: number, max: number, edge: 'right' | 'left', tip: string, host: HTMLElement = panel) {
+  const saved = load<Record<string, number>>(WIDTHS, {});
+  const apply = (w: number) => document.documentElement.style.setProperty(cssVar, Math.round(w) + 'px');
+  if (saved[cssVar]) apply(saved[cssVar]);
+  const h = document.createElement('div');
+  h.className = 'vgrip'; h.setAttribute('role', 'separator'); h.setAttribute('aria-orientation', 'vertical');
+  h.dataset.tip = tip + ' (dubbelklik: standaard)';
+  if (host !== panel) h.classList.add('at-' + cssVar.slice(2));
+  edge === 'right' ? host.append(h) : host.prepend(h);
+  let w = 0;
+  h.onpointerdown = e => {
+    e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag');
+    const r = panel.getBoundingClientRect();
+    h.onpointermove = m => { w = Math.max(min, Math.min(max, edge === 'right' ? m.clientX - r.left : r.right - m.clientX)); apply(w); dispatchEvent(new Event('resize')) };
+    h.onpointerup = () => { h.onpointermove = null; h.classList.remove('drag'); if (w) { const s = load<Record<string, number>>(WIDTHS, {}); s[cssVar] = w; store(WIDTHS, s) } };
+  };
+  h.ondblclick = () => { apply(def); const s = load<Record<string, number>>(WIDTHS, {}); delete s[cssVar]; store(WIDTHS, s); dispatchEvent(new Event('resize')) };
+}
+
+/** Context menu (right click, or long press on touch). An item without run is a heading; '-' is a divider. */
+export type CtxItem = '-' | { label: string; icon?: string; hint?: string; run?: () => void; on?: boolean; danger?: boolean; off?: boolean };
+let ctxClose: (() => void) | null = null;
+export function ctxMenu(x: number, y: number, items: CtxItem[]) {
+  ctxClose?.();
+  const m = document.createElement('div');
+  m.className = 'pop ctx'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : !it.run ? `<div class="ctxh">${esc(it.label)}</div>`
+    : `<button role="menuitem" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.off ? ' disabled' : ''}>${it.icon ? `<span class="ic" data-ic="${it.icon}"></span>` : '<span></span>'}<span>${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span></button>`).join('');
+  document.body.append(m);
+  for (const el of m.querySelectorAll<HTMLElement>('[data-ic]')) el.outerHTML = icon(el.dataset.ic!);
+  m.style.left = Math.max(6, Math.min(innerWidth - m.offsetWidth - 6, x)) + 'px';
+  m.style.top = Math.max(6, Math.min(innerHeight - m.offsetHeight - 6, y)) + 'px';
+  const back = document.activeElement as HTMLElement | null;
+  const close = () => { m.remove(); document.removeEventListener('pointerdown', out, true); removeEventListener('blur', close); removeEventListener('resize', close); ctxClose = null };
+  const out = (e: Event) => { if (!m.contains(e.target as Node)) close() };
+  setTimeout(() => { document.addEventListener('pointerdown', out, true); addEventListener('blur', close); addEventListener('resize', close) });
+  ctxClose = close;
+  m.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ci]'); if (!b) return; const it = items[+b.dataset.ci!] as Exclude<CtxItem, '-'>; close(); it.run?.() };
+  m.oncontextmenu = e => e.preventDefault();
+  const btns = () => [...m.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];
+  btns()[0]?.focus({ preventScroll: true } as any);
+  m.onkeydown = e => {
+    const b = btns(), i = b.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') { e.preventDefault(); close(); back?.focus() }
+    if (e.key === 'ArrowDown') { e.preventDefault(); b[(i + 1) % b.length]?.focus() }
+    if (e.key === 'ArrowUp') { e.preventDefault(); b[(i - 1 + b.length) % b.length]?.focus() }
+  };
+}
+/** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
+ *  Touch: a long press (500 ms without moving) opens it too. */
+export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number }) => CtxItem[] | null) {
+  root.addEventListener('contextmenu', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('input,textarea,select,[contenteditable]')) return;
+    const items = build(t, { x: e.clientX, y: e.clientY });
+    if (!items) return;
+    e.preventDefault(); ctxMenu(e.clientX, e.clientY, items);
+  });
+  let lp = 0, sx = 0, sy = 0, fired = false;
+  root.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    sx = e.clientX; sy = e.clientY; fired = false;
+    const t = e.target as HTMLElement;
+    clearTimeout(lp);
+    lp = window.setTimeout(() => { const items = build(t, { x: sx, y: sy }); if (items) { fired = true; navigator.vibrate?.(10); ctxMenu(sx, sy, items) } }, 500);
+  });
+  const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };
+  root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
+  // The tap that ends a long press must not also click.
+  root.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation() } }, true);
+}
 
 /** Two-click confirm on a button (no modal dialogs). */
 export function arm(btn: HTMLElement, label: string, run: () => void) {
