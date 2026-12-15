@@ -3,6 +3,7 @@
 import { $, esc, api, app, emit, settings, setSetting, toast, on, arm } from './core.ts';
 import { initAccess, enterCode, refreshAccess } from './links.ts';
 import { flushCollections } from './grepen.ts';
+import { icon } from './icons.ts';
 
 interface Member { id: number; name: string }
 let members: Member[] = [];
@@ -16,6 +17,24 @@ function memberList(id: number) {
   return members.map(m => `<li><span>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}</span>${m.id === id ? '' : `<button class="sm" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen">×</button>`}</li>`).join('');
 }
 
+// Members with the same (trimmed, case-insensitive) name: probably one person
+// who joined twice instead of linking a device.
+function duplicates(): Member[][] {
+  const by = new Map<string, Member[]>();
+  for (const m of members) { const k = m.name.trim().toLowerCase(); by.set(k, [...(by.get(k) ?? []), m]) }
+  return [...by.values()].filter(g => g.length > 1);
+}
+function mergeHtml(id: number) {
+  if (members.length < 2) return '';
+  const dups = duplicates(), [from, into] = dups.length ? [dups[0][dups[0].length - 1], dups[0][0]] : [null, null];
+  const opts = (sel: Member | null) => members.map(m => `<option value="${m.id}"${sel?.id === m.id ? ' selected' : ''}>${esc(m.name)}${m.id === id ? ' (jij)' : ''} · #${m.id}</option>`).join('');
+  return `${dups.length ? `<p class="dupl">${icon('warn')} ${dups.map(g => `“${esc(g[0].name)}”`).join(', ')} staat er meer dan eens in. Is dat dezelfde persoon? Voeg ze hieronder samen.</p>` : ''}
+    <details id="bMerge"${dups.length ? ' open' : ''}><summary data-tip="Voor als iemand per ongeluk twee keer lid is geworden">Leden samenvoegen</summary>
+      <p class="small">Apparaten, beschikbaarheid, rollen en wat diegene maakte gaan mee naar wie overblijft. Waar beiden een antwoord gaven, telt dat van wie overblijft.</p>
+      <div class="row"><select id="mFrom" aria-label="Dit lid">${opts(from)}</select><span class="small">opgaan in</span><select id="mInto" aria-label="Lid dat overblijft">${opts(into)}</select>
+      <button data-b="merge">Samenvoegen</button></div></details>`;
+}
+
 async function refreshMembers() {
   const me = app.me;
   if (!me) return;
@@ -24,6 +43,7 @@ async function refreshMembers() {
   if (!r.ok || !list || me.id !== app.me?.id || JSON.stringify(members) === JSON.stringify(r.j)) return;
   members = r.j;
   list.innerHTML = memberList(me.id);
+  if (!document.querySelector('#bMerge select:focus')) $('bMergeBox').innerHTML = mergeHtml(me.id);
 }
 
 function draw() {
@@ -34,6 +54,7 @@ function draw() {
       <div id="requests" aria-live="polite" hidden></div>
       <label class="small" for="bMe">Jouw naam</label><input id="bMe" maxlength="40" value="${esc(me.name)}">
       <h3>Leden</h3><ul class="members">${memberList(me.id)}</ul>
+      <div id="bMergeBox">${mergeHtml(me.id)}</div>
       <div class="row"><button class="pri" data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat inloggen</button><button data-b="out">Uitloggen</button></div>
       <div id="bMsg" role="status" hidden></div>
       <h3>Actieve links</h3>
@@ -120,6 +141,19 @@ export function initBand() {
       return;
     }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
+    if (a === 'merge') {
+      const from = +$<HTMLSelectElement>('mFrom').value, into = +$<HTMLSelectElement>('mInto').value;
+      if (from === into) { toast('Kies twee verschillende leden.'); return }
+      const name = (id: number) => members.find(m => m.id === id)?.name ?? '';
+      arm(t.closest<HTMLElement>('[data-b]')!, `${name(from)} opgaan in ${name(into)}?`, async () => {
+        const r = await api('POST', `/api/members/${from}/merge`, { into });
+        if (!r.ok) { toast('Samenvoegen lukte niet.', 5000, 'shake'); return }
+        toast('Samengevoegd.', 4000, 'nod');
+        if (from === app.me?.id) { const m = await api('GET', '/api/me'); if (m.ok) { app.me = m.j; emit('me') } return }
+        await showBand();
+      });
+      return;
+    }
     if (a === 'out') {
       (t as HTMLButtonElement).disabled = true;
       await flushCollections();

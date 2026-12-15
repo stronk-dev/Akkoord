@@ -65,6 +65,51 @@ try {
   await B.go('/band');
   check(await B.until(`return document.querySelector('.members').textContent.includes('Anna')`), 'member B: sees Anna in member list');
 
+  // Planner: A can on an evening, B sees it; a covered required role turns it green; plan a gig.
+  const day = await A.ev(`const d=new Date();d.setDate(d.getDate()+3);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
+  const cell = `.pday[data-day="${day}"] .pp[data-part=avond]`;
+  await A.send('Page.bringToFront');
+  await A.go('/planner/' + day.slice(0, 7));
+  check(await A.until(`return document.querySelectorAll('.pday').length>=28&&document.querySelector('[data-nav=planner]').classList.contains('on')`), 'planner: month grid');
+  await A.click(cell);
+  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.length===1&&p.availability[0].answer==='kan'`), 'planner: tap = kan');
+  await B.send('Page.bringToFront');
+  await B.go('/planner/' + day.slice(0, 7));
+  check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='1/2'`), 'planner: B sees that A can', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.textContent`));
+  check(!(await B.ev(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`)), 'planner: not everyone can, not green');
+  await A.send('Page.bringToFront');
+  await A.click('[data-role="zang"]');
+  await A.until(`return document.querySelector('[data-role="zang"]').classList.contains('on')`);
+  await A.click('[data-req="zang"]');
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`), 'planner: required role covered, green');
+  await A.click(`.pday[data-day="${day}"] .dn`);
+  await A.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] [data-a=plan]')`);
+  await A.click('#inspB .plpart[data-part=avond] [data-a=plan]');
+  await A.ev(`const f=document.getElementById('plForm');f.querySelector('[data-kind=optreden]').click();f.start.value='20:30';f.place.value='Café de Zon';f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('#inspB .plev')?.textContent.includes('Café de Zon')`), 'planner: gig planned');
+  await A.ev(`document.getElementById('inspX').click()`);
+  await B.send('Page.bringToFront'); await B.pull();
+  check(await B.until(`const c=document.querySelector(${JSON.stringify(cell)});return c.classList.contains('ok')&&c.querySelector('.evb')?.textContent.includes('Optreden 20:30')`), 'planner: B sees green and the gig', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.outerHTML.slice(0,300)`));
+  await B.click(cell);
+  check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='2/2'`), 'planner: B taps, 2/2');
+  await B.click('[data-a=feed]'); await B.click('#inspB [data-f=new]');
+  const feed = await B.until(`return document.getElementById('plFeedUrl')?.value`);
+  const ics = await B.ev(`const r=await fetch(new URL(${JSON.stringify(feed || '')}).pathname);return r.headers.get('content-type')+'|'+await r.text()`);
+  check(ics.startsWith('text/calendar') && ics.includes('LOCATION:Café de Zon'), 'planner: calendar feed', ics.slice(0, 200));
+  await B.ev(`document.getElementById('inspX').click()`);
+
+  // Joining under an existing name warns first.
+  await A.send('Page.bringToFront');
+  await A.go('/band'); await A.click('[data-b=inv]');
+  const inv2 = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
+  await C.go('/i/' + inv2);
+  await C.type('#inbName', 'anna'); await C.click('#inbA .pri');
+  check(await C.until(`return document.getElementById('inbT').textContent.includes('Ben jij anna?')`), 'join: same name warns', await C.text('#inbT'));
+  await C.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Niet nu').click()`);
+  check(await C.ev(`return (await fetch('/api/me')).status`) === 401, 'join: warning did not log in');
+  await A.click('[data-revoke]'); await A.click('[data-revoke]');
+  await A.until(`return !document.querySelector('[data-revoke]')`);
+
   // B renames, A pulls.
   await B.go('/grepen'); await B.click('[data-gtab=coll]');
   await selectSet(B, /^ii/); await B.type('#gName', 'Door Bas'); await sleep(1200);
