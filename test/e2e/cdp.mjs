@@ -1,7 +1,7 @@
 // Minimal CDP driver over Node's built-in WebSocket: headless Chromium, one
 // browser context (= separate cookie jar) per page().
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +18,10 @@ const prof = mkdtempSync(join(tmpdir(), 'prof-'));
 const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// The browser profile is ~130 MB: remove it when the browser is gone, also if a test throws.
+const dropProfile = () => { try { rmSync(prof, { recursive: true, force: true }) } catch { /* still locked */ } };
+br.on('exit', dropProfile);
+process.on('exit', () => { try { br.kill('SIGKILL') } catch { /* gone */ } dropProfile() });
 export function close() { ws.close(); br.kill() }
 let ver;
 for (let i = 0; i < 50; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); break } catch { await sleep(200) } }
