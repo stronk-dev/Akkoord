@@ -96,13 +96,13 @@ try {
   await A.click('#sTalk');
   check(await A.until(`const r=[...document.querySelectorAll('#inspB .tkrow')].map(b=>b.textContent);return r.length===2&&r.some(t=>t.includes('Couplet tempo'))&&r.some(t=>t.includes('Repetitienotities'))`), 'thread: the song lists its threads, the rehearsal notes too');
   await A.click(`#inspB [data-open="${t1.id}"]`);
-  check(await A.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('Couplet iets langzamer?')&&document.querySelector('#inspB .tkh')?.textContent.includes('Couplet tempo')`), 'thread: opens with its title and message');
-  check(await A.ev(`const li=document.querySelector('#inspB .tkc li[data-c]');return !!li&&!li.querySelector('[data-a=cedit],[data-a=cdel]')&&!!li.querySelector('.av')`), 'thread: no edit/delete on someone else\'s message; avatar shown');
+  check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Couplet iets langzamer?')&&document.querySelector('#inspB .tkh')?.textContent.includes('Couplet tempo')`), 'thread: opens with its title and message');
+  check(await A.ev(`const li=document.querySelector('#inspB .cvl li[data-c]');return !!li&&!li.querySelector('[data-a=cedit],[data-a=cdel]')&&!!li.querySelector('.av')`), 'thread: no edit/delete on someone else\'s message; avatar shown');
   await A.click('#inspB [data-a=back]');
   const notes = (await call(A, 'GET', `/api/threads?song=${song.id}`)).j.find(t => t.title === 'Repetitienotities');
   await A.until(`return !!document.querySelector('#inspB [data-open="${notes.id}"]')`);
   await A.click(`#inspB [data-open="${notes.id}"]`);
-  check(await A.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('samen stoppen op 4')&&document.querySelector('#inspB .tkc .rin')?.textContent.includes('in het liedje')`), 'thread: the agenda note is a reply in the song\'s rehearsal thread, promoted');
+  check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('samen stoppen op 4')&&document.querySelector('#inspB .cvl .rin')?.textContent.includes('in het liedje')`), 'thread: the agenda note is a reply in the song\'s rehearsal thread, promoted');
   check(await A.until(`return !document.querySelector('#sList [data-k="b${song.id}"] .udot')`), 'thread: reading both clears the dot');
 
   // Band-wide thread from the Band page; B sees it live, unread, and replies.
@@ -119,12 +119,12 @@ try {
   await B.send('Page.bringToFront');
   check(await B.until(`const r=document.querySelector('#bTalk .tkrow');return !!r&&r.textContent.includes('Wie zingt')&&r.classList.contains('unread')&&!!r.querySelector('.udot')`), 'live: B sees the new thread, unread');
   await B.click('#bTalk .tkrow');
-  await B.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('proberen')`);
-  await B.type('#inspB .tkf textarea', 'Goed plan');
-  await B.ev(`document.querySelector('#inspB .tkf').requestSubmit()`);
-  check(await B.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('Goed plan')&&!document.querySelector('#bTalk .tkrow.unread')`), 'band thread: B reads and replies');
+  await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('proberen')`);
+  await B.type('#inspB .cvf textarea', 'Goed plan');
+  await B.ev(`document.querySelector('#inspB .cvf').requestSubmit()`);
+  check(await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Goed plan')&&!document.querySelector('#bTalk .tkrow.unread')`), 'band thread: B reads and replies');
   await A.send('Page.bringToFront');
-  check(await A.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('Goed plan')`), 'live: the reply reaches A');
+  check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Goed plan')`), 'live: the reply reaches A');
 
   // Proposal to add a song: B proposes, both vote ja, A applies with one click.
   await B.send('Page.bringToFront');

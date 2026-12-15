@@ -54,6 +54,53 @@ try {
   await A.click('#sInfo');
   check(await A.until(`return document.querySelector('#inspB .origin')?.textContent.includes('Gekopieerd uit Wolven')`), 'song copy: origin shown (no link)');
 
+  // ---------- personal things follow the person; band things stay ----------
+  const B = await page();
+  await B.join(DIRECT2, 'Bert'); // Koperkapel
+  const sheet = (await call(A, 'POST', '/api/b/wolven/sheets', { name: 'Mijn barré', chords: [], personal: true })).j;
+  check((await call(A, 'GET', '/api/b/koperkapel/sheets')).j.some(x => x.id === sheet.id && x.personal), 'personal collectie: also in my other band');
+  check(!(await call(B, 'GET', '/api/sheets')).j.some(x => x.id === sheet.id), 'personal collectie: not for the other members');
+  const png = await A.ev(`const c=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').fillRect(0,0,64,64);return [...new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer())]`);
+  const annaW = (await call(A, 'GET', '/api/b/wolven/me')).j.id;
+  check(await A.ev(`return (await fetch('/api/b/wolven/members/${annaW}/avatar',{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:new Uint8Array(${JSON.stringify(png)})})).ok`), 'picture: uploaded in Wolven');
+  check(await B.until(`const l=await (await fetch('/api/members')).json();return l.find(m=>m.name==='Anna')?.avatar>0`), 'picture: Koperkapel sees the same picture');
+  await A.go('/b/koperkapel/ik/instellingen');
+  await A.click('[data-set=instrument][data-v=bass]');
+  check(await A.until(`return (await (await fetch('/api/b/koperkapel/me')).json()).instrument==='bass'`) && (await call(A, 'GET', '/api/b/wolven/me')).j.instrument === '', 'instrument: per band (bass in Koperkapel only)');
+  // One bell: Bert mentions Anna in Koperkapel; she sees it while in Wolven and it opens there.
+  const kAlg = (await call(B, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen').id;
+  await call(B, 'POST', `/api/convs/${kAlg}/messages`, { text: '@Anna repetitie om acht?' });
+  await A.go('/b/wolven/liedjes');
+  check(await A.until(`return +(document.querySelector('#noticeBtn .nb')?.textContent||0)>=1`), 'bell: a mention in my other band counts here');
+  await A.click('#noticeBtn');
+  check(await A.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(li=>li.textContent.includes('noemde je')&&li.querySelector('.ntband')?.textContent==='Koperkapel')`), 'bell: the notice says which band', await A.ev(`return document.getElementById('inspB').textContent`));
+  await A.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('noemde je')).click()`);
+  check(await A.until(`return location.pathname==='/b/koperkapel/overleg/${kAlg}'&&document.body.dataset.ready==='1'`, 10000), 'bell: opens in that band', await path(A));
+  // The agenda over both bands (read only), with a clash marked.
+  await call(A, 'POST', '/api/b/wolven/planner/events', { day: '2027-01-15', part: 'avond', kind: 'repetitie' });
+  await call(B, 'POST', '/api/planner/events', { day: '2027-01-15', part: 'avond', kind: 'optreden' });
+  await A.go('/ik/agenda');
+  check(await A.until(`const l=[...document.querySelectorAll('.agList li')];return l.filter(li=>li.classList.contains('clash')).length===2&&l.some(li=>li.textContent.includes('Wolven'))&&l.some(li=>li.textContent.includes('Koperkapel'))`, 8000), 'agenda: both bands, the clash marked', await A.ev(`return document.getElementById('ikAgenda').textContent`));
+  check((await call(B, 'GET', '/api/me/agenda?from=2027-01-01&to=2027-01-31')).j.every(e => e.band === 'Koperkapel'), 'agenda: Bert sees only his band');
+  // A space between two of my own bands; a song in it may be copied.
+  const sp = (await call(A, 'POST', '/api/b/wolven/spaces', { name: 'Samen' })).j;
+  const sinv = (await call(A, 'POST', `/api/b/wolven/spaces/${sp.id}/invites`)).j;
+  await A.go(sinv.path);
+  check(await A.until(`return [...document.querySelectorAll('#inbA button')].some(b=>b.textContent==='Accepteren')&&document.getElementById('inbT').textContent.includes('Koperkapel')`), 'own-band space: offers to accept for my other band', await A.text('#inbT'));
+  await A.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Accepteren').click()`);
+  check(await A.until(`return location.pathname==='/b/koperkapel/overleg/ruimte/${sp.id}'&&document.body.dataset.ready==='1'`, 10000), 'own-band space: accepted as Koperkapel', await path(A));
+  check(await A.until(`const n=await (await fetch('/api/notices')).json();return n.filter(x=>x.kind==='space').length>=1`), 'own-band space: a notice about it');
+  const sAlg = (await call(A, 'GET', `/api/b/wolven/convs?space=${sp.id}`)).j[0].id;
+  await call(A, 'POST', `/api/b/wolven/convs/${sAlg}/messages`, { card: { kind: 'song', id: s1.id } });
+  await A.go(`/b/wolven/overleg/ruimte/${sp.id}`);
+  await A.until(`return !!document.querySelector('[data-a=copyable]')`);
+  await A.click('[data-a=copyable]');
+  check(await A.until(`const r=await (await fetch('/api/spaces/${sp.id}')).json();return r.items.some(i=>i.copyable)`), 'space: the sharing band allows a copy');
+  await A.go(`/b/koperkapel/overleg/ruimte/${sp.id}`);
+  check(await A.until(`return !!document.querySelector('[data-a=takecopy]')`), 'space: the other band sees "Kopie nemen"');
+  await A.click('[data-a=takecopy]');
+  check(await A.until(`const l=await (await fetch('/api/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===3`), 'space: the copy lands in Koperkapel');
+
   // ---------- two bands in two tabs ----------
   const A2 = await page({ with: A });
   await A.go('/b/wolven/liedjes');
@@ -75,8 +122,6 @@ try {
   // An offline draft in Koperkapel is kept under that band.
   await A2.ev(`localStorage.setItem('akkoord.songs.draft.koperkapel.999999',JSON.stringify({body:'x',base:1,t:Date.now()}))`);
   // Removed from Koperkapel (by Bert): the tab there wipes the band and moves on.
-  const B = await page();
-  await B.join(DIRECT2, 'Bert');
   const annaIn2 = (await call(B, 'GET', '/api/members')).j.find(m => m.name === 'Anna');
   check((await call(B, 'DELETE', `/api/members/${annaIn2.id}`)).status === 204, 'removal: Bert removes Anna from Koperkapel');
   await A2.send('Page.reload');
@@ -157,6 +202,18 @@ try {
   await A.type('dialog.bandDlg input', 'K7QM-3XPA');
   await A.ev(`document.querySelector('dialog.bandDlg form').requestSubmit()`);
   check(await A.until(`return [...document.querySelectorAll('.toast,#toast')].some(t=>t.textContent.includes('klopt niet'))`), 'pairing: a wrong code is refused');
+
+  // ---------- start a band from the menu ----------
+  await A.send('Page.bringToFront');
+  await A.go('/liedjes');
+  await A.click('#bandBtn');
+  await A.until(`return !!document.querySelector('.pop.ctx')`);
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Nieuwe band beginnen')).click()`);
+  await A.until(`return !!document.querySelector('dialog.bandDlg input')`);
+  await A.type('dialog.bandDlg input', 'Derde Band');
+  await A.ev(`document.querySelector('dialog.bandDlg form').requestSubmit()`);
+  check(await A.until(`return location.pathname==='/b/derde-band/band/leden'&&document.body.dataset.ready==='1'&&document.querySelector('#bandBtn .bn')?.textContent==='Derde Band'`, 10000), 'new band: started from the menu, you are in it', await path(A));
+  check((await call(A, 'GET', '/api/bands')).j.length === 2, 'new band: your other band stays');
 
   // ---------- the rate limit (last) ----------
   const H = await page();

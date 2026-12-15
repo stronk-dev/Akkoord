@@ -31,7 +31,7 @@ try {
   // A mention through the autocomplete, with a link.
   await A.until(`return !!document.querySelector('#tConv .cvf textarea')`);
   await A.type('#tConv .cvf textarea', 'Hoi @Ba');
-  check(await A.until(`return document.querySelector('#tConv .cvac:not([hidden]) [data-mention]')?.textContent.includes('Bas')`), 'mention: autocomplete offers Bas');
+  check(await A.until(`return document.querySelector('#tConv .cvac:not([hidden]) [data-acpick]')?.textContent.includes('Bas')`), 'mention: autocomplete offers Bas');
   await A.ev(`document.querySelector('#tConv .cvf textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
   check(await A.ev(`return document.querySelector('#tConv .cvf textarea').value`) === 'Hoi @Bas ', 'mention: Enter picks the name');
   await A.type('#tConv .cvf textarea', 'Hoi @Bas kom je zaterdag? https://example.com/plan <b>x</b>');
@@ -48,11 +48,9 @@ try {
   check(await B.until(`return !document.querySelector('#noticeBtn .nb')`), 'notice: read after opening');
 
   // Reactions and a quote reply, live at A.
-  await B.click('#tConv .cvl li[data-c] [data-a=reactpick]');
-  await B.until(`return !!document.querySelector('#tConv .cvrp [data-react=duim]')`);
-  await B.click('#tConv .cvrp [data-react=duim]');
+  await B.click('#tConv .cvl li[data-c] .cvbar [data-react="👍"]');
   await A.send('Page.bringToFront');
-  check(await A.until(`const r=document.querySelector('#tConv .cvl li[data-c] .cvr[data-react=duim]');return r&&r.textContent.trim()==='1'&&r.querySelector('svg')`), 'reaction: A sees the thumb (a line icon) live');
+  check(await A.until(`const r=document.querySelector('#tConv .cvl li[data-c] .cvrs .cvr[data-react="👍"]');return r&&r.textContent.trim()==='👍1'&&r.getAttribute('aria-label').includes('Bas')`), 'reaction: A sees the 👍 from the quick row live, with who reacted');
   await B.send('Page.bringToFront');
   await B.click('#tConv .cvl li[data-c] [data-a=reply]');
   check(await B.until(`return document.querySelector('#tConv .cvctx:not([hidden])')?.textContent.includes('Anna')`), 'reply: composer shows whom you answer');
@@ -68,8 +66,11 @@ try {
   await A.type('#tConv .tkedit textarea', 'Hoi @Bas kom je zondag?');
   await A.ev(`document.querySelector('#tConv .tkedit').requestSubmit()`);
   check(await A.until(`const l=${msgs('#tConv')}[0];return l.textContent.includes('zondag')&&l.textContent.includes('bewerkt')`), 'edit: own message changed, marked bewerkt');
-  await A.click('#tConv .cvl li[data-c] [data-a=cdel]');
-  await A.click('#tConv .cvl li[data-c] [data-a=cdel]');
+  await A.click('#tConv .cvl li[data-c] [data-a=more]');
+  check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>b.textContent).join('|').includes('Link naar bericht kopiëren')`), 'menu: copy text, copy link, edit, delete');
+  await A.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.textContent.includes('Verwijderen'))?.click()`);
+  check(await A.until(`return !!document.querySelector('#tConv .cvconfirm [data-a=cdelyes]')`), 'delete: asks first, in place');
+  await A.click('#tConv .cvconfirm [data-a=cdelyes]');
   await B.send('Page.bringToFront');
   check(await B.until(`const l=${msgs('#tConv')}[0];return l.classList.contains('del')&&!l.textContent.includes('zondag')`), 'delete: B sees a stub, the text is gone');
 
@@ -77,9 +78,12 @@ try {
   const song = (await call(A, 'POST', '/api/songs', { body: SONG })).j;
   const ev = (await call(A, 'POST', '/api/planner/events', { day: day(5), part: 'avond', kind: 'optreden', start: '20:30', place: 'Het Dorpshuis', note: 'Gage 200, niet doorvertellen' })).j;
   await A.send('Page.bringToFront');
-  await A.click('#tConv [data-a=cardpick]');
-  await A.until(`return !!document.querySelector('#tConv .cvpick [data-card^="song:${song.id}:"]')`);
-  await A.click(`#tConv .cvpick [data-card^="song:${song.id}:"]`);
+  await A.click('#tConv [data-a=share]');
+  check(await A.until(`return document.querySelector('.cvpop.cvshare')?.textContent.includes('Buurtlied')`), 'Delen…: the picker lists the song');
+  await A.type('.cvpop.cvshare input', 'buurt');
+  await A.until(`return document.querySelectorAll('.cvpop.cvshare [data-i]').length===1`);
+  await A.ev(`document.querySelector('.cvpop.cvshare input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+  check(await A.until(`return document.querySelector('#tConv .cvctx:not([hidden])')?.textContent.includes('Buurtlied')`), 'Delen…: search + Enter attaches the song');
   await A.type('#tConv .cvf textarea', 'Nieuw nummer!');
   await A.ev(`document.querySelector('#tConv .cvf').requestSubmit()`);
   await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'Wie kan?', card: { kind: 'event', id: ev.id } });
@@ -91,6 +95,150 @@ try {
   await call(A, 'PUT', `/api/songs/${song.id}`, { body: SONG.replace('Buurtlied', 'Havenlied'), base: (await call(A, 'GET', `/api/songs/${song.id}`)).j.rev });
   await B.go(`/overleg/${alg}`);
   check(await B.until(`return document.querySelector('#tConv .cvcard.k-song')?.textContent.includes('Havenlied')`), 'card: renders from current data (renamed song)');
+
+  // ----- Chat conventions (docs/UX.md): composer, formatting, emoji, reactions, edit, unread, grouping -----
+  const ta = '#tConv .cvf textarea';
+  const key = (P, k, o = {}) => P.ev(`const t=document.querySelector('${ta}');const e=new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true,...${JSON.stringify(o)}});t.dispatchEvent(e);return e.defaultPrevented`);
+  await A.send('Page.bringToFront');
+  await A.go(`/overleg/${alg}`);
+  await A.until(`return !!document.querySelector('${ta}')`);
+  // The toolbar wraps the selection; Ctrl+I does the same.
+  await A.type(ta, 'vet');
+  await A.ev(`const t=document.querySelector('${ta}');t.focus();t.setSelectionRange(0,3);document.querySelector('#tConv [data-fmt=b]').click()`);
+  check(await A.ev(`return document.querySelector('${ta}').value`) === '**vet**', 'toolbar: B wraps the selection in **', await A.ev(`return document.querySelector('${ta}').value`));
+  await A.ev(`const t=document.querySelector('${ta}');t.setSelectionRange(2,5);document.querySelector('#tConv [data-fmt=b]').click()`);
+  check(await A.ev(`return document.querySelector('${ta}').value`) === 'vet', 'toolbar: B again takes it off');
+  await A.ev(`const t=document.querySelector('${ta}');t.setSelectionRange(0,3)`);
+  await key(A, 'i', { ctrlKey: true });
+  check(await A.ev(`return document.querySelector('${ta}').value`) === '_vet_', 'toolbar: Ctrl+I makes it italic');
+  await A.type(ta, 'een\ntwee');
+  await A.ev(`const t=document.querySelector('${ta}');t.setSelectionRange(0,8);document.querySelector('#tConv [data-fmt=ul]').click()`);
+  check(await A.ev(`return document.querySelector('${ta}').value`) === '- een\n- twee', 'toolbar: list prefixes every line');
+  // Pasting a link over selected text makes it a link.
+  await A.type(ta, 'het plan');
+  await A.ev(`const t=document.querySelector('${ta}');t.focus();t.setSelectionRange(4,8);const d=new DataTransfer();d.setData('text/plain','https://example.com/plan');t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))`);
+  check(await A.ev(`return document.querySelector('${ta}').value`) === 'het [plan](https://example.com/plan)', 'paste: a link over selected text links it', await A.ev(`return document.querySelector('${ta}').value`));
+  // Shift+Enter is a new line, Enter sends; the composer grows.
+  await A.type(ta, '**vet** _schuin_ ~~weg~~ `code` [plan](https://example.com/p) <script>x</script>\n> citaat\n- een\n- twee\n```\nblok <b>\n```');
+  const h0 = await A.ev(`return document.querySelector('${ta}').offsetHeight`);
+  check(!(await key(A, 'Enter', { shiftKey: true })), 'composer: Shift+Enter is a new line (not sent)');
+  check(await A.ev(`return document.querySelector('${ta}').offsetHeight`) > 60 && h0 > 60, 'composer: grows with the text', h0);
+  check(await key(A, 'Enter'), 'composer: Enter sends');
+  check(await A.until(`const b=${msgs('#tConv')}.pop()?.querySelector('.cvbody');return b&&b.querySelector('strong')?.textContent==='vet'&&b.querySelector('em')&&b.querySelector('del')&&b.querySelector('code')&&b.querySelector('blockquote')&&b.querySelectorAll('ul li').length===2&&b.querySelector('pre code')?.textContent==='blok <b>'&&b.querySelector('a[href="https://example.com/p"]')?.textContent==='plan'&&!b.querySelector('script,b')&&b.textContent.includes('<script>x</script>')`), 'formatting: bold, italic, strike, code, link, quote, list, code block; HTML stays text');
+  check(await A.ev(`return document.querySelector('${ta}').value===''&&document.querySelector('${ta}').offsetHeight<60`), 'composer: empty and small again after sending');
+  // A second message right after is grouped under the first; today has a separator.
+  await A.type(ta, 'en nog iets :tada:');
+  await key(A, 'Enter');
+  check(await A.until(`const l=${msgs('#tConv')};const x=l.pop();return x.classList.contains('cont')&&!x.querySelector('.cvname')&&x.textContent.includes('🎉')`), 'grouping: the next message of the same author has no header; :tada: became 🎉');
+  check(await A.ev(`return [...document.querySelectorAll('#tConv .cvday')].some(d=>d.textContent==='Vandaag')`), 'day separator: Vandaag');
+  // :shortcode: autocomplete, and the emoji picker with Dutch search.
+  await A.type(ta, 'Mooi :gita');
+  check(await A.until(`return document.querySelector('#tConv .cvac:not([hidden]) [data-acpick]')?.textContent.includes('🎸')`), 'shortcode: ":gita" offers 🎸');
+  await key(A, 'Enter');
+  check(await A.ev(`return document.querySelector('${ta}').value`) === 'Mooi 🎸 ', 'shortcode: Enter puts the emoji in');
+  await A.click('#tConv [data-a=emoji]');
+  check(await A.until(`return !!document.querySelector('.cvpop.cvemoji .emq')&&document.querySelectorAll('.cvpop.cvemoji .emset').length>5`), 'emoji picker: opens with categories');
+  check(await A.ev(`return [...document.querySelectorAll('.cvemoji h5')].some(h=>h.textContent==='Recent gebruikt')&&document.querySelector('.cvemoji .emset [data-emoji="🎸"]')`), 'emoji picker: recently used first (🎸)');
+  await A.type('.cvpop.cvemoji .emq', 'feest');
+  check(await A.until(`return [...document.querySelectorAll('.cvemoji .emgrid [data-emoji]')].slice(0,3).some(b=>b.dataset.emoji==='🎉')`), 'emoji picker: Dutch search ("feest" finds 🎉)');
+  await A.ev(`document.querySelector('.cvemoji .emgrid [data-emoji="🎉"]').click()`);
+  check(await A.until(`return !document.querySelector('.cvpop.cvemoji')&&document.querySelector('${ta}').value.includes('🎉')`), 'emoji picker: the pick goes into the message');
+  // Drafts stay per conversation.
+  const kroeg = await A.ev(`return +document.querySelector('#vTalk .tkside a.tch[href^="/overleg/"]:not([href="/overleg/${alg}"])').getAttribute('href').split('/').pop()`);
+  await A.go(`/overleg/${kroeg}`);
+  await A.until(`return !!document.querySelector('${ta}')`);
+  check(await A.ev(`return document.querySelector('${ta}').value`) === '', 'draft: another channel has its own (empty) composer');
+  await A.go(`/overleg/${alg}`);
+  check(await A.until(`return document.querySelector('${ta}')?.value.startsWith('Mooi 🎸')`), 'draft: back in Algemeen, the unsent text is still there');
+  await A.type(ta, '');
+  await A.ev(`document.querySelector('${ta}').dispatchEvent(new Event('input'))`);
+  // Up in an empty composer edits your last message; Esc cancels.
+  await A.ev(`document.querySelector('${ta}').focus()`);
+  await key(A, 'ArrowUp');
+  check(await A.until(`const l=${msgs('#tConv')}.pop();return l.classList.contains('editing')&&l.querySelector('.cvedit textarea').value.includes('en nog iets')`), 'edit: ↑ in an empty composer edits your last message');
+  await A.ev(`document.querySelector('#tConv .cvedit textarea').value='en nog iets anders';document.querySelector('#tConv .cvedit textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))`);
+  check(await A.until(`const l=${msgs('#tConv')}.pop();return !l.classList.contains('editing')&&l.textContent.includes('en nog iets anders')&&l.querySelector('.cvedited')?.textContent==='(bewerkt)'`), 'edit: Enter saves, shown "(bewerkt)"');
+  // Reactions: any emoji from the full picker, with counts and who.
+  await A.ev(`${msgs('#tConv')}.pop().querySelector('.cvbar [data-a=reactpick]').click()`);
+  await A.until(`return !!document.querySelector('.cvpop.cvemoji .emq')`);
+  await A.type('.cvpop.cvemoji .emq', 'gitaar');
+  await A.until(`return document.querySelector('.cvemoji .emgrid [data-emoji]')?.dataset.emoji==='🎸'`);
+  await A.ev(`document.querySelector('.cvemoji .emgrid [data-emoji]').click()`);
+  await B.send('Page.bringToFront');
+  check(await B.until(`const r=${msgs('#tConv')}.pop()?.querySelector('.cvr[data-react="🎸"]');return r&&r.textContent.includes('1')&&r.getAttribute('aria-label').includes('Anna')`), 'reaction: any emoji from the picker, B sees 🎸 1 with Anna live');
+  await B.ev(`${msgs('#tConv')}.pop().querySelector('.cvr[data-react="🎸"]').click()`);
+  check(await B.until(`const r=${msgs('#tConv')}.pop()?.querySelector('.cvr[data-react="🎸"]');return r&&r.textContent.includes('2')&&r.classList.contains('on')`), 'reaction: B adds his by clicking the chip (2)');
+  // The unread line: B leaves, A writes, B comes back.
+  await B.go('/liedjes');
+  await A.send('Page.bringToFront');
+  await A.type(ta, 'Nieuw voor Bas');
+  await key(A, 'Enter');
+  await A.until(`return ${msgs('#tConv')}.pop()?.textContent.includes('Nieuw voor Bas')`);
+  await B.go(`/overleg/${alg}`);
+  check(await B.until(`const n=document.querySelector('#tConv .cvnew');return n&&n.nextElementSibling?.textContent.includes('Nieuw voor Bas')`), 'unread: a "Nieuw" line above what B had not read');
+  // A link to a message opens the conversation at that message.
+  const mid = await B.ev(`return +${msgs('#tConv')}[0].dataset.c`);
+  await B.go(`/overleg/${alg}#m${mid}`);
+  check(await B.until(`return document.activeElement?.dataset?.c==='${mid}'`), 'message link: #m<id> jumps to the message');
+  // Keyboard: arrows move between messages, r answers.
+  await B.ev(`document.querySelector('#tConv .cvl li[data-c]').focus()`);
+  await B.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
+  const second = await B.ev(`return document.activeElement.dataset.c`);
+  check(second && second !== String(mid), 'keyboard: ↓ moves to the next message', second);
+  await B.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'r',bubbles:true}))`);
+  check(await B.until(`return document.activeElement===document.querySelector('${ta}')&&document.querySelector('#tConv .cvctx:not([hidden])')?.textContent.includes('Antwoord op')`), 'keyboard: r answers the focused message');
+  await B.ev(`document.querySelector('#tConv [data-a=noreply]').click()`);
+
+  // A card of every kind renders: song (key, tempo), setlist (count, titles), event (date, RSVP), recording (play).
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Najaarsset', items: [{ song: song.id }, { break: true }] })).j;
+  await call(A, 'PUT', `/api/songs/${song.id}`, { body: SONG.replace('Key: G', 'Key: G\nTempo: 104').replace('Buurtlied', 'Havenlied'), base: (await call(A, 'GET', `/api/songs/${song.id}`)).j.rev });
+  const rec = await A.ev(`const rate=8000,n=rate*12,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+    for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.sin(i/5)*9000*Math.abs(Math.sin(i/7000)),true);
+    const h={'Content-Type':'application/json','X-Akkoord':'1'},peaks=Array.from({length:400},(_,i)=>i%2?Math.round(100*Math.abs(Math.sin(i/30))):-Math.round(100*Math.abs(Math.sin(i/30))));
+    const r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:'Repetitie dinsdag',day:'${day(-2)}',size:b.length})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    const done=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:h})).json();
+    await fetch('/api/recordings/'+r.id,{method:'PUT',headers:h,body:JSON.stringify({name:'Repetitie dinsdag',day:'${day(-2)}',state:'draft',duration:12,rev:done.rev,peaks})});
+    await fetch('/api/recordings/'+r.id+'/share',{method:'POST',headers:h,body:JSON.stringify({band:true})});
+    return r.id`);
+  await call(A, 'POST', `/api/convs/${alg}/messages`, { card: { kind: 'setlist', id: set.id } });
+  await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'Luister', card: { kind: 'recording', id: rec } });
+  for (const [w, h, tag] of [[1280, 860, 'desktop'], [390, 800, 'phone']]) {
+    await B.size(w, h);
+    await B.go(`/overleg/${alg}`);
+    const cards = await B.until(`const c=k=>document.querySelector('#tConv .cvcard.k-'+k);const ok=k=>{const e=c(k);if(!e)return false;const r=e.getBoundingClientRect();return r.width>200&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1};
+      return ok('song')&&c('song').querySelector('.cvctitle').textContent==='Havenlied'&&c('song').textContent.includes('104 bpm')&&c('song').textContent.includes('Toonsoort G')
+        &&ok('setlist')&&c('setlist').textContent.includes('1 liedje')&&c('setlist').querySelector('.cvcl li')?.textContent==='Havenlied'
+        &&ok('event')&&c('event').querySelector('.cvdate b')&&c('event').textContent.includes('Het Dorpshuis')&&c('event').querySelector('[data-rsvp=kan]')
+        &&ok('recording')&&c('recording').querySelector('.cvplay')&&c('recording').textContent.includes('Repetitie dinsdag')&&c('recording').querySelectorAll('.cvwave rect').length===48`, 8000);
+    check(cards, `cards (${tag}): song, setlist, event and recording render with their facts, inside the screen`, await B.ev(`return [...document.querySelectorAll('#tConv .cvcard')].map(c=>[c.className,c.getBoundingClientRect().width,c.textContent.replace(/\\s+/g,' ').slice(0,90)])`));
+    await B.shot(`${process.env.SHOTS || '/tmp'}/social-cards-${tag}.png`).catch(() => {});
+  }
+  await B.ev(`document.querySelector('#tConv .cvcard.k-recording .cvplay').click()`);
+  check(await B.until(`const a=[...document.querySelectorAll('audio')].find(a=>a.src.includes('/api/recordings/${rec}'));return a&&!a.paused`), 'card: the recording plays in place');
+  await B.ev(`document.querySelectorAll('audio').forEach(a=>a.pause())`);
+  await B.ev(`document.querySelector('#tConv .cvcard.k-setlist .cvctitle').click()`);
+  check(await B.until(`return location.pathname==='/setlijsten/${set.id}'`), 'card: the title opens the setlist');
+
+  // Phone: list → conversation, nothing wider than the screen, the composer on screen with a send button.
+  await B.go('/overleg');
+  check(await B.until(`return !document.querySelector('#vTalk').classList.contains('open')&&document.querySelector('#vTalk .tkside').offsetWidth>=380`), 'phone: Overleg opens on the list of channels');
+  await B.ev(`document.querySelector('#vTalk .tkside a.tch[href="/overleg/${alg}"]').click()`);
+  check(await B.until(`const m=document.querySelector('#vTalk .tkmain'),f=document.querySelector('#tConv .cvbox'),s=document.querySelector('#tConv .cvsend');return m&&m.getBoundingClientRect().width>=380&&f&&f.getBoundingClientRect().bottom<=innerHeight&&s.offsetWidth>0&&document.documentElement.scrollWidth<=innerWidth`), 'phone: the conversation fills the width, the composer and send button are on screen',
+    await B.ev(`return [document.querySelector('#vTalk .tkmain')?.getBoundingClientRect().width, document.querySelector('#tConv .cvbox')?.getBoundingClientRect().bottom, innerHeight, document.documentElement.scrollWidth]`));
+  check(await B.ev(`const t=document.querySelector('#tConv .cvtools');return getComputedStyle(t.querySelector('.cvfmt')).display==='none'&&t.querySelector('.cvaa').offsetWidth>0`), 'phone: formatting folds behind "Aa"');
+  await B.ev(`document.querySelector('#tConv .cvaa').click()`);
+  check(await B.ev(`return getComputedStyle(document.querySelector('#tConv .cvfmt')).display!=='none'`), 'phone: "Aa" shows the formatting buttons');
+  // Jump to the newest: scrolled up, a new message shows a button.
+  await B.ev(`const s=document.querySelector('#vTalk .tkmain');s.scrollTop=0;s.dispatchEvent(new Event('scroll'))`);
+  check(await B.until(`return !document.querySelector('#tConv .cvjump').hidden`), 'jump: scrolled up, "Naar nieuwste" shows');
+  await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'Nog een' });
+  check(await B.until(`return document.querySelector('#tConv .cvjump span')?.textContent==='1 nieuw bericht'`), 'jump: counts what came in meanwhile');
+  await B.ev(`document.querySelector('#tConv .cvjump').click()`);
+  check(await B.until(`const s=document.querySelector('#vTalk .tkmain');return s.scrollHeight-s.scrollTop-s.clientHeight<5&&document.querySelector('#tConv .cvjump').hidden`), 'jump: back at the newest');
+  await B.shot(`${process.env.SHOTS || '/tmp'}/social-phone.png`).catch(() => {});
+  await B.size(1280, 860);
 
   // A new channel, only for full members.
   await A.go('/overleg/nieuw');
@@ -137,6 +285,50 @@ try {
   check(await X.until(`return !document.getElementById('inbox').hidden&&document.getElementById('inbT').textContent.includes('Samen spelen')`), 'invite: Xena sees the invitation');
   await X.click('#inbA .pri');
   check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/ruimte/${sp}'&&document.querySelector('#vTalk .tkcards')?.textContent.includes('geaccepteerd door Xena')`), 'invite: accepted, who accepted is recorded');
+
+  // Forms: every Overleg settings screen fits a phone and its fields share one left edge.
+  const aligned = `const out=[];for(const f of document.querySelectorAll('#vTalk .form, #bConf .form')){if(!f.offsetParent)continue;
+      const xs=[...f.querySelectorAll(':scope>.field>input,:scope>.field>textarea,:scope>.field>select,:scope>.field>.inline,:scope>.field>.checks:not(.cols)>.check,:scope>.check,:scope>.field>span,:scope>.field>legend,:scope>.field>label,:scope>.actions')].filter(e=>e.offsetParent).map(e=>Math.round(e.getBoundingClientRect().left));
+      out.push(xs)}return out`;
+  const formOk = async (P, what) => {
+    const r = await P.ev(`const forms=(()=>{${aligned}})();return {sw:document.documentElement.scrollWidth,iw:innerWidth,wide:[...document.querySelectorAll('#vTalk *,#bConf *')].filter(e=>e.offsetParent&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.tagName+'.'+e.className).slice(0,3),forms}`);
+    check(r.sw <= r.iw && !r.wide.length && r.forms.length > 0 && r.forms.every(xs => xs.length > 1 && xs.every(x => Math.abs(x - xs[0]) <= 1)), `forms (390px): ${what} fits and lines up`, r);
+  };
+  await A.size(390, 800);
+  await A.go('/overleg/nieuw');
+  await A.until(`return !!document.querySelector('#tNew [name=title]')`);
+  await A.ev(`const r=document.querySelector('#tNew [value=private]');r.checked=true;r.form.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await formOk(A, 'new channel with people');
+  await A.shot(`${process.env.SHOTS || '/tmp'}/form-new-phone.png`).catch(() => {});
+  await A.go(`/overleg/nieuw/${sp}`);
+  await A.until(`return !!document.querySelector('#tNew [name=title]')`);
+  await formOk(A, 'new space channel');
+  await A.go('/overleg/banden');
+  await A.until(`return !!document.querySelector('#tProfile [name=listed]')`);
+  await formOk(A, 'directory listing');
+  await A.shot(`${process.env.SHOTS || '/tmp'}/form-bands-phone.png`).catch(() => {});
+  await A.click('#vTalk [data-a=newspace]');
+  await A.until(`return !!document.querySelector('.tkask input')`);
+  await formOk(A, 'new space (inline ask)');
+  await A.go(`/overleg/ruimte/${sp}`);
+  await A.until(`return !!document.querySelector('[data-a=invite]')`);
+  await A.click('[data-a=invite]');
+  await A.until(`return !!document.getElementById('tInvUrl')`);
+  await formOk(A, 'space with its invite link');
+  await A.shot(`${process.env.SHOTS || '/tmp'}/form-space-phone.png`).catch(() => {});
+  await A.go(`/overleg/${alg}`);
+  await A.until(`return !!document.querySelector('[data-a=rename]')`);
+  await A.click('[data-a=rename]');
+  await A.until(`return !!document.querySelector('.tkask input')`);
+  await formOk(A, 'channel rename');
+  check(await A.ev(`const b=document.querySelector('[data-a=archive]');return b.offsetWidth>0&&b.getBoundingClientRect().right<=innerWidth`), 'forms (390px): archive is on screen');
+  await A.go('/band/instellingen');
+  await A.until(`return !!document.querySelector('#bConf #tProfile')`);
+  await formOk(A, 'Bandinstellingen: directory opt-in');
+  await A.size(1280, 860);
+  await A.go('/overleg/nieuw');
+  await A.until(`return !!document.querySelector('#tNew [name=title]')`);
+  await formOk(A, 'new channel (desktop)');
 
   // Sharing into the space: the song arrives as scat, the event without notes.
   const chans = (await call(A, 'GET', `/api/convs?space=${sp}`)).j;
