@@ -83,7 +83,7 @@ try {
   // Chapters get the setlist's songs, in order, breaks skipped.
   await A.click('[data-e=assign]');
   const named = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0]?.song===${s1.id}&&r.chapters[1]?.song===${s2.id}&&r`, 8000);
-  check(named && named.chapters[0].title === 'Eerste nummer' && named.chapters[1].item === 2, 'chapters linked to the setlist songs', named?.chapters);
+  check(named && named.chapters[0].title === 'Eerste nummer' && named.chapters[1].item === 2, 'chapters linked to the setlist songs', named?.chapters ?? await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).chapters`));
   await A.click('[data-e=done]');
   await A.until(`return document.getElementById('recEd').hidden`);
 

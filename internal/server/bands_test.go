@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -605,5 +606,37 @@ func TestPairingCodeLimits(t *testing.T) {
 	}
 	if last != 429 {
 		t.Fatalf("pairing starts not limited: %d", last)
+	}
+}
+
+// A tab of band 1 sends its owner ("ws.member") on account-wide paths while
+// the session last used band 2: still the same person. On a band path, and for
+// someone else's member, the owner check holds.
+func TestOwnerHeaderAcrossBands(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	w1, _ := st.CreateWorkspace(ctx, "Een")
+	w2, _ := st.CreateWorkspace(ctx, "Twee")
+	s1, s2 := slugOf(t, st, w1), slugOf(t, st, w2)
+	a := joined(t, ts, st, w1, "Anna")
+	if code := joinWith(t, a, st, w2, "Anna"); code != 200 {
+		t.Fatalf("join = %d", code)
+	}
+	b := joined(t, ts, st, w1, "Bert")
+	own1 := func(id int64, ws int64) map[string]string {
+		return map[string]string{"X-Akkoord": "1", "X-Akkoord-Owner": strconv.FormatInt(ws, 10) + "." + strconv.FormatInt(id, 10)}
+	}
+	anna1, anna2, bert := meIDin(a, s1), meIDin(a, s2), meIDin(b, s1)
+	if code, _, _ := a.raw("GET", "/api/me/settings", nil, own1(anna1, w1)); code != 200 {
+		t.Fatalf("account path, owner from my other band = %d", code)
+	}
+	if code, _, _ := a.raw("GET", "/api/me/settings", nil, own1(bert, w1)); code != 401 {
+		t.Fatalf("account path, someone else's member = %d", code)
+	}
+	if code, _, _ := a.raw("GET", "/api/b/"+s2+"/songs", nil, own1(anna1, w1)); code != 401 {
+		t.Fatalf("band path, owner of the other band = %d", code)
+	}
+	if code, _, _ := a.raw("GET", "/api/b/"+s2+"/songs", nil, own1(anna2, w2)); code != 200 {
+		t.Fatalf("band path, its own owner = %d", code)
 	}
 }
