@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -55,6 +56,9 @@ func TestAgendaAndNotes(t *testing.T) {
 	gig := mkEvent(t, a, "2026-12-28", "avond", "optreden")
 	song, rev := mkSong(t, a, "Title: Zon\n\n[Couplet]\nAm\nla la\n\n[Refrein]\nC G\nla la la\n")
 	path := "/api/agenda/" + itoa(ev.ID)
+	if res, err := http.Get(ts.URL + "/repetitie/" + itoa(ev.ID)); err != nil || res.StatusCode != 200 {
+		t.Fatalf("GET /repetitie/{id}: %v", err)
+	}
 
 	var g agendaRes
 	if code := b.do("GET", path, nil, &g); code != 200 || g.Rev != 0 || len(g.Items) != 0 || g.Event.ID != ev.ID {

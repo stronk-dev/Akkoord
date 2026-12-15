@@ -40,6 +40,7 @@ const P: Record<string, string> = {
   metro: '<path d="M9.5 3h5l4 18h-13z"/><path d="M12 15l5-9"/><path d="M8 17h8"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><circle cx="10.5" cy="16" r="2"/><path d="M12.5 16v-6l3 1"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   auto: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8M13 9l3 3-3 3"/>',
 };
 export type IconName = keyof typeof P;

@@ -8,6 +8,7 @@
 import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
+import { agendaSlot, fillAgendaSlots } from './repetitie.ts';
 import {
   type Answer, type Part, type QMember, PARTS, SUGGESTED_ROLES,
   nextAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
@@ -197,6 +198,7 @@ function partHtml(day: string, part: Part) {
       <div><b>${icon('calendar')} ${KIND_NL[e.kind]}</b>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
       ${e.setlist ? `<div class="small">Setlijst: <a href="/setlijsten/${e.setlist}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
+      ${e.kind === 'repetitie' ? agendaSlot(e.id) : ''}
       <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
@@ -231,6 +233,7 @@ function drawDay() {
     <div class="row"><span class="small" data-tip="Zet middag en avond in één keer">Hele dag</span>
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
     ${PARTS.map(p => partHtml(d, p)).join('')}</div>`;
+  fillAgendaSlots(b);
   if (editing) b.querySelector<HTMLElement>('#plForm [name=place]')?.focus();
 }
 function openDayPanel(d: string) {

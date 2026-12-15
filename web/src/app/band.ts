@@ -6,6 +6,7 @@ import { clearOffline, warm } from './offline.ts';
 import { flushCollections } from './grepen.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
+import { bandTalk } from './overleg.ts';
 
 interface Member { id: number; name: string }
 let members: Member[] = [];
@@ -61,10 +62,11 @@ function draw() {
       <div id="bMsg" role="status" hidden></div>
       <h3>Actieve links</h3>
       <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
-      <div id="activeLinks"></div>`
+      <div id="activeLinks"></div>
+      <section id="bTalk"></section>`
     : `<akkoord-mascot follow style="width:88px"></akkoord-mascot><h2>Niet aangemeld</h2><p>Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijft alles op dit apparaat.</p>`;
   $('bBand').insertAdjacentHTML('beforeend', enterCode);
-  if (me && $('vBand').classList.contains('active')) refreshAccess();
+  if (me && $('vBand').classList.contains('active')) { refreshAccess(); bandTalk($('bTalk')) }
   $('bSettings').innerHTML = `<h2>Weergave</h2><p class="small">Geldt op dit apparaat, overal: liedjes, bibliotheek, afdrukken en podium.</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) =>
       `<div class="field"><span>${label}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
