@@ -1,0 +1,225 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+type client struct {
+	t   *testing.T
+	url string
+	c   *http.Client
+}
+
+func (c *client) do(method, path string, body any, out any) int {
+	c.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.url+path, rd)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Akkoord", "1")
+	res, err := c.c.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if out != nil {
+		json.NewDecoder(res.Body).Decode(out)
+	}
+	return res.StatusCode
+}
+
+func setup(t *testing.T) (*httptest.Server, *store.Store) {
+	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	ts := httptest.NewServer(New(conn))
+	t.Cleanup(ts.Close)
+	return ts, &store.Store{DB: conn}
+}
+
+func newClient(t *testing.T, url string) *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{t, url, &http.Client{Jar: jar}}
+}
+
+func joined(t *testing.T, ts *httptest.Server, st *store.Store, wsID int64, name string) *client {
+	t.Helper()
+	tok, err := st.CreateInvite(context.Background(), wsID, 0, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	if code := c.do("POST", "/api/join", map[string]string{"token": tok, "name": name}, nil); code != 200 {
+		t.Fatalf("join = %d", code)
+	}
+	return c
+}
+
+func grip(n string) map[string]any {
+	return map[string]any{"n": n, "b": 1, "f": []int{-1, 3, 2, 0, 1, 0}, "g": []int{0, 3, 2, 0, 1, 0}}
+}
+
+func TestAuthAndInvites(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Band")
+
+	anon := newClient(t, ts.URL)
+	if code := anon.do("GET", "/api/me", nil, nil); code != 401 {
+		t.Fatalf("anon /api/me = %d", code)
+	}
+	if code := anon.do("POST", "/api/join", map[string]string{"token": "bogus", "name": "x"}, nil); code != 404 {
+		t.Fatalf("bogus join = %d", code)
+	}
+
+	tok, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+	var inv struct{ Workspace store.Workspace }
+	if code := anon.do("GET", "/api/invites/"+tok, nil, &inv); code != 200 || inv.Workspace.Name != "Band" {
+		t.Fatalf("invite lookup = %d %+v", code, inv)
+	}
+
+	a := joined(t, ts, st, ws, "  Anna\x07 ")
+	var me store.Member
+	a.do("GET", "/api/me", nil, &me)
+	if me.DisplayName != "Anna" || me.Workspace.ID != ws {
+		t.Fatalf("me = %+v", me)
+	}
+
+	// Member creates an invite in-app; a second person joins with it.
+	var ci struct{ Token string }
+	if code := a.do("POST", "/api/invites", nil, &ci); code != 200 || ci.Token == "" {
+		t.Fatalf("create invite = %d", code)
+	}
+	b := newClient(t, ts.URL)
+	b.do("POST", "/api/join", map[string]string{"token": ci.Token, "name": "Bas"}, nil)
+	var ms []store.Member
+	b.do("GET", "/api/members", nil, &ms)
+	if len(ms) != 2 {
+		t.Fatalf("members = %+v", ms)
+	}
+
+	// Expired invites are refused.
+	exp, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+	st.DB.Exec(`UPDATE invites SET expires_at = 1 WHERE token_hash = ?`, store.HashToken(exp))
+	if code := anon.do("POST", "/api/join", map[string]string{"token": exp, "name": "x"}, nil); code != 404 {
+		t.Fatalf("expired join = %d", code)
+	}
+
+	// Logout kills the session.
+	a.do("POST", "/api/logout", nil, nil)
+	if code := a.do("GET", "/api/me", nil, nil); code != 401 {
+		t.Fatalf("after logout = %d", code)
+	}
+}
+
+func TestCSRFHeaderRequired(t *testing.T) {
+	ts, _ := setup(t)
+	res, err := http.Post(ts.URL+"/api/join", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 403 {
+		t.Fatalf("POST without header = %d", res.StatusCode)
+	}
+}
+
+func TestSheetsAndShare(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws1, _ := st.CreateWorkspace(ctx, "One")
+	ws2, _ := st.CreateWorkspace(ctx, "Two")
+	a := joined(t, ts, st, ws1, "A")
+	b := joined(t, ts, st, ws1, "B")
+	other := joined(t, ts, st, ws2, "X")
+
+	var sh struct {
+		ID     int64
+		Rev    int64
+		Name   string
+		Chords []map[string]any
+	}
+	code := a.do("POST", "/api/sheets", map[string]any{"name": "Set", "chords": []any{grip("C")}}, &sh)
+	if code != 201 || sh.Rev != 1 || len(sh.Chords) != 1 {
+		t.Fatalf("create = %d %+v", code, sh)
+	}
+	id := "/api/sheets/" + itoa(sh.ID)
+
+	// Other workspaces can't see it.
+	if code := other.do("GET", id, nil, nil); code != 404 {
+		t.Fatalf("cross-workspace get = %d", code)
+	}
+	var list []any
+	other.do("GET", "/api/sheets", nil, &list)
+	if len(list) != 0 {
+		t.Fatalf("cross-workspace list = %v", list)
+	}
+
+	// B saves on rev 1; A's save on rev 1 is then stale and gets the current sheet back.
+	if code := b.do("PUT", id, map[string]any{"name": "Set B", "chords": []any{grip("C"), grip("G")}, "rev": 1}, &sh); code != 200 || sh.Rev != 2 {
+		t.Fatalf("put B = %d %+v", code, sh)
+	}
+	var conflict struct {
+		Error   string
+		Current struct {
+			Name string
+			Rev  int64
+		}
+	}
+	if code := a.do("PUT", id, map[string]any{"name": "Set A", "chords": []any{}, "rev": 1}, &conflict); code != 409 ||
+		conflict.Current.Name != "Set B" || conflict.Current.Rev != 2 {
+		t.Fatalf("stale put = %d %+v", code, conflict)
+	}
+
+	// Validation.
+	bad := grip("C")
+	bad["b"] = 99
+	if code := a.do("POST", "/api/sheets", map[string]any{"name": "x", "chords": []any{bad}}, nil); code != 400 {
+		t.Fatalf("invalid grip = %d", code)
+	}
+
+	// Share link works without login, and dies with the sheet.
+	var link struct{ Token, Path string }
+	a.do("POST", id+"/share", nil, &link)
+	anon := newClient(t, ts.URL)
+	var shared struct {
+		Kind  string
+		Sheet struct {
+			Name   string
+			Chords []any
+		}
+	}
+	if code := anon.do("GET", "/api/s/"+link.Token, nil, &shared); code != 200 || shared.Sheet.Name != "Set B" || len(shared.Sheet.Chords) != 2 {
+		t.Fatalf("shared = %d %+v", code, shared)
+	}
+	if code := a.do("DELETE", id+"?rev=1", nil, nil); code != 409 {
+		t.Fatalf("stale delete = %d", code)
+	}
+	if code := a.do("DELETE", id+"?rev=2", nil, nil); code != 204 {
+		t.Fatalf("delete = %d", code)
+	}
+	if code := anon.do("GET", "/api/s/"+link.Token, nil, nil); code != 404 {
+		t.Fatalf("shared after delete = %d", code)
+	}
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

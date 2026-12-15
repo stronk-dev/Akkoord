@@ -1,0 +1,123 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+const inviteTTL = 14 * 24 * time.Hour
+
+func cleanName(s string, max int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	for utf8.RuneCountInString(s) > max {
+		_, n := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-n]
+	}
+	return s
+}
+
+func (s *server) getInvite(w http.ResponseWriter, r *http.Request) {
+	ws, err := s.st.InviteWorkspace(r.Context(), r.PathValue("token"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "invite invalid or expired")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workspace": ws})
+}
+
+func (s *server) join(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+		Name  string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name := cleanName(req.Name, 40)
+	if name == "" {
+		writeErr(w, http.StatusBadRequest, "name required")
+		return
+	}
+	tok, err := s.st.Join(r.Context(), req.Token, name)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "invite invalid or expired")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	setSession(w, r, tok)
+	m, err := s.st.SessionMember(r.Context(), tok)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
+}
+
+func (s *server) getMe(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, member(r))
+}
+
+func (s *server) patchMe(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name := cleanName(req.Name, 40)
+	if name == "" {
+		writeErr(w, http.StatusBadRequest, "name required")
+		return
+	}
+	m := member(r)
+	if err := s.st.RenameMember(r.Context(), m.ID, name); err != nil {
+		serverErr(w, err)
+		return
+	}
+	m.DisplayName = name
+	writeJSON(w, http.StatusOK, m)
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		s.st.DeleteSession(r.Context(), c.Value)
+	}
+	clearSession(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
+	ms, err := s.st.Members(r.Context(), member(r).Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ms)
+}
+
+func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	tok, err := s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "path": "/i/" + tok, "expires_in_days": int(inviteTTL.Hours() / 24)})
+}

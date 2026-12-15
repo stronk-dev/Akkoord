@@ -1,33 +1,44 @@
 // Command akkoord serves the Akkoord web app.
+//
+//	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db]          serve
+//	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 package main
 
 import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/server"
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8080", "listen address")
-	dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
-	flag.Parse()
-
-	if err := run(*addr, *dataPath); err != nil {
+	var err error
+	if len(os.Args) > 1 && os.Args[1] == "invite" {
+		err = invite(os.Args[2:])
+	} else {
+		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
+		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
+		flag.Parse()
+		err = serve(*addr, *dataPath)
+	}
+	if err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(addr, dataPath string) error {
+func serve(addr, dataPath string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -62,4 +73,55 @@ func run(addr, dataPath string) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// invite prints an invite link, creating the workspace if asked. This is how
+// the first member gets in; after that members invite each other in the app.
+func invite(args []string) error {
+	fs := flag.NewFlagSet("invite", flag.ExitOnError)
+	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
+	baseURL := fs.String("base-url", "http://127.0.0.1:8080", "public URL of the app")
+	wsID := fs.Int64("workspace-id", 0, "workspace to invite to (default: the only one)")
+	newWS := fs.String("new-workspace", "", "create a workspace with this name and invite to it")
+	ttl := fs.Duration("ttl", 14*24*time.Hour, "invite lifetime (0 = no expiry)")
+	fs.Parse(args)
+
+	ctx := context.Background()
+	conn, err := db.Open(ctx, *dataPath)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	st := &store.Store{DB: conn}
+
+	id := *wsID
+	switch {
+	case *newWS != "":
+		if id, err = st.CreateWorkspace(ctx, strings.TrimSpace(*newWS)); err != nil {
+			return err
+		}
+	case id == 0:
+		wss, err := st.Workspaces(ctx)
+		if err != nil {
+			return err
+		}
+		switch len(wss) {
+		case 0:
+			return errors.New("no workspaces yet: pass -new-workspace NAME")
+		case 1:
+			id = wss[0].ID
+		default:
+			for _, w := range wss {
+				fmt.Fprintf(os.Stderr, "  %d  %s\n", w.ID, w.Name)
+			}
+			return errors.New("several workspaces: pass -workspace-id")
+		}
+	}
+
+	tok, err := st.CreateInvite(ctx, id, 0, *ttl)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s/i/%s\n", strings.TrimRight(*baseURL, "/"), tok)
+	return nil
 }
