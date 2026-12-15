@@ -32,6 +32,11 @@ let counts: Counts | null = null;
 const AUD: Record<string, [string, string]> = {
   band: ['hash', 'De band'], internal: ['lock', 'Alleen leden'], aanhang: ['people', 'Band en aanhang'], private: ['lock', 'Privé'], space: ['hash', 'Beide bands'],
 };
+/** What an audience means, on the header label's tooltip (no standing banner above the chat). */
+const AUD_TIP: Record<string, string> = {
+  aanhang: 'De aanhang (partners, crew, fans) leest hier mee. Liedteksten en kaarten kunnen hier niet.',
+  space: 'De andere band ziet alles wat je hier plaatst. Liedjes gaan zonder tekst, afspraken alleen met datum, tijd en plek.',
+};
 const go = (path: string) => { if (here() !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 function parse(p: string): Route {
@@ -130,12 +135,10 @@ async function showConv(main: HTMLElement, id: number) {
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
   const aud = AUD[c.scope] ?? AUD.band;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon(aud[0])}<h2 class="tkh">${esc(c.title)}</h2>
-      <span class="small${sp ? ' tkspace' : ''}">${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(' en '))}` : esc(aud[1])}</span><span class="sp"></span>
+      <span class="small${sp ? ' tkspace' : ''}"${AUD_TIP[sp ? 'space' : c.scope] ? ` data-tip="${AUD_TIP[sp ? 'space' : c.scope]}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(' en '))}` : esc(aud[1])}</span><span class="sp"></span>
       <span class="tkacts"><button class="sm" data-a="people" aria-label="Wie leest mee">${icon('people')}<span class="lbl"> Wie leest mee</span></button>
       <button class="sm" data-a="rename" data-id="${c.id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
       <button class="sm" data-a="archive" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-label="${c.archived_at ? 'Terughalen' : 'Archiveren'}">${icon('archive')}<span class="lbl"> ${c.archived_at ? 'Terughalen' : 'Archiveren'}</span></button></span></header>
-    ${c.scope === 'aanhang' ? '<p class="small">Hier lezen ook de aanhang mee (fans, partners, crew) zodra die er zijn. Liedteksten en kaarten kunnen hier niet.</p>' : ''}
-    ${sp ? '<p class="small">Alles wat je hier plaatst, ziet de andere band ook. Een liedje deel je zonder tekst (scat), een afspraak alleen met datum, tijd en plek.</p>' : ''}
     <div class="tkpanel" id="tConv"></div>`;
   mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: 'Nog niets gezegd. Begin maar.' });
 
