@@ -139,7 +139,50 @@ func applyMigration(ctx context.Context, tx *sql.Tx, m migration) error {
 			return fmt.Errorf("unexpected played/recovery schema at version 12")
 		}
 	}
+	if name == "0018_conversations.sql" {
+		if err := repairEditions(ctx, tx); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, string(body))
+	return err
+}
+
+// The editions model shipped as version 17 (0017_recording_editions) before
+// recording rounds took that slot. A database on that branch is at version 17
+// with recordings.source_id/source_rev, an index and a trigger, and without the
+// rounds schema. Undo the editions DDL (published editions stay as ordinary
+// band recordings with their own audio), then install the missing rounds so
+// 0018 onwards apply normally. Reject partial layouts.
+func repairEditions(ctx context.Context, tx *sql.Tx) error {
+	var editions, rounds int
+	err := tx.QueryRowContext(ctx, `
+ SELECT (SELECT count(*) FROM pragma_table_info('recordings') WHERE name IN ('source_id','source_rev')),
+ (SELECT count(*) FROM pragma_table_info('recordings') WHERE name = 'visibility')`).Scan(&editions, &rounds)
+	if err != nil {
+		return err
+	}
+	switch {
+	case editions == 0 && rounds == 1:
+		return nil // the normal path
+	case editions != 2 || rounds != 0:
+		return fmt.Errorf("unexpected recordings schema at version 17")
+	}
+	for _, q := range []string{
+		`DROP TRIGGER IF EXISTS no_raw_publication`,
+		`DROP INDEX IF EXISTS recording_edition`,
+		`ALTER TABLE recordings DROP COLUMN source_id`,
+		`ALTER TABLE recordings DROP COLUMN source_rev`,
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return fmt.Errorf("undo editions: %w", err)
+		}
+	}
+	body, err := migrationFS.ReadFile(path.Join("migrations", "0017_recording_rounds.sql"))
 	if err != nil {
 		return err
 	}
