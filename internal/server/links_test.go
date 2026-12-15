@@ -169,7 +169,7 @@ func TestRevokeShare(t *testing.T) {
 	ws, _ := st.CreateWorkspace(ctx, "Band")
 	a := joined(t, ts, st, ws, "A")
 	b := newClient(t, ts.URL)
-	sh, err := st.CreateSheet(ctx, ws, "Jazz", []byte(`{"chords":[]}`))
+	sh, err := st.CreateSheet(ctx, ws, 0, "Jazz", []byte(`{"chords":[]}`), "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, esc, api, app, toast, arm, on, onCtx, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
@@ -109,6 +109,7 @@ function drawMain() {
         <span class="sp"></span>
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
         <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen liedjes, toegift)">${icon('check')} Gespeeld</button>
+        <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
       </div>
@@ -209,6 +210,7 @@ function bind() {
       case 'play': { const before = c.items.slice(0, i).filter(x => !x.song || docs.has(x.song)).length; playSet(await entries(), before); break }
       case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es); break }
       case 'played': markPlayed({ setlist: c }); break;
+      case 'train': nav(`/oefenen?bron=setlist:${c.id}`); break;
       case 'fill': {
         const onSet = c.items.flatMap(x => x.song ? [x.song] : []);
         b.setAttribute('disabled', '');

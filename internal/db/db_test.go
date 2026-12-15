@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -357,5 +358,109 @@ func TestRecordingTakesMigration(t *testing.T) {
 	var rev int64
 	if err := conn.QueryRow(`SELECT source_id, source_chapter, source_rev FROM recordings WHERE id = 3`).Scan(&src, &ch, &rev); err != nil || src.Valid || ch != "a" || rev != 2 {
 		t.Fatalf("take after deleting its source: %v %q %d %v", src, ch, rev, err)
+	}
+}
+
+// A database from the editions branch (0017_recording_editions, deployed before
+// recording rounds took version 17) upgrades to the current schema: the same
+// recordings columns as a fresh database, recordings and comments kept, the
+// band sees old recordings again and an edition stays a plain band recording.
+func TestEditionsUpgrade(t *testing.T) {
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	editions, err := os.ReadFile("testdata/0017_recording_editions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "app.db")
+	c, err := sql.Open("sqlite", "file:"+file+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	exec := func(q string) {
+		t.Helper()
+		if _, err := c.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range ms[:16] {
+		body, err := migrationFS.ReadFile("migrations/" + m.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+	}
+	exec(`INSERT INTO workspaces(name) VALUES('Band');
+ INSERT INTO members(workspace_id,display_name) VALUES(1,'Anna');
+ INSERT INTO recordings(id,workspace_id,name,day,size,state) VALUES(1,1,'Repetitie','2026-12-01',10,'published');
+ INSERT INTO recording_comments(workspace_id,recording_id,member_id,at,body,created_at,updated_at) VALUES(1,1,1,12.5,'mooi stuk',1,1);`)
+	exec(string(editions))
+	exec(`INSERT INTO recordings(id,workspace_id,name,day,size,state,source_id,source_rev) VALUES(2,1,'Editie','2026-12-01',5,'published',1,2);
+ PRAGMA user_version=17`)
+	if err := CheckUpgrade(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := Migrate(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cols := func(db *sql.DB) string {
+		t.Helper()
+		var s string
+		if err := db.QueryRow(`SELECT group_concat(name || ' ' || type || ' ' || "notnull" || ' ' || coalesce(dflt_value,''), ',') FROM (SELECT * FROM pragma_table_info('recordings') ORDER BY name)`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	fresh, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "fresh.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	if err := Migrate(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := cols(c), cols(fresh); a != b {
+		t.Fatalf("recordings columns differ:\n upgraded %s\n fresh    %s", a, b)
+	}
+	var ok bool
+	if err := c.QueryRow(`SELECT
+ (SELECT count(*) FROM sqlite_schema WHERE name IN ('no_raw_publication','recording_edition'))=0
+ AND (SELECT count(*) FROM recordings WHERE visibility='band' AND source_id IS NULL AND source_rev=0)=2
+ AND (SELECT count(*) FROM sqlite_schema WHERE name='recording_helpers')=1
+ AND (SELECT count(*) FROM messages m JOIN conversations v ON v.id=m.conversation_id WHERE v.recording_id=1 AND m.body='mooi stuk' AND m.at=12.5)=1`).Scan(&ok); err != nil || !ok {
+		t.Fatalf("editions not undone or rounds missing: %v", err)
+	}
+	// The old recording can be shared again (the trigger is gone).
+	exec(`UPDATE recordings SET state='published' WHERE id=1`)
+}
+
+func TestEditionsUpgradeRejectsPartial(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "broken.db")
+	c, err := sql.Open("sqlite", "file:"+file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms[:16] {
+		body, _ := migrationFS.ReadFile("migrations/" + m.name)
+		if _, err := c.Exec(string(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = c.Exec("ALTER TABLE recordings ADD COLUMN source_id INTEGER; PRAGMA user_version=17"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckUpgrade(context.Background(), file); err == nil || !strings.Contains(err.Error(), "unexpected recordings schema") {
+		t.Fatalf("partial editions layout accepted: %v", err)
 	}
 }

@@ -5,7 +5,6 @@
 
 import { arranged, type Song } from '../song/parse.ts';
 import { tokenize, bareToken } from '../song/chord.ts';
-import { clampBpm } from './beat.ts';
 
 export interface Shape { b?: number; f: number[]; g: number[] }
 export type Level = 'makkelijk' | 'gemiddeld' | 'lastig';
@@ -138,19 +137,3 @@ export function changesOf<G extends Shape>(song: Song, resolve: (sym: string, se
 
 /** What a drill is stored as: "Am>F". */
 export const changeId = (c: { from: string; to: string }) => `${c.from}>${c.to}`;
-
-/** Target changes per minute at a tempo: one change every two beats (no tempo: 40). */
-export const drillTarget = (bpm: number) => (bpm > 0 ? bpm / 2 : 40);
-
-/**
- * After a drill: suggest a faster tempo when the last two drills at this
- * tempo (newest last) both reached 90% of the target. Null: stay.
- */
-export function suggestBpm(scores: { bpm: number; count: number; seconds?: number }[], bpm: number): number | null {
-  const at = scores.filter(s => s.bpm === bpm).slice(-2);
-  if (at.length < 2 || bpm <= 0) return null;
-  const ok = at.every(s => s.count / ((s.seconds || 60) / 60) >= 0.9 * drillTarget(bpm));
-  if (!ok) return null;
-  const next = clampBpm(bpm + (bpm < 100 ? 8 : 5));
-  return next > bpm ? next : null;
-}

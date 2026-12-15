@@ -23,13 +23,13 @@ func (s *Store) Links(ctx context.Context, m Member) ([]Link, error) {
  SELECT l.ref,'share',v.name,coalesce(c.display_name,''),l.created_at,coalesce(l.expires_at,0),0
  FROM share_links l JOIN voicing_sheets v ON v.id=l.target_id AND v.workspace_id=l.workspace_id
  LEFT JOIN members c ON c.id=l.created_by
- WHERE l.kind='voicing_sheet' AND l.workspace_id=? AND (l.expires_at IS NULL OR l.expires_at>unixepoch())
+ WHERE l.kind='voicing_sheet' AND l.workspace_id=? AND (v.owner_id IS NULL OR v.owner_id=?) AND (l.expires_at IS NULL OR l.expires_at>unixepoch())
  UNION ALL
  SELECT l.ref,'scat',s.title,coalesce(c.display_name,''),l.created_at,coalesce(l.expires_at,0),0
  FROM share_links l JOIN songs s ON s.id=l.target_id AND s.workspace_id=l.workspace_id AND s.deleted_at IS NULL
  LEFT JOIN members c ON c.id=l.created_by
  WHERE l.kind='song' AND l.rights='public-scat' AND l.workspace_id=? AND (l.expires_at IS NULL OR l.expires_at>unixepoch())
- ORDER BY 5 DESC,1`, m.Workspace.ID, m.ID, m.Workspace.ID, m.Workspace.ID)
+ ORDER BY 5 DESC,1`, m.Workspace.ID, m.ID, m.Workspace.ID, m.ID, m.Workspace.ID)
 	if err != nil {
 		return nil, err
 	}
