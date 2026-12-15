@@ -1584,6 +1584,26 @@ export async function listenSongs(songIds: number[]): Promise<{ n: number; missi
   return { n: items.length, missing: found.filter(f => !f).length, fallback: found.filter(f => f && !f.reference).length };
 }
 
+const pubCache = new Map<string, Map<string, number>>();
+/** Per source (not a take) among recs: its chapters that live on as a take the band hears (published or changed,
+ * not withdrawn), so a song's recordings show such a chapter once, as its take. The list leaves the publication
+ * out (it is worked out per recording), so this asks for the few sources involved, cached per revision. */
+async function livePublished(recs: Rec[], all: Rec[]): Promise<Map<number, Map<string, number>>> {
+  const sig = all.filter(r => r.take).map(r => `${r.id}.${r.updated_at}`).join(',');
+  const out = new Map<number, Map<string, number>>();
+  await Promise.all([...new Map(recs.filter(r => !r.take).map(r => [r.id, r])).values()].map(async r => {
+    const key = `${r.id}:${r.rev}:${sig}`;
+    let set = pubCache.get(key);
+    if (!set) {
+      const x = await api<Rec>('GET', `/api/recordings/${r.id}`);
+      if (!x.ok) return;
+      set = new Map((x.j.published ?? []).filter(p => p.state !== 'withdrawn').map(p => [p.chapter, p.take ?? 0] as [string, number]));
+      pubCache.set(key, set);
+    }
+    out.set(r.id, set);
+  }));
+  return out;
+}
 /** The song's Opnames panel: its takes on a timeline (oldest first), the band's reference, A/B. */
 export async function songRecordings(el: HTMLElement, songId: number) {
   if (!app.me) return;
@@ -1591,7 +1611,17 @@ export async function songRecordings(el: HTMLElement, songId: number) {
   const [l, k, x] = await Promise.all([listCached(), api<TakeVote[]>('GET', `/api/recordings/takes?song=${songId}`), api<SongRef[]>('GET', `/api/recordings/refs?song=${songId}`)]);
   let votes: TakeVote[] = k.ok ? k.j : [];
   let ref: SongRef | undefined = x.ok ? x.j[0] : undefined;
-  const all = l.flatMap(r => r.state === 'uploading' ? [] : r.chapters.filter(c => c.song === songId).map(c => ({ r, c, recording: r.id, chapter: c.id, day: r.day })));
+  const found = l.flatMap(r => r.state === 'uploading' ? [] : r.chapters.filter(c => c.song === songId).map(c => ({ r, c, recording: r.id, chapter: c.id, day: r.day })));
+  // A session chapter that is published shows as its take only (the take is what the band hears), not twice.
+  const live = await livePublished(found.map(h => h.r), l);
+  const all = found.filter(h => h.r.take || !live.get(h.r.id)?.has(h.chapter));
+  // A favourite given to a session chapter before it was published counts for its take.
+  const takeChapter = new Map(all.filter(h => h.r.take).map(h => [h.r.id, h.chapter]));
+  const remap = (vs: TakeVote[]) => vs.map(v => {
+    const t = v.chapter ? live.get(v.recording)?.get(v.chapter) : undefined;
+    return t && takeChapter.has(t) ? { ...v, recording: t, chapter: takeChapter.get(t)! } : v;
+  });
+  votes = remap(votes);
   if (!el.isConnected) return;
   if (!all.length) { el.innerHTML = '<p class="small">Nog geen opnames van dit liedje. Publiceer takes uit een sessie (Opnames) en ze verschijnen hier.</p>'; return }
   type Hit = (typeof all)[number];
@@ -1679,7 +1709,7 @@ export async function songRecordings(el: HTMLElement, songId: number) {
       const mineHere = votes.some(v => v.member === app.me?.id && takeKey(v) === takeKey(h));
       const r = mineHere ? await api('DELETE', `/api/recordings/takes?song=${songId}`) : await api<TakeVote[]>('PUT', '/api/recordings/takes', { song: songId, recording: h.r.id, chapter: h.chapter });
       if (!r.ok) { toast('Dat lukte niet.'); return }
-      votes = mineHere ? votes.filter(v => v.member !== app.me?.id) : r.j;
+      votes = mineHere ? votes.filter(v => v.member !== app.me?.id) : remap(r.j as TakeVote[]);
       if (!mineHere) toast(me ? 'Je favoriete take is veranderd.' : 'Jouw favoriete take (alleen voor jou).', 3000, 'nod');
       takes = [...takes.filter(v => v.song !== songId), ...votes.map(v => ({ ...v, song: songId }))];
       draw();
@@ -1699,7 +1729,10 @@ export async function recSong(id: number | null) {
   if (!id || !app.me) return;
   const l = await listCached();
   if (barSong !== id) return;
-  const n = l.filter(r => r.state !== 'uploading' && r.chapters.some(c => c.song === id)).length;
+  const mine = l.filter(r => r.state !== 'uploading' && r.chapters.some(c => c.song === id));
+  const live = await livePublished(mine, l);
+  if (barSong !== id) return;
+  const n = mine.filter(r => r.take || r.chapters.some(c => c.song === id && !live.get(r.id)?.has(c.id))).length;
   b.innerHTML = `${icon('wave')}<span class="tkl"> Opnames</span>${n ? ` <span class="tkn">${n}</span>` : ''}`;
 }
 function openSongRecs() {
