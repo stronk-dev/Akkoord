@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// recWithSong makes a band song and a complete recording of 600 s with one
+// recWithSong makes a band song and a published recording of 600 s with one
 // chapter linked to it, uploaded by c.
 func recWithSong(t *testing.T, c *client) (rec recDoc, song int64) {
 	t.Helper()
@@ -20,7 +20,7 @@ func recWithSong(t *testing.T, c *client) (rec recDoc, song int64) {
 	c.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-12", "size": len(data)}, &rec)
 	chunk(c, rec.ID, 0, data)
 	c.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, &rec)
-	edit := map[string]any{"name": "Repetitie", "day": "2026-12-12", "state": "draft", "duration": 600.0, "rev": rec.Rev,
+	edit := map[string]any{"name": "Repetitie", "day": "2026-12-12", "state": "published", "duration": 600.0, "rev": rec.Rev,
 		"chapters": []any{map[string]any{"start": 30, "end": 200, "title": "Een", "song": s.ID}, map[string]any{"start": 250, "end": 400, "title": "Twee"}},
 		"skips":    []any{map[string]any{"start": 0, "end": 30}, map[string]any{"start": 200, "end": 250}}}
 	if code := c.do("PUT", "/api/recordings/"+itoa(rec.ID), edit, &rec); code != 200 {
@@ -220,6 +220,26 @@ func TestRecordingTakes(t *testing.T) {
 	if a.do("GET", "/api/recordings/takes?song="+itoa(song), nil, &list); len(list) != 1 || list[0].Name != "Anna" {
 		t.Fatalf("after clear = %+v", list)
 	}
+	// A withdrawn recording must disappear from the song panel and all votes.
+	path := "/api/recordings/" + itoa(rec.ID)
+	edit := map[string]any{"day": rec.Day, "state": "draft", "duration": 600, "rev": rec.Rev, "chapters": rec.Chapters}
+	if code := a.do("PUT", path, edit, nil); code != 200 {
+		t.Fatalf("withdraw = %d", code)
+	}
+	if code := b.do("PUT", path, edit, nil); code != 404 {
+		t.Fatalf("withdrawn recording exposed by stale edit = %d", code)
+	}
+	for _, p := range []string{"/api/recordings/takes", "/api/recordings/takes?song=" + itoa(song)} {
+		if code := b.do("GET", p, nil, &list); code != 200 || len(list) != 0 {
+			t.Fatalf("private votes = %d %+v", code, list)
+		}
+	}
+	if code := b.do("PUT", "/api/recordings/takes", map[string]any{"song": song, "recording": rec.ID, "chapter": ch}, nil); code != 400 {
+		t.Fatalf("vote on a draft = %d", code)
+	}
+	if code := a.do("GET", "/api/recordings/takes", nil, &list); code != 200 || len(list) != 1 {
+		t.Fatalf("owner votes = %d %+v", code, list)
+	}
 	// Deleting the recording drops the takes.
 	a.do("DELETE", "/api/recordings/"+itoa(rec.ID), nil, nil)
 	if a.do("GET", "/api/recordings/takes", nil, &list); len(list) != 0 {
@@ -295,6 +315,25 @@ func TestRecordingCondensedVersion(t *testing.T) {
 	}
 	if code := a.do("POST", "/api/recordings", map[string]any{"parent": sh1.ID, "size": 10, "duration": 5}, nil); code != 400 {
 		t.Fatalf("condensed of a condensed = %d", code)
+	}
+	// The short inherits the original's privacy, even for the short's creator.
+	path := "/api/recordings/" + itoa(rec.ID)
+	edit := map[string]any{"day": rec.Day, "state": "draft", "duration": 600, "rev": rec.Rev}
+	if code := a.do("PUT", path, edit, &rec); code != 200 {
+		t.Fatalf("unpublish = %d", code)
+	}
+	for _, id := range []int64{rec.ID, sh1.ID} {
+		p := "/api/recordings/" + itoa(id) + "/audio"
+		if code, _, _ := b.raw("GET", p, nil, nil); code != 404 {
+			t.Fatalf("hidden audio = %d", code)
+		}
+		if code, _, _ := a.raw("GET", p, nil, nil); code != 200 {
+			t.Fatalf("uploader audio = %d", code)
+		}
+	}
+	edit["state"], edit["rev"] = "published", rec.Rev
+	if code := a.do("PUT", path, edit, &rec); code != 200 {
+		t.Fatalf("republish = %d", code)
 	}
 	// A new one replaces the old (row and file).
 	sh2 := upload(a, 120)

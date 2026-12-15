@@ -33,7 +33,7 @@ const (
 // it writes the error and returns a recording with Parent 0.
 func (s *server) shortMeta(w http.ResponseWriter, r *http.Request, q *recReq) (store.Recording, string) {
 	m := member(r)
-	p, err := s.st.Recording(r.Context(), m.Workspace.ID, q.Parent)
+	p, err := s.st.RecordingFor(r.Context(), m, q.Parent)
 	if errors.Is(err, store.ErrNotFound) || err == nil && (p.State == "uploading" || p.Parent != 0) {
 		writeErr(w, http.StatusBadRequest, "unknown recording")
 		return store.Recording{}, ""
@@ -231,7 +231,7 @@ func (s *server) deleteRecComment(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) listTakes(w http.ResponseWriter, r *http.Request) {
 	song, _ := strconv.ParseInt(r.URL.Query().Get("song"), 10, 64)
-	ts, err := s.st.Takes(r.Context(), member(r).Workspace.ID, max(song, 0))
+	ts, err := s.st.Takes(r.Context(), member(r), max(song, 0))
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -249,7 +249,7 @@ func (s *server) setTake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, q.Recording)
+	rec, err := s.st.RecordingFor(r.Context(), m, q.Recording)
 	if errors.Is(err, store.ErrNotFound) || err == nil && (rec.State == "uploading" || rec.Parent != 0) {
 		writeErr(w, http.StatusBadRequest, "unknown recording")
 		return
@@ -274,7 +274,10 @@ func (s *server) setTake(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	ts, err := s.st.Takes(r.Context(), m.Workspace.ID, q.Song)
+	if rec.Shared {
+		announceRecording(w)
+	}
+	ts, err := s.st.Takes(r.Context(), m, q.Song)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -288,6 +291,7 @@ func (s *server) clearTake(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "song required")
 		return
 	}
+	announceRecording(w) // removing a vote carries no recording id
 	if err := s.st.ClearTake(r.Context(), member(r), song); err != nil {
 		serverErr(w, err)
 		return

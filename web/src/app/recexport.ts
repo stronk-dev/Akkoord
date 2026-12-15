@@ -63,14 +63,14 @@ export function exportHtml(r: ExRec): string {
       <select data-ex="ch" aria-label="Kanalen"><option value="1"${o.ch === 1 ? ' selected' : ''}>Mono</option><option value="2"${o.ch === 2 ? ' selected' : ''}>Stereo</option></select>
       ${o.fmt === 'wav' ? `<select data-ex="rate" aria-label="Kwaliteit"><option value="22050"${o.rate === 22050 ? ' selected' : ''}>22,05 kHz</option><option value="44100"${o.rate === 44100 ? ' selected' : ''}>44,1 kHz</option></select>` : ''}
     </div>
-    ${all ? `<label class="chk small" data-tip="De band luistert dan naar deze kortere versie (sneller laden); met Alles afspelen hoor je nog steeds alles"><input type="checkbox" data-ex="band"${o.band ? ' checked' : ''}> Ook als ingekorte versie voor de band uploaden</label>` : ''}
+    ${all ? `<label class="chk small" data-tip="Deze versie volgt de zichtbaarheid van de opname. Met Alles afspelen blijft ook het origineel beschikbaar."><input type="checkbox" data-ex="band"${o.band ? ' checked' : ''}> Ingekorte versie bij de opname bewaren</label>` : ''}
     <p class="small">${clock(secs)} · ongeveer ${mb(size)}${o.fmt === 'opus' ? ` · maken duurt ${clock(secs)}; laat dit tabblad open` : ''}</p>
     <div class="row">
       ${busy ? `<button class="sm" data-a="excancel">Stoppen</button>` : `<button class="pri sm" data-a="exgo"${keeps.length ? '' : ' disabled'}>${icon('download')} Maken</button>`}
       ${job?.url && job.id === r.id ? `<a class="btn sm" id="rExLink" href="${job.url}" download="${esc(job.name!)}">${icon('download')} ${esc(job.name!)} (${mb(job.bytes ?? 0)})</a>` : ''}
     </div>
     ${busy || (job && job.id === r.id && job.msg) ? `<div class="rprog an"><i id="rExBar" style="width:${Math.floor((job!.frac) * 100)}%"></i></div><p class="small" id="rExTxt">${esc(job!.msg)}</p>` : ''}
-    ${sh ? `<p class="small">${icon('hop')} Ingekorte versie voor de band: ${clock(sh.duration)} · ${mb(sh.size)}${sh.uploaded_by ? ` · door ${esc(sh.uploaded_by)}` : ''}.
+    ${sh ? `<p class="small">${icon('hop')} Ingekorte versie: ${clock(sh.duration)} · ${mb(sh.size)}${sh.uploaded_by ? ` · door ${esc(sh.uploaded_by)}` : ''}.
       ${shortStale(r) ? '<b>Verouderd:</b> wat er overgeslagen wordt is sindsdien veranderd; maak hem opnieuw.' : ''}
       <button class="lnk" data-a="exshortdel">Weghalen</button></p>` : ''}`;
 }
@@ -105,7 +105,7 @@ export async function exportAction(b: HTMLElement, r: ExRec, onShort: (r: { id: 
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Echt weghalen?'; return true }
       const res = await api('DELETE', `/api/recordings/${r.short.id}`);
       if (!res.ok && res.status !== 404) { toast('Weghalen lukte niet.'); return true }
-      onShort({ id: r.id, short: null }); toast('De band luistert weer naar de hele opname.');
+      onShort({ id: r.id, short: null }); toast('Ingekorte versie verwijderd.');
       return true;
     }
     case 'exgo': await run(r, onShort); return true;
@@ -206,7 +206,7 @@ async function opusOf(src: ReturnType<typeof fileBytes>, cond: Condenser, rate: 
 
 /** Upload the condensed whole recording as its "ingekorte versie". */
 async function uploadShort(r: ExRec, blob: Blob, cuts: Span[], secs: number, onShort: (r: { id: number; short: ExShort | null }) => void) {
-  progress(0, 'Uploaden voor de band…');
+  progress(0, 'Ingekorte versie uploaden…');
   const c = await api<{ id: number }>('POST', '/api/recordings', { parent: r.id, cuts, duration: Math.round(secs * 1000) / 1000, size: blob.size, name: r.name, day: r.day });
   if (!c.ok) { progress(0, c.status === 413 ? 'Te groot voor de server; kies Opus of een lagere kwaliteit.' : 'Uploaden lukte niet.'); return }
   const CH = 16 << 20;
@@ -217,15 +217,15 @@ async function uploadShort(r: ExRec, blob: Blob, cuts: Span[], secs: number, onS
       res = await fetch(`/api/recordings/${c.j.id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: blob.slice(sent, Math.min(blob.size, sent + CH)), headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
       j = await res.json().catch(() => null);
     } catch { res = null }
-    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(sent / blob.size, `Uploaden voor de band: ${Math.floor((sent / blob.size) * 100)}%`); continue }
+    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(sent / blob.size, `Ingekorte versie uploaden: ${Math.floor((sent / blob.size) * 100)}%`); continue }
     if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) { progress(0, 'Uploaden lukte niet.'); return }
     await new Promise(res2 => setTimeout(res2, 2000 * tries));
   }
   const done = await api('POST', `/api/recordings/${c.j.id}/complete`, undefined, true);
   if (!done.ok) { progress(0, 'Afronden lukte niet.'); return }
   const g = await api<{ short: ExShort | null }>('GET', `/api/recordings/${r.id}`);
-  progress(1, 'De band luistert nu naar de ingekorte versie.');
-  toast('Ingekorte versie staat klaar voor de band.', 5000, 'nod');
+  progress(1, 'Ingekorte versie opgeslagen.');
+  toast('Ingekorte versie opgeslagen.', 5000, 'nod');
   if (g.ok) onShort({ id: r.id, short: g.j.short });
 }
 

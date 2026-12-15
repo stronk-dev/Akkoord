@@ -80,6 +80,8 @@ try {
   const named = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0]?.song===${s1.id}&&r.chapters[1]?.song===${s2.id}&&r`, 8000);
   check(named && named.chapters[0].title === 'Eerste nummer' && named.chapters[1].item === 2, 'chapters linked to the setlist songs', named?.chapters);
 
+  check(await A.ev(`return document.querySelector('#rMain').textContent.includes('Privéconcept')`), 'the uploader sees that the draft is private');
+  check(await B.ev(`return !(await (await fetch('/api/recordings')).json()).some(r=>r.id===${id}) && (await fetch('/api/recordings/${id}/audio',{headers:{Range:'bytes=0-9'}})).status===404`), 'another member cannot list or play a draft');
   await A.click('[data-a=publish]');
   check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).state==='published'`), 'published');
 
@@ -182,6 +184,14 @@ try {
   await B.ev(`document.getElementById('rAll').click()`);
   check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Alles afspelen" plays the whole file again');
   await B.ev(`document.getElementById('rAll').click()`);
+
+  // The uploader can withdraw the recording, including a short made by Bas.
+  await A.go('/opnames/' + id);
+  await A.click('[data-a=edit]');
+  await A.click('[data-a=unpublish]');
+  check(await A.until(`return document.querySelector('[data-a=publish]') && document.querySelector('#rMain').textContent.includes('Privéconcept')`), 'the uploader can make it private again');
+  check(await B.until(`return !document.querySelector('#rChaps')&&!document.querySelector('#rList [data-id="${id}"]')&&!${au}.getAttribute('src')`), 'the other member loses the open entry and player');
+  check(await B.ev(`return (await fetch('/api/recordings/${short.id}/audio',{headers:{Range:'bytes=0-9'}})).status===404`), 'the old condensed audio URL is private too');
 
   // Resume: a broken-off upload continues from what the server has.
   await A.go('/opnames');

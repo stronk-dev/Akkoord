@@ -266,6 +266,9 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		h(rec, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 		// Tell the rest of the band something changed, so open pages refresh now.
 		if t := topicOf(r.URL.Path); t != "" && rec.status >= 200 && rec.status < 300 {
+			if t == "recordings" && !rec.sharedRecording {
+				return
+			}
 			s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)})
 		}
 	})

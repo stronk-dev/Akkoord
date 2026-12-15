@@ -139,10 +139,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
-	where := r.URL.Query().Get("where")
-	if len(where) > 120 {
-		where = where[:120]
-	}
+	where := presencePath(r.URL.Query().Get("where"))
 	c := &liveConn{ws: m.Workspace.ID, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.hub.mu.Lock()
@@ -215,10 +212,7 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 	}
 	client := clientID(r)
 	if in.Where != nil { // presence update: where this page is now
-		where := *in.Where
-		if len(where) > 120 {
-			where = where[:120]
-		}
+		where := presencePath(*in.Where)
 		s.hub.mu.Lock()
 		for c := range s.hub.conns {
 			if c.ws == m.Workspace.ID && c.pres.Client == client && client != "" {
@@ -237,7 +231,25 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 // recorder remembers the status a handler wrote.
 type recorder struct {
 	http.ResponseWriter
-	status int
+	status          int
+	sharedRecording bool
+}
+
+// Recording changes are private by default, including their paths in live events.
+func announceRecording(w http.ResponseWriter) {
+	if rec, ok := w.(*recorder); ok {
+		rec.sharedRecording = true
+	}
+}
+
+func presencePath(where string) string {
+	if strings.HasPrefix(where, "/opnames/") {
+		return "/opnames"
+	}
+	if len(where) > 120 {
+		return where[:120]
+	}
+	return where
 }
 
 func (r *recorder) WriteHeader(code int) {

@@ -86,6 +86,8 @@ func TestRecordingUploadPlayDelete(t *testing.T) {
 	b := joined(t, ts, st, ws1, "Bas")
 	x := joined(t, ts, st, ws2, "X")
 
+	events, closeEvents := stream(t, b, "listener")
+	defer closeEvents()
 	data := fakeMP3(100_000)
 	var rec recDoc
 	if code := a.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-12", "part": "avond", "size": len(data), "type": "audio/mpeg"}, &rec); code != 201 {
@@ -140,9 +142,41 @@ func TestRecordingUploadPlayDelete(t *testing.T) {
 		t.Fatalf("chunk after complete = %d", code)
 	}
 
-	// The band sees the draft; another band sees nothing.
-	if b.do("GET", "/api/recordings", nil, &list); len(list) != 1 || list[0].State != "draft" {
-		t.Fatalf("band list = %+v", list)
+	// Completion does not grant access, even to someone with the URL.
+	if a.do("GET", "/api/recordings", nil, &list); len(list) != 1 || list[0].State != "draft" {
+		t.Fatalf("owner list = %+v", list)
+	}
+	if code := b.do("GET", "/api/recordings", nil, &list); code != 200 || len(list) != 0 {
+		t.Fatalf("band list = %d %+v", code, list)
+	}
+	for _, p := range []string{path, path + "/audio", path + "/comments"} {
+		if code, _, _ := b.raw("GET", p, nil, map[string]string{"Range": "bytes=0-9"}); code != 404 {
+			t.Fatalf("draft GET %s = %d", p, code)
+		}
+	}
+	if code := b.do("DELETE", path, nil, nil); code != 404 {
+		t.Fatalf("draft DELETE = %d", code)
+	}
+	if code := b.do("POST", path+"/complete", nil, nil); code != 404 {
+		t.Fatalf("draft complete = %d", code)
+	}
+	if code := b.do("POST", "/api/recordings", map[string]any{"parent": rec.ID, "size": 100, "duration": 1}, nil); code != 400 {
+		t.Fatalf("draft short = %d", code)
+	}
+	edit := map[string]any{"day": rec.Day, "state": "published", "duration": 60, "rev": rec.Rev}
+	if code := b.do("PUT", path, edit, nil); code != 404 {
+		t.Fatalf("non-owner publish = %d", code)
+	}
+	if code := a.do("PUT", path, edit, &rec); code != 200 {
+		t.Fatalf("publish = %d", code)
+	}
+	// Upload, completion and draft changes must not disclose even a path.
+	if ev, ok := next(t, events, "changed"); !ok || ev.Path != path {
+		t.Fatalf("first event should be publication, got %+v", ev)
+	}
+	edit["rev"], edit["state"] = rec.Rev, "draft"
+	if code := b.do("PUT", path, edit, nil); code != 403 {
+		t.Fatalf("non-owner unpublish = %d", code)
 	}
 	for _, p := range []string{path, path + "/audio"} {
 		if code := x.do("GET", p, nil, nil); code != 404 {

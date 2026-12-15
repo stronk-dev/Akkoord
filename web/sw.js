@@ -15,8 +15,8 @@ const SHELL_URL = '/liedjes';
 const TIMEOUT = 4000;
 
 // Never cache: public token lookups, approval polling, auth, the live channel.
-// Recording audio is big and streamed with Range requests: never through the cache.
-const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|account|devices|recover|recordings\/\d+\/audio)/;
+// Publication can be withdrawn. Never replay recording metadata or audio offline.
+const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|account|devices|recover|recordings(?:\/|$))/;
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -29,6 +29,11 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('akkoord-shell-') && k !== SHELL) await caches.delete(k);
+    // Remove recording responses kept by earlier builds without touching song drafts.
+    const data = await caches.open(DATA);
+    for (const req of await data.keys()) {
+      if (/^\/api\/recordings(?:\/|$)/.test(new URL(req.url).pathname)) await data.delete(req);
+    }
     await self.clients.claim();
   })());
 });

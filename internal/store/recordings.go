@@ -10,6 +10,8 @@ import (
 // Recording is a session recording's metadata. The audio itself is a file
 // owned by the server package; Ext is empty until the first chunk was sniffed.
 type Recording struct {
+	Owner      int64           `json:"-"` // uploader of the original
+	Shared     bool            `json:"-"` // original is published
 	ID         int64           `json:"id"`
 	Name       string          `json:"name"`
 	Day        string          `json:"day"`
@@ -65,10 +67,10 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 }
 
 // Recordings lists a band's recordings, newest day first, without peaks.
-// Unfinished uploads are only listed for their uploader.
+// Only the uploader can see unfinished uploads and drafts.
 func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+`
-		WHERE r.workspace_id = ? AND r.parent_id IS NULL AND (r.state != 'uploading' OR r.uploaded_by = ?)
+		WHERE r.workspace_id = ? AND r.parent_id IS NULL AND (r.state = 'published' OR r.uploaded_by = ?)
 		ORDER BY r.day DESC, r.part = 'avond' DESC, r.id DESC`, ws, viewer)
 	if err != nil {
 		return nil, err
@@ -85,12 +87,29 @@ func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, 
 	return out, rows.Err()
 }
 
-// Recording loads one recording with its peaks and, for a parent, its newest
+// RecordingFor applies the original recording's visibility even to a direct
+// request for a condensed file uploaded by another member.
+func (s *Store) RecordingFor(ctx context.Context, m Member, id int64) (Recording, error) {
+	r, err := s.recording(ctx, m.Workspace.ID, id)
+	if err != nil {
+		return Recording{}, err
+	}
+	if r.State == "uploading" && r.Uploader != m.ID || !r.Shared && r.Owner != m.ID {
+		return Recording{}, ErrNotFound
+	}
+	return r, nil
+}
+
+// recording loads one recording with its peaks and, for a parent, its newest
 // complete condensed version.
-func (s *Store) Recording(ctx context.Context, ws, id int64) (Recording, error) {
+func (s *Store) recording(ctx context.Context, ws, id int64) (Recording, error) {
 	var peaks string
-	r, err := scanRecording(s.DB.QueryRowContext(ctx, `SELECT `+recCols+`, r.peaks_json`+recFrom+`
-		WHERE r.workspace_id = ? AND r.id = ?`, ws, id), &peaks)
+	var owner int64
+	var shared bool
+	r, err := scanRecording(s.DB.QueryRowContext(ctx, `SELECT `+recCols+`, r.peaks_json, coalesce(root.uploaded_by, 0), root.state = 'published'`+recFrom+`
+		JOIN recordings root ON root.id = coalesce(r.parent_id, r.id) AND root.workspace_id = r.workspace_id
+		WHERE r.workspace_id = ? AND r.id = ?`, ws, id), &peaks, &owner, &shared)
+	r.Owner, r.Shared = owner, shared
 	if err != nil {
 		return r, err
 	}
@@ -159,7 +178,7 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 		return Recording{}, err
 	}
 	id, _ := res.LastInsertId()
-	return s.Recording(ctx, m.Workspace.ID, id)
+	return s.RecordingFor(ctx, m, id)
 }
 
 // SetRecordingType records what the first chunk turned out to be.
@@ -189,20 +208,22 @@ func (s *Store) CompleteRecording(ctx context.Context, ws, id int64) error {
 
 // UpdateRecording saves metadata, chapters and skips (and peaks when not nil)
 // only on the current rev; otherwise ErrStale with the current recording.
-func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Recording) (Recording, error) {
+func (s *Store) UpdateRecording(ctx context.Context, m Member, baseRev int64, r Recording) (Recording, error) {
+	ws := m.Workspace.ID
 	if err := s.checkLinks(ctx, ws, r); err != nil {
 		return Recording{}, err
 	}
 	peaks := sql.NullString{String: string(r.Peaks), Valid: r.Peaks != nil}
 	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
 		state = ?, duration = ?, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json), rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading' AND parent_id IS NULL`,
+		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading' AND parent_id IS NULL
+		AND (uploaded_by = ? OR (state = 'published' AND ? = 'published'))`,
 		r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), r.State, r.Duration,
-		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev)
+		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev, m.ID, r.State)
 	if err != nil {
 		return Recording{}, err
 	}
-	cur, err := s.Recording(ctx, ws, r.ID)
+	cur, err := s.RecordingFor(ctx, m, r.ID)
 	if err != nil {
 		return Recording{}, err
 	}
@@ -214,7 +235,7 @@ func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Record
 
 // DeleteRecording removes the row and returns it, so the caller can remove the file.
 func (s *Store) DeleteRecording(ctx context.Context, ws, id int64) (Recording, error) {
-	r, err := s.Recording(ctx, ws, id)
+	r, err := s.recording(ctx, ws, id)
 	if err != nil {
 		return r, err
 	}

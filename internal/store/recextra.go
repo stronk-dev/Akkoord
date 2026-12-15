@@ -115,10 +115,12 @@ type Take struct {
 }
 
 // Takes lists the band's favourite takes, of one song when song != 0.
-func (s *Store) Takes(ctx context.Context, ws, song int64) ([]Take, error) {
+func (s *Store) Takes(ctx context.Context, m Member, song int64) ([]Take, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT t.member_id, coalesce(m.display_name, ''), t.song_id, t.recording_id, t.chapter
 		FROM recording_takes t LEFT JOIN members m ON m.id = t.member_id
-		WHERE t.workspace_id = ? AND (? = 0 OR t.song_id = ?) ORDER BY t.song_id, t.updated_at`, ws, song, song)
+		JOIN recordings r ON r.id = t.recording_id AND r.workspace_id = t.workspace_id
+		WHERE t.workspace_id = ? AND (r.state = 'published' OR r.uploaded_by = ?)
+		AND (? = 0 OR t.song_id = ?) ORDER BY t.song_id, t.updated_at`, m.Workspace.ID, m.ID, song, song)
 	if err != nil {
 		return nil, err
 	}

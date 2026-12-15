@@ -319,17 +319,14 @@ func (s *server) listRecordings(w http.ResponseWriter, r *http.Request) {
 }
 
 // recording loads one recording of the member's band, writing 404 if not
-// found. Unfinished uploads exist only for their uploader.
+// found. Drafts and unfinished uploads exist only for their uploader.
 func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Recording, bool) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return store.Recording{}, false
 	}
 	m := member(r)
-	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, id)
-	if err == nil && rec.State == "uploading" && rec.Uploader != m.ID {
-		err = store.ErrNotFound
-	}
+	rec, err := s.st.RecordingFor(r.Context(), m, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return rec, false
@@ -337,6 +334,9 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 	if err != nil {
 		serverErr(w, err)
 		return rec, false
+	}
+	if rec.Shared && rec.State != "uploading" {
+		announceRecording(w)
 	}
 	return rec, true
 }
@@ -560,10 +560,13 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 	if rec.Parent != 0 {
 		s.dropShorts(r, rec.Parent, rec.ID)
 	}
-	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.ID)
+	rec, err := s.st.RecordingFor(r.Context(), m, rec.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
+	}
+	if rec.Shared {
+		announceRecording(w)
 	}
 	writeJSON(w, http.StatusOK, rec)
 }
@@ -583,7 +586,17 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if old, err := s.st.Recording(r.Context(), m.Workspace.ID, id); err == nil && old.Parent != 0 {
+	unlock := s.recLocks.lock(id)
+	defer unlock()
+	old, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	if q.State == "draft" && old.Uploader != m.ID && old.Parent == 0 {
+		writeErr(w, http.StatusForbidden, "only the uploader can unpublish")
+		return
+	}
+	if old.Parent != 0 {
 		writeErr(w, http.StatusBadRequest, "a condensed version cannot be edited")
 		return
 	}
@@ -598,7 +611,7 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.ID = id
-	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, q.Rev, rec)
+	cur, err := s.st.UpdateRecording(r.Context(), m, q.Rev, rec)
 	switch {
 	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
 		writeErr(w, http.StatusConflict, "upload not complete")
@@ -609,6 +622,9 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverErr(w, err)
 	default:
+		if cur.Shared {
+			announceRecording(w)
+		}
 		writeJSON(w, http.StatusOK, cur)
 	}
 }
