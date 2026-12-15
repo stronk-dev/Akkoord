@@ -475,14 +475,16 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 		return errors.New("nothing left to render")
 	}
 	c := newCondenser(keeps, chs, rec.Duration, renderRate, 2)
-	limiter := slices.ContainsFunc(chs, func(c recChapter) bool { return c.Gain > 0 })
+	c.setRecGain(rec.Gain)
+	// Boosted somewhere (the recording, or a chapter on top of it): a limiter keeps the peaks in.
+	limiter := rec.Gain > 0 || slices.ContainsFunc(chs, func(c recChapter) bool { return rec.Gain+c.Gain > 0 })
 	progress := func(f float64) { s.progress(q, f) }
 	if q.Kind == "chapter" {
 		out := s.derivedPath(rec.ID, chapterFile(q.Chapter))
-		return s.ff.render(ctx, file, out, c, renderOpts{limiter: limiter}, progress)
+		return s.ff.render(ctx, file, out, c, renderOpts{norm: rec.Norm, limiter: limiter}, progress)
 	}
 	tmp := s.derivedPath(rec.ID, "short.webm")
-	if err := s.ff.render(ctx, file, tmp, c, renderOpts{limiter: limiter}, progress); err != nil {
+	if err := s.ff.render(ctx, file, tmp, c, renderOpts{norm: rec.Norm, limiter: limiter}, progress); err != nil {
 		return err
 	}
 	st, err := os.Stat(tmp)

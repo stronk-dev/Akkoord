@@ -38,19 +38,21 @@ import (
 
 const takeBitrate = "160k" // the band's copy of these songs: more than the 96k listening proxy
 
-// takeSpec is what a take was cut from: the source spans, the gain (the
+// takeSpec is what a take was cut from: the source spans and levels (the
 // audio) and the chapter's title, song, setlist item and markers.
 type takeSpec struct {
-	Keeps []recSpan `json:"k"`
-	Gain  float64   `json:"g,omitempty"`
-	Title string    `json:"t,omitempty"`
-	Song  int64     `json:"s,omitempty"`
-	Item  *int      `json:"i,omitempty"`
-	Marks []recMark `json:"m,omitempty"`
+	Keeps   []recSpan `json:"k"`
+	Gain    float64   `json:"g,omitempty"`  // the chapter's
+	RecGain float64   `json:"rg,omitempty"` // the whole recording's
+	Norm    bool      `json:"n,omitempty"`  // the recording is normalised
+	Title   string    `json:"t,omitempty"`
+	Song    int64     `json:"s,omitempty"`
+	Item    *int      `json:"i,omitempty"`
+	Marks   []recMark `json:"m,omitempty"`
 }
 
 func (s takeSpec) audio() string {
-	b, _ := json.Marshal(takeSpec{Keeps: s.Keeps, Gain: s.Gain})
+	b, _ := json.Marshal(takeSpec{Keeps: s.Keeps, Gain: s.Gain, RecGain: s.RecGain, Norm: s.Norm})
 	return string(b)
 }
 func (s takeSpec) String() string { b, _ := json.Marshal(s); return string(b) }
@@ -66,19 +68,22 @@ func parseSpec(v string) takeSpec { var s takeSpec; json.Unmarshal([]byte(v), &s
 // takePlan: one chapter of a source on the take's own clock.
 type takePlan struct {
 	spec     takeSpec
+	baked    bool       // the levels are in the audio (server render)
 	chapter  recChapter // the take's single chapter (ID to be filled in)
 	duration float64
 }
 
 // planTake cuts chapter c of src out of its skips (nil: nothing playable).
-// baked: the gain is applied to the audio (server render), so the take's
-// chapter does not apply it again; the browser render does not apply it.
+// baked: the levels the uploader set (the recording's normalising and gain,
+// the chapter's gain) are applied to the audio (server render), so the take
+// does not apply the gains again; the browser render applies none, so the
+// take carries them (see takeRecord).
 func planTake(src store.Recording, skips []recSpan, c recChapter, baked bool) *takePlan {
 	keeps := keepSpansOf(skips, c.Start, min(c.End, src.Duration))
 	if len(keeps) == 0 {
 		return nil
 	}
-	p := &takePlan{spec: takeSpec{Keeps: keeps, Gain: c.Gain, Title: c.Title, Song: c.Song, Item: c.Item, Marks: c.Marks}}
+	p := &takePlan{spec: takeSpec{Keeps: keeps, Gain: c.Gain, RecGain: src.Gain, Norm: src.Norm, Title: c.Title, Song: c.Song, Item: c.Item, Marks: c.Marks}, baked: baked}
 	var marks []recMark
 	used := make([]bool, len(c.Marks))
 	for _, k := range keeps {
@@ -117,7 +122,10 @@ func takeRecord(src store.Recording, c recChapter, i int, p *takePlan, old *stor
 			ch.ID, ch.Keep = oc[0].ID, ch.Keep || oc[0].Keep
 		}
 	}
-	out := store.Recording{Name: takeName(src, c, i), Duration: p.duration, Source: src.ID, SourceChapter: c.ID, SourceRev: src.Rev, SourceSpec: p.spec.String()}
+	out := store.Recording{Name: takeName(src, c, i), Duration: p.duration, Source: src.ID, SourceChapter: c.ID, SourceRev: src.Rev, SourceSpec: p.spec.String(), Norm: src.Norm}
+	if !p.baked {
+		out.Gain = src.Gain
+	}
 	out.Chapters, _ = json.Marshal([]recChapter{ch})
 	return out
 }
@@ -127,6 +135,7 @@ type chapterPub struct {
 	Chapter string `json:"chapter"`
 	State   string `json:"state"`          // published | changed | withdrawn (no entry: not published)
 	Take    int64  `json:"take,omitempty"` // when the viewer may see the take
+	Name    string `json:"name,omitempty"` // and its name
 }
 
 // publication lists the state of src's chapters (src was checked visible to viewer).
@@ -157,7 +166,7 @@ func (s *server) publication(ctx context.Context, ws int64, src store.Recording,
 			pub.State = "withdrawn"
 		}
 		if t.VisibleTo(viewer) {
-			pub.Take = t.ID
+			pub.Take, pub.Name = t.ID, t.Name
 		}
 		out = append(out, pub)
 	}
@@ -352,9 +361,10 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 		}
 		c := chs[wk.i]
 		cond := newCondenser(wk.p.spec.Keeps, chs, src.Duration, renderRate, 2)
+		cond.setRecGain(src.Gain)
 		tmp := s.derivedPath(src.ID, "take.webm")
 		progress := func(f float64) { s.progress(q, (float64(k)+f*0.99)/float64(len(todo))) }
-		if err := s.ff.render(ctx, file, tmp, cond, renderOpts{limiter: c.Gain > 0, raw: true, bitrate: takeBitrate}, progress); err != nil {
+		if err := s.ff.render(ctx, file, tmp, cond, renderOpts{norm: src.Norm, limiter: src.Gain > 0 || src.Gain+c.Gain > 0, bitrate: takeBitrate}, progress); err != nil {
 			return err
 		}
 		st, err := os.Stat(tmp)

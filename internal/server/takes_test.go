@@ -49,6 +49,18 @@ func TestTakePlan(t *testing.T) {
 	if q := planTake(src, skips, c2, true); q.spec.audio() == p.spec.audio() {
 		t.Fatal("a gain change is an audio change")
 	}
+	// The recording's levels are part of the audio too; the browser's take carries them.
+	loud := src
+	loud.Gain, loud.Norm = 4, true
+	if q := planTake(loud, skips, c, true); q.spec.audio() == p.spec.audio() {
+		t.Fatal("a recording gain change is not an audio change")
+	}
+	if r := takeRecord(loud, c, 0, planTake(loud, skips, c, false), nil); r.Gain != 4 || !r.Norm {
+		t.Fatalf("browser take levels %+v", r)
+	}
+	if r := takeRecord(loud, c, 0, planTake(loud, skips, c, true), nil); r.Gain != 0 || !r.Norm {
+		t.Fatalf("server take levels %+v", r)
+	}
 	if planTake(src, skips, recChapter{Start: 3, End: 4.2}, true) != nil {
 		t.Fatal("a chapter inside a skip is playable")
 	}
@@ -248,6 +260,16 @@ func TestTakesPrivacy(t *testing.T) {
 	json.Unmarshal(raw, &tk)
 	if len(tk.Chapters) != 1 || len(tk.Skips) != 0 || tk.Chapters[0].Start != 0 || tk.Chapters[0].End != 0.8 || tk.Chapters[0].Song != f.song || tk.Chapters[0].Marks[0].T != 0.3 {
 		t.Fatalf("take timeline %+v", tk)
+	}
+	var own struct {
+		Source *takeRef
+	}
+	if a.do("GET", tPath, nil, &own); own.Source == nil || own.Source.ID != f.src.ID {
+		t.Fatalf("the uploader's take does not name its source: %+v", own)
+	}
+	var srcView struct{ Editions []takeRef }
+	if a.do("GET", f.path, nil, &srcView); len(srcView.Editions) != 1 || srcView.Editions[0].ID != take || srcView.Editions[0].Name != "Een" {
+		t.Fatalf("the source's editions: %+v", srcView)
 	}
 	var cms []map[string]any
 	if code := b.do("GET", tPath+"/comments", nil, &cms); code != 200 || len(cms) != 0 {
@@ -576,7 +598,7 @@ func TestTakeRealFFmpeg(t *testing.T) {
 	}
 	p := planTake(store.Recording{Duration: 3}, nil, recChapter{Start: 1, End: 2}, true)
 	out := filepath.Join(dir, "take.webm")
-	if err := (tools{ff, fp}).render(context.Background(), in, out, newCondenser(p.spec.Keeps, nil, 3, renderRate, 2), renderOpts{raw: true, bitrate: takeBitrate}, func(float64) {}); err != nil {
+	if err := (tools{ff, fp}).render(context.Background(), in, out, newCondenser(p.spec.Keeps, nil, 3, renderRate, 2), renderOpts{bitrate: takeBitrate}, func(float64) {}); err != nil {
 		t.Fatal(err)
 	}
 	dec, err := exec.Command(ff, "-v", "error", "-i", out, "-f", "s16le", "-ac", "1", "-ar", "48000", "-").Output()

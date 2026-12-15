@@ -50,6 +50,11 @@ type Recording struct {
 	Meta     json.RawMessage `json:"meta,omitempty"`      // ffprobe: format, codec, rate, channels, bitrate
 	Proxy    string          `json:"proxy,omitempty"`     // extension of the listening proxy, "" = none
 	PeakRate int             `json:"peak_rate,omitempty"` // sample rate of the multi-resolution peaks, 0 = none
+	// Levels (migration 0019), part of the edit document.
+	Gain    float64  `json:"gain"`               // whole-recording volume, dB
+	Norm    bool     `json:"norm"`               // normalised
+	PeakRef *float64 `json:"peak_ref,omitempty"` // dBFS of 127 in the overview peaks
+
 	// Published takes and keepers (migration 0021).
 	Take          bool   `json:"take,omitempty"`     // a published chapter of another recording
 	Source        int64  `json:"-"`                  // that recording: never sent (it may be a private round)
@@ -106,7 +111,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
 	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
 	r.visibility, coalesce(r.shared_at, 0), coalesce((SELECT group_concat(h.member_id) FROM recording_helpers h WHERE h.recording_id = r.id), ''),
-	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, coalesce(r.source_id, 0), r.source_chapter, r.source_rev, r.source_spec, r.kept`
+	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.source_rev, r.source_spec, r.kept`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -116,14 +121,18 @@ const recFrom = ` FROM recordings r
 func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording, error) {
 	var r Recording
 	var ch, sk, cuts, helpers, meta string
+	var peakRef sql.NullFloat64
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
-		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept}, extra...)...)
+		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
 	r.Chapters, r.Skips = json.RawMessage(ch), json.RawMessage(sk)
+	if peakRef.Valid {
+		r.PeakRef = &peakRef.Float64
+	}
 	r.Helpers = []int64{}
 	for _, h := range strings.Split(helpers, ",") {
 		if id, err := strconv.ParseInt(h, 10, 64); err == nil {
@@ -323,9 +332,10 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 		peaks = string(r.Peaks)
 	}
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
-		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
-		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec, now(), now())
+		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
+		r.Gain, r.Norm || r.SourceRev == 0, now(), now()) // uploads start normalised; a take has its source's levels
 	if err != nil {
 		return Recording{}, err
 	}
@@ -358,18 +368,27 @@ func (s *Store) CompleteRecording(ctx context.Context, ws, id int64) error {
 	return nil
 }
 
-// UpdateRecording saves metadata, chapters and skips (and peaks when not nil)
-// only on the current rev; otherwise ErrStale with the current recording.
-func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Recording) (Recording, error) {
+// Levels in an edit; nil fields keep what is stored (older clients send none).
+type Levels struct {
+	Gain    *float64
+	Norm    *bool
+	PeakRef *float64
+}
+
+// UpdateRecording saves metadata, chapters, skips and levels (and peaks when
+// not nil) only on the current rev; otherwise ErrStale with the current
+// recording.
+func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Recording, lv Levels) (Recording, error) {
 	if err := s.checkLinks(ctx, ws, r); err != nil {
 		return Recording{}, err
 	}
 	peaks := sql.NullString{String: string(r.Peaks), Valid: r.Peaks != nil}
 	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
-		state = ?, duration = CASE WHEN probed = 1 THEN duration ELSE ? END, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json), rev = rev + 1, updated_at = ?
+		state = ?, duration = CASE WHEN probed = 1 THEN duration ELSE ? END, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json),
+		gain = coalesce(?, gain), norm = coalesce(?, norm), peak_ref = coalesce(?, peak_ref), rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading' AND parent_id IS NULL`,
 		r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), r.State, r.Duration,
-		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev)
+		string(r.Chapters), string(r.Skips), peaks, lv.Gain, lv.Norm, lv.PeakRef, now(), ws, r.ID, baseRev)
 	if err != nil {
 		return Recording{}, err
 	}

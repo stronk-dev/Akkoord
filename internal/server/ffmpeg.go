@@ -398,6 +398,7 @@ type condenser struct {
 	g            float32
 	gInit        bool
 	alpha        float32
+	rec          float32 // whole-recording gain (linear; 0 = unset = 1)
 }
 
 func newCondenser(keeps []recSpan, chapters []recChapter, duration float64, rate, ch int) *condenser {
@@ -424,14 +425,21 @@ func (c *condenser) from() int64 {
 }
 func (c *condenser) done() bool { return c.emitted >= c.total }
 
+// setRecGain applies the whole recording's volume (dB) on top of the chapter gains.
+func (c *condenser) setRecGain(db float64) { c.rec = float32(math.Pow(10, db/20)) }
+
 func (c *condenser) gainAt(i int64) float32 {
+	rec := c.rec
+	if rec == 0 {
+		rec = 1
+	}
 	for c.gi < len(c.gains) && c.gains[c.gi].b <= i {
 		c.gi++
 	}
 	if c.gi < len(c.gains) && c.gains[c.gi].a <= i {
-		return c.gains[c.gi].g
+		return c.gains[c.gi].g * rec
 	}
-	return 1
+	return rec
 }
 
 // push takes interleaved frames and returns the kept, faded frames (appended to out).
@@ -482,11 +490,11 @@ func (c *condenser) finish() []float32 {
 	return make([]float32, int(miss)*c.ch)
 }
 
-// renderOpts: how a render is made. The zero value is the condensed version
-// and chapter downloads: loudness-normalised while decoding, 96 kb/s Opus.
+// renderOpts: how a render is made. The zero value: no loudness
+// normalisation, no limiter, 96 kb/s Opus.
 type renderOpts struct {
-	limiter bool   // some chapter is boosted
-	raw     bool   // no loudnorm while decoding (a take: it must not hear what is cut)
+	norm    bool   // loudness-normalised while decoding (the recording's "Normaliseren")
+	limiter bool   // something is boosted
 	bitrate string // Opus bitrate, "" = opusBitrate
 }
 
@@ -505,7 +513,7 @@ func (t tools) render(ctx context.Context, file, out string, c *condenser, o ren
 		c.pos = int64(math.Round(start * float64(c.rate)))
 	}
 	dargs = append(dargs, "-i", file, "-vn", "-map", "0:a:0")
-	if !o.raw {
+	if o.norm {
 		dargs = append(dargs, "-af", loudnorm)
 	}
 	dargs = append(dargs, "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-f", "f32le", "-")
