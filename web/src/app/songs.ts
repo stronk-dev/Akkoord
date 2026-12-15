@@ -5,7 +5,7 @@
 import { parseSong, arranged, type Song } from '../song/parse.ts';
 import { fit, paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
-import { renderPages, PAGE_CSS } from '../song/render.ts';
+import { renderPages, headInfo, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
@@ -60,12 +60,37 @@ function printOpts(): FitOptions {
   const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
   return { ...PRINT, readable, maxFont, charWidth: CW, maxPages: settings.maxPages, columns: settings.columns === 'auto' ? [1, 2] : [+settings.columns] };
 }
-const printFrame = () => paper(settings.paper, MARGIN[settings.margin] ?? 36, headRows(song));
+const printFrame = (v: View) => paper(settings.paper, MARGIN[settings.margin] ?? 36, headRows(v.song));
 function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
 
+/**
+ * What the sheet shows. Usually the song as written; with "klinkend" capo view
+ * or a stage-only transpose it is a transposed copy (text and grips), never saved.
+ */
+interface View { song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string }
+export let viewSemis = 0; // stage-only transpose
+const capoOf = (s: Song) => Math.max(0, Math.min(12, parseInt(s.meta.capo || '0', 10) || 0));
+function makeView(extra = 0): View {
+  const capo = capoOf(song), sounding = settings.capoView === 'sounding' && capo > 0;
+  const semis = (sounding ? capo : 0) + extra;
+  if (!semis) return { song, chords: sheet.chords, grips: settings.grips, semis: 0, note: '' };
+  let t = transposeSource(text(), semis);
+  if (sounding) t = t.replace(/^(\s*capo\s*:\s*)\d+/im, '$10');
+  const vs = parseSong(t);
+  const notes: string[] = [];
+  if (sounding) notes.push(`klinkend (capo ${capo} niet nodig)`);
+  if (extra) notes.push(`${extra > 0 ? '+' : ''}${extra} getransponeerd`);
+  return {
+    song: vs, semis, note: notes.join(' · '),
+    // Grips are guitar shapes: with the capo gone they no longer apply.
+    chords: sounding ? [] : transposeSheet(sheet.chords, song.chords, vs.chords, extra),
+    grips: sounding ? 'off' : settings.grips,
+  };
+}
+
 /** Sections to show, with tab staves dropped when asked. */
-function shownSections() {
-  const secs = arranged(song);
+function shownSections(v: View) {
+  const secs = arranged(v.song);
   if (!settings.hideTabs) return secs;
   return secs.map(s => {
     const lines = s.lines.filter(l => l.kind !== 'tab')
@@ -78,13 +103,13 @@ function shownSections() {
  * Grips per section (placement "sections"): a chord's grip is shown where the
  * chord first appears, and again wherever its grip changes (section overrides).
  */
-function sectionGrips(): Map<string, StripItem[]> {
+function sectionGrips(v: View): Map<string, StripItem[]> {
   const out = new Map<string, StripItem[]>(), shown = new Map<string, string>();
-  for (const sec of arranged(song)) {
+  for (const sec of arranged(v.song)) {
     if (out.has(sec.name)) continue;
     const items: StripItem[] = [];
     for (const sym of sectionChords(sec)) {
-      const r = resolve(sym, sec.name || null, sheet.chords, song);
+      const r = resolve(sym, sec.name || null, v.chords, v.song);
       const k = r.grip ? r.grip.b + ':' + r.grip.f.join() : '-';
       if (shown.get(sym) !== k && r.grip) { items.push({ ...r, section: null }); shown.set(sym, k) }
     }
@@ -94,16 +119,16 @@ function sectionGrips(): Map<string, StripItem[]> {
 }
 
 /** Pages for a frame, with grips on top / per section / not at all. */
-function layout(frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number) {
+function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number) {
   const n = notation(), w = diaW * (DIA[settings.diaSize] ?? 1);
   const named = (items: StripItem[]) => items.map(i => ({ ...i, sym: showChord(i.sym, n) }));
   let fr: Frame = frame, topHtml = '';
   let secStrip: ((b: Block, colW: number) => { html: string; height: number }) | undefined;
-  if (settings.grips === 'top') {
-    const st = sheetStrip(named(strip()), settings, frame.width - 2 * frame.margin, w, unit);
+  if (v.grips === 'top') {
+    const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit);
     fr = { ...frame, headExtra: st.height }; topHtml = st.html;
-  } else if (settings.grips === 'sections') {
-    const per = sectionGrips(), cache = new Map<string, { html: string; height: number }>();
+  } else if (v.grips === 'sections') {
+    const per = sectionGrips(v), cache = new Map<string, { html: string; height: number }>();
     secStrip = (b, colW) => {
       if (b.part !== 0 || b.occ !== 0) return { html: '', height: 0 };
       const k = b.section.name + '|' + colW.toFixed(1);
@@ -111,8 +136,10 @@ function layout(frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number) {
       return cache.get(k)!;
     };
   }
-  const f = fit(shownSections(), fr, o, secStrip && ((b, colW) => secStrip!(b, colW).height));
-  return { f, frame: fr, html: renderPages(song, f, fr, o, unit, { strip: topHtml, notation: n, sectionStrip: secStrip }) };
+  const f = fit(shownSections(v), fr, o, secStrip && ((b, colW) => secStrip!(b, colW).height));
+  const head = headInfo(v.song);
+  if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
+  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { head, strip: topHtml, notation: n, sectionStrip: secStrip }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
@@ -120,9 +147,10 @@ function render() {
   song = parseSong(text());
   drawHead();
   drawStrip();
-  const o = printOpts();
-  const { f, frame, html } = layout(printFrame(), o, 'pt', 40);
+  const o = printOpts(), v = makeView();
+  const { f, frame, html } = layout(v, printFrame(v), o, 'pt', 40);
   last = { f, frame, o };
+  $('vSongs').classList.toggle('transformed', v.semis !== 0);
   const pageW = frame.width * 4 / 3, pageH = frame.height * 4 / 3;
   const box = $('pages');
   const s = Math.min(view.mode === 'read' ? 1.25 : 1, (box.clientWidth - 24) / pageW);
@@ -478,34 +506,67 @@ async function historyPanel() {
 // ---------- print + stage ----------
 function doPrint() {
   render();
-  const o = printOpts();
-  $('print').innerHTML = layout(printFrame(), o, 'pt', 40).html;
+  const o = printOpts(), v = makeView();
+  $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40).html;
   print();
 }
-let stagePage = 0, wake: any = null;
+let stagePage = 0, stagePages = 1, wake: any = null;
 function stageRender() {
-  const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: song.title ? 3.2 : 0 };
+  const v = makeView(viewSemis);
+  const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: v.song.title ? 3.2 : 0 };
   const k = settings.stageScale;
   const o: FitOptions = { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
-  const { f, html } = layout(frame, o, 'px', Math.max(56, Math.min(90, innerWidth / 14)));
+  const { f, html } = layout(v, frame, o, 'px', Math.max(56, Math.min(90, innerWidth / 14)));
+  $('stageT').textContent = viewSemis ? `${viewSemis > 0 ? '+' : ''}${viewSemis}` : '±0';
   stagePage = Math.min(stagePage, f.pages - 1);
   $('stage').innerHTML = html;
   [...$('stage').children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
   $('stageP').textContent = f.pages > 1 ? `${stagePage + 1}/${f.pages}` : '';
+  stagePages = f.pages;
   return f.pages;
 }
+// Auto page-turn: the song's length (Duur:/Length: m:ss, else 3:30) spread over
+// the pages, scaled by a speed you can change live. Per device, per song.
+let auto = 0, autoP = 0, autoLast = 0;
+const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
+const songKey = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
+const speed = () => speeds[songKey()] ?? 1;
+function songSeconds(): number {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((song.meta.duur || song.meta.length || song.meta.duration || song.meta.tijd || '').trim());
+  return m ? +m[1] * 60 + +m[2] : 210;
+}
+function drawAuto() {
+  $('stagePlay').textContent = auto ? '❚❚' : '▶';
+  $('stageSpd').textContent = Math.round(speed() * 100) + '%';
+  $('stageBar').hidden = !auto;
+  ($('stageBar').firstElementChild as HTMLElement).style.width = (autoP * 100).toFixed(1) + '%';
+}
+function autoTick() {
+  const now = performance.now(), dt = (now - autoLast) / 1000; autoLast = now;
+  autoP += dt * speed() / (songSeconds() / stagePages);
+  if (autoP >= 1) {
+    if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
+    autoP = 0; stagePage++; stageRender();
+  }
+  drawAuto();
+}
+function autoStart() { autoStop(); autoLast = performance.now(); auto = window.setInterval(autoTick, 200); drawAuto() }
+function autoStop() { clearInterval(auto); auto = 0; drawAuto() }
+function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds); drawAuto() }
+
 async function stageOpen() {
-  stagePage = 0; $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
+  stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   ($('stageMascot') as any).play?.('sing');
   try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
   try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* unsupported */ }
 }
 function stageClose() {
+  autoStop(); viewSemis = 0;
   $('stage').hidden = true; $('stageNav').hidden = true;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
 }
-function stageGo(d: number) { const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); stageRender() }
+function stageGo(d: number) { const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); autoP = 0; stageRender(); drawAuto() }
 
 // ---------- wiring ----------
 function chordFromEvent(e: Event): { sym: string; sec: string | null } | null {
@@ -545,7 +606,11 @@ function bind() {
   $('sStage').onclick = stageOpen;
   $('sPrint').onclick = doPrint;
   $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (c) chordPanel(c.sym, c.sec) });
-  $('pages').addEventListener('click', e => { const c = chordFromEvent(e); if (c) chordPanel(c.sym, c.sec) });
+  $('pages').addEventListener('click', e => {
+    const c = chordFromEvent(e); if (!c) return;
+    if ($('vSongs').classList.contains('transformed')) { toast('Je ziet de klinkende akkoorden. Kies grepen in de strook hierboven.'); return }
+    chordPanel(c.sym, c.sec);
+  });
   src().addEventListener('input', () => {
     if (viewing) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }
@@ -576,10 +641,16 @@ function bind() {
     }
   });
   $('stageX').onclick = stageClose;
+  $('stageDn').onclick = () => { viewSemis = Math.max(-11, viewSemis - 1); stageRender() };
+  $('stageUp').onclick = () => { viewSemis = Math.min(11, viewSemis + 1); stageRender() };
+  $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
+  $('stageSlow').onclick = () => setSpeed(1 / 1.1);
+  $('stageFast').onclick = () => setSpeed(1.1);
   $('stage').addEventListener('click', e => stageGo(e.clientX > innerWidth / 2 ? 1 : -1));
   addEventListener('keydown', e => {
     if ($('stage').hidden) return;
     if (e.key === 'Escape') stageClose();
+    else if (e.key === 'p' || e.key === 'P') auto ? autoStop() : autoStart();
     else if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); stageGo(1) }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); stageGo(-1) }
   });

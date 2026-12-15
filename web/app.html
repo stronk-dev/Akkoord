@@ -197,7 +197,10 @@ textarea#src:focus-visible{outline:none}
 /* ---- stage + print ---- */
 #stage{position:fixed;inset:0;background:#fff;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer}
 #stageNav{position:fixed;right:12px;bottom:10px;z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}
-#stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8}
+#stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8;min-width:38px}
+#stageNav .grp{display:inline-flex;align-items:center;gap:4px;background:#f6f3efcc;border-radius:12px;padding:3px}
+#stageNav b{min-width:2.6em;text-align:center;color:#141210;font-size:13px}
+#stageBar{position:fixed;left:0;right:0;bottom:0;height:4px;z-index:51;background:#0001}#stageBar i{display:block;height:100%;width:0;background:var(--acc)}
 #print{display:none}
 @page{size:A4;margin:0}
 @media print{body>*:not(#print){display:none!important}body{display:block;overflow:visible;background:#fff}#print{display:block}
@@ -286,7 +289,11 @@ textarea#src:focus-visible{outline:none}
 
 <div id="toast" role="status" hidden></div>
 <div id="stage" hidden></div>
-<div id="stageNav" hidden><akkoord-mascot id="stageMascot"></akkoord-mascot><span id="stageP"></span><button id="stageX">Sluiten (Esc)</button></div>
+<div id="stageBar" hidden><i></i></div>
+<div id="stageNav" hidden><akkoord-mascot id="stageMascot"></akkoord-mascot>
+  <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
+  <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren">▶</button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
+  <span id="stageP"></span><button id="stageX">Sluiten (Esc)</button></div>
 <div id="print"></div>
 <script src="/assets/app.js"></script>
 </body>

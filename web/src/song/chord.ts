@@ -11,6 +11,8 @@ export interface Chord {
 const LETTER: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+// What guitar charts usually write when nothing else decides.
+const COMMON = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 // Quality grammar: building blocks only, so ordinary words don't pass as chords.
 // Bare 'o' (dim) only before a digit, so "Go"/"Do" stay words; '/' only as in 6/9.
@@ -91,8 +93,8 @@ export function prefersFlats(key: string | null | undefined): boolean | null {
   return FLAT_KEYS.has(FLATS[c.root] + (minor ? 'm' : ''));
 }
 
-export function spell(pc: number, flats: boolean): string {
-  return (flats ? FLATS : SHARPS)[((pc % 12) + 12) % 12];
+export function spell(pc: number, flats: boolean | null): string {
+  return (flats === null ? COMMON : flats ? FLATS : SHARPS)[((pc % 12) + 12) % 12];
 }
 
 /** Transpose one chord symbol. flats=null keeps the symbol's own accidental style. */
@@ -101,9 +103,14 @@ export function transposeChord(sym: string, semis: number, flats: boolean | null
   const c = parseChord(sym);
   if (!c) return sym;
   const own = /[b♭]/.test(c.rootName) ? true : /[#♯]/.test(c.rootName) ? false : null;
-  const f = flats ?? own ?? false;
-  let out = spell(c.root + semis, f) + c.quality;
-  if (c.bass !== null) out += '/' + spell(c.bass + semis, f);
+  const f = flats ?? own; // null: common spelling
+  const root = spell(c.root + semis, f);
+  let out = root + c.quality;
+  if (c.bass !== null) {
+    // Bass follows the root's side: E/G#, Bb/D, F/A.
+    const fb = f ?? (/b$/.test(root) || root === 'F' ? true : /#$/.test(root) ? false : false);
+    out += '/' + spell(c.bass + semis, fb);
+  }
   return lead ? `(${out})` : out;
 }
 
