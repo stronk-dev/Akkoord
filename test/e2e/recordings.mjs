@@ -102,7 +102,7 @@ try {
   check(await A.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.own')&&!document.querySelector('#rMain [data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Mijn bronnen, without an exposed full-source action');
   // Opening a source from the library lands in its editor (the session's workspace).
   await A.click(`#rList [data-id="${id}"]`);
-  check(await A.until(`return location.pathname==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden`), 'opening a session from the library lands in the editor for its uploader');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden`), 'opening a session from the library lands in the editor for its uploader');
   await A.click('[data-e=done]');
   await A.until(`return document.getElementById('recEd').hidden`);
   check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.rbar .pri')?.dataset.a==='edit'&&!m.querySelector('#rChaps')&&!m.querySelector('[data-a=cplay],[data-a=fav],[data-a=ckeep],[data-a=cloop]')&&m.querySelector('.reds')`),
@@ -688,7 +688,7 @@ try {
     const want = await A.ev(`return document.activeElement.dataset.id`);
     check(want && want === await A.ev(`return document.querySelectorAll('#rList .rl-item')[1].dataset.id`), 'ArrowDown moves to the next row');
     await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
-    check(await A.until(`return location.pathname==='/opnames/'+${JSON.stringify(want)}`), 'Enter opens it');
+    check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/'+${JSON.stringify(want)}`), 'Enter opens it');
     check(await A.until(`const l=document.getElementById('rLib').getBoundingClientRect(),m=document.getElementById('rMain').getBoundingClientRect();return l.width>300&&l.width<600&&m.left>=l.right-1&&m.width>700`), 'desktop: the detail on the right, wide; the list beside it');
     // Phone: one column, filters in a sheet, nothing sideways.
     await A.size(390, 844);
@@ -701,7 +701,7 @@ try {
     await A.click('#rList .rl-item');
     check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.getElementById('rBack').offsetParent&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the detail is a full page with a way back');
     await A.click('#rBack');
-    check(await A.until(`return location.pathname==='/opnames'&&document.querySelector('#rList .rl-item')`), 'phone: back to the library');
+    check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.querySelector('#rList .rl-item')`), 'phone: back to the library');
     await A.size(1400, 900);
   }
 
