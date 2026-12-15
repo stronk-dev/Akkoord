@@ -1,60 +1,80 @@
-// Timed comments on a recording, SoundCloud style: click a moment in the lane
-// under the waveform (or press C at the playhead) and write something; the
-// comments sit as avatars along the waveform and as a list by time. Replies,
-// edit and delete your own. Other members see them live (topic recordings).
+// The discussion of a recording, SoundCloud style: one conversation (the
+// generic model, conv.ts / /api/convs) anchored to the recording. Messages
+// with a time sit as avatars in the lane under the waveform (click a moment
+// or press C at the playhead); messages without one are the general
+// discussion, in the same list ("alleen op tijd" hides them). Replies, edit
+// and delete your own. Who sees it follows the recording (RecordingVisible on
+// the server). Other members see changes live (topic "talk").
 
 import { esc, api, app, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
+import { onLive } from './live.ts';
+import { renderBody } from './convtext.ts';
+import type { Msg } from './conv.ts';
 
-export interface Cm { id: number; parent?: number; at: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; updated_at: number }
+export interface Cm { id: number; parent?: number; at?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean }
 interface Host { recId(): number; seek(t: number): void; now(): number; clock(t: number): string; redraw(): void }
 
 let host: Host;
 let list: Cm[] = [];
 let forRec = 0;
-let composer: { at: number; parent?: number; edit?: number } | null = null;
+let conv = 0; // the recording's conversation, 0 until someone writes
+let timedOnly = false;
+let composer: { at?: number; parent?: number; edit?: number } | null = null;
 let focus = 0;
 
 export const comments = () => list;
-export function initComments(h: Host) { host = h }
-
-/** Load the comments of a recording (again). */
-export async function loadComments(id: number) {
-  if (forRec !== id) { list = []; composer = null; focus = 0 }
-  forRec = id;
-  const r = await api<Cm[]>('GET', `/api/recordings/${id}/comments`, undefined, true);
-  if (r.ok && forRec === id) list = r.j;
+export function initComments(h: Host) {
+  host = h;
+  onLive(e => { if (e.type === 'changed' && e.topic === 'talk' && conv && e.path === `/api/convs/${conv}`) commentsChanged(forRec) });
 }
 
-const top = () => list.filter(c => !c.parent);
+const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, body: m.body, deleted: m.deleted, member: m.author, name: m.author_name, created_at: m.created_at, edited: !!m.edited_at });
+
+/** Load the discussion of a recording (again). */
+export async function loadComments(id: number) {
+  if (forRec !== id) { list = []; composer = null; focus = 0; conv = 0 }
+  forRec = id;
+  if (!conv) {
+    const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
+    if (forRec !== id) return;
+    conv = c.ok && c.j.length ? c.j[0].id : 0;
+  }
+  if (!conv) { list = []; return }
+  const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${conv}/messages?all=1`, undefined, true);
+  if (r.ok && forRec === id) list = r.j.messages.map(toCm);
+}
+
+const top = () => list.filter(c => !c.parent && (!timedOnly || c.at != null));
 const replies = (id: number) => list.filter(c => c.parent === id);
 const who = (c: Cm) => ({ id: c.member, name: c.name || 'Oud lid' });
 
 /** Avatars along the waveform, for the visible window [a, b]. */
 export function laneHtml(a: number, b: number): string {
   const w = b - a || 1;
-  return top().filter(c => c.at >= a && c.at <= b).map(c => {
+  return top().filter(c => c.at != null && c.at >= a && c.at <= b).map(c => {
+    const at = c.at!;
     const n = replies(c.id).length;
-    return `<button class="rcm${focus === c.id ? ' on' : ''}" style="left:${((c.at - a) / w) * 100}%" data-cm="${c.id}" aria-label="Opmerking van ${esc(c.name)} bij ${host.clock(c.at)}" data-tip="${esc(c.name)} bij ${host.clock(c.at)}: ${esc(c.deleted ? '(verwijderd)' : c.body.slice(0, 80))}${n ? ` · ${n} ${n === 1 ? 'reactie' : 'reacties'}` : ''}">${avatar(who(c), 20)}</button>`;
+    return `<button class="rcm${focus === c.id ? ' on' : ''}" style="left:${((at - a) / w) * 100}%" data-cm="${c.id}" aria-label="Opmerking van ${esc(c.name)} bij ${host.clock(at)}" data-tip="${esc(c.name)} bij ${host.clock(at)}: ${esc(c.deleted ? '(verwijderd)' : c.body.slice(0, 80))}${n ? ` · ${n} ${n === 1 ? 'reactie' : 'reacties'}` : ''}">${avatar(who(c), 20)}</button>`;
   }).join('');
 }
 
-function formHtml(at: number, value = '', label = 'Plaatsen', kind = 'new') {
+function formHtml(at: number | undefined, value = '', label = 'Plaatsen', kind = 'new') {
   return `<form class="rcf" data-cf="${kind}">
-    ${kind === 'new' ? `<span class="small">Opmerking bij <b class="rtime">${host.clock(at)}</b></span>` : ''}
+    ${kind === 'new' ? `<span class="small">${at != null ? `Opmerking bij <b class="rtime">${host.clock(at)}</b>` : 'Opmerking over de hele opname'}</span>` : ''}
     <textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : 'Wat valt je op? Bijvoorbeeld: hier gaat de overgang mis.'}" aria-label="Opmerking">${esc(value)}</textarea>
     <span class="row"><button class="pri sm" type="submit">${label}</button><button class="sm" type="button" data-a="cmcancel">Annuleren</button></span></form>`;
 }
 
 function itemHtml(c: Cm, reply = false): string {
   const mine = c.member === app.me?.id && !c.deleted, editing = composer?.edit === c.id;
-  const edited = c.updated_at > c.created_at + 5 ? ' <span class="small">(bewerkt)</span>' : '';
+  const edited = c.edited ? ' <span class="small">(bewerkt)</span>' : '';
   return `<li data-cmi="${c.id}" class="${reply ? 'rr' : ''}${focus === c.id ? ' on' : ''}">
     ${avatar(who(c), reply ? 22 : 28)}
     <div class="rcb">
-      <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}" data-tip="Hierheen spoelen">${host.clock(c.at)}</button>`}${edited}</div>
-      ${editing ? formHtml(c.at, c.body, 'Bewaren', 'edit') : c.deleted ? '<p class="small"><i>Verwijderde opmerking</i></p>' : `<p>${esc(c.body).replace(/\n/g, '<br>')}</p>`}
+      <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}" data-tip="Hierheen spoelen">${host.clock(c.at)}</button>`}${edited}</div>
+      ${editing ? formHtml(c.at, c.body, 'Bewaren', 'edit') : c.deleted ? '<p class="small"><i>Verwijderde opmerking</i></p>' : `<p>${renderBody(c.body)}</p>`}
       ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">Reageren</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">Bewerken</button><button class="lnk" data-a="cmdel">Verwijderen</button>` : ''}</span>`}
       ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;
@@ -63,8 +83,11 @@ function itemHtml(c: Cm, reply = false): string {
 /** The comments section under the chapters. */
 export function listHtml(): string {
   const t = top();
+  const general = list.some(c => !c.parent && c.at == null);
   return `<h3>${icon('chat')} Opmerkingen <span class="small">${t.length || ''}</span></h3>
-    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<button class="sm" data-a="cmnew" data-tip="Een opmerking bij de afspeelpositie (toets C). Of klik in de strook onder de golfvorm.">${icon('chat')} Opmerking hier</button>`}
+    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="Een opmerking bij de afspeelpositie (toets C). Of klik in de strook onder de golfvorm.">${icon('chat')} Opmerking hier</button>
+      <button class="sm" data-a="cmgeneral" data-tip="Een opmerking over de hele opname, zonder tijd">Algemene opmerking</button>
+      ${general || timedOnly ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">Alleen op tijd</button>` : ''}</span>`}
     <ul class="rcms">${t.map(c => itemHtml(c)).join('') || '<li class="small pad">Nog geen opmerkingen. Klik in de strook onder de golfvorm of druk op C.</li>'}</ul>`;
 }
 
@@ -88,7 +111,7 @@ export function show(id: number) {
   const c = list.find(x => x.id === id);
   if (!c) return;
   focus = id;
-  host.seek(c.at);
+  if (c.at != null) host.seek(c.at);
   redrawList();
   document.querySelector(`#rCms [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -99,13 +122,15 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
   if (b.dataset.cm) { show(+b.dataset.cm); return true }
   switch (a) {
     case 'cmnew': compose(host.now()); return true;
+    case 'cmgeneral': composer = {}; redrawList(); return true;
+    case 'cmtimed': timedOnly = !timedOnly; redrawList(); return true;
     case 'cmcancel': composer = null; redrawList(); return true;
     case 'cmseek': focus = id; host.seek(+b.dataset.t!); redrawList(); return true;
-    case 'cmreply': composer = { at: list.find(c => c.id === id)?.at ?? 0, parent: id }; redrawList(); return true;
-    case 'cmedit': composer = { at: 0, edit: id }; redrawList(); return true;
+    case 'cmreply': composer = { at: list.find(c => c.id === id)?.at, parent: id }; redrawList(); return true;
+    case 'cmedit': composer = { edit: id }; redrawList(); return true;
     case 'cmdel': {
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Echt verwijderen?'; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = 'Verwijderen' } }, 4000); return true }
-      const r = await api('DELETE', `/api/recordings/${forRec}/comments/${id}`);
+      const r = await api('DELETE', `/api/messages/${id}`);
       if (!r.ok) { toast('Verwijderen lukte niet.'); return true }
       await loadComments(forRec); redrawList(); return true;
     }
@@ -122,9 +147,14 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   const btn = f.querySelector<HTMLButtonElement>('[type=submit]')!;
   btn.disabled = true;
   const c = composer;
+  if (!c.edit && !conv) {
+    const g = await api<{ id: number }>('POST', `/api/recordings/${forRec}/conv`);
+    if (g.ok) conv = g.j.id;
+  }
   const r = c.edit
-    ? await api<Cm>('PUT', `/api/recordings/${forRec}/comments/${c.edit}`, { body })
-    : await api<Cm>('POST', `/api/recordings/${forRec}/comments`, { at: c.at, body, ...(c.parent ? { parent: c.parent } : {}) });
+    ? await api<Msg>('PUT', `/api/messages/${c.edit}`, { text: body })
+    : conv ? await api<Msg>('POST', `/api/convs/${conv}/messages`, { text: body, ...(c.at != null && !c.parent ? { at: c.at } : {}), ...(c.parent ? { parent: c.parent } : {}) })
+    : { ok: false, status: 0, j: null as unknown as Msg };
   if (!r.ok) { btn.disabled = false; toast(r.status === 0 ? 'Geen verbinding: je opmerking staat er nog, probeer het zo opnieuw.' : 'Plaatsen lukte niet.', 6000, 'shake'); return true }
   composer = null;
   if (!c.edit && !c.parent) focus = r.j.id;

@@ -322,7 +322,7 @@ export function initRehearsal() {
   }, 1000);
   onLive(e => {
     if (e.type !== 'changed' || !ag || !visible()) return;
-    if (e.topic === 'agenda' && e.path?.startsWith(`/api/agenda/${ag.event.id}`) || e.topic === 'comments' || e.topic === 'threads' || e.topic === 'planner') refresh();
+    if (e.topic === 'agenda' && e.path?.startsWith(`/api/agenda/${ag.event.id}`) || e.topic === 'talk' || e.topic === 'planner') refresh();
     if (e.topic === 'songs') { bodies.clear(); loadSongs().then(refresh) }
   });
   addEventListener('visibilitychange', () => { if (!document.hidden && visible()) refresh() });

@@ -106,9 +106,9 @@ try {
   check(await A.until(`return !document.querySelector('#sList [data-k="b${song.id}"] .udot')`), 'thread: reading both clears the dot');
 
   // Band-wide thread from the Band page; B sees it live, unread, and replies.
-  await B.go('/band');
+  await B.go('/overleg/onderwerpen');
   await B.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
-  await A.go('/band');
+  await A.go('/overleg/onderwerpen');
   await A.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
   await A.click('#bTalk [data-new=topic]');
   await A.until(`return !!document.querySelector('#inspB .tknew [name=title]')`);
@@ -169,7 +169,7 @@ try {
   check(await A.until(`return document.querySelector('#inspB [data-a=apply]')?.textContent.includes('Naar het archief')`), 'drop: accepted (ja + maakt niet uit), apply offered');
   await A.click('#inspB [data-a=apply]');
   check(await A.until(`return !(await (await fetch('/api/songs')).json()).some(s=>s.id===${song.id})`), 'drop: the song left the repertoire');
-  await B.go('/band');
+  await B.go('/overleg/onderwerpen');
   check(await B.until(`return [...document.querySelectorAll('#bTalk .tkarch li')].some(l=>l.textContent.includes('Overlegnummer'))`), 'archive: listed on the Band page');
   await B.ev(`document.querySelector('#bTalk .tkdone').open=true;[...document.querySelectorAll('#bTalk .tkarch li')].find(l=>l.textContent.includes('Overlegnummer')).querySelector('[data-restore]').click()`);
   check(await B.until(`return (await (await fetch('/api/songs')).json()).some(s=>s.id===${song.id})`), 'archive: Terughalen brings it back');
