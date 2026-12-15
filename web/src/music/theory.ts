@@ -4,8 +4,12 @@
 
 const NOTES=['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
 const PC={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
-const TUN=[4,9,2,7,11,4];
-const BASE=[40,45,50,55,59,64];
+let TUN=[4,9,2,7,11,4];
+let BASE=[40,45,50,55,59,64];
+// Added after the port: alternate tunings. Live bindings, so importers see the change.
+const STD_BASE=[40,45,50,55,59,64];
+/** Set the tuning as MIDI notes, low string first (6 strings). */
+function setTuning(midi){BASE=midi.slice();TUN=midi.map(m=>((m%12)+12)%12)}
 const IV=['R','b9','9','b3','3','11','#11','5','b13','6','b7','7'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cp=o=>JSON.parse(JSON.stringify(o));
@@ -27,4 +31,4 @@ const IVN={R:'grondtoon',b9:'kleine none','9':'none','#9':'overmatige none',b3:'
 function rootOf(name){const m=/^([A-G])([b#♭♯]?)/.exec(name||'');if(!m)return null;let p=PC[m[1]];if(m[2]==='b'||m[2]==='♭')p--;if(m[2]==='#'||m[2]==='♯')p++;return(p+12)%12}
 const sufOf=n=>(/^[A-G][b#♭♯]?(.*)$/.exec(n||'')||[,''])[1];
 
-export { NOTES, PC, TUN, BASE, IV, esc, cp, QUAL, ivName, IVN, rootOf, sufOf };
+export { NOTES, PC, TUN, BASE, STD_BASE, setTuning, IV, esc, cp, QUAL, ivName, IVN, rootOf, sufOf };
