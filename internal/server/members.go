@@ -27,7 +27,7 @@ func cleanName(s string, max int) string {
 }
 
 func (s *server) getInvite(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.st.InviteWorkspace(r.Context(), r.PathValue("token"))
+	in, err := s.st.Invite(r.Context(), r.PathValue("token"))
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "invite invalid or expired")
 		return
@@ -36,7 +36,7 @@ func (s *server) getInvite(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"workspace": ws})
+	writeJSON(w, http.StatusOK, in)
 }
 
 func (s *server) join(w http.ResponseWriter, r *http.Request) {
@@ -47,12 +47,11 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	name := cleanName(req.Name, 40)
-	if name == "" {
+	tok, err := s.st.Join(r.Context(), req.Token, cleanName(req.Name, 40))
+	if errors.Is(err, store.ErrNameRequired) {
 		writeErr(w, http.StatusBadRequest, "name required")
 		return
 	}
-	tok, err := s.st.Join(r.Context(), req.Token, name)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "invite invalid or expired")
 		return
@@ -120,4 +119,34 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "path": "/i/" + tok, "expires_in_days": int(inviteTTL.Hours() / 24)})
+}
+
+const deviceLinkTTL = 15 * time.Minute
+
+// createDeviceLink lets a member log in on another device as themselves.
+func (s *server) createDeviceLink(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	tok, err := s.st.CreateDeviceLink(r.Context(), m.Workspace.ID, m.ID, deviceLinkTTL)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "path": "/i/" + tok, "expires_in_minutes": int(deviceLinkTTL.Minutes())})
+}
+
+func (s *server) removeMember(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	err := s.st.RemoveMember(r.Context(), member(r).Workspace.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

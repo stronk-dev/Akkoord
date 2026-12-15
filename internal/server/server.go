@@ -66,6 +66,8 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
+	mux.Handle("POST /api/devices", s.auth(s.createDeviceLink))
+	mux.Handle("DELETE /api/members/{id}", s.auth(s.removeMember))
 	mux.Handle("GET /api/sheets", s.auth(s.listSheets))
 	mux.Handle("POST /api/sheets", s.auth(s.createSheet))
 	mux.Handle("GET /api/sheets/{id}", s.auth(s.getSheet))
