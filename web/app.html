@@ -151,7 +151,7 @@ body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body
 .left{display:none;min-height:0;min-width:0;flex-direction:column;border-right:1px solid var(--line);background:var(--bg)}
 #vSongs[data-edit="1"] .left{display:flex}
 #vSongs[data-strip="0"] #strip{display:none}
-.pinfo{align-items:center;flex-wrap:wrap}.pctl{display:inline-flex;gap:4px;align-items:center}.pctl .seg button,.pctl>button{min-height:26px;font-size:12px;padding:0 8px}
+.pinfo{align-items:center;flex-wrap:wrap}.dsz{display:inline-flex;align-items:center;gap:4px;color:var(--mut)}.dsz input{width:90px}.pctl{display:inline-flex;gap:4px;align-items:center}.pctl .seg button,.pctl>button{min-height:26px;font-size:12px;padding:0 8px}
 #pages .ak-dg:hover svg{outline:2px solid var(--acc);border-radius:3px}
 #vSongs[data-tab=text] .gm,#vSongs[data-tab=grips] .edpane,#vSongs[data-edit="1"][data-tab=grips] #strip{display:none}
 .edpane{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -353,6 +353,7 @@ textarea#src:focus-visible{outline:none}
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
         <div class="prev"><div class="pinfo"><span id="pInfo"></span><span class="pctl">
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
+          <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
           <button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters (meer pagina's mag via ⋯ → Blad)">A+</button></span></div><div id="pages"></div></div>
       </div>
     </section>

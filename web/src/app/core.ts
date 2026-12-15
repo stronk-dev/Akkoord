@@ -47,7 +47,7 @@ export interface Settings {
   // grips
   lefty: boolean;
   lab: 'g' | 'i' | 'n' | '-'; // dot labels: fingers, intervals, notes, none
-  diaSize: 's' | 'm' | 'l';
+  diaSize: number; // grip diagram scale, 0.5 .. 3
   // sheet (screen, print, stage)
   grips: 'top' | 'sections' | 'off'; // where grip diagrams go on the sheet
   textSize: 'compact' | 'normal' | 'large' | 'xl';
@@ -69,7 +69,7 @@ export interface Settings {
 }
 const LS_SET = 'akkoord.settings';
 function initialSettings(): Settings {
-  const d: Settings = { lefty: false, lab: 'g', diaSize: 'm', grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
+  const d: Settings = { lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
     paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto' };
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
   if (old) { d.lefty = !!old.lefty; if (['g', 'i', 'n', '-'].includes(old.lab)) d.lab = old.lab }
@@ -79,6 +79,7 @@ function initialSettings(): Settings {
   const saved = load<any>(LS_SET, {});
   if (saved.printGrips === false && !saved.grips) saved.grips = 'off';
   delete saved.printGrips;
+  if (typeof saved.diaSize === 'string') saved.diaSize = ({ s: 0.75, m: 1, l: 1.3 } as any)[saved.diaSize] ?? 1;
   return { ...d, ...saved };
 }
 export const settings: Settings = initialSettings();
@@ -91,7 +92,7 @@ export function applyTheme() {
   if (settings.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = settings.theme;
   r.style.setProperty('--ak-chord', CHORD_COLORS[settings.chordColor] ?? CHORD_COLORS.red);
   r.style.setProperty('--ak-chord-w', settings.chordBold ? '700' : '400');
-  r.style.setProperty('--dia-w', ({ s: '68px', m: '86px', l: '112px' } as const)[settings.diaSize] ?? '86px');
+  r.style.setProperty('--dia-w', Math.round(86 * settings.diaSize) + 'px');
 }
 export const notation = () => ({ accidentals: settings.accidentals, h: settings.hNotation });
 /** Options for dia() on screen. */
