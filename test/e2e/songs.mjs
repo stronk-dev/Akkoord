@@ -35,6 +35,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#pages .ak-sh')].map(e=>e.textContent).join('|')`) ===
     'Intro|Couplet 1|Refrein|Couplet 2|Refrein|Outro', 'sheet follows Order:');
 
+  await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
   // Chord strip: every chord once, grips from the text's grip table, else a suggestion.
   const strip = await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym+':'+b.className.match(/src-(\\w+)/)[1])`);
   check(strip.join(' ') === 'Am7:text Dmaj7:text E7sus4:text C:library G/B:library F:library E:library', 'strip: chords with grip sources', strip);
@@ -59,6 +60,7 @@ try {
 
   // Bas sees the grips.
   await B.go(`/liedjes/${id}`);
+  await B.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
   check(await B.until(`return document.querySelector('#strip [data-sym="C"]')?.classList.contains('src-song')`), 'member B sees the chosen grips');
 
   // Status.
@@ -121,7 +123,7 @@ try {
   check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
 
   // Long song: columns/pages, never a split section.
-  await A.click('button[data-mode=edit]');
+  await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
@@ -131,7 +133,7 @@ try {
   check(await A.until(`return [...document.querySelectorAll('#sList .dot')].some(d=>d.classList.contains('st-klaar'))`), 'Status: line in the text sets the status');
   check(await A.ev(`return !!document.querySelector('#pages .ak-nt')`), 'performance note on the sheet');
   check(await A.ev(`return /\\bh-n\\b/.test(document.getElementById('srcHl').innerHTML) && /\\bh-c\\b/.test(document.getElementById('srcHl').innerHTML)`), 'editor highlights chords and notes');
-  await A.click('button[data-mode=grips]');
+  await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=grips]');
   check(await A.until(`return document.querySelectorAll('#gm tbody tr').length===2 && document.querySelectorAll('#gm th[data-col]').length===2`), 'grips matrix: chords x sections');
   await A.click('#gm .inh[data-sym="C"][data-sec="R"]');
   await A.until(`return document.querySelector('#inspB .gb')`);
@@ -139,7 +141,7 @@ try {
   check(await A.until(`return !!document.querySelector('#gm .cell.src-section[data-sym="C"][data-sec="R"]')`), 'grips matrix: section override set from "="');
   await A.click('#gm .cell.src-section [data-reset]');
   check(await A.until(`return !document.querySelector('#gm .cell.src-section')`), 'grips matrix: × resets the override');
-  await A.click('button[data-mode=edit]');
+  await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
 
   // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
   await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
@@ -167,6 +169,7 @@ try {
   check(!(await C.ev(`return document.getElementById('sAnon').hidden`)), 'anonymous: explains device-only');
   await setSrc(C, 'Title: Lokaal\n[V]\nC\nla\n'); await sleep(300);
   check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1')||'[]').length===1`), 'anonymous: song kept in localStorage');
+  await C.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
   check(await C.until(`return !!document.querySelector('#strip [data-sym="C"]')`), 'anonymous: strip shows the chord', await C.ev(`return [innerWidth, document.getElementById('strip').innerHTML.slice(0,300), document.getElementById('src').value]`));
   await C.click('#strip [data-sym="C"]'); await C.until(`return document.querySelector('#inspB .gb')`);
   await C.click('#inspB .gb');

@@ -54,7 +54,7 @@ function statusMenu() {
   const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('mousedown', close) };
   setTimeout(() => document.addEventListener('mousedown', close));
   m.onclick = e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-status]')?.dataset.status; if (k) { close(); setStatus(k) } };
-  (m.querySelector('.on') as HTMLElement ?? m.querySelector('button'))?.focus();
+  (m.querySelector('.on') as HTMLElement ?? m.querySelector('button'))?.focus({ preventScroll: true } as any);
   m.onkeydown = e => { if (e.key === 'Escape') { close(); b.focus() } };
 }
 const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
@@ -62,7 +62,9 @@ const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = 'akkoord.songs.draft.', LS_VIEW = 'akkoord.songs.view';
 let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
-const view = { mode: 'read' as 'read' | 'edit' | 'grips', filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
+const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
+if ('mode' in view) { view.edit = view.mode !== 'read'; view.tab = view.mode === 'grips' ? 'grips' : 'text'; delete (view as any).mode } // older layout setting
+const narrow = () => innerWidth <= 1100;
 const saveView = () => store(LS_VIEW, view);
 
 let band: Info[] = [];
@@ -190,7 +192,7 @@ function render() {
   const pageW = frame.width * 4 / 3, pageH = frame.height * 4 / 3;
   const box = $('pages');
   // Wide box: pages side by side, each fitted to the height. Tall box: stacked, fitted to the width.
-  const bw = box.clientWidth - 24, bh = box.clientHeight - 28, cap = view.mode === 'read' ? 1.25 : 1;
+  const bw = box.clientWidth - 24, bh = box.clientHeight - 28, cap = view.edit ? 1 : 1.25;
   // Side by side only when the pages stay nearly as large as stacked ones (big landscape screens).
   const n = f.pages, stacked = Math.min(cap, bw / pageW);
   const side = Math.min(cap, bh / pageH, Math.max((bw - 14 * (n - 1)) / (n * pageW), bw / (1.6 * pageW)));
@@ -237,8 +239,7 @@ function drawHead() {
     st.innerHTML = `<span class="k">Status</span>${icon(STATUS_IC[info.status], '')}<span>${statusLabel(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
-  for (const b of document.querySelectorAll<HTMLElement>('button[data-mode]')) b.classList.toggle('on', b.dataset.mode === view.mode);
-  $('vSongs').dataset.mode = view.mode;
+  drawPanes();
 }
 
 function linkName(u: string) {
@@ -326,11 +327,11 @@ async function create(body: string) {
   await flush();
   if (app.me) {
     const r = await api<Doc>('POST', '/api/songs', { body });
-    if (r.ok) { band.push(r.j); view.mode = 'edit'; saveView(); await openBand(r.j.id); src().focus(); return }
+    if (r.ok) { band.push(r.j); view.edit = true; view.tab = 'text'; saveView(); drawPanes(); await openBand(r.j.id); src().focus(); return }
     toast('Aanmaken op de server lukte niet; het liedje staat nu op dit apparaat.');
   }
   const s = { lid: uid(), body, t: Date.now() };
-  local.unshift(s); saveLocal(); view.mode = 'edit'; saveView(); openLocal(s.lid);
+  local.unshift(s); saveLocal(); view.edit = true; view.tab = 'text'; saveView(); drawPanes(); openLocal(s.lid);
 }
 
 let saveT = 0;
@@ -408,7 +409,7 @@ async function saveSheet(change: (chords: Grip[]) => Grip[]) {
 
 // ---------- grips matrix: chords x (whole song, each section) ----------
 function drawMatrix() {
-  if (view.mode !== 'grips') return;
+  if (!view.edit || view.tab !== 'grips') return;
   const n = notation(), lk = look();
   const secs: { name: string; chords: Set<string> }[] = [];
   for (const sec of arranged(song)) {
@@ -461,9 +462,57 @@ function scrollToSection(name: string) {
   el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
   el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
 }
-function setMode(m: typeof view.mode) {
-  view.mode = m; saveView(); closeEditorPop(); rerender();
+// ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
+function drawPanes() {
+  const v = $('vSongs');
+  // Narrow screens show one of editor and sheet at a time.
+  if (narrow() && view.edit && view.prev) view.prev = false;
+  if (!view.edit && !view.prev) view.prev = true;
+  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = view.prev ? '1' : '0'; v.dataset.tab = view.tab;
+  v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
+  for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', view.prev]] as const) $(id).setAttribute('aria-pressed', String(on));
+  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
+  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
+}
+function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
+  Object.assign(view, p);
+  if (narrow() && p.edit) view.prev = false;
+  if (narrow() && p.prev) view.edit = false;
+  saveView(); closeEditorPop(); drawPanes(); rerender();
+}
+/** Open the editor on a tab (used by the editor's own popovers and tests). */
+function setMode(m: 'edit' | 'grips' | 'read') {
+  setPanes(m === 'read' ? { edit: false, prev: true } : { edit: true, tab: m === 'grips' ? 'grips' : 'text' });
   if (m === 'edit') src().focus();
+}
+function bindPanes() {
+  $('pStrip').onclick = () => setPanes({ strip: !view.strip });
+  $('pList').onclick = () => setPanes({ list: !view.list });
+  // Sheet controls live on the sheet.
+  document.querySelector('.pctl')!.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
+    if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
+    if (b.dataset.ts) {
+      const order = ['compact', 'normal', 'large', 'xl'] as const, i = order.indexOf(settings.textSize) + +b.dataset.ts;
+      if (i >= 0 && i < order.length) setSetting('textSize', order[i]); else toast(i < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet; meer pagina’s toestaan kan onder ⋯ → Blad.');
+    }
+  });
+  $('pEdit').onclick = () => { setPanes({ edit: !view.edit, ...(view.edit ? { prev: true } : {}) }); if (view.edit && view.tab === 'text') src().focus() };
+  $('pPrev').onclick = () => setPanes({ prev: !view.prev, ...(view.prev ? { edit: true } : {}) });
+  $('pEditX').onclick = () => setPanes({ edit: false, prev: true });
+  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]'))
+    b.onclick = () => { setPanes({ tab: b.dataset.tab as any }); if (view.tab === 'text') src().focus() };
+  const sp = $('split'), body = sp.parentElement!;
+  const setSplit = (f: number) => { view.split = Math.max(0.2, Math.min(0.8, f)); drawPanes() };
+  sp.onpointerdown = e => {
+    sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
+    const r = body.getBoundingClientRect();
+    sp.onpointermove = m => setSplit((m.clientX - r.left) / r.width);
+    sp.onpointerup = () => { sp.onpointermove = null; sp.classList.remove('drag'); saveView(); rerender() };
+  };
+  sp.ondblclick = () => { setSplit(0.5); saveView(); rerender() };
+  sp.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setSplit(view.split + (e.key === 'ArrowLeft' ? -0.05 : 0.05)); saveView(); rerender() } };
+  addEventListener('resize', () => { drawPanes() });
 }
 
 // ---------- chord inspector ----------
@@ -735,8 +784,7 @@ function bind() {
   $('sFind').addEventListener('input', drawList);
   $('sNew').onclick = () => create(NEW_SONG);
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
-  for (const b of document.querySelectorAll<HTMLElement>('button[data-mode]'))
-    b.onclick = () => setMode(b.dataset.mode as any);
+  bindPanes(); drawPanes();
   bindMatrix();
   initEditor({
     grip(sym, sec) {
