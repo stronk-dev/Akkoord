@@ -1,0 +1,134 @@
+// "Publiceer selectie als eigen opname" (DESIGN §9): pick the chapters of a
+// recording and publish exactly those as a new, independent recording for
+// the band. The source stays where it is (usually the uploader's own round).
+//
+// The choice is saved with the edit document (chapter flag `omit`, rev-checked
+// like any edit); the server plans the edition's chapters from that saved
+// revision itself. With ffmpeg the server renders the audio; without it the
+// browser renders the same spans (music/edition.ts) to WAV and uploads that.
+// Either way the published file holds only the selected audio: no skipped
+// parts, gaps between chapters or unselected chapters.
+
+import { esc, api, clientId } from './core.ts';
+import { icon } from './icons.ts';
+import { pcm, fileBytes, urlBytes } from './recdecode.ts';
+import { Condenser, toPCM16, wavHeader } from '../music/export.ts';
+import { selection, chapterLengths, PeakBins, type SelChapter } from '../music/edition.ts';
+import type { Span } from '../music/export.ts';
+
+export interface EdRec { id: number; rev: number; duration: number; size: number; visibility: string; chapters: (SelChapter & { title: string })[]; skips: Span[] }
+export interface Selection { omit: boolean[]; publish: boolean }
+
+/** The review dialog: which chapters go in. Resolves null when cancelled. */
+export function reviewEdition(r: EdRec, clock: (t: number) => string): Promise<Selection | null> {
+  const lengths = chapterLengths(r.chapters, r.skips, r.duration);
+  const dialog = document.createElement('dialog');
+  dialog.id = 'rReview';
+  dialog.setAttribute('aria-labelledby', 'rReviewTitle');
+  dialog.innerHTML = `<div class="rReviewBody">
+    <h2 id="rReviewTitle">${icon('share')} Selectie publiceren</h2>
+    <p class="small">De band krijgt één nieuwe, eigen opname met alleen de aangevinkte hoofdstukken, achter elkaar. Pauzes tussen hoofdstukken en wat je overslaat gaan er niet in. ${r.visibility === 'private' ? 'Dit origineel blijft in je eigen ronde.' : 'Dit origineel blijft zoals het is.'} Opmerkingen en favorieten blijven bij het origineel; de nieuwe opname begint met een eigen gesprek.</p>
+    <div class="row"><button class="sm" data-pick="all">Alles kiezen</button><button class="sm" data-pick="none">Niets kiezen</button></div>
+    <div class="rReviewList">${r.chapters.map((c, i) => `<label>
+      <input type="checkbox" ${lengths[i] ? (c.omit ? '' : 'checked') : 'disabled'}>
+      <span>${i + 1}. ${esc(c.title || 'Naamloos')}<small>${clock(c.start)}–${clock(c.end)}</small></span>
+      <span class="rtime">${lengths[i] ? clock(lengths[i]) : 'Overgeslagen'}</span>
+    </label>`).join('')}</div>
+    <strong id="rSummary" aria-live="polite"></strong>
+    <div class="row"><button class="pri" data-pick="publish">${icon('share')} Publiceren voor de band</button>
+    <button data-pick="save">Selectie bewaren</button><button data-pick="cancel">Annuleren</button></div>
+  </div>`;
+  document.body.append(dialog);
+  const boxes = Array.from(dialog.querySelectorAll('input'));
+  const update = () => {
+    const n = boxes.filter(b => b.checked).length;
+    const total = boxes.reduce((s, b, i) => s + (b.checked ? lengths[i] : 0), 0);
+    dialog.querySelector('#rSummary')!.textContent = `${n} van ${boxes.length} hoofdstukken · ${clock(total)}`;
+    dialog.querySelector<HTMLButtonElement>('[data-pick=publish]')!.disabled = !n;
+  };
+  return new Promise(resolve => {
+    let choice: Selection | null = null;
+    dialog.onchange = update;
+    dialog.onclick = e => {
+      const action = (e.target as HTMLElement).closest('button')?.dataset.pick;
+      if (!action) return;
+      if (action === 'all' || action === 'none') {
+        boxes.forEach(b => { b.checked = !b.disabled && action === 'all' });
+        update();
+        return;
+      }
+      if (action !== 'cancel') choice = { omit: boxes.map(b => !b.checked), publish: action === 'publish' };
+      dialog.close();
+    };
+    dialog.onclose = () => { dialog.remove(); resolve(choice) };
+    update();
+    dialog.showModal();
+  });
+}
+
+const RATE = 44100, CH = 2, CHUNK = 16 << 20;
+
+/**
+ * Without ffmpeg on the server: render the saved selection in this browser
+ * (44.1 kHz stereo WAV, 20 ms fades at every cut) and upload it as the
+ * edition. Returns the new recording's id, or throws with a Dutch message.
+ */
+export async function browserEdition(r: EdRec, file: File | undefined, progress: (frac: number, msg: string) => void, cancelled: () => boolean): Promise<number> {
+  const sel = selection(r.chapters, r.skips, r.duration);
+  if (!sel.all.length) throw new Error('Geen hoofdstukken gekozen.');
+  const src = file ? fileBytes(file) : urlBytes(`/api/recordings/${r.id}/audio`, r.size);
+  const cond = new Condenser(sel.all, RATE, CH, r.duration);
+  const peaks = new PeakBins(cond.total);
+  const parts: BlobPart[] = [];
+  let pend: Uint8Array[] = [], pendBytes = 0;
+  const take = (p: Float32Array[]) => { peaks.add(p); const b = toPCM16(p); pend.push(b); pendBytes += b.length };
+  for await (const blk of pcm(src, RATE, CH, cond.from, cond.to)) {
+    if (cancelled()) throw new Error('Gestopt.');
+    for (const p of cond.push(blk.chs, blk.t0)) take(p);
+    if (pendBytes > 16 << 20) { parts.push(new Blob(pend as BlobPart[])); pend = []; pendBytes = 0 } // big blobs may go to disk
+    progress(0.6 * cond.emitted / cond.total, 'Selectie maken in deze browser…');
+    if (cond.done) break;
+  }
+  const pad = cond.finish();
+  if (pad) take(pad);
+  if (!cond.done) throw new Error('De opname kon niet helemaal gelezen worden.');
+  parts.push(new Blob(pend as BlobPart[]));
+  const blob = new Blob([wavHeader(cond.emitted, RATE, CH) as BlobPart, ...parts], { type: 'audio/wav' });
+
+  const c = await api<{ id: number; result?: number }>('POST', '/api/recordings', { edition: r.id, rev: r.rev, size: blob.size, type: 'audio/wav', peaks: peaks.pairs() });
+  if (c.status === 409 && c.j?.result) return c.j.result;
+  if (!c.ok) throw new Error(c.status === 409 ? 'De opname is intussen gewijzigd. Kijk de selectie na en probeer het opnieuw.' : c.status === 413 ? 'Te groot voor de server.' : c.status === 507 ? 'Niet genoeg ruimte op de server.' : 'Publiceren lukte niet.');
+  let sent = 0, tries = 0;
+  while (sent < blob.size) {
+    if (cancelled()) { await api('DELETE', `/api/recordings/${c.j.id}`, undefined, true); throw new Error('Gestopt.') }
+    let res: Response | null = null, j: any = null;
+    try {
+      res = await fetch(`/api/recordings/${c.j.id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: blob.slice(sent, Math.min(blob.size, sent + CHUNK)), headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
+      j = await res.json().catch(() => null);
+    } catch { res = null }
+    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(0.6 + 0.4 * sent / blob.size, 'Uploaden voor de band…'); continue }
+    if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) throw new Error('Uploaden lukte niet.');
+    await new Promise(ok => setTimeout(ok, 2000 * tries));
+  }
+  const done = await api('POST', `/api/recordings/${c.j.id}/complete`, undefined, true);
+  if (!done.ok) throw new Error('Afronden lukte niet.');
+  progress(1, 'Gepubliceerd.');
+  return c.j.id;
+}
+
+export const EDITION_CSS = `
+#rReview{width:min(580px,94vw);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
+#rReview::backdrop{background:#12141d88}
+.rReviewBody{display:grid;grid-template-rows:auto auto auto minmax(70px,1fr) auto auto;gap:12px;padding:18px;max-height:88dvh}
+.rReviewBody h2,.rReviewBody p{margin:0}.rReviewBody h2 .ic{vertical-align:-3px}
+.rReviewList{overflow:auto;border-block:1px solid var(--line);overscroll-behavior:contain}
+.rReviewList label{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:8px 4px;cursor:pointer;overflow-wrap:anywhere}
+.rReviewList label+label{border-top:1px solid var(--line)}
+.rReviewList small{display:block;color:var(--mut)}
+.rReviewList input{width:18px;height:18px;accent-color:var(--acc)}
+.rReviewList label:has(input:not(:checked)){color:var(--mut)}
+.reds{display:grid;gap:4px}.reds a{color:var(--sup)}
+.rchaps .romit{color:var(--mut);font-size:12px}
+.rchaps>li.omit .rt,.rchaps>li.omit input[data-f=title]{opacity:.55}
+.rarch{margin-top:8px}.rarch summary{cursor:pointer;font-size:13px;color:var(--mut);padding:4px 10px}
+`;
