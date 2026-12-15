@@ -179,6 +179,8 @@ try {
   await A.size(1500, 950);
 
   // Import: chords listed above the words are spread over the syllables and marked as guesses; fix one in Uitlijnen.
+  // A dirty song asks before unload (stalls the navigation): leave once saved.
+  await A.until(`return (await (await fetch('/api/songs/${song.id}')).json()).body===document.getElementById('src').value`, 10000);
   await A.go('/liedjes');
   await A.click('#sImport');
   await A.until(`return !!document.getElementById('imRaw')`);

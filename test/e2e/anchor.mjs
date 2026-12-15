@@ -137,6 +137,8 @@ try {
   check(await A.ev(`return document.getElementById('src').value.includes('G B\\nHa-lo')`), 'stage transpose never touches the text');
   await A.click('#stageX');
 
+  // Leave only once the touch-dragged text is saved: a dirty song asks before unload, which stalls the navigation.
+  await A.until(`return (await (await fetch('/api/songs/${song.id}')).json()).body===document.getElementById('src').value`, 10000);
   // Papier, Pagina: a short song grows to fill its page instead of sitting in the top-left corner.
   const short = await A.ev(`return await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Titel: Kort\\n\\n[Couplet]\\nC         G\\nEen korte regel hier\\nAm        F\\nen nog een regel daar'})})).json()`);
   await A.go(`/liedjes/${short.id}`); await sleep(600);
