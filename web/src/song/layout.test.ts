@@ -91,6 +91,8 @@ test('lineKeys: stable anchors for ink', async () => {
     { kind: 'pair', chords: 'D   A', lyric: 'la la' }, // same words after transpose/case: counted
     { kind: 'note', text: 'allemaal stil' },
     { kind: 'chords', chords: 'Bb' },
+    { kind: 'tab', text: 'e|-3-|' }, // frets change on transpose: keyed by position
+    { kind: 'tab', text: 'B|---|' },
   ] as any;
-  assert.deepEqual(lineKeys(lines), ['l:la la', 'c:0', '', 'l:la la#1', 'n:allemaal stil', 'c:1']);
+  assert.deepEqual(lineKeys(lines), ['l:la la', 'c:0', '', 'l:la la#1', 'n:allemaal stil', 'c:1', 't:0', 't:1']);
 });

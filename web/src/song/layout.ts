@@ -28,17 +28,18 @@ export interface Block {
 
 /** Stable keys for a section's lines, for anchoring ink: they survive transpose,
  *  hidden tab staves, stanza splits and edits elsewhere. Lyric lines key on their
- *  words, chord-only lines on their position among chord-only lines; duplicates
- *  get a counter. Blank lines get "". */
+ *  words, chord-only lines and tab lines (whose frets change on transpose) on
+ *  their position among their kind; duplicates get a counter. Blank lines get "". */
 export function lineKeys(lines: Section['lines']): string[] {
   const seen = new Map<string, number>();
-  let chordOnly = 0;
+  let chordOnly = 0, tab = 0;
   return lines.map(l => {
     let k: string;
     switch (l.kind) {
       case 'pair': case 'lyric': k = 'l:' + l.lyric.trim().replace(/\s+/g, ' ').toLowerCase(); break;
       case 'chords': k = 'c:' + chordOnly++; break;
-      case 'label': case 'note': case 'tab': k = l.kind[0] + ':' + l.text.trim(); break;
+      case 'tab': k = 't:' + tab++; break;
+      case 'label': case 'note': k = l.kind[0] + ':' + l.text.trim(); break;
       default: return '';
     }
     const n = seen.get(k) ?? 0; seen.set(k, n + 1);
