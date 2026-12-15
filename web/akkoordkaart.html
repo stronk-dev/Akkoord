@@ -722,17 +722,25 @@ function drawBand(){const s=cur();
   if(!me){$('bandInfo').textContent='Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijven je sets alleen op dit apparaat.';
     $('bandActs').innerHTML='';$('memList').innerHTML='';return}
   $('bandInfo').innerHTML=`Je speelt in <b>${esc(me.workspace.name)}</b>. Bandsets worden vanzelf bewaard en zijn te zien voor alle bandleden.`+(s.loc?' <b>Deze set staat alleen op dit apparaat.</b>':'');
-  $('bandActs').innerHTML=(s.loc?'<button class="pri" data-b="up">Deze set naar de band</button>':'')+'<button data-b="inv">Uitnodigingslink</button><button data-b="out">Uitloggen</button>';
+  $('bandActs').innerHTML=(s.loc?'<button class="pri" data-b="up">Deze set naar de band</button>':'')+'<button data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat</button><button data-b="out">Uitloggen</button>';
   if(document.activeElement!==$('meName'))$('memList').innerHTML=`<li><label for="meName">Jouw naam</label><input id="meName" maxlength="40" value="${esc(me.name)}"></li>`+
-    members.filter(m=>m.id!==me.id).map(m=>`<li><span>${esc(m.name)}</span></li>`).join('')}
+    members.filter(m=>m.id!==me.id).map(m=>`<li><span>${esc(m.name)}</span><button data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen">${rmArm===m.id?'Echt verwijderen?':'×'}</button></li>`).join('')}
+let rmArm=0,rmT;
 $('bandActs').addEventListener('click',async e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.dataset.b;
   if(a==='up'){cur().loc=false;persist();drawAll();bandNote(cur().chords.length?'De set wordt gedeeld met de band.':'Zodra er een akkoord in staat, wordt de set gedeeld met de band.')}
   if(a==='inv'){const r=await API('POST','/api/invites');if(!r.ok){bandNote('Uitnodiging maken lukte niet.');return}
     const url=location.origin+r.j.path;try{await navigator.clipboard.writeText(url);bandNote(`Uitnodigingslink gekopieerd (${r.j.expires_in_days} dagen geldig): ${url}`)}
     catch(x){bandNote(`Uitnodigingslink (${r.j.expires_in_days} dagen geldig): ${url}`)}}
+  if(a==='dev'){const r=await API('POST','/api/devices');if(!r.ok){bandNote('Link maken lukte niet.');return}
+    const url=location.origin+r.j.path,t=`Open deze link op je andere apparaat (${r.j.expires_in_minutes} minuten geldig, één keer): ${url}`;
+    try{await navigator.clipboard.writeText(url);bandNote('Gekopieerd. '+t)}catch(x){bandNote(t)}}
   if(a==='out'){b.disabled=true;await sync(false);await API('POST','/api/logout');me=null;clearInterval(pollT);
     st.sets=st.sets.filter(s=>s.loc);st.revs={};st.ws=null;if(!st.sets.length)st.sets.push({id:uid(),name:'Nieuwe set',chords:[]});
     st.cur=st.sets[0].id;unlink();saveLS();drawAll();bandNote('Uitgelogd. De bandsets staan niet meer op dit apparaat; je eigen sets wel.')}});
+$('memList').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const id=+b.dataset.rm;
+  if(rmArm!==id){rmArm=id;clearTimeout(rmT);rmT=setTimeout(()=>{rmArm=0;drawBand()},4000);drawBand();return}
+  rmArm=0;const r=await API('DELETE','/api/members/'+id);
+  if(r.ok){members=members.filter(m=>m.id!==id);bandNote('Uit de band gehaald; al zijn of haar apparaten zijn uitgelogd.')}else bandNote('Verwijderen lukte niet.');drawBand()});
 $('memList').addEventListener('change',async e=>{if(e.target.id!=='meName')return;const r=await API('PATCH','/api/me',{name:e.target.value});
   if(r.ok){me=r.j;bandNote('Naam opgeslagen.')}else bandNote('Naam opslaan lukte niet.');drawBand()});
 
@@ -743,7 +751,9 @@ function closeInbox(){$('inbox').hidden=true;$('inbName').hidden=true;$('inbY').
 function showSetInbox(){$('inbT').textContent=`Er is een set met je gedeeld: “${pending.name}” (${pending.chords.length} akkoorden).`;$('inbY').textContent='Importeren';$('inbox').hidden=false}
 async function route(){const p=location.pathname;let m;
   if(m=/^\/i\/([\w-]+)$/.exec(p)){const r=await API('GET','/api/invites/'+m[1]);inbMode='join';inbTok=m[1];
-    if(r.ok&&me&&me.workspace.id===r.j.workspace.id){$('inbT').textContent=`Je bent al lid van “${r.j.workspace.name}”.`;$('inbY').hidden=true;$('inbN').textContent='Sluiten'}
+    if(r.ok&&r.j.member){$('inbT').textContent=me&&me.name===r.j.member&&me.workspace.id===r.j.workspace.id?`Dit apparaat is al ingelogd als ${r.j.member}.`:`Log dit apparaat in als ${r.j.member} (${r.j.workspace.name}).`;
+      $('inbY').textContent='Inloggen';$('inbN').textContent='Niet nu';inbMode='device'}
+    else if(r.ok&&me&&me.workspace.id===r.j.workspace.id){$('inbT').textContent=`Je bent al lid van “${r.j.workspace.name}”.`;$('inbY').hidden=true;$('inbN').textContent='Sluiten'}
     else if(r.ok){$('inbT').textContent=`Je bent uitgenodigd voor “${r.j.workspace.name}”. Hoe heet je?`;$('inbName').hidden=false;$('inbY').textContent='Meedoen';$('inbN').textContent='Niet nu'}
     else{$('inbT').textContent='Deze uitnodiging is verlopen of ongeldig. Vraag een bandlid om een nieuwe.';$('inbY').hidden=true;$('inbN').textContent='Sluiten'}
     $('inbox').hidden=false;if(!$('inbName').hidden)$('inbName').focus();return}
@@ -753,6 +763,9 @@ async function route(){const p=location.pathname;let m;
     return}
   checkHash()}
 $('inbY').onclick=async()=>{
+  if(inbMode==='device'){const r=await API('POST','/api/join',{token:inbTok});
+    if(!r.ok){$('inbT').textContent='Deze link is verlopen of al gebruikt. Maak een nieuwe op je andere apparaat.';$('inbY').hidden=true;return}
+    closeInbox();await onMe(r.j);bandNote(`Ingelogd als ${r.j.name}.`);$('dh').scrollIntoView({behavior:'smooth'});return}
   if(inbMode==='join'){const name=$('inbName').value.trim();if(!name){$('inbName').focus();return}
     const r=await API('POST','/api/join',{token:inbTok,name});
     if(!r.ok){$('inbT').textContent='Meedoen lukte niet; de uitnodiging is misschien verlopen.';return}

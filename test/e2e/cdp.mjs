@@ -39,7 +39,18 @@ export async function page(BASE) {
   await send('Runtime.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
   const p = {
     send: (method, params = {}) => send(method, params, sessionId),
-    async go(path) { await send('Page.navigate', { url: BASE + path }, sessionId); await sleep(1200) },
+    async go(path) {
+      await send('Page.navigate', { url: BASE + path }, sessionId);
+      await sleep(300);
+      await p.until(`return document.readyState === 'complete'`);
+      await sleep(700);
+    },
+    // Poll an async expression until it is truthy (or time out); returns its last value.
+    async until(expr, ms = 6000) {
+      const end = Date.now() + ms; let v;
+      while (Date.now() < end) { try { v = await p.ev(expr) } catch { v = undefined } if (v) return v; await sleep(150) }
+      return v;
+    },
     async ev(expr) {
       const r = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }, sessionId);
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

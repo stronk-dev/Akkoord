@@ -266,3 +266,65 @@ func TestSessionCookieSlidesAndSecureBehindCloudflare(t *testing.T) {
 		t.Fatalf("stale session not renewed: %v", res.Cookies())
 	}
 }
+
+func TestDeviceLinksAndRemoval(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+
+	// Anna makes a device link; a second device joins as Anna, no name needed.
+	var dl struct{ Token string }
+	if code := a.do("POST", "/api/devices", nil, &dl); code != 200 {
+		t.Fatalf("device link = %d", code)
+	}
+	phone := newClient(t, ts.URL)
+	var info struct {
+		Workspace store.Workspace
+		Member    string
+	}
+	phone.do("GET", "/api/invites/"+dl.Token, nil, &info)
+	if info.Member != "Anna" {
+		t.Fatalf("device link info = %+v", info)
+	}
+	var me store.Member
+	if code := phone.do("POST", "/api/join", map[string]string{"token": dl.Token}, &me); code != 200 || me.DisplayName != "Anna" {
+		t.Fatalf("device join = %d %+v", code, me)
+	}
+	var ms []store.Member
+	a.do("GET", "/api/members", nil, &ms)
+	if len(ms) != 2 {
+		t.Fatalf("device link created a member: %+v", ms)
+	}
+	// Single use.
+	if code := newClient(t, ts.URL).do("POST", "/api/join", map[string]string{"token": dl.Token}, nil); code != 404 {
+		t.Fatalf("reused device link = %d", code)
+	}
+	// A band invite still needs a name.
+	inv, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+	if code := newClient(t, ts.URL).do("POST", "/api/join", map[string]string{"token": inv}, nil); code != 400 {
+		t.Fatalf("nameless band join = %d", code)
+	}
+
+	// Bas removes Anna: both her devices are logged out, her history keeps her name.
+	var d songDoc
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: X\n"}, &d)
+	if code := b.do("DELETE", "/api/members/"+itoa(me.ID), nil, nil); code != 204 {
+		t.Fatalf("remove = %d", code)
+	}
+	for _, c := range []*client{a, phone} {
+		if code := c.do("GET", "/api/me", nil, nil); code != 401 {
+			t.Fatalf("removed member still logged in: %d", code)
+		}
+	}
+	b.do("GET", "/api/members", nil, &ms)
+	if len(ms) != 1 {
+		t.Fatalf("members after removal = %+v", ms)
+	}
+	var revs []store.Revision
+	b.do("GET", "/api/songs/"+itoa(d.ID)+"/revisions", nil, &revs)
+	if len(revs) != 1 || revs[0].Author != "Anna" {
+		t.Fatalf("history lost author: %+v", revs)
+	}
+}
