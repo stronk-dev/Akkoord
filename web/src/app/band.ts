@@ -3,6 +3,7 @@
 import { $, esc, api, app, emit, settings, setSetting, toast, on, arm } from './core.ts';
 import { initAccess, enterCode, refreshAccess } from './links.ts';
 import { flushCollections } from './grepen.ts';
+import { INSTRUMENTS } from '../music/instrument.ts';
 
 interface Member { id: number; name: string }
 let members: Member[] = [];
@@ -56,6 +57,8 @@ type Field = [keyof typeof settings, string, [string | number | boolean, string]
 const YN: [boolean, string][] = [[true, 'Ja'], [false, 'Nee']];
 const SETTINGS: [string, Field[]][] = [
   ['Grepen', [
+    ['instrument', 'Instrument', INSTRUMENTS.map(x => [x.id, x.name] as [string, string]),
+      'Bibliotheek, bladen en podium tonen grepen voor dit instrument. Bas: grondtoon en grondtoon–kwint–octaaf in plaats van akkoorden.'],
     ['lefty', 'Hand', [[false, 'Rechtshandig'], [true, 'Linkshandig']]],
     ['lab', 'In de stippen', [['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']]],
     ['diaSize', 'Grootte van de diagrammen', 'range:0.5:3:0.05', 'Geldt overal: blad, podium, lijsten. Ook te schuiven boven het blad.'],
