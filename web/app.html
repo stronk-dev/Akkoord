@@ -128,6 +128,7 @@ body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body
 #sBack{display:none}
 #sStatus.warn{color:var(--acc)}
 #sStatus{font-style:italic}#sStatus:not(:empty)::before{content:"· "}
+#sLinks a{color:var(--acc);text-decoration:none;font-weight:600;margin-right:6px}
 #strip{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:none;scrollbar-width:thin}
 #strip .sc{flex:0 0 auto;width:var(--dia-w,86px);height:auto;padding:3px 3px 5px;display:grid;gap:1px;background:var(--card);border:2px solid transparent}
 #strip .sc:hover{border-color:var(--line)}
@@ -246,7 +247,7 @@ textarea#src:focus-visible{outline:none}
     <section class="song" aria-label="Liedje">
       <div class="sbar">
         <button id="sBack" aria-label="Terug naar de lijst">←</button>
-        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
+        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sLinks"></span> <span id="sStatus" role="status"></span></span></div>
         <div class="seg" role="group" aria-label="Modus"><button data-mode="read">Lezen</button><button data-mode="edit">Bewerken</button></div>
         <select id="sState" aria-label="Status"><option value="uitzoeken">Uitzoeken</option><option value="suggestie">Suggestie</option><option value="oefenen">Oefenen</option><option value="klaar">Klaar</option></select>
         <button id="sDn" class="sm" title="Halve toon omlaag" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" title="Halve toon omhoog" aria-label="Transponeer halve toon omhoog">+½</button>

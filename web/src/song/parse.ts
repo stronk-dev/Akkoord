@@ -27,6 +27,28 @@ export interface Song {
   warnings: string[];
 }
 
+/**
+ * Known metadata fields: canonical key, accepted names (lower case; Dutch and
+ * English), and what the editor says about them. Unknown keys are kept in meta
+ * but get a warning, so nothing typed silently disappears.
+ */
+export interface Field { key: string; names: string[]; label: string; hint: string; example: string; multi?: boolean }
+export const FIELDS: Field[] = [
+  { key: 'title', names: ['title', 'titel'], label: 'Titel', hint: 'Bovenaan het blad.', example: 'Zomerregen' },
+  { key: 'artist', names: ['artist', 'artiest', 'band', 'uitvoerder'], label: 'Artiest', hint: 'Onder de titel.', example: 'De Testband' },
+  { key: 'key', names: ['key', 'toonsoort', 'toon'], label: 'Toonsoort', hint: 'Bepaalt ♯ of ♭ bij transponeren.', example: 'Am' },
+  { key: 'capo', names: ['capo'], label: 'Capo', hint: 'Fret van de capo; 0 = geen.', example: '2' },
+  { key: 'tuning', names: ['tuning', 'stemming'], label: 'Stemming', hint: 'Bv. Drop D, DADGAD, Open G, Eb, of zes noten (D A D G B E). Grepen passen zich aan.', example: 'Drop D' },
+  { key: 'tempo', names: ['tempo', 'bpm'], label: 'Tempo', hint: 'Slagen per minuut.', example: '92' },
+  { key: 'time', names: ['time', 'maat', 'maatsoort', 'time signature', 'meter'], label: 'Maat', hint: 'Maatsoort.', example: '4/4' },
+  { key: 'duration', names: ['duration', 'duur', 'length', 'lengte', 'tijd'], label: 'Duur', hint: 'm:ss; het podium bladert hiermee automatisch.', example: '3:45' },
+  { key: 'order', names: ['order', 'volgorde'], label: 'Volgorde', hint: 'Secties in speelvolgorde, met komma’s.', example: 'Intro, Couplet 1, Refrein, Couplet 2, Refrein' },
+  { key: 'notes', names: ['notes', 'note', 'notities', 'notitie', 'opmerking', 'opmerkingen', 'let op'], label: 'Notities', hint: 'Op het blad onder de titel. Meerdere regels mag.', example: 'Refrein laatste keer a capella', multi: true },
+  { key: 'credits', names: ['credits', 'writer', 'writers', 'composer', 'componist', 'tekst', 'muziek', 'auteur', 'schrijver'], label: 'Credits', hint: 'Tekst/muziek; klein onder de titel.', example: 'Anna & Bas' },
+  { key: 'link', names: ['link', 'links', 'url', 'youtube', 'spotify', 'luister', 'listen'], label: 'Link', hint: 'Opname om mee te spelen (alleen in de app, niet op papier).', example: 'https://music.youtube.com/watch?v=…', multi: true },
+];
+const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f] as const)));
+
 const HEADER = /^\s*\[([^\]]{1,60})\]\s*$/;
 const KV = /^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$/;
 const GRIP = /^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$/;
@@ -75,7 +97,13 @@ export function parseSong(src: string): Song {
       if (frets) { song.grips.push({ name: g[1], frets }); continue }
     }
     const kv = KV.exec(l);
-    if (kv && !/^https?$/i.test(kv[1])) { song.meta[kv[1].trim().toLowerCase()] = kv[2]; continue }
+    if (kv && !/^https?$/i.test(kv[1])) {
+      const name = kv[1].trim().toLowerCase().replace(/\s+/g, ' '), f = ALIAS.get(name), k = f?.key ?? name;
+      if (!f) song.warnings.push(`Onbekend veld “${kv[1].trim()}” (staat niet op het blad)`);
+      song.meta[k] = f?.multi && song.meta[k] ? song.meta[k] + '\n' + kv[2] : kv[2];
+      continue;
+    }
+    if (/^\s*https?:\/\/\S+\s*$/.test(l)) { song.meta.link = song.meta.link ? song.meta.link + '\n' + l.trim() : l.trim(); continue }
     free.push(l.trim());
   }
   const [t, a] = free.length ? splitTitle(free[0]) : ['', ''];

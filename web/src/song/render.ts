@@ -41,13 +41,21 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, strip?:
   return h;
 }
 
-export interface HeadInfo { title: string; sub: string }
+export interface HeadInfo { title: string; sub: string; notes: string[] }
 
-export function headInfo(song: Song): HeadInfo {
-  const bits = [song.artist, song.meta.key && `Toonsoort ${song.meta.key}`,
-    song.meta.capo && song.meta.capo !== '0' && `Capo ${song.meta.capo}`, song.meta.tempo && `${song.meta.tempo} bpm`].filter(Boolean);
-  return { title: song.title, sub: bits.join(' · ') };
+/** Non-standard tuning, as shown under the title (kept here to stay free of music/ imports). */
+function tuningNote(t: string | undefined): string {
+  const v = (t || '').trim();
+  return !v || /^(e\s*)?standa?a?rd$|^e\s*a\s*d\s*g\s*b\s*e$/i.test(v) ? '' : `Stemming ${v}`;
 }
+export function headInfo(song: Song): HeadInfo {
+  const m = song.meta;
+  const bits = [song.artist, m.credits, m.key && `Toonsoort ${m.key}`, m.capo && m.capo !== '0' && `Capo ${m.capo}`,
+    tuningNote(m.tuning), m.tempo && `${m.tempo} bpm`, m.time].filter(Boolean);
+  return { title: song.title, sub: bits.join(' · '), notes: notesOf(song) };
+}
+/** Notes lines for the sheet (at most 3). */
+export const notesOf = (song: Song) => (song.meta.notes || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 3);
 
 /** Render all pages. unit is 'pt' for print or 'px' for screen. */
 export interface RenderOpts {
@@ -67,7 +75,8 @@ export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, uni
     const hh = frame.headRows * row;
     pages[0] += `<header class="ak-head" style="left:${u(frame.margin)};top:${u(frame.margin)};width:${u(frame.width - 2 * frame.margin)};height:${u(hh)}">` +
       `<div class="ak-t" style="font-size:${u(f.font * 1.7)};line-height:${u(row * 1.7)}">${esc(head.title || 'Naamloos')}</div>` +
-      `<div class="ak-s" style="font-size:${u(f.font)};line-height:${u(row)}">${esc(head.sub)}</div></header>`;
+      `<div class="ak-s" style="font-size:${u(f.font)};line-height:${u(row)}">${esc(head.sub)}</div>` +
+      (head.notes ?? []).map(t => `<div class="ak-n" style="font-size:${u(f.font * 0.95)};line-height:${u(row)}">${esc(t)}</div>`).join('') + `</header>`;
   }
   if (strip && frame.headExtra && pages.length)
     pages[0] += `<div class="ak-grips" style="left:${u(frame.margin)};top:${u(frame.margin + frame.headRows * row)};width:${u(frame.width - 2 * frame.margin)};height:${u(frame.headExtra)}">${strip}</div>`;
@@ -89,6 +98,7 @@ export const PAGE_CSS = `
 .ak-head{position:absolute;font-family:Archivo,Inter,system-ui,sans-serif;overflow:hidden}
 .ak-t{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ak-s{color:#6b645c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ak-n{font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid var(--ak-chord,#c0392b);padding-left:.5em}
 .ak-b{position:absolute}
 .ak-b>div{white-space:pre;overflow:hidden}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}

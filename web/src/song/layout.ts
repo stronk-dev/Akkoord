@@ -180,5 +180,6 @@ export function paper(size: keyof typeof PAPER, margin: number, headRows = 3.2):
 
 /** Rows needed for the title block. */
 export function headRows(song: Song): number {
-  return song.title || song.artist ? 3.2 : 0;
+  const notes = (song.meta.notes || '').split('\n').filter(s => s.trim()).length;
+  return song.title || song.artist || notes ? 3.2 + Math.min(3, notes) : 0;
 }

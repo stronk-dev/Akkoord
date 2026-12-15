@@ -57,3 +57,15 @@ test('real-world shapes: bare headers, "=" grips, tab staff, rules', () => {
   assert.deepEqual(s.sections.map(x => x.name), ['Intro', 'Verse 1', 'Chorus']);
   assert.deepEqual(s.sections[2].lines.map(l => l.kind), ['tab', 'tab', 'pair']);
 });
+
+test('metadata fields: Dutch and English names, notes and links collect, unknown warns', () => {
+  const s = parseSong('Titel: X\nToonsoort: Am\nStemming: Drop D\nNotities: eerste\nOpmerking: tweede\nMaat: 6/8\nhttps://youtu.be/abc\nSpotify: https://open.spotify.com/track/1\nMoeilijkheid: 3\n\n[V]\nAm\nla\n');
+  assert.equal(s.title, 'X');
+  assert.equal(s.meta.key, 'Am');
+  assert.equal(s.meta.tuning, 'Drop D');
+  assert.equal(s.meta.notes, 'eerste\ntweede');
+  assert.equal(s.meta.time, '6/8');
+  assert.equal(s.meta.link, 'https://youtu.be/abc\nhttps://open.spotify.com/track/1');
+  assert.equal(s.warnings.length, 1);
+  assert.match(s.warnings[0], /Moeilijkheid/);
+});

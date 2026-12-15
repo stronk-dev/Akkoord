@@ -9,6 +9,7 @@ import { renderPages, headInfo, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
+import { useTuning, parseTuning } from '../music/tuning.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
@@ -145,6 +146,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
 function render() {
   song = parseSong(text());
+  useTuning(parseTuning(song.meta.tuning));
   drawHead();
   drawStrip();
   const o = printOpts(), v = makeView();
@@ -180,7 +182,9 @@ export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq =
 function drawHead() {
   const t = song.title || 'Naamloos';
   $('sTitle').textContent = t;
-  $('sSub').textContent = [song.artist, song.meta.key && `Toonsoort ${song.meta.key}`, song.meta.capo && song.meta.capo !== '0' && `Capo ${song.meta.capo}`, song.meta.tempo && `${song.meta.tempo} bpm`].filter(Boolean).join(' · ');
+  $('sSub').textContent = headInfo(song).sub;
+  const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
+  $('sLinks').innerHTML = links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad">▶ ${esc(linkName(l))}</a>`).join(' ');
   document.title = `${t} · Akkoord`;
   const st = $<HTMLSelectElement>('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
@@ -190,6 +194,10 @@ function drawHead() {
   $('vSongs').dataset.mode = view.mode;
 }
 
+function linkName(u: string) {
+  const h = (() => { try { return new URL(u).hostname } catch { return '' } })();
+  return /spotify/.test(h) ? 'Spotify' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
+}
 const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song: 'gekozen', text: 'uit de tekst', library: 'voorstel', none: 'onbekend' };
 function drawStrip() {
   const items = strip();
@@ -513,7 +521,7 @@ function doPrint() {
 let stagePage = 0, stagePages = 1, wake: any = null;
 function stageRender() {
   const v = makeView(viewSemis);
-  const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: v.song.title ? 3.2 : 0 };
+  const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: headRows(v.song) };
   const k = settings.stageScale;
   const o: FitOptions = { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
   const { f, html } = layout(v, frame, o, 'px', Math.max(56, Math.min(90, innerWidth / 14)));
@@ -532,7 +540,7 @@ const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
 const songKey = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
 const speed = () => speeds[songKey()] ?? 1;
 function songSeconds(): number {
-  const m = /^(\d{1,2}):(\d{2})$/.exec((song.meta.duur || song.meta.length || song.meta.duration || song.meta.tijd || '').trim());
+  const m = /^(\d{1,2}):(\d{2})$/.exec((song.meta.duration || '').trim());
   return m ? +m[1] * 60 + +m[2] : 210;
 }
 function drawAuto() {
