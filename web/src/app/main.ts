@@ -209,7 +209,7 @@ $('who').addEventListener('click', e => { const b = (e.target as HTMLElement).cl
 $('who').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) { e.preventDefault(); whoMenu(b, { x: e.clientX, y: e.clientY }) } });
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/repetitie"],a[href^="/overleg"],a[href^="/band"],a[href^="/ik"]');
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/planner"],a[href^="/repetitie"],a[href^="/overleg"],a[href^="/band"],a[href^="/ik"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   if (location.pathname !== a.getAttribute('href')) history.pushState(null, '', a.getAttribute('href')!);

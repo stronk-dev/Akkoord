@@ -1,0 +1,103 @@
+// Cards in a conversation: a live reference to a song, setlist, planner event
+// or recording, drawn as a rich embed (type, title, key facts, an action),
+// the way chat apps unfurl a link. What a card holds is resolved per viewer
+// on the server (cards.go): never lyrics, nothing the viewer may not see.
+
+import { esc, api, toast } from './core.ts';
+import { icon } from './icons.ts';
+import { clock } from './convtext.ts';
+import { loadRec, seek, play, setUntil, type PRec } from './recplayer.ts';
+import { showScat } from './scat.ts';
+
+export interface Card {
+  kind: 'song' | 'setlist' | 'event' | 'recording'; gone?: boolean; unshared?: boolean; id?: number; item?: number; space?: number;
+  band?: string; mine?: boolean; view?: string; href?: string; title?: string; artist?: string; key?: string; capo?: number; tempo?: number; status?: string;
+  songs?: number; titles?: string[]; event_kind?: string; day?: string; part?: string; start?: string; place?: string; rsvp?: boolean; answer?: string;
+  answers?: Record<string, number>; duration?: number; audio?: string; wave?: number[]; chapter?: { id: string; title: string; start: number; end: number };
+}
+
+export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen' };
+export const KIND_LABEL: Record<Card['kind'], string> = { song: 'Liedje', setlist: 'Setlijst', event: 'Afspraak', recording: 'Opname' };
+export const EVENT_KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', anders: 'Afspraak' };
+const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
+const ANSWERS: [string, string][] = [['kan', 'Kan'], ['misschien', 'Misschien'], ['niet', 'Kan niet']];
+
+export const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+export const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+
+/** A small waveform drawn from the card's 48 bars (0..100). */
+function waveSvg(w: number[]): string {
+  const n = w.length, bw = 100 / n;
+  return `<svg class="cvwave" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">${w.map((v, i) => {
+    const h = Math.max(1.5, v / 100 * 22);
+    return `<rect x="${(i * bw + bw * 0.15).toFixed(2)}" y="${(12 - h / 2).toFixed(2)}" width="${(bw * 0.7).toFixed(2)}" height="${h.toFixed(2)}" rx="0.6"/>`;
+  }).join('')}</svg>`;
+}
+
+/** The facts line of a card, as plain strings (also used by the share picker). */
+export function cardFacts(c: Card): string[] {
+  switch (c.kind) {
+    case 'song': return [c.artist, c.key ? `Toonsoort ${c.key}` : '', c.capo ? `Capo ${c.capo}` : '', c.tempo ? `${c.tempo} bpm` : '', c.status ? STATUS[c.status] ?? c.status : ''].filter(Boolean) as string[];
+    case 'setlist': return [`${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}`];
+    case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? ''].filter(Boolean);
+    case 'recording': return [c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : ''].filter(Boolean);
+  }
+}
+
+/** A card, from what the server resolved for this viewer. */
+export function cardHtml(c: Card, conv: { scope: string }): string {
+  if (c.gone) return `<div class="cvcard gone k-${c.kind}"><span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span><div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind] ?? 'Kaart'}</span><span class="small">${c.unshared ? 'Niet meer gedeeld.' : 'Niet (meer) beschikbaar.'}</span></div></div>`;
+  const from = c.band && conv.scope === 'space' ? ` <span class="cvband">${esc(c.band)}</span>` : '';
+  const name = c.kind === 'event' ? EVENT_KIND[c.event_kind ?? ''] ?? c.event_kind ?? 'Afspraak' : c.title || (c.kind === 'song' ? 'Naamloos' : KIND_LABEL[c.kind]);
+  const title = c.href ? `<a class="cvctitle" href="${esc(c.href)}">${esc(name)}</a>`
+    : (c.kind === 'song' || c.kind === 'setlist') && c.view ? `<button type="button" class="cvctitle lnk" data-a="cardview">${esc(name)}</button>` : `<b class="cvctitle">${esc(name)}</b>`;
+  let side = `<span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span>`, more = '';
+  const facts = cardFacts(c).map(esc);
+  switch (c.kind) {
+    case 'song':
+      if (!c.href && c.view) more = `<div class="row"><button type="button" class="sm" data-a="cardview">${icon('eye')} Bekijken</button><span class="small">Akkoorden en opbouw; de tekst is vervangen door scat.</span></div>`;
+      break;
+    case 'setlist':
+      if (c.titles?.length) more = `<ol class="cvcl">${c.titles.map(t => `<li>${esc(t)}</li>`).join('')}${(c.songs ?? 0) > c.titles.length ? `<li class="small">en nog ${(c.songs ?? 0) - c.titles.length}</li>` : ''}</ol>`;
+      else if (!c.href && c.view) more = `<div class="row"><button type="button" class="sm" data-a="cardview">${icon('eye')} Bekijken</button></div>`;
+      break;
+    case 'event':
+      if (c.day) {
+        const d = new Date(c.day + 'T12:00');
+        side = `<span class="cvdate" aria-hidden="true"><small>${d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b></span>`;
+      }
+      if (c.rsvp) more = `<div class="row cvrsvp" role="group" aria-label="Kun je?">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</div>`;
+      break;
+    case 'recording':
+      side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || 'Opname'} afspelen`)}" data-tip="Afspelen">${icon('play')}</button>`;
+      more = `${c.wave?.length ? waveSvg(c.wave) : ''}${c.chapter ? `<span class="small">${icon('marker')} ${esc(c.chapter.title || 'Fragment')}</span>` : ''}`;
+      if (c.chapter && conv.scope === 'space') more += '<span class="small">De andere band kan de hele opname beluisteren.</span>';
+      break;
+  }
+  return `<div class="cvcard k-${c.kind}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}
+    ${facts.length ? `<span class="cvcf">${facts.join('<i aria-hidden="true"> · </i>')}</span>` : ''}${more}</div></div>`;
+}
+
+/** Play a recording card in the shared player: a band recording through its
+ *  own endpoint, a space item through the share-scoped one. */
+export async function playCard(c: Card) {
+  let r: PRec, src = '';
+  if (c.audio) { r = { id: -(c.item ?? 0), name: c.title ?? 'Opname', day: c.day ?? '', duration: c.duration ?? 0, chapters: [], skips: [] }; src = c.audio }
+  else {
+    const g = await api<PRec>('GET', `/api/recordings/${c.id}`);
+    if (!g.ok) { toast('Deze opname kun je niet (meer) afspelen.'); return }
+    r = g.j;
+  }
+  loadRec(r, src);
+  if (c.chapter) { seek(c.chapter.start); setUntil(c.chapter.end) } else setUntil(null);
+  play();
+}
+
+/** A shared song (scat) or setlist from a space: read-only. */
+export async function viewCard(c: Card) {
+  if (!c.view) return;
+  const r = await api<any>('GET', c.view);
+  if (!r.ok) { toast('Dit is niet meer gedeeld.'); return }
+  if (r.j.kind === 'scat') { showScat(r.j, () => document.getElementById('scatView')?.remove()); return }
+  toast(`${r.j.title || 'Setlijst'}: ${(r.j.songs ?? []).map((s: any) => s.title).join(', ') || 'leeg'}`, 9000);
+}

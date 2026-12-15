@@ -1,0 +1,171 @@
+// Popovers of the conversation: the emoji picker (search in Dutch and
+// English, categories, recently used) and the "Delen…" picker (search over
+// the band's songs, setlists, upcoming events and recordings, shown with
+// the same facts as their cards). Both float above the page next to the
+// button that opened them, close on Escape or a click outside, and are fully
+// keyboard driven.
+
+import { esc, api } from './core.ts';
+import { icon } from './icons.ts';
+import { emojis, searchEmoji, categories, recent, useEmoji, QUICK, type Emoji } from './emoji.ts';
+import { clock, type CardRef } from './convtext.ts';
+import { KIND_ICON, KIND_LABEL, EVENT_KIND, cardFacts, shortDay, type Card } from './convcards.ts';
+import { isoLocal } from './quorum.ts';
+
+let closeOpen: (() => void) | null = null;
+
+/** A floating panel near anchor (above it when there is room). */
+function panel(anchor: HTMLElement, cls: string, label: string): { el: HTMLElement; close: () => void; place: () => void } {
+  closeOpen?.();
+  const el = document.createElement('div');
+  el.className = `pop cvpop ${cls}`;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', label);
+  document.body.append(el);
+  const back = document.activeElement as HTMLElement | null;
+  const place = () => {
+    const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    const phone = innerWidth < 520;
+    el.style.left = (phone ? Math.max(6, (innerWidth - w) / 2) : Math.max(6, Math.min(innerWidth - w - 6, r.left))) + 'px';
+    const above = r.top - h - 6, below = r.bottom + 6;
+    el.style.top = Math.max(6, above >= 6 || below + h > innerHeight ? above : below) + 'px';
+  };
+  const out = (e: Event) => { if (!el.contains(e.target as Node) && !anchor.contains(e.target as Node)) close() };
+  const close = () => {
+    el.remove(); document.removeEventListener('pointerdown', out, true); removeEventListener('resize', place);
+    if (closeOpen === close) closeOpen = null;
+    if (document.activeElement === document.body || !document.activeElement) back?.focus({ preventScroll: true });
+  };
+  setTimeout(() => { document.addEventListener('pointerdown', out, true); addEventListener('resize', place) });
+  closeOpen = close;
+  return { el, close, place };
+}
+
+export const closePopover = () => closeOpen?.();
+
+/** Move between buttons of a grid/list with the arrow keys. */
+function arrows(e: KeyboardEvent, items: HTMLElement[], cols: number): boolean {
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' ? cols : e.key === 'ArrowUp' ? -cols : 0;
+  if (!step) return false;
+  e.preventDefault();
+  const n = i < 0 ? (step > 0 ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, i + step));
+  items[n]?.focus();
+  return true;
+}
+
+/** The emoji picker. pick gets the emoji; it closes unless keepOpen. */
+export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, title = 'Emoji kiezen') {
+  const { el, close, place } = panel(anchor, 'cvemoji', title);
+  const cats = categories();
+  const btn = (x: Emoji | string) => {
+    const e = typeof x === 'string' ? x : x.e, code = typeof x === 'string' ? emojis().find(y => y.e === x)?.code ?? '' : x.code;
+    return `<button type="button" class="em" data-emoji="${esc(e)}" data-code="${esc(code)}" aria-label="${esc(code.replace(/_/g, ' ') || e)}">${e}</button>`;
+  };
+  el.innerHTML = `<input type="search" class="emq" placeholder="Zoek emoji (bv. gitaar, duim, feest)" aria-label="Zoek emoji" autocomplete="off">
+    <div class="emtabs" role="tablist" aria-label="Groepen">${[['recent', 'Recent'], ...cats.map(c => [c.id, c.label])].map(([id, l]) =>
+      `<button type="button" role="tab" data-cat="${id}" aria-label="${esc(l)}" data-tip="${esc(l)}">${id === 'recent' ? icon('repeat') : emojis().find(x => x.cat === id)?.e ?? ''}</button>`).join('')}</div>
+    <div class="emgrid" tabindex="-1"></div>
+    <div class="emname small" aria-live="polite">&nbsp;</div>`;
+  const grid = el.querySelector<HTMLElement>('.emgrid')!, q = el.querySelector<HTMLInputElement>('.emq')!, name = el.querySelector<HTMLElement>('.emname')!;
+  const draw = () => {
+    const v = q.value.trim();
+    if (v) { const r = searchEmoji(v, 120); grid.innerHTML = r.length ? `<div class="emset">${r.map(btn).join('')}</div>` : '<p class="small">Geen emoji gevonden.</p>'; return }
+    const rec = recent();
+    grid.innerHTML = `<h5 id="em-recent">Recent gebruikt</h5><div class="emset">${(rec.length ? rec : QUICK).map(btn).join('')}</div>`
+      + cats.map(c => `<h5 id="em-${c.id}">${esc(c.label)}</h5><div class="emset">${emojis().filter(x => x.cat === c.id).map(btn).join('')}</div>`).join('');
+  };
+  draw();
+  place();
+  q.focus();
+  q.oninput = () => { draw(); grid.scrollTop = 0 };
+  const choose = (e: string) => { useEmoji(e); close(); pick(e) };
+  el.onclick = ev => {
+    const t = ev.target as HTMLElement;
+    const b = t.closest<HTMLElement>('[data-emoji]');
+    if (b) { choose(b.dataset.emoji!); return }
+    const tab = t.closest<HTMLElement>('[data-cat]');
+    if (tab) { q.value = ''; draw(); grid.querySelector<HTMLElement>(`#em-${tab.dataset.cat}`)?.scrollIntoView({ block: 'start' }) }
+  };
+  el.addEventListener('focusin', ev => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-emoji]'); if (b) name.textContent = `:${b.dataset.code}:` });
+  el.addEventListener('pointerover', ev => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-emoji]'); if (b) name.textContent = `:${b.dataset.code}:` });
+  el.onkeydown = ev => {
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); return }
+    const items = [...grid.querySelectorAll<HTMLElement>('[data-emoji]')];
+    if (document.activeElement === q) {
+      if (ev.key === 'Enter') { ev.preventDefault(); if (items[0]) choose(items[0].dataset.emoji!); return }
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); items[0]?.focus(); return }
+      return;
+    }
+    if (ev.key === 'ArrowUp' && items.indexOf(document.activeElement as HTMLElement) < 8) { ev.preventDefault(); q.focus(); return }
+    arrows(ev, items, 8);
+  };
+}
+
+// ---------- Delen… ----------
+interface Opt { ref: CardRef; card: Card; label: string; search: string }
+type Filter = '' | CardRef['kind'];
+
+async function shareOptions(): Promise<Opt[]> {
+  const from = isoLocal(new Date(Date.now() - 7 * 864e5)), to = isoLocal(new Date(Date.now() + 180 * 864e5));
+  const [s, l, p, rc] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true), api<any[]>('GET', '/api/setlists', undefined, true),
+    api<{ events: any[] }>('GET', `/api/planner?from=${from}&to=${to}`, undefined, true), api<any[]>('GET', '/api/recordings', undefined, true)]);
+  const out: Opt[] = [];
+  const add = (ref: CardRef, card: Card) => {
+    const label = card.kind === 'event' ? `${EVENT_KIND[card.event_kind ?? ''] ?? 'Afspraak'} ${card.day ? shortDay(card.day) : ''}` : card.title || KIND_LABEL[card.kind];
+    out.push({ ref, card, label, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
+  };
+  for (const x of s.ok ? s.j : []) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key, status: x.status });
+  for (const x of l.ok ? l.j : []) add({ kind: 'setlist', id: x.id }, { kind: 'setlist', title: x.name || 'Setlijst', songs: (x.items ?? x.body?.items ?? []).filter((i: any) => i.song).length || x.songs });
+  for (const x of (p.ok ? p.j.events ?? [] : []).sort((a: any, b: any) => a.day.localeCompare(b.day)))
+    add({ kind: 'event', id: x.id }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part, place: x.place });
+  for (const x of rc.ok ? rc.j : []) {
+    if (x.state === 'uploading') continue;
+    add({ kind: 'recording', id: x.id }, { kind: 'recording', title: x.name || 'Opname', day: x.day, duration: x.duration });
+    for (const ch of x.chapters ?? []) add({ kind: 'recording', id: x.id, chapter: ch.id }, { kind: 'recording', title: `${x.name || 'Opname'}: ${ch.title || clock(ch.start)}`, day: x.day, chapter: ch });
+  }
+  return out;
+}
+
+/** "Delen…": pick a song, setlist, event or recording to share as a card. */
+export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, label: string) => void, space = false) {
+  const { el, close, place } = panel(anchor, 'cvshare', 'Delen in dit gesprek');
+  el.innerHTML = '<p class="small">Laden…</p>';
+  place();
+  const opts = await shareOptions();
+  if (!el.isConnected) return;
+  let filter: Filter = '';
+  const tabs: [Filter, string][] = [['', 'Alles'], ['song', 'Liedjes'], ['setlist', 'Setlijsten'], ['event', 'Afspraken'], ['recording', 'Opnames']];
+  el.innerHTML = `<div class="shhead"><b>Delen</b><span class="small">${space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
+    <input type="search" placeholder="Zoek een liedje, setlijst, afspraak of opname" aria-label="Zoek iets om te delen" autocomplete="off">
+    <div class="seg shtabs" role="tablist" aria-label="Soort">${tabs.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="plist shlist" role="listbox" aria-label="Resultaten"></div>`;
+  const inp = el.querySelector('input')!, list = el.querySelector<HTMLElement>('.shlist')!;
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase();
+    const shown = opts.filter(o => (!filter || o.ref.kind === filter) && (!q || q.split(/\s+/).every(w => o.search.includes(w)))).slice(0, 80);
+    list.innerHTML = shown.map((o, i) => `<button type="button" role="option" class="shopt" data-i="${opts.indexOf(o)}" aria-selected="${i === 0}">
+      <span class="cvci">${icon(KIND_ICON[o.ref.kind])}</span><span class="grow"><b>${esc(o.label)}</b><span class="small">${esc([KIND_LABEL[o.ref.kind], ...cardFacts(o.card)].join(' · '))}</span></span></button>`).join('')
+      || `<p class="small">${opts.length ? 'Niets gevonden.' : 'Nog niets om te delen: maak eerst een liedje, setlijst, afspraak of opname.'}</p>`;
+    el.querySelectorAll<HTMLElement>('.shtabs button').forEach(b => { const on = b.dataset.f === filter; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)) });
+  };
+  draw();
+  place();
+  inp.focus();
+  inp.oninput = draw;
+  el.onclick = e => {
+    const t = e.target as HTMLElement;
+    const f = t.closest<HTMLElement>('[data-f]');
+    if (f) { filter = f.dataset.f as Filter; draw(); inp.focus(); return }
+    const o = t.closest<HTMLElement>('[data-i]');
+    if (o) { const x = opts[+o.dataset.i!]; close(); pick(x.ref, x.label) }
+  };
+  el.onkeydown = e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return }
+    const items = [...list.querySelectorAll<HTMLElement>('[data-i]')];
+    if (e.key === 'Enter' && document.activeElement === inp) { e.preventDefault(); items[0]?.click(); return }
+    if (e.key === 'ArrowDown' && document.activeElement === inp) { e.preventDefault(); items[0]?.focus(); return }
+    if (e.key === 'ArrowUp' && items.indexOf(document.activeElement as HTMLElement) === 0) { e.preventDefault(); inp.focus(); return }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') arrows(e, items, 1);
+  };
+}
