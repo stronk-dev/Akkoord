@@ -42,7 +42,7 @@ const CSS = `
 .udot{top:50%;right:8px;left:auto;margin-top:-4px}
 @media (max-width:1100px){#sTalk .tkl{display:none}}
 .tk{display:grid;gap:8px}.tk h3{margin:8px 0 0}
-[data-nav="band"].tkunread::after{content:"";position:absolute;top:6px;left:8px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
+[data-nav="overleg"].tkunread::after{content:"";position:absolute;top:6px;left:8px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
 .tknewrow{flex-wrap:wrap;gap:6px}
 .tkl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tkrow{position:relative;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;text-align:left;white-space:normal;padding:8px 24px 8px 10px;min-height:0;height:auto;font-weight:400}
