@@ -482,9 +482,16 @@ func (c *condenser) finish() []float32 {
 	return make([]float32, int(miss)*c.ch)
 }
 
-// render decodes file (loudness-normalised), condenses it and encodes the
-// result as Opus in WebM at out. limiter: some chapter is boosted.
-func (t tools) render(ctx context.Context, file, out string, c *condenser, limiter bool, progress func(frac float64)) error {
+// renderOpts: how a render is made. The zero value is the condensed version
+// and chapter downloads: loudness-normalised while decoding, 96 kb/s Opus.
+type renderOpts struct {
+	limiter bool   // some chapter is boosted
+	raw     bool   // no loudnorm while decoding (an edition: it must not hear what is cut)
+	bitrate string // Opus bitrate, "" = opusBitrate
+}
+
+// render decodes file, condenses it and encodes the result as Opus in WebM at out.
+func (t tools) render(ctx context.Context, file, out string, c *condenser, o renderOpts, progress func(frac float64)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	from := float64(c.from()) / float64(c.rate)
@@ -497,13 +504,21 @@ func (t tools) render(ctx context.Context, file, out string, c *condenser, limit
 		dargs = append(dargs, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 		c.pos = int64(math.Round(start * float64(c.rate)))
 	}
-	dargs = append(dargs, "-i", file, "-vn", "-map", "0:a:0", "-af", loudnorm, "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-f", "f32le", "-")
+	dargs = append(dargs, "-i", file, "-vn", "-map", "0:a:0")
+	if !o.raw {
+		dargs = append(dargs, "-af", loudnorm)
+	}
+	dargs = append(dargs, "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-f", "f32le", "-")
 	dec, dtail := t.command(ctx, t.ffmpeg, dargs...)
 	eargs := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-i", "-"}
-	if limiter {
+	if o.limiter {
 		eargs = append(eargs, "-af", "alimiter=limit=0.9:level=disabled")
 	}
-	eargs = append(eargs, "-c:a", "libopus", "-b:a", opusBitrate, "-f", "webm", "-y", out+".part")
+	bitrate := o.bitrate
+	if bitrate == "" {
+		bitrate = opusBitrate
+	}
+	eargs = append(eargs, "-map_metadata", "-1", "-c:a", "libopus", "-b:a", bitrate, "-f", "webm", "-y", out+".part")
 	enc, etail := t.command(ctx, t.ffmpeg, eargs...)
 	dout, err := dec.StdoutPipe()
 	if err != nil {

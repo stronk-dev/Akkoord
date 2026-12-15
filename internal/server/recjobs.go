@@ -43,16 +43,18 @@ const (
 type jobView struct {
 	ID        int64   `json:"id"`
 	Recording int64   `json:"recording"`
-	Kind      string  `json:"kind"` // probe | peaks | proxy | short | chapter
+	Kind      string  `json:"kind"` // probe | peaks | proxy | short | chapter | edition
 	Chapter   string  `json:"chapter,omitempty"`
 	State     string  `json:"state"` // queued | running | done | failed
 	Progress  float64 `json:"progress"`
 	Error     string  `json:"error,omitempty"`
+	Result    int64   `json:"result,omitempty"` // edition: the new recording
 }
 
 type job struct {
 	jobView
 	ws, by  int64
+	rev     int64 // edition: the source revision that was selected
 	ended   time.Time
 	lastPub time.Time
 	cancel  context.CancelFunc
@@ -102,15 +104,23 @@ func (j *jobRunner) close() { j.stop() }
 
 // add queues a job unless the same one is already waiting. by: who asked (0: the server).
 func (j *jobRunner) add(ws, rec, by int64, kind, chapter string) jobView {
+	return j.addRev(ws, rec, by, 0, kind, chapter)
+}
+
+// addRev is add for a job that works on one revision of the edit document.
+func (j *jobRunner) addRev(ws, rec, by, rev int64, kind, chapter string) jobView {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	for _, q := range j.queue {
-		if q.Recording == rec && q.Kind == kind && q.Chapter == chapter {
+		if q.Recording == rec && q.Kind == kind && q.Chapter == chapter && q.rev == rev {
 			return q.jobView
 		}
 	}
+	if j.cur != nil && kind == "edition" && j.cur.Recording == rec && j.cur.Kind == kind && j.cur.rev == rev {
+		return j.cur.jobView // the same selection is being cut right now
+	}
 	j.next++
-	q := &job{jobView: jobView{ID: j.next, Recording: rec, Kind: kind, Chapter: chapter, State: "queued"}, ws: ws, by: by}
+	q := &job{jobView: jobView{ID: j.next, Recording: rec, Kind: kind, Chapter: chapter, State: "queued"}, ws: ws, by: by, rev: rev}
 	j.queue = append(j.queue, q)
 	select {
 	case j.wake <- struct{}{}:
@@ -408,6 +418,8 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 			return err
 		}
 		return s.renderJob(ctx, q, rec, file)
+	case "edition":
+		return s.editionJob(ctx, q, rec, file)
 	}
 	return fmt.Errorf("unknown job %q", q.Kind)
 }
@@ -467,10 +479,10 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 	progress := func(f float64) { s.progress(q, f) }
 	if q.Kind == "chapter" {
 		out := s.derivedPath(rec.ID, chapterFile(q.Chapter))
-		return s.ff.render(ctx, file, out, c, limiter, progress)
+		return s.ff.render(ctx, file, out, c, renderOpts{limiter: limiter}, progress)
 	}
 	tmp := s.derivedPath(rec.ID, "short.webm")
-	if err := s.ff.render(ctx, file, tmp, c, limiter, progress); err != nil {
+	if err := s.ff.render(ctx, file, tmp, c, renderOpts{limiter: limiter}, progress); err != nil {
 		return err
 	}
 	st, err := os.Stat(tmp)

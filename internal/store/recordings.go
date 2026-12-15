@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Recording is a session recording's metadata. The audio itself is a file
@@ -49,7 +50,17 @@ type Recording struct {
 	Meta     json.RawMessage `json:"meta,omitempty"`      // ffprobe: format, codec, rate, channels, bitrate
 	Proxy    string          `json:"proxy,omitempty"`     // extension of the listening proxy, "" = none
 	PeakRate int             `json:"peak_rate,omitempty"` // sample rate of the multi-resolution peaks, 0 = none
+	// Editions and keepers (migration 0020).
+	Edition   bool  `json:"edition,omitempty"`  // cut from selected chapters of another recording
+	Source    int64 `json:"-"`                  // that recording: never sent (it may be a private round)
+	SourceRev int64 `json:"-"`                  // its revision when cut; > 0 marks an edition
+	Kept      bool  `json:"kept,omitempty"`     // "Bewaard"
+	Archived  bool  `json:"archived,omitempty"` // lists: old, not kept, no kept chapter
 }
+
+// ArchiveAfterDays: recordings older than this that nobody marked "Bewaard"
+// (the recording or one of its chapters) are listed in the archive.
+const ArchiveAfterDays = 182
 
 // VisibleTo reports whether member m may see this recording, ignoring its
 // parent (a condensed version follows its parent: see Store.CanSee).
@@ -93,7 +104,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
 	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
 	r.visibility, coalesce(r.shared_at, 0), coalesce((SELECT group_concat(h.member_id) FROM recording_helpers h WHERE h.recording_id = r.id), ''),
-	r.probed, r.meta_json, r.proxy_ext, r.peak_rate`
+	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, coalesce(r.source_id, 0), r.source_rev, r.kept`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -106,7 +117,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
-		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate}, extra...)...)
+		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Source, &r.SourceRev, &r.Kept}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -124,7 +135,23 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	if r.Parent != 0 {
 		r.Cuts = json.RawMessage(cuts)
 	}
+	r.Edition = r.SourceRev > 0
 	return r, err
+}
+
+// archived: older than ArchiveAfterDays (cutoff is that day as YYYY-MM-DD),
+// not kept, and no chapter kept either.
+func archived(r Recording, cutoff string) bool {
+	if r.Kept || r.State == "uploading" || r.Day >= cutoff {
+		return false
+	}
+	var chs []keepFlag
+	json.Unmarshal(r.Chapters, &chs)
+	return !slices.ContainsFunc(chs, func(c keepFlag) bool { return c.Keep })
+}
+
+type keepFlag struct {
+	Keep bool `json:"keep"`
 }
 
 // unreadSQL: shared with viewer ?2 (with the band since migration 0017, or
@@ -145,6 +172,7 @@ func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, 
 	}
 	defer rows.Close()
 	out := []Recording{}
+	cutoff := time.Now().AddDate(0, 0, -ArchiveAfterDays).Format("2006-01-02")
 	for rows.Next() {
 		var unread bool
 		r, err := scanRecording(rows, &unread)
@@ -152,6 +180,7 @@ func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, 
 			return nil, err
 		}
 		r.Unread = unread
+		r.Archived = archived(r, cutoff)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -282,9 +311,19 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 	}
 	// A new recording is the uploader's own round until they share it.
 	// (A condensed version follows its parent; its own column is unused.)
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
-		nullable(r.Parent), cuts, r.Duration, now(), now())
+	// An edition uploaded from the browser carries its source (checked by the
+	// caller), the chapters the server planned and the browser's peaks.
+	chapters, peaks := "[]", "[]"
+	if r.Chapters != nil {
+		chapters = string(r.Chapters)
+	}
+	if r.Peaks != nil {
+		peaks = string(r.Peaks)
+	}
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
+		chapters_json, peaks_json, source_id, source_rev, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceRev, now(), now())
 	if err != nil {
 		return Recording{}, err
 	}
