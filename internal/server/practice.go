@@ -97,7 +97,7 @@ func (s *server) postDrill(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Sheet > 0 {
-		if _, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.ID, req.Sheet); err != nil {
+		if _, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.Account, req.Sheet); err != nil {
 			practiceErr(w, err)
 			return
 		}

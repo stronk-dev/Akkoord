@@ -51,8 +51,10 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := cleanName(req.Name, 40)
+	acct := s.signedInAccount(r)
 	// Same name as a member: probably them on a new device. Warn first.
-	if name != "" && !req.Force {
+	// (Signed in, the person is never a duplicate of themselves.)
+	if name != "" && !req.Force && acct == 0 {
 		taken, err := s.st.NameTaken(r.Context(), req.Token, name)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			serverErr(w, err)
@@ -63,9 +65,13 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	tok, pending, err := s.st.Join(r.Context(), req.Token, name)
+	tok, id, pending, err := s.st.Join(r.Context(), req.Token, name, acct)
 	if errors.Is(err, store.ErrNameRequired) {
 		writeErr(w, http.StatusBadRequest, "name required")
+		return
+	}
+	if errors.Is(err, store.ErrAlreadyMember) {
+		writeErr(w, http.StatusConflict, "already a member")
 		return
 	}
 	if err != nil {
@@ -76,7 +82,49 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, pending)
 		return
 	}
+	if tok == "" { // joined another band with the login this device has
+		s.joinedBand(w, r, acct, id)
+		return
+	}
 	s.signedIn(w, r, tok)
+}
+
+// signedInAccount is the account of a valid session cookie on a public
+// request (join, claim), 0 for none.
+func (s *server) signedInAccount(r *http.Request) int64 {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return 0
+	}
+	m, err := s.st.SessionMember(r.Context(), c.Value)
+	if err != nil {
+		return 0
+	}
+	return m.Account
+}
+
+// joinedBand answers a signed-in join: the new member (in the new band), and
+// the device's session now uses that band by default.
+func (s *server) joinedBand(w http.ResponseWriter, r *http.Request, acct, id int64) {
+	ms, err := s.st.AccountMembers(r.Context(), acct)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, m := range ms {
+		if m.ID == id {
+			s.st.SessionMemberBand(r.Context(), sessionToken(r), "", m.Workspace.Slug) // remember it as this device's band
+			s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "bands"})
+			m, err = s.st.Profile(r.Context(), m)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, s.meOut(r, m))
+			return
+		}
+	}
+	writeErr(w, http.StatusNotFound, "not found")
 }
 
 func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
@@ -89,7 +137,23 @@ func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, m)
+	writeJSON(w, http.StatusOK, s.meOut(r, m))
+}
+
+// meOut is /api/me: the member in this band plus what only the person sees:
+// their account (to tell their own settings apart), their bands and this
+// band's instrument.
+func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
+	bands, _ := s.st.Bands(r.Context(), m.Account)
+	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands,
+		"instrument": s.st.Instrument(r.Context(), m.ID)}
+	if m.Avatar != 0 {
+		out["avatar"] = m.Avatar
+	}
+	if len(m.Roles) > 0 {
+		out["roles"] = m.Roles
+	}
+	return out
 }
 
 func (s *server) getMe(w http.ResponseWriter, r *http.Request) {
@@ -98,38 +162,47 @@ func (s *server) getMe(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, m)
+	writeJSON(w, http.StatusOK, s.meOut(r, m))
 }
 
 func (s *server) patchMe(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name string `json:"name"`
+		Name       *string `json:"name"`
+		Instrument *string `json:"instrument"` // this band's instrument ('' = the account's)
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	name := cleanName(req.Name, 40)
-	if name == "" {
-		writeErr(w, http.StatusBadRequest, "name required")
-		return
-	}
 	m := member(r)
-	if err := s.st.RenameMember(r.Context(), m.ID, name); err != nil {
-		serverErr(w, err)
-		return
+	if req.Instrument != nil {
+		inst := cleanName(*req.Instrument, 24)
+		if err := s.st.SetInstrument(r.Context(), m.ID, inst); err != nil {
+			serverErr(w, err)
+			return
+		}
 	}
-	m.DisplayName = name
-	if m, err := s.st.Profile(r.Context(), m); err == nil {
-		writeJSON(w, http.StatusOK, m)
-		return
+	if req.Name != nil {
+		name := cleanName(*req.Name, 40)
+		if name == "" {
+			writeErr(w, http.StatusBadRequest, "name required")
+			return
+		}
+		if err := s.st.RenameMember(r.Context(), m.ID, name); err != nil {
+			serverErr(w, err)
+			return
+		}
+		m.DisplayName = name
 	}
-	writeJSON(w, http.StatusOK, m)
+	if p, err := s.st.Profile(r.Context(), m); err == nil {
+		m = p
+	}
+	writeJSON(w, http.StatusOK, s.meOut(r, m))
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.st.DeleteSession(r.Context(), c.Value)
-		s.hub.disconnect(member(r).ID)
+		s.hub.disconnectAccount(member(r).Account)
 	}
 	clearSession(w, r)
 	w.WriteHeader(http.StatusNoContent)

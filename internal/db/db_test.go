@@ -115,7 +115,7 @@ func TestRecoveryUpgrade(t *testing.T) {
 				if err := c.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=x'0123' AND ref IS NOT NULL)
  AND (SELECT count(*) FROM sqlite_schema WHERE name IN ('played','played_day','played_songs','played_songs_song','session_ref','recovery_lookup'))=6
  AND (SELECT count(*) FROM played)=?
- AND (SELECT count(*) FROM members m JOIN sessions s ON s.member_id=m.id WHERE m.recovery_hash=x'4567' AND s.ref='stable')=?`, !legacy, legacy).Scan(&ok); err != nil || !ok {
+ AND (SELECT count(*) FROM accounts a JOIN sessions s ON s.account_id=a.id WHERE a.recovery_hash=x'4567' AND s.ref='stable')=?`, !legacy, legacy).Scan(&ok); err != nil || !ok {
 					t.Fatalf("migration lost data: %v", err)
 				}
 			})
@@ -462,5 +462,54 @@ func TestEditionsUpgradeRejectsPartial(t *testing.T) {
 	}
 	if err := CheckUpgrade(context.Background(), file); err == nil || !strings.Contains(err.Error(), "unexpected recordings schema") {
 		t.Fatalf("partial editions layout accepted: %v", err)
+	}
+}
+
+// 0023: every member becomes its own account with the same id; sessions,
+// settings, recovery and personal collecties follow; bands get unique slugs.
+func TestAccountsMigration(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, 22); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO workspaces(id, name) VALUES (1, 'De Wolven'), (2, 'De Wolven'), (3, 'Café Ü')`,
+		`INSERT INTO members(id, workspace_id, display_name, recovery_hash) VALUES (1, 1, 'Anna', x'01'), (2, 2, 'Anna', NULL), (3, 3, 'Bas', NULL)`,
+		`UPDATE members SET removed_at = 1 WHERE id = 3`,
+		`INSERT INTO sessions(token_hash, member_id, ref) VALUES (x'aa', 1, 'r1'), (x'bb', 2, 'r2'), (x'cc', 3, 'r3')`,
+		`INSERT INTO member_settings(member_id, body_json, rev, updated_at) VALUES (2, '{"lefty":true}', 4, 1)`,
+		`INSERT INTO voicing_sheets(workspace_id, name, owner_id) VALUES (1, 'Mijn', 1)`,
+	} {
+		if _, err := conn.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err = conn.QueryRow(`SELECT
+		(SELECT count(*) FROM accounts) = 3
+		AND (SELECT count(*) FROM members WHERE account_id = id) = 3
+		AND (SELECT recovery_hash FROM accounts WHERE id = 1) = x'01'
+		AND (SELECT count(*) FROM members WHERE recovery_hash IS NOT NULL) = 0
+		AND (SELECT account_id || '/' || last_ws FROM sessions WHERE token_hash = x'aa') = '1/1'
+		AND (SELECT account_id FROM sessions WHERE token_hash = x'bb') = 2
+		AND NOT EXISTS (SELECT 1 FROM sessions WHERE token_hash = x'cc')
+		AND (SELECT rev FROM account_settings WHERE account_id = 2) = 4
+		AND (SELECT owner_account FROM voicing_sheets WHERE name = 'Mijn') = 1
+		AND (SELECT group_concat(slug, ',') FROM (SELECT slug FROM workspaces ORDER BY id)) = 'de-wolven,de-wolven-2,cafe-u'`).Scan(&ok)
+	if err != nil || !ok {
+		var dump string
+		conn.QueryRow(`SELECT group_concat(slug, ',') FROM workspaces`).Scan(&dump)
+		t.Fatalf("accounts migration: %v (slugs %s)", err, dump)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(name, slug) VALUES ('X', 'de-wolven')`); err == nil {
+		t.Fatal("slugs are not unique")
 	}
 }

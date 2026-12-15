@@ -1,0 +1,236 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// One person, several bands (docs/BANDS.md): the person's bands, starting a
+// band, old URLs, the combined agenda, linking accounts, and songs that move
+// between bands. None of these answer anything about other people's accounts.
+
+func (s *server) bandRoutes(mux *http.ServeMux, limits *attempts) {
+	mux.Handle("GET /api/bands", s.auth(s.listBands))
+	mux.Handle("POST /api/bands", s.auth(s.createBand))
+	mux.Handle("GET /api/bands/resolve", s.auth(s.resolveBand))
+	mux.Handle("GET /api/me/agenda", s.auth(s.myAgenda))
+	mux.Handle("POST /api/account/link-code", s.auth(s.linkCode))
+	mux.Handle("POST /api/account/link", s.auth(limits.limit(s.linkAccount))) // a phrase can be guessed: public limits
+	mux.Handle("POST /api/sheets/{id}/band", s.auth(s.sheetToBand))
+	mux.Handle("POST /api/songs/{id}/copy", s.auth(s.copySong))
+	mux.Handle("PUT /api/spaces/{id}/items/{item}/copyable", s.auth(s.setCopyable))
+	mux.Handle("POST /api/spaces/{id}/items/{item}/copy", s.auth(s.copySpaceSong))
+}
+
+func (s *server) listBands(w http.ResponseWriter, r *http.Request) {
+	bs, err := s.st.Bands(r.Context(), member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, bs)
+}
+
+// createBand: anyone signed in can start a band from the band menu; they are
+// its first member, under the name they use in this band.
+func (s *server) createBand(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name := cleanName(req.Name, 60)
+	if name == "" {
+		writeErr(w, http.StatusBadRequest, "name required")
+		return
+	}
+	m := member(r)
+	nm, err := s.st.CreateBand(r.Context(), m.Account, name, m.DisplayName)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "bands"})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": nm.Workspace.ID, "name": nm.Workspace.Name, "slug": nm.Workspace.Slug, "member": nm.ID})
+}
+
+// resolveBand: which of my bands holds this song, setlist or event (old URLs
+// without /b/{slug}). Another band's and a missing one are the same 404.
+func (s *server) resolveBand(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	for _, kind := range []string{"song", "setlist", "event"} {
+		if v := q.Get(kind); v != "" {
+			id, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || id <= 0 {
+				break
+			}
+			slug, err := s.st.ResolveBand(r.Context(), member(r).Account, kind, id)
+			if err != nil {
+				break
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"slug": slug})
+			return
+		}
+	}
+	writeErr(w, http.StatusNotFound, "not found")
+}
+
+var isoDay = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// myAgenda: the events of all my bands (read only, only for me).
+func (s *server) myAgenda(w http.ResponseWriter, r *http.Request) {
+	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+	if !isoDay.MatchString(from) || !isoDay.MatchString(to) || to < from {
+		writeErr(w, http.StatusBadRequest, "from and to: YYYY-MM-DD")
+		return
+	}
+	ev, err := s.st.MyAgenda(r.Context(), member(r).Account, from, to)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ev)
+}
+
+// linkCode: on a device signed in as the account that should be folded in.
+func (s *server) linkCode(w http.ResponseWriter, r *http.Request) {
+	code, err := s.st.LinkCode(r.Context(), member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"code": code, "expires_in_minutes": 5})
+}
+
+// linkAccount {code} or {phrase}: fold the other account (proven by its code
+// or its recovery phrase) into this one. Bands both are in merge the two
+// members. Rate limited like recovery (guessing a phrase).
+func (s *server) linkAccount(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code   string `json:"code"`
+		Phrase string `json:"phrase"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	var merged []int64
+	var err error
+	switch {
+	case req.Code != "":
+		merged, err = s.st.LinkWithCode(r.Context(), m.Account, req.Code)
+	case req.Phrase != "":
+		merged, err = s.st.LinkWithPhrase(r.Context(), m.Account, req.Phrase)
+	default:
+		writeErr(w, http.StatusBadRequest, "code or phrase required")
+		return
+	}
+	switch {
+	case errors.Is(err, store.ErrSelf):
+		writeErr(w, http.StatusBadRequest, "that is this account")
+		return
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "code or phrase unknown or expired")
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	for _, id := range merged {
+		s.hub.disconnect(id)
+	}
+	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "bands"})
+	bs, _ := s.st.Bands(r.Context(), m.Account)
+	writeJSON(w, http.StatusOK, map[string]any{"bands": bs, "merged": len(merged)})
+}
+
+// copySong {to: slug}: "Kopie naar <band>" for a band of the same person.
+func (s *server) copySong(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		To string `json:"to"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	var to int64
+	for _, b := range mustBands(s, r, m.Account) {
+		if b.Slug == req.To && b.ID != m.Workspace.ID {
+			to = b.ID
+		}
+	}
+	if to == 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	d, err := s.st.CopySong(r.Context(), m, id, to)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(to, liveEvent{Type: "changed", Topic: "songs", Path: "/api/songs", By: m.DisplayName})
+	writeJSON(w, http.StatusCreated, map[string]any{"song": songOut(d), "slug": req.To})
+}
+
+func mustBands(s *server, r *http.Request, acct int64) []store.MyBand {
+	bs, _ := s.st.Bands(r.Context(), acct)
+	return bs
+}
+
+// setCopyable {copyable}: the band that shared a song into a space lets the
+// other bands take a copy (with its text) into their own band.
+func (s *server) setCopyable(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.spaceItem(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Copyable bool `json:"copyable"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	it, err := s.st.SetItemCopyable(r.Context(), member(r), it.Space, it.ID, req.Copyable)
+	if errors.Is(err, store.ErrForbidden) {
+		writeErr(w, http.StatusForbidden, "only the band that shared a song")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, it)
+}
+
+// copySpaceSong: take a copy of a song shared into a space into my band.
+func (s *server) copySpaceSong(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.spaceItem(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	d, err := s.st.CopySpaceSong(r.Context(), m, it.Space, it.ID)
+	if errors.Is(err, store.ErrForbidden) {
+		writeErr(w, http.StatusForbidden, "this song may not be copied")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "songs", Path: "/api/songs", By: m.DisplayName})
+	writeJSON(w, http.StatusCreated, map[string]any{"song": songOut(d), "slug": m.Workspace.Slug})
+}

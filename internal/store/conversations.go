@@ -481,7 +481,7 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 		}
 		out.Spaces[sp] = n
 	}
-	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM notices WHERE member_id = ? AND read_at IS NULL`, m.ID).Scan(&out.Notices)
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM notices WHERE member_id IN (SELECT id FROM members WHERE account_id = ? AND removed_at IS NULL) AND read_at IS NULL`, m.Account).Scan(&out.Notices)
 	return out, err
 }
 
