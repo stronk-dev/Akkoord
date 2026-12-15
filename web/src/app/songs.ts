@@ -220,18 +220,29 @@ function renderScreen(v: View) {
   last = null;
   box.classList.remove('across');
   box.classList.add('screen'); box.classList.toggle('scroll', scroll);
-  const s = Math.min(1, (box.clientWidth - 16) / innerWidth);
+  // Pages: one whole screen fits the pane (like the stage, no scrolling), arrows flip.
+  // Scroll: fit the width; the scrollbar gutter is always reserved so it can't change the width.
+  const W = box.clientWidth - 8, H = box.clientHeight - 8;
+  const pages = [...(() => { const t = document.createElement('div'); t.innerHTML = html; return t.children })()] as HTMLElement[];
+  const n = pages.length;
+  prevPage = Math.max(0, Math.min(n - 1, prevPage));
+  const s = scroll ? Math.min(1, W / innerWidth) : Math.min(W / innerWidth, (H - (n > 1 ? 34 : 0)) / innerHeight);
   const top = box.scrollTop;
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  box.replaceChildren(...[...tmp.children].map(p => {
+  box.replaceChildren(...pages.map((p, i) => {
     const w = document.createElement('div');
     w.className = 'pw';
-    w.style.cssText = `width:${innerWidth * s}px;height:${innerHeight * s}px`;
-    (p as HTMLElement).style.transform = `scale(${s})`;
+    w.hidden = !scroll && i !== prevPage;
+    w.style.cssText = `width:${Math.floor(innerWidth * s)}px;height:${Math.floor(innerHeight * s)}px`;
+    p.style.transform = `scale(${s})`;
     w.append(p);
     return w;
   }));
+  if (!scroll && n > 1) {
+    const nav = document.createElement('div');
+    nav.className = 'pnav';
+    nav.innerHTML = `<button data-pg="-1" aria-label="Vorig scherm"${prevPage ? '' : ' disabled'}>${icon('left')}</button><span>${prevPage + 1} / ${n}</span><button data-pg="1" aria-label="Volgend scherm"${prevPage < n - 1 ? '' : ' disabled'}>${icon('right')}</button>`;
+    box.append(nav);
+  }
   box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   const info = [`Podium · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
@@ -361,6 +372,7 @@ function setText(t: string) { src().value = t; saved = t; dirty = false; viewing
 function showSong(on: boolean) { $('vSongs').classList.toggle('has-song', on) }
 
 export async function openBand(id: number, push = true) {
+  prevPage = 0;
   await flush();
   const r = await api<Doc>('GET', `/api/songs/${id}`);
   if (!r.ok) { status('Liedje niet gevonden.', true); return }
@@ -879,6 +891,7 @@ function doPrint() {
   print();
 }
 let stagePage = 0, stagePages = 1, wake: any = null;
+let prevPage = 0; // screen shown in the podium preview
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
 export type SetEntry = { kind: 'song'; id?: number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string } | { kind: 'break'; note: string };
 let queue: SetEntry[] | null = null, qi = 0;
@@ -1209,12 +1222,24 @@ function bind() {
   });
   addEventListener('resize', () => { rerender(); if (!$('stage').hidden) stageRender() });
   // The podium preview scales with the pane (split drag, panes opening/closing).
-  let boxW = 0;
+  let boxSz = '';
   new ResizeObserver(() => {
-    const w = $('pages').clientWidth;
-    if (view.sheet !== 'screen' || w === boxW) return;
-    boxW = w; rerender();
+    const b = $('pages'), k = `${b.clientWidth}x${b.clientHeight}`;
+    if (view.sheet !== 'screen' || k === boxSz) return;
+    boxSz = k; rerender();
   }).observe($('pages'));
+  $('pages').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.pnav [data-pg]');
+    if (b) { e.stopPropagation(); prevPage += +b.dataset.pg!; rerender() }
+  }, true);
+  // Wheel / swipe over the preview flips screens too.
+  let wheelT = 0;
+  $('pages').addEventListener('wheel', e => {
+    if (view.sheet !== 'screen' || $('pages').classList.contains('scroll') || !$('pages').querySelector('.pnav')) return;
+    e.preventDefault();
+    if (Date.now() - wheelT < 350 || Math.abs(e.deltaY) < 10) return;
+    wheelT = Date.now(); prevPage += e.deltaY > 0 ? 1 : -1; rerender();
+  }, { passive: false });
   document.addEventListener('fullscreenchange', () => { if (!$('stage').hidden) stageRender() });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });
