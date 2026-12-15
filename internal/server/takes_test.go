@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"math"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,6 +103,7 @@ func TestTakeKeepsOnlySelection(t *testing.T) {
 // ffmpeg's 3 s), Bas in the band, Cor helping.
 type takeFixture struct {
 	a, b, c *client
+	ts      *httptest.Server
 	st      *store.Store
 	dir     string
 	jobs    *jobRunner
@@ -116,7 +118,7 @@ func newTakeFixture(t *testing.T) *takeFixture {
 	ts, st, dir, jobs := setupFF(t)
 	ctx := context.Background()
 	ws, _ := st.CreateWorkspace(ctx, "One")
-	f := &takeFixture{a: joined(t, ts, st, ws, "Anna"), b: joined(t, ts, st, ws, "Bas"), c: joined(t, ts, st, ws, "Cor"), st: st, dir: dir, jobs: jobs}
+	f := &takeFixture{a: joined(t, ts, st, ws, "Anna"), b: joined(t, ts, st, ws, "Bas"), c: joined(t, ts, st, ws, "Cor"), ts: ts, st: st, dir: dir, jobs: jobs}
 	var song struct{ ID int64 }
 	f.a.do("POST", "/api/songs", map[string]string{"body": "Title: Een\n\n[Intro]\nC\n"}, &song)
 	f.song = song.ID
@@ -614,4 +616,102 @@ func TestTakeRealFFmpeg(t *testing.T) {
 		}
 	}
 	os.Remove(out)
+}
+
+// Only what the band sees can be carded, and only a published take crosses
+// into a space: never the private source or a chapter of it, not even by its
+// uploader or a helper (the space audio endpoint streams whole files).
+func TestOnlyTakesAreShared(t *testing.T) {
+	f := newTakeFixture(t)
+	a, b, c := f.a, f.b, f.c
+	f.publish(t)
+	take := f.takes(t)[f.src.Chapters[0].ID].Take
+	var tk recDoc
+	if take == 0 || b.do("GET", "/api/recordings/"+itoa(take), nil, &tk) != 200 || len(tk.Chapters) != 1 {
+		t.Fatalf("take %d = %+v", take, tk)
+	}
+	alg := channel(t, a, "Algemeen")
+	card := func(id int64, chapter string) map[string]any {
+		m := map[string]any{"kind": "recording", "id": id}
+		if chapter != "" {
+			m["chapter"] = chapter
+		}
+		return map[string]any{"card": m}
+	}
+	// The private source and its chapters: refused for the uploader and a helper.
+	for _, who := range []*client{a, c} {
+		for _, ch := range []string{"", f.src.Chapters[0].ID, f.src.Chapters[1].ID} {
+			if code, _ := post(t, who, alg.ID, card(f.src.ID, ch)); code != 400 {
+				t.Fatalf("card of the private source (chapter %q) = %d, want 400", ch, code)
+			}
+		}
+	}
+	// The take: yes; its only chapter is the take itself, so no chapter card.
+	if code, m := post(t, b, alg.ID, card(take, "")); code != 201 || m.Card["title"] == nil {
+		t.Fatalf("card of the take = %d %+v", code, m.Card)
+	}
+	if code, _ := post(t, b, alg.ID, card(take, tk.Chapters[0].ID)); code != 400 {
+		t.Fatalf("chapter card of a take = %d, want 400", code)
+	}
+	// A card of the source stored anyway (an old message) shows nothing, even to its uploader.
+	am := store.Member{ID: meID(a)}
+	f.st.DB.QueryRow(`SELECT workspace_id FROM members WHERE id = ?`, am.ID).Scan(&am.Workspace.ID)
+	raw, _ := json.Marshal(map[string]any{"kind": "recording", "id": f.src.ID, "chapter": f.src.Chapters[0].ID})
+	if _, err := f.st.AddMessage(context.Background(), am, store.Message{Conv: alg.ID, Body: "oud", Card: raw}); err != nil {
+		t.Fatal(err)
+	}
+	var page convRes
+	a.do("GET", "/api/convs/"+itoa(alg.ID), nil, &page)
+	if last := page.Messages[len(page.Messages)-1]; last.Card["gone"] != true || last.Card["title"] != nil {
+		t.Fatalf("source card shown: %+v", last.Card)
+	}
+
+	// Into a space with another band: only the whole take.
+	ws2, _ := f.st.CreateWorkspace(context.Background(), "Twee")
+	x := joined(t, f.ts, f.st, ws2, "Xander")
+	sp := space(t, a, x)
+	var chans []store.Conv
+	a.do("GET", "/api/convs?space="+itoa(sp.ID), nil, &chans)
+	sc := chans[0].ID
+	for _, in := range []map[string]any{card(f.src.ID, ""), card(f.src.ID, f.src.Chapters[0].ID), card(take, tk.Chapters[0].ID)} {
+		if code, _ := post(t, a, sc, in); code != 400 {
+			t.Fatalf("space share %+v = %d, want 400", in, code)
+		}
+	}
+	var items int
+	f.st.DB.QueryRow(`SELECT count(*) FROM space_items`).Scan(&items)
+	if items != 0 {
+		t.Fatalf("a refused share left %d space items", items)
+	}
+	code, sm := post(t, a, sc, card(take, ""))
+	if code != 201 || sm.Card["audio"] == nil {
+		t.Fatalf("space share of the take = %d %+v", code, sm.Card)
+	}
+	if code, _, _ := x.raw("GET", sm.Card["audio"].(string), nil, map[string]string{"Range": "bytes=0-3"}); code != 206 {
+		t.Fatalf("other band streams the take = %d", code)
+	}
+	// Even shared with the band as a whole file, the source stays out of the
+	// space; inside the band it may be carded (the band sees it).
+	if code := a.do("POST", f.path+"/share", map[string]any{"band": true}, nil); code != 200 {
+		t.Fatalf("share source = %d", code)
+	}
+	if code, _ := post(t, a, sc, card(f.src.ID, "")); code != 400 {
+		t.Fatalf("space share of a whole session = %d, want 400", code)
+	}
+	if code, _ := post(t, a, sc, card(f.src.ID, f.src.Chapters[0].ID)); code != 400 {
+		t.Fatalf("space share of a session chapter = %d, want 400", code)
+	}
+	if code, _ := post(t, b, alg.ID, card(f.src.ID, f.src.Chapters[0].ID)); code != 201 {
+		t.Fatalf("band card of a band-shared session chapter = %d", code)
+	}
+	// A session chapter in a space made before this rule: it no longer streams.
+	res, err := f.st.DB.Exec(`INSERT INTO space_items(space_id, workspace_id, kind, ref_id, chapter, seed, shared_by, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		sp.ID, am.Workspace.ID, "recording", f.src.ID, f.src.Chapters[0].ID, "s", am.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, _ := res.LastInsertId()
+	if code, _, _ := x.raw("GET", "/api/spaces/"+itoa(sp.ID)+"/items/"+itoa(old)+"/audio", nil, nil); code != 404 {
+		t.Fatalf("old session-chapter item streams = %d, want 404", code)
+	}
 }

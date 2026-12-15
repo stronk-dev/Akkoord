@@ -6,6 +6,7 @@ import { $, esc, api, app, toast, arm, on, onCtx, nav, type CtxItem } from './co
 import { onLive } from './live.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
+import { listenSongs } from './recordings.ts';
 import { transposeKey } from '../song/chord.ts';
 import { parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
@@ -108,6 +109,7 @@ function drawMain() {
         <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
         <span class="sp"></span>
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
+        ${app.me ? `<button data-a="listen" data-tip="De referentie-takes van de liedjes achter elkaar beluisteren (zonder referentie: de nieuwste take), in de speler onderin">${icon('listen')} Luisteren</button>` : ''}
         <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen liedjes, toegift)">${icon('check')} Gespeeld</button>
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
@@ -219,6 +221,12 @@ function bind() {
       }
       case 'fillall': if (fillSugg) { for (const f of fillSugg) c.items.push({ song: f.id }); fillSugg = null; await loadDocs(c.items.flatMap(x => x.song ? [x.song] : [])); queueSave(); drawMain() } break;
       case 'fillx': fillSugg = null; drawMain(); break;
+      case 'listen': {
+        const ids = c.items.map(it => it.song).filter((x): x is number => !!x);
+        const r = await listenSongs(ids);
+        toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} in de rij${r.fallback ? ` (${r.fallback} zonder referentie: de nieuwste take)` : ''}${r.missing ? `; ${r.missing} ${r.missing === 1 ? 'liedje heeft' : 'liedjes hebben'} nog geen opname` : ''}.` : 'Nog geen opnames van deze liedjes.', 6000, r.n ? 'nod' : undefined);
+        break;
+      }
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;
       case 'del': arm(b, 'Echt verwijderen?', async () => {
         await api('DELETE', `/api/setlists/${c.id}`); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast('Setlijst verwijderd.');

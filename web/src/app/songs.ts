@@ -27,7 +27,7 @@ import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink } from './follow.ts';
-import { songRecordings } from './recordings.ts';
+import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize } from '../song/chord.ts';
 import { shareScat } from './scat.ts';
@@ -354,6 +354,7 @@ function drawHead() {
     st.querySelector('.ic')!.classList.add('st');
   }
   talkSong(info?.id ?? null);
+  void recSong(info?.id ?? null);
   drawPanes();
 }
 
@@ -994,9 +995,8 @@ function infoPanel() {
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
-    ${isBand ? '<div id="sRecs"></div>' : ''}<h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
+    <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
   if (cur?.kind === 'band') playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id);
-  if (isBand) songRecordings($('sRecs'), (cur as { id: number }).id);
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
@@ -1158,7 +1158,7 @@ function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
   if (e) return { key: songKey(), body: e.body, editable: false };
-  return { key: songKeyOpen(), body: text(), editable: !viewing };
+  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number) {

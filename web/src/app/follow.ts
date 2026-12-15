@@ -10,9 +10,10 @@ import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/ti
 import { mediaOf, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, youtubeSource, spotifySource, type Source } from './player.ts';
+import { audioSource, youtubeSource, spotifySource, urlSource, type Source } from './player.ts';
+import { songReference } from './recordings.ts';
 
-export interface Shown { key: string; body: string; editable: boolean }
+export interface Shown { key: string; body: string; editable: boolean; song?: number } // song: the band song's id (for its reference take)
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
@@ -29,6 +30,8 @@ let countOn = load('akkoord.play.countin', true);
 let bpm = 100, bpmSet = false, meter: Meter = { beats: 4, unit: 4 }, taps: number[] = [];
 let key = '', body = '', song: Song = parseSong(''), tl: Span[] = [];
 let cur = -1, staged = -1, timer = 0, busy = false;
+// The band's reference take of the shown song (else its newest take), as a play-along source.
+let ref: Awaited<ReturnType<typeof songReference>> = null, refFor = 0;
 
 const stageOpen = () => !$('stage').hidden;
 
@@ -80,6 +83,8 @@ function sync(): boolean {
   if (!s) return false;
   if (s.key !== key) { // another song: start over
     stopAll(); key = s.key; cur = -1; staged = -1; bpmSet = false;
+    ref = null; refFor = s.song ?? 0;
+    if (refFor) { const want = refFor; songReference(want).then(r => { if (refFor === want) { ref = r; if (dock) drawSources() } }).catch(() => {}) }
     if (dock) drawSources();
   }
   if (s.body !== body) {
@@ -148,6 +153,7 @@ function drawSources() {
   const links = mediaLinks();
   $('dkSrc').innerHTML = links.map(({ m, label }, i) =>
     `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="Laadt de ${label}-speler hier (pas nu, niet eerder). ${label} ziet dan dat je dit afspeelt.">${icon('listen')} ${esc(label)}: speel hier af</button>`).join('') +
+    (ref ? `<button class="sm" data-src="ref" aria-pressed="${mediaId === 'ref'}" data-tip="${ref.reference ? `De referentie van de band${ref.by ? `, gekozen door ${esc(ref.by)}` : ''}` : 'Er is nog geen referentie gekozen: dit is de nieuwste take'} (${esc(ref.rec.day)})">${icon('wave')} ${ref.reference ? 'Referentie-take' : 'Nieuwste take'}</button>` : '') +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>`;
 }
@@ -163,6 +169,16 @@ function draw() {
 
 async function choose(id: string) {
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
+  if (id === 'ref') {
+    if (!ref || mediaId === 'ref') return;
+    stopAll(); mediaId = 'ref';
+    const r = ref, c = r.chapter;
+    media = r.rec.take ? urlSource(`/api/recordings/${r.rec.id}/audio`, r.reference ? 'Referentie-take' : 'Nieuwste take', $('dkMedia'))
+      : urlSource(`/api/recordings/${r.rec.id}/audio`, 'Opname', $('dkMedia'), c.start, c.end);
+    mode = 'media';
+    $('plAudio').addEventListener('seeked', tick);
+    draw(); return;
+  }
   if (id === 'metro') {
     if (mode === 'metro') { pause(); mode = 'none'; metroPos = 0 }
     else { const t = Math.max(0, now()); stopAll(); mode = 'metro'; metroPos = t }

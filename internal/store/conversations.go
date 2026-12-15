@@ -400,8 +400,10 @@ func (s *Store) Convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	return s.convs(ctx, m, f)
 }
 
-// Threads lists the band's subject threads and proposals (not channels, not
-// recording discussions); song > 0: those anchored to that song.
+// Threads lists the band's subject threads and proposals (not channels);
+// song > 0: those anchored to that song. A recording's discussion (a take's
+// comments) is listed band-wide once it has messages (TAKES Q5), through the
+// same visibility rule (a private round's discussion only for those who see it).
 func (s *Store) Threads(ctx context.Context, m Member, song int64) ([]Thread, error) {
 	cs, err := s.convs(ctx, m, ConvFilter{Song: song})
 	if err != nil {
@@ -409,7 +411,7 @@ func (s *Store) Threads(ctx context.Context, m Member, song int64) ([]Thread, er
 	}
 	out := cs[:0]
 	for _, c := range cs {
-		if c.Kind != KindChannel && c.Recording == 0 {
+		if c.Kind != KindChannel && (c.Recording == 0 || (song == 0 && c.Messages > 0 && s.bandRecording(ctx, m.Workspace.ID, c.Recording))) {
 			out = append(out, c)
 		}
 	}
@@ -983,4 +985,12 @@ func (s *Store) SetArchived(ctx context.Context, ws, id int64, archived bool) er
 		return ErrNotFound
 	}
 	return nil
+}
+
+// bandRecording: the recording is the whole band's (a take or a shared
+// session), not a private round: only those are listed with the band's topics.
+func (s *Store) bandRecording(ctx context.Context, ws, rec int64) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM recordings WHERE workspace_id = ? AND id = ? AND visibility = 'band')`, ws, rec).Scan(&ok)
+	return ok
 }
