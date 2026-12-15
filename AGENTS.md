@@ -16,6 +16,8 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 - Go (stdlib `net/http`), `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`), frontend embedded with `embed`.
 - Frontend: TypeScript, no heavy framework required; Vite for build is fine. Existing app is a single vanilla JS file (`web/akkoordkaart.html`) — port it, don't rewrite its music logic from scratch.
 - Backups: Litestream (ops concern, not in the binary).
+- Deploy: `make deploy` / `deploy/deploy.sh [user@]host [dir]`. Never commit hostnames; local defaults go in the gitignored `deploy/deploy.env`. Reverse proxy and TLS are not managed by this repo.
+- License: Unlicense (public domain).
 
 ## Conventions
 - UI language: Dutch. Code, comments, commits, docs: English.
