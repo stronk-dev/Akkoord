@@ -10,7 +10,7 @@ import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/ti
 import { mediaOf, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, manualClock, type Source } from './player.ts';
+import { audioSource, urlSource, manualClock, type Source } from './player.ts';
 import { songReference } from './recordings.ts';
 
 export interface Shown { key: string; body: string; editable: boolean; song?: number } // song: the band song's id (for its reference take)
