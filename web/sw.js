@@ -16,7 +16,7 @@ const TIMEOUT = 4000;
 
 // Never cache: public token lookups, approval polling, auth, the live channel.
 // Recording audio is big and streamed with Range requests: never through the cache.
-const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|recordings\/\d+\/audio)/;
+const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|account|devices|recover|recordings\/\d+\/audio)/;
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

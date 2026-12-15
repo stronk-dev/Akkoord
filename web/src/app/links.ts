@@ -101,6 +101,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
 export function initAccess(refreshMembers: () => void) {
   const root = $('bBand');
   root.addEventListener('submit', e => {
+    if ((e.target as HTMLElement).id !== 'codeForm') return;
     e.preventDefault();
     const path = codePath($<HTMLInputElement>('linkCode').value);
     if (path) location.assign(path);

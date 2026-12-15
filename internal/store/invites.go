@@ -230,8 +230,8 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		}
 		id, _ = res.LastInsertId()
 	}
-	tok, h := NewToken()
-	if _, err = tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,member_id) VALUES(?,?)", h, id); err != nil {
+	tok, err := newSession(ctx, tx, id)
+	if err != nil {
 		return "", err
 	}
 	return tok, tx.Commit()
