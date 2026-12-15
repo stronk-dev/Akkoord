@@ -15,6 +15,7 @@ type Grip struct {
 	B int    `json:"b"`
 	F [6]int `json:"f"`
 	G [6]int `json:"g"`
+	S string `json:"s,omitempty"` // section name: grip applies only there (song sheets)
 }
 
 type sheetBody struct {
@@ -36,6 +37,7 @@ func (q *sheetReq) validate() (name string, body []byte, msg string) {
 	chords := make([]Grip, len(q.Chords))
 	for i, c := range q.Chords {
 		c.N = cleanName(c.N, 30)
+		c.S = cleanName(c.S, 60)
 		if c.B < 1 || c.B > 24 {
 			return "", nil, "chord " + strconv.Itoa(i) + ": base fret out of range"
 		}
@@ -230,5 +232,34 @@ func (s *server) getShared(w http.ResponseWriter, r *http.Request) {
 	default:
 		// Songs/setlists come later; never leak anything we don't know how to filter.
 		writeErr(w, http.StatusNotFound, "link invalid or expired")
+	}
+}
+
+// createSongSheet makes the song's own grepenset on first pick. If another
+// member made it first, 409 returns theirs so the client can re-apply its pick.
+func (s *server) createSongSheet(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req sheetReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	_, body, msg := req.validate()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	sh, err := s.st.CreateSongSheet(r.Context(), member(r).Workspace.ID, id, body)
+	switch {
+	case errors.Is(err, store.ErrExists):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "exists", "current": sheetOut(sh)})
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusCreated, sheetOut(sh))
 	}
 }

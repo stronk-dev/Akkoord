@@ -82,20 +82,25 @@ type SongInfo struct {
 	UpdatedAt  int64  `json:"updated_at"`
 	UpdatedBy  string `json:"updated_by"`
 	VoicingRef *int64 `json:"voicing_sheet_id"`
+	Status     string `json:"status"`
 }
 
 type SongDoc struct {
 	SongInfo
-	Body string `json:"body"`
+	Body  string `json:"body"`
+	Sheet *Sheet `json:"sheet"` // the song's grepenset, nil until a grip is picked
 }
+
+// Statuses, in workflow order.
+var Statuses = []string{"uitzoeken", "suggestie", "oefenen", "klaar"}
 
 const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
-	s.voicing_sheet_id`
+	s.voicing_sheet_id, s.status`
 
 func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
 	var s SongInfo
-	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef}, extra...)...)
+	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status}, extra...)...)
 	return s, err
 }
 
@@ -125,8 +130,27 @@ func (s *Store) Song(ctx context.Context, workspaceID, id int64) (SongDoc, error
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	}
+	if err != nil {
+		return d, err
+	}
 	d.SongInfo = si
-	return d, err
+	if si.VoicingRef != nil {
+		if sh, err := s.Sheet(ctx, workspaceID, *si.VoicingRef); err == nil {
+			d.Sheet = &sh
+		}
+	}
+	return d, nil
+}
+
+func (s *Store) SetSongStatus(ctx context.Context, workspaceID, id int64, status string) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET status = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`, status, workspaceID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) CreateSong(ctx context.Context, workspaceID, authorID int64, body string) (SongDoc, error) {

@@ -19,7 +19,7 @@ type Sheet struct {
 
 func (s *Store) Sheets(ctx context.Context, workspaceID int64) ([]Sheet, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT id, name, rev, body_json, updated_at FROM voicing_sheets WHERE workspace_id = ? ORDER BY id`, workspaceID)
+		`SELECT id, name, rev, body_json, updated_at FROM voicing_sheets WHERE workspace_id = ? AND song_id IS NULL ORDER BY id`, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -136,4 +136,49 @@ func (s *Store) ResolveShareLink(ctx context.Context, token string) (ShareLink, 
 		return l, ErrNotFound
 	}
 	return l, err
+}
+
+// ErrExists: the song already has a sheet (returned with it).
+var ErrExists = errors.New("already exists")
+
+// CreateSongSheet creates the song's own sheet and links it. If the song
+// already has one, it returns that sheet and ErrExists.
+func (s *Store) CreateSongSheet(ctx context.Context, workspaceID, songID int64, body []byte) (Sheet, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Sheet{}, err
+	}
+	defer tx.Rollback()
+	var cur sql.NullInt64
+	err = tx.QueryRowContext(ctx, `SELECT voicing_sheet_id FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`,
+		workspaceID, songID).Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Sheet{}, ErrNotFound
+	}
+	if err != nil {
+		return Sheet{}, err
+	}
+	if cur.Valid {
+		tx.Rollback()
+		sh, err := s.Sheet(ctx, workspaceID, cur.Int64)
+		if err != nil {
+			return Sheet{}, err
+		}
+		return sh, ErrExists
+	}
+	t := time.Now().Unix()
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO voicing_sheets(workspace_id, song_id, name, body_json, created_at, updated_at) VALUES (?,?,'',?,?,?)`,
+		workspaceID, songID, string(body), t, t)
+	if err != nil {
+		return Sheet{}, err
+	}
+	id, _ := res.LastInsertId()
+	if _, err := tx.ExecContext(ctx, `UPDATE songs SET voicing_sheet_id = ? WHERE id = ?`, id, songID); err != nil {
+		return Sheet{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Sheet{}, err
+	}
+	return Sheet{ID: id, Rev: 1, Body: body, UpdatedAt: t}, nil
 }
