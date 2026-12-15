@@ -35,15 +35,24 @@ try {
   await a.click('#imHits button');
   check(await a.until(`return document.querySelector('#imBody')?.value.includes('Rood licht') && document.querySelector('#imMode').value==='merge'`),'lookup: recording opens in the merge preview');
   check(await a.ev(`return calls.length===2 && calls[0].url==='https://lrclib.net/api/v2/search?track_name=Fietspad&artist_name=Voorbeeld' && calls[1].url==='https://lrclib.net/api/get/25' && calls.every(c=>c.credentials==='omit'&&c.ref==='no-referrer'&&c.cache==='no-store')`),'lookup: minimal requests without credentials or referrer');
+  await a.click('#imCheck summary');
+  await a.click('#imCheck button');
+  check(await a.ev(`const t=document.querySelector('#imBody');return document.activeElement===t && t.value.slice(t.selectionStart,t.selectionEnd)==='B' && document.querySelector('#imTools').open`),'import: estimated chord jumps to the editable symbol');
+  await a.click('#imTools summary');
   await a.type('#imMode','new');
-  await a.ev(`window.pickAudio=sel=>{
-    const n=20*8192, data=new DataView(new ArrayBuffer(44+n*2));
+  await a.ev(`window.pickAudio=(sel,loop=false,tempo=false)=>{
+    const n=(tempo?30:20)*8192, data=new DataView(new ArrayBuffer(44+n*2));
     const label=(i,s)=>[...s].forEach((c,j)=>data.setUint8(i+j,c.charCodeAt(0)));
     label(0,'RIFF');data.setUint32(4,36+n*2,true);label(8,'WAVEfmt ');
     data.setUint32(16,16,true);data.setUint16(20,1,true);data.setUint16(22,1,true);
     data.setUint32(24,8192,true);data.setUint32(28,16384,true);data.setUint16(32,2,true);data.setUint16(34,16,true);
     label(36,'data');data.setUint32(40,n*2,true);
-    for(let i=0;i<n;i++) data.setInt16(44+2*i,[220,261.63,329.63].reduce((x,f)=>x+6000*Math.sin(2*Math.PI*f*i/8192),0),true);
+    const song=[[220,261.63,329.63],[196,247,293.66],[164.81,196,247],[174.61,220,261.63]];
+    for(let i=0;i<n;i++) data.setInt16(44+2*i,song[loop?Math.floor(i/16384)%4:0].reduce((x,f)=>x+(tempo?1475:6000)*Math.sin(2*Math.PI*f*i/8192),0),true);
+    if(tempo) for(let t=.11;t<30;t+=60/(t<15?90:120)) {
+      const i=Math.round(t*8192);
+      for(let j=i;j<Math.min(n,i+92);j++) data.setInt16(44+2*j,29491,true);
+    }
     const dt=new DataTransfer();dt.items.add(new File([data.buffer],'Fietspad.wav',{type:'audio/wav'}));
     const field=document.querySelector(sel);field.files=dt.files;field.dispatchEvent(new Event('change'));
   };pickAudio('#imMatch')`);
@@ -53,6 +62,18 @@ try {
   await a.click('#sImport'); await a.click('[data-tab=Audio]');
   await a.ev(`pickAudio('#imRecording')`);
   check(await a.until(`return document.querySelector('#imBody').value.includes('Am') && document.querySelector('#imMode').value==='new'`),'audio: independent chord-only preview');
+  await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
+  await a.click('#sImport');await a.click('[data-tab=Audio]');
+  await a.ev(`pickAudio('#imRecording',true)`);
+  check(await a.until(`return document.querySelector('#imBody').value.includes('[Schema A 2 @') && document.querySelectorAll('#imWeak details button').length>=2`),'audio: named repeats and playable occurrences');
+  await a.click('#imWeak summary');await a.click('#imWeak button:nth-child(2)');
+  check(await a.until(`return document.querySelector('#imPlayer').currentTime>=7.5 && calls.length===2`),'audio: jump to second progression locally');
+  await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
+  await a.click('#sImport');await a.click('[data-tab=Audio]');
+  await a.ev(`pickAudio('#imRecording',false,true)`);
+  check(await a.until(`return document.querySelector('#imBody').value.includes('Tempo map: 0:00=90 0:15=120') && document.querySelector('#imWeak').textContent.includes('120 BPM')`),'audio: changing tempo shows both local grids');
+  await a.click('#imWeak summary');await a.click('#imWeak button:nth-child(2)');
+  check(await a.until(`return document.querySelector('#imPlayer').currentTime>=15 && calls.length===2`),'audio: listen from the tempo change');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
   await a.click('#sLookup');
   await a.type('#imLookup [name=title]','Limit');
@@ -119,6 +140,13 @@ try {
   await a.type('#imMode','timing');await a.click('#imSave');
   check(await a.until(`return !document.querySelector('#songImport') && document.querySelector('#src').value===${JSON.stringify(timed)}`),'import: applies timing-only as a revision');
   check(await a.ev(`return (await (await fetch('/api/songs')).json()).length===1 && (await (await fetch('/api/songs/${id}/revisions')).json()).length===3 && calls.length===3`),'import: timing-only saves without duplicate or lookup');
+  await a.click('#sInfo');await a.click('[data-a=lyrics]');
+  await a.type('#imRaw',lrc.replace('Rood licht','<00:04.10>Rood <00:05.10>licht'));await a.click('#imShow');
+  await a.type('#imMode','timing');await a.click('#imSave');
+  check(await a.until(`return !document.querySelector('#songImport') && document.querySelector('#src').value.includes('Word times:')`),'import: saves word timing to a private revision');
+  await a.click('#sInfo');await a.click('[data-a=lyrics]');await a.click('#imReflow');
+  check(await a.ev(`return document.querySelector('#imStats').textContent.includes('Woordtijden') && calls.length===3`),'import: word timings survive local reflow');
+  await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
   await a.size(375,750); await a.click('#sInfo'); await a.click('[data-a=lyrics]');
   check(await a.ev(`const d=document.querySelector('#songImport');return d.scrollWidth<=d.clientWidth+1`),'import: fits mobile');
   finish();

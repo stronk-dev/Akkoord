@@ -1,6 +1,7 @@
 // A rough chord guide for rehearsal. Score major/minor templates against
 // pitch-class energy at spectral peaks and favour the bass as the root.
-import { PulseDetector } from './pulse.ts';
+import { progressions, type Progression } from './progressions.ts';
+import { PulseDetector, type TempoSpan } from './pulse.ts';
 import { SR, windowFFT } from './segment.ts';
 
 const roots = 'C C# D Eb E F F# G Ab A Bb B'.split(' ');
@@ -38,7 +39,7 @@ function scores(frame: Float32Array, pitch: Float32Array, bass: Float32Array) {
   return result;
 }
 
-export interface Hints { bpm?:number; key?:string; uncertain:number[] }
+export interface Hints { patterns?:Progression[]; tempos?:TempoSpan[]; bpm?:number; key?:string; uncertain:number[] }
 
 // Only add colour when the extra tone is strong throughout the chord.
 // Avoid inventing thirds for root-fifth riffs.
@@ -130,7 +131,7 @@ export class ChordEstimator {
       id=this.history[i][id];
     }
     const changes: Change[]=[];
-    const grid=this.pulse.finish(), times=new Float64Array(24);
+    const steady=this.pulse.finish(), times=new Float64Array(24);
     const uncertain:number[]=[];
     for (let i=0;i<path.length;) {
       const k=path[i], start=i++;
@@ -139,10 +140,11 @@ export class ChordEstimator {
       let at=start*step/SR;
       const length=(i-start)*step/SR;
       if (length<.5 && changes.length && i<path.length) continue;
+      const grid=steady ?? this.pulse.spans.find(s=>s.start<=at && at<s.end);
       if (grid && at) {
         const period=60/grid.bpm;
         const beat=grid.phase+Math.round((at-grid.phase)/period)*period;
-        if (Math.abs(beat-at)<.10) at=beat;
+        if (Math.abs(beat-at)<.10 && (steady || this.pulse.spans.some(s=>s===grid && beat>=s.start && beat<s.end))) at=beat;
       }
       const q=quality(k>>1,!!(k%2),this.frames,start,i);
       times[k]+=length;
@@ -150,7 +152,7 @@ export class ChordEstimator {
       if (q.uncertain || length<.75) uncertain.push(at);
       changes.push({at,chord:q.symbol});
     }
-    this.hints={bpm:grid?.bpm,key:keyOf(times),uncertain};
+    this.hints={patterns:progressions(changes),bpm:steady?.bpm,tempos:this.pulse.spans,key:keyOf(times),uncertain};
     return changes;
   }
 }
