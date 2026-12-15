@@ -69,3 +69,14 @@ test('metadata fields: Dutch and English names, notes and links collect, unknown
   assert.equal(s.warnings.length, 1);
   assert.match(s.warnings[0], /Moeilijkheid/);
 });
+
+test('performance notes: "> ..." and ChordPro comments, never paired as lyrics', () => {
+  const s = parseSong('[Refrein]\n> allemaal stil\nAm\n> gitaar: phaser aan\nla la\n{c: opbouwen}\n');
+  assert.deepEqual(s.sections[0].lines, [
+    { kind: 'note', text: 'allemaal stil' },
+    { kind: 'chords', chords: 'Am' },
+    { kind: 'note', text: 'gitaar: phaser aan' },
+    { kind: 'lyric', lyric: 'la la' },
+    { kind: 'note', text: 'opbouwen' },
+  ]);
+});

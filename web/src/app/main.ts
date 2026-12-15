@@ -1,8 +1,9 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, type Me } from './core.ts';
 import { initSongs, showSongs } from './songs.ts';
+import { fillIcons } from './icons.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { clean, dec2 } from '../music/share.ts';
@@ -140,6 +141,8 @@ function offer(s: any) {
 
 // ---------- start ----------
 applyTheme();
+initTips();
+fillIcons();
 initSongs();
 initGrepen();
 initBand();

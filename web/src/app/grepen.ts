@@ -7,6 +7,7 @@ import { voicing, VO } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
 import { findChord } from '../music/find.ts';
 import { codePath } from './links.ts';
+import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
 import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy } from './core.ts';
@@ -52,7 +53,7 @@ function drawColl() {
   if (document.activeElement !== $('gName')) $<HTMLInputElement>('gName').value = cur().name;
   const cs = cur().chords;
   $('gCards').innerHTML = cs.length ? cs.map((c, i) => `<div class="cd"><button class="cdb" data-e="${i}" aria-label="Open ${esc(c.n)}">${dia(c, look())}</button>
-    <div class="row"><button class="sm" data-m="${i}" data-d="-1" aria-label="Naar links">←</button><button class="sm" data-m="${i}" data-d="1" aria-label="Naar rechts">→</button><button class="sm" data-x="${i}" aria-label="Verwijder ${esc(c.n)}">×</button></div></div>`).join('')
+    <div class="row"><button class="sm" data-m="${i}" data-d="-1" aria-label="Naar links">${icon('left')}</button><button class="sm" data-m="${i}" data-d="1" aria-label="Naar rechts">${icon('right')}</button><button class="sm" data-x="${i}" aria-label="Verwijder ${esc(c.n)}">×</button></div></div>`).join('')
     : '<div class="empty"><akkoord-mascot follow></akkoord-mascot><p>Deze collectie is nog leeg. Kies een greep in de bibliotheek en voeg hem toe.</p></div>';
   $('gUndo').toggleAttribute('disabled', !undoStack.length);
   $('gLocal').hidden = !(app.me && cur().loc);

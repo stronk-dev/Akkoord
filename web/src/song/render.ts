@@ -34,6 +34,7 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, strip?:
       case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
       case 'lyric': h += ln('ak-ly', esc(l.lyric)); break;
       case 'label': h += ln('ak-lb', esc(l.text)); break;
+      case 'note': h += ln('ak-nt', `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span>`); break;
       case 'tab': h += ln('ak-tb', esc(l.text)); break;
       case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
     }
@@ -105,6 +106,7 @@ export const PAGE_CSS = `
 .ak-cl{color:var(--ak-chord,#e2462c)}.ak-c{font-weight:var(--ak-chord-w,700)}
 .ak-sg{display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}.ak-sg svg{display:block;height:auto}.ak-m{color:#6b645c;font-weight:400}
 .ak-lb{font-style:italic;color:#6b645c}
+.ak-nt{white-space:nowrap;overflow:hidden}.ak-nt span{font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
 .ak-tb{color:#6b645c}
 .ak-grips{position:absolute;display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
 .ak-grips svg{display:block;height:auto}

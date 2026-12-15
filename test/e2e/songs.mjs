@@ -62,7 +62,7 @@ try {
   check(await B.until(`return document.querySelector('#strip [data-sym="C"]')?.classList.contains('src-song')`), 'member B sees the chosen grips');
 
   // Status.
-  await A.ev(`const s=document.getElementById('sState');s.value='oefenen';s.dispatchEvent(new Event('change'))`);
+  await A.click('#sState'); await A.click('.smenu [data-status=oefenen]');
   check(await A.until(`return (await (await fetch('/api/songs')).json())[0].status==='oefenen'`), 'status saved');
 
   // Transpose: text, key, and the movable section grip move along.
@@ -126,6 +126,21 @@ try {
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
 
+  // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.
+  await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nC      G\nla la la\n[R]\n> allemaal stil\nC\nlo lo\n'); await sleep(400);
+  check(await A.until(`return [...document.querySelectorAll('#sList .dot')].some(d=>d.classList.contains('st-klaar'))`), 'Status: line in the text sets the status');
+  check(await A.ev(`return !!document.querySelector('#pages .ak-nt')`), 'performance note on the sheet');
+  check(await A.ev(`return /\\bh-n\\b/.test(document.getElementById('srcHl').innerHTML) && /\\bh-c\\b/.test(document.getElementById('srcHl').innerHTML)`), 'editor highlights chords and notes');
+  await A.click('button[data-mode=grips]');
+  check(await A.until(`return document.querySelectorAll('#gm tbody tr').length===2 && document.querySelectorAll('#gm th[data-col]').length===2`), 'grips matrix: chords x sections');
+  await A.click('#gm .inh[data-sym="C"][data-sec="R"]');
+  await A.until(`return document.querySelector('#inspB .gb')`);
+  await A.click('#inspB .gb:not(.cur)');
+  check(await A.until(`return !!document.querySelector('#gm .cell.src-section[data-sym="C"][data-sec="R"]')`), 'grips matrix: section override set from "="');
+  await A.click('#gm .cell.src-section [data-reset]');
+  check(await A.until(`return !document.querySelector('#gm .cell.src-section')`), 'grips matrix: × resets the override');
+  await A.click('button[data-mode=edit]');
+
   // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
   await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
   await A.go('/band'); await A.click('[data-set=capoView][data-v="sounding"]');
@@ -138,6 +153,9 @@ try {
   await A.click('#sStage'); await sleep(300);
   await A.click('#stageUp'); await sleep(100);
   check(await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')`) === 'Eb Bb' && (await A.text('#stageT')) === '+1', 'stage: view-only transpose', await A.ev(`return [[...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent), document.getElementById('stageT').textContent]`));
+  await A.click('#stageLay'); await A.click('#stageLay'); await sleep(200);
+  check(await A.ev(`return document.getElementById('stage').classList.contains('scroll')`), 'stage: scroll layout');
+  await A.click('#stageLay'); await sleep(100);
   await A.click('#stagePlay');
   check(await A.until(`return !document.getElementById('stageBar').hidden && parseFloat(document.querySelector('#stageBar i').style.width)>0`), 'stage: auto page-turn runs');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);

@@ -28,6 +28,7 @@ function lineChars(l: Section['lines'][number]): number {
     case 'chords': return l.chords.length;
     case 'lyric': return l.lyric.length;
     case 'label': case 'tab': return l.text.length;
+    case 'note': return l.text.length + 3;
     default: return 0;
   }
 }
