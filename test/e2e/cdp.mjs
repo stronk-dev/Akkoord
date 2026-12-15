@@ -1,7 +1,7 @@
 // Minimal CDP driver over Node's built-in WebSocket: headless Chromium, one
 // browser context (= separate cookie jar) per page().
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,7 +15,11 @@ const BRAVE = process.env.CHROME || [
 if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); process.exit(2) }
 const port = Number(process.env.CDP_PORT || 9333);
 const prof = mkdtempSync(join(tmpdir(), 'prof-'));
-const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+// Media flags: recordings play without a click, and getUserMedia gets a fake microphone (a beep).
+const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run',
+  '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', 'about:blank'], { stdio: 'ignore' });
+// The throwaway profile goes when the browser does (they add up to gigabytes otherwise).
+br.on('exit', () => { try { rmSync(prof, { recursive: true, force: true }) } catch { /* gone */ } });
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export function close() { ws.close(); br.kill() }

@@ -1,0 +1,275 @@
+// The one recording player of the app: a single <audio> element outside the
+// views, so a recording (or one chapter of it) keeps playing while you move to
+// songs, setlists and so on. A mini player docked at the bottom shows it
+// there; the lock screen gets Media Session metadata and controls.
+//
+// Times are always on the recording's own timeline. When the band made a
+// condensed version ("ingekorte versie") and "Alles afspelen" is off, the
+// element plays that smaller file and positions are mapped through its cuts.
+// Skips are jumped over (also skips made after the condensed version), a loop
+// (A–B) wraps around, and "until" stops at the end of a chapter.
+
+import { $, esc, toast, load, store } from './core.ts';
+import { icon } from './icons.ts';
+import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
+import { toShort, toLong } from '../music/export.ts';
+import { loopTarget, type Range } from '../music/recmarks.ts';
+
+export interface PShort { id: number; duration: number; cuts: Span[] }
+export interface PRec { id: number; name: string; day: string; duration: number; chapters: Chapter[]; skips: Span[]; short?: PShort | null }
+type Ev = 'tick' | 'state';
+
+let au: HTMLAudioElement;
+let rec: PRec | null = null;
+let srcOverride = ''; // a local file (the uploader listens while uploading)
+let shortOn = false;
+let all = load('akkoord.rec.all', false);
+let speed = load('akkoord.rec.speed', 1);
+let loop: Range | null = null;
+let until: number | null = null;
+let started = false; // the mini player shows once something played
+let viewing = 0; // the recording the Opnames view shows (no mini player for it there)
+let raf = 0;
+const subs: Array<(e: Ev) => void> = [];
+const emit = (e: Ev) => { for (const f of subs) f(e) };
+
+export const onPlayer = (f: (e: Ev) => void) => { subs.push(f) };
+export const playing = () => rec;
+export const isPlaying = () => !!rec && !au.paused;
+export const playAll = () => all;
+export const playSpeed = () => speed;
+export const currentLoop = () => loop;
+export const usesShort = () => shortOn;
+export const audioEl = () => au;
+const audioUrl = (id: number) => `/api/recordings/${id}/audio`;
+const dur = () => rec ? (rec.duration || (Number.isFinite(au.duration) ? (shortOn ? toLong(au.duration, rec.short!.cuts) : au.duration) : 0)) : 0;
+export const duration = dur;
+
+/** Position on the recording's timeline. */
+export function pos(): number {
+  if (!rec) return 0;
+  const t = au.currentTime || 0;
+  return shortOn ? toLong(t, rec.short!.cuts) : t;
+}
+
+function wantShort(r: PRec | null) { return !!r?.short && !all && !srcOverride }
+
+function setSrc(t: number) {
+  if (!rec) return;
+  shortOn = wantShort(rec);
+  const url = srcOverride || audioUrl(shortOn ? rec.short!.id : rec.id), was = !au.paused;
+  if (au.dataset.src !== url) {
+    au.pause();
+    au.src = url; au.dataset.src = url;
+    au.load();
+  }
+  seek(t);
+  if (was) play();
+}
+
+/** Put a recording in the player (paused), keeping it if it is already there. src: play a local file instead. */
+export function loadRec(r: PRec, src = '') {
+  if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantShort(r) !== shortOn) setSrc(pos()); emit('state'); return }
+  rec = r; srcOverride = src; loop = null; until = null;
+  setSrc(0);
+  media();
+  emit('state'); drawMini();
+}
+
+/** The recording was edited (chapters, skips, a new condensed version): use the new data. */
+export function sync(r: PRec) {
+  if (rec?.id !== r.id) return;
+  const t = pos();
+  rec = r;
+  if (wantShort(r) !== shortOn || (shortOn && au.dataset.src !== audioUrl(r.short!.id))) setSrc(t);
+  media(); drawMini();
+}
+
+export function seek(t: number) {
+  if (!rec) return;
+  const d = dur();
+  t = Math.max(0, d ? Math.min(t, d) : t);
+  const x = shortOn ? toShort(t, rec.short!.cuts) : t;
+  if (au.readyState >= 1) au.currentTime = x;
+  else au.addEventListener('loadedmetadata', () => { au.currentTime = x }, { once: true });
+  tick();
+}
+
+export function play() {
+  if (!rec) return;
+  if (!all && !shortOn) { const k = skipTarget(pos(), rec.skips); if (k !== null) seek(k) }
+  au.playbackRate = speed;
+  au.preservesPitch = true;
+  (au as any).webkitPreservesPitch = true;
+  started = true;
+  au.play().catch(() => toast('Afspelen lukte niet.'));
+}
+export const pause = () => au.pause();
+export function toggle() { if (!rec) return; if (au.paused) play(); else pause() }
+export const skipBy = (s: number) => seek(pos() + s);
+export function step(dir: 1 | -1): boolean {
+  if (!rec) return false;
+  const i = stepChapter(pos(), rec.chapters, dir);
+  if (i < 0) return false;
+  seek(rec.chapters[i].start);
+  return true;
+}
+
+export function setAll(v: boolean) {
+  all = v; store('akkoord.rec.all', v);
+  if (rec && wantShort(rec) !== shortOn) setSrc(pos());
+  emit('state');
+}
+export function setSpeed(v: number) {
+  speed = v; store('akkoord.rec.speed', v);
+  au.playbackRate = v; au.preservesPitch = true; (au as any).webkitPreservesPitch = true;
+  emit('state');
+}
+/** Loop A–B (null: off). Playback that is outside the loop moves into it. */
+export function setLoop(r: Range | null) {
+  loop = r; until = null;
+  if (r && rec && (pos() < r.start || pos() >= r.end)) seek(r.start);
+  emit('state'); drawMini();
+}
+/** Stop when playback reaches t (one chapter from a song's panel). */
+export function setUntil(t: number | null) { until = t }
+
+/** Stop and forget (the mini player's close button). */
+export function closePlayer() {
+  au.pause(); rec = null; loop = null; until = null; started = false; srcOverride = '';
+  au.removeAttribute('src'); delete au.dataset.src; au.load();
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+  emit('state'); drawMini();
+}
+
+/** The Opnames view shows recording id (0: none): no mini player for it there. */
+export function setViewing(id: number) { viewing = id; drawMini() }
+
+// ---------- the clock ----------
+function tick() {
+  if (!rec) return;
+  const t = pos(), d = dur();
+  if (!au.paused) {
+    const lt = loopTarget(t, loop);
+    if (lt !== null) { seek(lt); return }
+    if (until !== null && t >= until - 0.05) { au.pause(); until = null; emit('tick'); return }
+    if (!all) {
+      const k = skipTarget(t, rec.skips);
+      if (k !== null) {
+        const back = loop && k >= loop.end ? loop.start : null;
+        if (back !== null) seek(back);
+        else if (k >= d - 0.05) { au.pause(); seek(d) }
+        else seek(k);
+        return;
+      }
+    }
+  }
+  emit('tick');
+  drawMiniTime();
+}
+function frame() { cancelAnimationFrame(raf); if (!au.paused) { tick(); raf = requestAnimationFrame(frame) } }
+
+// ---------- Media Session (lock screen, headphones) ----------
+let lastCh = -2;
+function media() {
+  if (!('mediaSession' in navigator) || !rec) return;
+  const i = chapterAt(pos(), rec.chapters);
+  lastCh = i;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : rec.name || 'Opname',
+      artist: 'Akkoord', album: rec.name || rec.day,
+      artwork: [{ src: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    });
+  } catch { /* old browsers */ }
+}
+function mediaPosition() {
+  if (!('mediaSession' in navigator) || !rec) return;
+  const d = dur();
+  if (d > 0) try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(d, pos()), playbackRate: au.playbackRate || 1 }) } catch { /* not supported */ }
+}
+function mediaActions() {
+  if (!('mediaSession' in navigator)) return;
+  const set = (a: MediaSessionAction, f: MediaSessionActionHandler) => { try { navigator.mediaSession.setActionHandler(a, f) } catch { /* unsupported action */ } };
+  set('play', () => play());
+  set('pause', () => pause());
+  set('seekbackward', d => skipBy(-(d.seekOffset || 5)));
+  set('seekforward', d => skipBy(d.seekOffset || 5));
+  set('previoustrack', () => step(-1));
+  set('nexttrack', () => step(1));
+  set('seekto', d => { if (d.seekTime !== undefined) seek(d.seekTime) });
+  set('stop', () => closePlayer());
+}
+
+// ---------- the mini player ----------
+function clock(s: number): string {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+}
+const miniShown = () => !!rec && started && !(viewing === rec.id && $('vRec').classList.contains('active'));
+function drawMini() {
+  const el = document.getElementById('recMini');
+  if (!el) return;
+  const show = miniShown();
+  el.hidden = !show;
+  document.body.classList.toggle('has-recmini', show);
+  if (!show || !rec) return;
+  el.innerHTML = `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>
+    <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
+    <button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>
+    <a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname"><b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span></a>
+    <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>`;
+  drawMiniTime();
+}
+function drawMiniTime() {
+  const t = document.getElementById('recMiniT');
+  if (!t || !rec) return;
+  const p = pos(), i = chapterAt(p, rec.chapters);
+  if (i !== lastCh) media();
+  t.textContent = [i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : '', `${clock(p)} / ${clock(dur())}`, loop ? 'herhalen' : ''].filter(Boolean).join(' · ');
+  const pb = document.querySelector('#recMini [data-m=play]');
+  if (pb && pb.getAttribute('data-p') !== String(au.paused)) { pb.setAttribute('data-p', String(au.paused)); pb.innerHTML = icon(au.paused ? 'play' : 'pause') }
+}
+
+const CSS = `
+#recMini{position:fixed;right:12px;bottom:12px;z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(100vw - 24px));
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px}
+#recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
+#recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
+#recMini .rmt:hover b{text-decoration:underline}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
+body:has(#dock) #recMini{bottom:auto;top:64px}
+@media (max-width:700px){#recMini{bottom:calc(70px + env(safe-area-inset-bottom));right:8px;width:calc(100vw - 16px)}}
+@media print{#recMini{display:none!important}}`;
+
+export function initPlayer() {
+  au = document.createElement('audio');
+  au.id = 'recAudio'; au.preload = 'metadata';
+  document.body.append(au);
+  const mini = Object.assign(document.createElement('div'), { id: 'recMini', hidden: true });
+  mini.setAttribute('role', 'region'); mini.setAttribute('aria-label', 'Opname speelt');
+  document.body.append(mini);
+  document.head.append(Object.assign(document.createElement('style'), { id: 'recMiniCss', textContent: CSS }));
+  mini.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-m]');
+    if (!b) return;
+    const m = b.dataset.m;
+    if (m === 'open') return; // an in-app link: the router opens the recording, the player keeps playing
+    if (m === 'play') toggle();
+    if (m === 'back') skipBy(-5);
+    if (m === 'fwd') skipBy(5);
+    if (m === 'x') closePlayer();
+  });
+  for (const ev of ['play', 'pause', 'ended']) au.addEventListener(ev, () => {
+    if (ev === 'play') started = true;
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
+    emit('state'); drawMini(); frame(); mediaPosition();
+  });
+  au.addEventListener('timeupdate', tick);
+  au.addEventListener('seeked', mediaPosition);
+  au.addEventListener('ratechange', mediaPosition);
+  au.addEventListener('loadedmetadata', () => { emit('tick'); mediaPosition() });
+  mediaActions();
+  // Views change by class: show or hide the mini player when the Opnames view comes and goes.
+  new MutationObserver(() => drawMini()).observe($('vRec'), { attributes: true, attributeFilter: ['class'] });
+}

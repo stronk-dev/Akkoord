@@ -83,7 +83,7 @@ export function loopTarget(t: number, loop: Range | null): number | null {
 export const LOOP_SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1];
 
 // ---------- favourite takes ----------
-export interface TakeVote { member: number; name: string; recording: number; chapter: string }
+export interface TakeVote { member: number; name: string; recording: number; chapter: string; song?: number }
 export interface TakeRef { recording: number; chapter?: string; day: string }
 
 /** Votes per take, keyed "recording:chapter". */

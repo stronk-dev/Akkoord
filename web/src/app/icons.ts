@@ -50,6 +50,12 @@ const P: Record<string, string> = {
   hop: '<path d="M3 17c3-8 9-8 12 0"/><path d="M12 14l3 3 3-3"/><path d="M19 6v12"/>',
   start: '<path d="M7 4v16"/><path d="M11 12h9M16 8l4 4-4 4"/>',
   end: '<path d="M17 4v16"/><path d="M4 12h9M9 8l4 4-4 4"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+  rec: '<circle cx="12" cy="12" r="6" fill="currentColor"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>',
+  back5: '<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 3.5V7h3.5"/><path d="M10.5 9.5h3.5M10.5 9.5v2.5h1.5a1.5 1.5 0 0 1 0 3h-1.5"/>',
+  fwd5: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3.5V7h-3.5"/><path d="M10.5 9.5h3.5M10.5 9.5v2.5h1.5a1.5 1.5 0 0 1 0 3h-1.5"/>',
 };
 export type IconName = keyof typeof P;
 export const icon = (n: string, label = '') =>

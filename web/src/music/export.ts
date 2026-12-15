@@ -94,23 +94,37 @@ export class Condenser {
   /** Restart the input position (decoding resumed at time t, e.g. after seeking). */
   seek(t: number) { this.pos = Math.round(t * this.rate) }
   get done() { return this.emitted >= this.total }
-  /** Feed one block (one Float32Array per channel); returns the kept, faded pieces. */
-  push(chs: Float32Array[]): Float32Array[][] {
+  hi = -1; // absolute index up to which output was given (exclusive); -1: nothing yet
+  /**
+   * Feed one block (one Float32Array per channel), optionally saying at what
+   * time it starts; returns the kept, faded pieces. Blocks that overlap what
+   * was given are trimmed, small gaps inside a kept span (a decoder that lost
+   * a few samples) become silence, so the output stays on the original clock.
+   */
+  push(chs: Float32Array[], t0?: number): Float32Array[][] {
+    if (t0 !== undefined) this.seek(t0);
     const n = chs[0]?.length ?? 0, p0 = this.pos, out: Float32Array[][] = [];
     this.pos += n;
     for (const s of this.spans) {
-      const a = Math.max(s.a, p0), b = Math.min(s.b, p0 + n);
+      if (this.emitted >= this.total) break;
+      let a = Math.max(s.a, p0, this.hi), b = Math.min(s.b, p0 + n);
+      // a gap inside this span since the last output: fill it (up to half a second)
+      const from = Math.max(s.a, this.hi);
+      if (this.hi >= 0 && from < a && a < s.b && b > a && a - from <= this.rate / 2) {
+        const gap = Math.min(a - from, this.total - this.emitted);
+        out.push(Array.from({ length: this.channels }, () => new Float32Array(gap)));
+        this.emitted += gap; this.hi = a;
+      }
       if (b <= a) continue;
       const piece = chs.map(c => c.slice(a - p0, b - p0));
       if (s.fin || s.fout) for (let i = a; i < b; i++) {
         const g = gainAt(i / this.rate, s.span, s.fin, s.fout, this.fade);
         if (g < 1) for (const c of piece) c[i - a] *= g;
       }
-      // never more than the total (a block may overlap what an earlier one gave)
-      const room = this.total - this.emitted, len = Math.min(b - a, room);
+      const len = Math.min(b - a, this.total - this.emitted);
       if (len <= 0) break;
       out.push(len < b - a ? piece.map(c => c.subarray(0, len)) : piece);
-      this.emitted += len;
+      this.emitted += len; this.hi = a + len;
     }
     return out;
   }

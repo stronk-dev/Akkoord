@@ -111,3 +111,15 @@ test('exportName: safe file names', () => {
   assert.equal(exportName(['Repetitie 12/12', 'Één nummer', 'ingekort'], 'wav'), 'Repetitie-12-12-Een-nummer-ingekort.wav');
   assert.equal(exportName(['', '***'], 'webm'), 'opname.webm');
 });
+
+test('Condenser: overlapping blocks are trimmed, a small gap becomes silence', () => {
+  const c = new Condenser([{ start: 0, end: 3 }], 100, 1, 3);
+  const len = (ps: Float32Array[][]) => ps.reduce((n, p) => n + p[0].length, 0);
+  assert.equal(len(c.push([new Float32Array(100).fill(1)], 0)), 100);
+  assert.equal(len(c.push([new Float32Array(100).fill(1)], 0.9)), 90); // 10 samples overlap
+  const g = c.push([new Float32Array(50).fill(1)], 2.05); // 15 samples missing (1.90..2.05)
+  assert.equal(len(g), 65);
+  assert.equal(g[0][0][0], 0);
+  assert.equal(c.emitted, 255);
+  assert.equal(c.finish()?.[0].length, 45);
+});
