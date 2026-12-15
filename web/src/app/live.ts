@@ -7,7 +7,7 @@ import { $, app, esc, on, api, clientId } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 
 export interface LiveEvent {
-  type: 'changed' | 'presence' | 'relay' | 'job';
+  type: 'changed' | 'presence' | 'relay';
   topic?: string; path?: string; by?: string; member?: number; client?: string;
   data?: any; here?: { client: string; member: number; name: string; where?: string }[];
 }
@@ -15,9 +15,6 @@ export interface LiveEvent {
 let es: EventSource | null = null;
 let here: NonNullable<LiveEvent['here']> = [];
 const subs: Array<(e: LiveEvent) => void> = [];
-const presenceSubs: Array<() => void> = [];
-/** Called when who is online changes. */
-export const onPresence = (f: () => void) => { presenceSubs.push(f) };
 
 /** Listen to events from others (own echoes are dropped). */
 export const onLive = (f: (e: LiveEvent) => void) => { subs.push(f) };
@@ -38,7 +35,7 @@ function open() {
   es = new EventSource(`/api/live?client=${clientId}&where=${encodeURIComponent(location.pathname)}`);
   es.onmessage = m => {
     let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
-    if (e.type === 'presence') { here = e.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
+    if (e.type === 'presence') { here = e.here ?? []; drawPresence() }
     if (e.client === clientId) return;
     if (e.type === 'changed' && e.topic === 'members') loadMembers();
     for (const f of subs) f(e);

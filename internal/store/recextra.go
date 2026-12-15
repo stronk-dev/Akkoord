@@ -2,15 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
-	"sort"
 )
 
 // ---------- timed comments on a recording ----------
-//
-// Since 0018 these are the messages with a position in the recording's
-// conversation (conversations.go). The functions below keep the old
-// /api/recordings/{id}/comments shape (times in unix seconds) as thin wrappers.
 
 // RecComment is a comment at a moment of a recording, or a reply to one.
 type RecComment struct {
@@ -25,101 +21,86 @@ type RecComment struct {
 	UpdatedAt int64   `json:"updated_at"`
 }
 
-func recComment(c Message) RecComment {
-	r := RecComment{ID: c.ID, Parent: c.Parent, Body: c.Body, Deleted: c.Deleted, Member: c.Author, Name: c.AuthorName,
-		CreatedAt: c.CreatedAt / 1000, UpdatedAt: c.CreatedAt / 1000}
-	if c.At != nil {
-		r.At = *c.At
+const recCommentCols = `c.id, coalesce(c.parent_id, 0), c.at, c.body, c.deleted, coalesce(c.member_id, 0), coalesce(m.display_name, ''), c.created_at, c.updated_at
+	FROM recording_comments c LEFT JOIN members m ON m.id = c.member_id`
+
+func scanRecComment(row interface{ Scan(...any) error }) (RecComment, error) {
+	var c RecComment
+	err := row.Scan(&c.ID, &c.Parent, &c.At, &c.Body, &c.Deleted, &c.Member, &c.Name, &c.CreatedAt, &c.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, ErrNotFound
 	}
-	if c.EditedAt > 0 {
-		r.UpdatedAt = c.EditedAt / 1000
-	}
-	return r
+	return c, err
 }
 
-// recConv is the recording's conversation, or 0 when nobody wrote yet.
-func (s *Store) recConv(ctx context.Context, m Member, rec int64) (int64, error) {
-	cs, err := s.convs(ctx, m, ConvFilter{Recording: rec})
-	if err != nil || len(cs) == 0 {
-		return 0, err
-	}
-	return cs[0].ID, nil
-}
-
-// RecComments lists a recording's timed comments by time (replies after their parent's time, by id).
-func (s *Store) RecComments(ctx context.Context, m Member, rec int64) ([]RecComment, error) {
-	out := []RecComment{}
-	conv, err := s.recConv(ctx, m, rec)
-	if err != nil || conv == 0 {
-		return out, err
-	}
-	ms, err := s.AllMessages(ctx, m, conv)
+// RecComments lists a recording's comments by time (replies after their parent's time, by id).
+func (s *Store) RecComments(ctx context.Context, ws, rec int64) ([]RecComment, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCommentCols+`
+		WHERE c.workspace_id = ? AND c.recording_id = ? ORDER BY c.at, c.id`, ws, rec)
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range ms {
-		if c.At != nil {
-			out = append(out, recComment(c))
+	defer rows.Close()
+	out := []RecComment{}
+	for rows.Next() {
+		c, err := scanRecComment(rows)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, c)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].At != out[j].At {
-			return out[i].At < out[j].At
-		}
-		return out[i].ID < out[j].ID
-	})
-	return out, nil
+	return out, rows.Err()
 }
 
 // RecComment loads one comment of a recording.
-func (s *Store) RecComment(ctx context.Context, m Member, rec, id int64) (RecComment, error) {
-	conv, err := s.recConv(ctx, m, rec)
-	if err != nil {
-		return RecComment{}, err
-	}
-	c, err := s.Message(ctx, m, id)
-	if err != nil || c.Conv != conv || conv == 0 || c.At == nil {
-		return RecComment{}, errors.Join(err, ErrNotFound)
-	}
-	return recComment(c), nil
+func (s *Store) RecComment(ctx context.Context, ws, rec, id int64) (RecComment, error) {
+	return scanRecComment(s.DB.QueryRowContext(ctx, `SELECT `+recCommentCols+`
+		WHERE c.workspace_id = ? AND c.recording_id = ? AND c.id = ?`, ws, rec, id))
 }
 
 // AddRecComment stores a comment (or a reply, when c.Parent is set).
 func (s *Store) AddRecComment(ctx context.Context, m Member, rec int64, c RecComment) (RecComment, error) {
-	conv, err := s.RecordingConv(ctx, m, rec)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO recording_comments(workspace_id, recording_id, member_id, parent_id, at, body, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?)`, m.Workspace.ID, rec, m.ID, nullable(c.Parent), c.At, c.Body, now(), now())
 	if err != nil {
 		return RecComment{}, err
 	}
-	at := c.At
-	msg, err := s.AddMessage(ctx, m, Message{Conv: conv.ID, Parent: c.Parent, At: &at, Body: c.Body})
-	if err != nil {
-		return RecComment{}, err
-	}
-	return recComment(msg), nil
+	id, _ := res.LastInsertId()
+	return s.RecComment(ctx, m.Workspace.ID, rec, id)
 }
 
 // EditRecComment changes the text of a member's own comment.
 func (s *Store) EditRecComment(ctx context.Context, m Member, rec, id int64, body string) (RecComment, error) {
-	if _, err := s.RecComment(ctx, m, rec, id); err != nil {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recording_comments SET body = ?, updated_at = ?
+		WHERE workspace_id = ? AND recording_id = ? AND id = ? AND member_id = ? AND deleted = 0`, body, now(), m.Workspace.ID, rec, id, m.ID)
+	if err != nil {
 		return RecComment{}, err
 	}
-	c, err := s.EditMessage(ctx, m, id, body)
-	if errors.Is(err, ErrForbidden) {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return RecComment{}, ErrNotFound
 	}
-	return recComment(c), err
+	return s.RecComment(ctx, m.Workspace.ID, rec, id)
 }
 
-// DeleteRecComment removes a member's own comment (blanked while it has replies).
+// DeleteRecComment removes a member's own comment; one with replies is
+// blanked instead, so the replies keep their thread.
 func (s *Store) DeleteRecComment(ctx context.Context, m Member, rec, id int64) error {
-	if _, err := s.RecComment(ctx, m, rec, id); err != nil {
+	var replies int
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM recording_comments WHERE parent_id = ?`, id).Scan(&replies); err != nil {
 		return err
 	}
-	_, err := s.DeleteMessage(ctx, m, id)
-	if errors.Is(err, ErrForbidden) {
+	q := `DELETE FROM recording_comments WHERE workspace_id = ? AND recording_id = ? AND id = ? AND member_id = ?`
+	if replies > 0 {
+		q = `UPDATE recording_comments SET body = '', deleted = 1, updated_at = unixepoch() WHERE workspace_id = ? AND recording_id = ? AND id = ? AND member_id = ?`
+	}
+	res, err := s.DB.ExecContext(ctx, q, m.Workspace.ID, rec, id, m.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return err
+	return nil
 }
 
 // ---------- "kies de take": favourite chapter per member and song ----------
@@ -133,13 +114,11 @@ type Take struct {
 	Chapter   string `json:"chapter"`
 }
 
-// Takes lists the band's favourite takes, of one song when song != 0, on
-// recordings the viewer may see (a take on someone's private round stays
-// hidden until it is shared).
-func (s *Store) Takes(ctx context.Context, ws, song, viewer int64) ([]Take, error) {
+// Takes lists the band's favourite takes, of one song when song != 0.
+func (s *Store) Takes(ctx context.Context, ws, song int64) ([]Take, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT t.member_id, coalesce(m.display_name, ''), t.song_id, t.recording_id, t.chapter
-		FROM recording_takes t LEFT JOIN members m ON m.id = t.member_id JOIN recordings r ON r.id = t.recording_id
-		WHERE t.workspace_id = ?1 AND (?3 = 0 OR t.song_id = ?3) AND `+visibleSQL("?2")+` ORDER BY t.song_id, t.updated_at`, ws, viewer, song)
+		FROM recording_takes t LEFT JOIN members m ON m.id = t.member_id
+		WHERE t.workspace_id = ? AND (? = 0 OR t.song_id = ?) ORDER BY t.song_id, t.updated_at`, ws, song, song)
 	if err != nil {
 		return nil, err
 	}

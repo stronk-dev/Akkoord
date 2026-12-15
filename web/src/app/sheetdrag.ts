@@ -104,8 +104,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     box.addEventListener('click', stop, true);
     setTimeout(() => box.removeEventListener('click', stop, true), 400);
     if (x.to === sourceCol(x.shown, x.col0)) return;
-    const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0);
-    h.move(x.row, x.tok, offset + x.to);
+    h.move(x.row, x.tok, x.to);
   });
   box.addEventListener('pointercancel', reset);
   // Once a chord is being dragged the browser must not take the gesture over

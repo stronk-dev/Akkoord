@@ -52,18 +52,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, name string) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	// Every band starts with its channels (DESIGN §10).
-	at := nowMS()
-	for _, c := range DefaultChannels {
-		if _, err := s.DB.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, kind, title, created_at, last_at) VALUES (?, ?, 'channel', ?, ?, ?)`, c[1], id, c[0], at, at); err != nil {
-			return 0, err
-		}
-	}
-	return id, nil
+	return res.LastInsertId()
 }
 
 func (s *Store) Workspaces(ctx context.Context) ([]Workspace, error) {
@@ -92,7 +81,6 @@ type Member struct {
 	// Profile (filled by Members and Profile, not by session lookups).
 	Avatar int64    `json:"avatar,omitempty"` // avatar version (unix ms), 0 = none
 	Roles  []string `json:"roles,omitempty"`
-	Joined int64    `json:"joined,omitempty"` // unix s; filled by Members (the band page marks new members)
 }
 
 // SessionMember resolves a session token. It refreshes last_seen_at at most
@@ -137,7 +125,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 }
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -145,7 +133,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	var out []Member
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar); err != nil {
 			rows.Close()
 			return nil, err
 		}

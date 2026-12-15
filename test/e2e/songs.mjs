@@ -158,7 +158,7 @@ try {
 
   // Settings are global: left-handed mirrors every diagram.
   const before = await A.ev(`return document.querySelector('#strip svg').outerHTML`);
-  await A.go('/ik/instellingen'); await A.click('[data-set=lefty][data-v="true"]');
+  await A.go('/band'); await A.click('[data-set=lefty][data-v="true"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
 
@@ -169,11 +169,6 @@ try {
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
   // Stage: swipe the page to turn it; a tap in the middle does nothing.
   await A.click('#sStage'); await sleep(500);
-  await A.size(900, 420); await sleep(400); // a small landscape stage: the song needs several pages
-  const lay0 = await A.text('#stageLay');
-  for (let i = 0; i < 3 && (await A.text('#stageLay')) !== 'Pagina’s'; i++) { await A.click('#stageLay'); await sleep(300) }
-  await A.ev(`document.getElementById('toast').hidden=true`);
-  check(/^1\/\d/.test(await A.text('#stageP')), 'stage: the test song has several pages', [await A.text('#stageP'), await A.text('#stageLay')]);
   if (/^1\/\d/.test(await A.text('#stageP'))) {
     const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);
@@ -181,24 +176,8 @@ try {
     check((await A.text('#stageP')).startsWith('2/'), 'stage: swipe turns the page', await A.text('#stageP'));
     await sm('mousePressed', W / 2, H / 2); await sm('mouseReleased', W / 2, H / 2); await sleep(300);
     check((await A.text('#stageP')).startsWith('2/'), 'stage: a tap in the middle does not turn');
-    const dots = await A.ev(`const d=document.getElementById('stageDots');return {shown:!d.hidden,n:d.querySelectorAll('button').length,on:[...d.querySelectorAll('button')].findIndex(b=>b.classList.contains('on')),t:d.querySelector('span').textContent,pages:document.getElementById('stage').children.length}`);
-    check(dots.shown && dots.n === dots.pages && dots.on === 1 && dots.t.startsWith('2 /'), 'stage: page dots show how many pages and which one', dots);
-    const same = await A.ev(`window.__pg=document.querySelector('#stage .ak-page');return true`);
-    await A.click('#stageDots [data-pg="0"]'); await sleep(200);
-    check((await A.text('#stageP')).startsWith('1/') && await A.ev(`return document.querySelector('#stage .ak-page')===window.__pg`), 'stage: a dot jumps to its page without rebuilding the pages');
   }
-  for (let i = 0; i < 3 && (await A.text('#stageLay')) !== lay0; i++) { await A.click('#stageLay'); await sleep(200) }
-  await A.size(1300, 900); await sleep(300);
-  // Drawing mode on stage: closing the stage also closes the pen bar.
-  await A.ev(`document.getElementById('stageInk').hidden||document.getElementById('stageInk').click()`); await sleep(200);
-  const inkOn = await A.ev(`return !document.getElementById('inkBar').hidden`);
-  // Leaving browser fullscreen (Esc, taken by the browser) closes the stage in one go.
-  await A.ev(`Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>document.documentElement});document.dispatchEvent(new Event('fullscreenchange'))`); await sleep(100);
-  await A.ev(`Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>null});document.dispatchEvent(new Event('fullscreenchange'))`); await sleep(300);
-  check(await A.ev(`return document.getElementById('stage').hidden`), 'stage: leaving fullscreen closes the stage (one Esc)');
-  if (inkOn) check(await A.ev(`return document.getElementById('inkBar').hidden`), 'stage: closing it hides the pen bar');
-  await A.ev(`delete document.fullscreenElement`);
-  if (!(await A.ev(`return document.getElementById('stage').hidden`))) { await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300) }
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
   // Papier: Pagina shows one whole page (arrows flip), Alles every page, Breedte scrolls.
   if (/2 pagina/.test(await A.text('#pInfo'))) {
     await A.click('.pctl [data-pf=page]'); await sleep(300);
@@ -217,13 +196,6 @@ try {
   const stageCols = await A.ev(`return document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-b').length`);
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
   check(stageCols > 0 && await A.ev(`return document.querySelectorAll('#pages .ak-page')[0].querySelectorAll('.ak-b').length`) === stageCols, 'podium view: first screen matches the stage', stageCols);
-  const previewLayout = mode => A.ev(`const s=document.querySelector('#pLayout');s.value=${JSON.stringify(mode)};s.dispatchEvent(new Event('change'))`);
-  await previewLayout('scroll');
-  check(await A.until(`return document.querySelectorAll('#pages.scroll .ak-page').length === 1`), 'Podium preview flows down a single sheet');
-  await A.click('#sStage');
-  check(await A.until(`return document.querySelectorAll('#stage.scroll .ak-page').length === 1`), 'stage shares the preview layout setting');
-  await A.click('#stageX');
-  await previewLayout('auto');
   await A.click('.pctl [data-sv=paper]'); await sleep(400);
 
   // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.
@@ -289,7 +261,7 @@ try {
 
   // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
   await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
-  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen.'`); await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="sounding"]');
+  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen.'`); await A.go('/band'); await A.click('[data-set=capoView][data-v="sounding"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'capo sounding: sheet shows sounding chords',
     await A.ev(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent)`));
@@ -306,7 +278,7 @@ try {
   check(await A.until(`return !document.getElementById('stageBar').hidden && parseFloat(document.querySelector('#stageBar i').style.width)>0`), 'stage: auto page-turn runs');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
   check((await srcVal(A)).includes('C      G'), 'stage transpose never touches the text');
-  await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="shapes"]');
+  await A.go('/band'); await A.click('[data-set=capoView][data-v="shapes"]');
 
   // Transpose moves tab frets too, keeping the columns aligned.
   await A.go(`/liedjes/${id}`);
@@ -395,7 +367,7 @@ try {
   check(await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent).join(' ')`) === 'Am F C G', 'scat: chords on the sheet',
     await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent)`));
   check((await D.text('#scatView .bar')).includes('Gedeelde versie zonder songtekst') && await D.ev(`return !document.getElementById('src').value.includes('Zonnebloemen')`), 'scat: banner, no editor content');
-  await A.go('/band/instellingen');
+  await A.go('/band');
   const revoke = await A.until(`return [...document.querySelectorAll('#activeLinks .grant')].find(g=>g.textContent.includes('Zonder tekst'))?.querySelector('[data-revoke]')?.dataset.revoke`);
   check(!!revoke, 'scat: listed under Actieve links');
   await A.click(`[data-revoke="${revoke}"]`); await A.click(`[data-revoke="${revoke}"]`);
