@@ -5,15 +5,18 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/invite"
-	_ "modernc.org/sqlite" // pure-Go driver, registers "sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed migrations/*.sql
@@ -22,15 +25,14 @@ var migrationFS embed.FS
 // Open opens (creating if needed) the database at path and migrates it to the
 // latest schema. WAL mode is required for Litestream backups.
 func Open(ctx context.Context, dbPath string) (*sql.DB, error) {
-	dsn := "file:" + dbPath + "?_pragma=journal_mode(WAL)" +
+	dsn := "file:" + dbPath + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)" +
 		"&_pragma=foreign_keys(1)" +
-		"&_pragma=busy_timeout(5000)" +
 		"&_pragma=synchronous(NORMAL)"
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	if err := conn.PingContext(ctx); err != nil {
+	if err := ping(ctx, conn); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("open %s: %w", dbPath, err)
 	}
@@ -39,6 +41,25 @@ func Open(ctx context.Context, dbPath string) (*sql.DB, error) {
 		return nil, err
 	}
 	return conn, nil
+}
+
+// Two first-time openers can both request the WAL journal upgrade. SQLite
+// may report BUSY immediately when upgrading a shared lock. Retry only
+// this initial connection, never a migration that might have executed.
+func ping(ctx context.Context, db *sql.DB) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for delay := 10 * time.Millisecond; ; delay = min(delay*2, 200*time.Millisecond) {
+		err := db.PingContext(ctx)
+		var driverErr *sqlite.Error
+		if !errors.As(err, &driverErr) || driverErr.Code()&255 != sqlite3.SQLITE_BUSY || time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+	}
 }
 
 type migration struct {
@@ -97,30 +118,64 @@ func migrateTo(ctx context.Context, conn *sql.DB, upto int) error {
 	if cur > len(ms) {
 		return fmt.Errorf("database schema version %d is newer than this binary (%d)", cur, len(ms))
 	}
-	for _, m := range ms[cur:] {
-		tx, err := conn.BeginTx(ctx, nil)
-		if err != nil {
+	if cur == len(ms) {
+		return nil
+	}
+	// The CLI can open the same database while the server is starting.
+	// Serialize only schema work. Normal app transactions stay deferred.
+	c, err := conn.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	for {
+		done, err := migrateNext(ctx, c, ms)
+		if err != nil || done {
 			return err
-		}
-		if err := applyMigration(ctx, tx, m); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("migration %s: %w", m.name, err)
-		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", m.version)); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("migration %s: %w", m.name, err)
 		}
 	}
-	return nil
+}
+
+// A pinned connection keeps BEGIN IMMEDIATE and the version check together.
+// Recheck after acquiring the write lock, even between migrations.
+func migrateNext(ctx context.Context, c *sql.Conn, ms []migration) (bool, error) {
+	if _, err := c.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return false, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			c.ExecContext(context.Background(), "ROLLBACK")
+		}
+	}()
+	var cur int
+	if err := c.QueryRowContext(ctx, "PRAGMA user_version").Scan(&cur); err != nil {
+		return false, err
+	}
+	if cur < 0 || cur > len(ms) {
+		return false, fmt.Errorf("database schema version %d is unsupported by this binary (%d)", cur, len(ms))
+	}
+	if cur == len(ms) {
+		return true, nil
+	}
+	m := ms[cur]
+	if err := applyMigration(ctx, c, m); err != nil {
+		return false, fmt.Errorf("migration %s: %w", m.name, err)
+	}
+	if _, err := c.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", m.version)); err != nil {
+		return false, err
+	}
+	if _, err := c.ExecContext(ctx, "COMMIT"); err != nil {
+		return false, fmt.Errorf("migration %s: %w", m.name, err)
+	}
+	committed = true
+	return m.version == len(ms), nil
 }
 
 // Recovery shipped as version 8 before the played log took that slot.
 // On that branch versions 9–12 apply normally, then 13 must install the
 // missing played log. Reject partial layouts instead of ignoring DDL errors.
-func applyMigration(ctx context.Context, tx *sql.Tx, m migration) error {
+func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 	name := m.name
 	if name == "0013_recovery.sql" {
 		var recovery, complete bool
@@ -160,7 +215,7 @@ func applyMigration(ctx context.Context, tx *sql.Tx, m migration) error {
 
 // backfillSlugs gives every band its URL name (/b/{slug}/…), unique, from
 // its name, then makes the column unique.
-func backfillSlugs(ctx context.Context, tx *sql.Tx) error {
+func backfillSlugs(ctx context.Context, tx *sql.Conn) error {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM workspaces ORDER BY id`)
 	if err != nil {
 		return err
@@ -214,7 +269,7 @@ func UniqueSlug(base string, taken func(string) bool) string {
 // rounds schema. Undo the editions DDL (published editions stay as ordinary
 // band recordings with their own audio), then install the missing rounds so
 // 0018 onwards apply normally. Reject partial layouts.
-func repairEditions(ctx context.Context, tx *sql.Tx) error {
+func repairEditions(ctx context.Context, tx *sql.Conn) error {
 	var editions, rounds int
 	err := tx.QueryRowContext(ctx, `
  SELECT (SELECT count(*) FROM pragma_table_info('recordings') WHERE name IN ('source_id','source_rev')),

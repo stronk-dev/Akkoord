@@ -57,6 +57,9 @@ let edit: 'all' | 'band' | null = null; // the editor: plays everything, or as t
 let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: AnalyserNode | null = null, meterBuf: Float32Array<ArrayBuffer> | null = null;
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows (no mini player for it there)
+// A listening queue (a setlist's reference takes, a sessie): played in turn, each from the start.
+export type QItem = PRec & { qs?: number; qe?: number }; // qs/qe: play only that span (a song in a longer recording)
+let queue: QItem[] = [], qi = -1;
 let raf = 0;
 let pending: number | null = null; // element time to go to once the metadata is there
 const subs: Array<(e: Ev) => void> = [];
@@ -113,12 +116,34 @@ function setSrc(t: number) {
 
 /** Put a recording in the player (paused), keeping it if it is already there. src: play a local file instead. */
 export function loadRec(r: PRec, src = '') {
+  if (qi >= 0 && queue[qi]?.id !== r.id) { queue = []; qi = -1 } // something else: the queue ends
   if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantSrc(r)) setSrc(pos()); emit('state'); return }
   rec = r; srcOverride = src; loop = null; until = null; plan = null;
   setSrc(0);
   media();
   emit('state'); drawMini();
 }
+
+/** Play recordings one after another from the start (a setlist, a sessie). */
+export function playQueue(items: QItem[], start = 0) {
+  if (!items.length) return;
+  queue = items; qi = -1;
+  queueTo(Math.max(0, Math.min(start, items.length - 1)));
+}
+function queueTo(i: number) {
+  const r = queue[i];
+  if (!r) return;
+  qi = -1; loadRec(r); qi = i;
+  seek(r.qs ?? 0); until = r.qe ?? null; play(); drawMini();
+}
+/** Next (1) or previous (-1) in the queue; false when there is none. */
+export function queueStep(dir: 1 | -1): boolean {
+  if (qi < 0 || !queue[qi + dir]) return false;
+  queueTo(qi + dir);
+  return true;
+}
+/** The queue and where it is (for the mini player and tests). */
+export const queueState = () => ({ items: queue.map(q => q.id), at: qi });
 
 /** The recording was edited (chapters, skips, a new condensed version): use the new data. */
 export function sync(r: PRec) {
@@ -261,7 +286,7 @@ export function setUntil(t: number | null) { until = t }
 
 /** Stop and forget (the mini player's close button). */
 export function closePlayer() {
-  au.pause(); rec = null; loop = null; until = null; plan = null; shuttleRate = null; started = false; srcOverride = '';
+  au.pause(); rec = null; loop = null; until = null; plan = null; shuttleRate = null; started = false; srcOverride = ''; queue = []; qi = -1;
   au.removeAttribute('src'); delete au.dataset.src; au.load();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
   emit('state'); drawMini();
@@ -288,7 +313,7 @@ function tick() {
   if (!au.paused) {
     const lt = loopTarget(t, loop);
     if (lt !== null) { seekTo(lt); return }
-    if (until !== null && t >= until - 0.05) { au.pause(); until = null; emit('tick'); return }
+    if (until !== null && t >= until - 0.05) { au.pause(); until = null; emit('tick'); if (qi >= 0) queueStep(1); return }
     if (skipping()) {
       const k = skipTarget(t, rec.skips);
       if (k !== null) {
@@ -331,8 +356,8 @@ function mediaActions() {
   set('pause', () => pause());
   set('seekbackward', d => skipBy(-(d.seekOffset || 5)));
   set('seekforward', d => skipBy(d.seekOffset || 5));
-  set('previoustrack', () => step(-1));
-  set('nexttrack', () => step(1));
+  set('previoustrack', () => { if (!queueStep(-1)) step(-1) });
+  set('nexttrack', () => { if (!queueStep(1)) step(1) });
   set('seekto', d => { if (d.seekTime !== undefined) seek(d.seekTime) });
   set('stop', () => closePlayer());
 }
@@ -351,9 +376,10 @@ function drawMini() {
   el.hidden = !show;
   document.body.classList.toggle('has-recmini', show);
   if (!show || !rec) return;
-  el.innerHTML = `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>
+  const q = qi >= 0 && queue.length > 1;
+  el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="Vorige" data-tip="Vorige in de rij"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>`}
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
-    <button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>
+    ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
     ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.id > 0 ? '</a>' : '</span>'}
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>`;
   drawMiniTime();
@@ -363,19 +389,20 @@ function drawMiniTime() {
   if (!t || !rec) return;
   const p = pos(), i = chapterAt(p, rec.chapters);
   if (i !== lastCh) media();
-  t.textContent = [i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : '', `${clock(p)} / ${clock(dur())}`, loop ? 'herhalen' : ''].filter(Boolean).join(' · ');
+  const title = i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : '';
+  t.textContent = [title && title !== rec.name ? title : '', qi >= 0 && queue.length > 1 ? `${qi + 1}/${queue.length}` : '', `${clock(p)} / ${clock(dur())}`, loop ? 'herhalen' : ''].filter(Boolean).join(' · ');
   const pb = document.querySelector('#recMini [data-m=play]');
   if (pb && pb.getAttribute('data-p') !== String(au.paused)) { pb.setAttribute('data-p', String(au.paused)); pb.innerHTML = icon(au.paused ? 'play' : 'pause') }
 }
 
 const CSS = `
-#recMini{position:fixed;right:12px;bottom:12px;z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(100vw - 24px));
+#recMini{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(var(--safe-w) - 24px));
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
 #recMini .rmt:hover b{text-decoration:underline}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
-body:has(#dock) #recMini{bottom:auto;top:64px}
-@media (max-width:700px){#recMini{bottom:calc(70px + env(safe-area-inset-bottom));right:8px;width:calc(100vw - 16px)}}
+body:has(#dock) #recMini{bottom:auto;top:calc(64px + var(--safe-y))}
+@media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}}
 @media print{#recMini{display:none!important}}`;
 
 export function initPlayer() {
@@ -395,7 +422,10 @@ export function initPlayer() {
     if (m === 'back') skipBy(-5);
     if (m === 'fwd') skipBy(5);
     if (m === 'x') closePlayer();
+    if (m === 'qprev') queueStep(-1);
+    if (m === 'qnext') queueStep(1);
   });
+  au.addEventListener('ended', () => { if (qi >= 0) queueStep(1) });
   for (const ev of ['play', 'pause', 'ended']) au.addEventListener(ev, () => {
     if (ev === 'play') started = true;
     if (ev !== 'play' && shuttleRate) { shuttleRate = null; au.playbackRate = speed } // a pause ends the shuttle

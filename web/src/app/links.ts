@@ -111,6 +111,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
     toast(await copy(url) ? 'Link gekopieerd.' : 'Kopieer de link hierboven.');
   };
   holder.dataset.ref = r.j.ref;
+  holder.scrollIntoView({block:'nearest'});
   refreshAccess();
 }
 

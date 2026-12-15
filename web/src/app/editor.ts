@@ -10,7 +10,7 @@ import { transposeTabLines } from '../song/tabs.ts';
 import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
 import { moveChord, followEdit, editPair } from '../song/anchor.ts';
 import { diffSpan } from '../song/realign.ts';
-import { $, esc } from './core.ts';
+import { $, esc, placePopup } from './core.ts';
 import { icon } from './icons.ts';
 
 export interface EditorHooks {
@@ -130,9 +130,8 @@ function openPop(html: string, x: number, y: number, kind: typeof popKind) {
 }
 function place(x: number, y: number) {
   if (!pop) return;
-  const w = pop.offsetWidth, h = pop.offsetHeight;
-  pop.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px';
-  pop.style.top = Math.max(6, y + h + 8 < innerHeight ? y : Math.min(innerHeight - h - 6, y - h - lh - 8)) + 'px';
+  const h = pop.offsetHeight;
+  placePopup(pop, x, y + h + 8 < innerHeight ? y : y - h - lh - 8);
 }
 function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click') {
   const sec = secOf(row), g = hooks.grip(sym, sec);
@@ -394,7 +393,8 @@ function insertNote() {
   const pos = ta.selectionStart, ls = ta.value.lastIndexOf('\n', pos - 1) + 1;
   // A note goes above the cursor's line (above its chord line, if the cursor is on the lyric).
   const row = rowColOf(ls).row, at = row > 0 && kinds[row - 1]?.kind === 'chord' && kinds[row]?.kind === 'text' ? ta.value.lastIndexOf('\n', ls - 2) + 1 : ls;
-  replaceRange(at, at, '> \n', at + 2);
+  const marker = '> ';
+  replaceRange(at, at, marker.concat('\n'), at + marker.length);
 }
 
 // ---------- autocomplete ----------
@@ -441,7 +441,8 @@ export function initEditor(h: EditorHooks) {
     `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
     `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst: typ of wis je iets in een tekstregel, dan schuiven de akkoorden erboven mee en blijven ze op hun lettergreep. Een akkoord verplaatsen: slepen, of Alt+pijltje.">${icon('link')} Volgen</button>` +
     `<span class="sp"></span><button id="edDn" data-tip="Selecteer regels en zet de akkoorden een halve toon lager (zonder selectie: alles)">−½</button><button id="edUp" data-tip="Selecteer regels en zet de akkoorden een halve toon hoger (zonder selectie: alles)">+½</button>` +
-    `<button id="edHelp" data-tip="Hoe schrijf je een liedje?">?</button>`;
+    `<button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?">?</button>` +
+    `<button id="edMore" aria-label="Meer tekstgereedschap" aria-expanded="false">${icon('dots')}</button>`;
   $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };
   $('edFollow').onmousedown = e => e.preventDefault();
   $('edFollow').onclick = () => { follow = !follow; localStorage.setItem(LS_FOLLOW, follow ? '1' : '0'); $('edFollow').setAttribute('aria-pressed', String(follow)) };

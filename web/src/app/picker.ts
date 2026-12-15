@@ -71,9 +71,18 @@ export class Detail {
         norm(c); this.onOpen(c); return;
       }
       const p = t.closest<HTMLElement>('[data-o]');
-      if (p) { const i = +p.dataset.o!; this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i); this.draw(); return }
+      if (p) {
+        const i = +p.dataset.o!; this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i);
+        this.draw(); this.el.querySelector<HTMLElement>(`[data-o="${i}"]`)?.focus({ preventScroll: true }); return;
+      }
       if (t.closest('[data-ornall]')) { this.all = !this.all; this.draw() }
     });
+    el.addEventListener('focusin', e => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-o]');
+      this.hov = row ? +row.dataset.o! : -1; this.drawDia();
+    });
+    const clear = () => { if (this.hov >= 0) { this.hov = -1; this.drawDia() } };
+    el.addEventListener('focusout', clear); el.addEventListener('pointerleave', clear);
     el.addEventListener('pointerover', e => {
       if (e.pointerType !== 'mouse') return;
       const p = (e.target as HTMLElement).closest<HTMLElement>('[data-o]');
@@ -89,7 +98,7 @@ export class Detail {
     this.el.innerHTML = `<div class="bigdia"></div><div class="nts">${notesHtml(this.g)}</div>` +
       (this.emb.length ? `<details class="orn"><summary>Versieringen <span class="small">(${this.emb.length})</span></summary>
         <button class="sm${this.all ? ' on' : ''}" data-ornall aria-pressed="${this.all}">Alles op diagram</button>
-        <div class="ornl">${this.emb.map((e, i) => `<div class="oi${this.pin.has(i) ? ' pin' : ''}" data-o="${i}" role="button" tabindex="0"><div><b>${esc(e.lab)}</b><span class="small">${esc(e.txt)}</span></div><button class="sm" data-ou="${i}" title="Als eigen greep openen">↗</button></div>`).join('')}</div>
+        <div class="ornl">${this.emb.map((e, i) => `<div class="oi${this.pin.has(i) ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal;flex:1" data-o="${i}" aria-pressed="${this.pin.has(i)}"><b>${esc(e.lab)}</b><span class="small">${esc(e.txt)}</span></button><button class="sm" data-ou="${i}" title="Als eigen greep openen">↗</button></div>`).join('')}</div>
         <p class="small">Blauwe ring = extra noot via hammer-on of pull-off.</p></details>` : '');
     const d = this.el.querySelector('details'); if (d && (this.pin.size || this.all)) d.open = true;
     this.drawDia();

@@ -132,7 +132,7 @@ function drawHead() {
       <button data-a="today" data-tip="Terug naar deze maand">Vandaag</button>
       <button data-a="next" aria-label="Volgende maand" data-tip="Volgende maand">${icon('right')}</button>
       <button data-a="stats" data-tip="Wat speelden we waar en hoe vaak; het jaar in het kort">Statistiek</button>
-      <button data-a="feed" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
+      <button data-a="feed" aria-label="Agenda koppelen" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
     </div>
     <div class="plroles">
       <div class="row plmyroles"><span class="small plk" data-tip="Wat speel jij? Daarmee ziet de band of elke vereiste rol gedekt is.">Mijn rollen</span>
@@ -215,7 +215,7 @@ function partHtml(day: string, part: Part) {
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
     <h3>${PART_NL[part]} <span class="small">${countLabel(c)}</span></h3>
-    <div class="seg plmine" role="group" aria-label="Jouw antwoord voor de ${part}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}">${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}<button data-ans="" class="${mine ? '' : 'on'}" aria-pressed="${!mine}" data-tip="Nog geen antwoord (anders dan 'kan niet')">${icon('open')}</button></div>
+    <div class="seg plmine" role="group" aria-label="Jouw antwoord voor de ${part}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}">${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}<button data-ans="" aria-label="Antwoord wissen" class="${mine ? '' : 'on'}" aria-pressed="${!mine}" data-tip="Nog geen antwoord (anders dan 'kan niet')">${icon('open')}</button></div>
     ${mine && stale(me(), day, part) ? `<p class="plold">${icon('warn')} Jouw antwoord is al ${esc(ageLabel(nowMs() / 1000 - confirmedAt(me(), day, part)!))} niet bevestigd${mine === 'kan' ? ' en telt nu als misschien' : ''}. <button class="sm" data-ans="${mine}">Klopt nog</button></p>` : ''}
     ${status}
     ${changesOf(day, part).length ? `<p class="small plrec">${changesOf(day, part).slice(0, 4).map(x => `<span class="${x.at > lastSeen ? 'isnew' : ''}">${esc(x.name)}: ${esc(changeText(x))}, ${esc(ago(nowMs() - x.at))}</span>`).join(' · ')}</p>` : ''}
@@ -230,7 +230,7 @@ function formHtml() {
     <div class="seg" role="group" aria-label="Soort">${(['repetitie', 'optreden'] as const).map(k => `<button type="button" data-kind="${k}" class="${e.kind === k ? 'on' : ''}">${KIND_NL[k]}</button>`).join('')}</div>
     <div class="row"><label class="small">Dagdeel <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${PART_NL[p]}</option>`).join('')}</select></label>
       <label class="small">Begint <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="Optioneel. Zonder tijd staat het als hele dag in je agenda."></label></div>
-    <input name="place" maxlength="120" placeholder="Plaats, bv. oefenruimte of Café de Zon" value="${esc(e.place ?? '')}" aria-label="Plaats">
+    <input name="place" maxlength="120" placeholder="Plaats of zaal" value="${esc(e.place ?? '')}" aria-label="Plaats">
     <select name="setlist" aria-label="Setlijst"><option value="0">Geen setlijst</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select>
     <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. soundcheck 19:00" aria-label="Notitie">${esc(e.note ?? '')}</textarea>
     <div class="row"><button class="pri" type="submit">Opslaan</button><button type="button" data-a="cancel">Annuleren</button></div>
@@ -247,11 +247,17 @@ function drawDay() {
     ${PARTS.map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
   dayRecordings($('plRecs'), d);
   fillAgendaSlots(b);
-  if (editing) b.querySelector<HTMLElement>('#plForm [name=place]')?.focus();
+  if (editing) {
+    // Don't open the phone keyboard over the form before a field is selected.
+    const form = b.querySelector<HTMLElement>('#plForm');
+    if (matchMedia('(pointer:coarse)').matches) form?.scrollIntoView({ block: 'nearest' });
+    else form?.querySelector<HTMLElement>('[name=place]')?.focus();
+  }
 }
 function openDayPanel(d: string) {
   openDay = d; editing = null;
-  const b = inspector(fmtDay(d), () => { openDay = null; editing = null; document.querySelector('.pday.sel')?.classList.remove('sel') });
+  const caption = matchMedia('(max-width:420px)').matches ? fmtDay(d,{ weekday:'short', day:'numeric', month:'short', year:'numeric' }) : fmtDay(d);
+  const b = inspector(caption, () => { openDay = null; editing = null; document.querySelector('.pday.sel')?.classList.remove('sel') });
   // The inspector body is shared: replace whatever handlers the last panel set.
   b.onclick = dayClick; b.onsubmit = daySubmit; b.onchange = null; b.oninput = null;
   document.querySelectorAll('.pday.sel').forEach(x => x.classList.remove('sel'));

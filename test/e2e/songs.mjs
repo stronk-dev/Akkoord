@@ -195,6 +195,98 @@ try {
     await A.click('#stageDots [data-pg="0"]'); await sleep(200);
     check((await A.text('#stageP')).startsWith('1/') && await A.ev(`return document.querySelector('#stage .ak-page')===window.__pg`), 'stage: a dot jumps to its page without rebuilding the pages');
   }
+  // The page carousel: the neighbouring page is attached and follows the drag (no white
+  // gap), a release past the threshold lands on it, a short drag snaps back, keys and
+  // dots slide without rebuilding, reduced motion turns at once, the pen turns swiping off.
+  // At this small landscape size, an iPad in landscape and a phone.
+  const shots = process.env.STAGE_SHOTS;
+  const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const pg = () => A.text('#stageP');
+  // At rest: one page shown, untranslated, and it is the page the counter names.
+  const rest = () => A.until(`const st=document.getElementById('stage'),v=[...st.children].filter(p=>!p.hidden);return !st.classList.contains('moving')&&v.length===1&&!v[0].style.translate&&v[0].dataset.page===document.getElementById('stageP').textContent.split('/')[0]`, 3000);
+  const dotOn = () => A.ev(`return [...document.querySelectorAll('#stageDots button')].findIndex(b=>b.classList.contains('on'))`);
+  const carousel = async (tag, w, h) => {
+    await A.size(w, h); await sleep(400);
+    let bumps = 0;
+    for (; bumps < 3 && !(await pg()); bumps++) { await A.ev(`document.querySelector('[data-ts="1"]').click()`); await sleep(400) }
+    const n = +(await pg()).split('/')[1] || 1;
+    // The stage controls never overlap each other (or the dots) and stay on screen.
+    const lay = await A.ev(`const nav=document.getElementById('stageNav');const els=[...nav.children].filter(e=>e.offsetParent&&e.getBoundingClientRect().width>0);
+      const r=els.map(e=>[e.id||e.className||e.tagName,e.getBoundingClientRect()]);const hits=[];
+      for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++){const a=r[i][1],b=r[j][1];if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)hits.push(r[i][0]+'/'+r[j][0])}
+      const nb=nav.getBoundingClientRect();return {hits,inside:nb.left>=0&&nb.right<=innerWidth+1&&nb.bottom<=innerHeight+1,dotsInNav:nav.contains(document.getElementById('stageDots'))}`);
+    check(!lay.hits.length && lay.inside && lay.dotsInNav, `carousel ${tag}: stage controls, mascot and page dots do not overlap`, lay);
+    check(n >= 2, `stage carousel (${tag}): the song has several pages`, await pg());
+    if (n >= 2) {
+      await A.click('#stageDots [data-pg="0"]'); await rest();
+      await A.ev(`window.__pgs=[...document.querySelectorAll('#stage .ak-page')];return true`);
+      if (tag === 'small') check(await A.ev(`return window.__pgs[1].hidden&&window.__pgs[1].offsetWidth===innerWidth&&getComputedStyle(window.__pgs[1]).visibility==='hidden'`), 'stage carousel: off-screen pages stay laid out (ink lands right when they slide in)');
+      const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`), y = H / 2;
+      const N = Math.round(W * 0.3);
+      await sm('mousePressed', W * 0.7, y);
+      for (let i = 1; i <= 10; i++) { await sm('mouseMoved', W * 0.7 - N * i / 10, y + 2); await sleep(16) }
+      const mid = await A.ev(`const p=window.__pgs,a=p[0].getBoundingClientRect(),b=p[1].getBoundingClientRect();return {curHidden:p[0].hidden,nextHidden:p[1].hidden,aL:a.left,aR:a.right,bL:b.left,bR:b.right,moving:document.getElementById('stage').classList.contains('moving')}`);
+      if (shots) await A.shot(`${shots}/stage-mid-drag-${tag}.png`);
+      check(!mid.curHidden && !mid.nextHidden && mid.moving && Math.abs(mid.aR - mid.bL) <= 1.5 && mid.bL < W - N + 12 && mid.bL > W - N - 40 && mid.aL < -N + 40,
+        `stage carousel (${tag}): mid-drag the next page is visible and attached (no blank gap)`, { mid, W, N });
+      await sm('mouseMoved', W * 0.7 - N, y + 2); await sleep(150); // hold: a slow release, the distance decides
+      await sm('mouseReleased', W * 0.7 - N, y + 2); await rest();
+      check((await pg()).startsWith('2/') && await dotOn() === 1 && await A.ev(`return !window.__pgs[1].hidden&&window.__pgs[0].hidden`),
+        `stage carousel (${tag}): a release past the threshold lands on the next page`, [await pg(), await dotOn()]);
+      // A short, slow drag snaps back.
+      await sm('mousePressed', W / 2, y);
+      for (let i = 1; i <= 4; i++) { await sm('mouseMoved', W / 2 - i * 12, y + 1); await sleep(40) }
+      const back = await A.ev(`return window.__pgs[1].getBoundingClientRect().left`);
+      await sleep(150); await sm('mouseReleased', W / 2 - 48, y + 1); await rest();
+      check(back < -5 && (await pg()).startsWith('2/') && await dotOn() === 1 && await A.ev(`return Math.abs(window.__pgs[1].getBoundingClientRect().left-(innerWidth-window.__pgs[1].offsetWidth)/2)<1.5`),
+        `stage carousel (${tag}): a short drag snaps back`, [back, await pg()]);
+      // A swipe to the right goes back.
+      await sm('mousePressed', W * 0.3, y);
+      for (let i = 1; i <= 10; i++) { await sm('mouseMoved', W * 0.3 + N * i / 10, y); await sleep(16) }
+      const prevAttached = await A.ev(`const a=window.__pgs[0].getBoundingClientRect(),b=window.__pgs[1].getBoundingClientRect();return !window.__pgs[0].hidden&&Math.abs(a.right-b.left)<=1.5&&a.right>0`);
+      await sm('mouseReleased', W * 0.3 + N, y); await rest();
+      check(prevAttached && (await pg()).startsWith('1/') && await dotOn() === 0, `stage carousel (${tag}): swiping right brings the previous page along and lands on it`, await pg());
+      // Keys slide the same strip: the right page, the same nodes, dots in sync, no stray translate.
+      await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`);
+      const sliding = await A.ev(`await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return document.getElementById('stage').classList.contains('moving')`);
+      await rest();
+      const same = await A.ev(`const p=[...document.querySelectorAll('#stage .ak-page')];return p.length===window.__pgs.length&&p.every((x,i)=>x===window.__pgs[i])`);
+      check(sliding && same && (await pg()).startsWith('2/') && await dotOn() === 1, `stage carousel (${tag}): an arrow key slides to the next page, page nodes kept, dots in sync`, { sliding, same, p: await pg() });
+      await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))`); await rest();
+      check((await pg()).startsWith('1/') && await dotOn() === 0, `stage carousel (${tag}): the left arrow slides back`);
+      // Reduced motion: turns are instant.
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      const instant = await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));const st=document.getElementById('stage'),v=[...st.children].filter(p=>!p.hidden);return !st.classList.contains('moving')&&v.length===1&&v[0]===window.__pgs[1]&&!v[0].style.translate`);
+      await A.send('Emulation.setEmulatedMedia', { features: [] });
+      check(instant && (await pg()).startsWith('2/') && await dotOn() === 1, `stage carousel (${tag}): with reduced motion a turn is instant`);
+      await A.click('#stageDots [data-pg="0"]'); await rest();
+      check((await pg()).startsWith('1/') && await A.ev(`return document.querySelector('#stage .ak-page')===window.__pgs[0]&&!window.__pgs[0].hidden`), `stage carousel (${tag}): a dot slides back to page 1 (same nodes)`,
+        await A.ev(`return [document.getElementById('stageP').textContent, document.querySelector('#stage .ak-page')===window.__pgs[0], window.__pgs.map(p=>[p.hidden,p.style.translate]), document.getElementById('stage').className]`));
+    }
+    for (; bumps > 0; bumps--) { await A.ev(`document.querySelector('[data-ts="-1"]').click()`); await sleep(300) }
+  };
+  await carousel('small', 900, 420);
+  // An iPad in landscape fits this song on one screen: play a longer one there.
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  await setSrc(A, long + Array.from({ length: 14 }, (_, i) => `[Coda ${i}]\nAm7    Dmaj7\nla la la la la la la\nC   G   F\nla la la la\n`).join('\n')); await sleep(400);
+  await A.click('#sStage'); await sleep(500);
+  await carousel('ipad-landscape', 1180, 820);
+  await carousel('ipad-1024', 1024, 768);
+  await carousel('phone', 390, 844);
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  await setSrc(A, long); await sleep(400);
+  await A.click('#sStage'); await sleep(500);
+  // The pen owns the page: while drawing, a horizontal drag draws and never turns.
+  await A.size(900, 420); await sleep(400);
+  if (!(await A.ev(`return document.getElementById('stageInk').hidden`)) && /^1\/\d/.test(await pg())) {
+    await A.click('#stageInk'); await sleep(200);
+    const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);
+    await sm('mousePressed', W * 0.6, H / 2); for (let x = W * 0.6; x >= W * 0.2; x -= 30) await sm('mouseMoved', x, H / 2 + 3);
+    const mv = await A.ev(`return document.getElementById('stage').classList.contains('moving')`);
+    await sm('mouseReleased', W * 0.2, H / 2 + 3); await sleep(400);
+    check(!mv && (await pg()).startsWith('1/'), 'stage carousel: while the pen is on, a drag does not swipe', [mv, await pg()]);
+    await A.click('#stageInk'); await sleep(200);
+  }
   for (let i = 0; i < 3 && (await A.text('#stageLay')) !== lay0; i++) { await A.click('#stageLay'); await sleep(200) }
   await A.size(1300, 900); await sleep(300);
   // Drawing mode on stage: closing the stage also closes the pen bar.
@@ -281,8 +373,9 @@ try {
   await A.click('.linkpop .pri');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Link: https://music.youtube.com/watch?v=dQw4w9WgXcQ')`), 'link added through the header');
   check((await A.text('#sLinks')).includes('YouTube Music'), 'header shows YouTube Music');
+  await A.ev(`window.open=(...args)=>{window.link=args}`);
   await A.click('#sLinks a[data-inapp]');
-  check(await A.until(`return (document.querySelector('#dkMedia iframe')?.src||'').includes('youtube-nocookie.com/embed/dQw4w9WgXcQ')`, 15000), 'link plays in the app (embed, no new tab)', await A.ev(`return [!!document.getElementById('dock'), document.getElementById('dkMedia')?.innerHTML?.slice(0,300), document.getElementById('dkSrc')?.innerText, [...document.querySelectorAll('#sLinks a')].map(a=>a.outerHTML.slice(0,120))]`));
+  check(await A.until(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && !document.querySelector('#dkMedia iframe') && !!document.querySelector('#dkMedia a[target="_blank"]')`), 'link opens outside Akkoord with a manual clock and reopen link');
   await A.ev(`document.querySelector('#dock [data-a=close]')?.click()`); await sleep(200);
   // Right click on a song in the list: "Op setlijst…" appends it to a setlist.
   const ctxSet = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Ctx set',items:[]})})).json()).id`);

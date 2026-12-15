@@ -1,0 +1,138 @@
+// Global search (docs/UX.md §4g): Ctrl/⌘ K, or the magnifier in the top bar,
+// opens a dialog over the app. One server query (GET /api/search) over songs,
+// setlists, events, recordings, conversations and collecties; the server
+// decides what this member may see. Keyboard first: type, ↓/↑ through the
+// results, Enter opens one in the app, Esc closes.
+
+import { $, esc, api, app, on } from './core.ts';
+import { icon } from './icons.ts';
+
+interface Hit { kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean }
+interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
+
+const HEAD: Record<string, [string, string]> = {
+  song: ['Liedjes', 'note'], setlist: ['Setlijsten', 'list'], event: ['Afspraken', 'calendar'],
+  recording: ['Opnames', 'listen'], conv: ['Overleg', 'chat'], collectie: ['Collecties', 'chords'],
+};
+
+const CSS = `
+#srchBtn{background:none;border:0;color:#f4ece4;min-height:0;padding:4px;margin-left:auto;margin-right:2px}
+#srchBtn .ic{width:22px;height:22px}#srchBtn:not([hidden])~#noticeBtn{margin-left:0}#srchBtn:not([hidden])~#who{margin-left:0}
+#srch{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);display:flex;justify-content:center;align-items:flex-start;padding:10vh 12px 12px}
+#srch[hidden]{display:none}
+#srch .srbox{width:min(640px,100%);max-height:80vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.35);overflow:hidden}
+#srch .srin{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#srch .srin .ic{width:20px;height:20px;color:var(--mut);flex:none}
+#srch .srin input{flex:1;min-width:0;border:0;background:none;font-size:17px;outline:none;padding:0}
+#srch .srin kbd{font:inherit;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+#srch .srlist{overflow:auto;padding:6px}
+#srch h3{margin:10px 8px 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+#srch .sropt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;background:none;border-radius:9px;padding:7px 8px;min-height:0;white-space:normal;font-weight:400;color:inherit;text-decoration:none}
+#srch .sropt .ic{width:18px;height:18px;flex:none;margin-top:2px;color:var(--mut)}
+#srch .sropt b{display:block;font-weight:600}#srch .sropt .small{display:block;color:var(--mut);overflow-wrap:anywhere}
+#srch .sropt[aria-selected=true]{background:var(--card);outline:2px solid var(--sup);outline-offset:-2px}
+#srch .srnote{padding:14px 12px;color:var(--mut)}
+@media (max-width:700px){#srch{padding:8px}#srch .srbox{max-height:calc(100vh - 16px)}}`;
+
+let el: HTMLElement, inp: HTMLInputElement, list: HTMLElement;
+let timer = 0, seq = 0, hits: Hit[] = [], sel = 0, back: HTMLElement | null = null;
+
+/** Open the search dialog (optionally with text). */
+export function openSearch(text = '') {
+  if (!app.me) return;
+  back = document.activeElement as HTMLElement | null;
+  el.hidden = false;
+  if (text) inp.value = text;
+  inp.focus(); inp.select();
+  if (inp.value.trim().length >= 2) run(); else draw(null);
+}
+
+export function closeSearch() {
+  el.hidden = true;
+  back?.focus?.();
+}
+
+function go(path: string) {
+  closeSearch();
+  history.pushState(null, '', path);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+
+async function run() {
+  const q = inp.value.trim(), me = ++seq;
+  if (q.length < 2) { draw(null); return }
+  const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
+  if (me !== seq || el.hidden) return; // a newer query or closed meanwhile
+  draw(r.ok ? r.j : { q, groups: [] }, !r.ok);
+}
+
+function draw(res: Res | null, failed = false) {
+  hits = []; sel = 0;
+  if (!res) { list.innerHTML = '<p class="srnote small">Zoek in liedjes (ook de tekst), setlijsten, afspraken, opnames (markeringen en opmerkingen), Overleg en collecties.</p>'; return }
+  if (failed) { list.innerHTML = '<p class="srnote small">Zoeken lukte niet. Probeer het opnieuw.</p>'; return }
+  if (!res.groups.length) { list.innerHTML = `<p class="srnote small">Niets gevonden voor “${esc(res.q)}”.</p>`; return }
+  list.innerHTML = res.groups.map(g => {
+    const [head, ic] = HEAD[g.kind] ?? [g.kind, 'search'];
+    return `<h3 id="srh-${g.kind}">${head}</h3><div role="group" aria-labelledby="srh-${g.kind}">${g.hits.map(h => {
+      const i = hits.push(h) - 1;
+      return `<a class="sropt" role="option" id="sro${i}" data-i="${i}" href="${esc(h.href)}" aria-selected="${i === 0}">${icon(ic)}<span><b>${esc(h.title)}</b>
+        ${h.sub || h.kept ? `<span class="small">${esc([h.sub, h.kept ? 'bewaard' : ''].filter(Boolean).join(' · '))}</span>` : ''}${h.hit ? `<span class="small">${esc(h.hit)}</span>` : ''}</span></a>`;
+    }).join('')}</div>`;
+  }).join('');
+  inp.setAttribute('aria-activedescendant', 'sro0');
+}
+
+function move(d: number) {
+  if (!hits.length) return;
+  list.querySelector(`#sro${sel}`)?.setAttribute('aria-selected', 'false');
+  sel = (sel + d + hits.length) % hits.length;
+  const o = list.querySelector<HTMLElement>(`#sro${sel}`);
+  o?.setAttribute('aria-selected', 'true');
+  o?.scrollIntoView({ block: 'nearest' });
+  inp.setAttribute('aria-activedescendant', `sro${sel}`);
+}
+
+export function initSearch() {
+  document.head.append(Object.assign(document.createElement('style'), { id: 'searchCss', textContent: CSS }));
+  const btn = Object.assign(document.createElement('button'), { id: 'srchBtn', hidden: true, type: 'button' });
+  btn.setAttribute('aria-label', 'Zoeken');
+  btn.dataset.tip = 'Zoeken (Ctrl/⌘ K)';
+  btn.innerHTML = icon('search');
+  $('noticeBtn').before(btn);
+  btn.onclick = () => openSearch();
+  on('me', () => { btn.hidden = !app.me });
+
+  el = Object.assign(document.createElement('div'), { id: 'srch', hidden: true });
+  el.innerHTML = `<div class="srbox" role="dialog" aria-modal="true" aria-label="Zoeken">
+    <div class="srin">${icon('search')}<input type="search" placeholder="Zoeken in de band…" aria-label="Zoeken" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="srList"><kbd>Esc</kbd></div>
+    <div class="srlist" id="srList" role="listbox" aria-label="Resultaten"></div></div>`;
+  document.body.append(el);
+  inp = el.querySelector('input')!; list = el.querySelector('.srlist')!;
+  inp.oninput = () => { clearTimeout(timer); timer = window.setTimeout(run, 160) };
+  el.addEventListener('mousedown', e => { if (e.target === el) closeSearch() });
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSearch() }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
+    else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); go(hits[sel].href) }
+  });
+  list.addEventListener('click', e => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-i]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault(); e.stopPropagation();
+    go(hits[+a.dataset.i!].href);
+  });
+  list.addEventListener('mousemove', e => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
+    if (a && +a.dataset.i! !== sel) move(+a.dataset.i! - sel);
+  });
+  addEventListener('keydown', e => {
+    // In a text area (the Overleg composer, the song editor) Ctrl/⌘ K stays the link shortcut.
+    const t = e.target as HTMLElement;
+    if (t.closest?.('textarea,[contenteditable=true]') && el.hidden) return;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && app.me) {
+      e.preventDefault();
+      if (el.hidden) openSearch(); else closeSearch();
+    }
+  }, true);
+}

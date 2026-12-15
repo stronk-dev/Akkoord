@@ -1,7 +1,7 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, ctxMenu, type Me } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink } from './login.ts';
 import { initSongs, showSongs } from './songs.ts';
@@ -26,15 +26,17 @@ const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', pl
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
+import { initSearch } from './search.ts';
 
 async function route() {
   const p = here();
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false;
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0;
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
   else if ((m = /^\/opnames(?:\/(\d+)(\/bewerken)?)?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null; edit = !!m[2] }
+  else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|leden|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
@@ -42,14 +44,18 @@ async function route() {
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v));
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
+    if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  $('railMore').classList.toggle('on', ['oefenen','overleg','grepen','band'].includes(v));
   closeInspector();
   if (v === 'liedjes') await showSongs(id);
   if (v === 'setlijsten') await showSets(id);
   if (v === 'planner') await showPlanner(month);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
-  if (v === 'opnames') await showRecordings(id, edit);
+  if (v === 'opnames') await showRecordings(id, edit, batch);
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') showBand(sub as Parameters<typeof showBand>[0]);
@@ -221,6 +227,7 @@ initRecordings();
 initRehearsal();
 initOverleg();
 initTalk();
+initSearch();
 initGrepen();
 initBand();
 initIk();
@@ -256,8 +263,15 @@ const fixHref = (e: Event) => {
 for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.addEventListener(t, fixHref, true);
 addEventListener('popstate', route);
 $('inspX').onclick = closeInspector;
+$('railMore').onclick = () => {
+  const b = $('railMore'), rect = b.getBoundingClientRect();
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth);
+  ctxMenu(rect.left, rect.top, links.map(a => ({
+    label: [a.querySelector('svg')?.nextSibling?.textContent, a.querySelector('span:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!, on: a.classList.contains('on'), run: () => a.click()
+  })));
+};
 $('logo').addEventListener('click', () => mascot('nod'));
-addEventListener('keydown', e => { if (e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
+addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
 
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.

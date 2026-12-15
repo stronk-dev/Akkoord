@@ -43,10 +43,10 @@ async function request(path: string, who: Me, signal: AbortSignal) {
   return result;
 }
 
+const clean=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+const match=(a:string,b:string)=>!!clean(b) && clean(a)===clean(b);
 function rank(r:Recording,title:string,artist:string,duration:number|null) {
-  const clean=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-  const match=(a:string,b:string)=>clean(a)===clean(b);
-  return (match(r.trackName,title)?40:0)+(match(r.artistName,artist)?20:0)
+  return (match(r.trackName,title)?40:0)+(match(r.artistName,artist)?80:0)
     +(r.hasSyncedLyrics?15:0)+(r.hasWordSync?6:0)
     -(/\b(live|remix|karaoke|soundtrack|tribute|cover|demo|acoustic)\b/i.test([r.trackName,r.albumName].join(' ')) && !/\b(live|remix|acoustic)\b/i.test(title)?7:0)
     -(r.instrumental || !(r.hasSyncedLyrics||r.hasPlainLyrics)?5:0)
@@ -163,10 +163,14 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
       const duration = Number.isFinite(r.duration) && r.duration>0 ? fmtClock(r.duration) : '';
       const kind = r.instrumental ? 'Instrumentaal' : r.hasWordSync ? 'Woordtijden' : r.hasSyncedLyrics ? 'Met tijdcodes' : r.hasPlainLyrics ? 'Zonder tijdcodes' : 'Geen tekst';
       sub.className = 'small';
-      sub.textContent = [duration,kind,r.albumName].filter(Boolean).join(' · ');
+      const sameTitle=match(r.trackName,title.value), sameArtist=match(r.artistName,artist.value);
+      const expected=parseClock(length);
+      const delta=expected && duration ? Math.round(Math.abs(expected-r.duration)) : null;
+      const why = sameArtist && sameTitle ? 'Titel en artiest gelijk' : !sameArtist ? 'Andere artiest' : 'Titel wijkt af';
+      sub.textContent = [why,duration,delta===null?'':delta+' s verschil',kind,r.albumName].filter(Boolean).join(' · ');
       const badge=document.createElement('span');
       badge.className='imBadge';
-      badge.textContent=seen.size===1 && (r.hasSyncedLyrics||r.hasPlainLyrics) && !r.instrumental ? 'Beste match' : '#'+r.id;
+      badge.textContent=seen.size===1 && sameArtist && sameTitle && (delta===null || delta<=10) && (r.hasSyncedLyrics||r.hasPlainLyrics) && !r.instrumental ? 'Beste match' : '#'+r.id;
       item.append(badge);
       item.append(sub);
       const metadataOnly = r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics);

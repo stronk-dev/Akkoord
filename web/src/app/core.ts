@@ -69,16 +69,19 @@ let netHook: (fromNetwork: boolean) => void = () => {};
 export const setNetHook = (f: typeof netHook) => { netHook = f };
 
 export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false): Promise<ApiRes<T>> {
+  const identity = owner();
   const mut = !quiet && method !== 'GET';
   if (mut) busy(1);
   try {
     const r = await fetch(path, {
       method, credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId } : { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId },
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), 'X-Akkoord': '1', 'X-Akkoord-Client': clientId,
+        ...(app.me ? { 'X-Akkoord-Owner': owner() } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     let j: any = null;
     try { j = await r.json() } catch { /* empty */ }
+    if (identity && identity !== owner()) return { ok:false, status:401, j:null as T };
     if (r.status === 401 && app.me) { app.me = null; emit('me') }
     if (r.status === 404 && j?.band === false && bandSlug && app.me) bandLost(bandSlug);
     netHook(!r.headers.get('X-Akkoord-Offline'));
@@ -88,7 +91,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 }
 
 export const load = <T>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return v ?? d } catch { return d } };
-export const store = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* full */ } };
+export const store = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } };
 
 // ---------- settings: per account (with device overrides), applied everywhere ----------
 export interface Settings {
@@ -190,11 +193,12 @@ export function adoptAccount(doc: Doc) {
   Object.assign(settings, layered());
   if (JSON.stringify(settings) !== before) applied(prev);
 }
-const CHORD_COLORS = { red: '#e2462c', blue: '#1f45c7', ink: '#141210' };
+const CHORD_COLORS = { red: '#c33620', blue: '#1f45c7', ink: '#141210' };
 export function applyTheme() {
   const r = document.documentElement;
   if (settings.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = settings.theme;
   r.style.setProperty('--ak-chord', CHORD_COLORS[settings.chordColor] ?? CHORD_COLORS.red);
+  r.style.setProperty('--editor-chord', settings.chordColor === 'ink' ? 'var(--ink)' : settings.chordColor === 'blue' ? 'var(--sup)' : 'var(--accent-text)');
   r.style.setProperty('--ak-chord-w', settings.chordBold ? '700' : '400');
   r.style.setProperty('--dia-w', Math.round(86 * settings.diaSize) + 'px');
 }
@@ -209,6 +213,8 @@ let lostHook: (slug: string) => void = () => {};
 export const onBandLost = (f: typeof lostHook) => { lostHook = f };
 function bandLost(slug: string) { lostHook(slug) }
 /** me: logged in/out or renamed; profile: my avatar or roles changed; band: the band's profile changed. */
+export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
+export function removeStored(key: string) { try { localStorage.removeItem(key) } catch { /* storage disabled */ } }
 type Ev = 'me' | 'settings' | 'route' | 'profile' | 'band';
 const subs: Record<string, Array<() => void>> = {};
 export const on = (e: Ev, f: () => void) => { (subs[e] ||= []).push(f) };
@@ -226,11 +232,34 @@ export function toast(t: string, ms = 5000, mood?: Mood) {
 }
 
 // ---------- inspector: the one contextual panel ----------
+let inspReturn: HTMLElement | null = null;
+const covering = matchMedia('(max-width:700px)');
+function inspectorMode() {
+  const box = $('insp');
+  if (covering.matches && !box.hidden) {
+    box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true');
+  } else { box.removeAttribute('role'); box.removeAttribute('aria-modal') }
+}
+covering.addEventListener('change', inspectorMode);
+document.addEventListener('keydown', e => {
+  const box = $('insp');
+  if (e.key !== 'Tab' || !covering.matches || box.hidden || document.querySelector('dialog[open],.ctx') || !$('stage').hidden) return;
+  const items = [...box.querySelectorAll<HTMLElement>('a[href],button,input,textarea,select,summary,[tabindex]')].filter(el => el.tabIndex >= 0 && el.offsetWidth && !el.matches(':disabled'));
+  if (!items.length) return;
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  if (i < 0 || (e.shiftKey ? i === 0 : i === items.length - 1)) {
+    e.preventDefault(); items[e.shiftKey ? items.length - 1 : 0].focus();
+  }
+});
 let inspClose: (() => void) | null = null;
 export function inspector(title: string, onClose?: () => void): HTMLElement {
   if (inspClose) { const f = inspClose; inspClose = null; f() }
   $('inspT').textContent = title;
+  const opening = $('insp').hidden;
+  if (opening) inspReturn = document.activeElement as HTMLElement;
   $('insp').hidden = false;
+  inspectorMode();
+  if (opening) $('inspX').focus({ preventScroll: true });
   document.body.classList.add('insp-open');
   inspClose = onClose ?? null;
   const b = $('inspB');
@@ -239,7 +268,11 @@ export function inspector(title: string, onClose?: () => void): HTMLElement {
 }
 export function inspTitle(t: string) { $('inspT').textContent = t }
 export function closeInspector() {
+  const restore = $('insp').contains(document.activeElement);
   $('insp').hidden = true;
+  inspectorMode();
+  if (restore) inspReturn?.focus({ preventScroll: true });
+  inspReturn = null;
   document.body.classList.remove('insp-open');
   $('inspB').replaceChildren();
   if (inspClose) { const f = inspClose; inspClose = null; f() }
@@ -251,36 +284,73 @@ export const inspectorOpen = () => !$('insp').hidden;
 const WIDTHS = 'akkoord.widths';
 export function dragWidth(panel: HTMLElement, cssVar: string, def: number, min: number, max: number, edge: 'right' | 'left', tip: string, host: HTMLElement = panel) {
   const saved = load<Record<string, number>>(WIDTHS, {});
-  const apply = (w: number) => document.documentElement.style.setProperty(cssVar, Math.round(w) + 'px');
-  if (saved[cssVar]) apply(saved[cssVar]);
   const h = document.createElement('div');
-  h.className = 'vgrip'; h.setAttribute('role', 'separator'); h.setAttribute('aria-orientation', 'vertical');
+  h.className = 'vgrip'; h.tabIndex = 0;
+  h.setAttribute('role', 'separator'); h.setAttribute('aria-orientation', 'vertical'); h.setAttribute('aria-label', tip);
+  h.setAttribute('aria-valuemin', String(min)); h.setAttribute('aria-valuemax', String(max));
+  const apply = (w: number) => {
+    const value = Math.max(min, Math.min(max, Math.round(w)));
+    document.documentElement.style.setProperty(cssVar, value + 'px');
+    h.setAttribute('aria-valuenow', String(value));
+  };
+  apply(saved[cssVar] ?? def);
+  h.onkeydown = e => {
+    if (!['ArrowLeft','ArrowRight','Home','End','Enter'].includes(e.key)) return;
+    e.preventDefault();
+    const step = (e.key === 'ArrowLeft' ? -10 : 10) * (edge === 'right' ? 1 : -1);
+    apply(e.key === 'Enter' ? def : e.key === 'Home' ? min : e.key === 'End' ? max : panel.offsetWidth + step);
+    store(WIDTHS, { ...load(WIDTHS, {}), [cssVar]: Number(h.getAttribute('aria-valuenow')) });
+    dispatchEvent(new Event('resize'));
+  };
   h.dataset.tip = tip + ' (dubbelklik: standaard)';
   if (host !== panel) h.classList.add('at-' + cssVar.slice(2));
   edge === 'right' ? host.append(h) : host.prepend(h);
   let w = 0;
   h.onpointerdown = e => {
-    e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag');
+    if (e.button !== 0) return;
+    w = 0; e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag');
     const r = panel.getBoundingClientRect();
     h.onpointermove = m => { w = Math.max(min, Math.min(max, edge === 'right' ? m.clientX - r.left : r.right - m.clientX)); apply(w); dispatchEvent(new Event('resize')) };
-    h.onpointerup = () => { h.onpointermove = null; h.classList.remove('drag'); if (w) { const s = load<Record<string, number>>(WIDTHS, {}); s[cssVar] = w; store(WIDTHS, s) } };
+    h.onpointercancel = h.onpointerup = () => { h.onpointermove = null; h.classList.remove('drag'); if (w) { const s = load<Record<string, number>>(WIDTHS, {}); s[cssVar] = w; store(WIDTHS, s) } };
   };
   h.ondblclick = () => { apply(def); const s = load<Record<string, number>>(WIDTHS, {}); delete s[cssVar]; store(WIDTHS, s); dispatchEvent(new Event('resize')) };
+}
+
+// Fixed overlays use layout coordinates. The software keyboard can shrink
+// and pan only the visual viewport, leaving innerHeight unchanged. Let the
+// browser handle pinch zoom itself.
+const viewport = window.visualViewport;
+if (viewport) {
+  const update = () => {
+    const css = document.documentElement.style, zoom = Math.abs(viewport.scale - 1) > .01;
+    const top = zoom ? 0 : viewport.offsetTop;
+    const bottom = zoom ? 0 : Math.max(0, innerHeight - viewport.height - top);
+    css.setProperty('--vv-top', top + 'px');
+    css.setProperty('--vv-bottom', bottom + 'px');
+  };
+  viewport.addEventListener('resize', update);
+  viewport.addEventListener('scroll', update);
+  update();
+}
+
+/** Clamp fixed popovers on both axes, including when a keyboard opens. */
+export function placePopup(el: HTMLElement, x: number, y: number) {
+  el.style.left = `clamp(calc(var(--safe-l) + 6px), ${x}px, calc(100vw - var(--safe-r) - ${el.offsetWidth + 6}px))`;
+  el.style.top = `clamp(calc(var(--safe-y) + 6px), ${y}px, calc(100dvh - var(--safe-end) - ${el.offsetHeight + 6}px))`;
 }
 
 /** Context menu (right click, or long press on touch). An item without run is a heading; '-' is a divider. */
 export type CtxItem = '-' | { label: string; icon?: string; hint?: string; run?: () => void; on?: boolean; danger?: boolean; off?: boolean };
 let ctxClose: (() => void) | null = null;
 export function ctxMenu(x: number, y: number, items: CtxItem[]) {
-  ctxClose?.();
+  ctxClose?.(); tipHide();
   const m = document.createElement('div');
-  m.className = 'pop ctx'; m.setAttribute('role', 'menu');
+  m.className = 'pop ctx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label','Acties');
   m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : !it.run ? `<div class="ctxh">${esc(it.label)}</div>`
     : `<button role="menuitem" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.off ? ' disabled' : ''}>${it.icon ? `<span class="ic" data-ic="${it.icon}"></span>` : '<span></span>'}<span>${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span></button>`).join('');
   document.body.append(m);
   for (const el of m.querySelectorAll<HTMLElement>('[data-ic]')) el.outerHTML = icon(el.dataset.ic!);
-  m.style.left = Math.max(6, Math.min(innerWidth - m.offsetWidth - 6, x)) + 'px';
-  m.style.top = Math.max(6, Math.min(innerHeight - m.offsetHeight - 6, y)) + 'px';
+  placePopup(m, x, y);
   const back = document.activeElement as HTMLElement | null;
   const close = () => { m.remove(); document.removeEventListener('pointerdown', out, true); removeEventListener('blur', close); removeEventListener('resize', close); ctxClose = null };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close() };
@@ -292,6 +362,8 @@ export function ctxMenu(x: number, y: number, items: CtxItem[]) {
   btns()[0]?.focus({ preventScroll: true } as any);
   m.onkeydown = e => {
     const b = btns(), i = b.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Tab') { close(); back?.focus(); return }
+    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); b[e.key === 'Home' ? 0 : b.length - 1]?.focus() }
     if (e.key === 'Escape') { e.preventDefault(); close(); back?.focus() }
     if (e.key === 'ArrowDown') { e.preventDefault(); b[(i + 1) % b.length]?.focus() }
     if (e.key === 'ArrowUp') { e.preventDefault(); b[(i - 1 + b.length) % b.length]?.focus() }
@@ -310,10 +382,11 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
   let lp = 0, sx = 0, sy = 0, fired = false;
   root.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return;
+    if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
     sx = e.clientX; sy = e.clientY; fired = false;
     const t = e.target as HTMLElement;
     clearTimeout(lp);
-    lp = window.setTimeout(() => { const items = build(t, { x: sx, y: sy }); if (items) { fired = true; navigator.vibrate?.(10); ctxMenu(sx, sy, items) } }, 500);
+    lp = window.setTimeout(() => { const items = build(t, { x: sx, y: sy }); if (items) { fired = true; tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items) } }, 500);
   });
   const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };
   root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
@@ -346,13 +419,14 @@ function tipShow(el: HTMLElement) {
   const t = el.dataset.tip; if (!t) return;
   tipEl ||= Object.assign(document.createElement('div'), { id: 'tip', role: 'tooltip' });
   if (!tipEl.isConnected) document.body.append(tipEl);
+  if (document.querySelector('.ctx') || !el.isConnected) return;
+  if (!el.hasAttribute('aria-describedby')) el.setAttribute('aria-describedby', 'tip');
   tipEl.textContent = t; tipEl.hidden = false; tipFor = el;
   const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
   const below = r.bottom + 8 + h < innerHeight;
-  tipEl.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
-  tipEl.style.top = (below ? r.bottom + 8 : Math.max(6, r.top - h - 8)) + 'px';
+  placePopup(tipEl, r.left + (r.width - w) / 2, below ? r.bottom + 8 : r.top - h - 8);
 }
-export function tipHide() { clearTimeout(tipT); if (tipEl) tipEl.hidden = true; tipFor = null }
+export function tipHide() { clearTimeout(tipT); if (tipEl) tipEl.hidden = true; if (tipFor?.getAttribute('aria-describedby') === 'tip') tipFor.removeAttribute('aria-describedby'); tipFor = null }
 export function initTips() {
   const target = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>('[data-tip]') ?? null;
   document.addEventListener('mouseover', e => {
@@ -369,6 +443,8 @@ export function initTips() {
     const el = target(e); if (el) tipT = window.setTimeout(() => tipShow(el), 550);
   });
   document.addEventListener('pointerup', () => clearTimeout(tipT));
+  document.addEventListener('pointercancel', tipHide);
+  document.addEventListener('pointermove', e => { if (e.pointerType === 'touch') tipHide() });
   addEventListener('scroll', tipHide, true);
   addEventListener('keydown', e => { if (e.key === 'Escape') tipHide() });
 }

@@ -208,6 +208,12 @@ const CoalesceWindow = 10 * time.Minute
 // SaveSong stores body as a new head revision if base is still the head.
 // Otherwise it returns ErrStale with the current document; nothing is overwritten.
 func (s *Store) SaveSong(ctx context.Context, workspaceID, id, base, authorID int64, body string, checkpoint bool) (SongDoc, error) {
+	return s.SaveSongWithSheet(ctx, workspaceID, id, base, authorID, body, checkpoint, nil)
+}
+
+// SaveSongWithSheet applies an optional existing sheet change in the same
+// transaction. Either stale revision aborts both parts of the edit.
+func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, authorID int64, body string, checkpoint bool, sheet *Sheet) (SongDoc, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return SongDoc{}, err
@@ -228,7 +234,22 @@ func (s *Store) SaveSong(ctx context.Context, workspaceID, id, base, authorID in
 	if err != nil {
 		return SongDoc{}, err
 	}
-	if head != base {
+	stale := head != base
+	if !stale && sheet != nil && body != headBody {
+		res, err := tx.ExecContext(ctx, `UPDATE voicing_sheets SET body_json=?, rev=rev+1, updated_at=?
+			WHERE id=? AND workspace_id=? AND owner_id IS NULL AND rev=? AND id=(
+				SELECT voicing_sheet_id FROM songs WHERE id=? AND workspace_id=?)`,
+			[]byte(sheet.Body), now(), sheet.ID, workspaceID, sheet.Rev, id, workspaceID)
+		if err != nil {
+			return SongDoc{}, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return SongDoc{}, err
+		}
+		stale = n != 1
+	}
+	if stale {
 		tx.Rollback()
 		cur, err := s.Song(ctx, workspaceID, id)
 		if err != nil {

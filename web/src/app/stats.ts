@@ -108,17 +108,25 @@ export function barChart(data: { month: string; n: number }[]): string {
       ${i === peak && d.n > 0 ? `<text class="val" x="${x + bw / 2}" y="${y(d.n) - 5}" text-anchor="middle">${d.n}</text>` : ''}
       <text class="ax" x="${x + bw / 2}" y="${T + ph + 15}" text-anchor="middle">${l.short}</text>${l.year || i === 0 ? `<text class="ax yr" x="${x + bw / 2}" y="${T + ph + 28}" text-anchor="middle">${d.month.slice(0, 4)}</text>` : ''}</g>`;
   }).join('');
-  return `<figure class="stchart"><svg viewBox="0 0 ${W} ${H}" role="list" aria-labelledby="stGigsT">
+  return `<figure class="stchart"><div class="stmonths"><svg viewBox="0 0 ${W} ${H}" role="list" aria-labelledby="stGigsT">
     ${ticks.map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
     <text class="ax ttl" transform="translate(10 ${T + ph / 2}) rotate(-90)" text-anchor="middle">optredens</text>
-    ${bars}</svg>
+    ${bars}</svg></div>
+    <output class="stread small" aria-live="polite">Tik op een maand voor het aantal optredens.</output>
     <figcaption class="small">Per maand, de laatste ${data.length} maanden; repetities tellen niet mee.</figcaption>
     <details><summary class="small">Als tabel</summary><table class="sttable"><thead><tr><th scope="col">Maand</th><th scope="col">Optredens</th></tr></thead>
       <tbody>${data.map(d => `<tr><td>${label(d.month).long}</td><td>${d.n}</td></tr>`).join('')}</tbody></table></details></figure>`;
 }
 
 function bind(box: HTMLElement, log: Played[]) {
+  const showMonth = (event: Event) => {
+    const month = (event.target as Element).closest('.stbar');
+    const readout = box.querySelector('.stread');
+    if (month && readout) readout.textContent = month.getAttribute('aria-label');
+  };
+  box.querySelectorAll<SVGElement>('.stbar').forEach(bar => { bar.onfocus = showMonth });
   box.onclick = async e => {
+    showMonth(e);
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-st]');
     if (!b) return;
     const p = log.find(x => x.id === +(b.closest<HTMLElement>('[data-id]')?.dataset.id ?? 0));
@@ -149,7 +157,7 @@ const CSS = `
 .stnever{display:flex;flex-wrap:wrap;gap:5px}
 .stchip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:1px 8px;font-size:13px;text-decoration:none;background:var(--bg)}
 .stchip .sd{width:8px;height:8px;border-radius:50%}
-.stchart{margin:0}.stchart svg{width:100%;height:auto;max-height:260px;display:block;overflow:visible}
+.stread{display:none}.stchart{margin:0;min-width:0}.stchart svg{width:100%;height:auto;max-height:260px;display:block;overflow:visible}
 .stchart .grid{stroke:var(--line);stroke-width:1}.stchart .ax{fill:var(--mut);font-size:11px}.stchart .yr{font-size:10px}
 .stchart .ttl{font-size:11px}.stchart .val{fill:var(--ink);font-size:12px;font-weight:600}
 .stchart path{fill:var(--acc)}.stchart .hit{fill:transparent}
@@ -159,5 +167,17 @@ const CSS = `
 .stlog li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .stlday{font-variant-numeric:tabular-nums;min-width:9em}.stnote{flex-basis:100%;white-space:pre-wrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-@media (max-width:700px){.styear{grid-template-columns:1fr}.styear akkoord-mascot{width:64px}}
+@media (max-width:700px){
+  .stwrap{padding:10px;gap:10px}
+  .stcard{grid-template-columns:minmax(0,1fr);padding:12px;min-width:0;overflow-wrap:anywhere}
+  .styear{grid-template-columns:1fr}.styear akkoord-mascot{width:52px}
+  .stmonths{overflow-x:auto;overscroll-behavior-inline:contain}
+  .stmonths svg{min-width:370px}
+  .stmonths .ax,.stmonths .val{font-size:16px}
+  .stmonths .yr{font-size:14px}
+  .stread{display:block;color:var(--ink);font-weight:600;margin:6px 0}
+  .stchart summary,.stnever a{min-height:36px}
+  .stchart summary{padding:8px 0;cursor:pointer}
+  .stchip .sd{flex:none}
+}
 `;

@@ -174,7 +174,19 @@ try {
   check(await A.until(`return document.getElementById('src').value.split('\\n')[${r4}]==='G                 C        G'`), 'phone: touch drag of a chip onto "wacht"', await row(r4));
   await shot('uitlijnen-phone');
   await A.click('#alignDlg [data-a=undo]');
+  await A.size(320, 568);
+  check(await A.until(`const dlg=document.getElementById('alignDlg'), group=dlg.querySelector('.grp');
+    return dlg.scrollWidth<=dlg.clientWidth+1 && [...group.children].every(e=>e.scrollWidth<=e.clientWidth+1)`), 'small phone: alignment controls fit without clipping');
   await A.click('#alignDlg [data-a=close]');
+  await A.ev("if(document.getElementById('vSongs').dataset.edit!=='1')document.getElementById('pEdit').click()");
+  await A.click('#textTab');
+  check(await A.until("return document.getElementById('src').clientHeight>=180"), 'small phone: enough room to edit multiple lines');
+  await A.click('#edMore');
+  check(await A.ev("return document.getElementById('edSec').offsetWidth>=90 && document.getElementById('edNote').offsetWidth>0"), 'small phone: section and note tools usable together');
+  await A.click('#edMore');
+  await A.click('#gripTab');
+  check(await A.until("const row=document.querySelector('#gm tbody tr'), head=document.querySelector('#gm th.sym'); return row && head.offsetHeight<55 && row.getBoundingClientRect().top<innerHeight-100"), 'small phone: grip column labels and first row visible together');
+  await A.click('#pEditX');
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await A.size(1500, 950);
 
