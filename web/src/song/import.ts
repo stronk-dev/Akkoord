@@ -6,6 +6,7 @@ import { looksLikeChordPro, fromChordPro } from './chordpro.ts';
 import { align, boundaries, refrain, sung, weight, type Cue } from './alignment.ts';
 import { restoreWords, wordField } from './wordtimes.ts';
 import { enrichTiming } from './lyricsfile.ts';
+import { respace } from './respace.ts';
 export interface Imported { metadataOnly?: boolean; title: string; artist: string; duration: string; cues: Cue[]; body: string; format: string }
 const tag = /\[(\d{1,4}:[0-5]?\d(?:\.\d+)?)\]/g;
 const single = (s: unknown) => typeof s === 'string' ? s.replace(/\s+/g,' ').trim() : '';
@@ -97,7 +98,7 @@ export function readImport(source: string, file = ''): Imported {
       /^(?:title|titel|artist|artiest|key|capo|tempo|order|volgorde)\s*:/im.test(src) ||
       src.split('\n').some(l => isChordLine(l) && !/^[A-G]$/.test(l.trim())))) {
     const cp = looksLikeChordPro(src) || /\.(?:cho|chopro|chordpro|crd|pro)$/i.test(file);
-    const lines = (cp ? fromChordPro(src) : src).split('\n');
+    const lines = (cp ? fromChordPro(src) : respace(src).body).split('\n'); // respace.ts: tabs, proportional fonts, chord lists
     // Keep an unlabelled opening out of the public title/artist fields, even
     // when the first explicit section only appears halfway through the file.
     const start = lines.findIndex(l => l.trim() && !/^\s*(?:[A-Za-z ]{1,20}:|\S+\s+[xX0-9]{6}\s*$)/.test(l));
