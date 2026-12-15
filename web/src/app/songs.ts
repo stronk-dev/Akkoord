@@ -22,7 +22,7 @@ import { $, esc, api, app, load, store, uid, settings, setSetting, look, notatio
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
@@ -32,6 +32,7 @@ import { icon } from './icons.ts';
 import { tokenize } from '../song/chord.ts';
 import { shareScat } from './scat.ts';
 import { practiceSong, practiceCtx } from './practice.ts';
+import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots } from './overleg.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
@@ -1332,6 +1333,7 @@ function bind() {
     chords: () => song.chords,
     warnings: () => song.warnings,
     chordMenu: (row, tok, x, y) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok)]),
+    fromCollectie: () => insertPanel({ names: song.sections.map(x => x.name).filter(Boolean), insert: insertBlock, addPicks: change => { void saveSheet(change) } }),
   });
   // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
   const alignBtn = document.createElement('button');
@@ -1372,7 +1374,8 @@ function bind() {
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
     const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
     const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
-    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, ...align, ...practiceCtx(s)] : null;
+    const fromColl: CtxItem = { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Een collectie waarvan de volgorde in deze sectie zit', run: () => sectionPanel({ title: song.title, song, section: s!, write: openSheetWrite() }) };
+    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
   });
   onCtx($('gm'), matrixCtx);
   $('sLinks').addEventListener('click', e => {
@@ -1576,6 +1579,37 @@ export async function showSongs(id: number | null) {
 /** For other views ("toevoegen aan liedje"): band songs list. */
 export const bandSongs = () => band;
 export async function loadBandSongs() { await refreshList(); return band }
+export type SheetBase = { id: number | null; rev: number; chords: Grip[] };
+/**
+ * Change a band song's grepenset from a known copy (reeks.ts). On a 409 the
+ * change goes onto the newer copy only when ok(newer) says it still holds;
+ * otherwise nothing is written ('conflict', with the newer copy). The open
+ * song follows.
+ */
+export async function changeSongSheet(id: number, base: SheetBase, change: (c: Grip[]) => Grip[], ok: (c: Grip[]) => boolean): Promise<{ status: 'ok' | 'conflict' | 'fail'; sheet: SheetBase | null }> {
+  let sh = base;
+  for (let i = 0; i < 3; i++) {
+    const res = sh.id !== null ? await api<any>('PUT', `/api/sheets/${sh.id}`, { name: '', chords: change(sh.chords), rev: sh.rev })
+      : await api<any>('POST', `/api/songs/${id}/sheet`, { name: '', chords: change(sh.chords) });
+    if (res.ok) {
+      const now = { id: res.j.id, rev: res.j.rev, chords: res.j.chords };
+      if (cur?.kind === 'band' && cur.id === id) { sheet = { ...now }; rerender(); drawMatrix() }
+      return { status: 'ok', sheet: now };
+    }
+    if (res.status !== 409 || !res.j?.current) return { status: 'fail', sheet: null };
+    sh = { id: res.j.current.id, rev: res.j.current.rev, chords: res.j.current.chords };
+    if (cur?.kind === 'band' && cur.id === id) { sheet = { ...sh }; rerender() }
+    if (!ok(sh.chords)) return { status: 'conflict', sheet: sh };
+  }
+  return { status: 'fail', sheet: null };
+}
+/** The open song's grepenset write for reeks.ts: band songs rev-checked, local ones saved on the device. */
+function openSheetWrite(): SheetWrite {
+  return async (change, ok) => {
+    if (cur?.kind !== 'band') { await saveSheet(change); return 'ok' }
+    return (await changeSongSheet(cur.id, sheet, change, ok)).status;
+  };
+}
 export async function addGripToSong(id: number, g: Grip) {
   const r = await api<Doc>('GET', `/api/songs/${id}`);
   if (!r.ok) return false;

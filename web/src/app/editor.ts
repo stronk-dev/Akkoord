@@ -26,6 +26,8 @@ export interface EditorHooks {
   warnings(): string[];
   /** Right click on a chord over a lyric (row of its chord line, token index): show a menu. */
   chordMenu?(row: number, tok: number, x: number, y: number): void;
+  /** "+ Sectie" → "Uit collectie…": a chord-only section from a collectie (reeks.ts). */
+  fromCollectie?(): void;
 }
 
 const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
@@ -247,6 +249,24 @@ function insertSection(name: string) {
   const before = ta.value.slice(0, ls), prefix = before && !before.endsWith('\n\n') ? '\n' : '';
   replaceRange(ls, ls, `${prefix}[${label}]\n\n`, ls + prefix.length + label.length + 3);
 }
+/**
+ * A whole section block as one undoable edit that saves like typing. It goes
+ * before the header the caret is on, else after the caret's section, so no
+ * existing line changes section.
+ */
+export function insertBlock(text: string) {
+  const lines = ta.value.split('\n'), row = rowColOf(ta.selectionStart).row;
+  let at = row;
+  if (kinds[at]?.kind !== 'header') { at = row + 1; while (at < lines.length && kinds[at]?.kind !== 'header') at++ }
+  if (at >= lines.length) { // at the end
+    const body = ta.value.replace(/\s+$/, ''), from = body.length;
+    replaceRange(from, ta.value.length, (body ? '\n\n' : '') + text + '\n', from + (body ? 2 : 0) + text.length);
+    return;
+  }
+  const ls = lines.slice(0, at).join('\n').length + (at ? 1 : 0), before = ta.value.slice(0, ls);
+  const prefix = before && !before.endsWith('\n\n') ? '\n' : '';
+  replaceRange(ls, ls, prefix + text + '\n\n', ls + prefix.length + text.length);
+}
 function transposeSel(d: number) {
   let { selectionStart: a, selectionEnd: b } = ta;
   if (a === b) { a = 0; b = ta.value.length }
@@ -416,13 +436,13 @@ export function initEditor(h: EditorHooks) {
   hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
   measure(); document.fonts?.ready.then(measure);
   $('edTools').innerHTML =
-    `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}</select>` +
+    `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? '<option value="@coll">Uit collectie…</option>' : ''}</select>` +
     `<button id="edNote" data-tip="Een potloodnotitie op de regel van de cursor: ‘allemaal stil’, ‘phaser aan’, ‘opbouwen’… Staat op het blad, nooit openbaar.">${icon('pencil')} Notitie</button>` +
     `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
     `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst: typ of wis je iets in een tekstregel, dan schuiven de akkoorden erboven mee en blijven ze op hun lettergreep. Een akkoord verplaatsen: slepen, of Alt+pijltje.">${icon('link')} Volgen</button>` +
     `<span class="sp"></span><button id="edDn" data-tip="Selecteer regels en zet de akkoorden een halve toon lager (zonder selectie: alles)">−½</button><button id="edUp" data-tip="Selecteer regels en zet de akkoorden een halve toon hoger (zonder selectie: alles)">+½</button>` +
     `<button id="edHelp" data-tip="Hoe schrijf je een liedje?">?</button>`;
-  $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value) insertSection(s.value); s.value = '' };
+  $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };
   $('edFollow').onmousedown = e => e.preventDefault();
   $('edFollow').onclick = () => { follow = !follow; localStorage.setItem(LS_FOLLOW, follow ? '1' : '0'); $('edFollow').setAttribute('aria-pressed', String(follow)) };
   $('edNote').onmousedown = e => e.preventDefault();

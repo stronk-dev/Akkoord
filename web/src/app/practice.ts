@@ -16,6 +16,7 @@ import { instOf, instrument } from '../music/instrument.ts';
 import { vormKey } from '../music/vorm.ts';
 import { songBron, collectieBron, mergeBronnen, gigSong, mixWalk, rememberedTempo, oldShapes, coverage, shapesOf, type Bron, type Wissel, type Reeks, type Step } from '../music/bron.ts';
 import { collecties, saveSnapshot } from './grepen.ts';
+import { findPanel } from './reeks.ts';
 import { parseMeter, parseTempo, clampBpm, barLen } from '../music/beat.ts';
 import { run, type Run } from './metronome.ts';
 import { gigLabel, gigCue, daysBetween, dayKey, splitWork, moveId, changeNote, type WorkItem, type Drill, type PGig } from '../music/practice.ts';
@@ -355,7 +356,7 @@ async function drawWissel() {
   }
   el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>
     ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || 'zonder naam')}</span><button class="sm" data-a="whole" data-tip="Het hele liedje">${icon('x')}</button>` : ''}
-    <span class="sp"></span><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
+    <span class="sp"></span><button class="sm" id="prFind" hidden data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen gebruiken, of een nieuw liedje ermee beginnen">Waar zit deze reeks?</button><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
     <p class="small" id="prBronNote">Grepen zoeken…</p>
     <div class="seg prmodes" role="tablist" aria-label="Soort oefening">
       <button data-mode="wissels" data-tip="Twee grepen heen en weer op de tik, lastigste eerst">Wissels</button>
@@ -368,6 +369,7 @@ async function drawWissel() {
   if (want !== bronSel + '|' + bronSec || !$('prBronNote')) return;
   const b = bron;
   $('prSnap').hidden = !b || bronSel.startsWith('coll:') || !b.grips.some(g => g.grip);
+  $('prFind').hidden = !b || !bronSel.startsWith('coll:');
   $('prBronNote').textContent = b ? `${b.grips.length} ${b.grips.length === 1 ? 'greep' : 'grepen'} · ${b.wissels.length} ${b.wissels.length === 1 ? 'wissel' : 'wissels'} · ${b.reeksen.length} ${b.reeksen.length === 1 ? 'reeks' : 'reeksen'}${note ? '. ' + note : ''}` : 'Niet gevonden.';
   drawMode();
 }
@@ -544,6 +546,7 @@ function trainerClick(t: HTMLElement): boolean {
   if (md) { mode = md; stopDrill(false); $('prDrillBox').innerHTML = ''; drawMode(); return true }
   if (t.closest('[data-a="whole"]')) { bronSec = undefined; drawWissel(); return true }
   if (t.closest('#prSnap')) { snapshot(); return true }
+  if (t.closest('#prFind')) { const c = collecties().find(x => 'coll:' + x.id === bronSel); if (c) findPanel(c); return true }
   if (t.closest('#prMixGo') && bron) { openDrill(mixSpec(bron)); return true }
   const dr = t.closest<HTMLElement>('[data-drill]')?.dataset.drill;
   if (dr && bron?.wissels[+dr]) { openDrill(wisselSpec(bron.wissels[+dr])); return true }
