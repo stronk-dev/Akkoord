@@ -83,7 +83,7 @@ function drawColl() {
     <div class="row"><button class="sm" data-m="${i}" data-d="-1" aria-label="Naar links">${icon('left')}</button><button class="sm" data-m="${i}" data-d="1" aria-label="Naar rechts">${icon('right')}</button><button class="sm" data-x="${i}" aria-label="Verwijder ${esc(c.n)}">×</button></div></div>`).join('')
     : '<div class="empty"><akkoord-mascot follow></akkoord-mascot><p>Deze collectie is nog leeg. Kies een greep in de bibliotheek en voeg hem toe.</p></div>';
   $('gUndo').toggleAttribute('disabled', !undoStack.length);
-  const c = cur(), share = `<button class="sm" id="gUp" data-tip="Iedereen in de band ziet en bewerkt hem dan. Dat kan niet terug.">${icon('users')} Deel met de band</button>`;
+  const c = cur(), share = `<button class="sm" id="gUp" data-tip="${c.own && c.sid ? 'De band krijgt een eigen kopie die iedereen ziet en bewerkt; deze blijft van jou' : 'Iedereen in de band ziet en bewerkt hem dan. Dat kan niet terug.'}">${icon('users')} Deel met de band</button>`;
   $('gOwn').innerHTML = !app.me ? '' : c.loc
     ? `Deze collectie staat alleen op dit apparaat. <button class="sm" id="gMine" data-tip="In je account, op al je apparaten; alleen jij ziet hem">Bewaren in mijn account</button> ${share}`
     : c.own ? `${icon('lock')} Alleen jij ziet deze collectie. ${share}` : `${icon('users')} Van de band: iedereen ziet en bewerkt hem.`;
@@ -340,7 +340,13 @@ export function initGrepen() {
   $('gOwn').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.closest('#gMine')) { cur().loc = false; cur().own = true; persist(); drawColl(); toast('Bewaard in je account. Alleen jij ziet hem.') }
-    if (t.closest('#gUp')) { cur().loc = false; cur().own = false; persist(); drawColl(); toast('De collectie wordt gedeeld met de band.') }
+    if (t.closest('#gUp')) {
+      const c = cur();
+      // Personal (in the account): the band gets its own copy, yours stays yours (docs/BANDS.md Q5).
+      if (c.own && c.sid) {
+        api('POST', `/api/sheets/${c.sid}/band`).then(r => { if (r.ok) { toast('Een kopie staat nu bij de band. Jouw versie blijft van jou.', 5000, 'nod'); sync(true) } else toast('Delen lukte niet.', 5000, 'shake') });
+      } else { c.loc = false; c.own = false; persist(); drawColl(); toast('De collectie wordt gedeeld met de band.') }
+    }
   });
   $('gTrain').onclick = () => nav(`/oefenen?bron=coll:${cur().id}`);
   $('gSongs').onclick = () => coveragePanel(cur());

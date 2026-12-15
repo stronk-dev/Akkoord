@@ -42,7 +42,7 @@ try {
     body:JSON.stringify({name:r.name,day:r.day,state:r.state,duration:r.duration,chapters:[],skips:[],rev:r.rev})})`);
   await A.go('/opnames/' + id);
   const au = `document.getElementById('recAudio')`;
-  check(await A.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')&&${au}.readyState>=1`), 'the player streams the original', await A.ev(`return ${au}.src`));
+  check(await A.until(`return ${au}.src.endsWith('/recordings/${id}/audio')&&${au}.readyState>=1`), 'the player streams the original', await A.ev(`return ${au}.src`));
   await A.click('[data-a=export]');
   check(await A.until(`return document.querySelector('#rExport [data-a=exgo]')&&!document.querySelector('#rExport [data-a=exsrv]')`), 'export: only the browser\'s renders');
   await A.click('#rExport [data-a=exgo]');
