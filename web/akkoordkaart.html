@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Akkoordkaart (Copy)</title>
-<meta name="claude:search" content="Een gitaar-akkoordenboek: kies een grondtoon, een akkoordsoort en dan een greep uit alle omkeringen (drop 2, drop 3, shells, drieklanken). Gekozen akkoorden gaan in sets en zijn te bewerken op een fretboard met slepen, duim en grondtoon. Diagrammen kunnen rechts- of linkshandig getoond en als PNG of deelcode gedeeld worden.">
+<title>Akkoord</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -55,10 +54,11 @@ header select{background:#2a1d16;color:#f4ece4;border-color:#5b4a3f}
 #inbox .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding-block:12px}
 #inbox button{background:#fff;color:#141210;border-color:#fff}
 #inbox button+button{background:transparent;color:#fff}
+#inbox input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
 </style>
 <div id="inbox" role="status" hidden><div class="wrap">
   <span id="inbT">Er is een set met je gedeeld.</span>
-  <div class="row"><button id="inbY">Importeren</button><button id="inbN">Negeren</button></div>
+  <div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><button id="inbY">Importeren</button><button id="inbN">Negeren</button></div>
 </div></div>
 
 <style>
@@ -205,7 +205,7 @@ header select{background:#2a1d16;color:#f4ece4;border-color:#5b4a3f}
   </div>
   <div class="conf" id="conf" hidden role="alertdialog" aria-labelledby="confT">
     <div><span id="confT"></span>
-      <label id="confPubL" hidden style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:15px"><input type="checkbox" id="confPub" checked style="min-height:0;width:20px;height:20px"> Ook uit de gedeelde bibliotheek halen</label></div>
+      </div>
     <div class="row"><button class="pri" id="confY">Verwijderen</button><button id="confN">Annuleren</button></div>
   </div>
   <div class="note" id="note" role="status"></div>
@@ -221,9 +221,10 @@ header select{background:#2a1d16;color:#f4ece4;border-color:#5b4a3f}
 .share h3{font-size:19px}
 .share p{margin:0;font-size:15px}
 .share .row{align-self:start}
-#pubList{list-style:none;padding:0;margin:0;display:grid;gap:6px;align-content:start}
-#pubList li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border-radius:10px;padding:6px 6px 6px 12px}
-#pubList li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#memList{list-style:none;padding:0;margin:0;display:grid;gap:6px;align-content:start}
+#memList li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border-radius:10px;padding:6px 6px 6px 12px}
+#memList li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#memList label{font-size:13px;color:var(--mut)}#memList input{min-height:36px;flex:1;max-width:220px}
 #imgOut img{max-width:100%;border-radius:8px;background:#fff}
 .msg{font-size:14px;color:var(--sup)}.msg:empty{display:none}
 .xtra{display:grid;gap:8px;align-content:start}
@@ -248,10 +249,10 @@ header select{background:#2a1d16;color:#f4ece4;border-color:#5b4a3f}
       </div>
     </div>
     <div>
-      <h3>Gedeelde bibliotheek</h3>
-      <p id="pubInfo">Sets die hier gepubliceerd zijn, ziet iedereen met wie je deze pagina deelt.</p>
-      <div class="row"><button class="pri" id="pub" disabled>Publiceer deze set</button></div>
-      <div class="xtra"><div class="msg" id="pubMsg"></div><ul id="pubList"></ul></div>
+      <h3>Band</h3>
+      <p id="bandInfo"></p>
+      <div class="row" id="bandActs"></div>
+      <div class="xtra"><div class="msg" id="bandMsg"></div><ul id="memList"></ul></div>
     </div>
   </div>
 </div></section>
@@ -424,7 +425,8 @@ if(!QUAL.some(q=>q[0]===view.q))view.q='maj7';
 if(!(view.root>=0&&view.root<12))view.root=0;
 st.cur=st.sets[0].id;
 const cur=()=>st.sets.find(s=>s.id===st.cur)||st.sets[0];
-function persist(){try{localStorage.setItem(LS,JSON.stringify({...st,view}))}catch(e){}}
+function saveLS(){try{localStorage.setItem(LS,JSON.stringify({...st,view}))}catch(e){}}
+function persist(){saveLS();queueSync()}
 function snap(){hist.push(JSON.stringify(st.sets));if(hist.length>50)hist.shift();$('undo').disabled=false}
 
 // sel = akkoord in het paneel; src = 'lib' | 'set' | 'custom'
@@ -577,7 +579,7 @@ $('eActs').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(
   sel=cp(ed);mode='view';drawCards();drawPane()});
 
 // ---------- set ----------
-function drawSets(){$('sets').innerHTML=st.sets.map(s=>`<option value="${s.id}"${s.id===st.cur?' selected':''}>${esc(s.name||'Naamloos')}</option>`).join('');
+function drawSets(){$('sets').innerHTML=st.sets.map(s=>`<option value="${s.id}"${s.id===st.cur?' selected':''}>${esc(s.name||'Naamloos')}${me&&s.loc?' · alleen hier':''}</option>`).join('');
   if(document.activeElement!==$('sn'))$('sn').value=cur().name}
 function drawCards(){const cs=cur().chords;
   $('cards').innerHTML=cs.length?cs.map((c,i)=>`<div class="cd${src==='set'&&i===edIdx?' sel':''}"><div data-e="${i}" role="button" tabindex="0" aria-label="Open ${esc(c.n)}">${dia(c,scr())}</div>
@@ -593,14 +595,13 @@ $('cards').addEventListener('click',e=>{const t=e.target.closest('[data-e],[data
   persist();drawCards();drawPane()});
 $('cards').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.e!==undefined){e.preventDefault();e.target.click()}});
 let snTimer;$('sn').addEventListener('input',()=>{cur().name=$('sn').value;persist();clearTimeout(snTimer);snTimer=setTimeout(drawSets,400)});
-$('sets').onchange=()=>{st.cur=$('sets').value;unlink();persist();drawAll()};
-$('newset').onclick=()=>{snap();const s={id:uid(),name:'Nieuwe set',chords:[]};st.sets.push(s);st.cur=s.id;unlink();persist();drawAll();$('sn').select()};
-const isPub=id=>pubDocs.some(d=>d.id===id);
-$('delset').onclick=()=>{const s=cur();$('confT').textContent=`Set “${s.name||'Naamloos'}” met ${s.chords.length} akkoorden verwijderen?`;
-  $('confPubL').hidden=!(db&&canW!==false&&isPub(s.id));$('confPub').checked=true;$('conf').hidden=false;$('confY').focus()};
+$('sets').onchange=()=>{st.cur=$('sets').value;unlink();saveLS();drawAll()};
+$('newset').onclick=()=>{snap();const s={id:uid(),name:'Nieuwe set',chords:[],...(me?{}:{loc:true})};st.sets.push(s);st.cur=s.id;unlink();persist();drawAll();$('sn').select()};
+$('delset').onclick=()=>{const s=cur();$('confT').textContent=`Set “${s.name||'Naamloos'}” met ${s.chords.length} akkoorden verwijderen?`+(me&&!s.loc?' Hij verdwijnt voor de hele band.':'');
+  $('conf').hidden=false;$('confY').focus()};
 $('confN').onclick=()=>{$('conf').hidden=true;$('delset').focus()};
 $('confY').onclick=()=>{const s=cur(),last=st.sets.length===1;
-  if(!$('confPubL').hidden&&$('confPub').checked)unpub(s.id,s.name);snap();st.sets=st.sets.filter(x=>x.id!==s.id);
+  snap();st.sets=st.sets.filter(x=>x.id!==s.id);
   if(!st.sets.length)st.sets.push({id:uid(),name:'Nieuwe set',chords:[]});st.cur=st.sets[0].id;unlink();$('conf').hidden=true;persist();drawAll();
   $('note').textContent=`“${s.name||'Naamloos'}” is verwijderd.`+(last?' Dat was je laatste set, daarom staat er nu een lege nieuwe set.':'')+' Per ongeluk? Klik “Ongedaan maken”.';
   clearTimeout(window.__nt);window.__nt=setTimeout(()=>$('note').textContent='',8000)};
@@ -612,7 +613,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|T
 function setHand(l){view.lefty=l;$('hR').classList.toggle('on',!l);$('hL').classList.toggle('on',l);$('hR').setAttribute('aria-pressed',!l);$('hL').setAttribute('aria-pressed',l);persist();drawAll()}
 $('hR').onclick=()=>setHand(false);$('hL').onclick=()=>setHand(true);
 $('lab').onchange=()=>{view.lab=$('lab').value;persist();drawAll()};
-function drawAll(){$('lab').value=view.lab;drawSets();drawLib();drawCards();drawPane()}
+function drawAll(){$('lab').value=view.lab;drawSets();drawLib();drawCards();drawPane();drawBand()}
 
 // ---------- delen: code ----------
 const enc=o=>'AK1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))));
@@ -620,7 +621,6 @@ function dec(t){t=t.trim().replace(/^AK1:/,'');return JSON.parse(decodeURICompon
 function clean(s){const ch=(Array.isArray(s.chords)?s.chords:[]).slice(0,200).map(c=>({n:String(c.n||'').replace(/[\u0000-\u001f]/g,'').slice(0,30),b:Math.max(1,Math.min(24,+c.b||1)),
   f:[0,1,2,3,4,5].map(i=>{const v=+(c.f||[])[i];return Number.isFinite(v)?Math.max(-1,Math.min(24,Math.round(v))):-1}),
   g:[0,1,2,3,4,5].map(i=>{const v=+(c.g||[])[i];return v>=0&&v<=5?Math.round(v):0})}));return{name:String(s.name||'Gedeelde set').replace(/[\u0000-\u001f]/g,'').slice(0,60),chords:ch}}
-const ART='https://claude.ai/artifact/7EbHAjwLqcRVJpBFp3J6qw';
 const pack=s=>[s.name,...s.chords.map(c=>[c.n,c.b,c.f.map(f=>f<0?'x':f.toString(36)).join(''),c.g.join('')].join('\u0001'))].join('\u0002');
 function unpack(t){const[name,...cs]=t.split('\u0002');return{name,chords:cs.map(x=>{const[n,b,f,g]=x.split('\u0001');return{n,b:+b,f:[...(f||'')].map(ch=>ch==='x'?-1:parseInt(ch,36)),g:[...(g||'')].map(Number)}})}}
 async function z(b,on){const cs=on?new CompressionStream('deflate-raw'):new DecompressionStream('deflate-raw');return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(cs)).arrayBuffer())}
@@ -635,14 +635,15 @@ async function copyOut(text,ok){$('code').value=text;
   try{await navigator.clipboard.writeText(text);$('codeMsg').textContent=ok}
   catch(e){$('code').select();$('codeMsg').textContent='Staat in het vak hieronder; kopieer hem zelf.'}}
 $('cpy').onclick=async()=>{copyOut(await enc2(cur()),'Code gekopieerd. Plakken kan hier of achter de paginalink.')};
-$('lnk').onclick=async()=>{copyOut(ART+'#'+await enc2(cur()),'Link gekopieerd. Let op: je vriend heeft toegang tot de pagina nodig (deel hem via Share).')};
+$('lnk').onclick=async()=>{const s=cur();
+  if(me&&s.sid&&st.revs[s.sid]){const r=await API('POST',`/api/sheets/${s.sid}/share`);
+    if(r.ok){copyOut(location.origin+r.j.path,'Link gekopieerd. Wie hem opent, ziet de nieuwste versie van deze set, ook zonder account.');return}}
+  copyOut(location.origin+'/#'+await enc2(s),'Link gekopieerd. De set zit in de link zelf; latere wijzigingen gaan niet mee.')};
 let pending=null;
 async function checkHash(){const h=location.hash.slice(1);if(!/^(ak2|AK1)/.test(decodeURIComponent(h)))return;
-  try{pending=clean(await dec2(h));$('inbT').textContent=`Er is een set met je gedeeld: “${pending.name}” (${pending.chords.length} akkoorden).`;$('inbox').hidden=false}catch(e){}}
-$('inbY').onclick=()=>{if(pending){addSet(pending);pending=null}$('inbox').hidden=true;$('sh').scrollIntoView({behavior:'smooth'})};
-$('inbN').onclick=()=>{pending=null;$('inbox').hidden=true};
+  try{pending=clean(await dec2(h));showSetInbox()}catch(e){}}
 addEventListener('hashchange',checkHash);
-function addSet(s){snap();const n={id:uid(),...clean(s)};st.sets.push(n);st.cur=n.id;unlink();persist();drawAll()}
+function addSet(s){snap();const n={id:uid(),...clean(s),...(me?{}:{loc:true})};st.sets.push(n);st.cur=n.id;unlink();persist();drawAll()}
 $('imp').onclick=async()=>{try{const s=await dec2($('code').value);addSet(s);$('codeMsg').textContent=`Set “${cur().name}” toegevoegd (${cur().chords.length} akkoorden).`;$('code').value=''}
   catch(e){$('codeMsg').textContent='Dat lijkt geen geldige deellink of code.'}};
 
@@ -666,39 +667,103 @@ $('png').onclick=()=>{if(!cur().chords.length){$('pngMsg').textContent='De set i
     $('pngMsg').textContent='Houd de afbeelding ingedrukt of klik met rechts om hem te bewaren of te kopiëren.'};
   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)};
 
-// ---------- gedeelde bibliotheek (db) ----------
-var db=null,pubDocs=[],canW=null,askDel=null;
-function drawPub(){const l=$('pubList');
-  if(!pubDocs.length){l.innerHTML='<li><span class="small">Nog niets gepubliceerd.</span></li>';return}
-  l.innerHTML=pubDocs.map((d,i)=>{const v=d.data()||{},nm=esc(v.name||'Set');
-    if(askDel===d.id)return`<li><span>${nm} verwijderen voor iedereen?</span><span class="row"><button data-py="${i}" class="pri">Verwijderen</button><button data-pn="1">Nee</button></span></li>`;
-    return`<li><span>${nm} <span class="small">· ${(Array.isArray(v.chords)?v.chords.length:0)} akk.</span></span><span class="row"><button data-p="${i}">Openen</button>${db&&canW!==false?`<button data-pd="${i}" aria-label="${nm} uit bibliotheek verwijderen">Verwijder</button>`:''}</span></li>`}).join('')}
-async function unpub(id,name){try{await db.doc('sets/'+id).delete();$('pubMsg').textContent=`“${name||'Set'}” is uit de gedeelde bibliotheek gehaald.`}
-  catch(e){$('pubMsg').textContent=e&&e.code==='invalid_argument'?'Alleen de eigenaar of bewerkers kunnen sets uit de bibliotheek halen.':'Verwijderen uit de bibliotheek lukte niet, probeer het zo nog eens.'}}
-$('pubList').addEventListener('click',e=>{const t=e.target.closest('[data-p],[data-pd],[data-py],[data-pn]');if(!t)return;const ds=t.dataset;
-  if(ds.p!==undefined){const v=pubDocs[+ds.p].data();addSet(v);$('pubMsg').textContent=`“${cur().name}” staat nu bij je eigen sets.`}
-  else if(ds.pd!==undefined){askDel=pubDocs[+ds.pd].id;drawPub()}
-  else if(ds.py!==undefined){const d=pubDocs[+ds.py];askDel=null;unpub(d.id,(d.data()||{}).name);drawPub()}
-  else{askDel=null;drawPub()}});
-$('pub').onclick=async()=>{if(!db)return;const s=cur();$('pub').disabled=true;
-  try{await db.doc('sets/'+s.id).set({name:s.name,chords:s.chords,t:Date.now()});$('pubMsg').textContent='Gepubliceerd. Opnieuw publiceren werkt de versie bij.'}
-  catch(e){$('pubMsg').textContent=e&&e.code==='invalid_argument'?'Je hebt alleen leesrechten op deze pagina.':e&&e.code==='quota_exceeded'?'De bibliotheek is vol.':'Publiceren lukte niet, probeer het zo nog eens.'}
-  $('pub').disabled=false};
-(async()=>{try{
-  const C=window.claude;dl=C&&C.use?await C.use('downloads'):null;
-  db=C&&C.use?await C.use('db'):null;
-  if(!db){$('pubInfo').textContent='De gedeelde bibliotheek werkt alleen op de gepubliceerde pagina als je bent ingelogd. Gebruik anders de deelcode.';drawPub();return}
-  try{const u=await C.use('user');if(u&&u.can){canW=await u.can('data.write')}}catch(e){}
-  if(canW===false){$('pub').disabled=true;$('pubInfo').textContent='Je kunt sets uit deze bibliotheek openen. Publiceren en verwijderen kan alleen de eigenaar.'}
-  else $('pub').disabled=false;
-  const tm=setTimeout(()=>{$('pubMsg').textContent='Bibliotheek nog niet bereikbaar…'},10000);
-  db.collection('sets').orderBy('t','desc').limit(100).onSnapshot(q=>{if(!q.metadata.fromCache){clearTimeout(tm);if(/bereikbaar/.test($('pubMsg').textContent))$('pubMsg').textContent=''}pubDocs=q.docs;drawPub()},
-    e=>{clearTimeout(tm);$('pubMsg').textContent='Bibliotheek niet beschikbaar.'});
-}catch(e){}})();
+// ---------- band: server sync ----------
+// Band sets carry sid (server id). st.revs[sid] = {rev, sv}: the server rev and
+// the body last in sync, kept outside the set objects so undo cannot rewind it.
+// loc = set lives only on this device. Without a session everything stays local.
+let me=null,members=[],syncing=false,again=false,syncT=null,pollT=null;
+async function API(m,p,b){try{const r=await fetch(p,{method:m,credentials:'same-origin',
+  headers:b!==undefined?{'Content-Type':'application/json','X-Akkoord':'1'}:{'X-Akkoord':'1'},body:b!==undefined?JSON.stringify(b):undefined});
+  let j=null;try{j=await r.json()}catch(e){}return{ok:r.ok,status:r.status,j}}catch(e){return{ok:false,status:0,j:null}}}
+const body=s=>JSON.stringify({name:String(s.name||'').slice(0,60),chords:clean(s).chords});
+if(!st.revs)st.revs={};
+function queueSync(){if(!me)return;clearTimeout(syncT);syncT=setTimeout(()=>sync(false),700)}
+let bnT;function bandNote(t){$('bandMsg').textContent=t;clearTimeout(bnT);bnT=setTimeout(()=>$('bandMsg').textContent='',10000)}
+function lost(){me=null;clearInterval(pollT);drawBand();bandNote('Je sessie is verlopen. Vraag een nieuwe uitnodigingslink om weer mee te doen.')}
+async function sync(withPull){if(!me)return;if(syncing){again=true;return}syncing=true;let ch=false,redraw=false;
+  try{
+    if(withPull){const r=await API('GET','/api/sheets');if(r.status===401)return lost();if(!r.ok)return;
+      const srv=new Set(r.j.map(x=>x.id));
+      for(const x of r.j){const k=st.revs[x.id],s=st.sets.find(s=>s.sid===x.id);
+        if(!k){if(s)continue;const n={id:uid(),sid:x.id,name:x.name,chords:x.chords};st.sets.push(n);st.revs[x.id]={rev:x.rev,sv:body(n)};ch=redraw=true;continue}
+        if(!s)continue; // deleted here, delete still pending
+        if(x.rev!==k.rev&&body(s)===k.sv){s.name=x.name;s.chords=x.chords;st.revs[x.id]={rev:x.rev,sv:body(s)};ch=redraw=true;if(s.id===st.cur)unlink()}}
+      for(const sid of Object.keys(st.revs)){if(srv.has(+sid))continue;const s=st.sets.find(s=>s.sid===+sid);
+        if(s){if(body(s)===st.revs[sid].sv)st.sets=st.sets.filter(x=>x!==s);else s.sid=null}
+        delete st.revs[sid];ch=redraw=true}
+      if(!st.sets.length)st.sets.push({id:uid(),name:'Nieuwe set',chords:[]});
+      if(!st.sets.some(s=>s.id===st.cur)){st.cur=st.sets[0].id;unlink()}}
+    const live=new Set(st.sets.map(s=>s.sid).filter(Boolean));
+    for(const sid of Object.keys(st.revs)){if(live.has(+sid))continue;
+      const r=await API('DELETE',`/api/sheets/${sid}?rev=${st.revs[sid].rev}`);if(r.status===401)return lost();
+      if(r.status===409)bandNote('Een verwijderde set was net door iemand anders aangepast en is daarom teruggezet.');
+      if(r.ok||r.status===409){delete st.revs[sid];ch=true;if(r.status===409)again=true}else return}
+    for(const s of [...st.sets]){if(s.loc)continue;if(s.sid&&!st.revs[s.sid])s.sid=null;const b=body(s);
+      if(!s.sid){if(!s.chords.length)continue;const r=await API('POST','/api/sheets',JSON.parse(b));if(r.status===401)return lost();if(!r.ok)return;
+        s.sid=r.j.id;st.revs[s.sid]={rev:r.j.rev,sv:b};ch=true;continue}
+      const k=st.revs[s.sid];if(b===k.sv)continue;
+      const r=await API('PUT','/api/sheets/'+s.sid,{...JSON.parse(b),rev:k.rev});if(r.status===401)return lost();
+      if(r.ok)st.revs[s.sid]={rev:r.j.rev,sv:b};
+      else if(r.status===409){const c=r.j.current,mine={id:uid(),name:(s.name||'Naamloos')+' (mijn versie)',chords:cp(s.chords)};
+        s.name=c.name;s.chords=c.chords;st.revs[s.sid]={rev:c.rev,sv:body(s)};st.sets.splice(st.sets.indexOf(s)+1,0,mine);
+        if(st.cur===s.id){st.cur=mine.id;unlink()}redraw=again=true;
+        bandNote(`“${c.name||'Naamloos'}” is tegelijk door iemand anders aangepast. Jouw versie staat ernaast als “${mine.name}”.`)}
+      else if(r.status===404){delete st.revs[s.sid];s.sid=null;again=true}
+      else return;
+      ch=true}
+  }finally{syncing=false;if(ch)saveLS();if(redraw)drawAll();if(again){again=false;queueSync()}}}
+async function onMe(m){me=m;
+  if(st.ws!==m.workspace.id){for(const s of st.sets){s.sid=null;s.loc=true}st.revs={};st.ws=m.workspace.id;saveLS()}
+  const r=await API('GET','/api/members');members=r.ok?r.j:[];drawAll();
+  await sync(true);clearInterval(pollT);pollT=setInterval(()=>{if(!document.hidden)sync(true)},30000)}
+addEventListener('visibilitychange',()=>{if(!document.hidden&&me)sync(true)});
+function drawBand(){const s=cur();
+  if(!me){$('bandInfo').textContent='Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijven je sets alleen op dit apparaat.';
+    $('bandActs').innerHTML='';$('memList').innerHTML='';return}
+  $('bandInfo').innerHTML=`Je speelt in <b>${esc(me.workspace.name)}</b>. Bandsets worden vanzelf bewaard en zijn te zien voor alle bandleden.`+(s.loc?' <b>Deze set staat alleen op dit apparaat.</b>':'');
+  $('bandActs').innerHTML=(s.loc?'<button class="pri" data-b="up">Deze set naar de band</button>':'')+'<button data-b="inv">Uitnodigingslink</button><button data-b="out">Uitloggen</button>';
+  if(document.activeElement!==$('meName'))$('memList').innerHTML=`<li><label for="meName">Jouw naam</label><input id="meName" maxlength="40" value="${esc(me.name)}"></li>`+
+    members.filter(m=>m.id!==me.id).map(m=>`<li><span>${esc(m.name)}</span></li>`).join('')}
+$('bandActs').addEventListener('click',async e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.dataset.b;
+  if(a==='up'){cur().loc=false;persist();drawAll();bandNote(cur().chords.length?'De set wordt gedeeld met de band.':'Zodra er een akkoord in staat, wordt de set gedeeld met de band.')}
+  if(a==='inv'){const r=await API('POST','/api/invites');if(!r.ok){bandNote('Uitnodiging maken lukte niet.');return}
+    const url=location.origin+r.j.path;try{await navigator.clipboard.writeText(url);bandNote(`Uitnodigingslink gekopieerd (${r.j.expires_in_days} dagen geldig): ${url}`)}
+    catch(x){bandNote(`Uitnodigingslink (${r.j.expires_in_days} dagen geldig): ${url}`)}}
+  if(a==='out'){b.disabled=true;await sync(false);await API('POST','/api/logout');me=null;clearInterval(pollT);
+    st.sets=st.sets.filter(s=>s.loc);st.revs={};st.ws=null;if(!st.sets.length)st.sets.push({id:uid(),name:'Nieuwe set',chords:[]});
+    st.cur=st.sets[0].id;unlink();saveLS();drawAll();bandNote('Uitgelogd. De bandsets staan niet meer op dit apparaat; je eigen sets wel.')}});
+$('memList').addEventListener('change',async e=>{if(e.target.id!=='meName')return;const r=await API('PATCH','/api/me',{name:e.target.value});
+  if(r.ok){me=r.j;bandNote('Naam opgeslagen.')}else bandNote('Naam opslaan lukte niet.');drawBand()});
+
+// ---------- uitnodigingen en deellinks in het pad ----------
+let inbMode='set',inbTok='';
+function closeInbox(){$('inbox').hidden=true;$('inbName').hidden=true;$('inbY').hidden=false;$('inbN').textContent='Negeren';inbMode='set';
+  if(location.pathname!=='/')history.replaceState(null,'','/'+location.hash)}
+function showSetInbox(){$('inbT').textContent=`Er is een set met je gedeeld: “${pending.name}” (${pending.chords.length} akkoorden).`;$('inbY').textContent='Importeren';$('inbox').hidden=false}
+async function route(){const p=location.pathname;let m;
+  if(m=/^\/i\/([\w-]+)$/.exec(p)){const r=await API('GET','/api/invites/'+m[1]);inbMode='join';inbTok=m[1];
+    if(r.ok&&me&&me.workspace.id===r.j.workspace.id){$('inbT').textContent=`Je bent al lid van “${r.j.workspace.name}”.`;$('inbY').hidden=true;$('inbN').textContent='Sluiten'}
+    else if(r.ok){$('inbT').textContent=`Je bent uitgenodigd voor “${r.j.workspace.name}”. Hoe heet je?`;$('inbName').hidden=false;$('inbY').textContent='Meedoen';$('inbN').textContent='Niet nu'}
+    else{$('inbT').textContent='Deze uitnodiging is verlopen of ongeldig. Vraag een bandlid om een nieuwe.';$('inbY').hidden=true;$('inbN').textContent='Sluiten'}
+    $('inbox').hidden=false;if(!$('inbName').hidden)$('inbName').focus();return}
+  if(m=/^\/s\/([\w-]+)$/.exec(p)){const r=await API('GET','/api/s/'+m[1]);
+    if(r.ok&&r.j.kind==='voicing_sheet'){pending=clean(r.j.sheet);showSetInbox()}
+    else{$('inbT').textContent='Deze deellink werkt niet (meer).';$('inbY').hidden=true;$('inbN').textContent='Sluiten';$('inbox').hidden=false}
+    return}
+  checkHash()}
+$('inbY').onclick=async()=>{
+  if(inbMode==='join'){const name=$('inbName').value.trim();if(!name){$('inbName').focus();return}
+    const r=await API('POST','/api/join',{token:inbTok,name});
+    if(!r.ok){$('inbT').textContent='Meedoen lukte niet; de uitnodiging is misschien verlopen.';return}
+    closeInbox();await onMe(r.j);bandNote(`Welkom bij ${r.j.workspace.name}, ${r.j.name}!`);$('dh').scrollIntoView({behavior:'smooth'});return}
+  if(pending){addSet(pending);pending=null}closeInbox();$('sh').scrollIntoView({behavior:'smooth'})};
+$('inbN').onclick=()=>{pending=null;closeInbox()};
+$('inbName').addEventListener('keydown',e=>{if(e.key==='Enter')$('inbY').click()});
 
 // ---------- start ----------
 G=grips(view.root,view.q);gi=firstVis();sel=cp(G[gi].c);
-drawF();setHand(view.lefty);drawPub();checkHash();
+drawF();setHand(view.lefty);
+(async()=>{const r=await API('GET','/api/me');if(r.ok)await onMe(r.j);else drawBand();route()})();
 }
 </script>
 </body>
