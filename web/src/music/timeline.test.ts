@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  toSegments, fromSegments, segAt, split, merge, setSkip, link, toSong, remove, moveBoundary, boundaryNear, paint,
+  suggestions, accept, adopt, renumber, findSeg, type Doc, type TChapter,
+} from './timeline.ts';
+
+// 0-10 talk (skipped), 10-60 song A, 60-70 pause (skipped), 70-120 song B, 120-130 tail (played)
+const base = (): Doc => ({
+  chapters: [
+    { start: 10, end: 60, title: 'Eerste', id: 'aaaa1111', song: 1, marks: [{ t: 20, label: 'solo' }, { t: 50, label: 'slot' }] },
+    { start: 70, end: 120, title: 'Nummer 2', id: 'bbbb2222', gain: 3 },
+  ],
+  skips: [{ start: 0, end: 10 }, { start: 60, end: 70 }],
+});
+const D = 130;
+const kinds = (d: Doc) => toSegments(d, D).map(s => `${s.kind[0]}${s.skip ? '-' : '+'}${s.start}-${s.end}`).join(' ');
+
+test('toSegments: songs, pauses and the skip state cover the timeline without gaps', () => {
+  const segs = toSegments(base(), D);
+  assert.equal(kinds(base()), 'p-0-10 s+10-60 p-60-70 s+70-120 p+120-130');
+  assert.equal(segs[1].ch, 0); assert.equal(segs[3].ch, 1); assert.equal(segs[4].ch, -1);
+  // a skip inside a song cuts it into parts of the same chapter
+  const d = { ...base(), skips: [...base().skips, { start: 30, end: 35 }].sort((a, b) => a.start - b.start) };
+  assert.equal(kinds(d), 'p-0-10 s+10-30 s-30-35 s+35-60 p-60-70 s+70-120 p+120-130');
+  assert.deepEqual(toSegments({ chapters: [], skips: [] }, 0), []);
+  assert.equal(segAt(segs, 65), 2); assert.equal(segAt(segs, 130), 4); assert.equal(segAt(segs, 200), -1);
+});
+
+test('fromSegments(toSegments(doc)) gives the document back', () => {
+  const d = base(), back = fromSegments(toSegments(d, D), d.chapters);
+  assert.deepEqual(back.chapters, d.chapters);
+  assert.deepEqual(back.skips, d.skips);
+  assert.equal(back.bounds, undefined);
+});
+
+test('split: a song becomes two chapters, markers go with their half; the second is new', () => {
+  const d = split(base(), D, 40)!;
+  assert.equal(kinds(d), 'p-0-10 s+10-40 s+40-60 p-60-70 s+70-120 p+120-130');
+  assert.deepEqual(d.chapters.map(c => [c.title, c.id, c.song, c.marks?.map(m => m.label)]), [
+    ['Eerste', 'aaaa1111', 1, ['solo']], ['Nummer 2', undefined, undefined, ['slot']], ['Nummer 3', 'bbbb2222', undefined, undefined]]);
+  assert.equal(d.chapters[2].gain, 3, 'other fields stay');
+  assert.equal(split(base(), D, 10.1), null, 'too close to the edge');
+});
+
+test('split: a pause gets a session split point, its halves can then differ', () => {
+  const d = split(base(), D, 125)!;
+  assert.deepEqual(d.bounds, [125]);
+  assert.equal(kinds(d), 'p-0-10 s+10-60 p-60-70 s+70-120 p+120-125 p+125-130');
+  const s = setSkip(d, D, 5, true)!;
+  assert.equal(kinds(s), 'p-0-10 s+10-60 p-60-70 s+70-120 p+120-125 p-125-130');
+  assert.equal(s.bounds, undefined, 'the halves differ now: no session point needed');
+  // a skipped pause split in two
+  const k = split(base(), D, 5)!;
+  assert.equal(kinds(k), 'p-0-5 p-5-10 s+10-60 p-60-70 s+70-120 p+120-130');
+  assert.deepEqual(k.skips, base().skips, 'nothing stored changes');
+});
+
+test('merge: the song wins over a pause; two songs become the first with both markers', () => {
+  // song A + the skipped pause after it: A runs on to 70, played
+  const a = merge(base(), D, 1)!;
+  assert.equal(kinds(a), 'p-0-10 s+10-70 s+70-120 p+120-130');
+  assert.equal(a.chapters[0].end, 70);
+  // pause before song B: B starts at 60
+  const b = merge(base(), D, 2)!;
+  assert.equal(kinds(b), 'p-0-10 s+10-60 s+60-120 p+120-130');
+  assert.equal(b.chapters[1].start, 60); assert.equal(b.chapters[1].id, 'bbbb2222');
+  // two songs
+  const two = merge(merge(base(), D, 1)!, D, 1)!;
+  assert.equal(kinds(two), 'p-0-10 s+10-120 p+120-130');
+  assert.equal(two.chapters.length, 1);
+  assert.equal(two.chapters[0].id, 'aaaa1111');
+  assert.deepEqual(two.chapters[0].marks?.map(m => m.label), ['solo', 'slot']);
+  // two pauses: the first's setting
+  const p = merge(split(base(), D, 125)!, D, 4)!;
+  assert.equal(kinds(p), 'p-0-10 s+10-60 p-60-70 s+70-120 p+120-130');
+  assert.equal(merge(base(), D, 4), null, 'nothing after the last');
+});
+
+test('setSkip: on and off for one segment, also a part of a song', () => {
+  const d = setSkip(base(), D, 0, false)!;
+  assert.deepEqual(d.skips, [{ start: 60, end: 70 }]);
+  const s = setSkip(base(), D, 1, true)!;
+  assert.deepEqual(s.skips, [{ start: 0, end: 70 }], 'touching skips are one span');
+  assert.equal(kinds(s), 'p-0-10 s-10-60 p-60-70 s+70-120 p+120-130', 'but still three segments');
+  assert.equal(setSkip(base(), D, 1, false), null, 'no change');
+});
+
+test('link: a song gets a band song (and its name unless named by hand); a pause becomes a song', () => {
+  const titleOf = (id: number) => ({ 1: 'Eerste', 7: 'Zevende' } as Record<number, string>)[id] ?? '';
+  const a = link(base(), D, 3, 7, titleOf)!;
+  assert.equal(a.chapters[1].song, 7); assert.equal(a.chapters[1].title, 'Zevende');
+  const b = link(base(), D, 1, 7, titleOf)!;
+  assert.equal(b.chapters[0].title, 'Zevende', 'the old song\'s title was not given by hand');
+  const named = { ...base(), chapters: [{ ...base().chapters[0], title: 'Lange versie' }, base().chapters[1]] };
+  assert.equal(link(named, D, 1, 7, titleOf)!.chapters[0].title, 'Lange versie');
+  const p = link(base(), D, 4, 7, titleOf)!;
+  assert.equal(kinds(p), 'p-0-10 s+10-60 p-60-70 s+70-120 s+120-130');
+  assert.equal(p.chapters[2].song, 7);
+  const none = link(base(), D, 1, 0, titleOf)!;
+  assert.equal(none.chapters[0].song, undefined); assert.equal(none.chapters[0].title, 'Nummer 1');
+});
+
+test('toSong and remove: a pause becomes a song and back; the audio and skips stay', () => {
+  const s = toSong(base(), D, 4)!;
+  assert.equal(s.chapters[2].title, 'Nummer 3');
+  assert.equal(toSong(base(), D, 1), null, 'already a song');
+  const r = remove(base(), D, 1)!;
+  assert.equal(kinds(r), 'p-0-10 p+10-60 p-60-70 s+70-120 p+120-130');
+  assert.equal(r.chapters.length, 1);
+  assert.equal(r.chapters[0].title, 'Nummer 1', 'renumbered');
+  assert.equal(remove(base(), D, 0), null, 'a pause cannot be removed');
+});
+
+test('moveBoundary: both sides follow, clamped; boundaryNear finds it', () => {
+  const segs = toSegments(base(), D);
+  assert.equal(boundaryNear(segs, 59.3, 1), 1);
+  assert.equal(boundaryNear(segs, 64, 1), -1);
+  const d = moveBoundary(base(), D, 1, 57)!;
+  assert.equal(d.chapters[0].end, 57); assert.deepEqual(d.skips[1], { start: 57, end: 70 });
+  const far = moveBoundary(base(), D, 1, 500)!;
+  assert.equal(far.chapters[0].end, 69.5, 'the next segment keeps half a second');
+  assert.equal(moveBoundary(base(), D, 1, 60), null, 'no change');
+  // markers that end up outside go
+  const m = moveBoundary(base(), D, 1, 45)!;
+  assert.deepEqual(m.chapters[0].marks?.map(x => x.label), ['solo']);
+});
+
+test('paint and suggestions: accept one, or adopt all keeping names', () => {
+  // the detector hears song A from 12 to 58, a third song at 120-130, and B as it is
+  const prop: Doc = { chapters: [{ start: 12, end: 58, title: 'Nummer 1' }, { start: 70, end: 120, title: 'Nummer 2' }, { start: 121, end: 130, title: 'Nummer 3' }],
+    skips: [{ start: 0, end: 12 }, { start: 58, end: 70 }, { start: 120, end: 121 }] };
+  const sg = suggestions(base(), prop, D);
+  assert.ok(sg.some(s => s.kind === 'song' && s.start === 121 && s.ch === -1), 'a new song');
+  assert.ok(!sg.some(s => s.kind === 'song' && s.start === 70), 'B is already right');
+  const songA = sg.find(s => s.kind === 'song' && s.start === 12)!;
+  assert.equal(songA.ch, 0, 'A moved 2 s: suggested, reusing the chapter');
+  assert.ok(!suggestions(base(), prop, D, 2.5).some(s => s.start === 12), 'within a wider tolerance it is the same');
+  const moved = accept(base(), D, songA)!;
+  assert.equal(moved.chapters[0].id, 'aaaa1111'); assert.equal(moved.chapters[0].start, 12); assert.equal(moved.chapters[0].end, 58);
+  const one = accept(base(), D, sg.find(s => s.start === 121)!)!;
+  assert.equal(kinds(one), 'p-0-10 s+10-60 p-60-70 s+70-120 p+120-121 s+121-130');
+  assert.equal(one.chapters[2].title, 'Nummer 3');
+  const all = adopt(base(), prop, D);
+  assert.equal(all.chapters[0].id, 'aaaa1111'); assert.equal(all.chapters[0].start, 12); assert.equal(all.chapters[0].title, 'Eerste');
+  assert.equal(all.chapters[1].gain, 3);
+  assert.equal(all.chapters.length, 3);
+  assert.deepEqual(all.skips, prop.skips);
+  // painting a pause into a song cuts it
+  const p = paint(base(), D, { start: 30, end: 35 }, 'pause', true)!;
+  assert.equal(kinds(p), 'p-0-10 s+10-30 p-30-35 s+35-60 p-60-70 s+70-120 p+120-130');
+  assert.equal(p.chapters[1].id, undefined, 'the part after the cut cannot share the id');
+});
+
+test('renumber and findSeg', () => {
+  const chs: TChapter[] = [{ start: 0, end: 1, title: 'Nummer 4' }, { start: 2, end: 3, title: 'Mijn lied' }, { start: 4, end: 5, title: 'Nummer' }];
+  assert.deepEqual(renumber(chs).map(c => c.title), ['Nummer 1', 'Mijn lied', 'Nummer 3']);
+  assert.equal(findSeg(toSegments(base(), D), { start: 60, end: 70 }), 2);
+  assert.equal(findSeg([], null), -1);
+});
