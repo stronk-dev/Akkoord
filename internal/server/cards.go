@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -140,8 +141,8 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 		if err != nil {
 			return gone(sc.Kind)
 		}
-		return map[string]any{"kind": "song", "id": d.ID, "title": d.Title, "artist": d.Artist, "key": d.Key, "status": d.Status,
-			"archived": d.Archived != 0, "href": "/liedjes/" + id}
+		return map[string]any{"kind": "song", "id": d.ID, "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo, "tempo": songTempo(d.Body),
+			"status": d.Status, "archived": d.Archived != 0, "href": "/liedjes/" + id}
 	case "setlist":
 		sl, err := s.st.Setlist(ctx, ws, sc.ID)
 		if err != nil {
@@ -160,7 +161,13 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 				n++
 			}
 		}
-		return map[string]any{"kind": "setlist", "id": sl.ID, "title": sl.Name, "songs": n, "href": "/setlijsten/" + id}
+		titles := []string{}
+		for _, x := range s.setlistSongs(ctx, ws, sl) {
+			if len(titles) < 4 {
+				titles = append(titles, x.Title)
+			}
+		}
+		return map[string]any{"kind": "setlist", "id": sl.ID, "title": sl.Name, "songs": n, "titles": titles, "href": "/setlijsten/" + id}
 	case "event":
 		ev, err := s.st.Event(ctx, ws, sc.ID)
 		if err != nil {
@@ -184,6 +191,9 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 				return gone(sc.Kind)
 			}
 			out["chapter"] = map[string]any{"id": ch.ID, "title": ch.Title, "start": ch.Start, "end": ch.End}
+			out["wave"] = miniWave(rec, ch.Start, ch.End)
+		} else {
+			out["wave"] = miniWave(rec, 0, rec.Duration)
 		}
 		return out
 	}
@@ -252,12 +262,14 @@ func (s *server) spaceCard(r *http.Request, space int64, sc storedCard) map[stri
 			return gone(it.Kind)
 		}
 		out["title"], out["day"], out["duration"], out["audio"] = rec.Name, rec.Day, rec.Duration, base+"/audio"
+		out["wave"] = miniWave(rec, 0, rec.Duration)
 		if it.Chapter != "" {
 			ch, ok := chapterOf(rec, it.Chapter)
 			if !ok {
 				return gone(it.Kind)
 			}
 			out["chapter"] = map[string]any{"id": ch.ID, "title": ch.Title, "start": ch.Start, "end": ch.End}
+			out["wave"] = miniWave(rec, ch.Start, ch.End)
 		}
 	}
 	return out
@@ -287,4 +299,76 @@ func (s *server) setlistSongs(ctx context.Context, ws int64, sl store.Setlist) [
 		}
 	}
 	return out
+}
+
+// songTempo: the "Tempo:" (or "BPM:") header field of a song's text, digits
+// only. Only header lines before the first section are read: never lyrics.
+func songTempo(body string) int {
+	for _, l := range strings.Split(body, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") {
+			break
+		}
+		k, v, ok := strings.Cut(l, ":")
+		if !ok {
+			continue
+		}
+		if k = strings.ToLower(strings.TrimSpace(k)); k != "tempo" && k != "bpm" {
+			continue
+		}
+		n := 0
+		for _, r := range strings.TrimSpace(v) {
+			if r < '0' || r > '9' {
+				break
+			}
+			n = n*10 + int(r-'0')
+			if n > 999 {
+				return 0
+			}
+		}
+		if n >= 20 {
+			return n
+		}
+		return 0
+	}
+	return 0
+}
+
+// miniWave: a 48-bar sketch (0..100) of the recording's overview peaks
+// between from and to seconds, for a card. Nil without peaks.
+func miniWave(rec store.Recording, from, to float64) []int {
+	var p []int
+	if json.Unmarshal(rec.Peaks, &p) != nil || len(p) < 2 || rec.Duration <= 0 {
+		return nil
+	}
+	a, b := int(from/rec.Duration*float64(len(p))), int(to/rec.Duration*float64(len(p)))
+	a, b = max(0, min(a, len(p)-1)), max(0, min(b, len(p)))
+	if b-a < 1 {
+		return nil
+	}
+	const bars = 48
+	out := make([]int, bars)
+	top := 1
+	for _, v := range p[a:b] {
+		top = max(top, abs(v))
+	}
+	for i := range out {
+		lo, hi := a+i*(b-a)/bars, a+(i+1)*(b-a)/bars
+		if hi <= lo {
+			hi = lo + 1
+		}
+		m := 0
+		for _, v := range p[lo:min(hi, b)] {
+			m = max(m, abs(v))
+		}
+		out[i] = m * 100 / top
+	}
+	return out
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

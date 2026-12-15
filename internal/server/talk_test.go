@@ -106,13 +106,13 @@ func TestChannelsMessagesReactionsMentions(t *testing.T) {
 		t.Fatalf("cross-conversation parent = %d", code)
 	}
 	var re msgRes
-	if code := b.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "duim", "on": true}, &re); code != 200 || len(re.Reactions) != 1 || re.Reactions[0].Who[0] != "Bas" {
+	if code := b.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "👍", "on": true}, &re); code != 200 || len(re.Reactions) != 1 || re.Reactions[0].Who[0] != "Bas" {
 		t.Fatalf("react = %d %+v", code, re)
 	}
 	if code := b.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "<img>", "on": true}, nil); code != 400 {
 		t.Fatalf("unknown reaction = %d", code)
 	}
-	if code := x.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "hart", "on": true}, nil); code != 404 {
+	if code := x.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "❤️", "on": true}, nil); code != 404 {
 		t.Fatalf("other band reacts = %d", code)
 	}
 	if code := b.do("PUT", "/api/messages/"+itoa(m1.ID), map[string]any{"text": "kaapt"}, nil); code != 403 {
