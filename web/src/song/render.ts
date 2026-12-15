@@ -3,29 +3,35 @@
 
 import { tokenize, bareToken } from './chord.ts';
 import type { Song, Section } from './parse.ts';
-import { ROWS, type Fit, type Frame, type FitOptions } from './layout.ts';
+import { ROWS, type Fit, type Frame, type FitOptions, type Block } from './layout.ts';
+import { showChord, PLAIN, type Notation } from './display.ts';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Chord line with chord symbols wrapped for styling; spacing kept verbatim. */
-export function chordLineHtml(line: string): string {
+export function chordLineHtml(line: string, n: Notation = PLAIN): string {
   let out = '', pos = 0;
   for (const t of tokenize(line)) {
     out += esc(line.slice(pos, t.col));
-    out += t.chord ? `<b class="ak-c" data-c="${esc(bareToken(t.text).replace(/^\((.*)\)$/, '$1'))}">${esc(t.text)}</b>` : `<span class="ak-m">${esc(t.text)}</span>`;
+    if (t.chord) {
+      const bare = bareToken(t.text), i = t.text.indexOf(bare);
+      const shown = t.text.slice(0, i) + showChord(bare, n) + t.text.slice(i + bare.length);
+      out += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}">${esc(shown)}</b>`;
+    } else out += `<span class="ak-m">${esc(t.text)}</span>`;
     pos = t.col + t.text.length;
   }
   return out;
 }
 
-function sectionHtml(s: Section, row: number, unit: string): string {
-  const r = (n: number) => `${(n * row).toFixed(2)}${unit}`;
+function sectionHtml(s: Section, row: number, unit: string, n: Notation, strip?: { html: string; height: number }): string {
+  const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   let h = s.name ? `<div class="ak-sh" style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}</div>` : '';
+  if (strip?.height) h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`;
   for (const l of s.lines) {
     const ln = (cls: string, html: string) => `<div class="${cls}" style="height:${r(1)};line-height:${r(1)}">${html}</div>`;
     switch (l.kind) {
-      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords)) + ln('ak-ly', esc(l.lyric) || '&nbsp;'); break;
-      case 'chords': h += ln('ak-cl', chordLineHtml(l.chords)); break;
+      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords, n)) + ln('ak-ly', esc(l.lyric) || '&nbsp;'); break;
+      case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
       case 'lyric': h += ln('ak-ly', esc(l.lyric)); break;
       case 'label': h += ln('ak-lb', esc(l.text)); break;
       case 'tab': h += ln('ak-tb', esc(l.text)); break;
@@ -44,7 +50,15 @@ export function headInfo(song: Song): HeadInfo {
 }
 
 /** Render all pages. unit is 'pt' for print or 'px' for screen. */
-export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, unit: 'pt' | 'px', head = headInfo(song), strip = ''): string {
+export interface RenderOpts {
+  head?: HeadInfo;
+  strip?: string; // grip strip HTML under the title (frame.headExtra high)
+  notation?: Notation;
+  sectionStrip?: (b: Block, colW: number) => { html: string; height: number };
+}
+
+export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, unit: 'pt' | 'px', ro: RenderOpts = {}): string {
+  const head = ro.head ?? headInfo(song), strip = ro.strip ?? '', n = ro.notation ?? PLAIN;
   const row = o.lineHeight * f.font;
   const colW = (frame.width - 2 * frame.margin - (f.columns - 1) * frame.gutter) / f.columns;
   const u = (n: number) => `${n.toFixed(2)}${unit}`;
@@ -61,7 +75,7 @@ export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, uni
     const b = f.blocks[p.block];
     const top = frame.margin + (p.page === 0 ? frame.headRows * row + (frame.headExtra ?? 0) : 0) + p.y * row;
     const left = frame.margin + p.col * (colW + frame.gutter);
-    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit)}</section>`;
+    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, ro.sectionStrip?.(b, colW))}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}">${h}` +
@@ -78,7 +92,8 @@ export const PAGE_CSS = `
 .ak-b{position:absolute}
 .ak-b>div{white-space:pre;overflow:hidden}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
-.ak-cl{color:#e2462c}.ak-c{font-weight:700}.ak-m{color:#6b645c;font-weight:400}
+.ak-cl{color:var(--ak-chord,#e2462c)}.ak-c{font-weight:var(--ak-chord-w,700)}
+.ak-sg{display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}.ak-sg svg{display:block;height:auto}.ak-m{color:#6b645c;font-weight:400}
 .ak-lb{font-style:italic;color:#6b645c}
 .ak-tb{color:#6b645c}
 .ak-grips{position:absolute;display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}

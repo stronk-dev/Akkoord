@@ -28,7 +28,7 @@ func TestServesApp(t *testing.T) {
 
 	// Every app route serves the same shell, referencing a content-hashed bundle.
 	var first []byte
-	for _, p := range []string{"/", "/liedjes", "/liedjes/12", "/grepen", "/band", "/i/abc", "/s/abc"} {
+	for _, p := range []string{"/", "/liedjes", "/liedjes/12", "/grepen", "/band", "/i/abc", "/i/band/bas-01-sok-20", "/d/sok-42-bas", "/s/abc"} {
 		res, err := http.Get(ts.URL + p)
 		if err != nil {
 			t.Fatal(err)

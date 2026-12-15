@@ -1,0 +1,172 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+func linkError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, 404, "link or request unavailable")
+	case errors.Is(err, store.ErrBusy):
+		writeErr(w, 429, "too many requests")
+	default:
+		serverErr(w, err)
+	}
+}
+
+func (s *server) claim(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Ticket string
+		Cancel bool
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Ticket == "" {
+		writeErr(w, 400, "missing ticket")
+		return
+	}
+	if req.Cancel {
+		if err := s.st.Cancel(r.Context(), req.Ticket); err != nil {
+			serverErr(w, err)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
+	tok, err := s.st.Claim(r.Context(), req.Ticket)
+	if errors.Is(err, store.ErrWaiting) {
+		w.WriteHeader(202)
+		return
+	}
+	if err != nil {
+		linkError(w, err)
+		return
+	}
+	s.signedIn(w, r, tok)
+}
+
+func (s *server) requests(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.Requests(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *server) decide(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct{ Approve *bool }
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Approve == nil {
+		writeErr(w, 400, "missing decision")
+		return
+	}
+	if err := s.st.Decide(r.Context(), member(r), id, *req.Approve); err != nil {
+		linkError(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (s *server) links(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.Links(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *server) revoke(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.Revoke(r.Context(), member(r), r.PathValue("ref")); err != nil {
+		linkError(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// Reserve a failed attempt before lookup to also bound parallel requests.
+// Successful lookups and pending approval polls return the reservation.
+// The global cap bounds the map, which is discarded every minute.
+const perIP, global = 15, 300
+
+type attempts struct {
+	mu     sync.Mutex
+	proxy  netip.Addr
+	minute int64
+	total  int
+	byIP   map[netip.Addr]int
+}
+
+func (a *attempts) client(r *http.Request) netip.Addr {
+	peer, _ := netip.ParseAddrPort(r.RemoteAddr)
+	ip := peer.Addr().Unmap()
+	if a.proxy.IsValid() && ip == a.proxy {
+		if real, err := netip.ParseAddr(r.Header.Get("X-Real-IP")); err == nil {
+			ip = real.Unmap()
+		}
+	}
+	if ip.Is6() {
+		ip = netip.PrefixFrom(ip, 64).Masked().Addr()
+	}
+	return ip
+}
+
+type linkResponse struct {
+	http.ResponseWriter
+	failed bool
+}
+
+func (w *linkResponse) WriteHeader(code int) {
+	w.failed = code >= 400
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ip := a.client(r)
+		a.mu.Lock()
+		minute := time.Now().Unix() / 60
+		if a.minute != minute {
+			a.minute = minute
+			a.byIP = make(map[netip.Addr]int)
+			a.total = 0
+		}
+		if a.total >= global || a.byIP[ip] >= perIP {
+			a.mu.Unlock()
+			w.Header().Set("Retry-After", "60")
+			writeErr(w, 429, "try again later")
+			return
+		}
+		a.total++
+		a.byIP[ip]++
+		a.mu.Unlock()
+		res := &linkResponse{ResponseWriter: w}
+		next(res, r)
+		if !res.failed {
+			a.mu.Lock()
+			if a.minute == minute {
+				a.total--
+				a.byIP[ip]--
+				if a.byIP[ip] == 0 {
+					delete(a.byIP, ip)
+				}
+			}
+			a.mu.Unlock()
+		}
+	}
+}

@@ -1,8 +1,8 @@
 // Browser test of joining a band, collecties sync, share links, devices, members.
-// usage: node test/e2e/band.mjs <baseURL> <invite1> <invite2>   (see test/e2e/run.sh)
+// usage: node test/e2e/band.mjs <baseURL> <invite1>   (see test/e2e/run.sh)
 // CHROME=/path/to/chromium overrides the browser.
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV1, INV2] = process.argv.slice(2);
+const [BASE, INV1] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const selectSet = (p, re) => p.ev(`const o=[...document.querySelectorAll('#gSets option')].find(o=>${re}.test(o.textContent)&&!o.textContent.includes('alleen hier'));const s=document.getElementById('gSets');s.value=o.value;s.dispatchEvent(new Event('change'))`);
 
@@ -35,7 +35,31 @@ try {
   sh = await A.until(`const s=await (await fetch('/api/sheets')).json();return s[0].chords.length===5&&s`);
   check(sh && sh[0].rev === 2, 'edit: added chord synced', sh && sh.map(s => [s.rev, s.chords.length]));
 
-  await B.join(INV2, 'Bas');
+  await A.go('/band');
+  await A.click('[data-b=inv]');
+  const invite = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
+  check(/^testband\/[a-z]+-\d\d-[a-z]+-\d\d$/.test(invite), 'invite: readable band code');
+  await B.size(375, 750);
+  await B.go('/band');
+  await B.type('#linkCode', invite.replace(/[\/-]/g, ' '));
+  await B.click('#codeForm button');
+  check(await B.until(`return !document.querySelector('#inbName').hidden`), 'invite: spoken code accepted');
+  await B.type('#inbName', 'Bas'); await B.click('#inbA .pri');
+  const pin = await B.until(`return document.querySelector('#inbT .plate')?.textContent`);
+  check(/^\d{4}$/.test(pin) && await B.ev(`return (await fetch('/api/me')).status === 401`), 'approval: waiting without a session');
+  await B.go('/band');
+  check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: survives reload');
+  await A.send('Page.bringToFront');
+  await A.pull();
+  check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match');
+  await A.click('[data-allow]');
+  await B.send('Page.bringToFront');
+  check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');
+  await B.size(1280, 900);
+  await A.send('Page.bringToFront');
+  await A.until(`return !!document.querySelector('[data-revoke]')`);
+  await A.click('[data-revoke]'); await A.click('[data-revoke]');
+  check(await A.until(`return (await fetch('/api/invites/'+${JSON.stringify(invite)})).status===404`), 'invite revoked');
   await B.go('/grepen');
   check(await B.until(`return [...document.querySelectorAll('#gSets option')].some(o=>o.textContent.startsWith('ii–V–I in C')&&!o.textContent.includes('alleen'))`), 'member B: pulled band collectie', await B.setNames());
   await B.go('/band');
@@ -61,7 +85,7 @@ try {
   await selectSet(A, /^Versie [AB]$/);
   await A.click('#gShare'); await A.click('#inspB [data-a=link]');
   const link = await A.until(`return document.querySelector('#inspB .code').value`);
-  check(/\/s\/[\w-]{20,}$/.test(link), 'share: short /s/ link', link);
+  check(/\/s\/[a-z]+-\d\d-[a-z]+-\d\d-[a-z]+$/.test(link), 'share: short /s/ link', link);
   await C.go(link.replace(BASE, ''));
   check((await C.text('#inbT')).includes('collectie met je gedeeld'), 'share: anonymous visitor offered the collectie');
   await C.ev(`document.querySelector('#inbA .pri').click()`); await sleep(400);
@@ -88,13 +112,18 @@ try {
   // Device link: second device logs in as Anna, no new member.
   await A.go('/band'); await A.until(`return document.querySelector('[data-b=dev]')`);
   await A.click('[data-b=dev]');
-  const dev = (await A.until(`return document.getElementById('bMsg').textContent.match(/https?:\\/\\/\\S+\\/i\\/[\\w-]+/)?.[0]`));
-  check(!!dev, 'device link: shown to Anna');
+  const dev = await A.until(`return document.querySelector('#bMsg a')?.pathname`);
+  check(/^\/d\/[a-z]+-\d\d-[a-z]+$/.test(dev), 'device link: readable code');
   const D = await page();
-  await D.go(dev.replace(BASE, ''));
-  check((await D.text('#inbT')).includes('als Anna'), 'device link: offers login as Anna');
+  await D.go(dev);
+  check((await D.text('#inbT')).includes('koppelen'), 'device link: offers pairing');
   check(await D.ev(`return document.getElementById('inbName').hidden`), 'device link: no name asked');
-  await D.ev(`document.querySelector('#inbA .pri').click()`);
+  await D.click('#inbA .pri');
+  const devicePin = await D.until(`return document.querySelector('#inbT .plate')?.textContent`);
+  await A.send('Page.bringToFront'); await A.pull();
+  check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(devicePin)}`), 'pairing: owner sees matching number');
+  await A.click('[data-allow]');
+  await D.send('Page.bringToFront');
   const dme = await D.until(`const r=await fetch('/api/me');return r.ok&&(await r.json())`);
   check(dme && dme.name === 'Anna', 'device link: second device is Anna');
   check((await A.ev(`return (await (await fetch('/api/members')).json()).length`)) === 2, 'device link: no new member');

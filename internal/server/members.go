@@ -47,19 +47,23 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	tok, err := s.st.Join(r.Context(), req.Token, cleanName(req.Name, 40))
+	tok, pending, err := s.st.Join(r.Context(), req.Token, cleanName(req.Name, 40))
 	if errors.Is(err, store.ErrNameRequired) {
 		writeErr(w, http.StatusBadRequest, "name required")
 		return
 	}
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, "invite invalid or expired")
-		return
-	}
 	if err != nil {
-		serverErr(w, err)
+		linkError(w, err)
 		return
 	}
+	if pending != nil {
+		writeJSON(w, http.StatusAccepted, pending)
+		return
+	}
+	s.signedIn(w, r, tok)
+}
+
+func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 	setSession(w, r, tok)
 	m, err := s.st.SessionMember(r.Context(), tok)
 	if err != nil {
@@ -113,25 +117,25 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	tok, err := s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL)
+	link, err := s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "path": "/i/" + tok, "expires_in_days": int(inviteTTL.Hours() / 24)})
+	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24)})
 }
 
-const deviceLinkTTL = 15 * time.Minute
+const deviceLinkTTL = 5 * time.Minute
 
 // createDeviceLink lets a member log in on another device as themselves.
 func (s *server) createDeviceLink(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	tok, err := s.st.CreateDeviceLink(r.Context(), m.Workspace.ID, m.ID, deviceLinkTTL)
+	link, err := s.st.CreateDeviceLink(r.Context(), m.Workspace.ID, m.ID, deviceLinkTTL)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "path": "/i/" + tok, "expires_in_minutes": int(deviceLinkTTL.Minutes())})
+	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/d/" + link.Token, "expires_in_minutes": int(deviceLinkTTL.Minutes())})
 }
 
 func (s *server) removeMember(w http.ResponseWriter, r *http.Request) {

@@ -13,7 +13,7 @@ const BRAVE = process.env.CHROME || [
   '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
 ].find(existsSync);
 if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); process.exit(2) }
-const port = 9333;
+const port = Number(process.env.CDP_PORT || 9333);
 const prof = mkdtempSync(join(tmpdir(), 'prof-'));
 const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 export const sleep = ms => new Promise(r => setTimeout(r, ms));

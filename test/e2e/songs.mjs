@@ -27,6 +27,8 @@ try {
   check(await A.ev(`return location.pathname`) === `/liedjes/${id}`, 'URL points at the song');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(song.replace(/\r\n/g, '\n'))}`), 'autosave stored the exact text (LF)');
 
+  // The autosave response can arrive before the first preview frame.
+  await A.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);
   const pages = await A.ev(`return document.querySelectorAll('#pages .ak-page').length`);
   const chords = await A.ev(`return document.querySelectorAll('#pages .ak-c').length`);
   check(pages === 1 && chords > 10, 'sheet: one A4 page with chords', { pages, chords });
@@ -114,7 +116,7 @@ try {
 
   // Settings are global: left-handed mirrors every diagram.
   const before = await A.ev(`return document.querySelector('#strip svg').outerHTML`);
-  await A.go('/band'); await A.click('[data-set=lefty][data-v="1"]');
+  await A.go('/band'); await A.click('[data-set=lefty][data-v="true"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
 

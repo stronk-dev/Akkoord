@@ -71,99 +71,6 @@ func (s *Store) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return out, rows.Err()
 }
 
-// CreateInvite returns a new invite token for the workspace. createdBy may be 0
-// (admin CLI). ttl <= 0 means no expiry.
-func (s *Store) CreateInvite(ctx context.Context, workspaceID, createdBy int64, ttl time.Duration) (string, error) {
-	tok, h := NewToken()
-	var exp any
-	if ttl > 0 {
-		exp = now() + int64(ttl/time.Second)
-	}
-	var by any
-	if createdBy > 0 {
-		by = createdBy
-	}
-	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO invites(token_hash, workspace_id, created_by, expires_at) VALUES (?,?,?,?)`,
-		h, workspaceID, by, exp)
-	return tok, err
-}
-
-// CreateDeviceLink returns a single-use, short-lived token that logs another
-// device in as memberID.
-func (s *Store) CreateDeviceLink(ctx context.Context, workspaceID, memberID int64, ttl time.Duration) (string, error) {
-	tok, h := NewToken()
-	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO invites(token_hash, workspace_id, created_by, member_id, expires_at, max_uses) VALUES (?,?,?,?,?,1)`,
-		h, workspaceID, memberID, memberID, now()+int64(ttl/time.Second))
-	return tok, err
-}
-
-// InviteInfo describes a valid invite; Member is set for device links.
-type InviteInfo struct {
-	Workspace Workspace `json:"workspace"`
-	Member    string    `json:"member,omitempty"`
-}
-
-// Invite returns what a valid invite token grants.
-func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
-	var in InviteInfo
-	var name sql.NullString
-	err := s.DB.QueryRowContext(ctx, `
-		SELECT w.id, w.name, m.display_name FROM invites i JOIN workspaces w ON w.id = i.workspace_id
-		LEFT JOIN members m ON m.id = i.member_id
-		WHERE i.token_hash = ?
-		  AND (i.expires_at IS NULL OR i.expires_at > ?)
-		  AND (i.max_uses IS NULL OR i.uses < i.max_uses)
-		  AND (i.member_id IS NULL OR m.removed_at IS NULL)`,
-		HashToken(token), now()).Scan(&in.Workspace.ID, &in.Workspace.Name, &name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return in, ErrNotFound
-	}
-	in.Member = name.String
-	return in, err
-}
-
-// Join redeems an invite: creates a member and a session, returns the session token.
-func (s *Store) Join(ctx context.Context, inviteToken, displayName string) (string, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback()
-	var wsID int64
-	var bound sql.NullInt64
-	err = tx.QueryRowContext(ctx, `
-		UPDATE invites SET uses = uses + 1
-		WHERE token_hash = ?
-		  AND (expires_at IS NULL OR expires_at > ?)
-		  AND (max_uses IS NULL OR uses < max_uses)
-		  AND (member_id IS NULL OR member_id IN (SELECT id FROM members WHERE removed_at IS NULL))
-		RETURNING workspace_id, member_id`, HashToken(inviteToken), now()).Scan(&wsID, &bound)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	if err != nil {
-		return "", err
-	}
-	memberID := bound.Int64
-	if !bound.Valid {
-		if displayName == "" {
-			return "", ErrNameRequired
-		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO members(workspace_id, display_name) VALUES (?,?)`, wsID, displayName)
-		if err != nil {
-			return "", err
-		}
-		memberID, _ = res.LastInsertId()
-	}
-	tok, h := NewToken()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash, member_id) VALUES (?,?)`, h, memberID); err != nil {
-		return "", err
-	}
-	return tok, tx.Commit()
-}
-
 // ---------- sessions & members ----------
 
 type Member struct {
@@ -245,7 +152,7 @@ func (s *Store) RemoveMember(ctx context.Context, workspaceID, memberID int64) e
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE member_id = ?`, memberID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE member_id = ?`, memberID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE member_id = ? OR created_by = ?`, memberID, memberID); err != nil {
 		return err
 	}
 	return tx.Commit()

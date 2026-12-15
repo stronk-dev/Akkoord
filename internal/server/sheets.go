@@ -193,14 +193,14 @@ func (s *server) shareSheet(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	tok, err := s.st.CreateShareLink(r.Context(), store.ShareLink{
+	link, err := s.st.CreateShareLink(r.Context(), store.ShareLink{
 		WorkspaceID: m.Workspace.ID, Kind: "voicing_sheet", TargetID: id, Rights: "view",
 	}, m.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"token": tok, "path": "/s/" + tok})
+	writeJSON(w, http.StatusOK, map[string]string{"token": link.Token, "ref": link.Ref, "path": "/s/" + link.Token})
 }
 
 // getShared serves a share link's target without login. Voicing sheets carry
