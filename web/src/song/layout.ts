@@ -21,6 +21,29 @@ export interface Block {
   chars: number;
   occ: number; // how many earlier blocks started this same section (repeats)
   notes: number[]; // lengths of note lines: they wrap, so their height depends on font and column
+  name?: string; // the section's own name (section.name may say "(vervolg)")
+  inkOcc?: number; // occurrence for ink anchoring (continuations share their first part's)
+  keys?: string[]; // per line of section.lines: a stable anchor for ink (see lineKeys)
+}
+
+/** Stable keys for a section's lines, for anchoring ink: they survive transpose,
+ *  hidden tab staves, stanza splits and edits elsewhere. Lyric lines key on their
+ *  words, chord-only lines on their position among chord-only lines; duplicates
+ *  get a counter. Blank lines get "". */
+export function lineKeys(lines: Section['lines']): string[] {
+  const seen = new Map<string, number>();
+  let chordOnly = 0;
+  return lines.map(l => {
+    let k: string;
+    switch (l.kind) {
+      case 'pair': case 'lyric': k = 'l:' + l.lyric.trim().replace(/\s+/g, ' ').toLowerCase(); break;
+      case 'chords': k = 'c:' + chordOnly++; break;
+      case 'label': case 'note': case 'tab': k = l.kind[0] + ':' + l.text.trim(); break;
+      default: return '';
+    }
+    const n = seen.get(k) ?? 0; seen.set(k, n + 1);
+    return n ? `${k}#${n}` : k;
+  });
 }
 
 /** Rows a performance note takes: it wraps to the column instead of widening it. */
@@ -43,12 +66,14 @@ function lineRows(l: Section['lines'][number]): number {
   return l.kind === 'pair' ? ROWS.pair : l.kind === 'blank' ? ROWS.blank : ROWS.line;
 }
 
-function measure(section: Section, lines: Section['lines'], part: number): Block {
+function measure(section: Section, lines: Section['lines'], part: number, keys?: Map<Section['lines'][number], string>): Block {
   const header = section.name ? (part ? `${section.name} (vervolg)` : section.name) : '';
   return {
     section: { name: header, lines },
     part,
     occ: 0,
+    name: section.name,
+    keys: keys ? lines.map(l => keys.get(l) ?? '') : lineKeys(lines),
     notes: lines.flatMap(l => (l.kind === 'note' ? [l.text.length] : [])),
     rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l), 0),
     chars: Math.max(header.length, ...lines.map(lineChars), 1),
@@ -59,15 +84,19 @@ export function blocks(sections: Section[], splitStanzas = false): Block[] {
   const out: Block[] = [];
   for (const s of sections) {
     if (!splitStanzas) { out.push(measure(s, s.lines, 0)); continue }
+    const ks = lineKeys(s.lines), keys = new Map(s.lines.map((l, i) => [l, ks[i]] as const));
     let cur: Section['lines'] = [], part = 0;
     for (const l of s.lines) {
-      if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++)); cur = []; continue }
+      if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++, keys)); cur = []; continue }
       cur.push(l);
     }
-    if (cur.length || !part) out.push(measure(s, cur, part));
+    if (cur.length || !part) out.push(measure(s, cur, part, keys));
   }
   const seen = new Map<string, number>();
-  for (const b of out) if (b.part === 0) { b.occ = seen.get(b.section.name) ?? 0; seen.set(b.section.name, b.occ + 1) }
+  for (const b of out) {
+    if (b.part === 0) { b.occ = seen.get(b.section.name) ?? 0; seen.set(b.section.name, b.occ + 1) }
+    else b.inkOcc = (seen.get(b.name ?? '') ?? 1) - 1; // continuation: same occurrence as its first part
+  }
   return out;
 }
 

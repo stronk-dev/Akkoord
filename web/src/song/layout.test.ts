@@ -81,3 +81,16 @@ test('prefers a readable font over saving a page, unless maxPages forces it', ()
   assert.equal(strict.pages, 1);
   assert.ok(strict.font < PRINT.readable);
 });
+
+test('lineKeys: stable anchors for ink', async () => {
+  const { lineKeys } = await import('./layout.ts');
+  const lines = [
+    { kind: 'pair', chords: 'C   G', lyric: 'La  la' },
+    { kind: 'chords', chords: 'Am F' },
+    { kind: 'blank' },
+    { kind: 'pair', chords: 'D   A', lyric: 'la la' }, // same words after transpose/case: counted
+    { kind: 'note', text: 'allemaal stil' },
+    { kind: 'chords', chords: 'Bb' },
+  ] as any;
+  assert.deepEqual(lineKeys(lines), ['l:la la', 'c:0', '', 'l:la la#1', 'n:allemaal stil', 'c:1']);
+});

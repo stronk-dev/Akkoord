@@ -86,6 +86,8 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
 	mux.Handle("GET /api/live", s.auth(s.liveStream))
+	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
+	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
 	mux.Handle("POST /api/live", s.auth(s.livePost))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
 	mux.Handle("POST /api/logout", s.auth(s.logout))
