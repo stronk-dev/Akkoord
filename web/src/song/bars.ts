@@ -12,7 +12,7 @@
 // is one line, blank lines are not lines.
 
 import { tokenize, isBarMark, type Token } from './chord.ts';
-import { layoutPair, moveChord, type Mark } from './anchor.ts';
+import { layoutPair, type Mark } from './anchor.ts';
 import { pairRows } from './edit.ts';
 import { lineKinds } from './parse.ts';
 import { syllables } from './syllable.ts';
@@ -108,7 +108,6 @@ function withLine(src: string, row: number, line: string): string {
   lines[row] = line + (lines[row].endsWith('\r') ? '\r' : '');
   return lines.join('\n');
 }
-const tokAt = (chords: string, col: number) => tokenize(chords).findIndex(t => t.col === col);
 
 /** Is token `tok` of chord line `row` a bar line? */
 export function isBarAt(src: string, row: number, tok: number): boolean {
@@ -119,7 +118,8 @@ export function isBarAt(src: string, row: number, tok: number): boolean {
 /**
  * Move bar `tok` of the chord line at `row` to column `to` (a lyric column
  * over a lyric, else a character column). Over a lyric the others keep their
- * syllables; on a chord-only line they keep their columns.
+ * syllables (null where one would be pushed off it); on a chord-only line they
+ * keep their columns.
  */
 export function moveBarAt(src: string, row: number, tok: number, to: number): BarEdit | null {
   const w = where(src, row);
@@ -128,9 +128,23 @@ export function moveBarAt(src: string, row: number, tok: number, to: number): Ba
     const m = moveMark(w.chords, tok, to);
     return m ? { text: withLine(src, row, m.line), row, tok: m.tok } : null;
   }
-  const m = moveChord(w.chords, w.lyric, tok, to);
-  if (m.col < 0) return null;
-  return { text: withPairs(src, new Map([[row, [m.chords, m.lyric]]])), row, tok: tokAt(m.chords, m.col) };
+  const m = moveInPair(w.chords, w.lyric, tok, to);
+  return m && { text: withPairs(src, new Map([[row, [m.chords, m.lyric]]])), row, tok: m.tok };
+}
+
+/**
+ * Move a token over a lyric like moveChord, but only where nothing gets pushed
+ * off its syllable (no word boundary to widen between it and a chord): null.
+ */
+function moveInPair(chords: string, lyric: string, tok: number, to: number): { chords: string; lyric: string; tok: number } | null {
+  const ms = tokenize(chords).map((t, i) => ({ at: t.col, text: t.text, i }));
+  if (!ms[tok]) return null;
+  const was = layoutPair(lyric, ms).drift;
+  ms[tok].at = Math.max(0, to);
+  ms.sort((a, b) => a.at - b.at || +(a.i === tok) - +(b.i === tok) || a.i - b.i);
+  const r = layoutPair(lyric, ms), k = ms.findIndex(m => m.i === tok);
+  if (r.drift > was) return null;
+  return { chords: r.chords, lyric: r.lyric, tok: k };
 }
 
 /** One step left or right: a bar place over a lyric (unit 'char': a letter), a column on a chord-only line. */
@@ -141,8 +155,15 @@ export function stepBarAt(src: string, row: number, tok: number, dir: 1 | -1, un
     const m = stepMark(w.chords, tok, dir);
     return m ? { text: withLine(src, row, m.line), row, tok: m.tok } : null;
   }
-  const to = unit === 'char' ? t.col + dir : stepBar(w.lyric, t.col, dir, en);
-  return to < 0 || to === t.col ? null : moveBarAt(src, row, tok, to);
+  // The next place where it fits without pushing a chord off its syllable.
+  for (let to = t.col, n = 0; n < 200; n++) {
+    const next = unit === 'char' ? to + dir : stepBar(w.lyric, to, dir, en);
+    if (next < 0 || next === to) return null;
+    to = next;
+    const m = moveBarAt(src, row, tok, to);
+    if (m) return m;
+  }
+  return null;
 }
 
 /** A new bar at the free place nearest column `col` of chord line `row`; nothing else moves. */

@@ -2,7 +2,7 @@
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
-import { parseSong, arranged, type Song } from '../song/parse.ts';
+import { parseSong, arranged, sameHead, type Song } from '../song/parse.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
@@ -195,7 +195,7 @@ function shownSections(v: View) {
   return secs.map(s => {
     const lines = s.lines.filter(l => l.kind !== 'tab')
       .filter((l, i, a) => !(l.kind === 'blank' && (i === 0 || a[i - 1].kind === 'blank')));
-    return { ...s, lines };
+    return sameHead(s, { ...s, lines });
   }).filter(s => s.lines.some(l => l.kind !== 'blank') || s.name);
 }
 
