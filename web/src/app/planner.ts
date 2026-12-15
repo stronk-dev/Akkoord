@@ -95,7 +95,9 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   const beforeC = confirmed.get(k);
   if (a) { answers.set(k, a); confirmed.set(k, Math.floor(nowMs() / 1000)) } else answers.delete(k);
   drawGrid(); if (openDay === day) drawDay();
+  ++loadSeq; // a refresh already on its way would bring back the old answer
   const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true);
+  if (r.ok && !editing) { await load(); drawAll() }
   if (!r.ok) {
     if (before) answers.set(k, before); else answers.delete(k);
     if (beforeC !== undefined) confirmed.set(k, beforeC);
