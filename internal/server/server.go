@@ -43,7 +43,7 @@ func New(db *sql.DB) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -68,6 +68,7 @@ func New(db *sql.DB) http.Handler {
 	mux.HandleFunc("POST /api/claim", limits.limit(s.claim))
 	mux.HandleFunc("POST /api/join", limits.limit(s.join))
 	mux.HandleFunc("GET /api/s/{token}", limits.limit(s.getShared))
+	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
 
 	// Member API.
 	mux.Handle("GET /api/requests", s.auth(s.requests))
@@ -92,6 +93,16 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("GET /api/setlists/{id}", s.auth(s.getSetlist))
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
+	mux.Handle("GET /api/planner", s.auth(s.getPlanner))
+	mux.Handle("PUT /api/planner/availability", s.auth(s.putAvailability))
+	mux.Handle("PUT /api/planner/roles", s.auth(s.putRoles(false)))
+	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
+	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
+	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
+	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
+	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
+	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
+	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
