@@ -490,9 +490,16 @@ func (c *condenser) finish() []float32 {
 	return make([]float32, int(miss)*c.ch)
 }
 
-// render decodes file (loudness-normalised when norm), condenses it and
-// encodes the result as Opus in WebM at out. limiter: something is boosted.
-func (t tools) render(ctx context.Context, file, out string, c *condenser, norm, limiter bool, progress func(frac float64)) error {
+// renderOpts: how a render is made. The zero value: no loudness
+// normalisation, no limiter, 96 kb/s Opus.
+type renderOpts struct {
+	norm    bool   // loudness-normalised while decoding (the recording's "Normaliseren")
+	limiter bool   // something is boosted
+	bitrate string // Opus bitrate, "" = opusBitrate
+}
+
+// render decodes file, condenses it and encodes the result as Opus in WebM at out.
+func (t tools) render(ctx context.Context, file, out string, c *condenser, o renderOpts, progress func(frac float64)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	from := float64(c.from()) / float64(c.rate)
@@ -506,16 +513,20 @@ func (t tools) render(ctx context.Context, file, out string, c *condenser, norm,
 		c.pos = int64(math.Round(start * float64(c.rate)))
 	}
 	dargs = append(dargs, "-i", file, "-vn", "-map", "0:a:0")
-	if norm {
+	if o.norm {
 		dargs = append(dargs, "-af", loudnorm)
 	}
 	dargs = append(dargs, "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-f", "f32le", "-")
 	dec, dtail := t.command(ctx, t.ffmpeg, dargs...)
 	eargs := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-i", "-"}
-	if limiter {
+	if o.limiter {
 		eargs = append(eargs, "-af", "alimiter=limit=0.9:level=disabled")
 	}
-	eargs = append(eargs, "-c:a", "libopus", "-b:a", opusBitrate, "-f", "webm", "-y", out+".part")
+	bitrate := o.bitrate
+	if bitrate == "" {
+		bitrate = opusBitrate
+	}
+	eargs = append(eargs, "-map_metadata", "-1", "-c:a", "libopus", "-b:a", bitrate, "-f", "webm", "-y", out+".part")
 	enc, etail := t.command(ctx, t.ffmpeg, eargs...)
 	dout, err := dec.StdoutPipe()
 	if err != nil {

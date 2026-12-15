@@ -305,3 +305,47 @@ func TestConversationsMigration(t *testing.T) {
 		t.Fatalf("%d old tables left", old)
 	}
 }
+
+// 0020: editions and keepers. Existing recordings keep their round and stay
+// whole (unlike the private-draft model it replaces, nothing is demoted), an
+// edition's link to its source is severed, not cascaded, when the source goes.
+func TestRecordingEditionsMigration(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "old.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, 19); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(id, name) VALUES (1, 'Band');
+		INSERT INTO members(id, workspace_id, display_name) VALUES (1, 1, 'Anna');
+		INSERT INTO recordings(id, workspace_id, day, uploaded_by, state, size, received, rev, visibility)
+		VALUES (1, 1, '2026-01-01', 1, 'published', 128, 128, 5, 'band'), (2, 1, '2026-02-01', 1, 'draft', 256, 256, 2, 'private');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := conn.QueryRow(`SELECT count(*) FROM recordings WHERE source_id IS NULL AND source_rev = 0 AND kept = 0 AND
+		((id = 1 AND state = 'published' AND visibility = 'band' AND rev = 5) OR (id = 2 AND state = 'draft' AND visibility = 'private' AND rev = 2))`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("existing recordings changed: %d %v", n, err)
+	}
+	if _, err := conn.Exec(`INSERT INTO recordings(id, workspace_id, day, uploaded_by, state, size, received, visibility, source_id, source_rev)
+		VALUES (3, 1, '2026-02-01', 1, 'published', 64, 64, 'band', 2, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`UPDATE recordings SET state = 'published' WHERE id = 2`); err != nil {
+		t.Fatalf("sharing a whole recording is still allowed: %v", err)
+	}
+	if _, err := conn.Exec(`DELETE FROM recordings WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	var src sql.NullInt64
+	var rev int64
+	if err := conn.QueryRow(`SELECT source_id, source_rev FROM recordings WHERE id = 3`).Scan(&src, &rev); err != nil || src.Valid || rev != 2 {
+		t.Fatalf("edition after deleting its source: %v %d %v", src, rev, err)
+	}
+}
