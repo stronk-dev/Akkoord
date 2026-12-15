@@ -27,7 +27,7 @@ import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveCh
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
-import { initFollow, playButton, playLink } from './follow.ts';
+import { initFollow, playButton, playLink, embedsAllowed, stageSource } from './follow.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize } from '../song/chord.ts';
@@ -376,8 +376,9 @@ function drawHead() {
   $('sTitle').textContent = t;
   $('sSub').textContent = headInfo(song).sub;
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
+  const emb = embedsAllowed();
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
-    ? `<a href="${esc(l)}" data-link="${esc(l)}" data-inapp data-tip="Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf. Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('play')} ${esc(linkName(l))}</a>`
+    ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
     (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Luisteren: link toevoegen'}</button>`) + playButton();
   document.title = `${t} · Akkoord`;
@@ -402,7 +403,7 @@ function linkPop(anchor: HTMLElement) {
   m.className = 'pop linkpop';
   m.innerHTML = `<div class="popDismiss"><b>Link toevoegen</b><button type="button" aria-label="Sluiten">${icon('x')}</button></div>
     <form class="row"><input id="lpUrl" placeholder="Plak een link (YouTube, YouTube Music, Spotify, …)" aria-label="Link"><button class="pri">Toevoegen</button></form>
-    <p class="small" id="lpHint">Links openen in een nieuw tabblad. Bij YouTube en Spotify kun je hier zelf de klok starten.</p>
+    <p class="small" id="lpHint">${linkHint()}</p>
     <div class="small">Nog niet gevonden? Zoek op:</div>
     <div class="row"><a class="sm" target="_blank" rel="noopener noreferrer" href="https://music.youtube.com/search?q=${q}">YouTube Music</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://open.spotify.com/search/${q}">Spotify</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${q}">YouTube</a></div>
     <p class="small">Kopieer daar de link (Delen › Link kopiëren) en plak hem hierboven.</p>`;
@@ -413,8 +414,8 @@ function linkPop(anchor: HTMLElement) {
   inp.focus();
   inp.oninput = () => {
     const v = inp.value.trim(), md = mediaOf(v);
-    $('lpHint').textContent = !v ? 'Links openen in een nieuw tabblad. Bij YouTube en Spotify kun je hier zelf de klok starten.'
-      : md ? `${md.kind === 'youtube' ? (/music\.youtube/.test(v) ? 'YouTube Music' : 'YouTube') : 'Spotify'}: opent apart met een handmatige klok op het blad.` : /^https?:\/\//.test(v) ? `${linkName(v)}: opent in een nieuw tabblad.` : 'Dat lijkt geen link (begint met https://).';
+    $('lpHint').textContent = !v ? linkHint()
+      : md ? `${md.kind === 'youtube' ? (/music\.youtube/.test(v) ? 'YouTube Music' : 'YouTube') : 'Spotify'}: ${embedsAllowed() ? 'speelt hier in Meespelen, het blad volgt.' : 'opent apart met een handmatige klok op het blad.'}` : /^https?:\/\//.test(v) ? `${linkName(v)}: opent in een nieuw tabblad.` : 'Dat lijkt geen link (begint met https://).';
   };
   const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('pointerdown', close, true) };
   setTimeout(() => document.addEventListener('pointerdown', close, true));
@@ -430,6 +431,8 @@ function linkPop(anchor: HTMLElement) {
     toast(`${linkName(v)} toegevoegd.`, 3000, 'nod');
   };
 }
+const linkHint = () => embedsAllowed() ? 'YouTube (Music) en Spotify spelen hier in Meespelen en het blad volgt (uit te zetten in Instellingen). Andere links openen in een nieuw tabblad.'
+  : 'Links openen in een nieuw tabblad. Bij YouTube en Spotify kun je hier zelf de klok starten.';
 function linkName(u: string) {
   const h = (() => { try { return new URL(u).hostname } catch { return '' } })();
   return /spotify/.test(h) ? 'Spotify' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
@@ -1215,7 +1218,7 @@ function stageRender() {
     const st = $('stage'); st.classList.remove('scroll');
     stopGlide(); off = 0; st.classList.remove('moving');
     st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
-    $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); return 1;
+    $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); stageSource(); return 1;
   }
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   scrolling = stageMode() === 'scroll';
@@ -1234,7 +1237,7 @@ function stageRender() {
   stagePages = f.pages;
   if (!scrolling) showStagePage();
   else { $('stageP').textContent = ''; drawDots() }
-  stageQueueInfo();
+  stageQueueInfo(); stageSource();
   return f.pages;
 }
 // ---------- stage page carousel ----------
@@ -1578,7 +1581,7 @@ function bind() {
     const a = t.closest<HTMLAnchorElement>('[data-link]'); if (!a) return null;
     const url = a.dataset.link!, md = mediaOf(url);
     const items: CtxItem[] = [{ label: linkName(url) }, { label: 'Openen in nieuw tabblad', icon: 'open', run: () => open(url, '_blank', 'noopener') }];
-    if (md) items.splice(1, 0, { label: 'Extern openen met volgklok', icon: 'play', run: () => playLink(url) });
+    if (md) items.splice(1, 0, embedsAllowed() ? { label: 'Hier afspelen (Meespelen)', icon: 'play', run: () => playLink(url) } : { label: 'Extern openen met volgklok', icon: 'play', run: () => playLink(url) });
     items.push({ label: 'Link kopiëren', icon: 'copy', run: () => navigator.clipboard?.writeText(url).then(() => toast('Link gekopieerd.')) });
     if (!viewing) items.push('-', { label: 'Link verwijderen', icon: 'x', danger: true, run: () => { if (removeMetaValue(url)) toast('Link verwijderd.') } });
     return items;
