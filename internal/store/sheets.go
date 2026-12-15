@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/invite"
 )
 
 // Sheet is a voicing sheet (the app's "set"). Body holds {"chords":[...]}.
@@ -118,12 +120,13 @@ type ShareLink struct {
 	Rights      string
 }
 
-func (s *Store) CreateShareLink(ctx context.Context, l ShareLink, createdBy int64) (string, error) {
-	tok, h := NewToken()
-	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO share_links(token_hash, workspace_id, kind, target_id, rights, created_by)
-		VALUES (?,?,?,?,?,?)`, h, l.WorkspaceID, l.Kind, l.TargetID, l.Rights, createdBy)
-	return tok, err
+func (s *Store) CreateShareLink(ctx context.Context, l ShareLink, createdBy int64) (Issued, error) {
+	var ref string
+	tok := invite.Share()
+	err := s.DB.QueryRowContext(ctx, `
+		INSERT INTO share_links(token_hash, workspace_id, kind, target_id, rights, created_by, ref)
+		VALUES (?,?,?,?,?,?,lower(hex(randomblob(12)))) RETURNING ref`, HashToken(tok), l.WorkspaceID, l.Kind, l.TargetID, l.Rights, createdBy).Scan(&ref)
+	return Issued{tok, ref}, err
 }
 
 func (s *Store) ResolveShareLink(ctx context.Context, token string) (ShareLink, error) {

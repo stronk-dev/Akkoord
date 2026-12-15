@@ -22,8 +22,8 @@ function busy(d: number) {
   if (busyN === 0 && strumming) { strumming = false; mascot('idle', 0) }
 }
 
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<ApiRes<T>> {
-  const mut = method !== 'GET';
+export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false): Promise<ApiRes<T>> {
+  const mut = !quiet && method !== 'GET';
   if (mut) busy(1);
   try {
     const r = await fetch(path, {
@@ -44,27 +44,54 @@ export const store = (k: string, v: unknown) => { try { localStorage.setItem(k, 
 
 // ---------- settings: per device, applied everywhere ----------
 export interface Settings {
+  // grips
   lefty: boolean;
   lab: 'g' | 'i' | 'n' | '-'; // dot labels: fingers, intervals, notes, none
+  diaSize: 's' | 'm' | 'l';
+  // sheet (screen, print, stage)
+  grips: 'top' | 'sections' | 'off'; // where grip diagrams go on the sheet
+  textSize: 'compact' | 'normal' | 'large' | 'xl';
+  hideTabs: boolean;
+  maxPages: number;
+  columns: 'auto' | '1' | '2';
+  paper: 'a4' | 'letter';
+  margin: 'narrow' | 'normal' | 'wide';
+  // chords
+  accidentals: 'auto' | 'sharp' | 'flat';
+  hNotation: boolean;
+  chordColor: 'red' | 'blue' | 'ink';
+  chordBold: boolean;
+  // app
   theme: 'auto' | 'light' | 'dark';
-  printGrips: boolean; // grip diagrams at the top of printed sheets
   stageScale: number; // stage text size factor
 }
 const LS_SET = 'akkoord.settings';
 function initialSettings(): Settings {
-  const d: Settings = { lefty: false, lab: 'g', theme: 'auto', printGrips: true, stageScale: 1 };
+  const d: Settings = { lefty: false, lab: 'g', diaSize: 'm', grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
+    paper: 'a4', margin: 'normal', accidentals: 'auto', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1 };
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
   if (old) { d.lefty = !!old.lefty; if (['g', 'i', 'n', '-'].includes(old.lab)) d.lab = old.lab }
-  return { ...d, ...load<Partial<Settings>>(LS_SET, {}) };
+  const sv = load<any>('akkoord.songs.view', null); // the old songs page's print options
+  if (sv?.maxp) d.maxPages = +sv.maxp || 2;
+  if (sv?.cols) d.columns = sv.cols;
+  const saved = load<any>(LS_SET, {});
+  if (saved.printGrips === false && !saved.grips) saved.grips = 'off';
+  delete saved.printGrips;
+  return { ...d, ...saved };
 }
 export const settings: Settings = initialSettings();
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
   settings[k] = v; store(LS_SET, settings); applyTheme(); emit('settings');
 }
+const CHORD_COLORS = { red: '#e2462c', blue: '#1f45c7', ink: '#141210' };
 export function applyTheme() {
-  if (settings.theme === 'auto') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = settings.theme;
+  const r = document.documentElement;
+  if (settings.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = settings.theme;
+  r.style.setProperty('--ak-chord', CHORD_COLORS[settings.chordColor] ?? CHORD_COLORS.red);
+  r.style.setProperty('--ak-chord-w', settings.chordBold ? '700' : '400');
+  r.style.setProperty('--dia-w', ({ s: '68px', m: '86px', l: '112px' } as const)[settings.diaSize] ?? '86px');
 }
+export const notation = () => ({ accidentals: settings.accidentals, h: settings.hNotation });
 /** Options for dia() on screen. */
 export const look = () => ({ lefty: settings.lefty, lab: settings.lab, ink: 'var(--ink)', bg: 'var(--bg)', acc: 'var(--acc)' });
 

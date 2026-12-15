@@ -3,14 +3,15 @@
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { parseSong, arranged, type Song } from '../song/parse.ts';
-import { fit, a4, headRows, PRINT, type FitOptions, type Frame, type Fit } from '../song/layout.ts';
+import { fit, paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
+import { showChord } from '../song/display.ts';
 import { renderPages, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
-import { chordStrip, resolve, pick, transposeSheet, type Grip, type StripItem } from '../song/resolve.ts';
+import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
-import { $, esc, api, app, load, store, uid, settings, setSetting, look, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
+import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
@@ -26,7 +27,7 @@ const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = 'akkoord.songs.draft.', LS_VIEW = 'akkoord.songs.view';
 let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
-const view = { maxp: '2', cols: 'auto', mode: 'read' as 'read' | 'edit', filter: '', ...load<any>(LS_VIEW, {}) };
+const view = { mode: 'read' as 'read' | 'edit', filter: '', ...load<any>(LS_VIEW, {}) };
 const saveView = () => store(LS_VIEW, view);
 
 let band: Info[] = [];
@@ -52,18 +53,66 @@ export function initSongs() {
   bind();
 }
 
+const TEXT = { compact: [9, 14], normal: [10, 16], large: [12, 18], xl: [14, 22] } as const;
+const MARGIN = { narrow: 24, normal: 36, wide: 54 } as const;
+const DIA = { s: 0.75, m: 1, l: 1.3 } as const;
 function printOpts(): FitOptions {
-  return { ...PRINT, charWidth: CW, maxPages: +view.maxp, columns: view.cols === 'auto' ? [1, 2] : [+view.cols] };
+  const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
+  return { ...PRINT, readable, maxFont, charWidth: CW, maxPages: settings.maxPages, columns: settings.columns === 'auto' ? [1, 2] : [+settings.columns] };
 }
+const printFrame = () => paper(settings.paper, MARGIN[settings.margin] ?? 36, headRows(song));
 function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
 
-/** Pages for a frame, with the grip strip on page 1 when enabled. */
+/** Sections to show, with tab staves dropped when asked. */
+function shownSections() {
+  const secs = arranged(song);
+  if (!settings.hideTabs) return secs;
+  return secs.map(s => {
+    const lines = s.lines.filter(l => l.kind !== 'tab')
+      .filter((l, i, a) => !(l.kind === 'blank' && (i === 0 || a[i - 1].kind === 'blank')));
+    return { ...s, lines };
+  }).filter(s => s.lines.some(l => l.kind !== 'blank') || s.name);
+}
+
+/**
+ * Grips per section (placement "sections"): a chord's grip is shown where the
+ * chord first appears, and again wherever its grip changes (section overrides).
+ */
+function sectionGrips(): Map<string, StripItem[]> {
+  const out = new Map<string, StripItem[]>(), shown = new Map<string, string>();
+  for (const sec of arranged(song)) {
+    if (out.has(sec.name)) continue;
+    const items: StripItem[] = [];
+    for (const sym of sectionChords(sec)) {
+      const r = resolve(sym, sec.name || null, sheet.chords, song);
+      const k = r.grip ? r.grip.b + ':' + r.grip.f.join() : '-';
+      if (shown.get(sym) !== k && r.grip) { items.push({ ...r, section: null }); shown.set(sym, k) }
+    }
+    out.set(sec.name, items);
+  }
+  return out;
+}
+
+/** Pages for a frame, with grips on top / per section / not at all. */
 function layout(frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number) {
-  const items = settings.printGrips ? strip() : [];
-  const st = sheetStrip(items, settings, frame.width - 2 * frame.margin, diaW, unit);
-  const fr: Frame = { ...frame, headExtra: st.height };
-  const f = fit(arranged(song), fr, o);
-  return { f, frame: fr, html: renderPages(song, f, fr, o, unit, undefined, st.html) };
+  const n = notation(), w = diaW * (DIA[settings.diaSize] ?? 1);
+  const named = (items: StripItem[]) => items.map(i => ({ ...i, sym: showChord(i.sym, n) }));
+  let fr: Frame = frame, topHtml = '';
+  let secStrip: ((b: Block, colW: number) => { html: string; height: number }) | undefined;
+  if (settings.grips === 'top') {
+    const st = sheetStrip(named(strip()), settings, frame.width - 2 * frame.margin, w, unit);
+    fr = { ...frame, headExtra: st.height }; topHtml = st.html;
+  } else if (settings.grips === 'sections') {
+    const per = sectionGrips(), cache = new Map<string, { html: string; height: number }>();
+    secStrip = (b, colW) => {
+      if (b.part !== 0 || b.occ !== 0) return { html: '', height: 0 };
+      const k = b.section.name + '|' + colW.toFixed(1);
+      if (!cache.has(k)) cache.set(k, sheetStrip(named(per.get(b.section.name) ?? []), settings, colW, w * 0.85, unit));
+      return cache.get(k)!;
+    };
+  }
+  const f = fit(shownSections(), fr, o, secStrip && ((b, colW) => secStrip!(b, colW).height));
+  return { f, frame: fr, html: renderPages(song, f, fr, o, unit, { strip: topHtml, notation: n, sectionStrip: secStrip }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
@@ -72,7 +121,7 @@ function render() {
   drawHead();
   drawStrip();
   const o = printOpts();
-  const { f, frame, html } = layout(a4(headRows(song)), o, 'pt', 40);
+  const { f, frame, html } = layout(printFrame(), o, 'pt', 40);
   last = { f, frame, o };
   const pageW = frame.width * 4 / 3, pageH = frame.height * 4 / 3;
   const box = $('pages');
@@ -117,7 +166,7 @@ const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song
 function drawStrip() {
   const items = strip();
   $('strip').innerHTML = items.length ? items.map(i => {
-    const g = i.grip ? dia({ ...i.grip, n: i.sym }, { ...look() }) : `<div class="nog">${esc(i.sym)}<br><span class="small">geen greep</span></div>`;
+    const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look() }) : `<div class="nog">${esc(i.sym)}<br><span class="small">geen greep</span></div>`;
     return `<button class="sc src-${i.source}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}" title="${esc(i.sym)}: ${SRC_LABEL[i.source]}">${g}<span class="cap">${i.section ? esc(i.section) : SRC_LABEL[i.source]}</span></button>`;
   }).join('') : '<p class="small">Nog geen akkoorden in dit liedje.</p>';
 }
@@ -282,16 +331,16 @@ function chordPanel(sym: string, section: string | null) {
     const scopeLabel = scope ? `alleen ${scope}` : 'dit liedje';
     const srcTxt = r.source === 'section' ? `Gekozen voor ${scope}.` : r.source === 'song' ? 'Gekozen voor dit liedje.'
       : r.source === 'text' ? 'Uit de greeptabel in de tekst. Kies hieronder om hem vast te leggen.' : r.source === 'library' ? 'Voorstel: nog niet gekozen. Tik hieronder een greep.' : 'Dit akkoord ken ik niet; teken hem zelf.';
-    inspTitle(sym + (scope ? ` · ${scope}` : ''));
+    inspTitle(showChord(sym, notation()) + (scope ? ` · ${scope}` : ''));
     body.innerHTML = (section ? `<div class="seg" role="group" aria-label="Geldt voor"><button class="${!scope ? 'on' : ''}" data-scope="">Hele liedje</button><button class="${scope ? 'on' : ''}" data-scope="1">Alleen ${esc(section)}</button></div>` : '') +
       `<p class="small">${srcTxt}</p><div class="detail"></div>` +
       `<div class="row acts">${editing ? `<button class="pri" data-a="savedraft">Gebruik voor ${esc(scopeLabel)}</button><button data-a="canceledit">Annuleren</button>`
         : `<button data-a="edit">Zelf aanpassen</button>${picked ? `<button data-a="clear">Keuze wissen</button>` : ''}`}</div>` +
-      (lib.length && !editing ? `<h3>Bibliotheek</h3><p class="small">Tik een greep om hem te gebruiken voor ${esc(scopeLabel)}.</p><div class="vgrid">${gridHtml(lib, fam, r.grip, sym)}</div>` : '') +
+      (lib.length && !editing ? `<h3>Bibliotheek</h3><p class="small">Tik een greep om hem te gebruiken voor ${esc(scopeLabel)}.</p><div class="vgrid">${gridHtml(lib, fam, r.grip, showChord(sym, notation()))}</div>` : '') +
       `<details class="lookc"><summary>Weergave</summary>${lookControls()}</details>`;
     const det = body.querySelector<HTMLElement>('.detail')!;
     if (editing) { editing = new FretEditor(det, draft ?? r.grip ?? { n: sym, b: 1, f: [0, 0, 0, 0, 0, 0], g: [0, 0, 0, 0, 0, 0] }, g => { draft = g }) }
-    else if (r.grip) new Detail(det, { ...r.grip, n: sym }, g => use({ ...g, n: sym }));
+    else if (r.grip) new Detail(det, { ...r.grip, n: showChord(sym, notation()) }, g => use({ ...g, n: sym }));
     else det.innerHTML = '';
   };
   const use = (g: Grip) => {
@@ -361,18 +410,19 @@ function transpose(d: number) {
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `${isBand ? '<button data-a="hist">Geschiedenis</button>' : ''}<h3>Afdrukken</h3>
-    <div class="row"><label class="small">Max. pagina's <select data-v="maxp">${['1', '2', '3', '4'].map(v => `<option${view.maxp === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label class="small">Kolommen <select data-v="cols">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${view.cols === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    <label class="chk"><input type="checkbox" data-pg${settings.printGrips ? ' checked' : ''}> Grepen bovenaan het blad</label>
+  b.innerHTML = `${isBand ? '<button data-a="hist">Geschiedenis</button>' : ''}<h3>Blad</h3>
+    <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="small">Grepen <select data-v="grips">${[['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']].map(([v, l]) => `<option value="${v}"${settings.grips === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a href="/band" data-nav="band">Band → Weergave</a>. Ze gelden op dit apparaat voor alle liedjes.</p>
     <h3>Delen</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
-    if (t.dataset.v) { (view as any)[t.dataset.v] = t.value; saveView(); rerender() }
-    if (t.matches('[data-pg]')) setSetting('printGrips', t.checked);
+    if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
+    else if (t.dataset.v) setSetting(t.dataset.v as any, t.value as any);
   };
   b.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
@@ -429,7 +479,7 @@ async function historyPanel() {
 function doPrint() {
   render();
   const o = printOpts();
-  $('print').innerHTML = layout(a4(headRows(song)), o, 'pt', 40).html;
+  $('print').innerHTML = layout(printFrame(), o, 'pt', 40).html;
   print();
 }
 let stagePage = 0, wake: any = null;

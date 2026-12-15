@@ -40,32 +40,90 @@ function banner(textHtml: string, buttons: [string, () => void][], input = false
 const closeBanner = () => { $('inbox').hidden = true };
 function leave() { closeBanner(); history.replaceState(null, '', '/liedjes'); route() }
 
+interface Pending { ticket: string; check: string; expires: number; device: boolean }
+const waitingKey = 'akkoord.pending';
+function welcome(me: Me) {
+  app.me = me; emit('me'); leave();
+  toast(`Welkom bij ${me.workspace.name}, ${me.name}!`, 6000, 'nod');
+}
+
+// Keep the random claim ticket out of the URL and scope it to this tab.
+// The four digits on the screen only help people compare requests.
+function waitForApproval(p: Pending) {
+  history.replaceState(null, '', '/band');
+  try { sessionStorage.setItem(waitingKey, JSON.stringify(p)) } catch { /* private tab */ }
+  let stopped = false;
+  function clear() {
+    stopped = true;
+    try { sessionStorage.removeItem(waitingKey) } catch { /* private tab */ }
+  }
+  const cancel = async () => {
+    clear();
+    await api('POST', '/api/claim', { ticket: p.ticket, cancel: true });
+    leave();
+  };
+  const time = new Date(p.expires * 1000).toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'});
+  const hint = p.device ? 'Bevestig op je ingelogde apparaat onder Band.' : 'Vraag een bandlid om dit nummer onder Band te bevestigen.';
+  banner(`<strong class="plate">${esc(p.check)}</strong> · ${hint} Laat deze pagina open tot de bevestiging. Geldig tot ${time}.`,
+    [['Annuleren', cancel]]);
+  async function poll() {
+    if (stopped) return;
+    const r = await api<Me>('POST', '/api/claim', { ticket: p.ticket }, true);
+    if (stopped) return;
+    if (r.status === 202 || r.status === 0 || r.status >= 500 || r.status === 429) {
+      window.setTimeout(poll, r.status === 202 ? 2200 : r.status === 429 ? 60000 : 6000);
+      return;
+    }
+    clear();
+    if (r.ok) welcome(r.j);
+    else banner('De aanvraag is geweigerd, ingetrokken of verlopen.', [['Sluiten', leave]]);
+  }
+  poll();
+}
+
+const problem = (status: number) => status === 429 ? 'Te veel pogingen. Wacht een minuut en probeer opnieuw.'
+  : !status || status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.' : 'De link is verlopen, ingetrokken of ongeldig.';
+
 async function links(): Promise<boolean> {
   const p = location.pathname;
   let m: RegExpExecArray | null;
-  if ((m = /^\/i\/([\w-]+)$/.exec(p))) {
-    const tok = m[1], r = await api('GET', '/api/invites/' + tok);
+  if (p === '/band') {
+    try {
+      const pending = JSON.parse(sessionStorage.getItem(waitingKey) || 'null');
+      if (pending?.ticket) { waitForApproval(pending); return true }
+    } catch { /* storage disabled */ }
+  }
+  if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {
+    const tok = m[1] || m[2], r = await api('GET', '/api/invites/' + tok);
+    let sending = false;
     const join = async (name?: string) => {
-      const j = await api<Me>('POST', '/api/join', name ? { token: tok, name } : { token: tok });
-      if (!j.ok) { banner('Deze link is verlopen of al gebruikt. Vraag een nieuwe.', [['Sluiten', leave]]); return }
-      app.me = j.j; emit('me'); drawWho(); leave(); toast(`Welkom${name ? ' bij ' + j.j.workspace.name : ''}, ${j.j.name}!`, 6000, 'nod');
+      if (sending) return;
+      sending = true;
+      const j = await api('POST', '/api/join', { token: tok, name });
+      if (!j.ok) { banner(problem(j.status), [['Sluiten', leave]]); return }
+      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device });
+      else welcome(j.j);
     };
-    if (r.ok && r.j.member) {
+    if (!r.ok) banner(problem(r.status), [['Sluiten', leave]]);
+    else if (r.j.device && r.j.approval) {
+      banner('Dit apparaat koppelen? Je bevestigt straks een nummer op je ingelogde apparaat.',
+        [['Koppelen', () => join()], ['Niet nu', leave]]);
+    } else if (r.j.member) {
       const already = app.me && app.me.name === r.j.member && app.me.workspace.id === r.j.workspace.id;
       banner(already ? `Dit apparaat is al ingelogd als ${esc(r.j.member)}.` : `Log dit apparaat in als <b>${esc(r.j.member)}</b> (${esc(r.j.workspace.name)}).`,
         already ? [['Sluiten', leave]] : [['Inloggen', () => join()], ['Niet nu', leave]]);
-    } else if (r.ok && app.me && app.me.workspace.id === r.j.workspace.id) banner(`Je bent al lid van “${esc(r.j.workspace.name)}”.`, [['Sluiten', leave]]);
-    else if (r.ok) {
+    } else if (app.me && app.me.workspace.id === r.j.workspace.id) banner(`Je bent al lid van “${esc(r.j.workspace.name)}”.`, [['Sluiten', leave]]);
+    else {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>. Hoe heet je?`, [['Meedoen', go], ['Niet nu', leave]], true);
-    } else banner('Deze uitnodiging is verlopen of ongeldig. Vraag een bandlid om een nieuwe.', [['Sluiten', leave]]);
+      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>. Hoe heet je?`, [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
+    }
     return true;
   }
   if ((m = /^\/s\/([\w-]+)$/.exec(p))) {
     const r = await api('GET', '/api/s/' + m[1]);
     if (r.ok && r.j.kind === 'voicing_sheet') offer(clean(r.j.sheet));
-    else banner('Deze deellink werkt niet (meer).', [['Sluiten', leave]]);
+    else banner(problem(r.status), [['Sluiten', leave]]);
     return true;
   }
   const h = decodeURIComponent(location.hash.slice(1));

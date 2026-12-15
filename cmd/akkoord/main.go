@@ -83,6 +83,7 @@ func invite(args []string) error {
 	baseURL := fs.String("base-url", "http://127.0.0.1:8080", "public URL of the app")
 	wsID := fs.Int64("workspace-id", 0, "workspace to invite to (default: the only one)")
 	newWS := fs.String("new-workspace", "", "create a workspace with this name and invite to it")
+	direct := fs.Bool("direct", false, "issue a single-use recovery link without approval (admin only)")
 	ttl := fs.Duration("ttl", 14*24*time.Hour, "invite lifetime (0 = no expiry)")
 	fs.Parse(args)
 
@@ -118,7 +119,18 @@ func invite(args []string) error {
 		}
 	}
 
-	tok, err := st.CreateInvite(ctx, id, 0, *ttl)
+	members, err := st.Members(ctx, id)
+	if err != nil {
+		return err
+	}
+	var tok string
+	if *direct || len(members) == 0 {
+		tok, err = st.CreateSetup(ctx, id, *ttl)
+	} else {
+		var link store.Issued
+		link, err = st.CreateInvite(ctx, id, 0, *ttl)
+		tok = link.Token
+	}
 	if err != nil {
 		return err
 	}

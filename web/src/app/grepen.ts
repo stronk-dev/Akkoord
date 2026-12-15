@@ -6,6 +6,7 @@ import { NOTES, QUAL } from '../music/theory.ts';
 import { voicing, VO } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
 import { findChord } from '../music/find.ts';
+import { codePath } from './links.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
 import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy } from './core.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
@@ -218,12 +219,21 @@ function sharePanel() {
     if (a === 'link') {
       if (app.me && s.sid && st.revs[s.sid]) {
         const r = await api('POST', `/api/sheets/${s.sid}/share`);
-        if (r.ok) { out(location.origin + r.j.path, 'Link gekopieerd. Wie hem opent, ziet de nieuwste versie, ook zonder account.'); return }
+        if (!r.ok) { msg('Deellink maken lukte niet. Probeer het later opnieuw.'); return }
+        out(location.origin + r.j.path, `Link gekopieerd. Iedereen met de link ziet de nieuwste versie. Intrekken kan bij Band (kenmerk ${r.j.ref.slice(0, 4)}).`);
+        return;
       }
-      out(location.origin + '/#' + await enc2(s), 'Link gekopieerd. De collectie zit in de link zelf; latere wijzigingen gaan niet mee.');
+      out(location.origin + '/#' + await enc2(s), 'Link gekopieerd. Deze lokale kopie kun je niet intrekken. Latere wijzigingen gaan niet mee.');
     }
     if (a === 'imp') {
-      try { const x = await dec2(b.querySelector<HTMLTextAreaElement>('.code')!.value); addCollection(x); msg(`“${cur().name}” toegevoegd (${cur().chords.length} akkoorden).`) }
+      const value = b.querySelector<HTMLTextAreaElement>('.code')!.value;
+      const path = codePath(value);
+      if (path.startsWith('/s/')) {
+        const r = await api('GET', '/api' + path);
+        if (!r.ok || r.j.kind !== 'voicing_sheet') { msg(r.status === 429 ? 'Wacht een minuut en probeer opnieuw.' : 'De deellink is ongeldig of ingetrokken.'); return }
+        addCollection(clean(r.j.sheet)); msg('Collectie toegevoegd.'); return;
+      }
+      try { const x = await dec2(value); addCollection(x); msg(`“${cur().name}” toegevoegd (${cur().chords.length} akkoorden).`) }
       catch { msg('Dat lijkt geen geldige deellink of code.') }
     }
   };

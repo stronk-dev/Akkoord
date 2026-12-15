@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 
@@ -41,7 +43,7 @@ func New(db *sql.DB) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/i/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -60,11 +62,18 @@ func New(db *sql.DB) http.Handler {
 	})
 
 	// Public API (no session).
-	mux.HandleFunc("GET /api/invites/{token}", s.getInvite)
-	mux.HandleFunc("POST /api/join", s.join)
-	mux.HandleFunc("GET /api/s/{token}", s.getShared)
+	proxy, _ := netip.ParseAddr(os.Getenv("AKKOORD_TRUSTED_PROXY"))
+	limits := &attempts{proxy: proxy}
+	mux.HandleFunc("GET /api/invites/{token...}", limits.limit(s.getInvite))
+	mux.HandleFunc("POST /api/claim", limits.limit(s.claim))
+	mux.HandleFunc("POST /api/join", limits.limit(s.join))
+	mux.HandleFunc("GET /api/s/{token}", limits.limit(s.getShared))
 
 	// Member API.
+	mux.Handle("GET /api/requests", s.auth(s.requests))
+	mux.Handle("POST /api/requests/{id}", s.auth(s.decide))
+	mux.Handle("GET /api/links", s.auth(s.links))
+	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
 	mux.Handle("POST /api/logout", s.auth(s.logout))
@@ -138,7 +147,7 @@ func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
 		next.ServeHTTP(w, r)
 	})

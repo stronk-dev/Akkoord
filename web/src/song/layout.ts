@@ -19,6 +19,7 @@ export interface Block {
   part: number; // 0 = whole section or its first stanza group; >0 = continuation
   rows: number;
   chars: number;
+  occ: number; // how many earlier blocks started this same section (repeats)
 }
 
 function lineChars(l: Section['lines'][number]): number {
@@ -40,6 +41,7 @@ function measure(section: Section, lines: Section['lines'], part: number): Block
   return {
     section: { name: header, lines },
     part,
+    occ: 0,
     rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l), 0),
     chars: Math.max(header.length, ...lines.map(lineChars), 1),
   };
@@ -56,8 +58,13 @@ export function blocks(sections: Section[], splitStanzas = false): Block[] {
     }
     if (cur.length || !part) out.push(measure(s, cur, part));
   }
+  const seen = new Map<string, number>();
+  for (const b of out) if (b.part === 0) { b.occ = seen.get(b.section.name) ?? 0; seen.set(b.section.name, b.occ + 1) }
   return out;
 }
+
+/** Fixed extra height inside a block (e.g. a grip strip), in frame units, for a column width. */
+export type Extra = (b: Block, colW: number) => number;
 
 export interface Frame {
   width: number; // pt (print) or px (screen)
@@ -93,18 +100,20 @@ export interface Fit {
 }
 
 /** Place blocks at a given font size and column count; null if something can't fit. */
-export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: FitOptions): Placed[] | null {
+export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: FitOptions, extra?: Extra): Placed[] | null {
   const colW = (frame.width - 2 * frame.margin - (ncols - 1) * frame.gutter) / ncols;
   const rowH = o.lineHeight * font;
   const colRows = (frame.height - 2 * frame.margin) / rowH;
   const headRows = frame.headRows; // head rows are sized relative to the body font too
   const placed: Placed[] = [];
   let page = 0, col = 0, y = 0;
-  const extra = (frame.headExtra ?? 0) / rowH;
-  const avail = () => colRows - (page === 0 ? headRows + extra : 0);
+  const headEx = (frame.headExtra ?? 0) / rowH;
+  const avail = () => colRows - (page === 0 ? headRows + headEx : 0);
   for (let i = 0; i < bs.length; i++) {
-    const b = bs[i];
-    if (b.chars * o.charWidth * font > colW) return null;
+    const b0 = bs[i];
+    if (b0.chars * o.charWidth * font > colW) return null;
+    const ex = extra ? extra(b0, colW) / rowH : 0;
+    const b = ex ? { ...b0, rows: b0.rows + ex } : b0;
     const gap = y > 0 ? ROWS.gap : 0;
     if (y + gap + b.rows > avail()) {
       col++; y = 0;
@@ -122,13 +131,13 @@ export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: 
 
 const pagesOf = (p: Placed[]) => (p.length ? p[p.length - 1].page + 1 : 1);
 
-export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT): Fit {
+export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT, extra?: Extra): Fit {
   for (const split of [false, true]) {
     const bs = blocks(sections, split);
     const fewest = (font: number) => {
       let b = Infinity;
       for (const n of o.columns) {
-        const p = pack(bs, frame, font, n, o);
+        const p = pack(bs, frame, font, n, o, extra);
         if (p) b = Math.min(b, pagesOf(p));
       }
       return b;
@@ -141,7 +150,7 @@ export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT): F
     let pick: Fit | null = null;
     for (const n of o.columns) {
       for (let f = o.maxFont; f >= o.minFont - 1e-9; f -= o.step) {
-        const p = pack(bs, frame, f, n, o);
+        const p = pack(bs, frame, f, n, o, extra);
         if (p && pagesOf(p) <= best) {
           if (!pick || f > pick.font + 1e-9)
             pick = { font: f, columns: n, pages: pagesOf(p), split, over: false, placed: p, blocks: bs };
@@ -160,6 +169,13 @@ export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT): F
 /** Frame for an A4 portrait page in points. */
 export function a4(headRows = 3.2): Frame {
   return { width: 595.28, height: 841.89, margin: 36, gutter: 22, headRows };
+}
+
+export const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
+/** Frame for a portrait page in points. */
+export function paper(size: keyof typeof PAPER, margin: number, headRows = 3.2): Frame {
+  const [width, height] = PAPER[size];
+  return { width, height, margin, gutter: Math.max(14, margin * 0.6), headRows };
 }
 
 /** Rows needed for the title block. */

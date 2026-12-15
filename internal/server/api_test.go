@@ -63,7 +63,7 @@ func newClient(t *testing.T, url string) *client {
 
 func joined(t *testing.T, ts *httptest.Server, st *store.Store, wsID int64, name string) *client {
 	t.Helper()
-	tok, err := st.CreateInvite(context.Background(), wsID, 0, time.Hour)
+	tok, err := st.CreateSetup(context.Background(), wsID, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestAuthAndInvites(t *testing.T) {
 		t.Fatalf("bogus join = %d", code)
 	}
 
-	tok, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+	tok, _ := st.CreateSetup(ctx, ws, time.Hour)
 	var inv struct{ Workspace store.Workspace }
 	if code := anon.do("GET", "/api/invites/"+tok, nil, &inv); code != 200 || inv.Workspace.Name != "Band" {
 		t.Fatalf("invite lookup = %d %+v", code, inv)
@@ -110,7 +110,7 @@ func TestAuthAndInvites(t *testing.T) {
 		t.Fatalf("create invite = %d", code)
 	}
 	b := newClient(t, ts.URL)
-	b.do("POST", "/api/join", map[string]string{"token": ci.Token, "name": "Bas"}, nil)
+	approveJoin(t, a, b, ci.Token, "Bas")
 	var ms []store.Member
 	b.do("GET", "/api/members", nil, &ms)
 	if len(ms) != 2 {
@@ -118,7 +118,7 @@ func TestAuthAndInvites(t *testing.T) {
 	}
 
 	// Expired invites are refused.
-	exp, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+	exp, _ := st.CreateSetup(ctx, ws, time.Hour)
 	st.DB.Exec(`UPDATE invites SET expires_at = 1 WHERE token_hash = ?`, store.HashToken(exp))
 	if code := anon.do("POST", "/api/join", map[string]string{"token": exp, "name": "x"}, nil); code != 404 {
 		t.Fatalf("expired join = %d", code)
@@ -228,7 +228,7 @@ func TestSessionCookieSlidesAndSecureBehindCloudflare(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
 	ws, _ := st.CreateWorkspace(ctx, "Band")
-	tok, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+	tok, _ := st.CreateSetup(ctx, ws, time.Hour)
 
 	req, _ := http.NewRequest("POST", ts.URL+"/api/join", strings.NewReader(`{"token":"`+tok+`","name":"A"}`))
 	req.Header.Set("X-Akkoord", "1")
@@ -285,11 +285,12 @@ func TestDeviceLinksAndRemoval(t *testing.T) {
 		Member    string
 	}
 	phone.do("GET", "/api/invites/"+dl.Token, nil, &info)
-	if info.Member != "Anna" {
+	if info.Member != "" {
 		t.Fatalf("device link info = %+v", info)
 	}
 	var me store.Member
-	if code := phone.do("POST", "/api/join", map[string]string{"token": dl.Token}, &me); code != 200 || me.DisplayName != "Anna" {
+	approveJoin(t, a, phone, dl.Token, "")
+	if code := phone.do("GET", "/api/me", nil, &me); code != 200 || me.DisplayName != "Anna" {
 		t.Fatalf("device join = %d %+v", code, me)
 	}
 	var ms []store.Member
@@ -302,7 +303,7 @@ func TestDeviceLinksAndRemoval(t *testing.T) {
 		t.Fatalf("reused device link = %d", code)
 	}
 	// A band invite still needs a name.
-	inv, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+	inv, _ := st.CreateSetup(ctx, ws, time.Hour)
 	if code := newClient(t, ts.URL).do("POST", "/api/join", map[string]string{"token": inv}, nil); code != 400 {
 		t.Fatalf("nameless band join = %d", code)
 	}
