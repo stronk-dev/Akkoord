@@ -301,6 +301,10 @@ textarea#src:focus-visible{outline:none}
 #pages.screen.scroll{gap:0;overflow-y:auto;scrollbar-gutter:stable;justify-content:flex-start}
 .pnav{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut);flex:none}.pnav button{min-height:26px;padding:0 8px}
 #pages.screen.scroll .ak-pn{display:none}
+#vSongs:not([data-sheet=paper]) #pFit{display:none}
+#pages.fitw{overflow-y:auto;scrollbar-gutter:stable}
+#pages.fitp,#pages.fita{overflow:hidden;justify-content:center}
+#pages .pw[hidden]{display:none}
 #pages.across{flex-direction:row;align-items:flex-start;justify-content:safe center}
 .pw{flex:none;box-shadow:0 2px 12px rgba(0,0,0,.18)}
 .pw .ak-page{transform-origin:top left}
@@ -547,6 +551,7 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
         <div class="prev"><div class="pinfo"><span id="pInfo"></span><span class="pctl">
           <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Podium: precies wat het podium op dit scherm laat zien (indeling instelbaar op het podium)">Podium</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt">Papier</button></span>
+          <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's">Breedte</button></span>
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
           <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
           <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters (meer pagina's mag via ⋯ → Blad)">A+</button></span></div><div id="pages"></div></div>

@@ -72,7 +72,7 @@ const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = 'akkoord.songs.draft.', LS_VIEW = 'akkoord.songs.view';
 let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
-const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', sheet: 'screen' as 'paper' | 'screen', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
+const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', sheet: 'screen' as 'paper' | 'screen', fit: 'page' as 'page' | 'all' | 'width', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
 if ('mode' in view) { view.edit = view.mode !== 'read'; view.tab = view.mode === 'grips' ? 'grips' : 'text'; delete (view as any).mode } // older layout setting
 const narrow = () => innerWidth <= 1100;
 const saveView = () => store(LS_VIEW, view);
@@ -212,6 +212,12 @@ function stageLayout(v: View, scroll: boolean) {
     : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
   return layout(v, frame, o, 'px', Math.min(innerWidth, innerHeight) / 11);
 }
+function pageNav(n: number) {
+  const nav = document.createElement('div');
+  nav.className = 'pnav';
+  nav.innerHTML = `<button data-pg="-1" aria-label="Vorige"${prevPage ? '' : ' disabled'}>${icon('left')}</button><span>${prevPage + 1} / ${n}</span><button data-pg="1" aria-label="Volgende"${prevPage < n - 1 ? '' : ' disabled'}>${icon('right')}</button>`;
+  return nav;
+}
 /** Podium view in the sheet pane: what the stage will show on this screen, scaled to fit. */
 function renderScreen(v: View) {
   const box = $('pages');
@@ -237,12 +243,7 @@ function renderScreen(v: View) {
     w.append(p);
     return w;
   }));
-  if (!scroll && n > 1) {
-    const nav = document.createElement('div');
-    nav.className = 'pnav';
-    nav.innerHTML = `<button data-pg="-1" aria-label="Vorig scherm"${prevPage ? '' : ' disabled'}>${icon('left')}</button><span>${prevPage + 1} / ${n}</span><button data-pg="1" aria-label="Volgend scherm"${prevPage < n - 1 ? '' : ' disabled'}>${icon('right')}</button>`;
-    box.append(nav);
-  }
+  if (!scroll && n > 1) box.append(pageNav(n));
   box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   const info = [`Podium · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
@@ -264,27 +265,33 @@ function render() {
   if (view.sheet === 'screen') return renderScreen(v);
   const { f, frame, html } = layout(v, printFrame(v), o, 'pt', 40);
   last = { f, frame, o };
-  $('pages').classList.remove('screen', 'scroll');
-  const pageW = frame.width * 4 / 3, pageH = frame.height * 4 / 3;
   const box = $('pages');
-  // Wide box: pages side by side, each fitted to the height. Tall box: stacked, fitted to the width.
-  const bw = box.clientWidth - 24, bh = box.clientHeight - 28, cap = view.edit ? 1 : 1.25;
-  // Side by side only when the pages stay nearly as large as stacked ones (big landscape screens).
-  const n = f.pages, stacked = Math.min(cap, bw / pageW);
-  const side = Math.min(cap, bh / pageH, Math.max((bw - 14 * (n - 1)) / (n * pageW), bw / (1.6 * pageW)));
-  const across = bh > 200 && side >= stacked * 0.72 && side < stacked;
-  const s = across ? side : stacked;
-  box.classList.toggle('across', across);
+  box.classList.remove('screen', 'scroll');
+  const pageW = frame.width * 4 / 3, pageH = frame.height * 4 / 3;
+  // Pagina: one whole page in view, flip with arrows / wheel. Alles: every page side by side
+  // in view. Breedte: page width, scroll (gutter reserved so the scrollbar can't resize).
+  const fit = view.fit, n = f.pages;
+  const bw = box.clientWidth - 16, bh = box.clientHeight - 24;
+  prevPage = Math.max(0, Math.min(n - 1, prevPage));
+  const s = fit === 'width' ? Math.min(1.5, bw / pageW)
+    : fit === 'all' ? Math.min(bh / pageH, (bw - 14 * (n - 1)) / (n * pageW))
+    : Math.min(bw / pageW, (bh - (n > 1 ? 34 : 0)) / pageH);
+  box.classList.toggle('across', fit === 'all');
+  box.classList.toggle('fitw', fit === 'width'); box.classList.toggle('fitp', fit === 'page'); box.classList.toggle('fita', fit === 'all');
+  const top = box.scrollTop;
   const tmp = document.createElement('div');
   tmp.innerHTML = html;
-  box.replaceChildren(...[...tmp.children].map(p => {
+  box.replaceChildren(...[...tmp.children].map((p, i) => {
     const w = document.createElement('div');
     w.className = 'pw';
-    w.style.cssText = `width:${pageW * s}px;height:${pageH * s}px`;
+    w.hidden = fit === 'page' && i !== prevPage;
+    w.style.cssText = `width:${Math.floor(pageW * s)}px;height:${Math.floor(pageH * s)}px`;
     (p as HTMLElement).style.transform = `scale(${s})`;
     w.append(p);
     return w;
   }));
+  if (fit === 'page' && n > 1) box.append(pageNav(n));
+  box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${f.font}pt`];
   if (f.over) w.push(`<b>past niet op ${o.maxPages} pagina${o.maxPages! > 1 ? "'s" : ''}</b>`);
@@ -652,6 +659,7 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
+  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-pf]')) b.classList.toggle('on', b.dataset.pf === view.fit);
   const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
@@ -674,6 +682,7 @@ function bindPanes() {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
     if (b.dataset.sv) { view.sheet = b.dataset.sv as 'paper' | 'screen'; saveView(); drawPanes(); rerender() }
+    if (b.dataset.pf) { view.fit = b.dataset.pf as typeof view.fit; prevPage = 0; saveView(); drawPanes(); rerender() }
     if (b.dataset.ts) {
       const order = ['compact', 'normal', 'large', 'xl'] as const, i = order.indexOf(settings.textSize) + +b.dataset.ts;
       if (i >= 0 && i < order.length) setSetting('textSize', order[i]); else toast(i < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet; meer pagina’s toestaan kan onder ⋯ → Blad.');
@@ -1225,7 +1234,7 @@ function bind() {
   let boxSz = '';
   new ResizeObserver(() => {
     const b = $('pages'), k = `${b.clientWidth}x${b.clientHeight}`;
-    if (view.sheet !== 'screen' || k === boxSz) return;
+    if (k === boxSz) return;
     boxSz = k; rerender();
   }).observe($('pages'));
   $('pages').addEventListener('click', e => {
@@ -1235,7 +1244,7 @@ function bind() {
   // Wheel / swipe over the preview flips screens too.
   let wheelT = 0;
   $('pages').addEventListener('wheel', e => {
-    if (view.sheet !== 'screen' || $('pages').classList.contains('scroll') || !$('pages').querySelector('.pnav')) return;
+    if (!$('pages').querySelector('.pnav')) return;
     e.preventDefault();
     if (Date.now() - wheelT < 350 || Math.abs(e.deltaY) < 10) return;
     wheelT = Date.now(); prevPage += e.deltaY > 0 ? 1 : -1; rerender();
