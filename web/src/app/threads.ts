@@ -1,0 +1,82 @@
+// Overleg logic without DOM: thread and proposal types as the server sends
+// them, votes grouped per choice, a proposal's state, anchors as links, and
+// the list filters. Unit-tested in threads.test.ts.
+
+export type Kind = 'topic' | 'add' | 'drop';
+export type Choice = 'ja' | 'nee' | 'neutraal';
+export type Result = 'open' | 'aangenomen' | 'verworpen';
+export interface Vote { member: number; name: string; choice: Choice }
+export interface Thread {
+  id: number; kind: Kind; title: string;
+  song?: number; song_title?: string; song_status?: string; song_archived?: boolean; section?: string;
+  setlist?: number; setlist_name?: string; event?: number; event_day?: string; item?: string;
+  artist?: string; link?: string;
+  created_by: number; creator: string; created_at: number; last_at: number; last_by?: string; last_body?: string;
+  messages: number; unread: number;
+  closed_at?: number; closer?: string; outcome?: 'applied' | 'closed';
+  votes?: Vote[]; members?: number; result?: Result;
+}
+
+export const CHOICES: [Choice, string][] = [['ja', 'Ja'], ['nee', 'Nee'], ['neutraal', 'Maakt niet uit']];
+export const KIND_LABEL: Record<Kind, string> = { topic: 'Onderwerp', add: 'Voorstel: nieuw liedje', drop: 'Voorstel: liedje eruit' };
+
+/** Votes per choice, in the order they came in. */
+export function byChoice(votes: Vote[] = []): Record<Choice, Vote[]> {
+  const out: Record<Choice, Vote[]> = { ja: [], nee: [], neutraal: [] };
+  for (const v of votes) out[v.choice]?.push(v);
+  return out;
+}
+
+/** Where a proposal stands: open (voting), accepted or rejected (not acted on
+ *  yet), applied (someone carried it out) or closed (without action). */
+export type State = 'open' | 'accepted' | 'rejected' | 'applied' | 'closed';
+export function state(t: Thread): State | null {
+  if (t.kind === 'topic') return null;
+  if (t.closed_at) return t.outcome === 'applied' ? 'applied' : 'closed';
+  return t.result === 'aangenomen' ? 'accepted' : t.result === 'verworpen' ? 'rejected' : 'open';
+}
+export const STATE_LABEL: Record<State, string> = { open: 'Stemmen', accepted: 'Aangenomen', rejected: 'Verworpen', applied: 'Uitgevoerd', closed: 'Afgesloten' };
+
+/** "2 van 4 gestemd" plus who still can. */
+export function turnout(t: Thread): string {
+  const n = t.votes?.length ?? 0, m = t.members ?? 0;
+  return `${n} van ${m} gestemd`;
+}
+
+/** What applying does, as a button label; null when it can't be applied (now). */
+export function applyLabel(t: Thread): string | null {
+  if (state(t) !== 'accepted') return null;
+  if (t.kind === 'drop') return 'Naar het archief';
+  return t.song ? 'Naar Uitzoeken' : 'Liedje aanmaken';
+}
+
+export interface Anchor { label: string; href?: string; kind: 'song' | 'section' | 'setlist' | 'event' }
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+/** The thread's anchors as chips/links. withSong=false: on the song's own page. */
+export function anchors(t: Thread, withSong = true): Anchor[] {
+  const out: Anchor[] = [];
+  if (t.song && withSong) out.push({ kind: 'song', label: t.song_title || 'Liedje', href: `/liedjes/${t.song}` });
+  if (t.section) out.push({ kind: 'section', label: t.section });
+  if (t.setlist) out.push({ kind: 'setlist', label: t.setlist_name || 'Setlijst', href: `/setlijsten/${t.setlist}` });
+  if (t.event) out.push({ kind: 'event', label: `Repetitie ${t.event_day ? shortDay(t.event_day) : ''}`.trim(), href: `/repetitie/${t.event}` });
+  return out;
+}
+
+export type Filter = '' | 'voorstellen' | 'ongelezen';
+/** Threads for a list: newest activity first (the server's order), open
+ *  proposals first when filtering on proposals. */
+export function filterThreads(ts: Thread[], f: Filter): Thread[] {
+  if (f === 'ongelezen') return ts.filter(t => t.unread > 0);
+  if (f === 'voorstellen') {
+    const p = ts.filter(t => t.kind !== 'topic');
+    return [...p.filter(t => !t.closed_at), ...p.filter(t => t.closed_at)];
+  }
+  return ts;
+}
+
+/** An http(s) link, or '' when empty; null when it is not a usable link. */
+export function cleanLink(s: string): string | null {
+  const v = s.trim();
+  if (!v) return '';
+  try { const u = new URL(v); return (u.protocol === 'http:' || u.protocol === 'https:') && !/\s/.test(v) ? v : null } catch { return null }
+}
