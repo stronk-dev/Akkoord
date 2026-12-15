@@ -209,7 +209,7 @@ try {
   const ed = await A.until(`return window.__ed`);
   const ids = (await A.ev(`return ${R}`)).chapters.map(c => c.id);
   check(ed && ed.recording === id && JSON.stringify(ed.chapters) === JSON.stringify(ids), '"Selectie publiceren als eigen opname" hands over the chosen chapter ids', ed);
-  check(ed?.taken && await A.until(`const d=document.getElementById('rReview');return d?.open&&[...d.querySelectorAll('input')].filter(i=>i.checked).length===${ids.length}`), 'the publishing dialog takes it, with those songs ticked', ed);
+  check(ed?.taken && await A.until(`const d=document.getElementById('rReview');return d?.open&&[...d.querySelectorAll('.rReviewList input')].filter(i=>i.checked).length===${ids.length}`), 'the publishing dialog takes it, with those songs ticked', ed);
   await A.click('#rReview [data-pick=cancel]');
   await A.until(`return !document.getElementById('rReview')`);
 
