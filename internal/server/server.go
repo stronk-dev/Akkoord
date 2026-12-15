@@ -62,6 +62,13 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("PUT /api/sheets/{id}", s.auth(s.putSheet))
 	mux.Handle("DELETE /api/sheets/{id}", s.auth(s.deleteSheet))
 	mux.Handle("POST /api/sheets/{id}/share", s.auth(s.shareSheet))
+	mux.Handle("GET /api/songs", s.auth(s.listSongs))
+	mux.Handle("POST /api/songs", s.auth(s.createSong))
+	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
+	mux.Handle("PUT /api/songs/{id}", s.auth(s.putSong))
+	mux.Handle("DELETE /api/songs/{id}", s.auth(s.deleteSong))
+	mux.Handle("GET /api/songs/{id}/revisions", s.auth(s.listRevisions))
+	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
 
 	return securityHeaders(csrf(mux))
 }
@@ -151,7 +158,7 @@ func clearSession(w http.ResponseWriter, r *http.Request) {
 
 // ---------- JSON helpers ----------
 
-const maxBody = 256 << 10
+const maxBody = 512 << 10
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))

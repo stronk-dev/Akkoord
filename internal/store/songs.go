@@ -1,0 +1,273 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// SongMeta is the cached metadata of a song's head revision.
+type SongMeta struct {
+	Title, Artist, Key string
+	Capo               int
+}
+
+var (
+	reHeader = regexp.MustCompile(`^\s*\[[^\]]{1,60}\]\s*$`)
+	reKV     = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$`)
+	reRule   = regexp.MustCompile(`^[\s\-=_*~#.]+$`)
+	reBy     = regexp.MustCompile(`(?i)^(.*?)\s+(?:chords|tab|tabs|akkoorden)?\s*(?:by|door|van)\s+(.+)$`)
+	reDash   = regexp.MustCompile(`^(.*?)\s+[-–—]\s+(.+)$`)
+	reGrip   = regexp.MustCompile(`^\s*\S+\s*[=:]?\s+(?:[xX\d]{6}|(?:(?:[xX]|\d{1,2})[\s-]){5}(?:[xX]|\d{1,2}))\s*$`)
+)
+
+// ExtractMeta mirrors the metadata rules of web/src/song/parse.ts closely
+// enough for list views; the client parser stays authoritative.
+func ExtractMeta(body string) SongMeta {
+	var m SongMeta
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	first := ""
+	for _, l := range lines {
+		if reHeader.MatchString(l) {
+			break
+		}
+		if strings.TrimSpace(l) == "" || reRule.MatchString(l) || reGrip.MatchString(l) {
+			continue
+		}
+		if kv := reKV.FindStringSubmatch(l); kv != nil && !strings.EqualFold(kv[1], "http") && !strings.EqualFold(kv[1], "https") {
+			switch strings.ToLower(strings.TrimSpace(kv[1])) {
+			case "title":
+				m.Title = kv[2]
+			case "artist":
+				m.Artist = kv[2]
+			case "key":
+				m.Key = kv[2]
+			case "capo":
+				m.Capo, _ = strconv.Atoi(strings.TrimSpace(kv[2]))
+			}
+			continue
+		}
+		if first == "" {
+			first = strings.TrimSpace(l)
+		}
+	}
+	if first != "" {
+		t, a := first, ""
+		if x := reBy.FindStringSubmatch(first); x != nil {
+			t, a = x[1], x[2]
+		} else if x := reDash.FindStringSubmatch(first); x != nil {
+			t, a = x[2], x[1]
+		}
+		if m.Title == "" {
+			m.Title = strings.TrimSpace(t)
+		}
+		if m.Artist == "" {
+			m.Artist = strings.TrimSpace(a)
+		}
+	}
+	return m
+}
+
+type SongInfo struct {
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	Artist     string `json:"artist"`
+	Key        string `json:"key"`
+	Capo       int    `json:"capo"`
+	Rev        int64  `json:"rev"` // head revision id
+	UpdatedAt  int64  `json:"updated_at"`
+	UpdatedBy  string `json:"updated_by"`
+	VoicingRef *int64 `json:"voicing_sheet_id"`
+}
+
+type SongDoc struct {
+	SongInfo
+	Body string `json:"body"`
+}
+
+const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
+	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
+	s.voicing_sheet_id`
+
+func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
+	var s SongInfo
+	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef}, extra...)...)
+	return s, err
+}
+
+func (s *Store) Songs(ctx context.Context, workspaceID int64) ([]SongInfo, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+songCols+` FROM songs s
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL ORDER BY s.title COLLATE NOCASE, s.id`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SongInfo{}
+	for rows.Next() {
+		si, err := scanSong(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, si)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Song(ctx context.Context, workspaceID, id int64) (SongDoc, error) {
+	var d SongDoc
+	si, err := scanSong(s.DB.QueryRowContext(ctx, `SELECT `+songCols+`, r.body FROM songs s
+		JOIN revisions r ON r.id = s.head_revision_id
+		WHERE s.workspace_id = ? AND s.id = ? AND s.deleted_at IS NULL`, workspaceID, id), &d.Body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrNotFound
+	}
+	d.SongInfo = si
+	return d, err
+}
+
+func (s *Store) CreateSong(ctx context.Context, workspaceID, authorID int64, body string) (SongDoc, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	defer tx.Rollback()
+	t := now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO songs(workspace_id, created_at, updated_at) VALUES (?,?,?)`, workspaceID, t, t)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	id, _ := res.LastInsertId()
+	if err := writeRevision(ctx, tx, id, nil, authorID, body, t); err != nil {
+		return SongDoc{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return SongDoc{}, err
+	}
+	return s.Song(ctx, workspaceID, id)
+}
+
+func writeRevision(ctx context.Context, tx *sql.Tx, songID int64, parent *int64, authorID int64, body string, t int64) error {
+	res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at) VALUES (?,?,?,?,?)`,
+		songID, parent, authorID, body, t)
+	if err != nil {
+		return err
+	}
+	rid, _ := res.LastInsertId()
+	return setHead(ctx, tx, songID, rid, body, t)
+}
+
+func setHead(ctx context.Context, tx *sql.Tx, songID, rid int64, body string, t int64) error {
+	m := ExtractMeta(body)
+	_, err := tx.ExecContext(ctx, `UPDATE songs SET head_revision_id = ?, title = ?, artist = ?, key = ?, capo = ?, updated_at = ? WHERE id = ?`,
+		rid, m.Title, m.Artist, m.Key, m.Capo, t, songID)
+	return err
+}
+
+// CoalesceWindow: consecutive saves by the same member within this window
+// update their head revision instead of adding one per autosave.
+const CoalesceWindow = 10 * time.Minute
+
+// SaveSong stores body as a new head revision if base is still the head.
+// Otherwise it returns ErrStale with the current document; nothing is overwritten.
+func (s *Store) SaveSong(ctx context.Context, workspaceID, id, base, authorID int64, body string) (SongDoc, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	defer tx.Rollback()
+	var head int64
+	var headAuthor sql.NullInt64
+	var headBody string
+	var headAt int64
+	var hasParent bool
+	err = tx.QueryRowContext(ctx, `SELECT s.head_revision_id, r.author_id, r.body, r.created_at, r.parent_id IS NOT NULL
+		FROM songs s JOIN revisions r ON r.id = s.head_revision_id
+		WHERE s.workspace_id = ? AND s.id = ? AND s.deleted_at IS NULL`, workspaceID, id).
+		Scan(&head, &headAuthor, &headBody, &headAt, &hasParent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SongDoc{}, ErrNotFound
+	}
+	if err != nil {
+		return SongDoc{}, err
+	}
+	if head != base {
+		tx.Rollback()
+		cur, err := s.Song(ctx, workspaceID, id)
+		if err != nil {
+			return SongDoc{}, err
+		}
+		return cur, ErrStale
+	}
+	if body != headBody {
+		t := now()
+		// Coalesce an edit session, but never into the song's first revision,
+		// so the original text always stays retrievable.
+		if hasParent && headAuthor.Valid && headAuthor.Int64 == authorID && t-headAt < int64(CoalesceWindow/time.Second) {
+			if _, err := tx.ExecContext(ctx, `UPDATE revisions SET body = ? WHERE id = ?`, body, head); err != nil {
+				return SongDoc{}, err
+			}
+			if err := setHead(ctx, tx, id, head, body, t); err != nil {
+				return SongDoc{}, err
+			}
+		} else if err := writeRevision(ctx, tx, id, &head, authorID, body, t); err != nil {
+			return SongDoc{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return SongDoc{}, err
+	}
+	return s.Song(ctx, workspaceID, id)
+}
+
+func (s *Store) DeleteSong(ctx context.Context, workspaceID, id int64) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET deleted_at = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`, now(), workspaceID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	_, err = s.DB.ExecContext(ctx, `DELETE FROM share_links WHERE workspace_id = ? AND kind = 'song' AND target_id = ?`, workspaceID, id)
+	return err
+}
+
+type Revision struct {
+	ID        int64  `json:"id"`
+	ParentID  *int64 `json:"parent_id"`
+	Author    string `json:"author"`
+	CreatedAt int64  `json:"created_at"`
+	Size      int    `json:"size"`
+}
+
+func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Revision, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body)
+		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
+		WHERE s.workspace_id = ? AND s.id = ? ORDER BY r.id DESC LIMIT 500`, workspaceID, songID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Revision{}
+	for rows.Next() {
+		var r Revision
+		if err := rows.Scan(&r.ID, &r.ParentID, &r.Author, &r.CreatedAt, &r.Size); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) RevisionBody(ctx context.Context, workspaceID, songID, revID int64) (string, error) {
+	var body string
+	err := s.DB.QueryRowContext(ctx, `SELECT r.body FROM revisions r JOIN songs s ON s.id = r.song_id
+		WHERE s.workspace_id = ? AND s.id = ? AND r.id = ?`, workspaceID, songID, revID).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return body, err
+}
