@@ -544,10 +544,11 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
 		`UPDATE comments SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
-		`UPDATE polls SET created_by = ?2 WHERE created_by = ?1`,
-		`INSERT OR IGNORE INTO poll_votes(poll_id, member_id, choice, at) SELECT poll_id, ?2, choice, at FROM poll_votes WHERE member_id = ?1`,
-		`INSERT INTO comment_reads(member_id, song_id, seen_at) SELECT ?2, song_id, seen_at FROM comment_reads WHERE member_id = ?1
-			ON CONFLICT(member_id, song_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
+		`UPDATE threads SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE threads SET closed_by = ?2 WHERE closed_by = ?1`,
+		`INSERT OR IGNORE INTO thread_votes(thread_id, member_id, choice, at) SELECT thread_id, ?2, choice, at FROM thread_votes WHERE member_id = ?1`,
+		`INSERT INTO thread_reads(member_id, thread_id, seen_at) SELECT ?2, thread_id, seen_at FROM thread_reads WHERE member_id = ?1
+			ON CONFLICT(member_id, thread_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

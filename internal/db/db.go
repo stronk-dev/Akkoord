@@ -77,9 +77,17 @@ func migrations() ([]migration, error) {
 // Migrate applies every migration newer than PRAGMA user_version, each in its
 // own transaction together with the version bump.
 func Migrate(ctx context.Context, conn *sql.DB) error {
+	return migrateTo(ctx, conn, 0)
+}
+
+// migrateTo migrates up to version upto (0: the latest).
+func migrateTo(ctx context.Context, conn *sql.DB, upto int) error {
 	ms, err := migrations()
 	if err != nil {
 		return err
+	}
+	if upto > 0 && upto < len(ms) {
+		ms = ms[:upto]
 	}
 	var cur int
 	if err := conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&cur); err != nil {

@@ -1,7 +1,8 @@
 // Browser test of Overleg with two members: a rehearsal agenda that follows
 // live (now playing, checks, notes), a note promoted into the song text as a
-// new revision, carrying open items to the next rehearsal, a song thread with
-// an unread dot, and a poll that closes at quorum and moves the song's status.
+// new revision, carrying open items to the next rehearsal, song threads with an
+// unread dot, a band-wide thread from the Band page, and proposals to add and
+// to drop a song that a member applies with one click after the vote.
 // usage: node test/e2e/overleg.mjs <baseURL> <invite1> <invite2>   (see run.sh)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
@@ -86,33 +87,92 @@ try {
   check(nx && nx.items[0].topic === 'Setlijst zaterdag' && nx.items[0].from === ev.id, 'carry: open item on the next agenda', nx);
   check(await A.until(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.items[1].moved===${ev2.id}`), 'carry: marked as moved here');
 
-  // Thread: B writes, A gets an unread dot in the songs list, reading clears it.
+  // Song threads: B starts one on a section; A gets an unread dot in the songs list.
   await A.go(`/liedjes/${song.id}`);
-  await call(B, 'POST', '/api/comments', { song: song.id, section: 'Couplet', text: 'Couplet iets langzamer?' });
+  const t1 = (await call(B, 'POST', '/api/threads', { title: 'Couplet tempo', song: song.id, section: 'Couplet', text: 'Couplet iets langzamer?' })).j;
+  check(t1?.id && t1.section === 'Couplet', 'thread: B starts one on a section', t1);
   check(await A.until(`return !!document.querySelector('#sList [data-k="b${song.id}"] .udot')`), 'thread: unread dot in the songs list');
   check(await A.until(`return !document.getElementById('sTalk').hidden&&document.getElementById('sTalk').classList.contains('unread')`), 'thread: Overleg button marked');
   await A.click('#sTalk');
-  check(await A.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('Couplet iets langzamer?')`), 'thread: comment shown in the song panel');
-  check(await A.ev(`return document.querySelector('#inspB .tkc').textContent.includes('repetitie')`), 'thread: the rehearsal note is in the thread too');
-  check(await A.until(`return !document.querySelector('#sList [data-k="b${song.id}"] .udot')`), 'thread: reading clears the dot');
-  check(await A.ev(`const li=[...document.querySelectorAll('#inspB .tkc li[data-c]')].find(l=>l.textContent.includes('langzamer'));return !!li&&!li.querySelector('[data-a=cedit],[data-a=cdel]')`), 'thread: no edit/delete on someone else\'s comment');
+  check(await A.until(`const r=[...document.querySelectorAll('#inspB .tkrow')].map(b=>b.textContent);return r.length===2&&r.some(t=>t.includes('Couplet tempo'))&&r.some(t=>t.includes('Repetitienotities'))`), 'thread: the song lists its threads, the rehearsal notes too');
+  await A.click(`#inspB [data-open="${t1.id}"]`);
+  check(await A.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('Couplet iets langzamer?')&&document.querySelector('#inspB .tkh')?.textContent.includes('Couplet tempo')`), 'thread: opens with its title and message');
+  check(await A.ev(`const li=document.querySelector('#inspB .tkc li[data-c]');return !!li&&!li.querySelector('[data-a=cedit],[data-a=cdel]')&&!!li.querySelector('.av')`), 'thread: no edit/delete on someone else\'s message; avatar shown');
+  await A.click('#inspB [data-a=back]');
+  const notes = (await call(A, 'GET', `/api/threads?song=${song.id}`)).j.find(t => t.title === 'Repetitienotities');
+  await A.until(`return !!document.querySelector('#inspB [data-open="${notes.id}"]')`);
+  await A.click(`#inspB [data-open="${notes.id}"]`);
+  check(await A.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('samen stoppen op 4')&&document.querySelector('#inspB .tkc .rin')?.textContent.includes('in het liedje')`), 'thread: the agenda note is a reply in the song\'s rehearsal thread, promoted');
+  check(await A.until(`return !document.querySelector('#sList [data-k="b${song.id}"] .udot')`), 'thread: reading both clears the dot');
 
-  // Poll: "naar Suggestie?" with majority (2 of 2); A votes, B closes it from the Band page.
-  await A.click('#inspB [data-a=newpoll]');
-  check(await A.until(`return document.querySelector('.tkform [name=q]')?.value==='Dit nummer naar Suggestie?'`), 'poll: status preset filled in');
-  await A.ev(`document.querySelector('.tkform').requestSubmit()`);
-  check(await A.until(`return !!document.querySelector('#inspB .tkp:not(.closed) [data-vote="0"]')`), 'poll: open in the panel');
-  await A.click('#inspB .tkp [data-vote="0"]');
-  check(await A.until(`return document.querySelector('#inspB .tkp:not(.closed)')?.textContent.includes('1 van 2 gestemd')`), 'poll: 1 of 2, still open');
+  // Band-wide thread from the Band page; B sees it live, unread, and replies.
   await B.go('/band');
-  check(await B.until(`return !!document.querySelector('#bTalk .tkp [data-vote="0"]')`), 'band page: open poll listed');
-  await B.click('#bTalk .tkp [data-vote="0"]');
-  const st = await B.until(`const d=await (await fetch('/api/songs/${song.id}')).json();return d.status==='suggestie'&&d.status`);
-  check(st === 'suggestie', 'poll: quorum closed it and the status moved to Suggestie');
-  const polls = (await call(B, 'GET', `/api/polls?song=${song.id}`)).j;
-  check(polls[0].closed_by === 'quorum' && polls[0].result === 0 && polls[0].applied_at > 0, 'poll: closed by quorum, applied once', polls);
+  await B.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
+  await A.go('/band');
+  await A.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
+  await A.click('#bTalk [data-new=topic]');
+  await A.until(`return !!document.querySelector('#inspB .tknew [name=title]')`);
+  await A.type('#inspB .tknew [name=title]', 'Wie zingt het tweede couplet');
+  await A.type('#inspB .tknew [name=text]', 'Ik wil het wel proberen');
+  await A.ev(`document.querySelector('#inspB .tknew').requestSubmit()`);
+  check(await A.until(`return document.querySelector('#inspB .tkh')?.textContent.includes('Wie zingt')&&document.querySelector('#bTalk .tkrow')?.textContent.includes('Wie zingt')`), 'band thread: started from the Band page, listed on top');
+  await B.send('Page.bringToFront');
+  check(await B.until(`const r=document.querySelector('#bTalk .tkrow');return !!r&&r.textContent.includes('Wie zingt')&&r.classList.contains('unread')&&!!r.querySelector('.udot')`), 'live: B sees the new thread, unread');
+  await B.click('#bTalk .tkrow');
+  await B.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('proberen')`);
+  await B.type('#inspB .tkf textarea', 'Goed plan');
+  await B.ev(`document.querySelector('#inspB .tkf').requestSubmit()`);
+  check(await B.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('Goed plan')&&!document.querySelector('#bTalk .tkrow.unread')`), 'band thread: B reads and replies');
   await A.send('Page.bringToFront');
-  check(await A.until(`return document.querySelector('#inspB .tkp.closed')?.textContent.includes('Besluit')`), 'live: A sees the decision');
-  if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await A.go(`/repetitie/${ev.id}`); await A.shot(process.env.SHOTS + '/reh.png'); await B.shot(process.env.SHOTS + '/band.png') }
+  check(await A.until(`return document.querySelector('#inspB .tkc')?.textContent.includes('Goed plan')`), 'live: the reply reaches A');
+
+  // Proposal to add a song: B proposes, both vote ja, A applies with one click.
+  await B.send('Page.bringToFront');
+  await B.click('#bTalk [data-new=add]');
+  await B.until(`return !!document.querySelector('#inspB .tknew[data-type=add] [name=title]')`);
+  await B.type('#inspB .tknew [name=title]', 'Vlinder');
+  await B.type('#inspB .tknew [name=artist]', 'De Rups');
+  await B.type('#inspB .tknew [name=link]', 'https://example.com/vlinder');
+  await B.ev(`document.querySelector('#inspB .tknew').requestSubmit()`);
+  check(await B.until(`return !!document.querySelector('#inspB .tkp [data-vote=ja]')&&document.querySelector('#inspB .tkp').textContent.includes('De Rups')`), 'add: proposal open with vote buttons');
+  await B.click('#inspB .tkp [data-vote=ja]');
+  check(await B.until(`return document.querySelector('#inspB .tkp')?.textContent.includes('1 van 2 gestemd')&&!document.querySelector('#inspB [data-a=apply]')`), 'add: 1 of 2, nothing to apply yet');
+  await A.send('Page.bringToFront');
+  check(await A.until(`return [...document.querySelectorAll('#bTalk .tkrow')].some(r=>r.textContent.includes('Vlinder'))`), 'live: the proposal is listed for A');
+  await A.ev(`[...document.querySelectorAll('#bTalk .tkrow')].find(r=>r.textContent.includes('Vlinder')).click()`);
+  await A.until(`return !!document.querySelector('#inspB .tkp [data-vote=ja]')`);
+  await A.click('#inspB .tkp [data-vote=ja]');
+  check(await A.until(`return document.querySelector('#inspB .tkp .tkst')?.textContent==='Aangenomen'&&document.querySelectorAll('#inspB .tkvote:first-child .tkwho .av').length===2`), 'add: accepted, who voted ja shown with avatars');
+  const before = (await call(A, 'GET', '/api/songs')).j.length;
+  check(!(await call(A, 'GET', '/api/songs')).j.some(s => s.title === 'Vlinder'), 'add: nothing happened by itself');
+  check(await A.until(`return document.querySelector('#inspB [data-a=apply]')?.textContent.includes('Liedje aanmaken')`), 'add: one-click apply offered');
+  await A.click('#inspB [data-a=apply]');
+  const made = await A.until(`const s=(await (await fetch('/api/songs')).json()).find(s=>s.title==='Vlinder');return s&&s`);
+  check(made && made.status === 'uitzoeken' && made.artist === 'De Rups', 'add: the song exists, in Uitzoeken', made);
+  check((await call(A, 'GET', '/api/songs')).j.length === before + 1, 'add: exactly one song made');
+  await B.send('Page.bringToFront');
+  check(await B.until(`return document.querySelector('#inspB .tkp')?.textContent.includes('Uitgevoerd door Anna')`), 'live: B sees it was carried out');
+
+  // Proposal to drop a song, from the song's Overleg; applying archives it; Terughalen brings it back.
+  await A.send('Page.bringToFront');
+  await A.go(`/liedjes/${song.id}`);
+  await A.until(`return !document.getElementById('sTalk').hidden`);
+  await A.click('#sTalk');
+  await A.until(`return !!document.querySelector('#inspB [data-new=drop]')`);
+  await A.click('#inspB [data-new=drop]');
+  await A.until(`return !!document.querySelector('#inspB .tknew[data-type=drop]')`);
+  await A.ev(`document.querySelector('#inspB .tknew').requestSubmit()`);
+  check(await A.until(`return document.querySelector('#inspB .tkh')?.textContent.includes('Overlegnummer eruit?')`), 'drop: proposal made from the song');
+  const drop = (await call(A, 'GET', `/api/threads?song=${song.id}`)).j.find(t => t.kind === 'drop');
+  await A.click('#inspB .tkp [data-vote=ja]');
+  await call(B, 'POST', `/api/threads/${drop.id}/vote`, { choice: 'neutraal' });
+  check(await A.until(`return document.querySelector('#inspB [data-a=apply]')?.textContent.includes('Naar het archief')`), 'drop: accepted (ja + maakt niet uit), apply offered');
+  await A.click('#inspB [data-a=apply]');
+  check(await A.until(`return !(await (await fetch('/api/songs')).json()).some(s=>s.id===${song.id})`), 'drop: the song left the repertoire');
+  await B.go('/band');
+  check(await B.until(`return [...document.querySelectorAll('#bTalk .tkarch li')].some(l=>l.textContent.includes('Overlegnummer'))`), 'archive: listed on the Band page');
+  await B.ev(`document.querySelector('#bTalk .tkdone').open=true;[...document.querySelectorAll('#bTalk .tkarch li')].find(l=>l.textContent.includes('Overlegnummer')).querySelector('[data-restore]').click()`);
+  check(await B.until(`return (await (await fetch('/api/songs')).json()).some(s=>s.id===${song.id})`), 'archive: Terughalen brings it back');
+  if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await B.ev(`document.getElementById('bTalk').scrollIntoView()`); await B.click('#bTalk .tkrow'); await B.until(`return !!document.querySelector('#inspB .tkh')`); await B.shot(process.env.SHOTS + '/band.png') }
 } catch (e) { finish(e) }
 finish();

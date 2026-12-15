@@ -17,7 +17,7 @@ import {
 
 interface Ev { id: number; day: string; part: 'middag' | 'avond'; kind: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string }
 export interface Note {
-  id: number; song?: number; song_title?: string; section?: string; event?: number; event_day?: string; item?: string;
+  id: number; thread?: number; song?: number; song_title?: string; section?: string; event?: number; event_day?: string; item?: string;
   author: number; author_name: string; body: string; promoted?: number; created_at: number; edited_at?: number;
 }
 interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; notes: Note[]; updated_by: string }
@@ -322,7 +322,7 @@ export function initRehearsal() {
   }, 1000);
   onLive(e => {
     if (e.type !== 'changed' || !ag || !visible()) return;
-    if (e.topic === 'agenda' && e.path?.startsWith(`/api/agenda/${ag.event.id}`) || e.topic === 'comments' || e.topic === 'planner') refresh();
+    if (e.topic === 'agenda' && e.path?.startsWith(`/api/agenda/${ag.event.id}`) || e.topic === 'comments' || e.topic === 'threads' || e.topic === 'planner') refresh();
     if (e.topic === 'songs') { bodies.clear(); loadSongs().then(refresh) }
   });
   addEventListener('visibilitychange', () => { if (!document.hidden && visible()) refresh() });
