@@ -166,6 +166,17 @@ try {
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
+  // Stage: swipe the page to turn it; a tap in the middle does nothing.
+  await A.click('#sStage'); await sleep(500);
+  if (/^1\/\d/.test(await A.text('#stageP'))) {
+    const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);
+    await sm('mousePressed', W * 0.6, H / 2); for (let x = W * 0.6; x >= W * 0.25; x -= 30) await sm('mouseMoved', x, H / 2 + 3); await sm('mouseReleased', W * 0.25, H / 2 + 3); await sleep(500);
+    check((await A.text('#stageP')).startsWith('2/'), 'stage: swipe turns the page', await A.text('#stageP'));
+    await sm('mousePressed', W / 2, H / 2); await sm('mouseReleased', W / 2, H / 2); await sleep(300);
+    check((await A.text('#stageP')).startsWith('2/'), 'stage: a tap in the middle does not turn');
+  }
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
   // Papier: Pagina shows one whole page (arrows flip), Alles every page, Breedte scrolls.
   if (/2 pagina/.test(await A.text('#pInfo'))) {
     await A.click('.pctl [data-pf=page]'); await sleep(300);

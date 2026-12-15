@@ -1324,7 +1324,48 @@ function bind() {
   $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
-  $('stage').addEventListener('click', e => stageGo(e.clientX > innerWidth / 2 ? 1 : -1));
+  // Page turns: grab and swipe the page (finger or mouse); a tap only turns at the outer edges.
+  {
+    const st = $('stage');
+    let x0 = 0, y0 = 0, t0 = 0, pid = -1, dragging = false, swiped = false;
+    const pageEl = () => st.querySelector<HTMLElement>('.ak-page:not([hidden])');
+    const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
+    st.addEventListener('pointerdown', e => {
+      if (scrolling || busy(e.target) || e.button > 0) return;
+      x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;
+    });
+    st.addEventListener('pointermove', e => {
+      if (e.pointerId !== pid) return;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing') }
+      if (dragging) { const p = pageEl(); if (p) { p.style.transition = 'none'; p.style.translate = `${dx}px 0` } }
+    });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== pid) return;
+      pid = -1; st.classList.remove('grabbing');
+      if (!dragging) return;
+      const dx = e.clientX - x0, v = Math.abs(dx) / Math.max(1, performance.now() - t0);
+      const p = pageEl();
+      swiped = true;
+      if (Math.abs(dx) > innerWidth * 0.18 || (v > 0.5 && Math.abs(dx) > 30)) {
+        const d = dx < 0 ? 1 : -1;
+        if (p) { p.style.transition = 'translate .16s ease-out, opacity .16s'; p.style.translate = `${-d * innerWidth}px 0`; p.style.opacity = '0' }
+        setTimeout(() => {
+          stageGo(d);
+          const q = pageEl();
+          if (q) { q.style.transition = 'none'; q.style.translate = `${d * innerWidth * 0.3}px 0`; q.style.opacity = '0'; requestAnimationFrame(() => { q.style.transition = 'translate .18s ease-out, opacity .18s'; q.style.translate = '0 0'; q.style.opacity = '1' }) }
+          if (p && p !== q) { p.style.translate = ''; p.style.opacity = '' }
+        }, 150);
+      } else if (p) { p.style.transition = 'translate .2s ease-out'; p.style.translate = '0 0' }
+    };
+    st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+    st.addEventListener('click', e => {
+      if (swiped) { swiped = false; return }
+      if (busy(e.target)) return;
+      const f = e.clientX / innerWidth;
+      if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1);
+    });
+  }
   addEventListener('keydown', e => {
     if ($('stage').hidden) return;
     if (e.key === 'Escape') stageClose();
