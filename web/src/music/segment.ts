@@ -39,30 +39,39 @@ export interface Analysis {
   max: Float32Array;
 }
 
-// ---------- FFT (radix 2, N = SUB) ----------
-const N = SUB, LOG = Math.log2(N);
-const COS = new Float32Array(N / 2), SIN = new Float32Array(N / 2), HANN = new Float32Array(N), REV = new Uint16Array(N);
-for (let i = 0; i < N / 2; i++) { COS[i] = Math.cos((2 * Math.PI * i) / N); SIN[i] = -Math.sin((2 * Math.PI * i) / N) }
-for (let i = 0; i < N; i++) {
-  HANN[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1));
-  let r = 0; for (let b = 0; b < LOG; b++) r |= ((i >> b) & 1) << (LOG - 1 - b);
-  REV[i] = r;
+// Radix-2 FFT. Reuse tables and work buffers across windows of the same size.
+// The returned arrays are valid only until the next call on this instance.
+export function windowFFT(N: number) {
+  const LOG = Math.log2(N);
+  const COS = new Float32Array(N / 2), SIN = new Float32Array(N / 2), HANN = new Float32Array(N), REV = new Uint16Array(N);
+  for (let i = 0; i < N / 2; i++) { COS[i] = Math.cos((2 * Math.PI * i) / N); SIN[i] = -Math.sin((2 * Math.PI * i) / N) }
+  for (let i = 0; i < N; i++) {
+    HANN[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1));
+    let r = 0; for (let b = 0; b < LOG; b++) r |= ((i >> b) & 1) << (LOG - 1 - b);
+    REV[i] = r;
+  }
+  const re = new Float32Array(N), im = new Float32Array(N);
+
+  return (x: Float32Array, off: number) => {
+    for (let i = 0; i < N; i++) { re[REV[i]] = x[off + i] * HANN[i]; im[REV[i]] = 0 }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let s = 0; s < N; s += size) {
+        for (let j = 0; j < half; j++) {
+          const k = j * step, a = s + j, b = a + half;
+          const tr = re[b] * COS[k] - im[b] * SIN[k], ti = re[b] * SIN[k] + im[b] * COS[k];
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+    return {re,im};
+  };
 }
-const re = new Float32Array(N), im = new Float32Array(N);
+const spectrum = windowFFT(SUB);
 
 /** Spectral flatness (0..1) of one subframe, over ~64 Hz .. 4 kHz. */
 export function flatness(x: Float32Array, off = 0): number {
-  for (let i = 0; i < N; i++) { re[REV[i]] = x[off + i] * HANN[i]; im[REV[i]] = 0 }
-  for (let size = 2; size <= N; size <<= 1) {
-    const half = size >> 1, step = N / size;
-    for (let s = 0; s < N; s += size) {
-      for (let j = 0; j < half; j++) {
-        const k = j * step, a = s + j, b = a + half;
-        const tr = re[b] * COS[k] - im[b] * SIN[k], ti = re[b] * SIN[k] + im[b] * COS[k];
-        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
-      }
-    }
-  }
+  const {re,im} = spectrum(x,off), N = SUB;
   let logSum = 0, sum = 0, n = 0;
   for (let k = 2; k < N / 2; k++) { const p = re[k] * re[k] + im[k] * im[k] + 1e-10; logSum += Math.log(p); sum += p; n++ }
   return Math.exp(logSum / n) / (sum / n);

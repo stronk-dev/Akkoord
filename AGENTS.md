@@ -9,7 +9,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 2. **Scat must be irreversible.** It may depend only on syllable counts, line/section structure, repetition, chord anchors and a random seed — never on letters, word lengths + initials, or any reversible transform of the text.
 3. **Song source of truth is plain text** in the chords-over-lyrics `[Section]` format (see DESIGN.md §4). Parsed structures are derived and may be cached, never edited directly.
 4. **Every save is a revision** (full snapshot + base revision id). Saving on a stale base must not silently overwrite.
-5. **No external network calls at runtime** (no lyric APIs, no CDNs required for core function). Fonts may come from Google Fonts but the app must work without them.
+5. **Core functionality must work without external services.** No external runtime requests except optional Google Fonts and explicit, signed-in browser lookups on LRCLIB from the song importer. Send only the entered artist/title for search and the selected record ID for retrieval. No background lookups, server proxy, credentials, audio uploads to providers or provider response caches. Preview before saving to the band.
 6. Keep the share-code format (`ak2-` / `ak2z-` / `AK1:`, `web/src/music/share.ts`) importable forever.
 
 ## Stack

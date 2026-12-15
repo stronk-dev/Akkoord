@@ -80,7 +80,7 @@ type Planner struct {
 	MyStale   int      `json:"my_stale"` // my answers from today on that are stale
 	// MyConfirmed: when I last confirmed my whole schedule (unix s, 0 = never).
 	MyConfirmed int64 `json:"my_confirmed"`
-	Now       int64    `json:"now"`      // server time, unix ms
+	Now         int64 `json:"now"` // server time, unix ms
 }
 
 func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, error) {
