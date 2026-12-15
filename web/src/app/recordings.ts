@@ -29,6 +29,7 @@ import {
   classify, propose, peaks as toPeaks, regions as toRegions, rescale, chapterAt,
   assignSetlist as assignSetlist0, sensitivity, proposeOpts, DEFAULT_SENS, type Chapter, type Span, type Region, type Analysis, type Sensitivity,
 } from '../music/segment.ts';
+import { reanchor, closeEdges, type Doc as TDoc } from '../music/timeline.ts';
 import { addMark, removeMark, stepMark, snapPoints, snap, loopRange, orderTakes, takeKey, votesByTake, LOOP_SPEEDS, type TakeVote, type Mark } from '../music/recmarks.ts';
 import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from './recdecode.ts';
 import * as P from './recplayer.ts';
@@ -591,6 +592,42 @@ function proposal(a: Analysis, real: number) {
   const p = propose(labels, a.duration, proposeOpts(sens));
   return { chapters: rescale(p.chapters, k, d), skips: rescale(p.skips, k, d), duration: Math.round(d * 1000) / 1000, regions: rescale(toRegions(labels), k, d) };
 }
+/**
+ * A proposal made on the analysed length, moved onto the length the server
+ * settled on (decoders differ by their priming and padding): what reached the
+ * analysed end reaches the true end, so trailing silence stays one skip.
+ */
+function onDuration<D extends { chapters: Chapter[]; skips: Span[] }>(p: D, from: number, to: number): D {
+  if (!to || Math.abs(to - from) < 1e-3) return p;
+  const d = reanchor(p, from, to) ?? p;
+  return { ...p, ...(closeEdges(d, to) ?? d) };
+}
+/** Whether the stored overview is quiet over span (no overview bin lies wholly inside it: assume so). */
+function quietIn(r: Rec) {
+  const pk = r.peaks ?? [], n = pk.length / 2, d = r.duration;
+  let top = 1;
+  for (const v of pk) top = Math.max(top, Math.abs(v));
+  return (s: Span) => {
+    if (!n || !d) return true;
+    let lo = Math.ceil(s.start / d * n), hi = Math.floor(s.end / d * n), m = 0;
+    for (let i = lo; i < hi; i++) m = Math.max(m, Math.abs(pk[2 * i]), Math.abs(pk[2 * i + 1]));
+    return m <= top * 0.1;
+  };
+}
+/**
+ * Older analyses left a played sliver at the ends: silence after the last song
+ * shorter than the shortest skip, or the tail a longer server-measured duration
+ * uncovered. Skip it (only skips change, never chapters) and save, once, as an
+ * edit by whoever may edit it.
+ */
+function repairEdges() {
+  const r = cur;
+  if (!r || r.read_only || r.take || r.state === 'uploading' || !r.duration || analyses.get(r.id)?.state === 'run') return;
+  const d = closeEdges(r as unknown as TDoc, r.duration, quietIn(r));
+  if (!d) return;
+  r.skips = d.skips;
+  queueSave();
+}
 async function analyse(id: number, src: ByteSource, mediaUrl: string, replace: boolean, known = 0) {
   const a: An = { frac: 0, state: 'run', msg: '', replace };
   analyses.set(id, a);
@@ -633,6 +670,8 @@ async function applyAnalysis(id: number) {
   analyses.delete(id);
   const res = a.result;
   regionsOf.set(id, res.regions);
+  // Once the server measured the duration it stands: the proposal moves onto it.
+  if (r.probed && r.duration) Object.assign(res, onDuration(res, res.duration, r.duration), { duration: r.duration });
   r.duration = res.duration;
   if (res.peaks.length) { r.peaks = res.peaks; r.peak_ref = res.ref }
   const fresh = a.replace || (!r.chapters.length && !r.skips.length);
@@ -654,7 +693,7 @@ function repropose() {
   if (!cur) return;
   const c = cur;
   if (lastAn?.id === c.id) {
-    const p = proposal(lastAn.a, lastAn.real || c.duration);
+    const p0 = proposal(lastAn.a, lastAn.real || c.duration), p = onDuration(p0, p0.duration, c.duration);
     regionsOf.set(c.id, p.regions);
     proposals.set(c.id, { chapters: p.chapters, skips: p.skips });
     toast(`Voorstel: ${p.chapters.length} ${p.chapters.length === 1 ? 'nummer' : 'nummers'}.`, 3000, 'nod');
@@ -1012,7 +1051,7 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
   } else if (cur) P.sync(toP(cur));
   P.setViewing(cur?.id ?? 0);
   resetHistory();
-  if (cur) { markSeen(cur); jobsOf.delete(cur.id) }
+  if (cur) { markSeen(cur); jobsOf.delete(cur.id); repairEdges() }
   if (t !== undefined && Number.isFinite(t)) seek(t);
   if (push) history.pushState(null, '', cur ? `/opnames/${cur.id}${editing ? '/bewerken' : ''}` : '/opnames');
   document.title = `${cur ? takeLine(nameOf(cur)) : 'Opnames'}${editing ? ' bewerken' : ''} · Akkoord`;
@@ -1971,6 +2010,7 @@ export function initRecordings() {
         const remote = g.j.rev !== cur.rev;
         cur = { ...g.j, peaks: g.j.peaks?.length ? g.j.peaks : cur.peaks }; jobsOf.delete(cur.id);
         if (remote) resetHistory(); else lastDoc = docOf(cur);
+        repairEdges();
         redraw();
       }
       else if (!g.ok && g.status === 404) { cur = null; drawMain() }

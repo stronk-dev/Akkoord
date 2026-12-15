@@ -332,3 +332,70 @@ export function adopt<C extends TChapter>(cur: Doc<C>, prop: Doc, duration: numb
 
 /** Total time the band skips. */
 export const skippedTime = (doc: Doc) => doc.skips.reduce((a, s) => a + s.end - s.start, 0);
+
+// ---------- the ends of the recording ----------
+
+/** How far the analysed length and the length the server settles on may differ (decoder priming and padding, estimates). */
+export const endTol = (duration: number) => Math.max(2, duration * 0.003);
+
+/**
+ * The document on a new duration: spans past it are dropped or clipped, and
+ * a chapter or skip that reached the old end (`from`) is stretched to the new
+ * one when the two differ by at most `tol` seconds, so trailing silence stays
+ * one skip reaching the true end (and a song played to the end stays whole).
+ * Null when nothing changes.
+ */
+export function reanchor<C extends TChapter>(doc: Doc<C>, from: number, to: number, tol = endTol(to)): Doc<C> | null {
+  if (!(to > 0) || Math.abs(to - from) < EPS) return null;
+  const near = Math.abs(to - from) <= tol;
+  const move = <S extends Span>(spans: S[]): S[] => spans.filter(s => s.start < to - EPS).map(s => {
+    const end = near && s.end >= from - EPS ? to : Math.min(s.end, to);
+    return end === s.end ? s : { ...s, end: r3(end) };
+  });
+  const chapters = move(doc.chapters).map(c => c.marks?.some(m => m.t > c.end + EPS) ? { ...c, marks: c.marks.filter(m => m.t <= c.end + EPS) } : c);
+  const skips = move(doc.skips);
+  const same = chapters.length === doc.chapters.length && skips.length === doc.skips.length &&
+    chapters.every((c, i) => c === doc.chapters[i]) && skips.every((s, i) => s === doc.skips[i]);
+  return same ? null : { ...doc, chapters, skips };
+}
+
+/**
+ * The silence before the first song and after the last one, skipped. A
+ * played pause at either end becomes skipped when it is
+ * - next to a skipped pause and at most `tol` seconds long (what a duration
+ *   mismatch leaves after the analysis' trailing skip), or
+ * - next to a song, at most `sliver` seconds long (what the analysis left
+ *   played when the gap was shorter than its shortest skip) and `quiet`.
+ * Only skips change; chapters never do. Null when nothing changes.
+ */
+export function closeEdges<C extends TChapter>(doc: Doc<C>, duration: number, quiet: (s: Span) => boolean = () => true, tol = endTol(duration), sliver = 2.5): Doc<C> | null {
+  const segs = toSegments(doc, duration);
+  if (segs.length < 2 || !doc.chapters.length) return null;
+  const add: Span[] = [];
+  for (const [s, n] of [[segs[0], segs[1]], [segs[segs.length - 1], segs[segs.length - 2]]] as const) {
+    if (s.kind !== 'pause' || s.skip) continue;
+    const len = s.end - s.start;
+    if (n.kind === 'pause' && n.skip ? len <= tol : len <= sliver && quiet(s)) add.push({ start: s.start, end: s.end });
+  }
+  if (!add.length) return null;
+  const out: Span[] = [];
+  for (const k of [...doc.skips, ...add].sort((x, y) => x.start - y.start)) {
+    const last = out[out.length - 1];
+    if (last && k.start <= last.end + EPS) last.end = r3(Math.max(last.end, k.end));
+    else out.push({ start: r3(k.start), end: r3(k.end) });
+  }
+  return { ...doc, skips: out };
+}
+
+/**
+ * What each chapter adds to a published selection, from the segments the
+ * editor shows: the played time of its song segments. The duration is at
+ * least the chapters' end, so a stored duration that came out short never
+ * hides a song.
+ */
+export function audible(doc: Doc, duration: number): number[] {
+  const end = Math.max(duration || 0, ...doc.chapters.map(c => c.end));
+  const out = doc.chapters.map(() => 0);
+  for (const s of toSegments({ chapters: doc.chapters, skips: doc.skips }, end)) if (s.kind === 'song' && !s.skip && s.ch >= 0) out[s.ch] += s.end - s.start;
+  return out.map(r3);
+}

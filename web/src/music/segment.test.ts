@@ -118,6 +118,18 @@ test('propose: gaps, minimum length, padding, complement', () => {
   assert.deepEqual(rescale([{ start: 10, end: 20 }], 1.01, 20.1), [{ start: 10.1, end: 20.1 }]);
 });
 
+test('propose: silence before the first song and after the last is skipped, however short', () => {
+  const L = (s: string) => [...s].map(c => (c === 'm' ? 'music' : 'silence')) as Label[];
+  // 1 s silence, 12 music, 4 silence, 12 music, 1 s silence (shorter than minSkip 2, after 0.5 s padding)
+  const p = propose(L('s' + 'm'.repeat(12) + 'ssss' + 'm'.repeat(12) + 's'), 30, { mergeGap: 3, minMusic: 10 }, 1);
+  assert.deepEqual(p.chapters.map(c => [c.start, c.end]), [[0.5, 13.5], [16.5, 29.5]]);
+  assert.deepEqual(p.skips, [{ start: 0, end: 0.5 }, { start: 13.5, end: 16.5 }, { start: 29.5, end: 30 }]);
+  // a short gap between songs still needs minLen; the edges only edgeMin
+  assert.deepEqual(complement([{ start: 0.2, end: 5 }, { start: 6, end: 9.7 }], 10, 2, 0), [{ start: 0, end: 0.2 }, { start: 9.7, end: 10 }]);
+  // music to the very end: no skip after it
+  assert.deepEqual(complement([{ start: 1, end: 10 }], 10, 2, 0), [{ start: 0, end: 1 }]);
+});
+
 test('peaks: at most n int8 pairs', () => {
   const a = analyze(music(30)), p = peaks(a, 20);
   assert.ok(p.length <= 40 && p.length % 2 === 0);

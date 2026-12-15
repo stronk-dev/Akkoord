@@ -16,6 +16,15 @@ test('selection: selected chapters minus their skips, in order (as the server pl
   assert.equal(selection([{ start: 0, end: 10 }], [], 4).length, 4);
 });
 
+test('chapterLengths: the last song after a trailing pause is selectable whatever the stored duration', () => {
+  const chapters = [{ start: 1.5, end: 62.5 }, { start: 71.5, end: 132.5 }];
+  const skips = [{ start: 62.5, end: 71.5 }, { start: 132.5, end: 144 }];
+  assert.deepEqual(chapterLengths(chapters, skips, 144.6), [61, 61]); // an uncovered tail after the trailing skip
+  assert.deepEqual(chapterLengths(chapters, skips.slice(0, 1), 133), [61, 61]); // a played trailing pause
+  assert.deepEqual(chapterLengths(chapters, skips, 71), [61, 61]); // a duration that came out short
+  assert.deepEqual(chapterLengths(chapters, skips, 0), [61, 61]); // or unknown
+});
+
 test('PeakBins: min/max pairs over the whole stream', () => {
   const p = new PeakBins(8, 4);
   p.add([new Float32Array([0, 1, -1, 0.5]), new Float32Array([0, 0, 0, -0.5])]);
