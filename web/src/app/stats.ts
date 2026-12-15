@@ -11,7 +11,7 @@ import { playedLog, bandSongs, songBodies, markPlayed, onPlayed, refreshPlayed, 
 
 let host: HTMLElement | null = null;
 let seq = 0;
-const STATUS: Record<string, string> = { uitzoeken: 'Uitzoeken', suggestie: 'Suggestie', oefenen: 'Oefenen', klaar: 'Klaar' };
+const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 
 /** Show the stats page inside `el` (the Band view); hides the view's other content. */

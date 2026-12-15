@@ -93,7 +93,7 @@ type SongDoc struct {
 }
 
 // Statuses, in workflow order.
-var Statuses = []string{"uitzoeken", "suggestie", "oefenen", "klaar"}
+var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar"}
 
 const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),

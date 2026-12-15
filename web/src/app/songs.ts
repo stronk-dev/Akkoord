@@ -37,22 +37,23 @@ interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
 interface Draft { body: string; base: number; t: number }
 type Cur = { kind: 'band'; id: number; rev: number } | { kind: 'local'; lid: string };
 
-export const STATUSES: [string, string][] = [['uitzoeken', 'Uitzoeken'], ['suggestie', 'Suggestie'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
+// Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready.
+export const STATUSES: [string, string][] = [['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
 /** A Status: value from the text, as a funnel status (Dutch or English). */
 export function statusFromText(v = ''): string | null {
   const t = v.trim().toLowerCase();
   if (!t) return null;
-  if (/^(uitzoeken|todo|to do|nieuw|new|idee|idea)/.test(t)) return 'uitzoeken';
-  if (/^(suggestie|voorstel|suggestion|draft|concept)/.test(t)) return 'suggestie';
+  if (/^(suggestie|voorstel|suggestion|idee|idea|nieuw|new|proberen|try)/.test(t)) return 'suggestie';
+  if (/^(uitzoeken|todo|to do|draft|concept|wip)/.test(t)) return 'uitzoeken';
   if (/^(oefenen|repeteren|practi[cs]e|rehears)/.test(t)) return 'oefenen';
   if (/^(klaar|af|speelklaar|done|ready|gig ?ready)/.test(t)) return 'klaar';
   return null;
 }
 const STATUS_IC: Record<string, string> = { uitzoeken: 'search', suggestie: 'bulb', oefenen: 'repeat', klaar: 'check' };
 const STATUS_HINT: Record<string, string> = {
-  uitzoeken: 'Nog uitzoeken: akkoorden en tekst kloppen misschien niet.',
-  suggestie: 'Iemand heeft een versie klaargezet; kijk mee en reageer.',
-  oefenen: 'We kennen de vorm, nu samen oefenen.',
+  suggestie: 'Idee: zullen we dit doen? Proberen we het op de volgende jam.',
+  uitzoeken: 'We doen hem, maar er moet nog veel gebeuren: vorm, akkoorden, wie speelt en zingt wat.',
+  oefenen: 'De vorm staat; nu samen oefenen tot het zit.',
   klaar: 'Speelklaar: kan op de setlist.',
 };
 let setStatus: (v: string) => void = () => {};
