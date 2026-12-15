@@ -25,7 +25,7 @@ import { initFollow, playButton, playLink } from './follow.ts';
 import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
 import { shareScat } from './scat.ts';
-import { practiceSong } from './practice.ts';
+import { practiceSong, practiceCtx } from './practice.ts';
 import { talkSong, talkDots } from './overleg.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
@@ -1207,7 +1207,7 @@ function bind() {
     if (document.body.classList.contains('inking')) return null; // drawing
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) return chordCtx(c.sym, c.sec);
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
-    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }] : null;
+    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, ...practiceCtx(s)] : null;
   });
   onCtx($('gm'), matrixCtx);
   $('sLinks').addEventListener('click', e => {

@@ -9,57 +9,21 @@ import (
 )
 
 type practiceRes struct {
-	Items []store.PracticeItem
-	Log   []store.PracticeEntry
-	Gig   *store.Gig
+	Work   []store.WorkItem
+	Drills []store.PracticeEntry
+	Gig    *store.Gig
 }
 
-func TestScheduleGrowsAndLapses(t *testing.T) {
-	const d = 86400
-	at := int64(1_800_000_000)
-	it := store.Schedule(nil, store.Good, at)
-	if it.Interval != 2 || it.Due != at+2*d || it.Reps != 1 || it.Ease != 2.5 {
-		t.Fatalf("first good = %+v", it)
+func open(p practiceRes) (out []store.WorkItem) {
+	for _, it := range p.Work {
+		if it.Done == 0 {
+			out = append(out, it)
+		}
 	}
-	// On time, good: grows with the ease.
-	it2 := store.Schedule(&it, store.Good, at+2*d)
-	if it2.Interval != 5 || it2.Reps != 2 {
-		t.Fatalf("second good = %+v", it2)
-	}
-	// Practising again the same day proves little: the interval does not shrink or jump.
-	same := store.Schedule(&it2, store.Good, at+2*d+600)
-	if same.Interval < it2.Interval || same.Interval > it2.Interval*1.1 {
-		t.Fatalf("same-day good = %+v", same)
-	}
-	// Opnieuw: back tomorrow, ease down, a lapse.
-	again := store.Schedule(&it2, store.Again, at+7*d)
-	if again.Interval != 1 || again.Reps != 0 || again.Lapses != 1 || again.Ease != 2.3 {
-		t.Fatalf("again = %+v", again)
-	}
-	// Moeilijk comes back sooner than goed; makkelijk later.
-	hard := store.Schedule(&it2, store.Hard, at+7*d)
-	good := store.Schedule(&it2, store.Good, at+7*d)
-	easy := store.Schedule(&it2, store.Easy, at+7*d)
-	if !(hard.Interval < good.Interval && good.Interval < easy.Interval) {
-		t.Fatalf("hard %v good %v easy %v", hard.Interval, good.Interval, easy.Interval)
-	}
-	// Ease stays within bounds and intervals are capped.
-	x := it
-	for i := 0; i < 40; i++ {
-		x = store.Schedule(&x, store.Easy, x.Due)
-	}
-	if x.Ease > 3 || x.Interval > 180 {
-		t.Fatalf("capped = %+v", x)
-	}
-	for i := 0; i < 20; i++ {
-		x = store.Schedule(&x, store.Again, x.Due)
-	}
-	if x.Ease < 1.3 {
-		t.Fatalf("min ease = %+v", x)
-	}
+	return out
 }
 
-func TestPracticeRatingsPrivateAndScoped(t *testing.T) {
+func TestWorkListPrivateAndScoped(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
 	ws1, _ := st.CreateWorkspace(ctx, "One")
@@ -72,24 +36,27 @@ func TestPracticeRatingsPrivateAndScoped(t *testing.T) {
 	a.do("POST", "/api/songs", map[string]string{"body": "Title: Oefen\n[Couplet]\nAm F\nla\n[Refrein]\nC G\nla\n"}, &song)
 	x.do("POST", "/api/songs", map[string]string{"body": "Title: Theirs\n"}, &xsong)
 
-	rate := func(c *client, song int64, sec string, r int) (int, struct {
-		Item store.PracticeItem
-		ID   int64
-	}) {
-		var out struct {
-			Item store.PracticeItem
-			ID   int64
-		}
-		code := c.do("POST", "/api/practice/ratings", map[string]any{"song": song, "section": sec, "rating": r}, &out)
-		return code, out
+	add := func(c *client, song int64, sec, note string) (int, store.WorkItem) {
+		var it store.WorkItem
+		code := c.do("POST", "/api/practice/work", map[string]any{"song": song, "section": sec, "note": note}, &it)
+		return code, it
 	}
-	code, r1 := rate(a, song.ID, "", store.Good)
-	if code != 200 || r1.Item.Interval != 2 || r1.Item.Section != "" || r1.ID == 0 {
-		t.Fatalf("rate song = %d %+v", code, r1)
+	code, whole := add(a, song.ID, "", "")
+	if code != 201 || whole.ID == 0 || whole.Section != "" || whole.Done != 0 {
+		t.Fatalf("add song = %d %+v", code, whole)
 	}
-	code, r2 := rate(a, song.ID, " Refrein ", store.Again)
-	if code != 200 || r2.Item.Section != "Refrein" || r2.Item.Interval != 1 {
-		t.Fatalf("rate section = %d %+v", code, r2)
+	code, ref := add(a, song.ID, " Refrein ", "wissel naar F#m")
+	if code != 201 || ref.Section != "Refrein" || ref.Note != "wissel naar F#m" || ref.Pos <= whole.Pos {
+		t.Fatalf("add section = %d %+v", code, ref)
+	}
+	// Adding what is already open returns it, with the new note.
+	code, again := add(a, song.ID, "Refrein", "tempo 100 halen")
+	if code != 200 || again.ID != ref.ID || again.Note != "tempo 100 halen" {
+		t.Fatalf("add again = %d %+v", code, again)
+	}
+	code, again = add(a, song.ID, "Refrein", "")
+	if code != 200 || again.Note != "tempo 100 halen" {
+		t.Fatalf("add again without note = %d %+v", code, again)
 	}
 	var did struct{ ID int64 }
 	if code := a.do("POST", "/api/practice/drills", map[string]any{"song": song.ID, "section": "Couplet", "change": "Am>F", "bpm": 80, "count": 31, "seconds": 60}, &did); code != 200 || did.ID == 0 {
@@ -98,9 +65,11 @@ func TestPracticeRatingsPrivateAndScoped(t *testing.T) {
 
 	// Bad input.
 	for _, bad := range []map[string]any{
-		{"song": song.ID, "rating": 0}, {"song": song.ID, "rating": 5}, {"song": song.ID, "rating": 3, "section": string(make([]byte, 61))},
+		{"song": song.ID, "section": string(make([]byte, 61))},
+		{"song": song.ID, "note": "a\nb"},
+		{"song": song.ID, "note": string(make([]rune, 201))},
 	} {
-		if code := a.do("POST", "/api/practice/ratings", bad, nil); code != 400 {
+		if code := a.do("POST", "/api/practice/work", bad, nil); code != 400 {
 			t.Fatalf("bad %v = %d", bad, code)
 		}
 	}
@@ -108,47 +77,82 @@ func TestPracticeRatingsPrivateAndScoped(t *testing.T) {
 		t.Fatalf("bad change = %d", code)
 	}
 	// Another band's song: not found, nothing stored.
-	if code, _ := rate(a, xsong.ID, "", store.Good); code != 404 {
+	if code, _ := add(a, xsong.ID, "", ""); code != 404 {
 		t.Fatalf("other band's song = %d", code)
 	}
-	if code := x.do("POST", "/api/practice/ratings", map[string]any{"song": song.ID, "rating": 3}, nil); code != 404 {
-		t.Fatalf("x rates our song = %d", code)
+	if code, _ := add(x, song.ID, "", ""); code != 404 {
+		t.Fatalf("x adds our song = %d", code)
 	}
 
 	var pa, pb, px practiceRes
+	pa = practiceRes{}
 	a.do("GET", "/api/practice", nil, &pa)
-	if len(pa.Items) != 2 || len(pa.Log) != 3 || pa.Items[0].Section != "Refrein" {
+	if len(pa.Work) != 2 || pa.Work[0].ID != whole.ID || pa.Work[1].ID != ref.ID || len(pa.Drills) != 1 {
 		t.Fatalf("A sees %+v", pa)
 	}
-	// Bas is in the same band but sees none of Anna's practice.
+	// Bas is in the same band but sees none of Anna's practice, and can't touch it.
+	pb = practiceRes{}
 	b.do("GET", "/api/practice", nil, &pb)
-	if len(pb.Items) != 0 || len(pb.Log) != 0 {
+	if len(pb.Work) != 0 || len(pb.Drills) != 0 {
 		t.Fatalf("B sees A's practice: %+v", pb)
 	}
+	px = practiceRes{}
 	x.do("GET", "/api/practice", nil, &px)
-	if len(px.Items) != 0 || len(px.Log) != 0 {
+	if len(px.Work) != 0 || len(px.Drills) != 0 {
 		t.Fatalf("X sees %+v", px)
 	}
-	// Bas can't undo Anna's rating.
-	if code := b.do("DELETE", "/api/practice/log/"+itoa(r2.ID), nil, nil); code != 404 {
-		t.Fatalf("B undo = %d", code)
+	if code := b.do("PATCH", "/api/practice/work/"+itoa(ref.ID), map[string]any{"done": true}, nil); code != 404 {
+		t.Fatalf("B ticks = %d", code)
 	}
-	// Anna can: the section item disappears (no ratings left).
-	if code := a.do("DELETE", "/api/practice/log/"+itoa(r2.ID), nil, nil); code != 204 {
-		t.Fatalf("undo = %d", code)
+	if code := b.do("DELETE", "/api/practice/work/"+itoa(ref.ID), nil, nil); code != 404 {
+		t.Fatalf("B deletes = %d", code)
 	}
+	b.do("PUT", "/api/practice/work/order", map[string]any{"ids": []int64{ref.ID, whole.ID}}, nil)
+	pa = practiceRes{}
 	a.do("GET", "/api/practice", nil, &pa)
-	if len(pa.Items) != 1 || pa.Items[0].Section != "" || len(pa.Log) != 2 {
-		t.Fatalf("after undo %+v", pa)
+	if pa.Work[0].ID != whole.ID {
+		t.Fatalf("B reordered A's list: %+v", pa.Work)
 	}
-	// A late (offline) rating is replayed in time order.
-	at := time.Now().Unix() - 3*86400
-	if code := a.do("POST", "/api/practice/ratings", map[string]any{"song": song.ID, "rating": store.Again, "at": at}, nil); code != 200 {
-		t.Fatalf("late = %d", code)
+
+	// Order: Refrein first.
+	if code := a.do("PUT", "/api/practice/work/order", map[string]any{"ids": []int64{ref.ID, whole.ID}}, nil); code != 204 {
+		t.Fatalf("order = %d", code)
 	}
+	pa = practiceRes{}
 	a.do("GET", "/api/practice", nil, &pa)
-	if pa.Items[0].Lapses != 1 || pa.Items[0].LastRating != store.Good {
-		t.Fatalf("replayed %+v", pa.Items[0])
+	if pa.Work[0].ID != ref.ID || pa.Work[1].ID != whole.ID {
+		t.Fatalf("after order %+v", pa.Work)
+	}
+
+	// Tick off: it moves to the done part, with a date; a new one can be opened.
+	var it store.WorkItem
+	if code := a.do("PATCH", "/api/practice/work/"+itoa(ref.ID), map[string]any{"done": true}, &it); code != 200 || it.Done == 0 || it.Note != "tempo 100 halen" {
+		t.Fatalf("tick = %d %+v", code, it)
+	}
+	pa = practiceRes{}
+	a.do("GET", "/api/practice", nil, &pa)
+	if o := open(pa); len(o) != 1 || o[0].ID != whole.ID || len(pa.Work) != 2 || pa.Work[1].Done == 0 {
+		t.Fatalf("after tick %+v", pa.Work)
+	}
+	// Reopen: back at the end of the open list.
+	it = store.WorkItem{}
+	if code := a.do("PATCH", "/api/practice/work/"+itoa(ref.ID), map[string]any{"done": false, "note": "  bridge  "}, &it); code != 200 || it.Done != 0 || it.Note != "bridge" {
+		t.Fatalf("reopen = %d %+v", code, it)
+	}
+	pa = practiceRes{}
+	a.do("GET", "/api/practice", nil, &pa)
+	if o := open(pa); len(o) != 2 || o[1].ID != ref.ID {
+		t.Fatalf("after reopen %+v", pa.Work)
+	}
+	// Delete.
+	if code := a.do("DELETE", "/api/practice/work/"+itoa(whole.ID), nil, nil); code != 204 {
+		t.Fatalf("delete = %d", code)
+	}
+	if code := a.do("DELETE", "/api/practice/work/"+itoa(whole.ID), nil, nil); code != 404 {
+		t.Fatalf("delete twice = %d", code)
+	}
+	if code := a.do("PATCH", "/api/practice/work/"+itoa(whole.ID), map[string]any{"done": true}, nil); code != 404 {
+		t.Fatalf("tick deleted = %d", code)
 	}
 	// Practice data does not leave the API unauthenticated.
 	if code := newClient(t, ts.URL).do("GET", "/api/practice", nil, nil); code != 401 {
@@ -156,8 +160,9 @@ func TestPracticeRatingsPrivateAndScoped(t *testing.T) {
 	}
 	// A deleted song drops out.
 	a.do("DELETE", "/api/songs/"+itoa(song.ID), nil, nil)
+	pa = practiceRes{}
 	a.do("GET", "/api/practice", nil, &pa)
-	if len(pa.Items) != 0 || len(pa.Log) != 0 {
+	if len(pa.Work) != 0 || len(pa.Drills) != 0 {
 		t.Fatalf("deleted song still there: %+v", pa)
 	}
 }
@@ -217,16 +222,29 @@ func TestMergeMovesPractice(t *testing.T) {
 	a := joined(t, ts, st, ws, "Anna")
 	a2 := joined(t, ts, st, ws, "Anna 2")
 	var s struct{ ID int64 }
-	a.do("POST", "/api/songs", map[string]string{"body": "Title: Een\n"}, &s)
-	a2.do("POST", "/api/practice/ratings", map[string]any{"song": s.ID, "rating": 4}, nil)
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: Een\n[Brug]\nC\nla\n"}, &s)
+	a.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "note": "mine"}, nil)
+	a2.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "note": "duplicate"}, nil)
+	var done store.WorkItem
+	a2.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "section": "Brug", "note": "old"}, &done)
+	a2.do("PATCH", "/api/practice/work/"+itoa(done.ID), map[string]any{"done": true}, nil)
+	a2.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "section": "Brug"}, nil)
+	a2.do("POST", "/api/practice/drills", map[string]any{"song": s.ID, "change": "C>G", "count": 20, "seconds": 60}, nil)
 	var proof struct{ Proof string }
 	a2.do("POST", "/api/account/merge-proof", map[string]any{"into": meID(a)}, &proof)
 	if code := a.do("POST", "/api/members/"+itoa(meID(a2))+"/merge", map[string]any{"into": meID(a), "proof": proof.Proof}, nil); code != 204 && code != 200 {
 		t.Fatalf("merge = %d", code)
 	}
 	var p practiceRes
+	p = practiceRes{}
 	a.do("GET", "/api/practice", nil, &p)
-	if len(p.Items) != 1 || len(p.Log) != 1 || p.Items[0].Interval != 4 {
+	o := open(p)
+	if len(o) != 2 || len(p.Work) != 3 || len(p.Drills) != 1 {
 		t.Fatalf("merged practice = %+v", p)
+	}
+	for _, it := range o {
+		if it.Section == "" && it.Note != "mine" {
+			t.Fatalf("the remaining member's open item should win: %+v", it)
+		}
 	}
 }
