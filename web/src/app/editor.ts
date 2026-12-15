@@ -5,9 +5,9 @@
 import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, type LineKind } from '../song/parse.ts';
 import { stampHeader, unstampHeader } from '../song/timeline.ts';
 import { transportTime } from './follow.ts';
-import { tokenize, transposeLine } from '../song/chord.ts';
+import { tokenize } from '../song/chord.ts';
 import { transposeTabLines } from '../song/tabs.ts';
-import { tabOptions } from '../song/edit.ts';
+import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
 import { $, esc } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -215,9 +215,12 @@ function transposeSel(d: number) {
   if (a === b) { a = 0; b = ta.value.length }
   const from = ta.value.lastIndexOf('\n', a - 1) + 1;
   let to = ta.value.indexOf('\n', b - (b > a && ta.value[b - 1] === '\n' ? 1 : 0)); if (to < 0) to = ta.value.length;
-  const r0 = rowColOf(from).row;
-  const sel = ta.value.slice(from, to).split('\n').map((l, i) => kinds[r0 + i]?.kind === 'chord' ? transposeLine(l, d).replace(/\s+$/, '') : l);
-  const out = transposeTabLines(sel, d, tabOptions(ta.value)).lines.join('\n');
+  const r0 = rowColOf(from).row, all = ta.value.split('\n'), pairs = pairRows(ta.value);
+  let r1 = rowColOf(to).row + 1;
+  if (pairs.has(r1 - 1) && r1 < all.length) { r1++; to = from + all.slice(r0, r1).join('\n').length } // its lyric may widen
+  const lines = all.slice(r0, r1);
+  transposeRows(lines, 0, lines.length, d, null, new Set([...pairs].map(r => r - r0)));
+  const out = transposeTabLines(lines, d, tabOptions(ta.value)).lines.join('\n');
   replaceRange(from, to, out); ta.setSelectionRange(from, from + out.length);
 }
 

@@ -2,7 +2,8 @@
 // so what prints is exactly what was measured.
 
 import { tokenize, bareToken } from './chord.ts';
-import { fmtClock, type Song, type Section } from './parse.ts';
+import { fmtClock, rowOf, type Song, type Section } from './parse.ts';
+import { spread, fillRuns, retext } from './anchor.ts';
 import { ROWS, noteRows, type Fit, type Frame, type FitOptions, type Block } from './layout.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 
@@ -23,6 +24,33 @@ export function chordLineHtml(line: string, n: Notation = PLAIN): string {
   return out;
 }
 
+/**
+ * A chord line over its lyric, laid out by anchors (docs/ANCHORING.md): each
+ * chord over the lyric character it belongs to, shown with its displayed name;
+ * where a name would run into the next chord the lyric is spread apart (a gap
+ * between words, a light "-" run inside a word) instead of overlapping. Chords
+ * carry their token index (data-t) so the sheet can move them in the text.
+ */
+export function pairHtml(chords: string, lyric: string, n: Notation = PLAIN): { chords: string; lyric: string } {
+  const sp = spread(chords, lyric, t => retext(t, b => showChord(b, n)));
+  const toks = tokenize(chords);
+  let c = '', w = 0;
+  for (const x of sp.chords) {
+    c += ' '.repeat(Math.max(0, x.col - w)); w = x.col + x.text.length;
+    if (x.chord) {
+      const bare = bareToken(toks[x.tok].text);
+      c += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}" data-t="${x.tok}">${esc(x.text)}</b>`;
+    } else c += `<span class="ak-m">${esc(x.text)}</span>`;
+  }
+  let l = '', at = 0;
+  for (const [a, b, inside] of fillRuns(sp.lyric)) {
+    l += esc(sp.lyric.slice(at, a)) + `<span class="ak-f">${(inside ? '-' : ' ').repeat(b - a)}</span>`;
+    at = b;
+  }
+  l += esc(sp.lyric.slice(at));
+  return { chords: c, lyric: l };
+}
+
 function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (len: number) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = []): string {
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   // A start time ("[Refrein @1:02]") shows as a small badge on screen, never in print.
@@ -34,7 +62,11 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
     const ln = (cls: string, html: string) => `<div class="${cls}"${k} style="height:${r(1)};line-height:${r(1)}">${html}</div>`;
     switch (l.kind) {
       // Ink anchors on the words: the lyric row carries the key, its chord row data-k2.
-      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords, n)).replace(` data-k=`, ` data-k2=`) + ln('ak-ly', esc(l.lyric) || '&nbsp;'); break;
+      case 'pair': {
+        const p = pairHtml(l.chords, l.lyric, n), row = rowOf.get(l);
+        h += ln('ak-cl', p.chords).replace(` data-k=`, ` data-k2=`).replace('<div ', row !== undefined ? `<div data-ln="${row}" ` : '<div ') + ln('ak-ly', p.lyric || '&nbsp;');
+        break;
+      }
       case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
       case 'lyric': h += ln('ak-ly', esc(l.lyric)); break;
       case 'label': h += ln('ak-lb', esc(l.text)); break;
@@ -118,6 +150,9 @@ export const PAGE_CSS = `
 .ak-dg{display:inline-block;cursor:pointer}
 .ak-page .ak-b .ak-nt,.ak-page .ak-b .ak-nt span{white-space:normal;overflow-wrap:anywhere}.ak-nt{overflow:hidden}.ak-nt span{-webkit-box-decoration-break:clone;box-decoration-break:clone;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
 .ak-tb{color:#6b645c}
+.ak-f{color:#a29a90}
+.ak-cl .ak-c[data-t]{touch-action:pan-y}
+.ak-c.ak-drag{position:relative;z-index:2;background:var(--ak-now-bg,#e2462c1a);border-radius:.15em;cursor:grabbing}
 .ak-grips{position:absolute;display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
 .ak-grips svg{display:block;height:auto}
 .ak-c[data-c]{cursor:pointer}
