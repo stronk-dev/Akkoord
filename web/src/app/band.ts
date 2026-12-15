@@ -1,215 +1,278 @@
-// Band: members, invites, other devices, my name, and the device settings.
+// Band: the band's own profile. Header (logo, name, bio) and three tabs:
+//   /band                    Profiel           members gallery, bio, statistiek
+//   /band/leden              Leden             members with roles, invite, approvals, remove
+//   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links
+// Everything personal (my profile, settings, account) lives under Ik (ik.ts).
+// Slots for the band directory (city, style, "vindbaar in de bandgids") and for
+// membership tiers (Lid / Invaller / Aanhang) are marked data-slot; other
+// branches fill them.
 
-import { $, esc, api, app, emit, settings, setSetting, toast, on, arm, copy } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav } from './core.ts';
 import { initAccess, enterCode, refreshAccess } from './links.ts';
-import { clearOffline, warm } from './offline.ts';
-import { flushCollections } from './grepen.ts';
-import { INSTRUMENTS } from '../music/instrument.ts';
-import { accountHtml, initAccount, refreshAccount, restoreForm } from './account.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
 import { goStats } from './played.ts';
 import { bandTalk } from './overleg.ts';
-import { avatar, rememberAvatars } from './avatar.ts';
-import { openProfile } from './profile.ts';
+import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
+import { onLive, onPresence, presence } from './live.ts';
+import { uploadPicture, TYPES } from './profile.ts';
 
-interface Member { id: number; name: string; avatar?: number; roles?: string[] }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number }
+interface Band { id: number; name: string; bio: string; logo?: number }
+export type BandTab = 'profiel' | 'leden' | 'instellingen';
+
 let members: Member[] = [];
+let band: Band | null = null;
+let tab: BandTab = 'profiel';
+let editing = false;
+let draftBio: string | null = null; // the bio being edited survives redraws (a logo upload)
+const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
+const open = () => $('vBand').classList.contains('active');
 
-export async function showBand() {
-  if (/^\/band\/statistiek/.test(location.pathname)) { await showStats($('vBand')); return }
+export async function showBand(t: BandTab | 'statistiek' = 'profiel') {
+  if (t === 'statistiek') { await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
   hideStats($('vBand'));
-  if (app.me) { const r = await api<Member[]>('GET', '/api/members'); members = r.ok ? r.j : []; rememberAvatars(members) }
+  tab = t;
+  document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : 'Band') + ' · Akkoord';
+  draw();
+  await load();
+}
+
+async function load() {
+  const me = app.me;
+  if (!me) return;
+  const [ms, b] = await Promise.all([api<Member[]>('GET', '/api/members'), api<Band>('GET', '/api/band')]);
+  if (app.me?.id !== me.id) return;
+  if (ms.ok) { members = ms.j; rememberAvatars(members) }
+  if (b.ok) band = b.j;
   draw();
 }
 
-function memberList(id: number) {
-  return members.map(m => `<li><span class="mem">${avatar(m, 28)}<span>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}${m.roles?.length ? ` <span class="small">· ${esc(m.roles.join(', '))}</span>` : ''}</span></span>${m.id === id ? '' : `<button class="sm" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen">×</button>`}</li>`).join('');
+/** Logo: the uploaded picture, else the band's initials on a colour of its own. */
+export function bandLogo(b: { id: number; name: string; logo?: number }, size: number) {
+  if (b.logo) return `<img class="blogo" src="/api/band/logo?v=${b.logo}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async" draggable="false">`;
+  return `<span class="blogo" aria-hidden="true" style="--s:${size}px;--av:${avatarColor(-b.id)};font-size:${Math.round(size * 0.38)}px">${esc(initials(b.name))}</span>`;
 }
 
-// Members with the same (trimmed, case-insensitive) name: probably one person
-// who joined twice instead of linking a device.
-function duplicates(): Member[][] {
-  const by = new Map<string, Member[]>();
-  for (const m of members) { const k = m.name.trim().toLowerCase(); by.set(k, [...(by.get(k) ?? []), m]) }
-  return [...by.values()].filter(g => g.length > 1);
+const online = () => new Set(presence().map(h => h.member));
+const isNew = (m: Member) => !!m.joined && Date.now() / 1000 - m.joined < NEW_DAYS * 86400;
+const date = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function gallery(id: number) {
+  const on = online();
+  return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}">
+    <span class="mav">${avatar(m, 64)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? 'Jij' : esc(m.name)} heeft Akkoord nu open"></i>` : ''}</span>
+    <b>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}</b>
+    <span class="small">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}</span>
+    ${isNew(m) ? '<span class="badge">nieuw</span>' : ''}
+  </li>`).join('');
 }
-function mergeHtml(id: number) {
-  if (members.length < 2) return '';
-  const dups = duplicates().filter(g => g.some(m => m.id === id));
-  const options = members.filter(m => m.id !== id).map(m => `<option value="${m.id}"${dups[0]?.includes(m) ? ' selected' : ''}>${esc(m.name)} · #${m.id}</option>`).join('');
-  return `${dups.length ? `<p class="dupl">${icon('warn')} Je naam staat er meer dan eens in. Heb je twee accounts?</p>` : ''}
-    <details id="bMerge"><summary>Mijn accounts samenvoegen</summary>
-      <div class="accountBox">
-        <p class="small">Je bent ingelogd op account #${id}. Je hebt beide accounts nodig. Het dubbele account verdwijnt en de apparaten daarvan worden uitgelogd. Rollen en bijdragen gaan mee. Bij dubbele antwoorden telt de beschikbaarheid van het account dat je houdt.</p>
-        <label for="mergeOther">Mijn andere account</label><select id="mergeOther">${options}</select>
-        <b>1 · Op het dubbele account</b>
-        <button id="makeProof">Code maken voor overdracht</button><div id="mergeResult"></div>
-        <b>2 · Op het account dat je houdt</b>
-        <label for="mergeCode">Selecteer hierboven het dubbele account en plak de overdrachtscode.</label>
-        <input id="mergeCode" type="password" autocomplete="off" spellcheck="false">
-        <button data-b="merge">Dit account houden en samenvoegen</button>
-      </div></details>`;
+
+function memberRows(id: number) {
+  const on = online();
+  return members.map(m => `<li data-mid="${m.id}"><span class="mem">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
+      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></span>
+    <span class="tier" data-slot="tier"></span>
+    ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
+}
+
+function header(me: NonNullable<typeof app.me>) {
+  const b = band ?? { id: me.workspace.id, name: me.workspace.name, bio: '' };
+  return `<header class="bhead">${bandLogo(b, 88)}<div class="bhtext">
+      <h2 id="bName">${esc(b.name)}</h2>
+      ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'profiel' ? '' : '<a href="/band">Schrijf er een</a>'}</p>`}
+      <div class="bslot" data-slot="directory" hidden></div><!-- directory branch: city · style · "vindbaar in de bandgids" -->
+      <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
+    </div></header>
+    <nav class="tabs" id="bTabs" aria-label="Band">
+      <a href="/band" data-tab="profiel">${icon('users')} Profiel</a>
+      <a href="/band/leden" data-tab="leden">Leden<span class="tabn" id="bReqN" hidden></span></a>
+      <a href="/band/instellingen" data-tab="instellingen">${icon('sliders')} Bandinstellingen</a>
+    </nav>`;
+}
+
+function profilePane(me: NonNullable<typeof app.me>) {
+  const b = band;
+  return `${editing && b ? `<form id="bEdit" class="accountBox">
+      <b>Bandprofiel bewerken</b>
+      <div class="row">${bandLogo(b, 64)}<button type="button" class="sm" data-b="logo">${icon('upload')} ${b.logo ? 'Ander logo of foto' : 'Logo of foto kiezen'}</button>
+        ${b.logo ? '<button type="button" class="sm" data-b="rmlogo">Weghalen</button>' : ''}<input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden></div>
+      <p class="small">PNG, JPEG of WebP; wordt vierkant verkleind. Zonder logo tonen we de beginletters van de band.</p>
+      <label class="small" for="bBio">Over de band</label>
+      <textarea id="bBio" maxlength="600" rows="4" placeholder="Wie zijn jullie, wat spelen jullie, waar?">${esc(draftBio ?? b.bio)}</textarea>
+      <!-- directory branch: Plaats, Stijl, "vindbaar in de bandgids" go here -->
+      <div class="bslot" data-slot="directory-edit" hidden></div>
+      <div class="row"><button class="pri">Opslaan</button><button type="button" data-b="noedit">Annuleren</button></div>
+    </form>` : `<div class="row"><button data-b="edit">${icon('pencil')} Profiel bewerken</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button></div>`}
+    <h3>Leden</h3>
+    <ul class="gallery" id="bGallery">${gallery(me.id)}</ul>
+    <section id="bTalk"></section>`;
+}
+
+function ledenPane(me: NonNullable<typeof app.me>) {
+  return `<div id="requests" aria-live="polite" hidden></div>
+    <h3>Leden</h3>
+    <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.</p>
+    <ul class="members">${memberRows(me.id)}</ul>
+    <h3>Iemand uitnodigen</h3>
+    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag keurt een bandlid goed door het nummer te vergelijken.</p>
+    <div class="row"><button class="pri" data-b="inv">${icon('link')} Uitnodigingslink</button></div>
+    <div id="bMsg" class="msgbox" role="status" hidden></div>`;
+}
+
+function confPane() {
+  const name = band?.name ?? app.me?.workspace.name ?? '';
+  return `<h3><label for="bNameIn">Bandnaam</label></h3>
+    <div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}"></div>
+    <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>
+    <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
+    <h3>Uitnodigingen en goedkeuring</h3>
+    <p class="small">Nieuwe leden komen binnen met een uitnodigingslink en wachten tot een bandlid ze toelaat (onder <a href="/band/leden">Leden</a>). Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
+    <h3>Actieve links</h3>
+    <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
+    <div id="activeLinks"></div>
+    ${enterCode}`;
+}
+
+// Re-render only what changed: keeps focus, armed buttons and open forms.
+function put(el: Element | null, html: string) {
+  if (!el || (el as HTMLElement).dataset.html === html) return;
+  (el as HTMLElement).dataset.html = html;
+  el.innerHTML = html;
+}
+
+function draw() {
+  const me = app.me, root = $('bBand');
+  if (!me) {
+    root.innerHTML = `<div class="bout"><akkoord-mascot follow style="width:88px"></akkoord-mascot><h2>Niet aangemeld</h2>
+      <p>Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijft alles op dit apparaat.</p>
+      <p class="small">Al lid, maar uitgelogd of een nieuwe telefoon? <a href="/ik/account">Account herstellen</a> met je herstelcode.</p>${enterCode}</div>`;
+    delete root.dataset.member;
+    return;
+  }
+  if (root.dataset.member !== String(me.id)) {
+    root.dataset.member = String(me.id);
+    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div>`;
+  }
+  const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
+  draftBio = editing && ta ? ta.value : editing ? draftBio : null;
+  put($('bHeadBox'), header(me));
+  if (!(editing && $('bProf').querySelector('#bEdit textarea:focus'))) put($('bProf'), profilePane(me));
+  put($('bLeden'), ledenPane(me));
+  if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
+  for (const [k, id] of [['profiel', 'bProf'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
+  if (open()) {
+    refreshAccess();
+    const talk = $('bTalk');
+    if (talk && !talk.childElementCount) bandTalk(talk); // Overleg moves to its own rail item (other branch)
+  }
 }
 
 async function refreshMembers() {
   const me = app.me;
   if (!me) return;
   const r = await api<Member[]>('GET', '/api/members');
-  const list = document.querySelector<HTMLElement>('#bBand .members');
-  if (!r.ok || !list || me.id !== app.me?.id || JSON.stringify(members) === JSON.stringify(r.j)) return;
+  if (!r.ok || me.id !== app.me?.id || JSON.stringify(members) === JSON.stringify(r.j)) return;
   members = r.j;
   rememberAvatars(members);
-  list.innerHTML = memberList(me.id);
-  if (!document.querySelector('#bMerge select:focus')) $('bMergeBox').innerHTML = mergeHtml(me.id);
+  draw();
 }
 
-function draw() {
-  const me = app.me;
-  $('bBand').innerHTML = me
-    ? `<h2>${esc(me.workspace.name)}</h2>
-      <p class="small">Alles van de band wordt vanzelf bewaard en is te zien voor alle bandleden.</p>
-      <div id="requests" aria-live="polite" hidden></div>
-      <div class="bprof">${avatar(me, 44)}<span><b>${esc(me.name)}</b><span class="small">${me.roles?.length ? esc(me.roles.join(', ')) : 'Nog geen rollen'}</span></span>
-        <button data-b="profile" data-tip="Naam, foto en wat je speelt">${icon('pencil')} Mijn profiel</button></div>
-      <h3>Leden</h3><ul class="members">${memberList(me.id)}</ul>
-      <div id="bMergeBox">${mergeHtml(me.id)}</div>
-      <div class="row"><button class="pri" data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat inloggen</button><button data-b="out">Uitloggen</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button><button data-b="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Dit gebeurt ook vanzelf op de achtergrond.">Offline bewaren</button></div>
-      <div id="bMsg" role="status" hidden></div>
-      ${accountHtml}
-      <h3>Actieve links</h3>
-      <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
-      <div id="activeLinks"></div>
-      <section id="bTalk"></section>`
-    : `<akkoord-mascot follow style="width:88px"></akkoord-mascot><h2>Niet aangemeld</h2><p>Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijft alles op dit apparaat.</p>${restoreForm}`;
-  $('bBand').insertAdjacentHTML('beforeend', enterCode);
-  if (me && $('vBand').classList.contains('active')) { refreshAccess(); refreshAccount(); bandTalk($('bTalk')) }
-  $('bSettings').innerHTML = `<h2>Weergave</h2><p class="small">Geldt op dit apparaat, overal: liedjes, bibliotheek, afdrukken en podium.</p>` +
-    SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) =>
-      `<div class="field"><span>${label}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
-        `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}</div>`).join('')).join('');
-}
-function rangeHtml(k: string, spec: string) {
-  const [, min, max, step] = spec.split(':'), v = settings[k as keyof typeof settings] as number;
-  return `<div class="row"><input type="range" data-range="${k}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${k}"><output>${Math.round(v * 100)}%</output></div>`;
+// ---------- a member's card in the inspector (read-only; your own links to Ik) ----------
+function memberPanel(m: Member) {
+  const b = inspector(m.name);
+  const me = app.me?.id === m.id, on = online().has(m.id);
+  b.innerHTML = `<div class="prof"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
+    <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span></div>
+    <h3>Rollen</h3><p>${m.roles?.length ? esc(m.roles.join(', ')) : '<span class="small">Nog geen rollen</span>'}</p>
+    ${me ? '<div class="row"><a class="btn" href="/ik">Mijn profiel bewerken</a></div>' : ''}</div>`;
+  b.onclick = e => { if ((e.target as HTMLElement).closest('a[href="/ik"]')) { e.preventDefault(); nav('/ik') } };
+  b.onchange = null; b.onsubmit = null; b.oninput = null;
 }
 
-type Field = [keyof typeof settings, string, [string | number | boolean, string][] | string, string?];
-const YN: [boolean, string][] = [[true, 'Ja'], [false, 'Nee']];
-const SETTINGS: [string, Field[]][] = [
-  ['Grepen', [
-    ['instrument', 'Instrument', INSTRUMENTS.map(x => [x.id, x.name] as [string, string]),
-      'Bibliotheek, bladen en podium tonen grepen voor dit instrument. Bas: grondtoon en grondtoon–kwint–octaaf in plaats van akkoorden.'],
-    ['lefty', 'Hand', [[false, 'Rechtshandig'], [true, 'Linkshandig']]],
-    ['lab', 'In de stippen', [['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']]],
-    ['diaSize', 'Grootte van de diagrammen', 'range:0.5:3:0.05', 'Geldt overal: blad, podium, lijsten. Ook te schuiven boven het blad.'],
-  ]],
-  ['Blad', [
-    ['grips', 'Grepen op het blad', [['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']],
-      'Per sectie: elke greep waar het akkoord voor het eerst klinkt, en opnieuw waar een sectie een andere greep gebruikt.'],
-    ['textSize', 'Lettergrootte', [['compact', 'Compact'], ['normal', 'Normaal'], ['large', 'Groot'], ['xl', 'Extra groot']],
-      "Groter kost ruimte: verhoog dan ook het aantal pagina's, anders wordt het weer kleiner om te passen."],
-    ['maxPages', "Max. pagina's", [[1, '1'], [2, '2'], [3, '3'], [4, '4']]],
-    ['columns', 'Kolommen', [['auto', 'Automatisch'], ['1', '1'], ['2', '2']]],
-    ['hideTabs', 'Tabregels (e|--3--) verbergen', YN],
-    ['paper', 'Papier', [['a4', 'A4'], ['letter', 'Letter']]],
-    ['margin', 'Marges', [['narrow', 'Smal'], ['normal', 'Normaal'], ['wide', 'Breed']]],
-  ]],
-  ['Akkoorden', [
-    ['accidentals', '♯ of ♭', [['auto', 'Zoals geschreven'], ['sharp', 'Altijd ♯'], ['flat', 'Altijd ♭']]],
-    ['capoView', 'Met capo', [['shapes', 'Grepen zoals je speelt'], ['sounding', 'Klinkende akkoorden']],
-      'Klinkend is handig voor bas en toetsen; de gitaargrepen verdwijnen dan van het blad.'],
-    ['hNotation', 'H in plaats van B', YN, 'Alleen weergave: de tekst blijft zoals hij is.'],
-    ['chordColor', 'Kleur', [['red', 'Rood'], ['blue', 'Blauw'], ['ink', 'Zwart']]],
-    ['chordBold', 'Vet', YN],
-  ]],
-  ['Podium en app', [
-    ['stageLayout', 'Podium', [['auto', 'Automatisch'], ['pages', 'Pagina’s'], ['scroll', 'Scrollen']], 'Automatisch: staand scherm scrolt, liggend bladert.'],
-    ['stageScale', 'Letters op het podium', [[0.8, 'Klein'], [1, 'Normaal'], [1.25, 'Groot'], [1.5, 'Extra groot']]],
-    ['theme', 'Thema', [['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']]],
-  ]],
-];
+function removeMember(rm: HTMLElement) {
+  const id = +rm.dataset.rm!;
+  arm(rm, 'Echt verwijderen?', async () => {
+    const r = await api('DELETE', '/api/members/' + id);
+    if (r.ok) { members = members.filter(m => m.id !== id); draw(); toast('Uit de band gehaald; al die apparaten zijn uitgelogd.', 5000, 'nod') }
+    else toast('Verwijderen lukte niet.');
+  });
+}
+
+async function saveBand(patch: { name?: string; bio?: string }) {
+  const r = await api<Band>('PATCH', '/api/band', patch);
+  if (!r.ok) { toast(r.status === 400 ? 'De band heeft een naam nodig.' : 'Opslaan lukte niet. Ben je online?', 5000, 'shake'); return false }
+  band = r.j;
+  if (app.me && app.me.workspace.name !== band.name) { app.me = { ...app.me, workspace: { ...app.me.workspace, name: band.name } }; emit('profile') }
+  emit('band');
+  return true;
+}
 
 export function initBand() {
   initAccess(refreshMembers);
-  initAccount();
-  $('bSettings').addEventListener('input', e => {
-    const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
-    if (!r) return;
-    r.nextElementSibling!.textContent = Math.round(+r.value * 100) + '%';
-    setSetting(r.dataset.range as keyof typeof settings, +r.value as never);
+  const root = $('bBand');
+  onCtx(root, (t) => {
+    const el = t.closest<HTMLElement>('[data-mid]'), m = el && members.find(x => x.id === +el.dataset.mid!);
+    if (!m) return null;
+    const me = m.id === app.me?.id;
+    return [{ label: m.name },
+      { label: 'Profiel bekijken', icon: 'user', run: () => memberPanel(m) },
+      { label: 'Naam kopiëren', icon: 'copy', run: async () => toast(await copy(m.name) ? 'Naam gekopieerd.' : 'Kopiëren lukte niet.') },
+      ...(me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik') }] : [
+        '-' as const,
+        { label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Mijn profiel)', off: true, run: () => {} },
+        { label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen onder Leden', run: () => {
+          if (tab !== 'leden') nav('/band/leden');
+          const rm = document.querySelector<HTMLElement>(`#bLeden [data-rm="${m.id}"]`);
+          if (rm) { removeMember(rm); rm.focus() }
+        } },
+      ]),
+    ];
   });
-  $('bSettings').addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-set]');
-    if (!b) return;
-    const k = b.dataset.set as keyof typeof settings, v = b.dataset.v!;
-    const cur = settings[k];
-    setSetting(k, (typeof cur === 'boolean' ? v === 'true' : typeof cur === 'number' ? +v : v) as never);
+  root.addEventListener('keydown', e => {
+    const card = (e.target as HTMLElement).closest<HTMLElement>('.mcard');
+    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m) }
   });
-  $('bBand').addEventListener('change', async e => {
-    const t = e.target as HTMLInputElement;
-    if (t.id === 'mergeOther') { $('mergeResult').replaceChildren(); $<HTMLInputElement>('mergeCode').value = '' }
-    if (t.id !== 'bMe') return;
-    const r = await api('PATCH', '/api/me', { name: t.value });
-    if (r.ok) { app.me = r.j; emit('me'); toast('Naam opgeslagen.') } else toast('Naam opslaan lukte niet.');
-  });
-  $('bBand').addEventListener('click', async e => {
+  root.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
+    const card = t.closest<HTMLElement>('.mcard');
+    if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
-    if (rm) {
-      const id = +rm.dataset.rm!;
-      arm(rm, 'Echt verwijderen?', async () => {
-        const r = await api('DELETE', '/api/members/' + id);
-        if (r.ok) { members = members.filter(m => m.id !== id); draw(); toast('Uit de band gehaald; al die apparaten zijn uitgelogd.', 5000, 'nod') }
-        else toast('Verwijderen lukte niet.');
-      });
-      return;
-    }
+    if (rm) { removeMember(rm); return }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     if (a === 'stats') { goStats(); return }
-    if (a === 'profile') { openProfile(); return }
-    if (a === 'offline') {
-      if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
-      (t as HTMLButtonElement).disabled = true;
-      const n = await warm(true);
-      (t as HTMLButtonElement).disabled = false;
-      toast(`${n} liedjes en je setlijsten staan klaar voor offline gebruik.`, 5000, 'nod');
-      return;
-    }
-    if (t.id === 'makeProof') {
-      const into = +$<HTMLSelectElement>('mergeOther').value;
-      const r = await api('POST', '/api/account/merge-proof', { into });
-      if (!r.ok || !t.isConnected) { toast('Overdrachtscode maken lukte niet.'); return }
-      const result = $('mergeResult');
-      result.innerHTML = `<p>Alleen voor account #${into}. Houd dit apparaat 5 minuten ingelogd. Deel de code met niemand.</p>
-        <code>${esc(r.j.proof)}</code> <button class="sm">Kopiëren</button>`;
-      const button = result.querySelector('button')!;
-      button.onclick = async () => toast(await copy(r.j.proof) ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
-      setTimeout(() => { if (button.isConnected) result.replaceChildren() }, 300000);
-    }
-    if (a === 'merge' && app.me) {
-      const from = +$<HTMLSelectElement>('mergeOther').value, into = app.me.id;
-      const proof = $<HTMLInputElement>('mergeCode').value.trim();
-      if (!proof) { toast('Vul de overdrachtscode van het dubbele account in.'); return }
-      arm(t.closest<HTMLElement>('[data-b]')!, `#${from} opheffen en #${into} houden?`, async () => {
-        const r = await api('POST', `/api/members/${from}/merge`, { into, proof });
-        if (!r.ok) { toast('Controleer beide accounts en de overdrachtscode.', 5000, 'shake'); return }
-        toast('Samengevoegd.', 4000, 'nod');
-        await showBand();
-      });
-      return;
-    }
-    if (a === 'out') {
-      (t as HTMLButtonElement).disabled = true;
-      await flushCollections();
-      await api('POST', '/api/logout');
-      clearOffline();
-      app.me = null; emit('me'); draw();
-      toast('Uitgelogd. De bandcollecties staan niet meer op dit apparaat; je eigen spullen wel.');
+    if (a === 'edit' || a === 'noedit') { editing = a === 'edit'; draw(); if (editing) $('bBio')?.focus(); return }
+    if (a === 'logo') { $<HTMLInputElement>('bLogoFile').click(); return }
+    if (a === 'rmlogo') {
+      const r = await api('DELETE', '/api/band/logo');
+      if (!r.ok) { toast('Weghalen lukte niet.', 5000, 'shake'); return }
+      if (band) band = { ...band, logo: 0 };
+      draw(); emit('band');
     }
   });
-  on('settings', draw);
-  on('profile', () => { if ($('vBand').classList.contains('active')) showBand() });
-  on('me', () => { if ($('vBand').classList.contains('active')) showBand(); else draw() });
+  root.addEventListener('submit', async e => {
+    const f = e.target as HTMLFormElement;
+    if (f.id !== 'bEdit') return;
+    e.preventDefault();
+    if (await saveBand({ bio: $<HTMLTextAreaElement>('bBio').value })) { editing = false; draw(); toast('Bandprofiel opgeslagen.', 3000, 'nod') }
+  });
+  root.addEventListener('change', async e => {
+    const t = e.target as HTMLInputElement;
+    if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
+    if (t.id === 'bLogoFile') {
+      const f = t.files?.[0]; t.value = '';
+      if (!f) return;
+      const j = await uploadPicture(f, '/api/band/logo');
+      if (!j) return;
+      if (band) band = { ...band, logo: j.logo };
+      draw(); emit('band');
+      toast('Logo opgeslagen.', 3000, 'nod');
+    }
+  });
+  onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load() });
+  onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
+  on('profile', () => { if (open()) load() });
+  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(tab); else draw() });
   draw();
 }

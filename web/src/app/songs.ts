@@ -956,7 +956,7 @@ function infoPanel() {
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="small">Grepen <select data-v="grips">${[['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']].map(([v, l]) => `<option value="${v}"${settings.grips === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a href="/band" data-nav="band">Band → Weergave</a>. Ze gelden op dit apparaat voor alle liedjes.</p>
+    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
     <h3>Delen</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}

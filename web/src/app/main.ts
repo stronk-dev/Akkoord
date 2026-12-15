@@ -3,7 +3,7 @@
 import '../../brand/akkoord-mascot.js';
 import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, type Me } from './core.ts';
 import { initSongs, showSongs } from './songs.ts';
-import { fillIcons } from './icons.ts';
+import { fillIcons, icon } from './icons.ts';
 import { initOffline, noteNet } from './offline.ts';
 import { initLive } from './live.ts';
 import { initInk } from './ink.ts';
@@ -15,17 +15,18 @@ import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings } from './recordings.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
-import { openProfile } from './profile.ts';
+import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
+import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'ik';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', ik: 'vIk' };
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
 
 async function route() {
   const p = location.pathname;
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null;
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '';
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
@@ -33,7 +34,8 @@ async function route() {
   else if ((m = /^\/opnames(?:\/(\d+))?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
-  else if (/^\/band(?:\/statistiek)?\/?$/.test(p)) v = 'band';
+  else if ((m = /^\/band(?:\/(statistiek|leden|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
+  else if ((m = /^\/ik(?:\/(instellingen|account))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v));
@@ -45,15 +47,16 @@ async function route() {
   if (v === 'opnames') await showRecordings(id);
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
-  if (v === 'band') { showBand(); document.title = 'Band · Akkoord' }
+  if (v === 'band') showBand(sub as Parameters<typeof showBand>[0]);
+  if (v === 'ik') showIk(sub as IkTab);
 }
 
 function drawWho() {
   const me = app.me;
   if (me) rememberAvatars([me]);
   $('who').innerHTML = me
-    ? `<button id="whoBtn" data-tip="Mijn profiel: naam, foto en rollen" aria-label="Mijn profiel (${esc(me.name)})"><span class="whot"><b>${esc(me.workspace.name)}</b><span>${esc(me.name)}</span></span>${avatar(me, 30)}</button>`
-    : '<span>Niet aangemeld</span>';
+    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="Mijn profiel, instellingen en account" aria-label="Ik: ${esc(me.name)} (menu)"><span class="whot"><b>${esc(me.workspace.name)}</b><span>${esc(me.name)}</span></span>${avatar(me, 30)}</button>`
+    : `<button id="whoBtn" aria-haspopup="menu" data-tip="Instellingen en account herstellen" aria-label="Niet aangemeld (menu)"><span class="whot"><span>Niet aangemeld</span></span><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></button>`;
 }
 
 // ---------- links: /i/<token> (invite / device), /s/<token> (shared collectie), #ak2… (code) ----------
@@ -90,7 +93,7 @@ function waitForApproval(p: Pending) {
     leave();
   };
   const time = new Date(p.expires * 1000).toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'});
-  const hint = p.device ? 'Bevestig op je ingelogde apparaat onder Band.' : 'Vraag een bandlid om dit nummer onder Band te bevestigen.';
+  const hint = p.device ? 'Bevestig op je ingelogde apparaat onder Account (je foto rechtsboven).' : 'Vraag een bandlid om dit nummer onder Band → Leden te bevestigen.';
   banner(`<strong class="plate">${esc(p.check)}</strong> · ${hint} Laat deze pagina open tot de bevestiging. Geldig tot ${time}.`,
     [['Annuleren', cancel]]);
   async function poll() {
@@ -129,7 +132,7 @@ async function links(): Promise<boolean> {
       const j = await api('POST', '/api/join', { token: tok, name, force });
       sending = false;
       if (j.status === 409 && j.j?.name_taken) { // probably them, on a new device
-        banner(`Ben jij ${esc(name)}? Log dan in via je andere apparaat (Band → Op ander apparaat inloggen).`,
+        banner(`Ben jij ${esc(name)}? Log dan in via je andere apparaat (Account → Op ander apparaat inloggen).`,
           [['Toch als nieuw lid', () => join(name, true)], ['Niet nu', leave]]);
         return;
       }
@@ -191,12 +194,16 @@ initRehearsal();
 initOverleg();
 initGrepen();
 initBand();
+initIk();
+initPrefs();
 on('me', drawWho);
 on('profile', drawWho);
-$('who').addEventListener('click', e => { if ((e.target as HTMLElement).closest('#whoBtn')) openProfile() });
+// Your picture in the header opens the Ik menu (click, right click or long press).
+$('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) whoMenu(b) });
+$('who').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) { e.preventDefault(); whoMenu(b, { x: e.clientX, y: e.clientY }) } });
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/repetitie"]');
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/repetitie"],a[href^="/band"],a[href^="/ik"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   if (location.pathname !== a.getAttribute('href')) history.pushState(null, '', a.getAttribute('href')!);

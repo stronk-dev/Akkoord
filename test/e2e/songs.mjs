@@ -157,7 +157,7 @@ try {
 
   // Settings are global: left-handed mirrors every diagram.
   const before = await A.ev(`return document.querySelector('#strip svg').outerHTML`);
-  await A.go('/band'); await A.click('[data-set=lefty][data-v="true"]');
+  await A.go('/ik/instellingen'); await A.click('[data-set=lefty][data-v="true"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
 
@@ -260,7 +260,7 @@ try {
 
   // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
   await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
-  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen.'`); await A.go('/band'); await A.click('[data-set=capoView][data-v="sounding"]');
+  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen.'`); await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="sounding"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'capo sounding: sheet shows sounding chords',
     await A.ev(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent)`));
@@ -277,7 +277,7 @@ try {
   check(await A.until(`return !document.getElementById('stageBar').hidden && parseFloat(document.querySelector('#stageBar i').style.width)>0`), 'stage: auto page-turn runs');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
   check((await srcVal(A)).includes('C      G'), 'stage transpose never touches the text');
-  await A.go('/band'); await A.click('[data-set=capoView][data-v="shapes"]');
+  await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="shapes"]');
 
   // Transpose moves tab frets too, keeping the columns aligned.
   await A.go(`/liedjes/${id}`);
@@ -366,7 +366,7 @@ try {
   check(await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent).join(' ')`) === 'Am F C G', 'scat: chords on the sheet',
     await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent)`));
   check((await D.text('#scatView .bar')).includes('Gedeelde versie zonder songtekst') && await D.ev(`return !document.getElementById('src').value.includes('Zonnebloemen')`), 'scat: banner, no editor content');
-  await A.go('/band');
+  await A.go('/band/instellingen');
   const revoke = await A.until(`return [...document.querySelectorAll('#activeLinks .grant')].find(g=>g.textContent.includes('Zonder tekst'))?.querySelector('[data-revoke]')?.dataset.revoke`);
   check(!!revoke, 'scat: listed under Actieve links');
   await A.click(`[data-revoke="${revoke}"]`); await A.click(`[data-revoke="${revoke}"]`);
