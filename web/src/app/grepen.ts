@@ -11,7 +11,7 @@ import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
-import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy } from './core.ts';
+import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx } from './core.ts';
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
@@ -309,6 +309,23 @@ export function initGrepen() {
     if (t.dataset.m !== undefined) { const i = +t.dataset.m, j = i + +t.dataset.d!; if (j < 0 || j >= cs.length) { undoStack.pop(); return }[cs[i], cs[j]] = [cs[j], cs[i]] }
     if (t.dataset.x !== undefined) cs.splice(+t.dataset.x, 1);
     persist(); drawColl();
+  });
+  onCtx($('gCards'), t => {
+    const b = t.closest<HTMLElement>('.cd'); if (!b) return null;
+    const i = +b.querySelector<HTMLElement>('[data-e]')!.dataset.e!, cs = cur().chords;
+    const edit = (f: () => void) => () => { snap(); f(); persist(); drawColl() };
+    return [{ label: cs[i].n || 'Greep' },
+      { label: 'Openen', icon: 'open', run: () => gripPanel(cs[i], { coll: i }) },
+      { label: 'Dupliceren', icon: 'copy', run: edit(() => cs.splice(i + 1, 0, cpGrip(cs[i]))) },
+      { label: 'Naar het begin', icon: 'left', off: i === 0, run: edit(() => cs.unshift(...cs.splice(i, 1))) },
+      { label: 'Naar het eind', icon: 'right', off: i === cs.length - 1, run: edit(() => cs.push(...cs.splice(i, 1))) },
+      '-', { label: 'Verwijderen', icon: 'x', danger: true, run: edit(() => cs.splice(i, 1)) }];
+  });
+  onCtx($('gGrid'), t => {
+    const g = t.closest<HTMLElement>('[data-i]'); if (!g) return null;
+    const it = items[+g.dataset.i!];
+    return [{ label: 'Details', icon: 'open', run: () => gripPanel(it.c, { lib: +g.dataset.i! }) },
+      { label: `Toevoegen aan ${cur().name || 'collectie'}`, icon: 'plus', run: () => { snap(); cur().chords.push(cpGrip(it.c)); persist(); drawColl(); toast('Toegevoegd.') } }];
   });
   addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'z' && $('vGrepen').classList.contains('active') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('gUndo').click() }

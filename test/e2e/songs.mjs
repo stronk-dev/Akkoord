@@ -166,12 +166,14 @@ try {
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
-  // Screen view: the sheet fills the panel; a tall panel scrolls one column.
+  // Podium view: the stage layout for this screen, scaled into the pane.
   await A.click('.pctl [data-sv=screen]'); await sleep(400);
-  check((await A.text('#pInfo')).startsWith('Scherm'), 'screen view: laid out for the panel', await A.text('#pInfo'));
-  await A.click('.pctl [data-sl=scroll]'); await sleep(400);
-  check(/scrollen/.test(await A.text('#pInfo')) && await A.ev(`return document.getElementById('pages').classList.contains('scroll')`), 'screen view: scroll layout');
-  await A.click('.pctl [data-sl=auto]'); await A.click('.pctl [data-sv=paper]'); await sleep(400);
+  check((await A.text('#pInfo')).startsWith('Podium'), 'podium view in the sheet pane', await A.text('#pInfo'));
+  await A.click('#sStage'); await sleep(400);
+  const stageCols = await A.ev(`return document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-b').length`);
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  check(stageCols > 0 && await A.ev(`return document.querySelectorAll('#pages .ak-page')[0].querySelectorAll('.ak-b').length`) === stageCols, 'podium view: first screen matches the stage', stageCols);
+  await A.click('.pctl [data-sv=paper]'); await sleep(400);
 
   // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.
   await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nC      G\nla la la\n[R]\n> allemaal stil\nC\nlo lo\n'); await sleep(400);
@@ -188,14 +190,43 @@ try {
   check(await A.until(`return !document.querySelector('#gm .cell.src-section')`), 'grips matrix: × resets the override');
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
 
+  // Matrix: drag over cells to select; one grip for all selected columns; the chord panel covers the sheet pane.
+  await A.size(1500, 950); await sleep(300);
+  await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=grips]'); await sleep(400);
+  const gpt = (r, c) => A.ev(`const td=document.querySelector('#gm td[data-r="${r}"][data-c="${c}"]');if(!td)return null;const b=td.getBoundingClientRect();return {x:b.left+b.width/2,y:b.bottom-4}`);
+  const gcols = await A.ev(`return [...document.querySelectorAll('#gm td[data-r="0"]')].map(t=>+t.dataset.c).filter(c=>c>0)`);
+  await A.ev(`document.querySelector('#gm td[data-r="0"][data-c="0"]').scrollIntoView({block:'center'})`); await sleep(150);
+  const gm0 = await gpt(0, gcols[0]), gm1 = await gpt(0, gcols[gcols.length - 1]);
+  const gmouse = (type, p) => A.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await gmouse('mousePressed', gm0); await gmouse('mouseMoved', { x: gm0.x + 20, y: gm0.y }); await gmouse('mouseMoved', gm1); await gmouse('mouseReleased', gm1); await sleep(300);
+  check(await A.ev(`return document.querySelectorAll('#gm td.sel').length`) === gcols.length && !(await A.ev(`return document.getElementById('gmSel').hidden`)), 'matrix: drag selects cells', [gcols, gm0, gm1, await A.ev(`return document.querySelectorAll('#gm td.sel').length`)]);
+  await A.click('#gmSel [data-ga=pick]');
+  check(await A.until(`return document.getElementById('insp').classList.contains('dock')`), 'matrix: chord panel takes the sheet pane');
+  const gsym = await A.ev(`return document.querySelector('#gm tbody tr td.sym').textContent`);
+  await A.ev(`document.querySelector('#inspB .vgrid [data-i]').click()`);
+  const gsheet = await A.until(`const d=await (await fetch('/api/songs/${id}')).json();const n=d.sheet?.chords.filter(g=>g.s).length;return n>=${gcols.length}&&d.sheet.chords`);
+  check(!!gsheet, 'matrix: one grip saved for every selected section', [gsym, gsheet]);
+  await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
+  check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
+  // Right click on a song in the list: "Op setlijst…" appends it to a setlist.
+  const ctxSet = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Ctx set',items:[]})})).json()).id`);
+  const rcp = await A.ev(`const b=document.querySelector('#sList [data-k="b${id}"]').getBoundingClientRect();return {x:b.left+20,y:b.top+10}`);
+  await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rcp.x, y: rcp.y, button: 'right', buttons: 2, clickCount: 1 });
+  await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rcp.x, y: rcp.y, button: 'right', buttons: 0, clickCount: 1 }); await sleep(300);
+  check((await A.ev(`return document.querySelector('.ctx')?.innerText||''`)).includes('Op setlijst'), 'context menu on a song');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Op setlijst')).click()`); await sleep(500);
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Ctx set')).click()`);
+  check(await A.until(`return (await (await fetch('/api/setlists/${ctxSet}')).json()).items.some(i=>i.song===${id})`), 'context menu: song added to a setlist');
+  await A.click('.ptabs [data-tab=text]'); await sleep(200);
+
   // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
   await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
-  await A.go('/band'); await A.click('[data-set=capoView][data-v="sounding"]');
+  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen.'`); await A.go('/band'); await A.click('[data-set=capoView][data-v="sounding"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'capo sounding: sheet shows sounding chords',
     await A.ev(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent)`));
   check((await A.text('#pages .ak-s')).includes('klinkend'), 'capo sounding: sheet says so');
-  check(await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym).join(' ')`) === 'C G', 'capo sounding: strip keeps the shapes');
+  check(await A.ev(`return [...new Set([...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym))].join(' ')`) === 'C G', 'capo sounding: strip keeps the shapes', await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym+'@'+b.dataset.sec)`));
   // Stage: transpose for this screen only, and auto page-turn.
   await A.click('#sStage'); await sleep(300);
   await A.click('#stageUp'); await sleep(100);

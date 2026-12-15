@@ -1,7 +1,7 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, type Me } from './core.ts';
 import { initSongs, showSongs } from './songs.ts';
 import { fillIcons } from './icons.ts';
 import { initOffline, noteNet } from './offline.ts';
@@ -163,6 +163,8 @@ setNetHook(noteNet);
 initOffline();
 initLive();
 initInk();
+for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', 'Sleep om de lijst breder of smaller te maken', l.parentElement!);
+dragWidth($('insp'), '--iw', 400, 300, 760, 'left', 'Sleep om het paneel breder of smaller te maken');
 fillIcons();
 initSongs();
 initSets();
