@@ -11,7 +11,7 @@ import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
-import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav } from './core.ts';
+import { $, esc, api, app, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav } from './core.ts';
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
@@ -25,14 +25,31 @@ import type { Grip } from '../song/resolve.ts';
 export interface Coll { id: string; sid?: number | null; loc?: boolean; own?: boolean; src?: { kind: string; id: number }; name: string; chords: Grip[] }
 interface St { sets: Coll[]; cur: string; revs: Record<string, { rev: number; sv: string }>; ws?: number | null; view?: any }
 
-const LS = 'akkoordkaart.v1';
+// The collecties tab is kept per band (akkoordkaart.v1.{band}): the band's
+// collecties are that band's, local ones stay on the device. The unkeyed store
+// (before bands) seeds each band once with the collecties that lived only on
+// this device.
+const OLD = 'akkoordkaart.v1';
+const LS = band() ? OLD + '.' + band() : OLD;
+/** Leaving (or removed from) a band: its collecties go from this device. */
+export const dropBandCollecties = (slug: string) => { try { localStorage.removeItem(OLD + '.' + slug) } catch { /* */ } };
 const cp = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 const STD = [4, 9, 2, 7, 11, 4]; // the sample is guitar, whatever the instrument
 function sample(): Coll { return { id: uid(), name: 'ii–V–I in C', chords: [voicing(2, 1, VO[1][2][2], 0, STD), voicing(7, 0, VO[0][2][1], 0, STD), voicing(0, 1, VO[1][2][0], 0, STD), voicing(9, 0, VO[0][2][1], 0, STD)] } }
 /** Another instrument's grip says so under its diagram. */
 const instNote = (c: Grip) => instOf(c) === instrument().id ? '' : `<span class="small inst" style="display:block">${esc(instById(c.i).name)}</span>`;
 
-let st: St = (() => { try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d?.sets?.length) return d } catch { /* */ } return { sets: [sample()], cur: '', revs: {} } })();
+let st: St = (() => {
+  try {
+    const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d?.sets?.length) return d;
+    const o = LS !== OLD && JSON.parse(localStorage.getItem(OLD) || 'null');
+    // Only what lived on this device: band collecties come back from the server.
+    const mine = o?.sets?.filter((s: Coll) => s.loc || !s.sid) ?? [];
+    if (mine.length) return { ...o, sets: mine, revs: {}, ws: o.ws };
+  } catch { /* */ }
+  return { sets: [sample()], cur: '', revs: {} };
+})();
+if (!st.sets.length) st.sets.push(sample());
 st.revs ||= {};
 const lv = { root: 9, q: 'm7', fam: 'Alle', tab: 'lib' as 'lib' | 'coll', ...(st.view || {}) };
 if (!QUAL.some((q: any) => q[0] === lv.q)) lv.q = 'maj';

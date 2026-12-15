@@ -1,7 +1,9 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, type Me } from './core.ts';
+import { drawChip, bandGone, hello, switchTo } from './bands.ts';
+import { drawLogin, koppelLink } from './login.ts';
 import { initSongs, showSongs } from './songs.ts';
 import { fillIcons, icon } from './icons.ts';
 import { initOffline, noteNet } from './offline.ts';
@@ -17,7 +19,7 @@ import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
-import { avatar, rememberAvatars } from './avatar.ts';
+import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik';
 const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk' };
@@ -26,7 +28,7 @@ import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 
 async function route() {
-  const p = location.pathname;
+  const p = here();
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false;
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
@@ -36,7 +38,7 @@ async function route() {
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|leden|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
-  else if ((m = /^\/ik(?:\/(instellingen|account))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
+  else if ((m = /^\/ik(?:\/(instellingen|account|agenda))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
@@ -57,9 +59,10 @@ async function route() {
 
 function drawWho() {
   const me = app.me;
+  drawChip();
   if (me) rememberAvatars([me]);
   $('who').innerHTML = me
-    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="Mijn profiel, instellingen en account" aria-label="Ik: ${esc(me.name)} (menu)"><span class="whot"><b>${esc(me.workspace.name)}</b><span>${esc(me.name)}</span></span>${avatar(me, 30)}</button>`
+    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="Mijn profiel, instellingen en account" aria-label="Ik: ${esc(me.name)} (menu)"><span class="whot"><span>${esc(me.name)}</span></span>${avatar(me, 30)}</button>`
     : `<button id="whoBtn" aria-haspopup="menu" data-tip="Instellingen en account herstellen" aria-label="Niet aangemeld (menu)"><span class="whot"><span>Niet aangemeld</span></span><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></button>`;
 }
 
@@ -69,16 +72,23 @@ function banner(textHtml: string, buttons: [string, () => void][], input = false
   $('inbName').hidden = !input;
   $('inbA').replaceChildren(...buttons.map(([l, f], i) => { const b = document.createElement('button'); b.textContent = l; if (i === 0) b.className = 'pri'; b.onclick = f; return b }));
   $('inbox').hidden = false;
+  drawLogin();
   if (input) $('inbName').focus();
 }
-const closeBanner = () => { $('inbox').hidden = true };
-function leave() { closeBanner(); history.replaceState(null, '', '/liedjes'); route() }
+const closeBanner = () => { $('inbox').hidden = true; drawLogin() };
+function leave() {
+  closeBanner();
+  if (app.me && !band() && app.me.workspace.slug) { location.replace('/b/' + app.me.workspace.slug + '/liedjes'); return }
+  history.replaceState(null, '', '/liedjes'); route();
+}
 
 interface Pending { ticket: string; check: string; expires: number; device: boolean }
 const waitingKey = 'akkoord.pending';
 function welcome(me: Me) {
-  app.me = me; emit('me'); leave();
-  toast(`Welkom bij ${me.workspace.name}, ${me.name}!`, 6000, 'nod');
+  // A fresh page in the band just joined (also when signed in to other bands).
+  sessionStorage.setItem('akkoord.hello', `Welkom bij ${me.workspace.name}, ${me.name}!`);
+  if (me.workspace.slug) { location.assign('/b/' + me.workspace.slug + '/liedjes'); return }
+  app.me = me; emit('me'); leave(); hello();
 }
 
 // Keep the random claim ticket out of the URL and scope it to this tab.
@@ -119,7 +129,7 @@ const problem = (status: number) => status === 429 ? 'Te veel pogingen. Wacht ee
   : !status || status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.' : 'De link is verlopen, ingetrokken of ongeldig.';
 
 async function links(): Promise<boolean> {
-  const p = location.pathname;
+  const p = here();
   let m: RegExpExecArray | null;
   if (p === '/band') {
     try {
@@ -145,15 +155,27 @@ async function links(): Promise<boolean> {
       else welcome(j.j);
     };
     if (!r.ok) banner(problem(r.status), [['Sluiten', leave]]);
-    else if (r.j.device && r.j.approval) {
+    else if (r.j.device && !r.j.approval) { // a pairing code: this device signs in as its owner (all bands)
+      banner(app.me ? 'Dit apparaat is al ingelogd. Met deze code log je in als degene die hem maakte.' : 'Dit apparaat inloggen met deze code?',
+        [['Inloggen', () => join()], ['Niet nu', leave]]);
+    } else if (r.j.device && r.j.approval) {
       banner('Dit apparaat koppelen? Je bevestigt straks een nummer op je ingelogde apparaat.',
         [['Koppelen', () => join()], ['Niet nu', leave]]);
     } else if (r.j.member) {
-      const already = app.me && app.me.name === r.j.member && app.me.workspace.id === r.j.workspace.id;
+      const already = app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id) && app.me.name === r.j.member;
       banner(already ? `Dit apparaat is al ingelogd als ${esc(r.j.member)}.` : `Log dit apparaat in als <b>${esc(r.j.member)}</b> (${esc(r.j.workspace.name)}).`,
         already ? [['Sluiten', leave]] : [['Inloggen', () => join()], ['Niet nu', leave]]);
-    } else if (app.me && app.me.workspace.id === r.j.workspace.id) banner(`Je bent al lid van “${esc(r.j.workspace.name)}”.`, [['Sluiten', leave]]);
-    else {
+    } else if (app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id)) {
+      const b = app.me.bands?.find(x => x.id === r.j.workspace.id);
+      banner(`Je bent al lid van “${esc(r.j.workspace.name)}”.`, b?.slug ? [['Naar de band', () => switchTo(b.slug)], ['Sluiten', leave]] : [['Sluiten', leave]]);
+    } else if (app.me) { // signed in: join as yourself, keep your other bands
+      const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
+      $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
+      const mine = (app.me.bands ?? []).map(b => b.name);
+      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>. Meedoen als <b>${esc(app.me.name)}</b>? Je blijft ook lid van ${esc(mine.join(', ') || app.me.workspace.name)}. Je naam in deze band:`,
+        [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
+      $<HTMLInputElement>('inbName').value = app.me.name;
+    } else {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>. Hoe heet je?`, [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
@@ -161,6 +183,7 @@ async function links(): Promise<boolean> {
     return true;
   }
   if ((m = /^\/ruimte\/([\w-]+)\/?$/.exec(p))) { await spaceInvite(m[1], banner, leave); return true }
+  if ((m = /^\/koppel\/([\w-]+)\/?$/.exec(p))) { koppelLink(m[1], banner, leave); return true }
   if ((m = /^\/s\/([\w-]+)$/.exec(p))) {
     const r = await api('GET', '/api/s/' + m[1]);
     if (r.ok && r.j.kind === 'voicing_sheet') offer(clean(r.j.sheet));
@@ -203,27 +226,60 @@ initBand();
 initIk();
 initPrefs();
 on('me', drawWho);
+// The band's name or logo changed: the chip (and the list of bands) follows.
+on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });
+on('me', drawLogin);
+addEventListener('popstate', drawLogin);
 on('profile', drawWho);
 // Your picture in the header opens the Ik menu (click, right click or long press).
 $('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) whoMenu(b) });
 $('who').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) { e.preventDefault(); whoMenu(b, { x: e.clientX, y: e.clientY }) } });
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/repetitie"],a[href^="/overleg"],a[href^="/band"],a[href^="/ik"]');
-  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  // (Links may already carry this tab's band, see fixHref; another band's is a real navigation.)
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="/"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
+  const mine = '/b/' + band();
+  let h = a.getAttribute('href')!;
+  if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
+  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|repetitie|overleg|band|ik)(\/|$|\?)/.test(h)) return;
   e.preventDefault();
-  if (location.pathname !== a.getAttribute('href')) history.pushState(null, '', a.getAttribute('href')!);
+  if (here() !== h) history.pushState(null, '', h);
   route();
 });
+// In-app links carry no band; for a new tab or a copied link they get this tab's.
+const fixHref = (e: Event) => {
+  const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>('a[href^="/"]');
+  const h = a?.getAttribute('href');
+  if (a && h && !a.hasAttribute('download') && !a.hasAttribute('data-band-link')) { const p = pagePath(h); if (p !== h) a.setAttribute('href', p) }
+};
+for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.addEventListener(t, fixHref, true);
 addEventListener('popstate', route);
 $('inspX').onclick = closeInspector;
 $('logo').addEventListener('click', () => mascot('nod'));
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
 
+// Old URLs (no /b/{band}): an object link opens in the band that has it,
+// anything else in the band this device used last.
+const OLD_OBJ: [RegExp, string][] = [[/^\/(?:liedjes|songs)\/(\d+)/, 'song'], [/^\/setlijsten\/(\d+)/, 'setlist'], [/^\/repetitie\/(\d+)/, 'event']];
+const PUBLIC = /^\/(i|d|s|ruimte|koppel)\//;
+onBandLost(slug => bandGone(slug));
+
 (async () => {
   const r = await api<Me>('GET', '/api/me');
+  if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
   if (r.ok) app.me = r.j;
+  if (app.me && !band() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {
+    let to = app.me.workspace.slug ?? '';
+    for (const [re, kind] of OLD_OBJ) {
+      const m = re.exec(here());
+      if (m) { const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${kind}=${m[1]}`, undefined, true); if (x.ok) to = x.j.slug }
+    }
+    if (to) { location.replace('/b/' + to + (here() === '/' ? '/liedjes' : here()).replace(/^\/songs/, '/liedjes') + location.search + location.hash); return }
+  }
+  if (band()) setAvatarBase('/api/b/' + band());
   drawWho();
+  hello();
   emit('me');
   if (!(await links())) await route();
   else { for (const el of Object.values(VIEWS)) $(el).classList.remove('active'); $('vSongs').classList.add('active'); await showSongs(null) }

@@ -19,9 +19,9 @@ try {
   // Channels: Overleg has its own rail item; Algemeen opens by default.
   await B.go('/liedjes');
   await A.go('/overleg');
-  check(await A.until(`return location.pathname.startsWith('/overleg/')&&document.querySelector('#vTalk .tkh')?.textContent==='Algemeen'`), 'overleg: opens on Algemeen', await A.ev(`return [location.pathname, innerWidth, matchMedia('(min-width:761px)').matches, document.querySelector('#vTalk .tkside')?.textContent.slice(0,80)]`));
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/overleg/')&&document.querySelector('#vTalk .tkh')?.textContent==='Algemeen'`), 'overleg: opens on Algemeen', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), innerWidth, matchMedia('(min-width:761px)').matches, document.querySelector('#vTalk .tkside')?.textContent.slice(0,80)]`));
   check(await A.ev(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent);return ['Algemeen','Kroeg','Aanhang'].every(n=>t.some(x=>x.includes(n)))`), 'channels: Algemeen, Kroeg and Aanhang');
-  const alg = +(await A.ev(`return location.pathname.split('/')[2]`));
+  const alg = +(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').split('/')[2]`));
   // A hidden Overleg takes no room above the views after it (Grepen sat 850px down).
   await A.go('/grepen');
   check(await A.until(`const v=document.getElementById('vTalk');return v&&v.offsetHeight===0&&document.querySelector('#vGrepen, .view.active')?.getBoundingClientRect().top<200`), 'hidden Overleg takes no space above Grepen', await A.ev(`return [document.getElementById('vTalk')?.offsetHeight, document.querySelector('.view.active')?.id, document.querySelector('.view.active')?.getBoundingClientRect().top]`));
@@ -44,7 +44,7 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return document.querySelector('#inspB .ntl button.unread')?.textContent.includes('Anna noemde je')`), 'notice: "Anna noemde je in Algemeen"');
   await B.click('#inspB .ntl button');
-  check(await B.until(`return location.pathname==='/overleg/${alg}'&&${msgs('#tConv')}.some(l=>l.classList.contains('at'))`), 'notice: opens the channel, the message is marked');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/${alg}'&&${msgs('#tConv')}.some(l=>l.classList.contains('at'))`), 'notice: opens the channel, the message is marked');
   check(await B.until(`return !document.querySelector('#noticeBtn .nb')`), 'notice: read after opening');
 
   // Reactions and a quote reply, live at A.
@@ -120,7 +120,7 @@ try {
   check(await X.until(`return document.querySelector('#noticeBtn .nb')`), 'connect: Xena gets a notice', await X.ev(`return fetch('/api/notices').then(r=>r.json())`));
   await X.until(`return !!document.querySelector('#tConns [data-accept="1"]')`);
   await X.click('#tConns [data-accept="1"]');
-  check(await X.until(`return /^\\/overleg\\/ruimte\\/\\d+$/.test(location.pathname)&&document.querySelectorAll('#vTalk .tkcards li').length>=2`), 'connect: accepted, a shared space');
+  check(await X.until(`return /^\\/overleg\\/ruimte\\/\\d+$/.test(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''))&&document.querySelectorAll('#vTalk .tkcards li').length>=2`), 'connect: accepted, a shared space');
 
   // A space by invite link: Anna makes it, Xena accepts on behalf of her band.
   await A.go('/overleg/banden');
@@ -128,15 +128,15 @@ try {
   await A.until(`return !!document.querySelector('.tkask input')`);
   await A.type('.tkask input', 'Samen spelen');
   await A.ev(`document.querySelector('.tkask').requestSubmit()`);
-  await A.until(`return /^\\/overleg\\/ruimte\\/\\d+$/.test(location.pathname)&&!!document.querySelector('[data-a=invite]')`);
-  const sp = +(await A.ev(`return location.pathname.split('/').pop()`));
+  await A.until(`return /^\\/overleg\\/ruimte\\/\\d+$/.test(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''))&&!!document.querySelector('[data-a=invite]')`);
+  const sp = +(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').split('/').pop()`));
   await A.click('[data-a=invite]');
   const url = await A.until(`return document.getElementById('tInvUrl')?.value`);
   check(/\/ruimte\/[\w-]+$/.test(url || ''), 'invite: a link', url);
   await X.go(new URL(url).pathname);
   check(await X.until(`return !document.getElementById('inbox').hidden&&document.getElementById('inbT').textContent.includes('Samen spelen')`), 'invite: Xena sees the invitation');
   await X.click('#inbA .pri');
-  check(await X.until(`return location.pathname==='/overleg/ruimte/${sp}'&&document.querySelector('#vTalk .tkcards')?.textContent.includes('geaccepteerd door Xena')`), 'invite: accepted, who accepted is recorded');
+  check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/ruimte/${sp}'&&document.querySelector('#vTalk .tkcards')?.textContent.includes('geaccepteerd door Xena')`), 'invite: accepted, who accepted is recorded');
 
   // Sharing into the space: the song arrives as scat, the event without notes.
   const chans = (await call(A, 'GET', `/api/convs?space=${sp}`)).j;
@@ -164,7 +164,7 @@ try {
   await X.go(`/overleg/ruimte/${sp}`);
   check(await X.until(`return !!document.querySelector('[data-a=block]')`), 'reload: a space page opens directly');
   await X.click('[data-a=block]'); await X.click('[data-a=block]');
-  check(await X.until(`return location.pathname==='/overleg/banden'&&(await (await fetch('/api/spaces')).json()).length===0`), 'block: Xena\'s band left every shared space');
+  check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/banden'&&(await (await fetch('/api/spaces')).json()).length===0`), 'block: Xena\'s band left every shared space');
   check(await X.until(`return (await fetch('/api/convs/${sc}')).status===404`), 'block: Xena cannot read the space any more');
   check(await A.until(`const s=await (await fetch('/api/spaces/${sp}')).json();return s.space.bands.length===1`), 'block: Anna\'s band is alone in the space');
   check((await call(X, 'POST', '/api/connections', { band: (await call(A, 'GET', '/api/me')).j.workspace.id })).status === 404, 'block: a blocked band cannot ask again');

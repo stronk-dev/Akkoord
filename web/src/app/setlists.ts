@@ -248,7 +248,7 @@ function bind() {
     const move = (j: number) => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x); queueSave(); drawMain() };
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
-      { label: 'Liedje openen', icon: 'open', run: () => { location.assign('/liedjes/' + it.song) } },
+      { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
       { label: 'Halve toon omhoog', icon: 'up', run: () => act(i, 'up') }, { label: 'Halve toon omlaag', icon: 'down', run: () => act(i, 'dn') }, '-');
     items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
       { label: 'Naar beneden', icon: 'down', off: i === n - 1, run: () => move(n - 1) },

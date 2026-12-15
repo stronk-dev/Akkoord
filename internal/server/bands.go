@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -24,6 +25,76 @@ func (s *server) bandRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/songs/{id}/copy", s.auth(s.copySong))
 	mux.Handle("PUT /api/spaces/{id}/items/{item}/copyable", s.auth(s.setCopyable))
 	mux.Handle("POST /api/spaces/{id}/items/{item}/copy", s.auth(s.copySpaceSong))
+	// Pairing a device by code, the other way round (docs/BANDS.md §15).
+	starts := &attempts{proxy: limits.proxy}
+	mux.HandleFunc("POST /api/pair", starts.every(s.startPairing))
+	mux.HandleFunc("POST /api/pair/claim", limits.limit(s.claimPairing))
+	mux.Handle("POST /api/pair/approve", s.auth(limits.limit(s.approvePairing)))
+}
+
+func (s *server) startPairing(w http.ResponseWriter, r *http.Request) {
+	p, err := s.st.StartPairing(r.Context(), deviceLabel(r.UserAgent()))
+	if errors.Is(err, store.ErrPairBusy) {
+		w.Header().Set("Retry-After", "60")
+		writeErr(w, http.StatusTooManyRequests, "try again later")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"code": p.Code, "ticket": p.Ticket, "expires": p.Expires,
+		"path": "/koppel/" + strings.ReplaceAll(p.Code, "-", "")})
+}
+
+// claimPairing {ticket[, cancel]}: 202 while waiting, then the session (once).
+func (s *server) claimPairing(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Ticket string `json:"ticket"`
+		Cancel bool   `json:"cancel"`
+	}
+	if !readJSON(w, r, &req) || req.Ticket == "" {
+		if req.Ticket == "" {
+			writeErr(w, http.StatusBadRequest, "missing ticket")
+		}
+		return
+	}
+	if req.Cancel {
+		s.st.CancelPairing(r.Context(), req.Ticket)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	tok, err := s.st.ClaimPairing(r.Context(), req.Ticket)
+	switch {
+	case errors.Is(err, store.ErrWaiting):
+		w.WriteHeader(http.StatusAccepted)
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "expired or unknown")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		s.signedIn(w, r, tok)
+	}
+}
+
+// approvePairing {code}: on a signed-in device, "Apparaat koppelen".
+func (s *server) approvePairing(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	label, err := s.st.ApprovePairing(r.Context(), member(r).Account, req.Code)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "code unknown or expired")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"device": label})
 }
 
 func (s *server) listBands(w http.ResponseWriter, r *http.Request) {

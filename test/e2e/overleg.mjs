@@ -24,7 +24,7 @@ try {
   check(await A.until(`return !!document.querySelector('#inspB [data-agenda="${ev.id}"] a[href="/repetitie/${ev.id}"]')`), 'planner: rehearsal shows its agenda slot');
   check(await A.until(`return document.querySelector('#inspB [data-agenda]').textContent.includes('Nog geen agenda')`), 'planner: empty agenda says so');
   await A.click(`#inspB [data-agenda] a`);
-  check(await A.until(`return location.pathname==='/repetitie/${ev.id}'&&document.getElementById('vReh').classList.contains('active')&&!!document.querySelector('#vReh .ritems')`), 'repetitie: full view opens from the planner');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/repetitie/${ev.id}'&&document.getElementById('vReh').classList.contains('active')&&!!document.querySelector('#vReh .ritems')`), 'repetitie: full view opens from the planner');
   check(await A.ev(`return document.querySelector('[data-nav=planner]').classList.contains('on')`), 'repetitie: rail keeps Planner lit');
 
   // Build the agenda: a song and a topic.

@@ -73,3 +73,15 @@ ALTER TABLE songs ADD COLUMN origin_band TEXT NOT NULL DEFAULT '';
 ALTER TABLE songs ADD COLUMN origin_at INTEGER;
 -- A song shared into a space may be copied by the other bands when allowed.
 ALTER TABLE space_items ADD COLUMN copyable INTEGER NOT NULL DEFAULT 0;
+
+-- Pairing the other way round (TV style): a signed-out device shows a short
+-- code, a signed-in device of the person types it and approves; the waiting
+-- device then gets a session for that account. Short lived, single use.
+CREATE TABLE pairings (
+  code_hash   BLOB    PRIMARY KEY,
+  ticket_hash BLOB    NOT NULL UNIQUE,
+  label       TEXT    NOT NULL DEFAULT '',
+  account_id  INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+  expires_at  INTEGER NOT NULL
+);

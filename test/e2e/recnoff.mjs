@@ -31,7 +31,7 @@ try {
   await A.ev(`const dt=new DataTransfer();dt.items.add(window.__wav);const i=document.getElementById('rFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   await A.until(`return !document.querySelector('#rForm [type=submit]').disabled`);
   await A.click('#rForm [type=submit]');
-  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname);return m&&+m[1]`, 8000);
+  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]`, 8000);
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
   check(rec && rec.visibility === 'private' && Math.abs(rec.duration - 40) < 0.3, 'uploaded and analysed in the browser, in the own round', rec && { v: rec.visibility, d: rec.duration });
   check(rec && !rec.probed && !rec.proxy && !rec.peak_rate && !(rec.jobs?.length), 'nothing derived on the server', rec && { probed: rec.probed, proxy: rec.proxy, jobs: rec.jobs });

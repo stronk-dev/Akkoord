@@ -2,15 +2,20 @@
 //
 // - App shell and content-hashed assets: cached at install, served cache-first.
 // - Page navigations: network first, the cached shell when offline.
-// - Band data (GET /api/...): network first with a short timeout, else the last
-//   copy we saw (marked with X-Akkoord-Offline: 1 so the app can say so).
+// - Band data (GET /api/b/{band}/...): network first with a short timeout, else
+//   the last copy we saw (marked with X-Akkoord-Offline: 1 so the app can say
+//   so). One cache per band (akkoord-data-{band}), so a band you leave can be
+//   wiped on its own and one band's lyrics never answer another band's page.
+//   Bare /api/... (the person's own things, or old pages) is not cached.
 // - Writes are never cached or replayed here; the app keeps drafts itself.
 // The server fills in VERSION and ASSETS when serving this file.
 
 const VERSION = '__VERSION__';
 const ASSETS = __ASSETS__;
 const SHELL = 'akkoord-shell-' + VERSION;
-const DATA = 'akkoord-data';
+const DATA = 'akkoord-data-'; // + band slug
+const LEGACY = 'akkoord-data'; // before bands: one bucket keyed by bare /api URLs
+const BAND_API = /^\/api\/b\/([a-z0-9-]{1,64})\//;
 const SHELL_URL = '/liedjes';
 const TIMEOUT = 4000;
 
@@ -29,17 +34,26 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('akkoord-shell-') && k !== SHELL) await caches.delete(k);
-    // Remove recording responses kept by earlier builds without touching song drafts.
-    const data = await caches.open(DATA);
-    for (const req of await data.keys()) {
-      if (/^\/api\/recordings(?:\/|$)/.test(new URL(req.url).pathname)) await data.delete(req);
+    // The bucket from before bands was keyed by bare URLs: which band's it was
+    // is unknown, so it goes (the app refills its band's bucket while online).
+    await caches.delete(LEGACY);
+    // Remove recording responses kept by earlier builds.
+    for (const k of await caches.keys()) {
+      if (!k.startsWith(DATA)) continue;
+      const data = await caches.open(k);
+      for (const req of await data.keys()) {
+        if (/^\/api\/b\/[a-z0-9-]+\/recordings(?:\/|$)/.test(new URL(req.url).pathname)) await data.delete(req);
+      }
     }
     await self.clients.claim();
   })());
 });
 
 self.addEventListener('message', e => {
-  if (e.data === 'clear') e.waitUntil(caches.delete(DATA)); // logout: drop the band's data
+  const d = e.data;
+  if (d === 'clear') { // logout: drop every band's data
+    e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith(DATA) || k === LEGACY) await caches.delete(k) })());
+  } else if (d && d.clear) e.waitUntil(caches.delete(DATA + d.clear)); // left (or removed from) one band
 });
 
 function withTimeout(p, ms) {
@@ -49,8 +63,8 @@ function withTimeout(p, ms) {
   });
 }
 
-async function offlineCopy(req) {
-  const hit = await (await caches.open(DATA)).match(req);
+async function offlineCopy(req, bucket) {
+  const hit = await (await caches.open(bucket)).match(req);
   if (!hit) return new Response(JSON.stringify({ error: 'offline' }), { status: 503, headers: { 'Content-Type': 'application/json', 'X-Akkoord-Offline': '1' } });
   const h = new Headers(hit.headers);
   h.set('X-Akkoord-Offline', '1');
@@ -76,14 +90,17 @@ self.addEventListener('fetch', e => {
   }
 
   if (p.startsWith('/api/')) {
-    if (NO_CACHE.test(p)) return;
+    const band = BAND_API.exec(p);
+    if (!band || NO_CACHE.test('/api/' + p.slice(band[0].length))) return;
+    const bucket = DATA + band[1];
     e.respondWith((async () => {
       try {
         const res = await withTimeout(fetch(req), TIMEOUT);
-        if (res.ok) (await caches.open(DATA)).put(req, res.clone());
+        if (res.ok) (await caches.open(bucket)).put(req, res.clone());
+        else if (res.status === 404 && res.headers.get('X-Akkoord-Band') === 'gone') await caches.delete(bucket);
         return res;
       } catch {
-        return offlineCopy(req);
+        return offlineCopy(req, bucket);
       }
     })());
     return;
