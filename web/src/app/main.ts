@@ -8,6 +8,7 @@ import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
 import { clean, dec2 } from '../music/share.ts';
+import { showScat } from './scat.ts';
 
 type View = 'liedjes' | 'setlijsten' | 'grepen' | 'band';
 const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', grepen: 'vGrepen', band: 'vBand' };
@@ -127,6 +128,7 @@ async function links(): Promise<boolean> {
   if ((m = /^\/s\/([\w-]+)$/.exec(p))) {
     const r = await api('GET', '/api/s/' + m[1]);
     if (r.ok && r.j.kind === 'voicing_sheet') offer(clean(r.j.sheet));
+    else if (r.ok && r.j.kind === 'scat') showScat(r.j, leave);
     else banner(problem(r.status), [['Sluiten', leave]]);
     return true;
   }

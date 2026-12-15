@@ -1,0 +1,82 @@
+// Songs shared without lyrics: a member makes a public scat link from a song;
+// anyone with the link sees a read-only sheet whose text the server already
+// replaced by scat (DESIGN §6). Nothing here ever holds the real lyrics.
+import { parseSong, arranged } from '../song/parse.ts';
+import { fit, paper, headRows, PRINT } from '../song/layout.ts';
+import { renderPages } from '../song/render.ts';
+import { chordStrip, type Grip } from '../song/resolve.ts';
+import { sheetStrip } from '../song/strip.ts';
+import { showChord } from '../song/display.ts';
+import { useTuning, parseTuning } from '../music/tuning.ts';
+import { $, api, copy, esc, notation, settings, toast } from './core.ts';
+import { icon } from './icons.ts';
+
+export interface Scat { kind: 'scat'; title: string; body: string; chords: Grip[] }
+
+const CSS = `
+#scatView{position:fixed;inset:0;z-index:50;background:var(--desk);overflow:auto;display:flex;flex-direction:column}
+#scatView .bar{position:sticky;top:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#scatView .bar .ic{width:20px;height:20px;color:var(--acc)}
+#scatView .bar .grow{flex:1;min-width:180px;display:grid}
+#scatView .pages{display:grid;justify-items:center;gap:14px;padding:16px}
+#scatView .pw{box-shadow:0 1px 4px #0003}
+#scatView .pw>.ak-page{transform-origin:0 0}
+`;
+
+/** Show a shared scat song full-screen, read-only. */
+export function showScat(s: Scat, close: () => void) {
+  const song = parseSong(s.body);
+  useTuning(parseTuning(song.meta.tuning));
+  const n = notation();
+  const frame = paper(settings.paper, 36, headRows(song));
+  const items = chordStrip(song, s.chords || []).map(i => ({ ...i, sym: showChord(i.sym, n) }));
+  const st = sheetStrip(items, settings, frame.width - 2 * frame.margin, 40 * settings.diaSize, 'pt');
+  const fr = { ...frame, headExtra: st.height };
+  const f = fit(arranged(song), fr, PRINT);
+  const html = renderPages(song, f, fr, PRINT, 'pt', { strip: st.html, notation: n });
+
+  let style = document.getElementById('scatCss');
+  if (!style) { style = Object.assign(document.createElement('style'), { id: 'scatCss', textContent: CSS }); document.head.append(style) }
+  document.getElementById('scatView')?.remove();
+  const v = Object.assign(document.createElement('div'), { id: 'scatView' });
+  v.setAttribute('role', 'dialog');
+  v.setAttribute('aria-label', 'Gedeelde versie zonder songtekst');
+  v.innerHTML = `<div class="bar">${icon('page')}<div class="grow"><b>Gedeelde versie zonder songtekst</b>
+    <span class="small">Akkoorden en opbouw van “${esc(song.title || s.title || 'Naamloos')}”. De tekst is vervangen door scat.</span></div>
+    <button id="scatPrint">Afdrukken</button><button id="scatX" aria-label="Sluiten">${icon('x')}</button></div><div class="pages"></div>`;
+  document.body.append(v);
+  document.title = (song.title || s.title || 'Liedje') + ' · Akkoord';
+
+  const pages = v.querySelector<HTMLElement>('.pages')!;
+  const draw = () => {
+    const pageW = fr.width * 4 / 3, pageH = fr.height * 4 / 3, k = Math.min(1.25, (innerWidth - 32) / pageW);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    pages.replaceChildren(...[...tmp.children].map(p => {
+      const w = document.createElement('div');
+      w.className = 'pw';
+      w.style.cssText = `width:${pageW * k}px;height:${pageH * k}px`;
+      (p as HTMLElement).style.transform = `scale(${k})`;
+      w.append(p);
+      return w;
+    }));
+  };
+  draw();
+  addEventListener('resize', draw);
+  $('scatPrint').onclick = () => { $('print').innerHTML = html; print() };
+  $('scatX').onclick = () => { removeEventListener('resize', draw); v.remove(); close() };
+}
+
+/** "Delen zonder tekst": make a scat link for a band song, copy it, show it in `out`. */
+export async function shareScat(songId: number, button: HTMLButtonElement, out: HTMLElement, days = 0) {
+  button.disabled = true;
+  const r = await api('POST', `/api/songs/${songId}/share`, { days });
+  button.disabled = false;
+  if (!r.ok) { toast('Link maken lukte niet.', 4000, 'shake'); return }
+  const url = location.origin + r.j.path;
+  const copied = await copy(url);
+  out.hidden = false;
+  out.innerHTML = `<a class="small" id="scatLink" href="${esc(r.j.path)}" target="_blank" rel="noopener">${esc(url)}</a>
+    <span class="small">${days ? `${days} dagen geldig` : 'Geldig tot je hem intrekt'} · volgt de nieuwste versie · kenmerk ${esc(r.j.ref.slice(0, 4))} · intrekken onder Band → Actieve links</span>`;
+  toast(copied ? 'Link gekopieerd. Wie hem opent ziet akkoorden, geen songtekst.' : 'Kopieer de link hieronder.', 5000, 'nod');
+}
