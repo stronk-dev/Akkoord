@@ -7,6 +7,7 @@ import { voicing, VO } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
 import { findChord } from '../music/find.ts';
 import { codePath } from './links.ts';
+import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
 import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy } from './core.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
@@ -309,5 +310,8 @@ export function initGrepen() {
   on('settings', () => { saveLS(); drawLib(); drawColl(); if (inspectorOpen() && redrawPanel) redrawPanel() });
   drawAll();
 }
-export function showGrepen() { drawAll() }
+export function showGrepen() {
+  useTuning(TUNINGS[0]); // the library is standard tuning; songs set their own
+  drawAll();
+}
 export { sameShape, NOTES };
