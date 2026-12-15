@@ -1,8 +1,9 @@
 import type { Change, Hints } from '../music/estimate.ts';
+import { progressions } from '../music/progressions.ts';
 import { fmtClock, parseClock } from './parse.ts';
 import { layoutPair, type Mark } from './anchor.ts';
 import { refrain } from './alignment.ts';
-import { cueField, checkSize, type Imported } from './import.ts';
+import { timingFields, checkSize, type Imported } from './import.ts';
 
 // Input is a local recording and, optionally, a timed vocal from the same
 // version. Keep instrumental runs in their own sections between verses.
@@ -11,10 +12,14 @@ export function recordingDraft(changes: Change[], seconds: number, filename: str
   const title = vocal?.title || filename.replace(/\.[^.]+$/,'').replace(/\s+/g,' ').trim() || 'Nieuw liedje';
   const lines = ['Title: '+title,'Artist: '+(vocal?.artist || ''),'Duration: '+fmtClock(seconds),'Status: Uitzoeken'];
   const cues = vocal?.cues || [];
-  const times=cueField(cues);
-  if (times) lines.push(times);
+  lines.push(...timingFields(cues));
   if (hints?.key) lines.push('Key: '+hints.key);
   if (hints?.bpm) lines.push('Tempo: '+hints.bpm);
+  if (hints?.tempos?.length) lines.push('Tempo map: '+hints.tempos.map(s=>fmtClock(s.start)+'='+s.bpm).join(' '));
+  const patterns=new Map<number,{name:string;size:number}>();
+  if (!cues.length) for (const group of hints?.patterns??progressions(changes)) {
+    group.starts.forEach((i,n)=>patterns.set(i,{name:group.name+(n?' '+(n+1):''),size:group.chords.length}));
+  }
   const repeated=refrain(cues);
   let chorus=0;
   const duration = parseClock(vocal?.duration || '');
@@ -25,13 +30,18 @@ export function recordingDraft(changes: Change[], seconds: number, filename: str
   function instrumental(until: number) {
     while (index<changes.length && changes[index].at<until) {
       const row = [], start = changes[index].at;
-      while (index<changes.length && changes[index].at<until && row.length<8) row.push(changes[index++].chord);
-      lines.push('',`[Spel ${++run} @${fmtClock(start)}]`,row.join('   '));
+      const pattern=patterns.get(index);
+      const name=pattern?.name??'Spel '+(++run);
+      while (index<changes.length && changes[index].at<until && row.length<(pattern?.size??8)) {
+        if (row.length && patterns.has(index)) break;
+        row.push(changes[index++].chord);
+      }
+      lines.push('','['+name+' @'+fmtClock(start)+']',row.join('   '));
       rows=0;
     }
   }
   for (const [i,c] of cues.entries()) {
-    const start = c.at!, end = Math.min(cues[i+1]?.at ?? seconds,start+Math.max(5,(c.words?.at(-1)?.offset ?? 0)+1));
+    const start = c.at!, end = Math.min(cues[i+1]?.at ?? seconds,c.end??start+Math.max(5,(c.words?.at(-1)?.offset ?? 0)+1));
     instrumental(start-.18);
     const hook=repeated.starts.includes(i);
     if (!rows || rows===8 || c.split || hook || repeated.starts.includes(i-repeated.length)) {

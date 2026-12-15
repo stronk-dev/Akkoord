@@ -4,6 +4,7 @@ import { isChordLine } from './chord.ts';
 import { looksLikeChordPro, fromChordPro } from './chordpro.ts';
 
 import { align, boundaries, refrain, sung, weight, type Cue } from './alignment.ts';
+import { restoreWords, wordField } from './wordtimes.ts';
 import { enrichTiming } from './lyricsfile.ts';
 export interface Imported { title: string; artist: string; duration: string; cues: Cue[]; body: string; format: string }
 const tag = /\[(\d{1,4}:[0-5]?\d(?:\.\d+)?)\]/g;
@@ -57,19 +58,25 @@ export function readImport(source: string, file = ''): Imported {
       const words: NonNullable<Cue['words']> = [];
       const base = parseClock(prefix.match(tag)![0].slice(1,-1))!;
       let removed = 0;
-      const text = vocal(raw.replace(/<(\d{1,4}:[0-5]?\d(?:\.\d+)?)>(\s*)/g,(full,time,spaces,i)=>{
+      const plain = raw.replace(/<(\d{1,4}:[0-5]?\d(?:\.\d+)?)>(\s*)/g,(full,time,spaces,i)=>{
         const col = i-removed+spaces.length;
         removed+=full.length-spaces.length;
         words.push({offset:parseClock(time)!-base,col});
         return spaces;
-      }));
+      });
+      const text=vocal(plain);
+      const padding=plain.length-plain.trimStart().length;
+      if (padding) for (const w of words) w.col-=padding;
+      // Enhanced LRC may include an end tag after the last sung word.
+      const tail=words.at(-1);
+      const end=tail && tail.col>=text.length ? words.pop()?.offset : undefined;
       if (!text || /^[♪♫\s]+$/.test(text)) continue;
       for (const m of prefix.matchAll(tag)) {
         const at = Math.max(0, Math.round(1000 * (parseClock(m[1])! - shift)) / 1000);
         if (!Number.isFinite(at) || at > 86400 || cues.length >= 2000) fail('Te veel regels of ongeldige tijdcode.');
         cueBytes += length(text);
         if (cueBytes>204800) fail('Uitgewerkt blad te groot.');
-        cues.push({ text, at, words });
+        cues.push({ text, at, words, ...(end && end>0 ? {end:at+end} : {}) });
       }
     }
     cues.sort((a,b) => a.at! - b.at!);
@@ -111,8 +118,7 @@ export function readImport(source: string, file = ''): Imported {
   title ||= fallback;
   const lines = ['Title: ' + title, 'Artist: ' + artist];
   if (duration) lines.push('Duration: ' + duration);
-  const times=cueField(cues);
-  if (times) lines.push(times);
+  lines.push(...timingFields(cues));
   const repeat=refrain(cues);
   let group=0, size=0, chorus=0;
   const labels=new Map<string,number>();
@@ -140,6 +146,11 @@ export function cueField(cues:Cue[]) {
     ? 'Line times: '+cues.map(c=>c.at).join(' ') : '';
 }
 
+export function timingFields(cues:Cue[]) {
+  const times=cueField(cues);
+  return times ? [times,wordField(cues)].filter(Boolean) : [];
+}
+
 export function vocalNames(song:Song) {
   const names=song.sections.map(s=>s.name);
   const selected=song.meta['vocal parts']?.split(/\s*,\s*/);
@@ -162,7 +173,10 @@ export function savedVocals(body:string):Imported {
     for (const l of s.lines) if (l.kind==='pair'||l.kind==='lyric') cues.push({text:l.lyric.trim().replace(/ +/g,' ')});
   if (!cues.length || cues.length>2000) fail('Geen bruikbare zangregels gevonden.');
   const times=lineTimes(song,cues.length);
-  if (times) cues.forEach((c,i)=>c.at=times[i]);
+  if (times) {
+    cues.forEach((c,i)=>c.at=times[i]);
+    restoreWords(cues,song.meta['word times']);
+  }
   return {body,title:song.title,artist:song.artist,duration:song.meta.duration||'',format:'Eigen tekst',cues};
 }
 
@@ -194,6 +208,14 @@ export function timingDraft(body:string, data:Imported):string | undefined {
   if (keys.length>1) return;
   if (keys.length) meta[keys[0]]=field;
   else meta.splice(meta.findLastIndex(l=>!!l.trim())+1,0,field);
+  // Keep the existing word marks for lines that did not move when
+  // the new recording only supplies line starts.
+  const prior=savedVocals(body).cues;
+  const words=wordField(data.cues.map((c,i)=>!c.words?.length && c.at===prior[i].at
+    ? {...c,words:prior[i].words,end:c.end??prior[i].end} : c));
+  const old=meta.findIndex(l=>/^\s*word +times\s*:/i.test(l));
+  if (old>=0) meta.splice(old,1);
+  if (words) meta.splice(meta.findLastIndex(l=>!!l.trim())+1,0,words);
   const draft=[...meta,...lines.slice(first)].join('\n');
   return draft!==body && length(draft)<=204800 ? draft : undefined;
 }
@@ -253,13 +275,12 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
     joins[i]={start:opts.starts[i],reason:'Handmatig'};
   if (joins.some((b,i)=>!Number.isInteger(b.start)||b.start>=data.cues.length||(i && b.start<=joins[i-1].start)))
     fail('Geef elke zangsectie minstens één regel.');
-  const meta=lines.slice(0,indices[0]).filter(l=>!/^\s*(line times|vocal parts)\s*:/i.test(l));
+  const meta=lines.slice(0,indices[0]).filter(l=>!/^\s*(line +times|word +times|vocal +parts)\s*:/i.test(l));
   if (play.some(x=>x.p.vocal!==sung(x.name)) && voices.every(v=>!v.name.includes(','))) {
     meta.splice(meta.findLastIndex(l=>!!l.trim())+1,0,'Vocal parts: '+voices.map(x=>x.name).join(', '));
   }
   if (!song.meta.duration && data.duration) meta.splice(0,0,'Duration: '+data.duration);
-  const times=cueField(data.cues);
-  if (times) meta.splice(meta.findLastIndex(l=>!!l.trim())+1,0,times);
+  meta.splice(meta.findLastIndex(l=>!!l.trim())+1,0,...timingFields(data.cues));
   const sections:string[]=[];
   const mapping=voices.map((v,i)=>({...joins[i],name:v.name,end:joins[i+1]?.start??data.cues.length}));
   let seq=0, expanded=0;

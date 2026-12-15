@@ -61,7 +61,8 @@ test('transfer line times only on matching lyrics in play order, keeping manual 
   const text='Title: Pad\nOrder: Hook, B, Hook, Slot\nVocal parts: Hook, B, Slot\n[Hook @0:02 @0:22]\nG      B\nRood   licht!\n[B]\nDe maanfiets rijdt\n[Slot]\nVleugels van papier\n';
   const d=readImport(lrc);
   const draft=timingDraft(text,d)!;
-  assert.equal(draft,text.replace('[Hook','Line times: 4 12 24 33\n[Hook'));
+  assert.deepEqual(savedVocals(draft).cues[0].words,[{col:0,offset:0},{col:5,offset:.9}]);
+  assert.equal(draft.replace(/^Word times: .*\n/m,''),text.replace('[Hook','Line times: 4 12 24 33\n[Hook'));
   assert.equal(timingDraft(draft,d),undefined);
   assert.equal(timingDraft(draft.replace('4 12','2 8'),d),draft);
   for (const other of [text.replace('licht','vuur'),text.replace('Hook, B','B, Hook'),text.replace('licht!','licht!\nExtra regel'),
