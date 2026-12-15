@@ -18,8 +18,10 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
-	st    *store.Store
-	index []byte
+	st     *store.Store
+	index  []byte
+	songs  []byte
+	assets *assets
 }
 
 // New returns the root handler.
@@ -28,8 +30,16 @@ func New(db *sql.DB) http.Handler {
 	if err != nil {
 		panic("embedded index missing: " + err.Error())
 	}
-	s := &server{st: &store.Store{DB: db}, index: index}
+	songs, err := fs.ReadFile(web.Files, web.Songs)
+	if err != nil {
+		panic("embedded songs page missing: " + err.Error())
+	}
+	a := loadAssets()
+	s := &server{st: &store.Store{DB: db}, index: index, songs: a.rewrite(songs), assets: a}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /songs", s.page(s.songs))
+	mux.HandleFunc("GET /songs/{id}", s.page(s.songs))
+	mux.HandleFunc("GET /assets/{file}", a.serve)
 
 	// App shell. /i/<token> (invite) and /s/<token> (share) are handled client-side.
 	mux.HandleFunc("GET /{$}", s.serveIndex)
@@ -73,11 +83,15 @@ func New(db *sql.DB) http.Handler {
 	return securityHeaders(csrf(mux))
 }
 
-func (s *server) serveIndex(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	// no-transform: keep Cloudflare (Rocket Loader, minify) away from the inline script.
-	w.Header().Set("Cache-Control", "no-cache, no-transform")
-	w.Write(s.index)
+func (s *server) serveIndex(w http.ResponseWriter, r *http.Request) { s.page(s.index)(w, r) }
+
+func (s *server) page(b []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// no-transform: keep Cloudflare (Rocket Loader, minify) away from our scripts.
+		w.Header().Set("Cache-Control", "no-cache, no-transform")
+		w.Write(b)
+	}
 }
 
 func securityHeaders(next http.Handler) http.Handler {

@@ -10,3 +10,6 @@ inv2="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base")"
 "$tmp/akkoord" -addr "127.0.0.1:$port" -data "$tmp/db" 2>"$tmp/log" & pid=$!
 for _ in $(seq 50); do curl -fs "$base/healthz" >/dev/null && break; sleep 0.1; done
 node test/e2e/band.mjs "$base" "$inv1" "$inv2"
+inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Songband)"
+inv2="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -workspace-id 2)"
+node test/e2e/songs.mjs "$base" "$inv1" "$inv2"
