@@ -45,6 +45,7 @@ const (
 	maxPeaks         = 16384
 	maxMarks         = 50          // per chapter
 	minGain, maxGain = -24.0, 12.0 // chapter gain, dB
+	maxRecGain       = 24.0        // whole-recording gain, ±dB
 	durationSlack    = 1.0         // seconds a chapter or skip may run past the reported duration
 	DefaultRecMaxMB  = 2048
 )
@@ -209,8 +210,11 @@ type recReq struct {
 	Chapters []recChapter `json:"chapters"`
 	Skips    []recSpan    `json:"skips"`
 	Peaks    *[]int       `json:"peaks"`
-	Parent   int64        `json:"parent"` // create: a condensed version of this recording
-	Cuts     []recSpan    `json:"cuts"`   // create with parent: what was cut out
+	Gain     *float64     `json:"gain"`     // whole-recording volume, dB; nil keeps it
+	Norm     *bool        `json:"norm"`     // normalised; nil keeps it
+	PeakRef  *float64     `json:"peak_ref"` // dBFS of 127 in the peaks; nil keeps it
+	Parent   int64        `json:"parent"`   // create: a condensed version of this recording
+	Cuts     []recSpan    `json:"cuts"`     // create with parent: what was cut out
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -271,6 +275,28 @@ func (q *recReq) meta() (store.Recording, string) {
 		return r, "bad link"
 	}
 	return r, ""
+}
+
+// levels validates the edit's levels (absent ones are kept as stored).
+func (q *recReq) levels() (store.Levels, string) {
+	lv := store.Levels{Norm: q.Norm}
+	if q.Gain != nil {
+		g := *q.Gain
+		if math.IsNaN(g) || g < -maxRecGain || g > maxRecGain {
+			return lv, "gain must be -24..+24 dB"
+		}
+		g = math.Round(g*10) / 10
+		lv.Gain = &g
+	}
+	if q.PeakRef != nil {
+		p := *q.PeakRef
+		if math.IsNaN(p) || p < -120 || p > 0 {
+			return lv, "peak_ref must be -120..0 dBFS"
+		}
+		p = math.Round(p*100) / 100
+		lv.PeakRef = &p
+	}
+	return lv, ""
 }
 
 // edit validates a full update. songs are the band's song ids.
@@ -686,12 +712,16 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, msg := q.edit(songs)
+	lv, msg2 := q.levels()
+	if msg == "" {
+		msg = msg2
+	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	rec.ID = id
-	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, q.Rev, rec)
+	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, q.Rev, rec, lv)
 	switch {
 	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
 		writeErr(w, http.StatusConflict, "upload not complete")

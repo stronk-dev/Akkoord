@@ -21,14 +21,16 @@ try {
       await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
       await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});
       return r.id`);
-    await A.go('/opnames/' + id);
-    await A.until(`return document.querySelector('[data-a=reanalyse]')`);
-    await A.click('[data-a=reanalyse]'); await A.click('[data-a=reanalyse]');
+    await A.go(`/opnames/${id}/bewerken`);
+    await A.until(`return document.querySelector('#reSugg [data-e=propose]')`);
+    await A.ev(`document.getElementById('reSugg').open=true;document.querySelector('#reSugg [data-e=propose]').click()`);
     const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.peaks?.length&&r.duration>0&&r`, 20000);
     check(rec && Math.abs(rec.duration - 4) < 0.15 && rec.peaks.length >= 8, `${name}: analysed in pieces`, rec && { d: rec.duration, peaks: rec.peaks.length });
     // Keep everything (a tone is no song: the proposal skips it all), then export.
-    await A.until(`return !document.querySelector('.rskips [data-a=sdel]')&&true||(document.querySelector('.rskips [data-a=sdel]').click(),false)`, 8000);
+    await A.until(`const b=document.querySelector('#reSide .re-segs button.skip');if(!b)return true;b.click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'o',bubbles:true}));return false`, 8000);
     await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.skips.length===0`, 8000);
+    await A.click('[data-e=done]');
+    await A.until(`return document.querySelector('#rMain [data-a=export]')`);
     await A.click('[data-a=export]');
     await A.until(`return document.querySelector('#rExport [data-a=exgo]:not([disabled])')`);
     await A.click('#rExport [data-a=exgo]');
@@ -37,7 +39,7 @@ try {
       let run=0,longest=0,jump=0,gapAt=0,jumpAt=0;const a0=Math.round(rate*0.1),a1=n-Math.round(rate*0.1);
       for(let i=a0;i<a1;i++){if(Math.abs(x[i])<30){run++;if(run>longest){longest=run;gapAt=i/rate}}else run=0;const j=Math.abs(x[i]-x[i-1]);if(j>jump){jump=j;jumpAt=i/rate}}
       return {seconds:n/rate,gap:longest/rate,gapAt,jump,jumpAt}`, 20000);
-    check(w && Math.abs(w.seconds - rec.duration) < 0.05 && w.gap < 0.003 && w.jump < 5000, `${name}: exported WAV is continuous`, w);
+    check(w && Math.abs(w.seconds - rec.duration) < 0.05 && w.gap < 0.003 && w.jump < 5000, `${name}: exported WAV is continuous`, w ?? await A.ev(`return [location.pathname, document.getElementById('rExport')?.textContent.replace(/\\s+/g,' ').slice(0,300)]`));
     await A.click('[data-a=export]');
   }
   finish();

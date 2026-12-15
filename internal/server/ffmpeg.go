@@ -398,6 +398,7 @@ type condenser struct {
 	g            float32
 	gInit        bool
 	alpha        float32
+	rec          float32 // whole-recording gain (linear; 0 = unset = 1)
 }
 
 func newCondenser(keeps []recSpan, chapters []recChapter, duration float64, rate, ch int) *condenser {
@@ -424,14 +425,21 @@ func (c *condenser) from() int64 {
 }
 func (c *condenser) done() bool { return c.emitted >= c.total }
 
+// setRecGain applies the whole recording's volume (dB) on top of the chapter gains.
+func (c *condenser) setRecGain(db float64) { c.rec = float32(math.Pow(10, db/20)) }
+
 func (c *condenser) gainAt(i int64) float32 {
+	rec := c.rec
+	if rec == 0 {
+		rec = 1
+	}
 	for c.gi < len(c.gains) && c.gains[c.gi].b <= i {
 		c.gi++
 	}
 	if c.gi < len(c.gains) && c.gains[c.gi].a <= i {
-		return c.gains[c.gi].g
+		return c.gains[c.gi].g * rec
 	}
-	return 1
+	return rec
 }
 
 // push takes interleaved frames and returns the kept, faded frames (appended to out).
@@ -482,9 +490,9 @@ func (c *condenser) finish() []float32 {
 	return make([]float32, int(miss)*c.ch)
 }
 
-// render decodes file (loudness-normalised), condenses it and encodes the
-// result as Opus in WebM at out. limiter: some chapter is boosted.
-func (t tools) render(ctx context.Context, file, out string, c *condenser, limiter bool, progress func(frac float64)) error {
+// render decodes file (loudness-normalised when norm), condenses it and
+// encodes the result as Opus in WebM at out. limiter: something is boosted.
+func (t tools) render(ctx context.Context, file, out string, c *condenser, norm, limiter bool, progress func(frac float64)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	from := float64(c.from()) / float64(c.rate)
@@ -497,7 +505,11 @@ func (t tools) render(ctx context.Context, file, out string, c *condenser, limit
 		dargs = append(dargs, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 		c.pos = int64(math.Round(start * float64(c.rate)))
 	}
-	dargs = append(dargs, "-i", file, "-vn", "-map", "0:a:0", "-af", loudnorm, "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-f", "f32le", "-")
+	dargs = append(dargs, "-i", file, "-vn", "-map", "0:a:0")
+	if norm {
+		dargs = append(dargs, "-af", loudnorm)
+	}
+	dargs = append(dargs, "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-f", "f32le", "-")
 	dec, dtail := t.command(ctx, t.ffmpeg, dargs...)
 	eargs := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", strconv.Itoa(c.rate), "-ac", strconv.Itoa(c.ch), "-i", "-"}
 	if limiter {

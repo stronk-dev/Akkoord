@@ -12,25 +12,31 @@
 // version), a loop (A–B) wraps around, and "until" stops at the end of a
 // chapter. An audition plan plays a few seconds before and after a cut.
 //
-// Levels: a chapter's gain (dB, from the edit document) and, for the original
-// file with normalising on, a gain estimated from the peaks are applied by a
-// Web Audio GainNode. The graph is only built once a recording needs it (the
-// element then plays through Web Audio for good), so plain listening keeps
-// the plain element.
+// Levels (levels.ts): the recording's volume and a chapter's volume (dB, from
+// the edit document) and, for the original file when the recording is
+// normalised, a normalising gain estimated from the peaks are applied by a Web
+// Audio GainNode, followed by a limiter and a level meter. The graph is only
+// built once a recording needs it (the element then plays through Web Audio
+// for good), so plain listening keeps the plain element.
+//
+// The editor plays everything (skips included: you are editing them) unless
+// it asks for the band's playback ("Speel zoals de band hoort").
 
 import { $, esc, toast, load, store } from './core.ts';
 import { icon } from './icons.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
 import { toShort, toLong } from '../music/export.ts';
 import { loopTarget, type Range } from '../music/recmarks.ts';
-import { chapterGain, dbToGain } from '../music/recedit.ts';
+import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
 
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
 export interface PShort { id: number; duration: number; cuts: Span[]; baked?: boolean }
 export interface PRec {
   id: number; name: string; day: string; duration: number; chapters: (Chapter & { gain?: number })[]; skips: Span[]; short?: PShort | null;
   proxy?: boolean; // the server made a light, normalised listening copy
-  norm?: number; // listening gain for the original file when normalising (from the peaks)
+  gain?: number; // the whole recording's volume, dB
+  recNorm?: boolean; // the recording is normalised (default on)
+  normDb?: number; // the browser's normalising gain for the original file, dB
 }
 export type Source = 'short' | 'proxy' | 'orig';
 type Ev = 'tick' | 'state';
@@ -47,7 +53,8 @@ let until: number | null = null;
 let plan: Span[] | null = null, planIdx = 0; // audition: play these in turn, then stop
 let shuttleRate: number | null = null; // J/K/L: a temporary rate until K or pause
 let src: Source = 'orig';
-let actx: AudioContext | null = null, gainNode: GainNode | null = null;
+let edit: 'all' | 'band' | null = null; // the editor: plays everything, or as the band hears it
+let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: AnalyserNode | null = null, meterBuf: Float32Array<ArrayBuffer> | null = null;
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows (no mini player for it there)
 let raf = 0;
@@ -78,10 +85,13 @@ export function pos(): number {
   return shortOn ? toLong(t, rec.short!.cuts) : t;
 }
 
+/** Skips are jumped over (the band's playback). */
+const skipping = () => edit ? edit === 'band' : !all;
+const recNormOn = (r: PRec) => r.recNorm !== false;
 function sourceOf(r: PRec | null): Source {
   if (!r || srcOverride) return 'orig';
-  if (r.short && !all) return 'short';
-  return r.proxy && norm ? 'proxy' : 'orig';
+  if (r.short && !edit && !all) return 'short';
+  return r.proxy && (edit || norm) && recNormOn(r) ? 'proxy' : 'orig';
 }
 function urlOf(r: PRec, k: Source) { return srcOverride || (k === 'short' ? audioUrl(r.short!.id) : k === 'proxy' ? audioUrl(r.id) + '?v=proxy' : audioUrl(r.id)) }
 const wantSrc = (r: PRec) => urlOf(r, sourceOf(r)) !== au.dataset.src;
@@ -133,7 +143,7 @@ function seekTo(t: number) {
 
 export function play() {
   if (!rec) return;
-  if (!all && !shortOn && !plan) { const k = skipTarget(pos(), rec.skips); if (k !== null) seekTo(k) }
+  if (skipping() && !shortOn && !plan) { const k = skipTarget(pos(), rec.skips); if (k !== null) seekTo(k) }
   graph();
   au.playbackRate = shuttleRate ?? speed;
   au.preservesPitch = true;
@@ -157,7 +167,19 @@ export function setAll(v: boolean) {
   if (rec && wantSrc(rec)) setSrc(pos());
   emit('state');
 }
-/** Normalise for listening: the server's proxy, or a gain on the original. Off: the original as it is. */
+/**
+ * The editor: 'all' plays everything (skips too) at the editor's levels,
+ * 'band' plays as the band hears it, null is plain listening again.
+ */
+export function setEditMode(m: 'all' | 'band' | null) {
+  edit = m;
+  if (rec && wantSrc(rec)) setSrc(pos());
+  if (m) graph();
+  applyGain();
+  emit('state');
+}
+export const editMode = () => edit;
+/** Normalise for listening (the listener's choice; the recording's own setting still decides). Off: the original as it is. */
 export function setNorm(v: boolean) {
   norm = v; store('akkoord.rec.norm', v);
   if (rec && wantSrc(rec)) setSrc(pos());
@@ -182,10 +204,16 @@ export function playPlan(spans: Span[]) {
 }
 
 // ---------- levels (Web Audio, only when needed) ----------
+/** The gain (dB) to apply at t on top of what the element plays. */
+export function levelDb(t = pos()): number {
+  if (!rec) return 0;
+  if (src === 'short' && rec.short?.baked) return 0; // the server rendered it with all levels
+  const normed = src === 'orig' && (edit || norm) && recNormOn(rec) ? rec.normDb ?? 0 : 0;
+  return normed + (rec.gain ?? 0) + chapterDb(t, rec.chapters);
+}
 function needsGraph(): boolean {
   if (!rec) return false;
-  const baked = src === 'short' && rec.short?.baked;
-  return (!baked && rec.chapters.some(c => (c.gain ?? 0) !== 0)) || (norm && src === 'orig' && !!rec.norm && rec.norm !== 1);
+  return !!edit || rec.chapters.some(c => (c.gain ?? 0) !== 0) || levelDb(0) !== 0;
 }
 function graph() {
   if (gainNode || !needsGraph()) { if (actx?.state === 'suspended') actx.resume().catch(() => {}); return }
@@ -193,16 +221,29 @@ function graph() {
     actx = new AudioContext();
     const node = actx.createMediaElementSource(au);
     gainNode = actx.createGain();
-    node.connect(gainNode).connect(actx.destination);
+    // A limiter after the gain: a boosted recording does not distort on its loudest hits.
+    const lim = actx.createDynamicsCompressor();
+    lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
+    meter = actx.createAnalyser(); meter.fftSize = 2048;
+    node.connect(gainNode).connect(lim).connect(actx.destination);
+    gainNode.connect(meter); // the meter shows the level before the limiter: clipping shows
     actx.resume().catch(() => {});
     applyGain();
-  } catch { actx = null; gainNode = null } // no Web Audio: plain playback, no levels
+  } catch { actx = null; gainNode = null; meter = null } // no Web Audio: plain playback, no levels
 }
 function applyGain() {
   if (!gainNode || !actx || !rec) return;
-  const baked = src === 'short' && rec.short?.baked;
-  const g = (baked ? 1 : dbToGain(chapterGain(pos(), rec.chapters))) * (norm && src === 'orig' ? rec.norm ?? 1 : 1);
+  const g = dbToGain(levelDb());
   if (Math.abs(gainNode.gain.value - g) > 1e-3) gainNode.gain.setTargetAtTime(g, actx.currentTime, 0.015);
+}
+/** The level now (peak dBFS over the last ~40 ms, after the gains), or null without a meter or when paused. */
+export function meterDb(): number | null {
+  if (!meter || au.paused) return null;
+  if (!meterBuf || meterBuf.length !== meter.fftSize) meterBuf = new Float32Array(meter.fftSize);
+  meter.getFloatTimeDomainData(meterBuf);
+  let m = 0;
+  for (let i = 0; i < meterBuf.length; i++) { const v = Math.abs(meterBuf[i]); if (v > m) m = v }
+  return gainToDb(m);
 }
 export function setSpeed(v: number) {
   speed = v; store('akkoord.rec.speed', v);
@@ -248,7 +289,7 @@ function tick() {
     const lt = loopTarget(t, loop);
     if (lt !== null) { seekTo(lt); return }
     if (until !== null && t >= until - 0.05) { au.pause(); until = null; emit('tick'); return }
-    if (!all) {
+    if (skipping()) {
       const k = skipTarget(t, rec.skips);
       if (k !== null) {
         const back = loop && k >= loop.end ? loop.start : null;
