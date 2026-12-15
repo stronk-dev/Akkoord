@@ -24,6 +24,7 @@ const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', pl
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
+import { initSearch } from './search.ts';
 
 async function route() {
   const p = location.pathname;
@@ -199,6 +200,7 @@ initRecordings();
 initRehearsal();
 initOverleg();
 initTalk();
+initSearch();
 initGrepen();
 initBand();
 initIk();

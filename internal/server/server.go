@@ -180,6 +180,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.sessionRoutes(mux)
 	s.overlegRoutes(mux)
 	s.talkRoutes(mux, limits)
+	s.searchRoutes(mux)
 
 	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub, jobs: s.jobs}
 }
