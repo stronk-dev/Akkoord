@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseSong, type Section } from './parse.ts';
+import { stageFit, stageHeader, paperFit } from './stage.ts';
+import { pairHtml, renderPages } from './render.ts';
+import { lineKeys, a4, fit, PRINT } from './layout.ts';
+
+const wide = { width: 1440, height: 900, margin: 18, gutter: 32, headRows: 3.2, headExtra: 108, stripWidth: 450 };
+const phone = { ...wide, width: 390, height: 844, stripWidth: 0 };
+const opts = { minFont: 12, readable: 20, maxFont: 46, step: 1, columns: [1, 2, 3], charWidth: .608, lineHeight: 1.2 };
+const scroll = { ...opts, columns: [1], readable: 24, maxFont: 24, lineHeight: 1.25 };
+
+function verse(n: number): Section {
+  return { name: 'Verse', lines: Array.from({ length: n }, () => ({ kind: 'pair', chords: 'C         F', lyric: 'The clock ticks in the pantry' })) };
+}
+
+test('wide tab scales as one staff without dictating the width of every verse', () => {
+  const tab: Section = { name: 'Solo', lines: [...'eBGDAE'].map((s, i) => ({ kind: 'tab', text: s + '|' + '-'.repeat(78 - i) })) };
+  const sections = [...[8, 4, 8, 4, 8, 5].map(verse), tab];
+  const f = stageFit(sections, wide, opts, false);
+  assert.ok(f.columns > 1 && f.pages <= 2 && f.font >= 17);
+  assert.equal(f.blocks.filter(b => b.name === 'Solo').length, 1);
+  const scales = tab.lines.map(l => f.flow.get(l)![0].scale);
+  assert.ok(scales[0] < 1 && new Set(scales).size === 1);
+  for (const p of f.placed) {
+    const row = f.font * opts.lineHeight;
+    const bottom = wide.margin + (p.page ? 0 : stageHeader(wide, row)) + (p.y + f.blocks[p.block].rows) * row;
+    assert.ok(bottom <= wide.height - 60);
+  }
+});
+
+test('phone wraps between words, preserving anchors, source offsets and token indices', () => {
+  const lyric = 'Every little paper lantern in the window shines until the sun comes up';
+  const chords = 'C' + ' '.repeat(39) + 'Fmaj7';
+  const song = parseSong('[Verse]\n' + chords + '\n' + lyric);
+  const line = song.sections[0].lines[0];
+  const f = stageFit(song.sections, phone, scroll, true);
+  const slices = f.flow.get(line)!;
+  assert.ok(slices.length >= 2);
+  const parts = slices.map(slice => pairHtml(chords, lyric, undefined, slice));
+  assert.equal(parts.map(p => p.lyric).join(''), lyric);
+  assert.equal(parts.map(p => p.chords).join('').match(/data-t=/g)?.length, 2);
+  const html = renderPages(song, f, { ...phone, height: f.height }, scroll, 'px', { flow: f.flow });
+  assert.match(html, /data-offset="\d+" data-ln="1"/);
+  assert.match(html, /data-t="1">Fmaj7</);
+  assert.equal(html.match(/ data-k=/g)?.length, 1);
+});
+
+test('a tall repeated section keeps ink keys and times across balanced continuations', () => {
+  const v = { ...verse(42), at: 5, reps: [60] };
+  const f = stageFit([v, v], wide, opts, false);
+  assert.ok(f.split && !f.over && f.placed[0].page === 0);
+  assert.deepEqual(f.blocks.filter(b => b.at !== undefined).map(b => b.at), [5, 60]);
+  for (const seq of [0, 1]) {
+    const parts = f.blocks.filter(b => b.seq === seq);
+    assert.deepEqual(parts.flatMap(b => b.keys!), lineKeys(v.lines));
+    assert.deepEqual(parts.flatMap(b => b.section.lines), v.lines);
+    assert.ok(parts.every(b => b.inkOcc === seq));
+  }
+});
+
+test('scrolling is one continuous sheet with room below the final line', () => {
+  const sections = [10, 30, 18].map(verse);
+  const f = stageFit(sections, phone, scroll, true);
+  assert.equal(f.pages, 1);
+  assert.equal(f.columns, 1);
+  assert.equal(f.blocks.length, sections.length);
+  assert.ok(f.height > phone.height);
+  const last = f.placed.at(-1)!;
+  const row = f.font * scroll.lineHeight;
+  const end = phone.margin + stageHeader(phone, row) + (last.y + f.blocks[last.block].rows) * row;
+  assert.ok(f.height - end >= 60);
+});
+
+test('an oversized header falls back to scrolling instead of an empty opening page', () => {
+  const f = stageFit([verse(2)], { ...phone, height: 210, headExtra: 230 }, opts, false);
+  assert.ok(f.over && f.pages === 1 && f.height > 230);
+});
+
+test('two-column paper can wrap an isolated wide pair without a page per section', () => {
+  const sections = [5, 6, 8, 3, 5, 4, 8, 2].map(verse);
+  sections[1].lines[0] = { kind: 'pair', chords: 'Am                                    D',
+    lyric: 'A new row of silver buttons lines the pocket of my old green coat' };
+  const options = { ...PRINT, columns: [2] };
+  const original = fit(sections, a4(), options);
+  assert.ok(original.over);
+  const f = paperFit(sections, a4(), options);
+  assert.equal(f.columns, 2);
+  assert.ok(f.pages <= 2 && f.font >= PRINT.readable && !f.over && !f.split);
+  assert.deepEqual(f.blocks.flatMap(b => b.section.lines), sections.flatMap(s => s.lines));
+  assert.ok(f.flow!.get(sections[1].lines[0])!.length > 1);
+});
+
+test('a short sheet keeps the original unwrapped print layout', () => {
+  const sections = [verse(4)];
+  assert.deepEqual(paperFit(sections, a4(), PRINT), fit(sections, a4(), PRINT));
+});

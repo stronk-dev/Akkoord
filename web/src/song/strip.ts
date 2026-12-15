@@ -7,9 +7,9 @@ export interface DiaLook { lefty: boolean; lab: string }
 const RATIO = 182 / 148; // dia() viewBox with title
 
 /** Strip HTML sized for a sheet: diagrams `w` wide (frame units) in rows within `width`. */
-export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: number, unit: string): { html: string; height: number } {
+export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: number, unit: string): { html: string; height: number; width: number } {
   const shown = items.filter(i => i.grip);
-  if (!shown.length) return { html: '', height: 0 };
+  if (!shown.length) return { html: '', height: 0, width: 0 };
   const gap = w * 0.12, cap = w * 0.22;
   const per = Math.max(1, Math.floor((width + gap) / (w + gap)));
   const hasCap = shown.some(i => i.section);
@@ -21,5 +21,5 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
     const attr = (x: string) => x.replace(/[&<>"]/g, '');
     return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}" style="width:${w}${unit};margin-right:${gap}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
   }).join('');
-  return { html, height: rows * cellH + (rows - 1) * gap + gap };
+  return { html, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap };
 }

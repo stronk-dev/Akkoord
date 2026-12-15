@@ -61,6 +61,7 @@ export const FIELDS: Field[] = [
   { key: 'line times', names: ['line times'], label: 'Zangtijden', hint: 'Start in seconden per geïmporteerde zangregel, in speelvolgorde.', example: '4 8.5 12' },
   { key: 'order', names: ['order', 'volgorde'], label: 'Volgorde', hint: 'Secties in speelvolgorde, met komma’s.', example: 'Intro, Couplet 1, Refrein, Couplet 2, Refrein' },
   { key: 'notes', names: ['notes', 'note', 'notities', 'notitie', 'opmerking', 'opmerkingen', 'let op'], label: 'Notities', hint: 'Op het blad onder de titel. Meerdere regels mag.', example: 'Refrein laatste keer a capella', multi: true },
+  { key: 'chord source', names: ['chord source'], label: 'Akkoordbron', hint: 'Bron en licentie van het akkoordschema.', example: 'Eigen arrangement' },
   { key: 'credits', names: ['credits', 'writer', 'writers', 'composer', 'componist', 'tekst', 'muziek', 'auteur', 'schrijver'], label: 'Credits', hint: 'Tekst/muziek; klein onder de titel.', example: 'Anna & Bas' },
   { key: 'status', names: ['status', 'stand'], label: 'Status', hint: 'Uitzoeken, Suggestie, Oefenen of Klaar; gelijk aan de status bovenaan (niet op het blad).', example: 'Oefenen' },
   { key: 'link', names: ['link', 'links', 'url', 'youtube', 'spotify', 'luister', 'listen'], label: 'Link', hint: 'Opname om mee te spelen (alleen in de app, niet op papier).', example: 'https://music.youtube.com/watch?v=…', multi: true },

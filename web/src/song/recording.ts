@@ -23,7 +23,7 @@ export function recordingDraft(changes: Change[], seconds: number, filename: str
   const repeated=refrain(cues);
   let chorus=0;
   const duration = parseClock(vocal?.duration || '');
-  if (cues.some(c=>c.at===undefined || c.at>=seconds) || (duration && Math.abs(duration-seconds)>Math.max(5,seconds*.03))) {
+  if (cues.some(c=>c.at===undefined || c.at>=seconds) || (cues.length && duration && Math.abs(duration-seconds)>Math.max(5,seconds*.03))) {
     throw new Error('De tijden komen niet overeen met de opname. Kies dezelfde versie of importeer de audio apart.');
   }
   let index=0, voice=0, run=0, rows=0;
