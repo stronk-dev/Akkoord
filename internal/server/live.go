@@ -96,8 +96,11 @@ func topicOf(path string) string {
 		return ""
 	}
 	t, _, _ := strings.Cut(rest, "/")
+	if strings.HasSuffix(rest, "/chunk") {
+		return "" // upload progress is nobody else's business
+	}
 	switch t {
-	case "songs", "setlists", "sheets", "planner", "members", "ink", "played":
+	case "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings":
 		return t
 	}
 	return ""
