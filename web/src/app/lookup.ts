@@ -1,6 +1,7 @@
 // Optional, foreground LRCLIB requests only. Never reuse the Akkoord API
 // wrapper here: it adds application-specific headers and updates login state.
-import { app, type Me } from './core.ts';
+import { api, app, type Me } from './core.ts';
+import type { Chart } from '../song/schemes.ts';
 import { fmtClock, parseClock } from '../song/parse.ts';
 
 interface Recording {
@@ -52,22 +53,79 @@ function rank(r:Recording,title:string,artist:string,duration:number|null) {
     -(duration && r.duration?Math.min(30,Math.abs(duration-r.duration)):0);
 }
 
-export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: string)=>void, length='') {
+export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: string, charts?:Chart[], chosen?:boolean)=>void, length='') {
   const fields = form.querySelector('fieldset')!;
   const title = form.querySelector<HTMLInputElement>('[name=title]')!;
   const artist = form.querySelector<HTMLInputElement>('[name=artist]')!;
   const results = form.querySelector<HTMLElement>('#imHits')!;
   const status = form.querySelector<HTMLElement>('[role=status]')!;
   let active: AbortController | undefined;
-  const reset = () => { status.textContent=''; results.replaceChildren() };
+  const panel=form.querySelector<HTMLElement>('#imChordHits')!;
+  let generation=0;
+  let found:Promise<Chart[]> = Promise.resolve([]);
+  const reset = () => {
+    generation++; status.textContent=''; results.replaceChildren(); panel.replaceChildren();
+    found=Promise.resolve([]);
+  };
+  const lookup = async (artist:string,title:string) => {
+    const result=await api<{available:boolean; charts:Chart[]}>('POST','/api/chord-search',{artist,title},true);
+    return result.ok && result.j?.available ? result.j.charts : undefined;
+  };
+  async function searchCharts(only=false) {
+    const token=generation;
+    panel.textContent='Akkoorden zoeken…';
+    const list=await lookup(artist.value.trim(),title.value.trim());
+    if (token!==generation || !form.isConnected) return [];
+    panel.replaceChildren();
+    const label=document.createElement('span');
+    label.className='small';
+    label.textContent=!list ? 'Akkoordencatalogus niet beschikbaar.' : !list.length ?
+      'Geen akkoorden gevonden. In het voorbeeld kun je zelf een schema laten herhalen.' :
+      list.some(c=>c.match) ? (only?'Kies een akkoordschema.':'Akkoorden gevonden · kies een tekst om ze te combineren.') :
+      'Zelfde titel, andere artiest · alleen handmatig te kiezen.';
+    panel.append(label);
+    const variants=document.createElement('details');
+    if (list?.length && !only) {
+      const summary=document.createElement('summary');
+      summary.textContent='Alleen akkoorden bekijken ('+list.length+')';
+      variants.append(summary);
+      panel.append(variants);
+    }
+    for (const chart of list??[]) {
+      const button=document.createElement('button');
+      button.type='button'; button.className='sm';
+      button.style.cssText='white-space:normal;overflow-wrap:anywhere;text-align:left';
+      button.textContent=[chart.match?'Schema':'Andere artiest',chart.artist,chart.title,fmtClock(chart.centiseconds/100)].join(' · ');
+      button.onclick=()=>preview(JSON.stringify({trackName:chart.title,artistName:chart.artist,
+        duration:chart.centiseconds/100,plainLyrics:null}),[chart],true);
+      (only?panel:variants).append(button);
+    }
+    return list??[];
+  }
+  form.querySelector<HTMLButtonElement>('#imChordFind')!.onclick=()=>{
+    reset();
+    if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
+    found=searchCharts(true);
+  };
+  // Match the selected record, even when the provider returned a different
+  // artist for the same title. Never let a late response replace a new draft.
+  async function selected(record:Pick<Recording,'trackName'|'artistName'>,source:string) {
+    const token=generation;
+    const same=record.trackName.trim().toLowerCase()===title.value.trim().toLowerCase() &&
+      record.artistName.trim().toLowerCase()===artist.value.trim().toLowerCase();
+    const charts=await (same?found:lookup(record.artistName,record.trackName));
+    if (token===generation && form.isConnected) preview(source,charts?.filter(c=>c.match));
+  }
   form.oninput = reset;
   // Metadata is already in the search result. Never fetch lyrics for an instrumental.
-  const withoutText = (r: Pick<Recording,'trackName'|'artistName'> & Partial<Recording>) =>
-    preview(JSON.stringify({ trackName:r.trackName, artistName:r.artistName, duration:r.duration,
-      instrumental:!!r.instrumental, plainLyrics:null }));
+  const withoutText = (r: Pick<Recording,'trackName'|'artistName'> & Partial<Recording>,manual=false) => {
+    const src=JSON.stringify({trackName:r.trackName,artistName:r.artistName,duration:r.duration,
+      instrumental:!!r.instrumental,plainLyrics:null});
+    return manual?preview(src):selected(r,src);
+  };
   form.querySelector<HTMLButtonElement>('#imNoLyrics')!.onclick = () => {
     if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
-    withoutText({trackName:title.value.trim(),artistName:artist.value.trim(),instrumental:true});
+    withoutText({trackName:title.value.trim(),artistName:artist.value.trim(),instrumental:true},true);
   };
   async function run(path: string, done: (value: any)=>void) {
     if (active) return;
@@ -77,7 +135,7 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
     status.textContent = 'Bezig met ophalen…';
     try {
       const value = await request(path,who,controller.signal);
-      if (active===controller) { status.textContent = ''; done(value) }
+      if (active===controller) { status.textContent = ''; await done(value) }
     } catch (e) {
       if (active===controller) status.textContent = e instanceof TypeError || e instanceof DOMException || e instanceof SyntaxError ?
         'Verbinding met LRCLIB mislukt. Probeer opnieuw of gebruik een bestand.' : (e as Error).message;
@@ -119,7 +177,8 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
         const timed = typeof syncedLyrics==='string' && syncedLyrics.trim();
         if (record.instrumental || (!timed && !(typeof plainLyrics==='string' && plainLyrics.trim())))
           return withoutText({...r,instrumental:!!record.instrumental});
-        preview(JSON.stringify({trackName,artistName,duration,lyricsfile,...(timed ? {syncedLyrics} : {plainLyrics})}));
+        if (typeof trackName!=='string' || typeof artistName!=='string') throw new Error('Onverwacht antwoord van LRCLIB.');
+        return selected({trackName,artistName},JSON.stringify({trackName,artistName,duration,lyricsfile,...(timed ? {syncedLyrics} : {plainLyrics})}));
       });
       results.append(item);
     }
@@ -137,9 +196,10 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
     if (active) return;
     reset();
     if (!title.value.trim() || !artist.value.trim()) { status.textContent='Vul artiest en titel in.'; return }
+    found=searchCharts();
     run('v2/search?'+new URLSearchParams({track_name:title.value.trim(),artist_name:artist.value.trim()}),show);
   };
   return () => {
-    active?.abort(); active=undefined; fields.disabled=false; status.textContent='';
+    generation++; active?.abort(); active=undefined; fields.disabled=false; status.textContent='';
   };
 }

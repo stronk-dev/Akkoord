@@ -24,6 +24,7 @@ inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspa
 node test/e2e/overleg.mjs "$base" "$inv1" "$inv2"
 import_inv="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Importband)"
 node test/e2e/import.mjs "$base" "$import_inv"
+node test/e2e/chords.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Schemaband)"
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Ankerband)"
 node test/e2e/anchor.mjs "$base" "$inv1"
 node test/e2e/recformats.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Formaatband)"

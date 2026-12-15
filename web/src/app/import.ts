@@ -3,6 +3,7 @@ import { bindLookup } from './lookup.ts';
 import { decodeInto, fileBytes } from './recdecode.ts';
 import { ChordEstimator, type Hints } from '../music/estimate.ts';
 import { SR } from '../music/segment.ts';
+import { chartDraft, closestChart, loopDraft, type Chart } from '../song/schemes.ts';
 import { recordingDraft } from '../song/recording.ts';
 import { editDraft } from '../song/draft.ts';
 import { reviewAudio, reviewPlacements } from './importreview.ts';
@@ -43,10 +44,11 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           <label>Artiest<input name="artist" value="${esc(current?.meta.artist)}" required maxlength="160" autocomplete="off"></label>
           <label>Titel<input name="title" value="${esc(current?.meta.title)}" required maxlength="160" autocomplete="off"></label>
         </div>
-        <span class="small">Zoeken deelt artiest en titel met LRCLIB. Kies een versie voor tekst en tijdcodes of begin zonder zangtekst.</span>
-        <div class="row"><button class="pri" id="imFind">Zoeken op LRCLIB</button>
-          <button type="button" id="imNoLyrics">Blad zonder tekst maken</button></div>
-        <span class="small">Instrumentaal? Begin met de titel en voeg een lokaal audiobestand toe om akkoorden te schatten.</span>
+        <span class="small">Tekst zoeken deelt artiest en titel met LRCLIB. De akkoorden komen uit de eigen catalogus van Akkoord.</span>
+        <div class="row"><button class="pri" id="imFind">Tekst + akkoorden zoeken</button>
+          <button type="button" id="imChordFind">Alleen akkoorden</button>
+          <button type="button" id="imNoLyrics" class="sm">Blad zonder tekst maken</button></div>
+        <div id="imChordHits" style="display:grid;grid-template-columns:minmax(0,1fr);gap:4px"></div>
         <span role="status" class="small"></span>
         <div id="imHits"></div>
       </fieldset></form>
@@ -73,10 +75,31 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <option value="new">Nieuw liedje</option></select>
       <span class="small" id="imHint"></span>
       <div id="imLayout" hidden></div>
+      <div id="imScheme" hidden>
+        <div id="imSource" hidden>
+          <div class="small" id="imChartInfo"></div>
+          <div class="row">
+            <label id="imShiftLabel">Verschuiving (s) <input type="number" id="imShift" value="0" min="-60" max="60" step="0.25" style="width:82px"></label>
+            <label><input id="imClean" type="checkbox" checked> Korte wissels weglaten</label>
+            <button id="imRecalc" class="sm">Opnieuw plaatsen</button>
+          </div>
+          <span class="small">Bewerkte MIDI-schatting · <a href="https://huggingface.co/datasets/ohollo/lmd_chords" target="_blank" rel="noreferrer">Oliver Holloway, LMD</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></span>
+        </div>
+        <details id="imLoop">
+          <summary>Zelf een akkoordschema herhalen</summary>
+          <div class="small">Maak een apart voorstel. Het schema begint opnieuw bij elke sectie.</div>
+          <div class="row">
+            <label>Schema <input id="imVerse" maxlength="160" placeholder="Am F C G" style="width:145px"></label>
+            <label id="imHookLabel">Refrein <input id="imHook" maxlength="160" placeholder="Als schema" style="width:145px"></label>
+            <label id="imCountLabel">Per regel <select id="imCount"><option>1</option><option selected>2</option><option>4</option></select></label>
+            <button id="imLoopApply" class="sm">Schema plaatsen</button>
+          </div>
+        </details>
+      </div>
       <div id="imExtra" hidden>
-        <label for="imMatch">Akkoorden schatten met dezelfde opname</label>
-        <input id="imMatch" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
-        <span class="small">Optioneel · de audio blijft op dit apparaat. Je krijgt een apart voorstel met geschatte akkoorden.</span>
+        <details><summary>Akkoorden uit eigen audio schatten</summary>
+        <input id="imMatch" aria-label="Opname voor akkoordenschatting" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
+        <span class="small">Optioneel · de audio blijft op dit apparaat. Je krijgt een apart voorstel met geschatte akkoorden.</span></details>
       </div>
       <div id="imListen" hidden>
         <audio id="imPlayer" controls preload="metadata"></audio>
@@ -105,13 +128,13 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const mode = el<HTMLSelectElement>('Mode'), save = el<HTMLButtonElement>('Save');
   const message = (e: unknown) => { el('Error').textContent = e instanceof Error ? e.message : 'Importeren lukte niet.' };
   const undo=el<HTMLButtonElement>('Undo');
-  const history:{body:string; caret:number}[]=[];
+  const history:{body:string; caret:number; restore?:()=>void}[]=[];
   const clearUndo=()=>{ history.length=0; undo.disabled=true };
   let reviewTimer:number|undefined;
   const refreshReview=()=>{
     clearTimeout(reviewTimer);
     const check=el<HTMLDetailsElement>('Check');
-    if (mode.value!=='merge' && el('Listen').hidden) { check.hidden=true;return }
+    if (mode.value!=='merge' && !mode.value.startsWith('chart') && mode.value!=='loop' && el('Listen').hidden) { check.hidden=true;return }
     reviewPlacements(check,output,el<HTMLDetailsElement>('Tools'),el('Listen').hidden?undefined:seek);
   };
   function setDraft(body:string,caret:number) {
@@ -131,7 +154,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   }
   undo.onclick=()=>{
     const last=history.pop();
-    if (last) setDraft(last.body,last.caret);
+    if (last) { last.restore?.(); setDraft(last.body,last.caret) }
     undo.disabled=!history.length;
   };
   output.oninput=()=>{
@@ -148,7 +171,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const cancel = () => { if (!mode.disabled) dialog.close() };
   dialog.oncancel = e => { if (mode.disabled) e.preventDefault() };
   const lookup = el<HTMLFormElement>('Lookup');
-  const stop = who ? bindLookup(lookup,who,source=>preview(source),current?.meta.duration) : undefined;
+  const stop = who ? bindLookup(lookup,who,(source,charts,chosen)=>preview(source,'',false,false,charts,chosen),current?.meta.duration) : undefined;
   const savedParts=current?vocalNames(current):[];
   if (current && arranged(current).some(s=>savedParts.includes(s.name) && s.lines.some(l=>l.kind==='pair'||l.kind==='lyric'))) {
     el('Reflow').hidden=false;
@@ -186,7 +209,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     el('Start').hidden = false; el('Review').hidden = true; el('Error').textContent = '';
     el('Where').textContent = 'Het voorbeeld blijft op dit apparaat. Gebruik alleen tekst die je mag delen.';
   };
-  function preview(source: string, name = '', audio = false, local = false) {
+  function preview(source: string, name = '', audio = false, local = false, charts:Chart[]=[], chosen=false) {
     el('Error').textContent = '';
     try {
       stop?.();
@@ -194,6 +217,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       if (audio) data.format='Audio';
       output.readOnly=false;
       el('Tools').hidden=false;
+      el('Extra').querySelector('details')!.open=false;
+      mode.querySelectorAll('[data-scheme]').forEach(o=>o.remove());
       mode.querySelector('[value=audio]')?.remove();
       mode.querySelector('[value=timing]')?.remove();
       const timing=opts.current && !local && !audio ? timingDraft(opts.current.body,data) : undefined;
@@ -204,8 +229,26 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       if (addDuration) mode.add(new Option('Alleen duur invullen bij '+current!.title,'duration'));
       const hasWords=!!timing && /^Word times:/m.test(timing);
       if (timing) mode.add(new Option(hasWords?'Regel- en woordtijden overnemen':'Alleen regeltijden overnemen','timing'));
-      const drafts = { merge:'', new:data.body, audio:'', timing:timing||'',
+      const drafts:Record<string,string> = { merge:'', new:data.body, audio:'', timing:timing||'',
         duration:addDuration ? 'Duration: '+data.duration+'\n'+opts.current!.body : '' };
+      const schemeOption=(name:string,key:string)=>{
+        const option=new Option(name,key);
+        option.dataset.scheme='1';mode.add(option);
+      };
+      const proposals=new Map<string,{chart:Chart; mismatch:boolean; timed:boolean; shift:number; clean:boolean}>();
+      const best=chosen?charts[0]:closestChart(charts,data.duration);
+      for (const [i,chart] of charts.entries()) {
+        try {
+          const key='chart'+i, suggestion=chartDraft(data,chart);
+          drafts[key]=suggestion.body;
+          proposals.set(key,{chart,mismatch:suggestion.mismatch,timed:suggestion.timed,shift:0,clean:true});
+          const label=chart.title+' · '+fmtClock(chart.centiseconds/100);
+          schemeOption((suggestion.mismatch?'Afwijkende duur · ':'Nieuw met akkoorden · ')+label,key);
+        } catch { /* A bad catalog entry must never block the lyric import. */ }
+      }
+      el<HTMLInputElement>('Verse').value=el<HTMLInputElement>('Hook').value='';
+      el<HTMLDetailsElement>('Loop').open=false;
+      el('HookLabel').hidden=el('CountLabel').hidden=!data.cues.length;
       const times=el('Times');
       times.replaceChildren();
       if (timing) {
@@ -239,6 +282,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         why = 'De titel of artiest wijkt af. Controleer het liedje voordat je samenvoegt.';
       }
       mode.value = canMerge && (!why || local) ? 'merge' : 'new';
+      if (chosen || (!opts.current && mode.value==='new')) {
+        for (const [key,p] of proposals) if (p.chart===best && !p.mismatch) mode.value=key;
+      }
       let previous = mode.value as keyof typeof drafts;
       const paint = () => {
         clearUndo();
@@ -262,6 +308,20 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         if (data.metadataOnly) el('Hint').textContent=durationOnly
           ? 'Je bestaande blad blijft staan. Alleen de duur wordt toegevoegd.'
           : 'Geen zangtekst. Vul zelf het schema in of laat akkoorden, tempo en toonsoort schatten uit een opname.';
+        const p=proposals.get(mode.value);
+        el('Scheme').hidden=audio || local || !((data.cues.length || data.metadataOnly) &&
+          (mode.value==='new' || mode.value==='loop' || p));
+        el('Source').hidden=!p;
+        if (p) {
+          el('ShiftLabel').hidden=!p.timed;
+          el<HTMLInputElement>('Shift').value=String(p.shift);
+          el<HTMLInputElement>('Clean').checked=p.clean;
+          el('ChartInfo').textContent=p.chart.artist+' · '+p.chart.title+' · '+fmtClock(p.chart.centiseconds/100);
+          el('Hint').textContent=(p.mismatch?'De duur wijkt sterk af. ':'')+
+            (p.timed?'Akkoorden bij de zang geplaatst. Controleer vooral het begin en de solo’s.':
+              data.cues.length?'Geen tijdcodes. De wissels zijn over de regels verdeeld.':'Controleer de geschatte akkoorden en herhalingen.');
+        } else if (mode.value==='loop') el('Hint').textContent='Eigen schema · controleer de wissels en pas het blad hieronder aan.';
+        else if (mode.value==='new' && proposals.size) el('Hint').textContent+=' Kies bij Opslaan als een voorstel met akkoorden.';
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) player.pause();
@@ -277,6 +337,38 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         drafts[previous] = output.value;
         previous = mode.value as keyof typeof drafts;
         paint();
+      };
+      const replaceProposal=(body:string,restore?:()=>void)=>{
+        history.push({body:output.value,caret:output.selectionStart,restore});
+        el<HTMLDetailsElement>('Tools').open=true;
+        if (history.length>30) history.shift();
+        undo.disabled=false;setDraft(body,0);
+      };
+      el('Recalc').onclick=()=>{
+        const p=proposals.get(mode.value);
+        if (!p) return;
+        try {
+          const shift=p.timed?el<HTMLInputElement>('Shift').valueAsNumber:0;
+          if (!Number.isFinite(shift) || Math.abs(shift)>60) throw new Error('Gebruik een verschuiving tussen −60 en 60 seconden.');
+          const clean=el<HTMLInputElement>('Clean').checked;
+          const body=chartDraft(data,p.chart,shift,clean).body;
+          const before={shift:p.shift,clean:p.clean};
+          p.shift=shift;p.clean=clean;
+          replaceProposal(body,()=>{
+            Object.assign(p,before);
+            el<HTMLInputElement>('Shift').value=String(p.shift);
+            el<HTMLInputElement>('Clean').checked=p.clean;
+          });
+        } catch(e) {message(e)}
+      };
+      el('LoopApply').onclick=()=>{
+        try {
+          const body=loopDraft(data,el<HTMLInputElement>('Verse').value,el<HTMLInputElement>('Hook').value,+el<HTMLSelectElement>('Count').value);
+          if (mode.value==='loop') { replaceProposal(body);return }
+          if (!drafts.loop) schemeOption('Nieuw met eigen schema','loop');
+          drafts[previous]=output.value;drafts.loop=body;
+          previous='loop';mode.value='loop';paint();el('Error').textContent='';
+        } catch(e) {message(e)}
       };
       el<HTMLInputElement>('Match').onchange = e=>analyze(e.target as HTMLInputElement,(changes,seconds,name,hints)=>{
         drafts.audio=recordingDraft(changes,seconds,name,data,hints);
