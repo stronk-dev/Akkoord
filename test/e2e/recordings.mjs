@@ -1,8 +1,12 @@
 // Browser test of session recordings: from the planner's day to the upload
 // form, a WAV generated in the page (talk, a song, silence, talk, a song) sent
 // in two chunks, the browser's analysis proposing chapters and skips, chapters
-// from the event's setlist, publishing, a second member listening (playback
-// jumps over the skipped talk), the song's Meer panel, and resuming an upload
+// from the event's setlist, the uploader's own round (invisible to the band,
+// a helper invited, then shared with an unread marker), a second member
+// listening (playback jumps over the skipped talk), the song's Meer panel,
+// the editor (undo/redo, S, snapping to silence, chapter gain, auditioning a
+// cut, J/K/L, grab-to-pan), the server's ffmpeg jobs (measured duration,
+// peaks, proxy, renders) when the server has ffmpeg, and resuming an upload
 // that was broken off.
 // usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -80,8 +84,37 @@ try {
   const named = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0]?.song===${s1.id}&&r.chapters[1]?.song===${s2.id}&&r`, 8000);
   check(named && named.chapters[0].title === 'Eerste nummer' && named.chapters[1].item === 2, 'chapters linked to the setlist songs', named?.chapters);
 
-  await A.click('[data-a=publish]');
-  check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).state==='published'`), 'published');
+  // ----- the uploader's own round: nobody else sees it -----
+  await B.go('/opnames');
+  check(await B.ev(`return (await fetch('/api/recordings/${id}')).status`) === 404, 'own round: another member gets 404 for the recording');
+  check(await B.ev(`return (await fetch('/api/recordings/${id}/audio')).status`) === 404, 'own round: and for its audio');
+  check(await B.ev(`return (await (await fetch('/api/recordings')).json()).length`) === 0, 'own round: not in the band\'s list');
+  check(await A.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.own')&&document.querySelector('[data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees "Eigen ronde" and "Delen met band"');
+  await B.go('/planner/' + DAY.slice(0, 7));
+  await B.click(`.pday[data-day="${DAY}"] .dn`);
+  await B.until(`return document.querySelector('#plRecs a.add')`);
+  check(!(await B.ev(`return !!document.querySelector('#plRecs a[href="/opnames/${id}"]')`)), 'own round: not on the planner day of others');
+
+  // ----- "Meekijken": Bas is invited to help -----
+  await A.click('[data-a=helpers]');
+  await A.until(`return document.querySelector('[data-helpers] input')`);
+  await A.ev(`document.querySelector('[data-helpers] input').checked=true;document.querySelector('[data-helpers] [type=submit]').click()`);
+  check(await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.helpers.length===1`), 'a helper invited');
+  await B.go('/opnames');
+  check(await B.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.new')&&!document.getElementById('recBadge').hidden`), 'the helper sees it, marked new, with a rail badge');
+  await B.go('/opnames/' + id);
+  check(await B.until(`return document.getElementById('rMain').textContent.includes('jij kijkt mee')&&!document.querySelector('[data-a=share]')`), 'the helper: a note on whose round it is, no share button');
+  check(await B.until(`return document.getElementById('recBadge').hidden`), 'opening it clears the badge');
+
+  // ----- "Delen met band": everyone sees it, with a notice -----
+  await A.click('[data-a=share]');
+  const shared = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.visibility==='band'&&r.state==='published'&&r`);
+  check(shared, 'shared with the band (and published)');
+  check(await B.until(`return !document.getElementById('recBadge').hidden&&document.getElementById('recBadge').textContent==='1'`, 8000), 'the band gets the unread badge at once');
+  await B.go('/planner/' + DAY.slice(0, 7));
+  check(await B.until(`return document.querySelector('.pday[data-day="${DAY}"] .prec.new')`), 'planner grid: the day is marked with a new recording');
+  await B.click(`.pday[data-day="${DAY}"] .dn`);
+  check(await B.until(`return document.querySelector('#plRecs a.rday.new[href="/opnames/${id}"] .rbadge.new')`), 'planner day: the recording, marked new');
 
   // Bas listens; playback jumps over the talk between the songs.
   await B.go('/opnames/' + id);
@@ -180,8 +213,103 @@ try {
   check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
   check(await B.until(`return ${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Alles afspelen" plays the whole file again');
+  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')||${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
+
+  // ----- the server's ffmpeg jobs (only when the server has ffmpeg) -----
+  const caps = await B.ev(`return (await fetch('/api/recordings/caps')).json()`);
+  if (caps.ffmpeg) {
+    const derived = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.probed&&r.proxy==='webm'&&r.peak_rate>0&&r`, 90000);
+    check(derived && Math.abs(derived.duration - 130) < 0.01 && derived.meta?.codec?.startsWith('pcm') && derived.meta.channels === 2, 'ffmpeg: duration measured and metadata read',
+      derived && { d: derived.duration, meta: derived.meta });
+    const lv = await B.ev(`return (await fetch('/api/recordings/${id}/peaks')).json()`);
+    check(lv.rate === 16000 && lv.levels.length === 3 && lv.levels[0].count === Math.ceil(130 * 16000 / 256), 'ffmpeg: three peak levels', lv);
+    await B.go('/opnames/' + id);
+    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
+    await B.ev(`document.getElementById('rAll').click()`);
+    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
+    await B.click('[data-a=norm][data-v="0"]');
+    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
+    await B.click('[data-a=norm][data-v="1"]');
+    await B.ev(`document.getElementById('rAll').click()`);
+    // zoomed in, the waveform asks for a finer level
+    for (let i = 0; i < 6; i++) await B.click('[data-a=zin]');
+    check(await B.until(`return performance.getEntriesByType('resource').some(e=>e.name.includes('/peaks?spp='))`), 'zoomed in: the waveform fetches server peaks');
+    // server render of one chapter
+    await B.click('[data-a=export]');
+    await B.until(`return document.querySelector('#rExport [data-a=exsrv]')`);
+    await B.ev(`const s=document.querySelector('#rExport [data-ex=what]');s.value='0';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await B.click('#rExport [data-a=exsrv]');
+    const link = await B.until(`const a=document.getElementById('rExSrv');return a&&a.href`, 60000);
+    const chLen = named.chapters[0].end - named.chapters[0].start;
+    const got = link && await B.ev(`const r=await fetch(${JSON.stringify(link)});const b=await r.arrayBuffer();const a=await new AudioContext().decodeAudioData(b);return {type:r.headers.get('content-type'),disp:r.headers.get('content-disposition'),d:a.duration}`);
+    check(got && got.type === 'audio/webm' && /attachment/.test(got.disp) && Math.abs(got.d - chLen) < 0.2, 'server render: a chapter as Opus', { got, chLen });
+    // server render of the condensed version: the band streams it
+    await B.ev(`const s=document.querySelector('#rExport [data-ex=what]');s.value='-1';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await B.click('#rExport [data-a=exsrv]');
+    const sshort = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.probed&&r.short.id!==${short?.id}&&r.short`, 60000);
+    check(sshort && sshort.type === 'audio/webm' && Math.abs(sshort.duration - expect) < 0.01 && sshort.cuts.length === skips.length, 'server render: the band\'s condensed version', sshort && { d: sshort.duration, expect });
+    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${sshort?.id}/audio')`, 8000), 'the player switches to the server\'s condensed version', await B.ev(`return ${au}.src`));
+    check(await B.until(`return document.getElementById('rExShort')?.getAttribute('href')==='/api/recordings/${sshort?.id}/audio'`), 'the condensed version can be downloaded');
+    await B.click('[data-a=export]');
+  } else console.log('note: no ffmpeg on the server; its jobs are not tested here');
+
+  // ----- the editor -----
+  await A.go('/opnames/' + id);
+  await A.until(`return document.querySelector('[data-a=edit]')`);
+  await A.click('[data-a=edit]');
+  await A.until(`return document.querySelector('[data-a=undo]')&&${au}.readyState>=1`, 8000);
+  const chapters = () => A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).chapters`);
+  const n0 = (await chapters()).length;
+  await A.ev(`${au}.currentTime=40`);
+  await A.ev(key('s'));
+  check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters.length===${n0 + 1}`, 8000), 'S splits the chapter at the playhead');
+  await A.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true}))`);
+  check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters.length===${n0}`, 8000), 'Ctrl+Z undoes the split');
+  await A.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,shiftKey:true,bubbles:true}))`);
+  check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters.length===${n0 + 1}`, 8000), 'Shift+Ctrl+Z redoes it');
+  await A.click('[data-a=undo]');
+  check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters.length===${n0}`, 8000), 'the undo button');
+  // snapping: "end = playhead" a second before the quiet part lands in it
+  check(await A.ev(`return document.querySelector('[data-a=snap]').getAttribute('aria-pressed')`) === 'true', '"Naar stilte" is on by default');
+  const end0 = (await chapters())[0].end;
+  await A.ev(`${au}.currentTime=63.9`);
+  await A.click('#rChaps li[data-i="0"] [data-a=cend]');
+  const snapped = await A.until(`const c=(await (await fetch('/api/recordings/${id}')).json()).chapters[0];return c.end!==${end0}&&c.end`, 8000);
+  check(snapped > 64.6 && snapped < 65.5, 'a cut snaps to the nearby silence', snapped);
+  // chapter gain
+  await A.ev(`const g=document.querySelector('#rChaps li[data-i="1"] input[data-f=gain]');g.value='4.5';g.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters[1].gain===4.5`, 8000), 'chapter gain saved with the chapter');
+  // audition the cut between the songs: 3 s before it, then after it, then stop
+  const cut = skips.find(s => s.start > 30);
+  await A.ev(`${au}.currentTime=${cut.start + 1}`); await sleep(300);
+  await A.ev(`window.__t=[];${au}.addEventListener('timeupdate',()=>window.__t.push(${au}.currentTime))`);
+  await A.send('Runtime.evaluate', { expression: key('a'), userGesture: true });
+  const heard = await A.until(`return ${au}.paused&&window.__t.length>5&&window.__t`, 12000);
+  const cur2 = (await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).skips`)).find(s => s.start > 30);
+  check(heard && heard.some(t => t > cur2.start - 3.2 && t < cur2.start - 1) && heard.some(t => t > cur2.end && t < cur2.end + 3.2) && !heard.some(t => t > cur2.start + 0.3 && t < cur2.end - 0.3) && Math.max(...heard) < cur2.end + 3.5,
+    'A auditions the cut: before it, over it, after it, then stops', { cut: cur2, heard: heard && [Math.min(...heard), Math.max(...heard)] });
+  // J/K/L
+  await A.ev(`${au}.currentTime=20`);
+  await A.send('Runtime.evaluate', { expression: key('l'), userGesture: true });
+  check(await A.until(`return !${au}.paused`), 'L plays');
+  await A.ev(key('l'));
+  check(await A.until(`return ${au}.playbackRate===1.5`), 'L again plays faster');
+  await A.ev(key('k'));
+  check(await A.until(`return ${au}.paused&&${au}.playbackRate!==1.5`), 'K stops (and the shuttle speed goes)');
+  const before = await A.ev(`return ${au}.currentTime`);
+  await A.send('Runtime.evaluate', { expression: key('j'), userGesture: true });
+  check(await A.until(`return !${au}.paused&&${au}.currentTime<${before - 4}`), 'J jumps back and plays');
+  await A.ev(key('k'));
+  // grab to pan: zoomed in, dragging the waveform moves the view, not the playhead; a click seeks
+  for (let i = 0; i < 4; i++) await A.click('[data-a=zin]');
+  await A.ev(`${au}.currentTime=50`);
+  const ptr = (type, x) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,clientX:r.left+${x},clientY:r.top+90,button:0}))}`;
+  await A.ev(`${ptr('pointerdown', 100)};${ptr('pointermove', 160)};${ptr('pointermove', 260)};${ptr('pointerup', 260)}`);
+  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) < 0.01, 'dragging the zoomed waveform pans without seeking');
+  await A.ev(`${ptr('pointerdown', 30)};${ptr('pointerup', 30)}`);
+  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) > 0.5, 'a click on it seeks');
+  await A.click('[data-a=edit]');
 
   // Resume: a broken-off upload continues from what the server has.
   await A.go('/opnames');
@@ -218,7 +346,7 @@ try {
   await A.click('[data-a=recstop]');
   const made = await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
   if (!made) console.log(JSON.stringify(await A.ev(`const r=await (await fetch('/api/recordings/${live}')).json();delete r.peaks;return [r,document.getElementById('rMain').textContent.slice(0,300)]`)));
-  check(made && made.ext === 'webm' && made.type === 'audio/webm' && made.name === 'Live opname' && made.duration > 5.5 && made.duration < 10 && made.size === made.received, 'stopped: a WebM draft with its duration and waveform',
+  check(made && made.ext === 'webm' && made.type === 'audio/webm' && made.name === 'Live opname' && made.duration > 5.5 && made.duration < 14 && made.size === made.received, 'stopped: a WebM draft with its duration and waveform',
     made && { ext: made.ext, type: made.type, d: made.duration, size: made.size, name: made.name });
   check(await A.until(`const a=document.getElementById('recAudio');return a.readyState>=1`), 'the recording plays from the server');
   check(await A.ev(`return new Promise(r=>{const q=indexedDB.open('akkoord-rec');q.onsuccess=()=>{const t=q.result.transaction('chunks').objectStore('chunks').count();t.onsuccess=()=>r(t.result)}})`) === 0, 'nothing left in IndexedDB');

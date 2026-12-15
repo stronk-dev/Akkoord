@@ -115,4 +115,3 @@ func TestRealFFmpegTimeline(t *testing.T) {
 		t.Fatalf("chapter onsets %v, want 0.5", on)
 	}
 }
-

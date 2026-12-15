@@ -195,7 +195,7 @@ func (j *jobRunner) work() {
 			q.State = "done"
 		default:
 			q.State, q.Error = "failed", jobError(err)
-			if j.ctx.Err() == nil {
+			if j.ctx.Err() == nil && !errors.Is(err, context.Canceled) { // cancelled: the recording was deleted
 				slog.Warn("recording job failed", "recording", q.Recording, "kind", q.Kind, "err", err)
 			}
 		}
