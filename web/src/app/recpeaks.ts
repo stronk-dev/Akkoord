@@ -10,10 +10,11 @@ interface Info { rate: number; levels: PeakLevel[] }
 const infos = new Map<number, Promise<Info | null>>();
 const known = new Map<number, Info | null>();
 const blocks = new Map<string, Int8Array | 'loading'>();
-let onLoad: () => void = () => {};
+const subs: (() => void)[] = [];
+const onLoad = () => { for (const f of subs) f() };
 
 /** Redraw when a block arrives. */
-export function onPeaks(f: () => void) { onLoad = f }
+export function onPeaks(f: () => void) { subs.push(f) }
 
 /** The levels of recording id (once per session; null when the server has none). */
 export function levelsOf(id: number): Promise<Info | null> {
@@ -77,4 +78,25 @@ export async function envelope(id: number, t0: number, t1: number): Promise<Enve
   const r = await fetch(`/api/recordings/${id}/peaks?spp=${spp}&start=${i0}&count=${Math.min(65536, Math.max(1, i1 - i0))}`, { credentials: 'same-origin' }).catch(() => null);
   if (!r?.ok) return null;
   return envelopeOf(new Int8Array(await r.arrayBuffer()), i0 / perSec, perSec);
+}
+
+/**
+ * The coarsest server level over the whole recording, as absolute amplitudes
+ * (0..1, one per pair) and seconds per value; null without server peaks. For
+ * measuring levels (the server's peaks are not rescaled like the overview).
+ */
+export async function coarse(id: number): Promise<{ amp: Float32Array; step: number } | null> {
+  const info = await levelsOf(id);
+  if (!info) return null;
+  const l = [...info.levels].sort((a, b) => b.spp - a.spp)[0];
+  const parts: Int8Array[] = [];
+  for (let i = 0; i < l.count; i += 65536) {
+    const r = await fetch(`/api/recordings/${id}/peaks?spp=${l.spp}&start=${i}&count=${Math.min(65536, l.count - i)}`, { credentials: 'same-origin' }).catch(() => null);
+    if (!r?.ok) return null;
+    parts.push(new Int8Array(await r.arrayBuffer()));
+  }
+  const n = parts.reduce((a, p) => a + p.length / 2, 0), amp = new Float32Array(n);
+  let k = 0;
+  for (const p of parts) for (let i = 0; i + 1 < p.length; i += 2) amp[k++] = Math.min(1, Math.max(Math.abs(p[i]), Math.abs(p[i + 1])) / 128);
+  return { amp, step: l.spp / info.rate };
 }
