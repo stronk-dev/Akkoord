@@ -20,6 +20,8 @@ export interface Block {
   rows: number;
   chars: number;
   occ: number; // how many earlier blocks started this same section (repeats)
+  seq?: number; // index of the source section in the list given to blocks()
+  at?: number; // start time of this play of the section ("[Refrein @1:02 @2:30]"), first part only
   notes: number[]; // lengths of note lines: they wrap, so their height depends on font and column
 }
 
@@ -46,7 +48,7 @@ function lineRows(l: Section['lines'][number]): number {
 function measure(section: Section, lines: Section['lines'], part: number): Block {
   const header = section.name ? (part ? `${section.name} (vervolg)` : section.name) : '';
   return {
-    section: { name: header, lines },
+    section: { ...section, name: header, lines },
     part,
     occ: 0,
     notes: lines.flatMap(l => (l.kind === 'note' ? [l.text.length] : [])),
@@ -56,19 +58,28 @@ function measure(section: Section, lines: Section['lines'], part: number): Block
 }
 
 export function blocks(sections: Section[], splitStanzas = false): Block[] {
-  const out: Block[] = [];
-  for (const s of sections) {
-    if (!splitStanzas) { out.push(measure(s, s.lines, 0)); continue }
-    let cur: Section['lines'] = [], part = 0;
-    for (const l of s.lines) {
-      if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++)); cur = []; continue }
-      cur.push(l);
-    }
-    if (cur.length || !part) out.push(measure(s, cur, part));
+  const out: Block[] = [], plays = new Map<Section, number>();
+  for (const [seq, s] of sections.entries()) {
+    const n0 = out.length;
+    if (splitStanzas) splitInto(out, s);
+    else out.push(measure(s, s.lines, 0));
+    for (let i = n0; i < out.length; i++) out[i].seq = seq;
+    const k = plays.get(s) ?? 0, at = k ? s.reps?.[k - 1] : s.at;
+    plays.set(s, k + 1);
+    if (at !== undefined && out.length > n0) out[n0].at = at;
   }
   const seen = new Map<string, number>();
   for (const b of out) if (b.part === 0) { b.occ = seen.get(b.section.name) ?? 0; seen.set(b.section.name, b.occ + 1) }
   return out;
+}
+/** A section as stanza blocks (split at blank lines). */
+function splitInto(out: Block[], s: Section) {
+  let cur: Section['lines'] = [], part = 0;
+  for (const l of s.lines) {
+    if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++)); cur = []; continue }
+    cur.push(l);
+  }
+  if (cur.length || !part) out.push(measure(s, cur, part));
 }
 
 /** Fixed extra height inside a block (e.g. a grip strip), in frame units, for a column width. */
