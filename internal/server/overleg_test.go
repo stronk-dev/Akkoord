@@ -122,7 +122,7 @@ func TestAgendaAndNotes(t *testing.T) {
 	}
 	// The song item's notes are a thread on the song; the topic's a band thread titled after it.
 	st1 := threadsOf(t, a, "?song="+itoa(song))
-	if len(st1) != 1 || st1[0].Title != "Repetitienotities" || st1[0].Section != "Refrein" || st1[0].Event != ev.ID || st1[0].Item != "a1" || n1.Thread != st1[0].ID {
+	if len(st1) != 1 || st1[0].Title != "Repetitienotities" || st1[0].Section != "Refrein" || st1[0].Event != ev.ID || st1[0].Item != "a1" || n1.Conv != st1[0].ID {
 		t.Fatalf("song threads = %+v", st1)
 	}
 	if ms := messagesOf(t, a, st1[0].ID); len(ms) != 1 || ms[0].ID != n1.ID || ms[0].Section != "Refrein" || ms[0].Event != ev.ID {
@@ -133,8 +133,8 @@ func TestAgendaAndNotes(t *testing.T) {
 		t.Fatalf("band threads = %+v", all)
 	}
 	var n3 store.Comment
-	if code := b.do("POST", path+"/notes", map[string]any{"item": "a2", "text": "Bas ook een"}, &n3); code != 201 || n3.Thread != n2.Thread {
-		t.Fatalf("second topic note = %d %+v (thread %d)", code, n3, n2.Thread)
+	if code := b.do("POST", path+"/notes", map[string]any{"item": "a2", "text": "Bas ook een"}, &n3); code != 201 || n3.Conv != n2.Conv {
+		t.Fatalf("second topic note = %d %+v (thread %d)", code, n3, n2.Conv)
 	}
 	// Promote: the client saved a revision with the note; the note records it.
 	var saved struct{ Rev int64 }
@@ -162,10 +162,10 @@ func TestAgendaAndNotes(t *testing.T) {
 	if ms := messagesOf(t, a, st1[0].ID); len(ms) != 1 || ms[0].Event != 0 {
 		t.Fatalf("song thread after event delete = %+v", ms)
 	}
-	if code := a.do("GET", "/api/threads/"+itoa(n2.Thread), nil, nil); code != 404 {
+	if code := a.do("GET", "/api/threads/"+itoa(n2.Conv), nil, nil); code != 404 {
 		t.Fatalf("topic thread after event delete = %d", code)
 	}
-	if _, err := st.Comment(ctx, ws1, n2.ID); err != store.ErrNotFound {
+	if _, err := st.Comment(ctx, store.Member{Workspace: store.Workspace{ID: ws1}}, n2.ID); err != store.ErrNotFound {
 		t.Fatalf("topic note survived: %v", err)
 	}
 	if code := a.do("GET", path, nil, nil); code != 404 {
@@ -277,7 +277,7 @@ func TestThreads(t *testing.T) {
 	// Reading clears it; a reply makes it unread for A and moves it to the top.
 	b.do("GET", "/api/threads/"+itoa(band.ID)+"?seen=1", nil, nil)
 	var c2 store.Comment
-	if code := b.do("POST", "/api/threads/"+itoa(band.ID)+"/messages", map[string]any{"text": "  Ik ook\r\n"}, &c2); code != 201 || c2.Body != "Ik ook" || c2.Thread != band.ID {
+	if code := b.do("POST", "/api/threads/"+itoa(band.ID)+"/messages", map[string]any{"text": "  Ik ook\r\n"}, &c2); code != 201 || c2.Body != "Ik ook" || c2.Conv != band.ID {
 		t.Fatalf("reply = %d %+v", code, c2)
 	}
 	if code := b.do("POST", "/api/threads/"+itoa(band.ID)+"/messages", map[string]any{"text": " "}, nil); code != 400 {
@@ -516,8 +516,11 @@ func TestProposalResult(t *testing.T) {
 	}
 }
 
+// Conversation paths are not announced to the poster's whole band by the
+// middleware: their handlers ping the conversation's audience (talk.go).
 func TestOverlegTopics(t *testing.T) {
-	for path, want := range map[string]string{"/api/agenda/3": "agenda", "/api/comments/4/promoted": "comments", "/api/threads/1/vote": "threads", "/api/polls/1/vote": ""} {
+	for path, want := range map[string]string{"/api/agenda/3": "agenda", "/api/comments/4/promoted": "", "/api/threads/1/vote": "", "/api/convs/1/messages": "",
+		"/api/messages/2/reactions": "", "/api/spaces/1/leave": "", "/api/polls/1/vote": ""} {
 		if got := topicOf(path); got != want {
 			t.Errorf("topicOf(%s) = %q", path, got)
 		}

@@ -313,7 +313,7 @@ function drawMini() {
   el.innerHTML = `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
     <button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>
-    <a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname"><b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span></a>
+    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.id > 0 ? '</a>' : '</span>'}
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>`;
   drawMiniTime();
 }
