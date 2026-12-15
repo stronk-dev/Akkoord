@@ -135,7 +135,7 @@ function drawMain() {
         <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
         <span class="sp"></span>
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
-        ${app.me ? `<button data-a="listen" data-tip="De referentie-takes van de liedjes achter elkaar beluisteren (zonder referentie: de nieuwste take), in de speler onderin">${icon('listen')} Luisteren</button>` : ''}
+        ${app.me ? `<button data-a="listen" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} Luisteren: band-takes</button>` : ''}
         <button data-a="options" aria-expanded="false">Meer opties</button>
         <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen liedjes, toegift)">${icon('check')} Gespeeld</button>
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
@@ -284,7 +284,7 @@ function bind() {
       case 'listen': {
         const ids = c.items.map(it => it.song).filter((x): x is number => !!x);
         const r = await listenSongs(ids);
-        toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} in de rij${r.fallback ? ` (${r.fallback} zonder referentie: de nieuwste take)` : ''}${r.missing ? `; ${r.missing} ${r.missing === 1 ? 'liedje heeft' : 'liedjes hebben'} nog geen opname` : ''}.` : 'Nog geen opnames van deze liedjes.', 6000, r.n ? 'nod' : undefined);
+        toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.fallback ? ` (${r.fallback} zonder referentie: de nieuwste take)` : ''}${r.missing ? `; ${r.missing} ${r.missing === 1 ? 'liedje heeft' : 'liedjes hebben'} nog geen opname (een YouTube- of Spotify-link speel je in het liedje zelf, met Meespelen)` : ''}.` : 'Nog geen opnames van deze liedjes. Een YouTube- of Spotify-link speel je in het liedje zelf, met Meespelen.', 7000, r.n ? 'nod' : undefined);
         break;
       }
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;

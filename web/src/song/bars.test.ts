@@ -72,9 +72,10 @@ test('bar edits on the whole text: move, step, insert, remove (golden)', () => {
   assert.equal(row(m.text, 5), '| Em |        C');
   assert.equal(row(m.text, 6), 'regen op de stenen');
   assert.equal(m.tok, 2);
-  // Step right: to the next bar place, "nen" of stenen (C on "ste" keeps its place).
+  // Step right: "nen" of stenen has no room next to C on "ste" (C would be pushed off it), so past the words.
   m = stepBarAt(SONG, 5, 2, 1)!;
-  assert.equal(row(m.text, 5), '| Em          C |');
+  assert.equal(row(m.text, 5), '| Em          C    |');
+  assert.equal(moveBarAt(SONG, 5, 2, 15), null, 'a bar never pushes a chord off its syllable');
   // A chord-only line keeps its chords' columns.
   m = moveBarAt(SONG, 14, 2, 12)!;
   assert.equal(row(m.text, 14), '| G   C |   |');

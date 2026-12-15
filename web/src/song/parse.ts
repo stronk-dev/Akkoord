@@ -30,6 +30,8 @@ export interface GripDef { name: string; frets: number[] }
 export const rowOf = new WeakMap<Line, number>();
 /** Source row (0-based) of a section's header line, for sections that have one. */
 export const headRow = new WeakMap<Section, number>();
+/** A copy of a section (other lines, another name) keeps the header row of the one it came from. */
+export function sameHead<T extends Section>(from: Section, to: T): T { const r = headRow.get(from); if (r !== undefined) headRow.set(to, r); return to }
 
 export interface Song {
   title: string;

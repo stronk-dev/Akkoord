@@ -59,7 +59,7 @@ let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: A
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows (no mini player for it there)
 // A listening queue (a setlist's reference takes, a sessie): played in turn, each from the start.
-export type QItem = PRec & { qs?: number; qe?: number }; // qs/qe: play only that span (a song in a longer recording)
+export type QItem = PRec & { qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
 let queue: QItem[] = [], qi = -1;
 let raf = 0;
 let pending: number | null = null; // element time to go to once the metadata is there
@@ -381,7 +381,7 @@ function drawMini() {
   el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="Vorige" data-tip="Vorige in de rij"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>`}
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
     ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
-    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
+    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>`;
   drawMiniTime();
 }
@@ -401,7 +401,7 @@ const CSS = `
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
-#recMini .rmt:hover b{text-decoration:underline}
+#recMini .rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
 #recMini .rmp{display:block;white-space:nowrap;overflow:hidden}#recMini .rmp .tpills{flex-wrap:nowrap;margin-top:1px}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
 body:has(#dock) #recMini{bottom:auto;top:calc(64px + var(--safe-y))}
 @media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}}

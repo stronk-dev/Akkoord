@@ -46,6 +46,8 @@ node test/e2e/align.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-u
 node test/e2e/recedit.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Montageband)"
 node test/e2e/reeks.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Reeksband)"
 node test/e2e/search.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Zoekband)"
+# Embedded YouTube/Spotify players, against stubs of their APIs (no network).
+node test/e2e/embed.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Spelerband)"
 review="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Reviewband)"
 other="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Andereband)"
 node test/e2e/review.mjs "$base" "$review" "$other"

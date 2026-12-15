@@ -373,10 +373,20 @@ try {
   await A.click('.linkpop .pri');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Link: https://music.youtube.com/watch?v=dQw4w9WgXcQ')`), 'link added through the header');
   check((await A.text('#sLinks')).includes('YouTube Music'), 'header shows YouTube Music');
+  check(await A.ev(`return /▸/.test(document.querySelector('#sLinks a[data-inapp]').textContent)`), 'header chip: YouTube Music ▸ (plays here, embedded)');
+  // With embeds switched off in Instellingen, the link opens outside Akkoord (embed.mjs covers the embedded player).
+  await A.go('/ik/instellingen');
+  await A.until(`return document.querySelector('[data-set=embeds][data-v=false]')`);
+  await A.click('[data-set=embeds][data-v=false]');
+  await A.go('/liedjes/' + id);
+  await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
   await A.ev(`window.open=(...args)=>{window.link=args}`);
   await A.click('#sLinks a[data-inapp]');
   check(await A.until(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && !document.querySelector('#dkMedia iframe') && !!document.querySelector('#dkMedia a[target="_blank"]')`), 'link opens outside Akkoord with a manual clock and reopen link');
   await A.ev(`document.querySelector('#dock [data-a=close]')?.click()`); await sleep(200);
+  await A.go('/ik/instellingen'); await A.until(`return document.querySelector('[data-set=embeds][data-v=true]')`);
+  await A.click('[data-set=embeds][data-v=true]');
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
   // Right click on a song in the list: "Op setlijst…" appends it to a setlist.
   const ctxSet = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Ctx set',items:[]})})).json()).id`);
   const rcp = await A.ev(`const b=document.querySelector('#sList [data-k="b${id}"]').getBoundingClientRect();return {x:b.left+20,y:b.top+10}`);

@@ -48,7 +48,7 @@ const CSS = `
 .ak-bar.ak-drag{z-index:2;cursor:grabbing}
 .ak-bar:focus,.ak-sh:focus{outline:.12em solid var(--ak-chord,#e2462c);outline-offset:.08em;border-radius:.15em}
 .ak-sh[data-hr]{position:relative;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-.ak-movable .ak-sh[data-hr]{cursor:ns-resize}
+#pages.ak-movable .ak-sh[data-hr],.ak-movable .ak-sh[data-hr]{cursor:ns-resize}
 .ak-movable .ak-sh[data-hr]:hover,.ak-sh.ak-armed,.ak-sh.ak-drag{color:var(--ak-chord,#e2462c);background:var(--ak-now-bg,#e2462c0d);border-radius:.2em}
 .ak-movable .ak-sh[data-hr]:hover::before,.ak-sh.ak-armed::before,.ak-sh.ak-drag::before{content:"";position:absolute;left:-.75em;top:50%;width:.45em;height:.8em;margin-top:-.4em;background:radial-gradient(currentColor 35%,transparent 40%) 0 0/.22em .2em;opacity:.8}
 .ak-sh.ak-drag{opacity:.45}
@@ -115,7 +115,8 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   const edit = (next: string | null | undefined, focus?: string, quiet = false) => {
     const before = h.text();
     if (next == null || next === before) return false;
-    h.apply(next);
+    editing = true;
+    try { h.apply(next) } finally { editing = false }
     const after = h.text();
     if (after === before) return false;
     undo.push({ before, after, focus }); redo.length = 0;
@@ -135,19 +136,38 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   const forward = () => {
     const s = redo.pop();
     if (!s || h.text() !== s.before) { redo.length = 0; return }
-    h.apply(s.after); undo.push(s);
+    h.apply(s.after); undo.push(s); showUndo();
     if (s.focus) refocus(s.focus);
   };
-  /** After the re-render, focus the element `sel` points at (a new node). */
+  // Keyboard focus on a bar or header survives re-renders (after an edit, a save, a resize): kf
+  // is what has it, as a selector; a re-render puts the focus on the new node.
+  let kf: string | null = null, editing = false; // editing: an edit focuses the editor's text for a moment
+  const focusEl = (el: HTMLElement) => { el.tabIndex = -1; el.focus({ preventScroll: true }) };
+  const keyOf = (el: HTMLElement): string | null => {
+    if (el.matches('.ak-sh[data-hr]')) return headSel(+el.dataset.hr!);
+    const row = el.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
+    return el.matches('.ak-bar[data-t]') && r != null ? barSel(+r, +el.dataset.t!) : null;
+  };
+  const grab = (el: HTMLElement) => { focusEl(el); kf = keyOf(el) };
+  // Focus that leaves for somewhere else (not a node going away in a re-render) ends it.
+  box.addEventListener('focusout', e => {
+    const t = e.target as HTMLElement;
+    if (editing) return;
+    // Decide after the fact: a node taken out by a re-render may blur on its way out.
+    setTimeout(() => { if (t.isConnected && !box.contains(document.activeElement)) kf = null }, 0);
+  });
+  new MutationObserver(() => {
+    if (!kf) return;
+    const a = document.activeElement as HTMLElement | null;
+    if (a && a !== document.body && a.id !== 'src' && (!box.contains(a) || a.matches(kf))) return;
+    const el = box.querySelector<HTMLElement>(kf);
+    if (el && el !== a) focusEl(el);
+  }).observe(box, { childList: true, subtree: true });
+  /** After the re-render, focus the element `sel` points at. */
   const refocus = (sel: string) => {
-    const old = box.querySelector(sel);
-    let n = 0;
-    const tryIt = () => {
-      const el = box.querySelector<HTMLElement>(sel);
-      if (el && el !== old) { el.tabIndex = -1; el.focus({ preventScroll: true }); return }
-      if (++n < 40) requestAnimationFrame(tryIt);
-    };
-    requestAnimationFrame(tryIt);
+    const el = box.querySelector<HTMLElement>(sel);
+    if (el) focusEl(el); // the observer moves it to the new node once the sheet is drawn again
+    kf = sel;
   };
   const barSel = (row: number, tok: number) => `.ak-cl[data-ln="${row}"] .ak-bar[data-t="${tok}"],.ak-cl[data-r="${row}"] .ak-bar[data-t="${tok}"]`;
   const headSel = (row: number) => `.ak-sh[data-hr="${row}"]`;
@@ -331,7 +351,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     const x = d; reset();
     if (!x.on) {
       if (x.touch && x.armed && x.kind !== 'chord') { eatClick(); h.menu?.(x.el, e.clientX, e.clientY); return } // a long press without moving
-      if (x.kind !== 'chord') { x.el.tabIndex = -1; x.el.focus({ preventScroll: true }) } // a click: the keyboard can nudge it now
+      if (x.kind !== 'chord') grab(x.el); // a click: the keyboard can nudge it now
       return;
     }
     eatClick();
@@ -346,7 +366,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
       const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0); // a wrapped lyric row starts later in the line
       if (x.kind === 'chord') { const before = h.text(); h.move(x.row, x.tok, offset + x.to); const after = h.text(); if (after !== before) { undo.push({ before, after }); redo.length = 0; showUndo() } return }
       const m = moveBarAt(h.text(), x.row, x.tok, offset + x.to);
-      if (m) edit(m.text, barSel(m.row, m.tok));
+      if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.', 4000);
       return;
     }
     if (x.to === x.col0) return;
@@ -385,9 +405,9 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   });
   // Ctrl/Cmd+Z, Ctrl+Y, Ctrl+Shift+Z for sheet edits, when the typing focus is not in a field.
   addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || !box.offsetParent) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !box.offsetParent || document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement;
-    if (t.closest?.('input,textarea,select,[contenteditable],dialog')) return;
+    if (t !== document.body && !box.contains(t) && t.id !== 'sheetUndo') return; // only with the sheet (or nothing) focused
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey && undo.length) { e.preventDefault(); back() }
     else if ((k === 'y' || (k === 'z' && e.shiftKey)) && redo.length) { e.preventDefault(); forward() }
