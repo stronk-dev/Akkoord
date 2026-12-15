@@ -29,7 +29,7 @@ func TestSetlists(t *testing.T) {
 	if code := a.do("POST", "/api/setlists", body, &d); code != 201 {
 		t.Fatalf("create = %d", code)
 	}
-	if d.Name != "Café de Zon" || d.Date != "2026-12-20" || len(d.Items) != 3 || d.Items[0].Transpose != -1 || !d.Items[1].Break || d.Items[2].Capo != 2 {
+	if d.Name != "Café de Zon" || d.Date != "2026-12-20" || len(d.Items) != 3 || d.Items[0].Transpose != -1 || !d.Items[1].Break || d.Items[2].Capo == nil || *d.Items[2].Capo != 2 || d.Items[0].Capo != nil {
 		t.Fatalf("doc = %+v", d)
 	}
 	path := "/api/setlists/" + itoa(d.ID)

@@ -1,0 +1,234 @@
+// Setlijsten: ordered songs and breaks for a gig or rehearsal. Each item can
+// be transposed or capo'd for this gig only; the song itself never changes.
+// Play goes through the whole set on stage; print makes one bundle.
+
+import { $, esc, api, app, toast, arm, on } from './core.ts';
+import { icon } from './icons.ts';
+import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
+import { transposeKey } from '../song/chord.ts';
+import { parseSong } from '../song/parse.ts';
+import type { Grip } from '../song/resolve.ts';
+
+interface Item { song?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
+interface SetDoc { id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
+interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
+interface SongDoc { id: number; body: string; sheet: { chords: Grip[] } | null }
+
+let sets: SetDoc[] = [];
+let cur: SetDoc | null = null;
+let songs: SongInfo[] = [];
+const docs = new Map<number, SongDoc>();
+let saveT = 0, saving = false, dirty = false, conflict: SetDoc | null = null;
+
+const songOf = (id?: number) => songs.find(s => s.id === id);
+const STATUS: Record<string, string> = { uitzoeken: 'Uitzoeken', suggestie: 'Suggestie', oefenen: 'Oefenen', klaar: 'Klaar' };
+const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+// ---------- data ----------
+async function refresh() {
+  if (!app.me) { sets = []; return }
+  const [r, s] = await Promise.all([api<SetDoc[]>('GET', '/api/setlists'), loadBandSongs()]);
+  if (r.ok) sets = r.j;
+  songs = s as any;
+}
+async function loadDocs(ids: number[]) {
+  const need = [...new Set(ids)].filter(id => !docs.has(id));
+  await Promise.all(need.map(async id => { const r = await api<SongDoc>('GET', `/api/songs/${id}`); if (r.ok) docs.set(id, r.j) }));
+}
+function duration(id?: number): number {
+  const d = id ? docs.get(id) : null;
+  const m = d ? /^(\d{1,2}):(\d{2})$/.exec((parseSong(d.body).meta.duration || '').trim()) : null;
+  return m ? +m[1] * 60 + +m[2] : 0;
+}
+
+function queueSave() { dirty = true; drawList(); clearTimeout(saveT); saveT = window.setTimeout(save, 600); $('lState').textContent = 'Niet opgeslagen…' }
+async function save() {
+  if (!cur || saving || conflict) return;
+  const c = cur;
+  saving = true; $('lState').textContent = 'Opslaan…';
+  const r = await api<any>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, rev: c.rev });
+  saving = false;
+  if (r.ok) { c.rev = r.j.rev; c.updated_at = r.j.updated_at; dirty = false; $('lState').textContent = 'Opgeslagen.'; drawList() }
+  else if (r.status === 409) { conflict = r.j.current; drawMain() }
+  else { $('lState').textContent = 'Offline? Ik probeer het zo opnieuw.'; saveT = window.setTimeout(save, 5000) }
+}
+
+// ---------- list ----------
+function drawList() {
+  $('lList').innerHTML = app.me
+    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || 'Naamloos')}</b><span class="small">${esc([fmtDate(s.date), s.place, `${s.items.filter(i => i.song).length} liedjes`].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
+      : '<p class="small pad">Nog geen setlijsten.</p>')
+    : '<p class="small pad">Setlijsten zijn van de band. Meld je aan met een uitnodiging (Band).</p>';
+  $('lNew').hidden = !app.me;
+}
+
+// ---------- one setlist ----------
+function keyFor(it: Item) {
+  const s = songOf(it.song);
+  if (!s?.key) return '';
+  return it.transpose ? `${esc(s.key)} → <b>${esc(transposeKey(s.key, it.transpose))}</b>` : esc(s.key);
+}
+function rowHtml(it: Item, i: number, n: number) {
+  const handle = `<span class="hd" aria-hidden="true">${icon('dots')}</span>`;
+  const move = `<span class="mv"><button data-a="mvup" aria-label="Omhoog" data-tip="Eén plek omhoog">${icon('up')}</button><button data-a="mvdn" aria-label="Omlaag" data-tip="Eén plek omlaag">${icon('down')}</button></span>`;
+  const rm = `<button data-a="rm" class="rm" aria-label="Weghalen" data-tip="Van de setlijst halen (het liedje blijft bestaan)">${icon('x')}</button>`;
+  const note = `<input data-a="note" value="${esc(it.note ?? '')}" placeholder="${it.break ? 'Pauze, bv. 15 min' : 'Notitie, bv. 90 BPM, drumtrack'}" aria-label="Notitie">`;
+  if (it.break) return `<li class="brk" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">Pauze</span>${note}${move}${rm}</li>`;
+  const s = songOf(it.song);
+  const tr = it.transpose ?? 0;
+  return `<li draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
+    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}</span></a>
+    <span class="key" data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>
+    <span class="tr" data-tip="Alleen voor deze setlijst transponeren; het liedje zelf blijft zoals het is"><button data-a="dn" aria-label="Halve toon omlaag">−½</button><b>${tr ? (tr > 0 ? '+' : '') + tr : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog">+½</button></span>
+    <label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
+    ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}</li>`;
+}
+function drawMain() {
+  const m = $('lMain');
+  if (!cur) {
+    m.innerHTML = `<div class="lempty"><akkoord-mascot follow></akkoord-mascot><p>${app.me ? 'Kies een setlijst of maak een nieuwe.' : 'Setlijsten zijn van de band.'}</p></div>`;
+    return;
+  }
+  const c = cur;
+  let n = 0;
+  const total = c.items.reduce((a, it) => a + duration(it.song), 0), known = c.items.filter(it => it.song && duration(it.song)).length, count = c.items.filter(i => i.song).length;
+  m.innerHTML = `
+    ${conflict ? `<div class="banner"><span>Iemand anders heeft deze setlijst intussen aangepast.</span><span class="row"><button data-a="theirs">Hun versie laden</button><button data-a="mine">Mijn versie erover</button></span></div>` : ''}
+    <div class="lhead">
+      <input id="lName" class="lname" value="${esc(c.name)}" placeholder="Naam, bv. Café de Zon" aria-label="Naam van de setlijst">
+      <div class="row">
+        <input type="date" id="lDate" value="${esc(c.date)}" aria-label="Datum" data-tip="Datum van het optreden of de repetitie">
+        <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
+        <span class="sp"></span>
+        <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
+        <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
+        <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
+      </div>
+      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen.'}</span></p>
+    </div>
+    <ol class="litems" id="lItems">${c.items.map((it, i) => rowHtml(it, i, it.song ? ++n : 0)).join('') || '<li class="small pad">Nog leeg. Voeg hieronder liedjes toe.</li>'}</ol>
+    <div class="ladd">
+      <div class="lsearch"><input id="lAdd" placeholder="Liedje toevoegen… (typ een titel)" autocomplete="off" aria-label="Liedje toevoegen"><div id="lAddRes" class="lres" hidden></div></div>
+      <button data-a="brk" data-tip="Een pauze tussen twee sets">${icon('plus')} Pauze</button>
+    </div>`;
+}
+function drawResults() {
+  const q = $<HTMLInputElement>('lAdd').value.trim().toLowerCase();
+  const res = songs.filter(s => !q || (s.title + ' ' + s.artist).toLowerCase().includes(q))
+    .sort((a, b) => (+(b.status === 'klaar') - +(a.status === 'klaar')) || a.title.localeCompare(b.title, 'nl')).slice(0, 10);
+  const box = $('lAddRes');
+  box.hidden = !res.length || document.activeElement !== $('lAdd');
+  box.innerHTML = res.map((s, i) => `<button data-add="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || 'Naamloos')}</b><span class="small">${esc([s.artist, s.key, STATUS[s.status]].filter(Boolean).join(' · '))}${cur?.items.some(it => it.song === s.id) ? ' · staat er al op' : ''}</span></button>`).join('');
+}
+function addSong(id: number) {
+  if (!cur) return;
+  cur.items.push({ song: id });
+  loadDocs([id]).then(drawMain);
+  queueSave(); drawMain();
+  const a = $<HTMLInputElement>('lAdd'); a.focus(); drawResults();
+}
+
+async function entries(from = 0): Promise<SetEntry[]> {
+  const c = cur!;
+  await loadDocs(c.items.flatMap(it => it.song ? [it.song] : []));
+  return c.items.slice(from).flatMap((it): SetEntry[] => {
+    if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
+    const d = docs.get(it.song!), s = songOf(it.song);
+    return d ? [{ kind: 'song', title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' }] : [];
+  });
+}
+
+export async function openSet(id: number | null, push = true) {
+  if (dirty) await save();
+  conflict = null;
+  cur = id ? sets.find(s => s.id === id) ?? null : null;
+  if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (r.ok) cur = r.j }
+  if (push) history.pushState(null, '', cur ? `/setlijsten/${cur.id}` : '/setlijsten');
+  document.title = `${cur ? cur.name || 'Setlijst' : 'Setlijsten'} · Akkoord`;
+  $('vSets').classList.toggle('has-set', !!cur);
+  drawList(); drawMain();
+  if (cur) { await loadDocs(cur.items.flatMap(it => it.song ? [it.song] : [])); drawMain() }
+}
+
+function bind() {
+  $('lNew').onclick = async () => {
+    const r = await api<SetDoc>('POST', '/api/setlists', { name: '', items: [] });
+    if (!r.ok) { toast('Maken lukte niet.', 5000, 'shake'); return }
+    sets.unshift(r.j); await openSet(r.j.id); $('lName').focus();
+  };
+  $('lList').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (b) openSet(+b.dataset.id!) });
+  const m = $('lMain');
+  m.addEventListener('input', e => {
+    const t = e.target as HTMLInputElement;
+    if (!cur) return;
+    if (t.id === 'lName') { cur.name = t.value; queueSave() }
+    if (t.id === 'lDate') { cur.date = t.value; queueSave() }
+    if (t.id === 'lPlace') { cur.place = t.value; queueSave() }
+    if (t.id === 'lAdd') drawResults();
+    if (t.dataset.a === 'note') { cur.items[+t.closest<HTMLElement>('[data-i]')!.dataset.i!].note = t.value; queueSave() }
+  });
+  m.addEventListener('change', e => {
+    const t = e.target as HTMLSelectElement;
+    if (cur && t.dataset.a === 'capo') { const it = cur.items[+t.closest<HTMLElement>('[data-i]')!.dataset.i!]; if (t.value === '') delete it.capo; else it.capo = +t.value; queueSave() }
+  });
+  m.addEventListener('focusin', e => { if ((e.target as HTMLElement).id === 'lAdd') drawResults() });
+  m.addEventListener('focusout', e => { if ((e.target as HTMLElement).id === 'lAdd') setTimeout(() => { const b = document.getElementById('lAddRes'); if (b && document.activeElement !== $('lAdd')) b.hidden = true }, 150) });
+  m.addEventListener('keydown', e => {
+    const t = e.target as HTMLElement;
+    if (t.id !== 'lAdd') return;
+    const btns = [...document.querySelectorAll<HTMLElement>('#lAddRes [data-add]')], i = btns.findIndex(b => b.classList.contains('on'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = (i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length; btns.forEach((b, k) => b.classList.toggle('on', k === j)) }
+    if (e.key === 'Enter' && btns[i]) { e.preventDefault(); addSong(+btns[i].dataset.add!) }
+  });
+  m.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('#lAddRes')) e.preventDefault() });
+  m.addEventListener('click', async e => {
+    const t = e.target as HTMLElement, c = cur;
+    if (!c) return;
+    const add = t.closest<HTMLElement>('[data-add]');
+    if (add) { addSong(+add.dataset.add!); return }
+    const b = t.closest<HTMLElement>('[data-a]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
+    const li = b.closest<HTMLElement>('[data-i]'), i = li ? +li.dataset.i! : -1, it = c.items[i];
+    switch (b.dataset.a) {
+      case 'up': case 'dn': it.transpose = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1))); if (!it.transpose) delete it.transpose; queueSave(); drawMain(); break;
+      case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (j < 0 || j >= c.items.length) return; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; queueSave(); drawMain(); document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break }
+      case 'rm': c.items.splice(i, 1); queueSave(); drawMain(); break;
+      case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
+      case 'play': { const before = c.items.slice(0, i).filter(x => !x.song || docs.has(x.song)).length; playSet(await entries(), before); break }
+      case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es); break }
+      case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;
+      case 'del': arm(b, 'Echt verwijderen?', async () => {
+        await api('DELETE', `/api/setlists/${c.id}`); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast('Setlijst verwijderd.');
+      }); break;
+      case 'theirs': if (conflict) { Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
+      case 'mine': if (conflict) { c.rev = conflict.rev; conflict = null; await save(); drawMain() } break;
+    }
+  });
+  // Drag to reorder.
+  let from = -1;
+  m.addEventListener('dragstart', e => { const li = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (!li) return; from = +li.dataset.i!; li.classList.add('drag'); e.dataTransfer!.effectAllowed = 'move' });
+  m.addEventListener('dragover', e => { const li = (e.target as HTMLElement).closest<HTMLElement>('#lItems [data-i]'); if (li && from >= 0) { e.preventDefault(); document.querySelectorAll('#lItems .over').forEach(x => x.classList.remove('over')); li.classList.add('over') } });
+  m.addEventListener('drop', e => {
+    const li = (e.target as HTMLElement).closest<HTMLElement>('#lItems [data-i]');
+    if (!li || from < 0 || !cur) return;
+    e.preventDefault();
+    const to = +li.dataset.i!, [x] = cur.items.splice(from, 1);
+    cur.items.splice(to, 0, x); from = -1; queueSave(); drawMain();
+  });
+  m.addEventListener('dragend', () => { from = -1; document.querySelectorAll('#lItems .drag,#lItems .over').forEach(x => x.classList.remove('drag', 'over')) });
+  $('lBack').onclick = () => openSet(null);
+}
+
+export async function showSets(id: number | null) {
+  await refresh();
+  if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
+  else { drawList(); drawMain() }
+}
+export function initSets() {
+  bind();
+  on('me', () => { cur = null; sets = []; docs.clear() });
+  addEventListener('visibilitychange', async () => {
+    if (document.hidden || !app.me || !$('vSets').classList.contains('active') || dirty || saving || !cur) return;
+    const r = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
+    if (r.ok && cur && r.j.id === cur.id && r.j.rev !== cur.rev && !dirty) { Object.assign(cur, r.j); drawMain(); drawList() }
+  });
+}
