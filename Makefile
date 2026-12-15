@@ -1,4 +1,4 @@
-.PHONY: run build build-linux test vet e2e deploy invite clean
+.PHONY: run build build-linux test test-go test-web vet e2e corpus deploy invite clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -13,8 +13,19 @@ build:
 build-linux:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o $(BIN)-linux-amd64 ./cmd/akkoord
 
-test:
+test: test-go test-web
+
+test-go:
 	CGO_ENABLED=0 go test ./...
+
+# Pure TS modules, run by Node's built-in type stripping + test runner (no npm deps).
+test-web:
+	node --test 'web/src/**/*.test.ts'
+
+# Structure-only report over a folder of real song files (prints no lyrics), e.g.
+#   make corpus DIR=~/repos/Guitar-Sheet-Parser/test
+corpus:
+	node test/corpus.ts $(DIR)
 
 vet:
 	go vet ./...

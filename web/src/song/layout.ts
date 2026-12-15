@@ -1,0 +1,166 @@
+// Fit a song onto pages (print) or a screen (stage). Pure: works on rows and
+// characters of a monospace font, so the same result renders anywhere.
+//
+// Rules (lessons from Guitar-Sheet-Parser, plus columns from hand-made sheets):
+//  1. never split a section; only if a section can't fit at the minimum font,
+//     split it at blank lines (stanzas), never mid-stanza;
+//  2. use as few pages as possible at a readable font (`readable`, ~10pt);
+//     only go below it (down to minFont) when that is the only way to stay
+//     within maxPages;
+//  3. then use the largest font that keeps that page count;
+//  4. ties go to fewer columns.
+
+import type { Section, Song } from './parse.ts';
+
+export const ROWS = { header: 1.15, pair: 2, line: 1, blank: 0.5, gap: 0.7 };
+
+export interface Block {
+  section: Section;
+  part: number; // 0 = whole section or its first stanza group; >0 = continuation
+  rows: number;
+  chars: number;
+}
+
+function lineChars(l: Section['lines'][number]): number {
+  switch (l.kind) {
+    case 'pair': return Math.max(l.chords.length, l.lyric.length);
+    case 'chords': return l.chords.length;
+    case 'lyric': return l.lyric.length;
+    case 'label': case 'tab': return l.text.length;
+    default: return 0;
+  }
+}
+
+function lineRows(l: Section['lines'][number]): number {
+  return l.kind === 'pair' ? ROWS.pair : l.kind === 'blank' ? ROWS.blank : ROWS.line;
+}
+
+function measure(section: Section, lines: Section['lines'], part: number): Block {
+  const header = section.name ? (part ? `${section.name} (vervolg)` : section.name) : '';
+  return {
+    section: { name: header, lines },
+    part,
+    rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l), 0),
+    chars: Math.max(header.length, ...lines.map(lineChars), 1),
+  };
+}
+
+export function blocks(sections: Section[], splitStanzas = false): Block[] {
+  const out: Block[] = [];
+  for (const s of sections) {
+    if (!splitStanzas) { out.push(measure(s, s.lines, 0)); continue }
+    let cur: Section['lines'] = [], part = 0;
+    for (const l of s.lines) {
+      if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++)); cur = []; continue }
+      cur.push(l);
+    }
+    if (cur.length || !part) out.push(measure(s, cur, part));
+  }
+  return out;
+}
+
+export interface Frame {
+  width: number; // pt (print) or px (screen)
+  height: number;
+  margin: number;
+  gutter: number; // between columns
+  headRows: number; // rows reserved on the first page for title/meta (0 = none)
+}
+
+export interface FitOptions {
+  minFont: number; // hard floor
+  readable: number; // preferred floor; smaller only to stay within maxPages
+  maxFont: number;
+  step: number;
+  columns: number[]; // candidates, e.g. [1, 2]
+  charWidth: number; // advance of one monospace char, in em (≈0.6)
+  lineHeight: number; // row height, in em
+  maxPages?: number; // soft cap: reported via `over`, never violated by splitting mid-stanza
+}
+
+export const PRINT: FitOptions = { minFont: 7, readable: 10, maxPages: 2, maxFont: 16, step: 0.25, columns: [1, 2], charWidth: 0.6, lineHeight: 1.2 };
+
+export interface Placed { block: number; page: number; col: number; y: number } // y in rows from column top
+export interface Fit {
+  font: number;
+  columns: number;
+  pages: number;
+  split: boolean; // sections were split at stanzas
+  over: boolean; // more pages than maxPages
+  placed: Placed[];
+  blocks: Block[];
+}
+
+/** Place blocks at a given font size and column count; null if something can't fit. */
+export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: FitOptions): Placed[] | null {
+  const colW = (frame.width - 2 * frame.margin - (ncols - 1) * frame.gutter) / ncols;
+  const rowH = o.lineHeight * font;
+  const colRows = (frame.height - 2 * frame.margin) / rowH;
+  const headRows = frame.headRows; // head rows are sized relative to the body font too
+  const placed: Placed[] = [];
+  let page = 0, col = 0, y = 0;
+  const avail = () => colRows - (page === 0 ? headRows : 0);
+  for (let i = 0; i < bs.length; i++) {
+    const b = bs[i];
+    if (b.chars * o.charWidth * font > colW) return null;
+    const gap = y > 0 ? ROWS.gap : 0;
+    if (y + gap + b.rows > avail()) {
+      col++; y = 0;
+      if (col >= ncols) { col = 0; page++ }
+      if (b.rows > avail()) return null;
+      placed.push({ block: i, page, col, y: 0 });
+      y = b.rows;
+      continue;
+    }
+    placed.push({ block: i, page, col, y: y + gap });
+    y += gap + b.rows;
+  }
+  return placed;
+}
+
+const pagesOf = (p: Placed[]) => (p.length ? p[p.length - 1].page + 1 : 1);
+
+export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT): Fit {
+  for (const split of [false, true]) {
+    const bs = blocks(sections, split);
+    const fewest = (font: number) => {
+      let b = Infinity;
+      for (const n of o.columns) {
+        const p = pack(bs, frame, font, n, o);
+        if (p) b = Math.min(b, pagesOf(p));
+      }
+      return b;
+    };
+    // Fewest pages at a readable font; shrink below it only to meet maxPages.
+    let best = fewest(Math.max(o.readable, o.minFont));
+    if (!Number.isFinite(best) || (o.maxPages !== undefined && best > o.maxPages)) best = Math.min(best, fewest(o.minFont));
+    if (!Number.isFinite(best)) continue;
+    // Largest font that keeps that page count, per column count.
+    let pick: Fit | null = null;
+    for (const n of o.columns) {
+      for (let f = o.maxFont; f >= o.minFont - 1e-9; f -= o.step) {
+        const p = pack(bs, frame, f, n, o);
+        if (p && pagesOf(p) <= best) {
+          if (!pick || f > pick.font + 1e-9)
+            pick = { font: f, columns: n, pages: pagesOf(p), split, over: false, placed: p, blocks: bs };
+          break;
+        }
+      }
+    }
+    if (pick) { pick.over = o.maxPages !== undefined && pick.pages > o.maxPages; return pick }
+  }
+  // Even stanzas don't fit (absurdly long lines): one column at min font, let it overflow.
+  const bs = blocks(sections, true);
+  return { font: o.minFont, columns: 1, pages: bs.length, split: true, over: true,
+    placed: bs.map((_, i) => ({ block: i, page: i, col: 0, y: 0 })), blocks: bs };
+}
+
+/** Frame for an A4 portrait page in points. */
+export function a4(headRows = 3.2): Frame {
+  return { width: 595.28, height: 841.89, margin: 36, gutter: 22, headRows };
+}
+
+/** Rows needed for the title block. */
+export function headRows(song: Song): number {
+  return song.title || song.artist ? 3.2 : 0;
+}

@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseSong, arranged } from './parse.ts';
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/songs');
+
+test('golden files', () => {
+  for (const f of readdirSync(dir).filter(f => f.endsWith('.txt'))) {
+    const got = JSON.stringify(parseSong(readFileSync(join(dir, f), 'utf8')), null, 1) + '\n';
+    const gf = join(dir, f.replace(/\.txt$/, '.golden.json'));
+    if (process.env.UPDATE || !existsSync(gf)) writeFileSync(gf, got);
+    assert.equal(got, readFileSync(gf, 'utf8'), `${f} differs from golden (UPDATE=1 to accept)`);
+  }
+});
+
+test('zomerregen structure', () => {
+  const s = parseSong(readFileSync(join(dir, 'zomerregen.txt'), 'utf8'));
+  assert.equal(s.title, 'Zomerregen');
+  assert.equal(s.artist, 'De Testband');
+  assert.equal(s.meta.key, 'Am');
+  assert.deepEqual(s.grips.map(g => g.name), ['Am7', 'Dmaj7', 'E7sus4']);
+  assert.deepEqual(s.grips[2].frets, [0, 2, 0, 2, 0, 0]);
+  assert.deepEqual(s.sections.map(x => x.name), ['Intro', 'Couplet 1', 'Refrein', 'Couplet 2', 'Outro']);
+  assert.deepEqual(s.sections[0].lines.map(l => l.kind), ['chords']);
+  assert.deepEqual(s.sections[1].lines.map(l => l.kind), ['pair', 'pair', 'blank', 'pair', 'pair']);
+  assert.deepEqual(s.sections[3].lines.map(l => l.kind), ['lyric', 'lyric', 'label', 'chords']);
+  assert.deepEqual(s.chords, ['Am7', 'Dmaj7', 'E7sus4', 'C', 'G/B', 'F', 'E']);
+  assert.equal(arranged(s).length, 6);
+  assert.deepEqual(s.warnings, []);
+});
+
+test('no headers: one unnamed section, leading key/values are metadata', () => {
+  const s = parseSong('Key: C\n\nC   G\nla la\n');
+  assert.equal(s.meta.key, 'C');
+  assert.equal(s.sections.length, 1);
+  assert.equal(s.sections[0].lines[0].kind, 'pair');
+});
+
+test('unknown Order entries warn', () => {
+  const s = parseSong('Order: A, Nope\n[A]\nC\n');
+  assert.equal(s.warnings.length, 1);
+});
+
+test('real-world shapes: bare headers, "=" grips, tab staff, rules', () => {
+  const s = parseSong([
+    'Some Song by Someone', '--------------', 'Bm7 = x24232', '',
+    'Intro', 'Bm, E, G, Bm x 2', '',
+    'Verse 1:', 'Bm        E', 'la la la la', '',
+    'Chorus', 'e|--7--|--7--|', 'B|--9--|--7--|', 'G      D', 'la la',
+  ].join('\n'));
+  assert.equal(s.title, 'Some Song');
+  assert.deepEqual(s.grips, [{ name: 'Bm7', frets: [-1, 2, 4, 2, 3, 2] }]);
+  assert.deepEqual(s.sections.map(x => x.name), ['Intro', 'Verse 1', 'Chorus']);
+  assert.deepEqual(s.sections[2].lines.map(l => l.kind), ['tab', 'tab', 'pair']);
+});

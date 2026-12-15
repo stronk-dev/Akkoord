@@ -1,0 +1,148 @@
+{
+ "title": "Zomerregen",
+ "artist": "De Testband",
+ "meta": {
+  "key": "Am",
+  "capo": "0",
+  "tempo": "92",
+  "order": "Intro, Couplet 1, Refrein, Couplet 2, Refrein, Outro"
+ },
+ "grips": [
+  {
+   "name": "Am7",
+   "frets": [
+    -1,
+    0,
+    2,
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Dmaj7",
+   "frets": [
+    -1,
+    -1,
+    0,
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "name": "E7sus4",
+   "frets": [
+    0,
+    2,
+    0,
+    2,
+    0,
+    0
+   ]
+  }
+ ],
+ "sections": [
+  {
+   "name": "Intro",
+   "lines": [
+    {
+     "kind": "chords",
+     "chords": "| Am7  | Dmaj7 | Am7 | E7sus4 |  x2"
+    }
+   ]
+  },
+  {
+   "name": "Couplet 1",
+   "lines": [
+    {
+     "kind": "pair",
+     "chords": "Am7              Dmaj7",
+     "lyric": "De stoep is warm, de lucht is grijs"
+    },
+    {
+     "kind": "pair",
+     "chords": "Am7                E7sus4",
+     "lyric": "ik tel de druppels op de ruit"
+    },
+    {
+     "kind": "blank"
+    },
+    {
+     "kind": "pair",
+     "chords": "Am7          Dmaj7",
+     "lyric": "we zingen zacht, we zingen vals"
+    },
+    {
+     "kind": "pair",
+     "chords": "E7sus4",
+     "lyric": "en niemand zet de radio uit"
+    }
+   ]
+  },
+  {
+   "name": "Refrein",
+   "lines": [
+    {
+     "kind": "pair",
+     "chords": "C        G/B      Am7",
+     "lyric": "Zomerregen, zomerregen"
+    },
+    {
+     "kind": "pair",
+     "chords": "F                E7sus4   E",
+     "lyric": "spoel de dag maar van ons af"
+    }
+   ]
+  },
+  {
+   "name": "Couplet 2",
+   "lines": [
+    {
+     "kind": "lyric",
+     "lyric": "de fietsen staan te glimmen"
+    },
+    {
+     "kind": "lyric",
+     "lyric": "de goot zingt met ons mee"
+    },
+    {
+     "kind": "label",
+     "text": "Solo"
+    },
+    {
+     "kind": "chords",
+     "chords": "Am7 Dmaj7 / Am7 E7sus4"
+    }
+   ]
+  },
+  {
+   "name": "Outro",
+   "lines": [
+    {
+     "kind": "pair",
+     "chords": "Am7   Dmaj7   Am7",
+     "lyric": "N.C."
+    }
+   ]
+  }
+ ],
+ "order": [
+  "Intro",
+  "Couplet 1",
+  "Refrein",
+  "Couplet 2",
+  "Refrein",
+  "Outro"
+ ],
+ "chords": [
+  "Am7",
+  "Dmaj7",
+  "E7sus4",
+  "C",
+  "G/B",
+  "F",
+  "E"
+ ],
+ "warnings": []
+}
