@@ -14,10 +14,16 @@ import { icon } from './icons.ts';
 export interface Scat { kind: 'scat'; title: string; body: string; chords: Grip[] }
 
 const CSS = `
-#scatView{position:fixed;inset:0;z-index:50;background:var(--desk);overflow:auto;display:flex;flex-direction:column}
-#scatView .bar{position:sticky;top:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#scatView{position:fixed;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);box-shadow:0 0 0 100vmax var(--desk);z-index:50;background:var(--desk);overflow:auto;display:flex;flex-direction:column}
+#scatView .bar{position:sticky;flex:none;z-index:2;top:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 #scatView .bar .ic{width:20px;height:20px;color:var(--acc)}
 #scatView .bar .grow{flex:1;min-width:180px;display:grid}
+#scatView .bar .grow .small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:600px){
+  #scatView .bar{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px}
+  #scatView .bar .grow{min-width:0}#scatView .bar>.ic{display:none}
+  #scatX{grid-area:1/2}#scatPrint{justify-self:start}
+}
 #scatView .pages{display:grid;justify-items:center;gap:14px;padding:16px}
 #scatView .pw{box-shadow:0 1px 4px #0003}
 #scatView .pw>.ak-page{transform-origin:0 0}
@@ -49,7 +55,7 @@ export function showScat(s: Scat, close: () => void) {
 
   const pages = v.querySelector<HTMLElement>('.pages')!;
   const draw = () => {
-    const pageW = fr.width * 4 / 3, pageH = fr.height * 4 / 3, k = Math.min(1.25, (innerWidth - 32) / pageW);
+    const pageW = fr.width * 4 / 3, pageH = fr.height * 4 / 3, k = Math.min(1.25, (v.clientWidth - 32) / pageW);
     const tmp = document.createElement('div');
     tmp.innerHTML = html;
     pages.replaceChildren(...[...tmp.children].map(p => {

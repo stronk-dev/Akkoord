@@ -1,3 +1,4 @@
+import { batch } from './batch.ts';
 // "Gebruik in liedje" (docs/PRACTICE.md §9, options B and C).
 //  B: "Waar zit deze reeks?" finds a collectie's chord order in song sections
 //     and writes its grips as section picks (only the chords that match).
@@ -106,9 +107,13 @@ export async function findPanel(c: Coll) {
   const seed = `<p class="rkseed"><button class="sm" data-rk="seed">${icon('plus')} Nieuw liedje van deze reeks</button></p>`;
   if (reeks.length < 2) { b.innerHTML = `<p class="small">Een reeks heeft minstens twee grepen met een akkoordnaam nodig. ${leftNote(left)}</p>`; return }
   b.innerHTML = '<p class="small">Liedjes doorzoeken…</p>';
+  const pending = b.firstChild, who = app.me;
+  const current = () => b.firstChild === pending && app.me === who;
   const list = await api<any[]>('GET', '/api/songs');
+  if (!current()) return;
   if (!list.ok) { b.innerHTML = '<p class="small">Liedjes laden lukte niet.</p>'; return }
-  const docs = await Promise.all(list.j.map(s => api<any>('GET', `/api/songs/${s.id}`)));
+  const docs = await batch(list.j, s => api<any>('GET', `/api/songs/${s.id}`), current);
+  if (!docs) return;
   const cards: Card[] = [];
   for (const d of docs) {
     if (!d.ok) continue;

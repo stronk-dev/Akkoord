@@ -6,7 +6,7 @@
 // drill only remembers its tempo. Bronnen, wissels and reeksen are pure
 // (music/bron.ts); this file only fetches, draws and times.
 
-import { $, esc, api, app, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, owner, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dia } from '../music/diagram.ts';
 import { parseSong, type Song } from '../song/parse.ts';
@@ -28,13 +28,13 @@ interface Data { work: WorkItem[]; drills: Drill[]; gig: (PGig & { setlist?: num
 let data: Data = { work: [], drills: [], gig: null };
 let loaded = false;
 let songs: { id: number; title: string; status: string }[] = [];
-const LS_PREF = 'akkoord.practice', LS_PENDING = 'akkoord.practice.pending';
+const LS_PREF = 'akkoord.practice', pendingKey = () => 'akkoord.practice.pending.' + owner();
 // bpm: the last tempo set by hand, only when neither the drill nor the song has one.
 const pref = { bpm: 0, seconds: 60, click: true, beats: 2, ...load<any>(LS_PREF, {}) };
 const savePref = () => store(LS_PREF, pref);
 type Pending = { path: string; body: any; band?: string }; // band: where it was played (before bands: unknown, sent to the current one)
 // Only drill scores wait offline; work-list edits need the server.
-let pending: Pending[] = load<Pending[]>(LS_PENDING, []).filter(p => p.path.endsWith('/drills'));
+let pending: Pending[] = [];
 
 async function fetchAll(): Promise<boolean> {
   if (!app.me) return false;
@@ -49,20 +49,27 @@ const allDrills = (): Drill[] => [...data.drills, ...pending.map(p => p.body as 
 
 /** Send (or keep for later, offline) a drill score. */
 async function sendDrill(body: Drill): Promise<boolean> {
+  const who = owner();
   const r = await api('POST', '/api/practice/drills', body);
+  if (!who || owner() !== who) return false;
   if (r.ok) { data.drills.push(body); return true }
-  if (r.status === 0) { pending.push({ path: '/api/practice/drills', body, band: band() }); store(LS_PENDING, pending); toast('Offline: bewaard op dit apparaat, wordt verstuurd zodra er verbinding is.'); return true }
+  if (r.status === 0) { pending.push({ path: '/api/practice/drills', body }); if (!store(pendingKey(), pending)) { toast('Opslag vol. Houd deze pagina open.', 5000, 'shake'); return false } toast('Offline: bewaard op dit apparaat, wordt verstuurd zodra er verbinding is.'); return true }
   toast('Niet bewaard: ' + (r.j?.error ?? r.status), 5000, 'shake');
   return false;
 }
+let flushing = false;
 async function flushPending() {
-  if (!pending.length || !app.me) return;
-  const left: Pending[] = [];
-  for (const p of pending) {
-    const r = await api('POST', p.band ? '/api/b/' + p.band + p.path.slice(4) : p.path, p.body, true);
-    if (!r.ok && (r.status === 0 || r.status >= 500)) left.push(p);
-  }
-  pending = left; store(LS_PENDING, pending);
+  if (!pending.length || !app.me || flushing) return;
+  const who = owner();
+  flushing = true;
+  try {
+    for (const p of [...pending]) {
+      const r = await api('POST', p.path, p.body, true);
+      if (who !== owner() || !r.ok) return;
+      pending = pending.filter(item => item !== p);
+      store(pendingKey(), pending);
+    }
+  } finally { flushing = false }
 }
 
 /** Work-list calls: the item back, or null (with a toast). */
@@ -119,7 +126,7 @@ export function initPractice() {
     if (t.id === 'prAddSong') fillSections($<HTMLSelectElement>('prAddSec'), +t.value, '');
   });
   v.addEventListener('submit', e => { e.preventDefault(); if ((e.target as HTMLElement).id === 'prAdd') submitAdd() });
-  on('me', () => { if ($('vPrac').classList.contains('active')) showPractice() });
+  on('me', () => { pending = app.me ? load<Pending[]>(pendingKey(), []).filter(p => p.path === '/api/practice/drills') : []; if ($('vPrac').classList.contains('active')) showPractice() });
   addEventListener('online', () => flushPending());
   addEventListener('keydown', drillKey, true);
 }
@@ -449,7 +456,7 @@ function openDrill(spec: DrillSpec, bpm = defaultBpm(spec)) {
   $<HTMLInputElement>('prClick').onchange = e => { pref.click = (e.target as HTMLInputElement).checked; savePref() };
   $<HTMLSelectElement>('prSecs').onchange = e => { pref.seconds = +(e.target as HTMLSelectElement).value; savePref(); if (drill) drill.secs = pref.seconds };
   $<HTMLSelectElement>('prBeats').onchange = e => { pref.beats = +(e.target as HTMLSelectElement).value; savePref() };
-  box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 /** Show step i of the sequence (and the next one, smaller). */
@@ -643,8 +650,8 @@ export function practiceCtx(section: string): CtxItem[] {
 function scrollTo(sec: string, tries = 12) {
   const el = [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === sec);
   if (!el) { if (tries) setTimeout(() => scrollTo(sec, tries - 1), 150); return }
-  el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-  el.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1600 });
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center', inline: 'center' });
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1600 });
 }
 
 async function openBar(section: string) {

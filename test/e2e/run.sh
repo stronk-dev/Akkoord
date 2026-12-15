@@ -45,6 +45,10 @@ node test/e2e/align.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-u
 # The recording editor (its own band, after every test that counts workspace ids).
 node test/e2e/recedit.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Montageband)"
 node test/e2e/reeks.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Reeksband)"
+node test/e2e/search.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Zoekband)"
+review="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Reviewband)"
+other="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Andereband)"
+node test/e2e/review.mjs "$base" "$review" "$other"
 # One person in several bands, and signing in by code (docs/BANDS.md).
 b1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Wolven)"
 b2="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Koperkapel)"

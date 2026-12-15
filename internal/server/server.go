@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -181,8 +182,10 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PATCH /api/practice/work/{id}", s.auth(s.patchWork))
 	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
+	s.sessionRoutes(mux)
 	s.overlegRoutes(mux)
 	s.talkRoutes(mux, limits)
+	s.searchRoutes(mux)
 
 	s.bandRoutes(mux, limits)
 
@@ -321,6 +324,12 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		if err != nil {
 			serverErr(w, err)
+			return
+		}
+		// A tab can outlive the session cookie (shared rehearsal tablets).
+		// Never apply a queued operation to a different logged-in member.
+		if owner := r.Header.Get("X-Akkoord-Owner"); owner != "" && owner != fmt.Sprintf("%d.%d", m.Workspace.ID, m.ID) {
+			writeErr(w, http.StatusUnauthorized, "account changed")
 			return
 		}
 		if refreshed {

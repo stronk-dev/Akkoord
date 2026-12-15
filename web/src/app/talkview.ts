@@ -1,3 +1,4 @@
+import { batch } from './batch.ts';
 // The Overleg area (/overleg): the band's channels, the subject threads and
 // proposals (overleg.ts), shared spaces with other bands, the band directory
 // with connection requests and blocks, and the notice list in the top bar.
@@ -18,7 +19,7 @@ interface Space { id: number; name: string; created_at: number; bands: SpaceBand
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
 interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string }
+interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number }
 
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'home' };
 
@@ -43,13 +44,20 @@ function parse(p: string): Route {
   return { kind: 'home' };
 }
 
+let sideVersion = 0;
 async function loadSide() {
+  const ticket = ++sideVersion, who = app.me;
+  const current = () => ticket === sideVersion && app.me === who && $('vTalk').classList.contains('active');
   const [c, s] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), api<Space[]>('GET', '/api/spaces', undefined, true)]);
+  if (!current()) return false;
+  const rooms = s.ok ? s.j : spaces;
+  const per = await batch(rooms, sp => api<Chan[]>('GET', `/api/convs?space=${sp.id}&kind=channel`, undefined, true), current);
+  if (!per) return false;
   if (c.ok) chans = c.j.sort((a, b) => a.id - b.id); // a stable order: as made
-  if (s.ok) spaces = s.j;
-  const per = await Promise.all(spaces.map(sp => api<Chan[]>('GET', `/api/convs?space=${sp.id}&kind=channel`, undefined, true)));
+  spaces = rooms;
   spaceChans = {};
   spaces.forEach((sp, i) => { spaceChans[sp.id] = per[i].ok ? per[i].j.sort((a, b) => a.id - b.id) : [] });
+  return true;
 }
 
 function chanLink(c: Chan, on: boolean) {
@@ -89,7 +97,7 @@ export async function showTalk() {
     v.onclick = click;
     v.onsubmit = submit;
   }
-  await loadSide();
+  if (!await loadSide()) return;
   if (route.kind === 'home') {
     const first = chans.find(c => !c.archived_at);
     if (first && matchMedia('(min-width:701px)').matches) { history.replaceState(null, '', `/overleg/${first.id}`); route = { kind: 'conv', id: first.id } }
@@ -100,7 +108,7 @@ export async function showTalk() {
   main.innerHTML = '';
   switch (route.kind) {
     case 'conv': return showConv(main, route.id);
-    case 'topics': main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side">${icon('back')}</a><h2>Onderwerpen en voorstellen</h2></header><section id="bTalk" class="tkpanel"></section>`; return bandTalk($('bTalk'));
+    case 'topics': main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Onderwerpen en voorstellen</h2></header><section id="bTalk" class="tkpanel"></section>`; return bandTalk($('bTalk'));
     case 'space': return showSpace(main, route.id);
     case 'bands': return showBands(main);
     case 'new': return showNew(main, route.space);
@@ -122,15 +130,15 @@ async function showConv(main: HTMLElement, id: number) {
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
   const aud = AUD[c.scope] ?? AUD.band;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon(aud[0])}<h2 class="tkh">${esc(c.title)}</h2>
-      <span class="small">${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(' en '))}` : esc(aud[1])}</span><span class="sp"></span>
+      <span class="small${sp ? ' tkspace' : ''}">${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(' en '))}` : esc(aud[1])}</span><span class="sp"></span>
       <span class="tkacts"><button class="sm" data-a="people" aria-label="Wie leest mee">${icon('people')}<span class="lbl"> Wie leest mee</span></button>
       <button class="sm" data-a="rename" data-id="${c.id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
       <button class="sm" data-a="archive" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-label="${c.archived_at ? 'Terughalen' : 'Archiveren'}">${icon('archive')}<span class="lbl"> ${c.archived_at ? 'Terughalen' : 'Archiveren'}</span></button></span></header>
     ${c.scope === 'aanhang' ? '<p class="small">Hier lezen ook de aanhang mee (fans, partners, crew) zodra die er zijn. Liedteksten en kaarten kunnen hier niet.</p>' : ''}
     ${sp ? '<p class="small">Alles wat je hier plaatst, ziet de andere band ook. Een liedje deel je zonder tekst (scat), een afspraak alleen met datum, tijd en plek.</p>' : ''}
     <div class="tkpanel" id="tConv"></div>`;
-  mountConv($('tConv'), id, { changed: () => { refreshTalk() }, empty: 'Nog niets gezegd. Begin maar.' });
-  if (c.unread) { c.unread = 0; setTimeout(() => { refreshTalk(); drawSide() }, 400) }
+  mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: 'Nog niets gezegd. Begin maar.' });
+
 }
 
 async function showPeople(id: number) {
@@ -143,7 +151,7 @@ async function showPeople(id: number) {
 async function showNew(main: HTMLElement, space: number) {
   const ms = space ? { ok: true, j: [] as Person[] } : await api<Person[]>('GET', '/api/members', undefined, true);
   const others = (ms.ok ? ms.j : []).filter(m => m.id !== app.me?.id);
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side">${icon('back')}</a><h2>Nieuw kanaal</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Nieuw kanaal</h2></header>
     <form class="form tkpanel" id="tNew" data-space="${space}">
       <label class="field"><span>Naam</span><input name="title" maxlength="80" required placeholder="bv. Gear, Vervoer, Merch"></label>
       ${space ? '<p class="small">Voor beide bands in deze ruimte.</p>' : `<fieldset class="field"><legend>Wie leest mee</legend><div class="checks">
@@ -200,7 +208,7 @@ async function showBands(main: HTMLElement) {
     : p.state === 'sent' ? '<span class="small">Gevraagd, wacht op antwoord</span>'
     : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">Afwijzen</button>`
     : `<button class="sm" data-a="connect" data-band="${p.band}">${icon('share')} Contact vragen</button>`;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side">${icon('back')}</a>${icon('globe')}<h2>Bands zoeken en verbinden</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a>${icon('globe')}<h2>Bands zoeken en verbinden</h2></header>
     <div class="tkpanel">
       ${pend.length ? `<h3>Verzoeken</h3><ul class="tkcards" id="tConns">${pend.map(x => `<li><span class="grow">${x.incoming ? `<b>${esc(x.from_name)}</b> wil contact (${esc(x.by)})` : `Gevraagd aan <b>${esc(x.to_name)}</b>`}${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span>
         ${x.incoming ? `<span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span>` : ''}</li>`).join('')}</ul>` : ''}
@@ -269,7 +277,7 @@ async function click(e: MouseEvent) {
       const sp = spaces.find(s => s.id === id);
       ask('Nieuwe naam', sp?.name ?? '', async name => {
         const r = await api('PUT', `/api/spaces/${id}`, { name });
-        if (!r.ok) toast('Hernoemen lukte niet.'); else { await loadSide(); showTalk() }
+        if (!r.ok) toast('Hernoemen lukte niet.'); else showTalk()
       });
       return;
     }
@@ -364,8 +372,10 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
+  takes: n => `<b>${esc(n.by)}</b> publiceerde ${n.count ?? 0} ${n.count === 1 ? 'take' : 'takes'}${n.rec_name ? ` van ${esc(n.rec_name)}` : n.day ? ` van ${esc(n.day)}` : ''}`,
+  comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
 };
-const NOTICE_ICON: Record<string, string> = { mention: 'chat', reply: 'reply', share: 'share', connect: 'globe', space: 'space' };
+const NOTICE_ICON: Record<string, string> = { mention: 'chat', reply: 'reply', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -384,7 +394,7 @@ async function openNotices() {
   notices = r.j;
   b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? '<button class="sm" data-a="allread">Alles gelezen</button>' : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n)}</span>
-      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button></li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, iets deelt of contact vraagt.</li>'}</ul>`;
+      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button></li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, iets deelt, takes publiceert, op een take reageert die je volgt of contact vraagt.</li>'}</ul>`;
   b.onclick = async e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-a=allread]')) { await api('POST', '/api/notices/seen'); refreshTalk(); openNotices(); return }
@@ -400,6 +410,8 @@ async function openNotices() {
     }
     if (n.kind === 'connect') go('/overleg/banden');
     else if (n.kind === 'space' && n.space) go(`/overleg/ruimte/${n.space}`);
+    else if (n.kind === 'takes' && n.batch) go(`/opnames/sessie/${n.batch}`);
+    else if (n.kind === 'comment' && n.recording) go(`/opnames/${n.recording}${n.t != null ? `?t=${n.t}` : ''}`);
     else if (n.conv) go(`/overleg/${n.conv}`);
   };
 }
@@ -411,13 +423,16 @@ export function initTalk() {
     if ($('vTalk').classList.contains('active')) drawSide();
   });
   $('noticeBtn').onclick = openNotices;
-  on('me', drawBell);
+  on('me', () => { ++sideVersion; chans = []; spaces = []; spaceChans = {}; drawBell() });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'notices' || e.topic === 'spaces' || e.topic === 'talk') refreshTalk();
     if (e.topic === 'spaces' && $('vTalk').classList.contains('active')) {
       const typing = (document.activeElement as HTMLElement | null)?.closest('#vTalk form');
-      if (!typing) { loadSide().then(drawSide); if (route.kind === 'space' || route.kind === 'bands') showTalk() }
+      if (!typing) {
+        if (route.kind === 'space' || route.kind === 'bands' || !$('vTalk').querySelector('.tkmain')?.firstChild) showTalk();
+        else loadSide().then(ok => { if (ok) drawSide() });
+      }
     }
   });
 }

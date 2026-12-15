@@ -10,6 +10,7 @@ export interface Thread {
   id: number; kind: Kind; title: string;
   song?: number; song_title?: string; song_status?: string; song_archived?: boolean; section?: string;
   setlist?: number; setlist_name?: string; event?: number; event_day?: string; item?: string;
+  recording?: number; recording_name?: string; // a take's (or band recording's) comments
   artist?: string; link?: string;
   created_by: number; creator: string; created_at: number; last_at: number; last_by?: string; last_body?: string;
   messages: number; unread: number;
@@ -50,7 +51,7 @@ export function applyLabel(t: Thread): string | null {
   return t.song ? 'Naar Uitzoeken' : 'Liedje aanmaken';
 }
 
-export interface Anchor { label: string; href?: string; kind: 'song' | 'section' | 'setlist' | 'event' }
+export interface Anchor { label: string; href?: string; kind: 'song' | 'section' | 'setlist' | 'event' | 'recording' }
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 /** The thread's anchors as chips/links. withSong=false: on the song's own page. */
 export function anchors(t: Thread, withSong = true): Anchor[] {
@@ -59,6 +60,7 @@ export function anchors(t: Thread, withSong = true): Anchor[] {
   if (t.section) out.push({ kind: 'section', label: t.section });
   if (t.setlist) out.push({ kind: 'setlist', label: t.setlist_name || 'Setlijst', href: `/setlijsten/${t.setlist}` });
   if (t.event) out.push({ kind: 'event', label: `Repetitie ${t.event_day ? shortDay(t.event_day) : ''}`.trim(), href: `/repetitie/${t.event}` });
+  if (t.recording) out.push({ kind: 'recording', label: `Opname: ${t.recording_name || 'take'}`, href: `/opnames/${t.recording}` });
   return out;
 }
 

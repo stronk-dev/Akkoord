@@ -19,6 +19,7 @@ interface Host { recId(): number; seek(t: number): void; now(): number; clock(t:
 
 let host: Host;
 let list: Cm[] = [];
+let through = 0, request = 0;
 let forRec = 0;
 let conv = 0; // the recording's conversation, 0 until someone writes
 let timedOnly = false;
@@ -35,16 +36,32 @@ const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, body: m.bo
 
 /** Load the discussion of a recording (again). */
 export async function loadComments(id: number) {
-  if (forRec !== id) { list = []; composer = null; focus = 0; conv = 0 }
+  const ticket = ++request;
+  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0 }
   forRec = id;
   if (!conv) {
     const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
-    if (forRec !== id) return;
+    if (forRec !== id || ticket !== request) return;
     conv = c.ok && c.j.length ? c.j[0].id : 0;
   }
   if (!conv) { list = []; return }
-  const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${conv}/messages?all=1`, undefined, true);
-  if (r.ok && forRec === id) list = r.j.messages.map(toCm);
+  // The initial waveform needs the entire time index. Thereafter merge
+  // edits and tombstones, overlapping one millisecond at the boundary.
+  const query = through ? 'changed=' + (through - 1) : 'all=1';
+  const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${conv}/messages?${query}`, undefined, true);
+  if (ticket !== request || forRec !== id) return;
+  if (!r.ok) {
+    if ([401,403,404].includes(r.status)) { list = []; conv = through = 0; composer = null }
+    return;
+  }
+  const byId = new Map(list.map(c => [c.id, c]));
+  for (const m of r.j.messages) {
+    through = Math.max(through, m.updated_at);
+    byId.set(m.id, toCm(m));
+  }
+  const rows = [...byId.values()].sort((a,b) => a.id - b.id);
+  const parents = new Set(rows.filter(c => !c.deleted).map(c => c.parent));
+  list = rows.filter(c => !c.deleted || parents.has(c.id));
 }
 
 const top = () => list.filter(c => !c.parent && (!timedOnly || c.at != null));
@@ -104,7 +121,7 @@ function redrawList() {
 export function compose(t: number) {
   composer = { at: Math.max(0, Math.round(t * 10) / 10) };
   redrawList();
-  document.getElementById('rCms')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  document.getElementById('rCms')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 /** Jump to a comment and highlight it. */
@@ -114,7 +131,7 @@ export function show(id: number) {
   focus = id;
   if (c.at != null) host.seek(c.at);
   redrawList();
-  document.querySelector(`#rCms [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  document.querySelector(`#rCms [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 /** Clicks in the main pane; true when it was a comment action. */

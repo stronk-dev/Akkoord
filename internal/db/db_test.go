@@ -465,7 +465,7 @@ func TestEditionsUpgradeRejectsPartial(t *testing.T) {
 	}
 }
 
-// 0023: every member becomes its own account with the same id; sessions,
+// 0024: every member becomes its own account with the same id; sessions,
 // settings, recovery and personal collecties follow; bands get unique slugs.
 func TestAccountsMigration(t *testing.T) {
 	ctx := context.Background()
@@ -474,7 +474,7 @@ func TestAccountsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if err := migrateTo(ctx, conn, 22); err != nil {
+	if err := migrateTo(ctx, conn, 23); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -511,5 +511,38 @@ func TestAccountsMigration(t *testing.T) {
 	}
 	if _, err := conn.Exec(`INSERT INTO workspaces(name, slug) VALUES ('X', 'de-wolven')`); err == nil {
 		t.Fatal("slugs are not unique")
+	}
+}
+
+// A server and several invite commands can start against the same empty file.
+func TestConcurrentStartup(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "t.db")
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	const clients = 4
+	done := make(chan error, clients)
+	for range clients {
+		go func() {
+			<-start
+			db, err := Open(context.Background(), file)
+			if err == nil {
+				var version int
+				err = db.QueryRow("PRAGMA user_version").Scan(&version)
+				if err == nil && version != len(ms) {
+					err = fmt.Errorf("schema version %d", version)
+				}
+				db.Close()
+			}
+			done <- err
+		}()
+	}
+	close(start)
+	for range clients {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
 	}
 }

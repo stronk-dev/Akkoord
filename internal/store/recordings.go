@@ -63,10 +63,15 @@ type Recording struct {
 	SourceSpec    string `json:"-"`                  // what it was cut from (see server.takePlan)
 	Kept          bool   `json:"kept,omitempty"`     // "Bewaard"
 	Archived      bool   `json:"archived,omitempty"` // lists: old, not kept, no kept chapter
+	// Takes for the band (migration 0023).
+	Batch     int64 `json:"batch,omitempty"`     // the publish batch ("sessie") of a take
+	Faved     bool  `json:"faved,omitempty"`     // someone's favourite take
+	Reference bool  `json:"reference,omitempty"` // the band's reference take of its song
 }
 
 // ArchiveAfterDays: recordings older than this that nobody marked "Bewaard"
-// (the recording or one of its chapters) are listed in the archive.
+// (the recording or one of its chapters), nobody made their favourite take
+// and that are no song's reference are listed in the archive.
 const ArchiveAfterDays = 182
 
 // VisibleTo reports whether member m may see this recording, ignoring its
@@ -111,7 +116,8 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
 	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
 	r.visibility, coalesce(r.shared_at, 0), coalesce((SELECT group_concat(h.member_id) FROM recording_helpers h WHERE h.recording_id = r.id), ''),
-	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.source_rev, r.source_spec, r.kept`
+	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.source_rev, r.source_spec, r.kept,
+	coalesce(r.batch_id, 0), EXISTS (SELECT 1 FROM recording_takes f WHERE f.recording_id = r.id), EXISTS (SELECT 1 FROM song_refs x WHERE x.recording_id = r.id)`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -125,7 +131,8 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
-		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept}, extra...)...)
+		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept,
+		&r.Batch, &r.Faved, &r.Reference}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -153,7 +160,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 // archived: older than ArchiveAfterDays (cutoff is that day as YYYY-MM-DD),
 // not kept, and no chapter kept either.
 func archived(r Recording, cutoff string) bool {
-	if r.Kept || r.State == "uploading" || r.Day >= cutoff {
+	if r.Kept || r.Faved || r.Reference || r.State == "uploading" || r.Day >= cutoff {
 		return false
 	}
 	var chs []keepFlag
@@ -197,10 +204,11 @@ func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, 
 	return out, rows.Err()
 }
 
-// UnreadRecordings counts the recordings shared with viewer that they have not opened.
+// UnreadRecordings counts what is new to viewer: a publish batch counts once
+// however many of its takes are unread, any other recording on its own.
 func (s *Store) UnreadRecordings(ctx context.Context, ws, viewer int64) (int, error) {
 	var n int
-	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM recordings r WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND `+
+	err := s.DB.QueryRowContext(ctx, `SELECT count(DISTINCT coalesce('b' || r.batch_id, 'r' || r.id)) FROM recordings r WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND `+
 		visibleSQL("?2")+` AND `+unreadSQL, ws, viewer).Scan(&n)
 	return n, err
 }
@@ -215,15 +223,40 @@ func (s *Store) MarkRecordingSeen(ctx context.Context, m Member, id int64) error
 // ShareRecording makes a private round visible to the band (and marks it
 // unread for everyone again), or takes it back to the uploader's own round.
 func (s *Store) ShareRecording(ctx context.Context, ws, id int64, band bool) error {
-	if band {
-		if _, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'band', shared_at = ?, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), now(), ws, id); err != nil {
-			return err
-		}
-		_, err := s.DB.ExecContext(ctx, `DELETE FROM recording_seen WHERE recording_id = ?`, id)
+	return s.ChangeAudience(ctx, ws, id, band, 0)
+}
+
+// ChangeAudience commits a reviewed full-source publication in the same
+// transaction as its visibility and unread markers. Zero is the legacy
+// visibility-only operation, also used to re-share already rendered takes.
+func (s *Store) ChangeAudience(ctx context.Context, ws, id int64, band bool, rev int64) error {
+	if !band {
+		_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'private', shared_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), ws, id)
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'private', shared_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), ws, id)
-	return err
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE recordings SET visibility = 'band', shared_at = ?1, updated_at = ?1,
+		state = CASE WHEN ?4 > 0 THEN 'published' ELSE state END,
+		rev = rev + CASE WHEN ?4 > 0 THEN 1 ELSE 0 END
+		WHERE workspace_id = ?2 AND id = ?3 AND state != 'uploading' AND (?4 = 0 OR rev = ?4)`, now(), ws, id, rev)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrConflict
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM recording_seen WHERE recording_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetHelpers replaces the members invited into a recording's round. Members

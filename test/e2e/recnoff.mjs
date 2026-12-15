@@ -55,8 +55,8 @@ try {
   await A.go('/opnames/' + id);
   await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`);
   await A.click('#rMain [data-a=edpub]');
-  await A.until(`return document.querySelectorAll('#rReview input').length===2`);
-  await A.ev(`document.querySelectorAll('#rReview input')[1].click()`); // leave out "Twee"
+  await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
+  await A.ev(`document.querySelectorAll('#rReview .rReviewList input')[1].click()`); // leave out "Twee"
   await A.click('#rReview [data-pick=publish]');
   const ed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.published?.length===1&&r.published[0].state==='published'&&r.published[0].take&&r`, 60000);
   const tid = ed?.published[0].take;

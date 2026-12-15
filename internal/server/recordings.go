@@ -3,7 +3,10 @@ package server
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -26,11 +29,12 @@ import (
 // ~100 MB and rehearsal recordings are often bigger:
 //
 //	POST /api/recordings                       {name, day, part?, event?, setlist?, size, type} -> recording (state uploading)
+//	POST /api/recordings/{id}/verify           {received, hashes} -> 204 for a matching prefix, 422 on mismatch
 //	PUT  /api/recordings/{id}/chunk?offset=N   raw bytes, at most maxChunk; offset must be <= received
 //	POST /api/recordings/{id}/complete         when received == size -> state draft
 //
-// Chunks are idempotent by offset: a repeated chunk rewrites the same bytes, a
-// chunk past what was received gets 409 with the offset to continue from. The
+// Chunks are idempotent by offset: a retry must match all overlapping bytes.
+// A chunk past what was received gets 409 with the offset to continue from. The
 // first chunk is sniffed: anything that is not a known audio container is
 // refused (and the upload dropped), whatever its name or declared type.
 // Playback is GET .../audio with Range support (http.ServeContent).
@@ -85,6 +89,7 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/{id}", s.auth(s.recEnabled(s.getRecording)))
 	mux.Handle("PUT /api/recordings/{id}", s.auth(s.recEnabled(s.putRecording)))
 	mux.Handle("DELETE /api/recordings/{id}", s.auth(s.recEnabled(s.deleteRecording)))
+	mux.Handle("POST /api/recordings/{id}/verify", s.auth(s.recEnabled(s.verifyUpload)))
 	mux.Handle("PUT /api/recordings/{id}/chunk", s.auth(s.recEnabled(s.putChunk)))
 	mux.Handle("POST /api/recordings/{id}/complete", s.auth(s.recEnabled(s.completeRecording)))
 	mux.Handle("GET /api/recordings/{id}/audio", s.auth(s.recEnabled(s.recordingAudio)))
@@ -447,8 +452,9 @@ type recView struct {
 	store.Recording
 	Jobs      []jobView    `json:"jobs,omitempty"`
 	Published []chapterPub `json:"published,omitempty"`
-	Editions  []takeRef    `json:"editions,omitempty"` // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
-	SourceRef *takeRef     `json:"source,omitempty"`   // a take's source, for its uploader only (the editor's "Editie van")
+	Editions  []takeRef    `json:"editions,omitempty"`  // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
+	SourceRef *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
+	ReadOnly  bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
 	Disk      int64        `json:"disk,omitempty"`
 }
 
@@ -474,12 +480,44 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		}
 	}
 	v.Disk = s.diskUse(rec)
+	v.ReadOnly = !s.mayEditTake(r.Context(), rec, m.ID)
 	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {
 		if src, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.Source); err == nil && src.Uploader == m.ID && src.Parent == 0 {
 			v.SourceRef = &takeRef{src.ID, src.Name}
 		}
 	}
 	return v
+}
+
+// mayEditTake: a take is edited by its uploader and the helpers of its
+// source (TAKES Q8); the rest of the band adds markers and comments. Any
+// other recording: whoever sees it (as before).
+func (s *server) mayEditTake(ctx context.Context, rec store.Recording, m int64) bool {
+	if !rec.Take || rec.Uploader == m {
+		return true
+	}
+	return rec.Source != 0 && s.st.IsHelper(ctx, rec.Source, m)
+}
+
+// marksOnly keeps old as it is but for the markers of its chapters, taken
+// from rec by chapter id: what a bandmate may change on someone's take.
+func marksOnly(old, rec store.Recording) store.Recording {
+	var oc, nc []recChapter
+	json.Unmarshal(old.Chapters, &oc)
+	json.Unmarshal(rec.Chapters, &nc)
+	byID := map[string][]recMark{}
+	for _, c := range nc {
+		byID[c.ID] = c.Marks
+	}
+	for i := range oc {
+		if mk, ok := byID[oc[i].ID]; ok {
+			oc[i].Marks = mk
+		}
+	}
+	out := old
+	out.Chapters, _ = json.Marshal(oc)
+	out.Peaks = nil
+	return out
 }
 
 func (s *server) view(rec store.Recording) recView {
@@ -563,6 +601,61 @@ func (s *server) purgeAbandoned(r *http.Request) {
 	}
 }
 
+// verifyUpload compares every previously accepted byte, including a partial
+// final chunk. Only the uploader may verify. No file data leaves the server.
+func (s *server) verifyUpload(w http.ResponseWriter, r *http.Request) {
+	const block int64 = 16 << 20
+	var q struct {
+		Received int64    `json:"received"`
+		Hashes   []string `json:"hashes"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	unlock := s.recLocks.lock(id)
+	defer unlock()
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	if rec.Uploader != member(r).ID {
+		writeErr(w, 403, "uploader only")
+		return
+	}
+	if rec.State != "uploading" || rec.Received != q.Received || q.Received <= 0 || int64(len(q.Hashes)) != (q.Received+block-1)/block {
+		writeErr(w, 409, "upload changed")
+		return
+	}
+	f, err := os.Open(s.partPath(id))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	defer f.Close()
+	left := q.Received
+	for _, digest := range q.Hashes {
+		if r.Context().Err() != nil {
+			return
+		}
+		h := sha256.New()
+		n, err := io.CopyN(h, f, min(left, block))
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if hex.EncodeToString(h.Sum(nil)) != digest {
+			writeErr(w, 422, "different file")
+			return
+		}
+		left -= n
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -597,6 +690,38 @@ func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := min(int64(maxChunk), rec.Size-off)
 	body := io.Reader(http.MaxBytesReader(w, r.Body, maxChunk))
+	// A stale retry must not overwrite previously verified bytes. Only
+	// append the suffix beyond the current offset after checking the overlap.
+	if off < rec.Received {
+		f, err := os.Open(s.partPath(id))
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		defer f.Close()
+		buf, prev := make([]byte, 64<<10), make([]byte, 64<<10)
+		for off < rec.Received {
+			n, err := io.ReadFull(body, buf[:min(int64(len(buf)), rec.Received-off)])
+			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				writeErr(w, 400, "incomplete retry")
+				return
+			}
+			if n == 0 {
+				writeJSON(w, 200, map[string]any{"received": rec.Received})
+				return
+			}
+			if _, err = f.ReadAt(prev[:n], off); err != nil {
+				serverErr(w, err)
+				return
+			}
+			if !bytes.Equal(prev[:n], buf[:n]) {
+				writeErr(w, 422, "different file")
+				return
+			}
+			off += int64(n)
+			limit -= int64(n)
+		}
+	}
 	if off == 0 {
 		head := make([]byte, min(16, rec.Size))
 		n, _ := io.ReadFull(body, head)
@@ -789,6 +914,12 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.ID = id
+	if !s.mayEditTake(r.Context(), old, m.ID) {
+		// Someone else's take: only its markers change; everything else stays
+		// as its uploader left it (levels included).
+		rec = marksOnly(old, rec)
+		lv = store.Levels{}
+	}
 	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, q.Rev, rec, lv)
 	switch {
 	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
@@ -800,7 +931,7 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverErr(w, err)
 	default:
-		writeJSON(w, http.StatusOK, s.view(cur))
+		writeJSON(w, http.StatusOK, s.fullView(r, cur))
 	}
 }
 

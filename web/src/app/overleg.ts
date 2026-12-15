@@ -7,7 +7,7 @@
 // from its "Overleg" button. Details, forms and replies live in the inspector.
 // Pure logic lives in threads.ts.
 
-import { $, esc, api, app, toast, arm, inspector, closeInspector, on } from './core.ts';
+import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
@@ -52,7 +52,7 @@ let picks: { songs: SongInfo[]; setlists: SetInfo[]; events: Ev[] } | null = nul
 
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 const typing = (root: HTMLElement) => { const f = document.activeElement as HTMLInputElement | null; return !!f && root.contains(f) && f.matches('input,textarea,select') && !!f.value };
-const kindIcon = (k: Kind) => k === 'topic' ? 'chat' : k === 'add' ? 'plus' : 'x';
+const kindIcon = (k: Kind, rec = false) => rec ? 'wave' : k === 'topic' ? 'chat' : k === 'add' ? 'plus' : 'x';
 const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
 // ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
@@ -101,7 +101,7 @@ function rowHtml(t: Thread, withSong: boolean) {
   const where = anchors(t, withSong).map(a => esc(a.label));
   const tally = st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
   return `<li><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
-    <span class="tki">${icon(kindIcon(t.kind))}</span>
+    <span class="tki">${icon(kindIcon(t.kind, !!t.recording))}</span>
     <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
@@ -230,7 +230,11 @@ function draw(force = false) {
   if (!slot || pane.kind !== 'thread') { view?.destroy(); view = null; return }
   if (keep) { slot.replaceWith(keep); return }
   const id = pane.thread.id;
-  view = mountConv(slot, id, { extra: promoHtml, action: promoAction, changed: () => { reloadBand(); refreshCounts() }, placeholder: 'Schrijf een antwoord… (@naam om iemand te noemen)' });
+  view = mountConv(slot, id, { seen: () => {
+    const bt = bandThreads.find(x => x.id === id);
+    if (bt) bt.unread = 0;
+    refreshCounts(); drawBand();
+  }, extra: promoHtml, action: promoAction, changed: () => { reloadBand(); refreshCounts() }, placeholder: 'Schrijf een antwoord…' });
   slot.dataset.id = String(id);
 }
 
@@ -244,13 +248,12 @@ async function loadSongPane(id: number) {
   pane = { kind: 'song', song, threads: ts.j };
   return true;
 }
-async function loadThreadPane(id: number, back: number | null, seen = true) {
-  const r = await api<{ thread: Thread }>('GET', `/api/threads/${id}${seen ? '?seen=1' : ''}`);
+async function loadThreadPane(id: number, back: number | null) {
+  const r = await api<{ thread: Thread }>('GET', `/api/threads/${id}`);
   if (!r.ok) return r.status;
   const sid = r.j.thread.song;
   const song = !sid ? null : pane?.kind === 'thread' && pane.song?.id === sid ? pane.song : await songDoc(sid);
   pane = { kind: 'thread', thread: r.j.thread, song, back };
-  if (seen) { const bt = bandThreads.find(x => x.id === id); if (bt) bt.unread = 0 }
   return 200;
 }
 async function loadPicks() {
@@ -433,6 +436,9 @@ export async function bandTalk(el: HTMLElement) {
     el.onclick = e => {
       const t = e.target as HTMLElement;
       const open = t.closest<HTMLElement>('[data-open]');
+      // A take's comments live with the take: open it there (its timed comments next to the waveform).
+      const rt = open && bandThreads.find(x => x.id === +open.dataset.open!);
+      if (rt?.recording) { nav(`/opnames/${rt.recording}`); return }
       if (open) { openThread(+open.dataset.open!); return }
       const nw = t.closest<HTMLElement>('[data-new]');
       if (nw) { openNew(nw.dataset.new as Kind, null, null); return }
@@ -467,7 +473,7 @@ function drawBand() {
 
 export function initOverleg() {
   const b = document.createElement('button');
-  b.id = 'sTalk'; b.hidden = true;
+  b.id = 'sTalk'; b.setAttribute('aria-label', 'Overleg over dit liedje'); b.hidden = true;
   b.dataset.tip = 'Overleg over dit nummer: onderwerpen, berichten en voorstellen van de band';
   b.onclick = () => { if (songId) openTalk(songId) };
   $('sInfo').before(b);
@@ -479,7 +485,7 @@ export function initOverleg() {
     if (bandEl?.isConnected) reloadBand();
     if (!inspectorMine() || !pane) return;
     if (pane.kind === 'song') { if (await loadSongPane(pane.song.id)) draw() }
-    else if (pane.kind === 'thread' && e.topic === 'talk' && e.path === `/api/convs/${pane.thread.id}`) { if (await loadThreadPane(pane.thread.id, pane.back, false) === 200) draw() }
+    else if (pane.kind === 'thread' && e.topic === 'talk' && e.path === `/api/convs/${pane.thread.id}`) { if (await loadThreadPane(pane.thread.id, pane.back) === 200) draw() }
   });
   on('me', () => { counts = {}; pane = null; picks = null; refreshCounts() });
   setInterval(() => { if (!document.hidden) refreshCounts() }, 60000);

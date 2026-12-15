@@ -110,14 +110,19 @@ try {
   const list = p => p.ev(`return [...document.querySelectorAll('#sList li, #sList [data-id]')].map(x=>x.textContent).join('|')`);
   check(!(await list(A)).includes('Koperlied') && (await list(A2)).includes('Koperlied'), 'two tabs: each lists only its band', [await list(A), await list(A2)]);
   check(await A.ev(`return (await (await fetch('/api/me')).json()).workspace.slug`) === 'wolven' && await A2.ev(`return (await (await fetch('/api/me')).json()).workspace.slug`) === 'koperkapel', 'two tabs: each asks for its own band');
-  // Service worker: one bucket per band, the other band's lyrics never in it.
-  await A.until(`return !!navigator.serviceWorker.controller`, 8000) || (await A.go('/b/wolven/liedjes'));
-  await A.ev(`await fetch('/api/songs');await fetch('/api/songs/${s1.id}')`);
-  await A2.go('/b/koperkapel/liedjes');
-  await A2.ev(`const l=await (await fetch('/api/songs')).json();for(const s of l) await fetch('/api/songs/'+s.id)`);
-  const keys = await A.until(`const k=await caches.keys();return k.includes('akkoord-data-wolven')&&k.includes('akkoord-data-koperkapel')&&k`, 8000);
+  // Service worker: after Offline bewaren in each band, one bucket per band,
+  // the other band's lyrics never in it.
+  const bucket = async slug => { const me = (await call(A, 'GET', `/api/b/${slug}/me`)).j; return `akkoord-data-member-${me.workspace.id}.${me.id}` };
+  const bW = await bucket('wolven'), bK = await bucket('koperkapel');
+  for (const [P, slug] of [[A, 'wolven'], [A2, 'koperkapel']]) {
+    await P.go(`/b/${slug}/ik/instellingen`);
+    await P.until(`return !!navigator.serviceWorker.controller`, 8000);
+    await P.click('[data-ik=offline]');
+    await P.until(`return document.body.textContent.includes('klaar voor offline gebruik')`, 8000);
+  }
+  const keys = await A.until(`const k=await caches.keys();return k.includes('${bW}')&&k.includes('${bK}')&&k`, 8000);
   check(keys, 'service worker: a cache per band', await A.ev(`return caches.keys()`));
-  const leak = await A.ev(`const c=await caches.open('akkoord-data-wolven');let t='';for(const r of await c.keys()) t+=await (await c.match(r)).text();return t.includes('alleen voor de kapel')`);
+  const leak = await A.ev(`const c=await caches.open('${bW}');let t='';for(const r of await c.keys()) t+=await (await c.match(r)).text();return t.includes('alleen voor de kapel')`);
   check(!leak, 'service worker: the Wolven bucket holds nothing of Koperkapel');
   // An offline draft in Koperkapel is kept under that band.
   await A2.ev(`localStorage.setItem('akkoord.songs.draft.koperkapel.999999',JSON.stringify({body:'x',base:1,t:Date.now()}))`);
@@ -126,7 +131,7 @@ try {
   check((await call(B, 'DELETE', `/api/members/${annaIn2.id}`)).status === 204, 'removal: Bert removes Anna from Koperkapel');
   await A2.send('Page.reload');
   check(await A2.until(`return location.pathname.startsWith('/b/wolven/')&&document.body.dataset.ready==='1'`, 10000), 'removed: the tab moves to a band you are still in', await path(A2));
-  check(await A2.until(`const k=await caches.keys();return !k.includes('akkoord-data-koperkapel')&&k.includes('akkoord-data-wolven')`, 8000), 'removed: that band\'s cache is wiped, the other stays', await A2.ev(`return caches.keys()`));
+  check(await A2.until(`const k=await caches.keys();return !k.includes('${bK}')&&k.includes('${bW}')`, 8000), 'removed: that band\'s cache is wiped, the other stays', await A2.ev(`return caches.keys()`));
   check(await A2.ev(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.songs.draft.koperkapel.'))`), 'removed: that band\'s drafts are wiped');
   check((await call(A2, 'GET', '/api/b/koperkapel/songs')).status === 404, 'removed: the band\'s API is 404 for Anna');
   check((await call(A2, 'GET', '/api/bands')).j.length === 1, 'removed: one band left, still signed in');
