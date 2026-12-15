@@ -155,6 +155,11 @@ func (s *server) addRecComment(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// Mentions, replies and the take's followers get a notice, as in any conversation.
+	if conv, err := s.st.RecordingConv(r.Context(), m, rec.ID); err == nil {
+		people, _ := s.st.People(r.Context(), m, conv)
+		s.pingNotices(r, s.st.NotifyMessage(r.Context(), m, conv, store.Message{ID: out.ID, Body: out.Body, Parent: out.Parent}, people))
+	}
 	writeJSON(w, http.StatusCreated, out)
 }
 

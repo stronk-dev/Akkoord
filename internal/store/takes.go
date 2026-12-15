@@ -62,8 +62,9 @@ func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Rec
 	}
 	n := now()
 	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, ext, mime, size, received,
-		state, duration, chapters_json, skips_json, visibility, shared_at, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at)
-		SELECT workspace_id, ?, day, part, event_id, setlist_id, uploaded_by, ?, ?, ?, ?, 'published', ?, ?, '[]', 'band', ?, id, ?, rev, ?, ?, ?, ?, ?
+		state, duration, chapters_json, skips_json, visibility, shared_at, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at, batch_id)
+		SELECT workspace_id, ?, day, part, event_id, setlist_id, uploaded_by, ?, ?, ?, ?, 'published', ?, ?, '[]', 'band', ?, id, ?, rev, ?, ?, ?, ?, ?,
+		  (SELECT b.id FROM publish_batches b WHERE b.source_id = recordings.id)
 		FROM recordings WHERE workspace_id = ? AND id = ? AND uploaded_by = ? AND parent_id IS NULL AND state != 'uploading'`,
 		t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), n, t.SourceChapter, t.SourceSpec, t.Gain, t.Norm, n, n, ws, source, by)
 	if err != nil {
@@ -165,7 +166,8 @@ func (s *Store) UpdateTakeMeta(ctx context.Context, ws, take int64, t Recording)
 // is complete (a take is published the moment it exists).
 func (s *Store) PublishTake(ctx context.Context, ws, id int64) error {
 	t := now()
-	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET state = 'published', visibility = 'band', shared_at = ?, updated_at = ?
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET state = 'published', visibility = 'band', shared_at = ?, updated_at = ?,
+		batch_id = coalesce(batch_id, (SELECT b.id FROM publish_batches b WHERE b.source_id = recordings.source_id))
 		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state = 'draft'`, t, t, ws, id)
 	if err != nil {
 		return err

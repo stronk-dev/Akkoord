@@ -255,7 +255,6 @@ class View implements ConvView {
     const bits: string[] = [];
     if (this.replyTo) bits.push(`<span class="cvchip">${icon('reply')} <span>Antwoord op <b>${esc(this.replyTo.author_name)}</b>: ${esc(plainBody(this.replyTo.body).slice(0, 80))}</span> <button type="button" class="lnk" data-a="noreply" aria-label="Niet meer antwoorden">${icon('x')}</button></span>`);
     if (this.card) bits.push(`<span class="cvchip">${icon('share')} <span>${esc(KIND_LABEL[this.card.kind])}: <b>${esc(this.card.label)}</b></span> <button type="button" class="lnk" data-a="nocard" aria-label="Niet delen">${icon('x')}</button></span>`);
-    if (this.card?.kind === 'recording' && this.card.chapter && this.info?.scope === 'space') bits.push('<span class="small">Let op: de andere band kan de hele opname beluisteren, niet alleen dit fragment.</span>');
     box.innerHTML = bits.join('');
     box.hidden = !bits.length;
   }
@@ -456,6 +455,7 @@ class View implements ConvView {
       case 'cdelyes': if (m) { this.confirmDel = 0; this.del(m) } return;
       case 'cdelno': this.confirmDel = 0; this.redraw(true); return;
       case 'cardplay': if (m?.card) playCard(m.card); return;
+      case 'cardtake': if (m?.card) playCard(m.card, +(b.dataset.k ?? 0)); return;
       case 'cardview': if (m?.card) viewCard(m.card); return;
     }
     if (this.o.action && await this.o.action(a, m, b)) return;

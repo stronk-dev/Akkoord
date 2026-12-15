@@ -6,18 +6,19 @@
 import { esc, api, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { clock } from './convtext.ts';
-import { loadRec, seek, play, setUntil, type PRec } from './recplayer.ts';
+import { loadRec, seek, play, setUntil, playQueue, type PRec } from './recplayer.ts';
 import { showScat } from './scat.ts';
 
 export interface Card {
-  kind: 'song' | 'setlist' | 'event' | 'recording'; gone?: boolean; unshared?: boolean; id?: number; item?: number; space?: number;
+  kind: 'song' | 'setlist' | 'event' | 'recording' | 'sessie'; gone?: boolean; unshared?: boolean; id?: number; item?: number; space?: number;
   band?: string; mine?: boolean; view?: string; href?: string; title?: string; artist?: string; key?: string; capo?: number; tempo?: number; status?: string;
   songs?: number; titles?: string[]; event_kind?: string; day?: string; part?: string; start?: string; place?: string; rsvp?: boolean; answer?: string;
-  answers?: Record<string, number>; duration?: number; audio?: string; wave?: number[]; chapter?: { id: string; title: string; start: number; end: number };
+  answers?: Record<string, number>; duration?: number; audio?: string; wave?: number[]; chapter?: { id: string; title: string; start: number; end: number }; take?: boolean;
+  comments?: number; by?: string; takes?: { id: number; title: string; duration: number; comments: number }[]; // a take's comment count; a sessie's takes
 }
 
-export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen' };
-export const KIND_LABEL: Record<Card['kind'], string> = { song: 'Liedje', setlist: 'Setlijst', event: 'Afspraak', recording: 'Opname' };
+export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave' };
+export const KIND_LABEL: Record<Card['kind'], string> = { song: 'Liedje', setlist: 'Setlijst', event: 'Afspraak', recording: 'Opname', sessie: 'Sessie' };
 export const EVENT_KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', anders: 'Afspraak' };
 const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
 const ANSWERS: [string, string][] = [['kan', 'Kan'], ['misschien', 'Misschien'], ['niet', 'Kan niet']];
@@ -40,7 +41,8 @@ export function cardFacts(c: Card): string[] {
     case 'song': return [c.artist, c.key ? `Toonsoort ${c.key}` : '', c.capo ? `Capo ${c.capo}` : '', c.tempo ? `${c.tempo} bpm` : '', c.status ? STATUS[c.status] ?? c.status : ''].filter(Boolean) as string[];
     case 'setlist': return [`${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}`];
     case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? ''].filter(Boolean);
-    case 'recording': return [c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : ''].filter(Boolean);
+    case 'sessie': return [c.day ? shortDay(c.day) : '', `${c.takes?.length ?? 0} ${c.takes?.length === 1 ? 'take' : 'takes'}`, c.by ? `door ${c.by}` : ''].filter(Boolean);
+    case 'recording': return [c.take ? 'take' : '', c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : ''].filter(Boolean);
   }
 }
 
@@ -70,8 +72,11 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       break;
     case 'recording':
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || 'Opname'} afspelen`)}" data-tip="Afspelen">${icon('play')}</button>`;
-      more = `${c.wave?.length ? waveSvg(c.wave) : ''}${c.chapter ? `<span class="small">${icon('marker')} ${esc(c.chapter.title || 'Fragment')}</span>` : ''}`;
-      if (c.chapter && conv.scope === 'space') more += '<span class="small">De andere band kan de hele opname beluisteren.</span>';
+      more = `${c.wave?.length ? waveSvg(c.wave) : ''}${c.chapter ? `<span class="small">${icon('marker')} ${esc(c.chapter.title || 'Fragment')}</span>` : ''}${c.comments && c.href ? `<a class="small cvcm-n" href="${esc(c.href)}">${icon('chat')} ${c.comments} ${c.comments === 1 ? 'opmerking' : 'opmerkingen'}</a>` : ''}`;
+      break;
+    case 'sessie':
+      side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="Alle takes afspelen" data-tip="Alles afspelen">${icon('play')}</button>`;
+      more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>`;
       break;
   }
   return `<div class="cvcard k-${c.kind}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}
@@ -80,7 +85,13 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
 
 /** Play a recording card in the shared player: a band recording through its
  *  own endpoint, a space item through the share-scoped one. */
-export async function playCard(c: Card) {
+export async function playCard(c: Card, from = 0) {
+  if (c.kind === 'sessie') {
+    const rs = (await Promise.all((c.takes ?? []).map(t => api<PRec>('GET', `/api/recordings/${t.id}`, undefined, true)))).flatMap(g => g.ok ? [g.j] : []);
+    if (!rs.length) { toast('Deze takes kun je niet (meer) afspelen.'); return }
+    playQueue(rs, Math.min(from, rs.length - 1));
+    return;
+  }
   let r: PRec, src = '';
   if (c.audio) { r = { id: -(c.item ?? 0), name: c.title ?? 'Opname', day: c.day ?? '', duration: c.duration ?? 0, chapters: [], skips: [] }; src = c.audio }
   else {

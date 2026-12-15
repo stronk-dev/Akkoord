@@ -21,7 +21,7 @@ export interface EdRec { id: number; rev: number; duration: number; size: number
 /** A chapter's publication state at the source (no entry: not published). */
 export interface ChapterPub { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number }
 export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = { none: 'niet gepubliceerd', published: 'gepubliceerd', changed: 'gewijzigd sinds publicatie', withdrawn: 'uit de band gehaald' };
-export interface Selection { omit: boolean[]; publish: boolean }
+export interface Selection { omit: boolean[]; publish: boolean; text?: string; post?: boolean }
 
 /** The review dialog: which chapters go in. Resolves null when cancelled. */
 export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) => string): Promise<Selection | null> {
@@ -40,11 +40,13 @@ export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) =
       <span class="rtime">${lengths[i] ? clock(lengths[i]) : 'Overgeslagen'}</span>
     </label>`).join('')}</div>
     <strong id="rSummary" aria-live="polite"></strong>
+    ${pubs.some(p => p.take) ? '' : `<label class="rtxt small">Een regel voor de band (mag leeg)<textarea id="rPubText" rows="2" maxlength="500" placeholder="Bv. de tweede set liep lekker, luister vooral naar het einde"></textarea></label>
+    <label class="chk small"><input type="checkbox" id="rPubPost" checked> Ook in Algemeen plaatsen (een kaart met de takes)</label>`}
     <div class="row"><button class="pri" data-pick="publish">${icon('share')} Publiceren voor de band</button>
     <button data-pick="save">Selectie bewaren</button><button data-pick="cancel">Annuleren</button></div>
   </div>`;
   document.body.append(dialog);
-  const boxes = Array.from(dialog.querySelectorAll('input'));
+  const boxes = Array.from(dialog.querySelectorAll<HTMLInputElement>('.rReviewList input'));
   const update = () => {
     const n = boxes.filter(b => b.checked).length;
     const total = boxes.reduce((s, b, i) => s + (b.checked ? lengths[i] : 0), 0);
@@ -62,7 +64,10 @@ export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) =
         update();
         return;
       }
-      if (action !== 'cancel') choice = { omit: boxes.map(b => !b.checked), publish: action === 'publish' };
+      if (action !== 'cancel') {
+        const txt = dialog.querySelector<HTMLTextAreaElement>('#rPubText'), post = dialog.querySelector<HTMLInputElement>('#rPubPost');
+        choice = { omit: boxes.map(b => !b.checked), publish: action === 'publish', ...(txt ? { text: txt.value.trim(), post: !!post?.checked } : {}) };
+      }
       dialog.close();
     };
     dialog.onclose = () => { dialog.remove(); resolve(choice) };
@@ -139,7 +144,7 @@ export function onEditionRequest(run: (d: { recording: number; chapters: string[
 export const EDITION_CSS = `
 #rReview{width:min(580px,94vw);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
 #rReview::backdrop{background:#12141d88}
-.rReviewBody{display:grid;grid-template-rows:auto auto auto minmax(70px,1fr) auto auto;gap:12px;padding:18px;max-height:88dvh}
+.rReviewBody{display:grid;grid-template-rows:auto auto auto minmax(70px,1fr);grid-auto-rows:auto;gap:12px;padding:18px;max-height:88dvh}
 .rReviewBody h2,.rReviewBody p{margin:0}.rReviewBody h2 .ic{vertical-align:-3px}
 .rReviewList{overflow:auto;border-block:1px solid var(--line);overscroll-behavior:contain}
 .rReviewList label{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:8px 4px;cursor:pointer;overflow-wrap:anywhere}
@@ -147,7 +152,8 @@ export const EDITION_CSS = `
 .rReviewList small{display:block;color:var(--mut)}
 .rReviewList input{width:18px;height:18px;accent-color:var(--acc)}
 .rReviewList label:has(input:not(:checked)){color:var(--mut)}
-.reds{display:grid;gap:4px}.reds a{color:var(--sup)}
+.rtxt{display:grid;gap:4px}.rtxt textarea{font:inherit;min-height:2.6em;resize:vertical}
+.reds{display:grid;gap:4px;min-width:0}.reds a{color:var(--sup)}.reds button{white-space:normal;max-width:100%;height:auto;min-height:34px;text-align:left}
 .rpub{font-size:12px;color:var(--mut);white-space:nowrap}.rpub a{color:var(--sup)}.rpub.changed{color:#b35c00}
 .rchaps .romit{color:var(--mut);font-size:12px}
 .rchaps>li.omit .rt,.rchaps>li.omit input[data-f=title]{opacity:.55}

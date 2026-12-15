@@ -177,6 +177,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PATCH /api/practice/work/{id}", s.auth(s.patchWork))
 	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
+	s.sessionRoutes(mux)
 	s.overlegRoutes(mux)
 	s.talkRoutes(mux, limits)
 
