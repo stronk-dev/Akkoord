@@ -11,6 +11,9 @@
 #
 # Creates the system user "akkoord" if missing, installs/updates the systemd
 # unit "akkoord" (data in /var/lib/akkoord) and restarts it. The reverse proxy and TLS are set up separately.
+# For Nginx, keep client_max_body_size 32m in the location for
+# /api/recordings/{id}/chunk only. The browser sends 16 MiB per PUT.
+# A proxy 413 leaves the upload at 0% even while local analysis progresses.
 # Reports whether ffmpeg is on the host (optional, for recordings; not installed by this script).
 set -euo pipefail
 cd "$(dirname "$0")/.."
