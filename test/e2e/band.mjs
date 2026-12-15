@@ -14,12 +14,33 @@ try {
   await A.go('/grepen');
   check((await A.setNames()).length === 1, 'logged out: sample collectie present');
 
+  // Settings from before they followed the account: this device's old values seed the account on joining.
+  await A.ev(`localStorage.setItem('akkoord.settings', JSON.stringify({chordBold:false}))`);
   await A.go(INV1.replace(BASE, ''));
   check(!(await A.ev(`return document.getElementById('inbox').hidden`)), 'invite: banner shown');
   check((await A.text('#inbT')).includes('Testband'), 'invite: names the band');
   await A.type('#inbName', 'Anna'); await A.ev(`document.querySelector('#inbA .pri').click()`);
   check(await A.until(`return document.getElementById('who').textContent.includes('Testband')`), 'joined: shell shows band');
   check(await A.ev(`return location.pathname`) === '/liedjes', 'joined: lands on Liedjes');
+  check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.rev===1&&r.settings.chordBold===false`), 'settings: old device settings seed the account',
+    await A.ev(`return (await fetch('/api/me/settings')).json()`));
+
+  // Ik-menu: the picture in the header opens Mijn profiel / Instellingen / Account (also on right click).
+  const menu = P => P.ev(`return [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+  await A.click('#whoBtn');
+  let items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
+  check(['Mijn profiel', 'Instellingen', 'Account', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))), 'ik-menu: profile, settings, account, sign out', items);
+  check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
+  check(await A.until(`return location.pathname==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings [data-set=instrument]')`), 'ik-menu: Instellingen is its own page');
+  const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
+  for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
+  items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
+  check((items||[]).some(t => t.startsWith('Account')), 'ik-menu: right click opens it too', items);
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account')).click()`);
+  check(await A.until(`return location.pathname==='/ik/account'&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account page (recovery, devices)');
+  await A.go('/ik');
+  check(await A.until(`return !!document.querySelector('#ikProfile #prName')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='profiel'`), 'ik: /ik is Mijn profiel');
   await A.go('/grepen');
   check((await A.setNames())[0].includes('alleen hier'), 'joined: pre-existing collectie is device-only', await A.setNames());
   check((await A.sheets()).length === 0, 'joined: nothing uploaded without asking');
@@ -36,7 +57,7 @@ try {
   check(sh && sh[0].rev === 2, 'edit: added chord synced', sh && sh.map(s => [s.rev, s.chords.length]));
 
   // Instrument per device: ukulele shows 4-string grips, and its picks say so.
-  await A.go('/band'); await A.click('[data-set=instrument][data-v=ukulele]');
+  await A.go('/ik/instellingen'); await A.click('[data-set=instrument][data-v=ukulele]');
   await A.go('/grepen'); await A.click('[data-gtab=lib]');
   check(await A.until(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 108 ')`), 'ukulele: library shows 4-string diagrams',
     await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')`));
@@ -45,12 +66,12 @@ try {
   sh = await A.until(`const s=await (await fetch('/api/sheets')).json();return s[0].chords.length===6&&s`);
   check(sh && sh[0].chords[5].i === 'ukulele' && sh[0].chords[5].f.length === 4, 'ukulele: grip stored with its instrument', sh && sh[0].chords[5]);
   await A.ev(`document.getElementById('inspX').click()`);
-  await A.go('/band'); await A.click('[data-set=instrument][data-v=guitar]');
+  await A.go('/ik/instellingen'); await A.click('[data-set=instrument][data-v=guitar]');
   await A.go('/grepen'); await A.click('[data-gtab=coll]');
   check(await A.until(`return [...document.querySelectorAll('#gCards .inst')].map(e=>e.textContent).join()==='Ukelele'`), 'guitar: the ukulele grip in a collectie is labelled');
   check(await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 148 ')`), 'guitar: library back to 6 strings');
 
-  await A.go('/band');
+  await A.go('/band/leden');
   await A.click('[data-b=inv]');
   const invite = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
   check(/^testband\/[a-z]+-\d\d-[a-z]+-\d\d$/.test(invite), 'invite: readable band code');
@@ -72,13 +93,34 @@ try {
   check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');
   await B.size(1280, 900);
   await A.send('Page.bringToFront');
-  await A.until(`return !!document.querySelector('[data-revoke]')`);
-  await A.click('[data-revoke]'); await A.click('[data-revoke]');
+  await A.go('/band/instellingen');
+  await A.until(`return !!document.querySelector('#activeLinks [data-revoke]')`);
+  // Right click on a link: revoke from the menu, then confirm on the button.
+  const [lx, ly] = await A.ev(`const g=document.querySelector('#activeLinks .grant');g.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=g.getBoundingClientRect();return [r.x+20,r.y+10]`);
+  for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: lx, y: ly, button: 'right', buttons: 2, clickCount: 1 });
+  items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
+  check((items||[]).some(t => t.startsWith('Kenmerk kopiëren')) && (items||[]).some(t => t.startsWith('Intrekken')), 'links: right click offers copy and revoke', items);
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Intrekken')).click()`);
+  await A.click('#activeLinks [data-revoke]');
   check(await A.until(`return (await fetch('/api/invites/'+${JSON.stringify(invite)})).status===404`), 'invite revoked');
   await B.go('/grepen');
   check(await B.until(`return [...document.querySelectorAll('#gSets option')].some(o=>o.textContent.startsWith('ii–V–I in C')&&!o.textContent.includes('alleen'))`), 'member B: pulled band collectie', await B.setNames());
-  await B.go('/band');
+  await B.go('/band/leden');
   check(await B.until(`return document.querySelector('.members').textContent.includes('Anna')`), 'member B: sees Anna in member list');
+  // Band profile: a gallery of members with avatar, roles, presence and a "nieuw" badge.
+  await B.go('/band');
+  check(await B.until(`const c=[...document.querySelectorAll('#bGallery .mcard')];return c.length===2&&c.some(x=>x.textContent.includes('Anna'))&&c.some(x=>x.textContent.includes('Bas'))&&c.every(x=>x.querySelector('.av'))`), 'gallery: both members with an avatar',
+    await B.ev(`return document.getElementById('bGallery')?.textContent`));
+  check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
+  check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&document.querySelectorAll('#bTabs a').length===3`), 'band: Profiel / Leden / Bandinstellingen tabs');
+  const [cx, cy] = await B.ev(`const c=[...document.querySelectorAll('#bGallery .mcard')].find(x=>x.textContent.includes('Anna'));c.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
+  for (const type of ['mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: cx, y: cy, button: 'right', buttons: 2, clickCount: 1 });
+  items = await B.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
+  check(['Profiel bekijken', 'Naam kopiëren', 'Uit de band halen'].every(l => (items||[]).some(t => t.startsWith(l))), 'gallery: right click on a member', items);
+  await B.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Profiel bekijken')).click()`);
+  check(await B.until(`return document.getElementById('inspT').textContent==='Anna'&&document.getElementById('inspB').textContent.includes('Rollen')`), 'gallery: member profile in the inspector');
+  await B.ev(`document.getElementById('inspX').click()`);
 
   // Planner: A can on an evening, B sees it; a covered required role turns it green; plan a gig.
   const day = await A.ev(`const d=new Date();d.setDate(d.getDate()+3);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
@@ -96,20 +138,24 @@ try {
   // Roles live in the profile (header name); the planner shows them read-only.
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
   await A.click('#whoBtn');
-  await A.until(`return document.getElementById('inspT').textContent==='Mijn profiel'&&!!document.querySelector('[data-prole="zang"]')`);
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Mijn profiel')).click()`);
+  await A.until(`return location.pathname==='/ik'&&!!document.querySelector('#ikProfile [data-prole="zang"]')`);
   await A.click('[data-prole="zang"]');
-  check(await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')&&document.querySelector('.plmyroles')?.textContent.includes('zang')`), 'profile: role edit shows in planner',
+  await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')`);
+  await A.go('/planner/' + day.slice(0, 7));
+  check(await A.until(`return document.querySelector('.plmyroles')?.textContent.includes('zang')`), 'profile: role edit shows in planner',
     await A.ev(`return document.querySelector('.plmyroles')?.textContent`));
+  await A.go('/ik');
   // Avatar: no picture yet = initials; upload one (downscaled in the page) = an <img> everywhere.
   check(await A.ev(`return document.querySelector('#whoBtn span.av')?.textContent==='A'`), 'avatar: initials before upload');
   await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#e2462c';g.fillRect(0,0,600,400);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'me.png',{type:'image/png'}));
     const i=document.getElementById('prFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await A.until(`const i=document.querySelector('#whoBtn img.av');return i&&i.complete&&i.naturalWidth===256&&document.querySelector('#inspB img.prav')`), 'avatar: upload shows an <img> (256 px)',
+  check(await A.until(`const i=document.querySelector('#whoBtn img.av');return i&&i.complete&&i.naturalWidth===256&&document.querySelector('#ikProfile img.prav')`), 'avatar: upload shows an <img> (256 px)',
     await A.ev(`return document.getElementById('who').innerHTML.slice(0,300)`));
+  await A.go('/planner/' + day.slice(0, 7));
   check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
-  await A.ev(`document.getElementById('inspX').click()`);
   // One button confirms the whole schedule, any time.
   check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Mijn rooster bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
   await A.click('#plHead [data-a=confirmAll]');
@@ -160,13 +206,15 @@ try {
 
   // Joining under an existing name warns first.
   await A.send('Page.bringToFront');
-  await A.go('/band'); await A.click('[data-b=inv]');
+  await A.go('/band/leden'); await A.click('[data-b=inv]');
   const inv2 = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
   await C.go('/i/' + inv2);
   await C.type('#inbName', 'anna'); await C.click('#inbA .pri');
   check(await C.until(`return document.getElementById('inbT').textContent.includes('Ben jij anna?')`), 'join: same name warns', await C.text('#inbT'));
   await C.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Niet nu').click()`);
   check(await C.ev(`return (await fetch('/api/me')).status`) === 401, 'join: warning did not log in');
+  await A.go('/band/instellingen');
+  await A.until(`return !!document.querySelector('[data-revoke]')`);
   await A.click('[data-revoke]'); await A.click('[data-revoke]');
   await A.until(`return !document.querySelector('[data-revoke]')`);
 
@@ -215,9 +263,9 @@ try {
   check(band(await B.setNames()) === band(await A.setNames()), 'delete: B follows', { a: await A.setNames(), b: await B.setNames() });
 
   // Device link: second device logs in as Anna, no new member.
-  await A.go('/band'); await A.until(`return document.querySelector('[data-b=dev]')`);
+  await A.go('/ik/account'); await A.until(`return document.querySelector('[data-b=dev]')`);
   await A.click('[data-b=dev]');
-  const dev = await A.until(`return document.querySelector('#bMsg a')?.pathname`);
+  const dev = await A.until(`return document.querySelector('#devMsg a')?.pathname`);
   check(/^\/d\/[a-z]+-\d\d-[a-z]+$/.test(dev), 'device link: readable code');
   const D = await page();
   await D.go(dev);
@@ -226,16 +274,65 @@ try {
   await D.click('#inbA .pri');
   const devicePin = await D.until(`return document.querySelector('#inbT .plate')?.textContent`);
   await A.send('Page.bringToFront'); await A.pull();
-  check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(devicePin)}`), 'pairing: owner sees matching number');
+  check(await A.until(`return document.querySelector('#devRequests .plate')?.textContent===${JSON.stringify(devicePin)}`), 'pairing: owner sees matching number (Account)');
   await A.click('[data-allow]');
   await D.send('Page.bringToFront');
   const dme = await D.until(`const r=await fetch('/api/me');return r.ok&&(await r.json())`);
   check(dme && dme.name === 'Anna', 'device link: second device is Anna');
   check((await A.ev(`return (await (await fetch('/api/members')).json()).length`)) === 2, 'device link: no new member');
 
+  // Settings follow the account: set on one device, shown on the other (live, no reload).
+  await D.go('/liedjes');
+  check(await D.until(`return getComputedStyle(document.documentElement).getPropertyValue('--ak-chord-w').trim()==='400'`), 'settings: second device starts from the account (seeded chordBold)');
+  await A.send('Page.bringToFront');
+  await A.go('/ik/instellingen');
+  await A.click('[data-set=chordColor][data-v=blue]');
+  check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.settings.chordColor==='blue'`), 'settings: saved to the account');
+  check(await A.until(`return document.getElementById('ikSync').textContent.includes('Bewaard in je account')`), 'settings: says it is in the account');
+  // (Headless background pages are hidden, so their live channel is closed: open the page again.)
+  await D.go('/liedjes');
+  check(await D.until(`return getComputedStyle(document.documentElement).getPropertyValue('--ak-chord').trim()==='#1f45c7'`, 9000), 'settings: second device of the same member follows',
+    await D.ev(`return [getComputedStyle(document.documentElement).getPropertyValue('--ak-chord'), localStorage.getItem('akkoord.settings'), localStorage.getItem('akkoord.settings.sync'), document.hidden, location.pathname, await (await fetch('/api/me/settings')).text(), await (await fetch('/api/me')).text()]`));
+  check(await B.ev(`return (await (await fetch('/api/me/settings')).json()).settings.chordColor===undefined`), 'settings: another member is not affected');
+  // Device override: stage letters only on this device; the account value elsewhere is untouched.
+  await D.go('/ik/instellingen');
+  await D.ev(`const c=document.querySelector('[data-devonly=stageScale]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await D.click('[data-set=stageScale][data-v="1.5"]');
+  check(await D.until(`return document.querySelector('[data-field=stageScale]').classList.contains('local')&&JSON.parse(localStorage.getItem('akkoord.settings.device')).stageScale===1.5`), 'override: marked alleen op dit apparaat');
+  await A.send('Page.bringToFront');
+  await A.click('[data-set=stageScale][data-v="0.8"]');
+  check(await A.until(`return (await (await fetch('/api/me/settings')).json()).settings.stageScale===0.8`), 'override: the other device saves the account value');
+  await A.click('[data-set=lefty][data-v="true"]');
+  await A.until(`return (await (await fetch('/api/me/settings')).json()).settings.lefty===true`);
+  await D.go('/ik/instellingen');
+  check(await D.until(`return document.querySelector('[data-set=lefty][data-v="true"]')?.classList.contains('on')`, 9000), 'override: account changes still arrive on the overriding device');
+  check(await D.ev(`return document.querySelector('[data-set=stageScale][data-v="1.5"]').classList.contains('on')&&JSON.parse(localStorage.getItem('akkoord.settings')).stageScale===0.8`), 'override: this device keeps its own value');
+  await D.ev(`const c=document.querySelector('[data-devonly=stageScale]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await D.until(`return document.querySelector('[data-set=stageScale][data-v="0.8"]').classList.contains('on')`), 'override: unmarking follows the account again');
+  await A.send('Page.bringToFront');
+  await A.click('[data-set=lefty][data-v="false"]');
+
+  // Band profile: bio and logo (any member), band name under Bandinstellingen; B sees it.
+  await A.go('/band');
+  await A.click('[data-b=edit]');
+  await A.ev(`document.getElementById('bBio').value='Wij spelen op vrijdag.\\nVooral eigen werk.'`);
+  await A.ev(`const c=document.createElement('canvas');c.width=500;c.height=300;const g=c.getContext('2d');g.fillStyle='#1f45c7';g.fillRect(0,0,500,300);
+    const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'logo.png',{type:'image/png'}));
+    const i=document.getElementById('bLogoFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`const i=document.querySelector('.bhead img.blogo');return i&&i.complete&&i.naturalWidth===256`), 'band profile: logo uploaded (256 px)');
+  await A.ev(`document.getElementById('bEdit').requestSubmit()`);
+  check(await A.until(`return document.querySelector('.bhead .bbio')?.textContent==='Wij spelen op vrijdag.\\nVooral eigen werk.'&&!document.getElementById('bEdit')`), 'band profile: bio saved',
+    await A.ev(`return document.querySelector('.bhead')?.textContent`));
+  await A.go('/band/instellingen');
+  await A.type('#bNameIn', 'Testband Plus');
+  check(await A.until(`return document.getElementById('who').textContent.includes('Testband Plus')&&document.getElementById('bName').textContent==='Testband Plus'`), 'band settings: rename shows in the header');
+  await B.send('Page.bringToFront'); await B.go('/band');
+  check(await B.until(`return document.getElementById('bName')?.textContent==='Testband Plus'&&document.querySelector('.bhead .bbio')?.textContent.startsWith('Wij spelen')&&!!document.querySelector('.bhead img.blogo')`), 'band profile: B sees name, bio and logo');
+  await A.send('Page.bringToFront');
+
   // Revoke another device, then recover from a clean browser with no active sessions.
   await A.send('Page.bringToFront');
-  await A.click('#myDevices summary');
+  await A.go('/ik/account');
   check(await A.until(`return !!document.querySelector('[data-signout]')`), 'devices: paired browser listed');
   await A.click('[data-signout]'); await A.click('[data-signout]');
   check(await D.until(`return (await fetch('/api/me')).status===401`), 'devices: paired browser signed out');
@@ -249,24 +346,26 @@ try {
 
   // Logout drops band collecties from the device.
   await A.click('[data-b=out]');
-  check(await A.until(`return document.getElementById('bBand').textContent.includes('Niet aangemeld')`), 'logout: back to logged out');
+  check(await A.until(`return document.getElementById('who').textContent.includes('Niet aangemeld')&&!!document.querySelector('#ikAccount #restoreForm')`), 'logout: back to logged out, Account offers recovery');
+  await A.go('/band');
+  check(await A.until(`return document.getElementById('bBand').textContent.includes('Niet aangemeld')`), 'logout: band view says not in a band');
   await A.go('/grepen');
   check(!(await A.setNames()).some(n => n.startsWith('Versie')), 'logout: band collecties removed from device', await A.setNames());
   check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'logout: session gone');
 
   await D.send('Page.bringToFront');
   await D.size(375,750);
-  await D.go('/band'); await D.click('#restore summary');
+  await D.go('/ik/account');
   await D.type('#restoreWords', words);
   await D.click('#restoreForm button');
   check(await D.until(`const r=await fetch('/api/me');return r.ok&&(await r.json()).id===${dme.id}&&!!document.querySelector('#generate')`), 'recovery: original member restored, can create a fresh code');
   check(await D.ev(`return (await (await fetch('/api/members')).json()).length===2`),'recovery: no duplicate member');
   await D.click('#generate');
-  check(await D.until(`return !!document.querySelector('#activate') && document.querySelector('#vBand').scrollWidth<=375`),'recovery: words fit mobile');
+  check(await D.until(`return !!document.querySelector('#activate') && document.querySelector('#vIk').scrollWidth<=375`),'recovery: words fit mobile');
   await D.click('#discard');
   await D.size(1280,900);
   // Bas removes Anna (two clicks): her other device is logged out too.
-  await B.go('/band'); await B.until(`return document.querySelector('[data-rm]')`);
+  await B.go('/band/leden'); await B.until(`return document.querySelector('[data-rm]')`);
   await B.click('[data-rm]'); await B.click('[data-rm]');
   check(await D.until(`return (await fetch('/api/me')).status===401`), 'remove member: their devices are logged out');
   finish();

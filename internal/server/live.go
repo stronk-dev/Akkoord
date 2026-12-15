@@ -140,8 +140,11 @@ func topicOf(path string) string {
 	if strings.HasSuffix(rest, "/chunk") {
 		return "" // upload progress is nobody else's business
 	}
+	if rest == "me/settings" {
+		return "settings" // the member's other devices pick up the change (clients filter by member)
+	}
 	switch t {
-	case "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda":
+	case "band", "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda":
 		return t
 	}
 	// Conversations, messages, spaces and notices are announced by their
