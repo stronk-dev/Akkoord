@@ -496,6 +496,7 @@ textarea#src:focus-visible{outline:none}
 /* ---- stage + print ---- */
 #stage{position:fixed;inset:0;background:#fff;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:grab;touch-action:pan-y}#stage.grabbing{cursor:grabbing;user-select:none}#stage.scroll{touch-action:auto}
 #stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
+#stageDots{position:fixed;left:50%;bottom:14px;translate:-50% 0;z-index:51;display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:20px;background:#f6f3efd9;color:#6b645c;font-size:12.5px;font-variant-numeric:tabular-nums}#stageDots[hidden]{display:none}#stageDots button{width:10px;height:10px;min-width:0;min-height:0;padding:0;border-radius:50%;border:1.5px solid #8a8078;background:transparent}#stageDots button.on{background:var(--acc);border-color:var(--acc);width:22px;border-radius:6px}#stageDots span{margin-left:4px}@media (max-width:700px){#stageDots{bottom:auto;top:8px}}
 #stageNav{position:fixed;right:12px;bottom:10px;z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}
 #stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8;min-width:38px}
 #stageNav .grp{display:inline-flex;align-items:center;gap:4px;background:#f6f3efcc;border-radius:12px;padding:3px}
@@ -668,6 +669,7 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
 <div id="toast" role="status" hidden></div>
 <div id="stage" hidden></div>
 <div id="stageBar" hidden><i></i></div>
+<div id="stageDots" hidden></div>
 <div id="stageNav" hidden><akkoord-mascot id="stageMascot"></akkoord-mascot>
   <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>

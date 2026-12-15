@@ -169,6 +169,11 @@ try {
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
   // Stage: swipe the page to turn it; a tap in the middle does nothing.
   await A.click('#sStage'); await sleep(500);
+  await A.size(900, 420); await sleep(400); // a small landscape stage: the song needs several pages
+  const lay0 = await A.text('#stageLay');
+  for (let i = 0; i < 3 && (await A.text('#stageLay')) !== 'Pagina’s'; i++) { await A.click('#stageLay'); await sleep(300) }
+  await A.ev(`document.getElementById('toast').hidden=true`);
+  check(/^1\/\d/.test(await A.text('#stageP')), 'stage: the test song has several pages', [await A.text('#stageP'), await A.text('#stageLay')]);
   if (/^1\/\d/.test(await A.text('#stageP'))) {
     const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);
@@ -176,8 +181,24 @@ try {
     check((await A.text('#stageP')).startsWith('2/'), 'stage: swipe turns the page', await A.text('#stageP'));
     await sm('mousePressed', W / 2, H / 2); await sm('mouseReleased', W / 2, H / 2); await sleep(300);
     check((await A.text('#stageP')).startsWith('2/'), 'stage: a tap in the middle does not turn');
+    const dots = await A.ev(`const d=document.getElementById('stageDots');return {shown:!d.hidden,n:d.querySelectorAll('button').length,on:[...d.querySelectorAll('button')].findIndex(b=>b.classList.contains('on')),t:d.querySelector('span').textContent,pages:document.getElementById('stage').children.length}`);
+    check(dots.shown && dots.n === dots.pages && dots.on === 1 && dots.t.startsWith('2 /'), 'stage: page dots show how many pages and which one', dots);
+    const same = await A.ev(`window.__pg=document.querySelector('#stage .ak-page');return true`);
+    await A.click('#stageDots [data-pg="0"]'); await sleep(200);
+    check((await A.text('#stageP')).startsWith('1/') && await A.ev(`return document.querySelector('#stage .ak-page')===window.__pg`), 'stage: a dot jumps to its page without rebuilding the pages');
   }
-  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  for (let i = 0; i < 3 && (await A.text('#stageLay')) !== lay0; i++) { await A.click('#stageLay'); await sleep(200) }
+  await A.size(1300, 900); await sleep(300);
+  // Drawing mode on stage: closing the stage also closes the pen bar.
+  await A.ev(`document.getElementById('stageInk').hidden||document.getElementById('stageInk').click()`); await sleep(200);
+  const inkOn = await A.ev(`return !document.getElementById('inkBar').hidden`);
+  // Leaving browser fullscreen (Esc, taken by the browser) closes the stage in one go.
+  await A.ev(`Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>document.documentElement});document.dispatchEvent(new Event('fullscreenchange'))`); await sleep(100);
+  await A.ev(`Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>null});document.dispatchEvent(new Event('fullscreenchange'))`); await sleep(300);
+  check(await A.ev(`return document.getElementById('stage').hidden`), 'stage: leaving fullscreen closes the stage (one Esc)');
+  if (inkOn) check(await A.ev(`return document.getElementById('inkBar').hidden`), 'stage: closing it hides the pen bar');
+  await A.ev(`delete document.fullscreenElement`);
+  if (!(await A.ev(`return document.getElementById('stage').hidden`))) { await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300) }
   // Papier: Pagina shows one whole page (arrows flip), Alles every page, Breedte scrolls.
   if (/2 pagina/.test(await A.text('#pInfo'))) {
     await A.click('.pctl [data-pf=page]'); await sleep(300);
