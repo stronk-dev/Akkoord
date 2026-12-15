@@ -43,18 +43,18 @@ const (
 type jobView struct {
 	ID        int64   `json:"id"`
 	Recording int64   `json:"recording"`
-	Kind      string  `json:"kind"` // probe | peaks | proxy | short | chapter | edition
+	Kind      string  `json:"kind"` // probe | peaks | proxy | short | chapter | publish
 	Chapter   string  `json:"chapter,omitempty"`
 	State     string  `json:"state"` // queued | running | done | failed
 	Progress  float64 `json:"progress"`
 	Error     string  `json:"error,omitempty"`
-	Result    int64   `json:"result,omitempty"` // edition: the new recording
+	Result    int64   `json:"result,omitempty"` // publish: takes made so far
 }
 
 type job struct {
 	jobView
 	ws, by  int64
-	rev     int64 // edition: the source revision that was selected
+	rev     int64 // publish: the source revision that was selected
 	ended   time.Time
 	lastPub time.Time
 	cancel  context.CancelFunc
@@ -116,7 +116,7 @@ func (j *jobRunner) addRev(ws, rec, by, rev int64, kind, chapter string) jobView
 			return q.jobView
 		}
 	}
-	if j.cur != nil && kind == "edition" && j.cur.Recording == rec && j.cur.Kind == kind && j.cur.rev == rev {
+	if j.cur != nil && kind == "publish" && j.cur.Recording == rec && j.cur.Kind == kind && j.cur.rev == rev {
 		return j.cur.jobView // the same selection is being cut right now
 	}
 	j.next++
@@ -418,8 +418,8 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 			return err
 		}
 		return s.renderJob(ctx, q, rec, file)
-	case "edition":
-		return s.editionJob(ctx, q, rec, file)
+	case "publish":
+		return s.takesJob(ctx, q, rec, file)
 	}
 	return fmt.Errorf("unknown job %q", q.Kind)
 }

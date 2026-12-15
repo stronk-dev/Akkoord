@@ -306,10 +306,11 @@ func TestConversationsMigration(t *testing.T) {
 	}
 }
 
-// 0020: editions and keepers. Existing recordings keep their round and stay
-// whole (unlike the private-draft model it replaces, nothing is demoted), an
-// edition's link to its source is severed, not cascaded, when the source goes.
-func TestRecordingEditionsMigration(t *testing.T) {
+// 0020: published takes and keepers. Existing recordings keep their round
+// and stay whole (unlike the private-draft model it replaces, nothing is
+// demoted); one published take per source chapter, more takes per source;
+// a take's link to its source is severed, not cascaded, when the source goes.
+func TestRecordingTakesMigration(t *testing.T) {
 	ctx := context.Background()
 	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "old.db")+"?_pragma=foreign_keys(1)")
 	if err != nil {
@@ -329,13 +330,21 @@ func TestRecordingEditionsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := conn.QueryRow(`SELECT count(*) FROM recordings WHERE source_id IS NULL AND source_rev = 0 AND kept = 0 AND
+	if err := conn.QueryRow(`SELECT count(*) FROM recordings WHERE source_id IS NULL AND source_chapter = '' AND source_rev = 0 AND source_spec = '' AND kept = 0 AND
 		((id = 1 AND state = 'published' AND visibility = 'band' AND rev = 5) OR (id = 2 AND state = 'draft' AND visibility = 'private' AND rev = 2))`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("existing recordings changed: %d %v", n, err)
 	}
-	if _, err := conn.Exec(`INSERT INTO recordings(id, workspace_id, day, uploaded_by, state, size, received, visibility, source_id, source_rev)
-		VALUES (3, 1, '2026-02-01', 1, 'published', 64, 64, 'band', 2, 2)`); err != nil {
-		t.Fatal(err)
+	take := `INSERT INTO recordings(id, workspace_id, day, uploaded_by, state, size, received, visibility, source_id, source_chapter, source_rev)
+		VALUES (?, 1, '2026-02-01', 1, ?, 64, 64, 'band', 2, ?, 2)`
+	for _, row := range []struct {
+		id        int
+		state, ch string
+		ok        bool
+	}{{3, "published", "a", true}, {4, "published", "b", true}, {5, "published", "a", false}, {6, "draft", "a", true}, {7, "uploading", "a", true}} {
+		_, err := conn.Exec(take, row.id, row.state, row.ch)
+		if (err == nil) != row.ok {
+			t.Fatalf("take %d (%s, chapter %s): %v", row.id, row.state, row.ch, err)
+		}
 	}
 	if _, err := conn.Exec(`UPDATE recordings SET state = 'published' WHERE id = 2`); err != nil {
 		t.Fatalf("sharing a whole recording is still allowed: %v", err)
@@ -344,8 +353,9 @@ func TestRecordingEditionsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var src sql.NullInt64
+	var ch string
 	var rev int64
-	if err := conn.QueryRow(`SELECT source_id, source_rev FROM recordings WHERE id = 3`).Scan(&src, &rev); err != nil || src.Valid || rev != 2 {
-		t.Fatalf("edition after deleting its source: %v %d %v", src, rev, err)
+	if err := conn.QueryRow(`SELECT source_id, source_chapter, source_rev FROM recordings WHERE id = 3`).Scan(&src, &ch, &rev); err != nil || src.Valid || ch != "a" || rev != 2 {
+		t.Fatalf("take after deleting its source: %v %q %d %v", src, ch, rev, err)
 	}
 }

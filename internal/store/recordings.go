@@ -146,7 +146,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	if r.Parent != 0 {
 		r.Cuts = json.RawMessage(cuts)
 	}
-	r.Edition = r.SourceRev > 0
+	r.Take = r.SourceRev > 0
 	return r, err
 }
 
@@ -322,8 +322,8 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 	}
 	// A new recording is the uploader's own round until they share it.
 	// (A condensed version follows its parent; its own column is unused.)
-	// An edition uploaded from the browser carries its source (checked by the
-	// caller), the chapters the server planned and the browser's peaks.
+	// A take uploaded from the browser carries its source chapter (checked by
+	// the caller), the chapter the server planned and the browser's peaks.
 	chapters, peaks := "[]", "[]"
 	if r.Chapters != nil {
 		chapters = string(r.Chapters)
@@ -332,9 +332,9 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 		peaks = string(r.Peaks)
 	}
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
-		chapters_json, peaks_json, source_id, source_rev, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
-		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceRev, now(), now())
+		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec, now(), now())
 	if err != nil {
 		return Recording{}, err
 	}
