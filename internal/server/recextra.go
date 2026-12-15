@@ -34,7 +34,7 @@ const (
 func (s *server) shortMeta(w http.ResponseWriter, r *http.Request, q *recReq) (store.Recording, string) {
 	m := member(r)
 	p, err := s.st.RecordingFor(r.Context(), m, q.Parent)
-	if errors.Is(err, store.ErrNotFound) || err == nil && (p.State == "uploading" || p.Parent != 0) {
+	if errors.Is(err, store.ErrNotFound) || err == nil && (p.State != "draft" || p.Parent != 0) {
 		writeErr(w, http.StatusBadRequest, "unknown recording")
 		return store.Recording{}, ""
 	}

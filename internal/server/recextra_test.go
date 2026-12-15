@@ -6,11 +6,36 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
+
+// A synthetic edition for handler tests that do not require an encoder.
+// Real sample selection and publication are covered by the edition tests.
+func fixtureEdition(t *testing.T, c *client, st *store.Store, dir string, src recDoc) recDoc {
+	t.Helper()
+	res, err := st.DB.Exec(`INSERT INTO recordings (workspace_id,uploaded_by,name,day,state,ext,mime,size,received,source_rev)
+ SELECT workspace_id,uploaded_by,name,day,'published','mp3','audio/mpeg',1000,1000,rev FROM recordings WHERE id=?`, src.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	if err := os.WriteFile(filepath.Join(dir, itoa(id)+".mp3"), fakeMP3(1000), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := c.do("DELETE", "/api/recordings/"+itoa(src.ID), nil, nil); code != 204 {
+		t.Fatal(code)
+	}
+	var rec recDoc
+	if code := c.do("GET", "/api/recordings/"+itoa(id), nil, &rec); code != 200 {
+		t.Fatal(code)
+	}
+	return rec
+}
 
 // recWithSong makes a band song and a published recording of 600 s with one
 // chapter linked to it, uploaded by c.
-func recWithSong(t *testing.T, c *client) (rec recDoc, song int64) {
+func recWithSong(t *testing.T, c *client, st *store.Store, dir string) (rec recDoc, song int64) {
 	t.Helper()
 	var s struct{ ID int64 }
 	if code := c.do("POST", "/api/songs", map[string]string{"body": "Title: Een\n\n[Intro]\nC\n"}, &s); code != 201 && code != 200 {
@@ -20,6 +45,7 @@ func recWithSong(t *testing.T, c *client) (rec recDoc, song int64) {
 	c.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-12", "size": len(data)}, &rec)
 	chunk(c, rec.ID, 0, data)
 	c.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, &rec)
+	rec = fixtureEdition(t, c, st, dir, rec)
 	edit := map[string]any{"name": "Repetitie", "day": "2026-12-12", "state": "published", "duration": 600.0, "rev": rec.Rev,
 		"chapters": []any{map[string]any{"start": 30, "end": 200, "title": "Een", "song": s.ID}, map[string]any{"start": 250, "end": 400, "title": "Twee"}},
 		"skips":    []any{map[string]any{"start": 0, "end": 30}, map[string]any{"start": 200, "end": 250}}}
@@ -30,10 +56,10 @@ func recWithSong(t *testing.T, c *client) (rec recDoc, song int64) {
 }
 
 func TestRecordingChapterIDsAndMarkers(t *testing.T) {
-	ts, st, _ := setupRec(t, 1<<20)
+	ts, st, dir := setupRec(t, 1<<20)
 	ws, _ := st.CreateWorkspace(context.Background(), "One")
 	a := joined(t, ts, st, ws, "Anna")
-	rec, _ := recWithSong(t, a)
+	rec, _ := recWithSong(t, a, st, dir)
 	if len(rec.Chapters) != 2 || rec.Chapters[0].ID == "" || rec.Chapters[0].ID == rec.Chapters[1].ID {
 		t.Fatalf("chapters get distinct ids: %+v", rec.Chapters)
 	}
@@ -80,14 +106,14 @@ func TestRecordingChapterIDsAndMarkers(t *testing.T) {
 }
 
 func TestRecordingComments(t *testing.T) {
-	ts, st, _ := setupRec(t, 1<<20)
+	ts, st, dir := setupRec(t, 1<<20)
 	ctx := context.Background()
 	ws1, _ := st.CreateWorkspace(ctx, "One")
 	ws2, _ := st.CreateWorkspace(ctx, "Two")
 	a := joined(t, ts, st, ws1, "Anna")
 	b := joined(t, ts, st, ws1, "Bas")
 	x := joined(t, ts, st, ws2, "X")
-	rec, _ := recWithSong(t, a)
+	rec, _ := recWithSong(t, a, st, dir)
 	path := "/api/recordings/" + itoa(rec.ID) + "/comments"
 
 	type cm struct {
@@ -171,14 +197,14 @@ func TestRecordingComments(t *testing.T) {
 }
 
 func TestRecordingTakes(t *testing.T) {
-	ts, st, _ := setupRec(t, 1<<20)
+	ts, st, dir := setupRec(t, 1<<20)
 	ctx := context.Background()
 	ws1, _ := st.CreateWorkspace(ctx, "One")
 	ws2, _ := st.CreateWorkspace(ctx, "Two")
 	a := joined(t, ts, st, ws1, "Anna")
 	b := joined(t, ts, st, ws1, "Bas")
 	x := joined(t, ts, st, ws2, "X")
-	rec, song := recWithSong(t, a)
+	rec, song := recWithSong(t, a, st, dir)
 	ch := rec.Chapters[0].ID
 
 	type take struct {
@@ -255,7 +281,7 @@ func TestRecordingCondensedVersion(t *testing.T) {
 	a := joined(t, ts, st, ws1, "Anna")
 	b := joined(t, ts, st, ws1, "Bas")
 	x := joined(t, ts, st, ws2, "X")
-	rec, _ := recWithSong(t, a)
+	rec, _ := recWithSong(t, a, st, dir)
 
 	cuts := []any{map[string]any{"start": 0, "end": 30}, map[string]any{"start": 200, "end": 250}}
 	for name, bad := range map[string]map[string]any{
@@ -288,7 +314,18 @@ func TestRecordingCondensedVersion(t *testing.T) {
 		}
 		return sh
 	}
-	sh1 := upload(b, 100) // any member may make one
+	if code := b.do("POST", "/api/recordings", map[string]any{"parent": rec.ID, "size": 100, "duration": 520, "cuts": cuts}, nil); code != 400 {
+		t.Fatalf("cannot attach uploads to a published edition: %d", code)
+	}
+	path := "/api/recordings/" + itoa(rec.ID)
+	edit := map[string]any{"day": rec.Day, "state": "draft", "duration": 600, "rev": rec.Rev}
+	if code := b.do("PUT", path, edit, nil); code != 403 {
+		t.Fatalf("non-owner withdrawal = %d", code)
+	}
+	if code := a.do("PUT", path, edit, &rec); code != 200 {
+		t.Fatalf("withdrawal = %d", code)
+	}
+	sh1 := upload(a, 100)
 	var full struct {
 		recDoc
 		Short *struct {
@@ -316,12 +353,7 @@ func TestRecordingCondensedVersion(t *testing.T) {
 	if code := a.do("POST", "/api/recordings", map[string]any{"parent": sh1.ID, "size": 10, "duration": 5}, nil); code != 400 {
 		t.Fatalf("condensed of a condensed = %d", code)
 	}
-	// The short inherits the original's privacy, even for the short's creator.
-	path := "/api/recordings/" + itoa(rec.ID)
-	edit := map[string]any{"day": rec.Day, "state": "draft", "duration": 600, "rev": rec.Rev}
-	if code := a.do("PUT", path, edit, &rec); code != 200 {
-		t.Fatalf("unpublish = %d", code)
-	}
+	// A private condensed export stays private too.
 	for _, id := range []int64{rec.ID, sh1.ID} {
 		p := "/api/recordings/" + itoa(id) + "/audio"
 		if code, _, _ := b.raw("GET", p, nil, nil); code != 404 {
@@ -332,8 +364,8 @@ func TestRecordingCondensedVersion(t *testing.T) {
 		}
 	}
 	edit["state"], edit["rev"] = "published", rec.Rev
-	if code := a.do("PUT", path, edit, &rec); code != 200 {
-		t.Fatalf("republish = %d", code)
+	if code := a.do("PUT", path, edit, nil); code != 400 {
+		t.Fatalf("republish without rendering = %d", code)
 	}
 	// A new one replaces the old (row and file).
 	sh2 := upload(a, 120)

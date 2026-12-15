@@ -61,7 +61,7 @@ try {
     await A.ev(`const f=document.getElementById('rForm');return f&&[f.querySelector('[name=event]').value,f.querySelector('[name=day]').value,f.querySelector('[name=name]').value]`));
   await A.ev(`window.__chunks=[];const f0=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('/chunk'))window.__chunks.push(String(u));return f0(u,o)}`);
   await A.click('#rForm [type=submit]');
-  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&+m[1]`, 8000);
+  let id = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&+m[1]`, 8000);
   check(id > 0, 'upload starts: URL points at the recording', id);
 
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length&&r.peaks.length&&r`, 60000);
@@ -82,21 +82,32 @@ try {
 
   check(await A.ev(`return document.querySelector('#rMain').textContent.includes('Privéconcept')`), 'the uploader sees that the draft is private');
   check(await B.ev(`return !(await (await fetch('/api/recordings')).json()).some(r=>r.id===${id}) && (await fetch('/api/recordings/${id}/audio',{headers:{Range:'bytes=0-9'}})).status===404`), 'another member cannot list or play a draft');
+  const original = id;
   await A.click('[data-a=publish]');
-  check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).state==='published'`), 'published');
+  await A.click('#rReview [data-pick=none]');
+  check(await A.ev(`return document.querySelector('#rReview [data-pick=publish]').disabled`), 'cannot publish an empty selection');
+  await A.click('#rReview input');
+  await A.click('#rReview [data-pick=save]');
+  check(await A.until(`return (await (await fetch('/api/recordings/${original}')).json()).chapters[1].omit`), 'a rejected take is saved privately');
+  await A.go('/opnames/' + original);
+  await A.click('[data-a=publish]');
+  check(await A.ev(`return document.querySelectorAll('#rReview input:checked').length === 1`), 'selection survives a reload');
+  await A.click('#rReview [data-pick=all]');
+  await A.click('#rReview [data-pick=publish]');
+  const edition = await B.until(`const r=await (await fetch('/api/recordings')).json();return r.length===1 && r[0].state==='published' && r[0]`,30000);
+  check(edition && edition.id!==original && edition.rendered && edition.skips.length===0 && edition.chapters[0].start===0 && edition.chapters[0].end===edition.chapters[1].start, 'a separate band file has contiguous chapters',edition);
+  id=edition.id;
+  check(await B.ev(`return (await fetch('/api/recordings/${original}/audio',{headers:{Range:'bytes=0-9'}})).status===404`),'the source is still private');
+  check(await A.until(`return !!document.querySelector('[data-a=edition]')`), 'uploader sees the link to the finished edition');
+  // Delete only the synthetic original. Playback and all later checks use the independent file.
+  await A.click('[data-a=del]'); await A.click('[data-a=del]');
+  check(await A.until(`return (await fetch('/api/recordings/${original}')).status===404`),'private original removed');
 
-  // Bas listens; playback jumps over the talk between the songs.
   await B.go('/opnames/' + id);
-  check(await B.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===2&&!document.querySelector('#rChaps input')&&document.querySelector('#rList [data-id="${id}"]')`), 'second member: the recording, chapters in listen mode');
-  check(await B.until(`const a=document.getElementById('recAudio');return a.readyState>=1&&Math.abs(a.duration-130)<0.5`), 'audio loads from the server');
-  const gap = skips.find(s => s.start > 30);
-  await B.ev(`const a=document.getElementById('recAudio');a.currentTime=${gap.start - 1.2};window.__t=[];a.addEventListener('timeupdate',()=>window.__t.push(a.currentTime))`);
-  await B.ev(`document.getElementById('rSpeed').value='1.5';document.getElementById('rSpeed').dispatchEvent(new Event('change',{bubbles:true}))`);
-  await tap(B, '#rPlay');
-  const jumped = await B.until(`return document.getElementById('recAudio').currentTime>${gap.end + 0.3}`, 10000);
-  const times = await B.ev(`document.getElementById('recAudio').pause();return window.__t`);
-  check(jumped && !times.some(t => t > gap.start + 0.6 && t < gap.end - 0.1), 'playback skips the skipped range', { gap, times: times.map(t => +t.toFixed(2)) });
-  check(await B.ev(`return document.querySelector('#rChaps li.now')?.dataset.i`) === '1', 'the second chapter is now playing');
+  check(await B.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===2&&!document.querySelector('#rChaps input')&&!document.querySelector('#rAll')`), 'second member sees only final chapters');
+  check(await B.until(`const a=document.getElementById('recAudio');return a.readyState>=1&&Math.abs(a.duration-${edition.duration})<0.5&&a.duration<115`), 'playable file is physically shorter');
+  await B.ev(`document.getElementById('recAudio').currentTime=${edition.chapters[1].start+1}`);
+  check(await B.until(`return document.querySelector('#rChaps li.now')?.dataset.i==='1'`), 'the second chapter is now playing');
 
   // The song's Meer panel lists its take.
   await B.go('/liedjes/' + s2.id);
@@ -168,30 +179,18 @@ try {
   check(await B.until(`return location.pathname==='/opnames/${id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
   await B.ev(`${au}.pause()`);
 
-  // ----- condensed export (WAV) and the band's condensed version -----
-  const keep = skips.filter(s => s.start > 0.5 || s.end < 129.5).reduce((a, s) => a - (Math.min(130, s.end) - Math.max(0, s.start)), rec.duration) + (skips.some(s => s.start < 0.5) ? 0 : 0);
+  // Export only what was published. No alternate upload can replace the edition.
   await B.click('[data-a=export]');
-  await B.until(`return document.querySelector('#rExport [data-a=exgo]')`);
-  await B.ev(`const c=document.querySelector('#rExport [data-ex=band]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await B.ev(`return !document.querySelector('#rExport [data-ex=band]')`), 'no replacement uploads on a band edition');
   await B.click('#rExport [data-a=exgo]');
   const wav = await B.until(`const a=document.getElementById('rExLink');if(!a)return null;const b=new DataView(await (await fetch(a.href)).arrayBuffer());
-    const rate=b.getUint32(24,true),ch=b.getUint16(22,true),n=b.getUint32(40,true)/2/ch;return {rate,ch,seconds:n/rate,first:b.getInt16(44,true),name:a.getAttribute('download')}`, 60000);
-  const expect = skips.reduce((a, s) => a - (s.end - s.start), rec.duration);
-  check(wav && wav.rate === 22050 && wav.ch === 1 && Math.abs(wav.seconds - expect) < 0.01 && wav.first === 0 && /ingekort\.wav$/.test(wav.name), 'condensed WAV: the length without the skips, fading in', { wav, expect, keep });
-  const short = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.state!=='uploading'&&r.short`, 30000);
-  check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
-  await B.ev(`document.getElementById('rAll').click()`);
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Alles afspelen" plays the whole file again');
-  await B.ev(`document.getElementById('rAll').click()`);
-
-  // The uploader can withdraw the recording, including a short made by Bas.
+    const rate=b.getUint32(24,true),ch=b.getUint16(22,true),n=b.getUint32(40,true)/2/ch;return {rate,ch,seconds:n/rate,name:a.getAttribute('download')}`, 60000);
+  check(wav && wav.rate===22050 && wav.ch===1 && Math.abs(wav.seconds-edition.duration)<0.01, 'download matches only the selected chapters', wav);
   await A.go('/opnames/' + id);
-  await A.click('[data-a=edit]');
   await A.click('[data-a=unpublish]');
   check(await A.until(`return document.querySelector('[data-a=publish]') && document.querySelector('#rMain').textContent.includes('Privéconcept')`), 'the uploader can make it private again');
   check(await B.until(`return !document.querySelector('#rChaps')&&!document.querySelector('#rList [data-id="${id}"]')&&!${au}.getAttribute('src')`), 'the other member loses the open entry and player');
-  check(await B.ev(`return (await fetch('/api/recordings/${short.id}/audio',{headers:{Range:'bytes=0-9'}})).status===404`), 'the old condensed audio URL is private too');
+  check(await B.ev(`return (await fetch('/api/recordings/${id}/audio',{headers:{Range:'bytes=0-9'}})).status===404`), 'the old band audio URL is private too');
 
   // Resume: a broken-off upload continues from what the server has.
   await A.go('/opnames');

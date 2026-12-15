@@ -1,10 +1,10 @@
 // Opnames: session recordings of rehearsals and gigs. Upload a recorder's file
 // for a date (chunked and resumable) or record in the browser, let the browser
 // propose chapters (the songs) and skips (the talking in between), adjust them
-// on the waveform, publish, and the band listens with the talk skipped.
+// on the waveform and publish an independent edition of selected chapters.
 // Chapters can be linked to the setlist's songs, carry named markers and the
 // members' favourite takes; members leave timed comments; a condensed version
-// can be exported or uploaded for the band to stream. A song's Meer panel lists
+// can be exported for private playback. A song's Meer panel lists
 // its takes, favourite first, with loop and slow-down for practice.
 //
 // Everything stays inside the band: the audio is only served to members, never
@@ -14,6 +14,7 @@
 // the mini player when you go elsewhere.
 
 import { $, esc, api, app, toast, arm, clientId, load, store } from './core.ts';
+import { reviewEdition, EDITION_CSS } from './edition.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -29,11 +30,11 @@ import { exportHtml, exportAction, exportChange, EXPORT_CSS, type ExRec } from '
 import { recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
 
 type State = 'uploading' | 'draft' | 'published';
-type RChapter = Chapter & { id?: string; marks?: Mark[] };
+type RChapter = Chapter & { id?: string; omit?: boolean; marks?: Mark[] };
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State }
 export interface Rec {
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
-  uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
+  edition?: number; rendered?: boolean; uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
   chapters: RChapter[]; skips: Span[]; peaks?: number[]; rev: number; created_at: number; updated_at: number; short?: Short | null;
 }
 interface SongInfo { id: number; title: string; artist: string }
@@ -143,7 +144,7 @@ async function saveRec(r: Rec, withPeaks: boolean, visibility?: State): Promise<
   const res = await api<any>('PUT', `/api/recordings/${r.id}`, { ...bodyOf(r, withPeaks), ...(visibility && { state: visibility }) });
   if (res.ok) {
     const peaks = r.peaks;
-    Object.assign(r, res.j);
+    Object.assign(r, { edition: undefined }, res.j);
     r.peaks = res.j.peaks?.length ? res.j.peaks : peaks;
     const i = list.findIndex(x => x.id === r.id);
     if (i >= 0) list[i] = { ...r, peaks: undefined };
@@ -170,9 +171,9 @@ async function save(visibility?: State) {
   saving = true; dirty = false;
   const ok = await saveRec(c, peaksDirty, visibility);
   saving = false;
-  if (visibility && ok && c.state === visibility && cur === c) {
-    editing = visibility === 'draft';
-    toast(editing ? 'Privé. Alleen jij kunt deze opname openen.' : 'Gepubliceerd. De band kan nu luisteren.', 5000, 'nod');
+  if (visibility === 'draft' && ok && c.state === 'draft' && cur === c) {
+    editing = true;
+    toast('Privé. Alleen jij kunt deze opname openen.', 5000, 'nod');
   } else if (visibility && !ok) {
     toast('Wijzigen van de zichtbaarheid is niet bevestigd. Controleer de opname voor je verdergaat.', 6000);
   }
@@ -181,6 +182,88 @@ async function save(visibility?: State) {
   const s = document.getElementById('rState'); if (s) s.textContent = ok ? 'Opgeslagen.' : 'Offline? Ik probeer het zo opnieuw.';
   drawList();
   if (ok && cur === c && !dragging && !markFor) drawMain();
+}
+
+interface EditionJob { state: 'running' | 'done' | 'failed' | 'stale' | 'idle'; percent: number; id?: number }
+const publishing = new Set<number>();
+
+async function watchEdition(c: Rec, start?: EditionJob) {
+  if (publishing.has(c.id)) return;
+  let watching = !!start;
+  if (watching) publishing.add(c.id);
+  try {
+    let job = start;
+    let retries = 0;
+    for (;;) {
+      if (!job) {
+        const res = await api<EditionJob>('GET', `/api/recordings/${c.id}/publish`);
+        if (!res.ok) {
+          if (res.status === 404 || ++retries > 3) {
+            if (start) toast('Status onbekend. Open de opname opnieuw om de bandversie te controleren.', 6500);
+            return;
+          }
+          await sleep(2500); continue;
+        }
+        retries = 0; job = res.j;
+      }
+      if (!watching && publishing.has(c.id)) return;
+      if (job.state !== 'running') {
+        if (job.state === 'done' && job.id) {
+          c.edition = job.id;
+          if (cur?.id === c.id) cur.edition = job.id;
+          if (start) toast('Bandversie klaar. Je origineel blijft privé.', 5500, 'nod');
+          await refresh(); drawList();
+        } else if (job.state !== 'idle' || start) {
+          toast(job.state === 'stale' ? 'De selectie is gewijzigd. Controleer de hoofdstukken en publiceer opnieuw.' : 'Geen bandversie gemaakt. Je opname blijft privé. Probeer het opnieuw.', 7500);
+        }
+        return;
+      }
+      watching = true;
+      publishing.add(c.id);
+      if (cur?.id === c.id) {
+        const b = document.querySelector<HTMLButtonElement>('#rMain [data-a=publish]');
+        if (b) { b.disabled = true; b.textContent = `Bandversie maken · ${job.percent}%` }
+      }
+      await sleep(1800); job = undefined;
+    }
+  } finally {
+    if (watching) publishing.delete(c.id);
+    if ((watching || c.edition) && cur?.id === c.id && !dirty && !saving && !dragging && !markFor) drawMain();
+  }
+}
+
+async function publishChapters(c: Rec) {
+  if (c.state !== 'draft' || publishing.has(c.id)) return;
+  if (saving || analyses.get(c.id)?.state === 'run') { toast('Wacht tot de analyse en het opslaan klaar zijn.'); return }
+  if (dirty) await save();
+  if (dirty || saving || cur !== c) return;
+  const revision = c.rev;
+  const selection = await reviewEdition(c, clock);
+  if (!selection || cur !== c || c.rev !== revision || dirty || saving) return;
+  if (c.chapters.some((ch,i) => !!ch.omit !== selection.omit[i])) {
+    const chapters = c.chapters.map((ch,i) => ({ ...ch, omit: selection.omit[i] }));
+    saving = true;
+    const saved = await api<Rec>('PUT', `/api/recordings/${c.id}`, bodyOf({ ...c, chapters }, false));
+    saving = false;
+    if (!saved.ok) { toast('Selectie niet opgeslagen. Open de opname opnieuw en controleer je keuze.', 6000); return }
+    if (cur !== c || dirty) return;
+    Object.assign(c, saved.j);
+    const i = list.findIndex(r => r.id === c.id);
+    if (i >= 0) list[i] = { ...c, peaks: undefined };
+    drawMain();
+  }
+  if (!selection.publish) { toast('Selectie bewaard. Je opname blijft privé.'); return }
+  const res = await api<EditionJob>('POST', `/api/recordings/${c.id}/publish`, { rev: c.rev });
+  if (!res.ok) {
+    toast(res.status === 409 ? 'De opname is gewijzigd. Open die opnieuw en controleer je selectie.' :
+      res.status === 429 ? 'Er wordt al een bandversie gemaakt. Probeer het straks opnieuw.' :
+      res.status === 507 ? 'Niet genoeg ruimte op de server.' :
+      res.status === 503 ? 'De server kan nog geen audio knippen. FFmpeg ontbreekt.' :
+      'Publicatie niet bevestigd. Open de opname opnieuw om de status te controleren.', 6500);
+    return;
+  }
+  if (res.j.state === 'running') toast('De server maakt je bandversie. Je mag dit tabblad sluiten. Bewerk de opname pas als de versie klaar is.', 7500);
+  void watchEdition(c, res.j);
 }
 
 // ---------- upload ----------
@@ -346,7 +429,7 @@ function repropose() {
 // ---------- list ----------
 function badge(r: Rec): string {
   if (r.state === 'uploading') { const u = ups.get(r.id); return `<span class="rbadge">${u ? (u.failed ? 'Mislukt' : Math.floor((u.sent / u.file.size) * 100) + '%') : recorderBusy(r.id) ? 'Opnemen' : 'Onderbroken'}</span>` }
-  return r.state === 'draft' ? '<span class="rbadge">Privé</span>' : '';
+  return r.state === 'draft' ? `<span class="rbadge">${r.rendered ? 'Privékopie' : 'Privé'}</span>` : '<span class="rbadge">Band</span>';
 }
 function drawList() {
   const el = document.getElementById('rList');
@@ -372,7 +455,7 @@ function formHtml() {
   const f = newForm!, p = pend().filter(x => list.some(r => r.id === x.id && r.state === 'uploading' && !ups.has(r.id)));
   return `<form class="rform" id="rForm">
     <h2>Opname toevoegen</h2>
-    <p class="small">Een opname van een repetitie of optreden (mp3, m4a, wav, flac, ogg, webm). Alleen jij ziet de opname tot je die met de band deelt via Publiceren. Na het uploaden stelt Akkoord hoofdstukken voor: de nummers, en wat er overgeslagen kan worden (praten, stilte).</p>
+    <p class="small">Een opname van een repetitie of optreden (mp3, m4a, wav, flac, ogg, webm). Je origineel blijft privé. Je kiest later welke hoofdstukken je met de band deelt. Na het uploaden stelt Akkoord hoofdstukken voor: de nummers, en wat er overgeslagen kan worden (praten, stilte).</p>
     ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}"><span>${icon('upload')} ${f.file ? esc(f.file.name) + ' · ' + fmtBytes(f.file.size) : 'Kies een bestand'}</span></label>
     <input name="name" maxlength="120" placeholder="Naam, bv. Repetitie oefenruimte" aria-label="Naam" value="${esc(f.file ? f.file.name.replace(/\.[^.]+$/, '') : '')}">
@@ -446,6 +529,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   }
   return `<li data-i="${i}" class="ed${playing ? ' now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
     <span class="n">${i + 1}</span>
+    ${c.omit ? '<span class="small">Niet geselecteerd</span>' : ''}
     <input data-f="title" value="${esc(c.title)}" aria-label="Titel" maxlength="120">
     <select data-f="song" aria-label="Liedje"><option value="0">Geen liedje</option>${songs.map(s => `<option value="${s.id}"${c.song === s.id ? ' selected' : ''}>${esc(s.title || 'Naamloos')}</option>`).join('')}</select>
     <span class="small rtime">${clock(c.start)}–${clock(c.end)}</span>
@@ -484,7 +568,7 @@ function playerHtml(r: Rec) {
   return `
     <div class="rhead">
       ${editing ? `<input id="rName" class="lname" value="${esc(r.name)}" placeholder="Naam van de opname" aria-label="Naam" maxlength="120">` : `<h2>${esc(recTitle(r))}</h2>`}
-      <p class="small">${r.state === 'draft' ? '<strong>Privéconcept</strong> · Alleen jij ziet deze opname. Na publicatie kan de band ook de volledige opname beluisteren, inclusief overgeslagen stukken.' : 'Gedeeld met de band'}</p>
+      <p class="small">${r.state === 'draft' ? '<strong>Privéconcept</strong> · Alleen jij ziet deze opname. Kies welke hoofdstukken je als aparte bandversie deelt.' : 'Bandversie · Alleen de gekozen hoofdstukken. Het origineel blijft privé.'}</p>
       <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
       ${editing ? `<div class="row">
         <input type="date" id="rDay" value="${esc(r.day)}" aria-label="Datum">
@@ -493,13 +577,15 @@ function playerHtml(r: Rec) {
         <select id="rSet" aria-label="Setlijst">${setOptions(r.own_setlist, r.event && r.setlist && !r.own_setlist ? 'Setlijst van de afspraak' : 'Geen setlijst')}</select>
       </div>` : ''}
       <div class="row">
-        ${r.state === 'draft' ? `<button class="pri" data-a="publish" data-tip="De volledige opname delen met je band">${icon('check')} Publiceren</button>` : ''}
-        <button data-a="edit" aria-pressed="${editing}">${editing ? 'Klaar met bewerken' : `${icon('pencil')} Bewerken`}</button>
+        ${r.state === 'draft' ? r.edition ? `<button class="pri" data-a="edition">Bandversie openen</button>` :
+          `<button class="pri" data-a="publish"${r.chapters.length && !publishing.has(r.id) ? '' : ' disabled'}>${icon('check')} Hoofdstukken publiceren…</button>` : ''}
+        ${r.state === 'draft' ? `<button data-a="edit" aria-pressed="${editing}">${editing ? 'Klaar met bewerken' : `${icon('pencil')} Bewerken`}</button>` : ''}
         <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>
-        ${editing ? `${r.state === 'published' && r.uploader === app.me?.id ? '<button data-a="unpublish">Weer privé maken</button>' : ''}
-          <button data-a="del">Verwijderen</button>` : ''}
+        ${(editing || r.state === 'published') && r.uploader === app.me?.id ? `${r.state === 'published' ? '<button data-a="unpublish">Weer privé maken</button>' : ''}
+          <button data-a="del">${r.edition ? 'Privéorigineel verwijderen' : 'Verwijderen'}</button>` : ''}
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
+      ${r.edition ? '<p class="small">Je bandversie staat los van dit origineel. Wijzigingen en verwijderen hebben geen invloed op die versie. Wil je opnieuw publiceren? Maak de bandversie eerst weer privé.</p>' : ''}
       ${sh ? `<p class="small">${icon('hop')} Ingekorte versie (${clock(sh.duration)})${P.playAll() ? ', behalve nu: Alles afspelen staat aan' : ''}.</p>` : ''}
       <p class="small" id="rAnTxt"></p>
       ${exportOpen ? `<div id="rExport" class="rexport">${exportHtml(exRec(r))}</div>` : ''}
@@ -518,7 +604,7 @@ function playerHtml(r: Rec) {
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (L): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>
       <button class="sm" data-a="cmnew" data-tip="Opmerking bij de afspeelpositie (C)">${icon('chat')}</button>
-      <label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>
+      ${r.state === 'draft' ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
       <span class="seg"><button data-a="zout" aria-label="Uitzoomen">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie">+</button></span>
     </div>
     ${loopMode ? `<p class="small rloophint">${icon('repeat')} Sleep over de golfvorm om het stuk te kiezen dat herhaald wordt.</p>` : ''}
@@ -535,7 +621,7 @@ function playerHtml(r: Rec) {
         <button class="sm" data-a="sdel" data-tip="Niet meer overslaan">Toch afspelen</button></li>`).join('') || '<li class="small">Niets.</li>'}</ul>` : ''}
     <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
 }
-const exRec = (r: Rec): ExRec => ({ id: r.id, name: recTitle(r), day: r.day, size: r.size, type: r.type, duration: dur(), chapters: r.chapters, skips: r.skips, short: r.short ?? null, file: ups.get(r.id)?.file });
+const exRec = (r: Rec): ExRec => ({ privateDraft: r.state === 'draft', id: r.id, name: recTitle(r), day: r.day, size: r.size, type: r.type, duration: dur(), chapters: r.chapters, skips: r.skips, short: r.short ?? null, file: ups.get(r.id)?.file });
 
 function drawMain() {
   const m = document.getElementById('rMain');
@@ -571,6 +657,7 @@ export async function openRec(id: number | null, push = true, t?: number) {
   } else if (cur) P.sync(toP(cur));
   P.setViewing(cur?.id ?? 0);
   editing = !!cur && cur.state === 'draft';
+  if (cur?.state === 'draft' && !cur.edition && !analyses.has(cur.id)) void watchEdition(cur);
   if (t !== undefined && Number.isFinite(t)) seek(t);
   if (push) history.pushState(null, '', cur ? `/opnames/${cur.id}` : '/opnames');
   document.title = `${cur ? recTitle(cur) : 'Opnames'} · Akkoord`;
@@ -876,12 +963,13 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'export': exportOpen = !exportOpen; drawMain(); break;
     case 'cplay': seek(ch.start); if (!P.isPlaying()) P.play(); break;
     case 'edit': editing = !editing; if (!editing && dirty) await save(); drawMain(); break;
-    case 'publish':
+    case 'edition': if (c.edition) await openRec(c.edition); break;
+    case 'publish': await publishChapters(c); break;
     case 'unpublish':
       if (saving) { toast('Er wordt nog opgeslagen. Probeer het zo opnieuw.'); break }
-      await save(a === 'publish' ? 'published' : 'draft');
+      await save('draft');
       break;
-    case 'del': arm(b, c.state === 'uploading' ? 'Echt weggooien?' : 'Echt verwijderen?', async () => {
+    case 'del': arm(b, c.state === 'uploading' ? 'Echt weggooien?' : c.edition ? 'Origineel definitief wissen? Bandversie blijft.' : 'Echt verwijderen?', async () => {
       const r = await api('DELETE', `/api/recordings/${c.id}`);
       if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.'); return }
       const u = ups.get(c.id); if (u) { u.failed = true; URL.revokeObjectURL(u.url); ups.delete(c.id) }
@@ -922,7 +1010,9 @@ async function action(b: HTMLElement, a: string, i: number) {
     }
     case 'cmerge': {
       const marks = [...(c.chapters[i].marks ?? []), ...(c.chapters[i + 1]?.marks ?? [])];
+      const omit = ch.omit || c.chapters[i + 1]?.omit;
       c.chapters = mergeNext(c.chapters, i);
+      if (omit) c.chapters[i].omit = true;
       if (marks.length) c.chapters[i] = { ...c.chapters[i], marks };
       changed(); break;
     }
@@ -1026,6 +1116,7 @@ export async function showRecordings(id: number | null) {
 }
 
 const CSS = `
+${EDITION_CSS}
 #vRec{display:none}#vRec.active{display:grid;grid-template-columns:270px minmax(0,1fr);width:100%}
 #vRec .slist li button{padding-right:9px}
 .rbadge{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,#d9a400 25%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap}
@@ -1093,7 +1184,7 @@ export function initRecordings() {
   bind();
   addEventListener('resize', () => drawWave());
   addEventListener('keydown', e => {
-    if (!active() || !cur || cur.state === 'uploading' || !$('stage').hidden) return;
+    if (!active() || !cur || cur.state === 'uploading' || !$('stage').hidden || document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement;
     if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]') || (e.key === ' ' && t.closest('button,a')) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === ' ') { e.preventDefault(); toggle() }
@@ -1130,6 +1221,10 @@ export function initRecordings() {
     if (!active()) return;
     const r = await api<Rec[]>('GET', '/api/recordings');
     if (r.ok) { list = r.j; listAt = Date.now(); drawList() }
+    if (cur && cur.state === 'draft' && r.ok && cur.edition !== list.find(x => x.id === cur?.id)?.edition) {
+      cur.edition = list.find(x => x.id === cur?.id)?.edition;
+      if (!dirty && !saving) drawMain();
+    }
     if (cur && !dirty && !saving && !dragging && !markFor && e.path?.startsWith(`/api/recordings/${cur.id}`)) {
       const g = await api<Rec>('GET', `/api/recordings/${cur.id}`);
       if (g.ok && (g.j.rev !== cur.rev || g.j.short?.id !== cur.short?.id) && !dirty) { cur = { ...g.j, peaks: g.j.peaks?.length ? g.j.peaks : cur.peaks }; redraw() }

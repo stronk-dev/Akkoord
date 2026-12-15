@@ -3,7 +3,7 @@
 // songs, setlists and so on. A mini player docked at the bottom shows it
 // there; the lock screen gets Media Session metadata and controls.
 //
-// Times are always on the recording's own timeline. When the band made a
+// Times are always on the recording's own timeline. When the uploader saved a
 // condensed version ("ingekorte versie") and "Alles afspelen" is off, the
 // element plays that smaller file and positions are mapped through its cuts.
 // Skips are jumped over (also skips made after the condensed version), a loop

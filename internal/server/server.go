@@ -30,6 +30,7 @@ type server struct {
 	recDir   string
 	recMax   int64
 	recLocks recLocks
+	editions editionQueue
 }
 
 // Handler is the app; Close ends open live streams so a shutdown is not held up.

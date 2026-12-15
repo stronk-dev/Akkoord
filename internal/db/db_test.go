@@ -216,3 +216,32 @@ func TestThreadsMigration(t *testing.T) {
 		t.Fatalf("after deleting the rehearsal: %d threads, %d comments", n, notes)
 	}
 }
+
+func TestPrivateLegacyRecordings(t *testing.T) {
+	ctx := context.Background()
+	c, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "old.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err = migrateTo(ctx, c, 16); err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Exec(`INSERT INTO workspaces(name) VALUES ('Test');
+ INSERT INTO members(workspace_id,display_name) VALUES(1,'A');
+ INSERT INTO recordings(workspace_id,day,uploaded_by,state,size,received,rev)
+ VALUES (1,'2026-01-01',1,'published',128,128,5),(1,'2026-02-01',1,'draft',256,256,2);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = Migrate(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err = c.QueryRow(`SELECT count(*) FROM recordings WHERE state='draft' AND uploaded_by=1 AND source_id IS NULL AND ((id=1 AND rev=6 AND received=128) OR (id=2 AND rev=2 AND received=256))`).Scan(&n); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if _, err = c.Exec("UPDATE recordings SET state='published' WHERE id=1"); err == nil {
+		t.Fatal("raw file publication allowed")
+	}
+}

@@ -85,6 +85,8 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/recordings/{id}", s.auth(s.recEnabled(s.deleteRecording)))
 	mux.Handle("PUT /api/recordings/{id}/chunk", s.auth(s.recEnabled(s.putChunk)))
 	mux.Handle("POST /api/recordings/{id}/complete", s.auth(s.recEnabled(s.completeRecording)))
+	mux.Handle("POST /api/recordings/{id}/publish", s.auth(s.recEnabled(s.publishEdition)))
+	mux.Handle("GET /api/recordings/{id}/publish", s.auth(s.recEnabled(s.editionStatus)))
 	mux.Handle("GET /api/recordings/{id}/audio", s.auth(s.recEnabled(s.recordingAudio)))
 	mux.Handle("GET /api/recordings/{id}/comments", s.auth(s.recEnabled(s.listRecComments)))
 	mux.Handle("POST /api/recordings/{id}/comments", s.auth(s.recEnabled(s.addRecComment)))
@@ -148,6 +150,7 @@ type recChapter struct {
 	Title string    `json:"title"`
 	Song  int64     `json:"song,omitempty"`
 	Item  *int      `json:"item,omitempty"` // setlist item index
+	Omit  bool      `json:"omit,omitempty"`
 	Marks []recMark `json:"marks,omitempty"`
 }
 
@@ -283,7 +286,7 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 			marks = append(marks, recMark{T: roundMS(min(max(mk.T, c.Start), c.End)), Label: label})
 		}
 		slices.SortStableFunc(marks, func(a, b recMark) int { return cmp.Compare(a.T, b.T) })
-		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Marks: marks}
+		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Omit: c.Omit, Marks: marks}
 	}
 	sks := make([]recSpan, len(q.Skips))
 	for i, k := range q.Skips {
@@ -592,6 +595,10 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if old.State == "draft" && q.State == "published" {
+		writeErr(w, http.StatusBadRequest, "publish selected chapters as a separate recording")
+		return
+	}
 	if q.State == "draft" && old.Uploader != m.ID && old.Parent == 0 {
 		writeErr(w, http.StatusForbidden, "only the uploader can unpublish")
 		return
@@ -636,7 +643,16 @@ func (s *server) deleteRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	unlock := s.recLocks.lock(id)
 	defer unlock()
-	if _, ok := s.recording(w, r); !ok {
+	old, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	if old.Parent == 0 && old.Uploader != member(r).ID {
+		writeErr(w, http.StatusForbidden, "only the uploader can delete a recording")
+		return
+	}
+	if s.editions.busy(id) {
+		writeErr(w, http.StatusConflict, "publishing")
 		return
 	}
 	s.dropShorts(r, id, 0)

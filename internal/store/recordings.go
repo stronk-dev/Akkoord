@@ -10,6 +10,8 @@ import (
 // Recording is a session recording's metadata. The audio itself is a file
 // owned by the server package; Ext is empty until the first chunk was sniffed.
 type Recording struct {
+	Edition    int64           `json:"edition,omitempty"` // active band copy of this private draft
+	Rendered   bool            `json:"rendered,omitempty"`
 	Owner      int64           `json:"-"` // uploader of the original
 	Shared     bool            `json:"-"` // original is published
 	ID         int64           `json:"id"`
@@ -43,7 +45,8 @@ type Recording struct {
 const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id, 0), coalesce(e.kind, ''),
 	coalesce(r.setlist_id, e.setlist_id, 0), coalesce(r.setlist_id, 0), coalesce(l.name, ''),
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
-	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at`
+	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at, r.source_rev > 0,
+	coalesce((SELECT dest.id FROM recordings dest WHERE dest.source_id = r.id AND dest.state = 'published'), 0)`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -55,7 +58,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	var ch, sk, cuts string
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
-		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt}, extra...)...)
+		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt, &r.Rendered, &r.Edition}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -217,9 +220,9 @@ func (s *Store) UpdateRecording(ctx context.Context, m Member, baseRev int64, r 
 	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
 		state = ?, duration = ?, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json), rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading' AND parent_id IS NULL
-		AND (uploaded_by = ? OR (state = 'published' AND ? = 'published'))`,
+		AND (uploaded_by = ? OR (state = 'published' AND ? = 'published')) AND (state = 'published' OR ? = 'draft')`,
 		r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), r.State, r.Duration,
-		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev, m.ID, r.State)
+		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev, m.ID, r.State, r.State)
 	if err != nil {
 		return Recording{}, err
 	}
@@ -280,4 +283,36 @@ func (s *Store) SongIDs(ctx context.Context, ws int64) (map[int64]bool, error) {
 		out[id] = true
 	}
 	return out, rows.Err()
+}
+
+// CreateEdition makes the finished audio visible only after a revision-checked
+// insert and file installation. A source change while encoding cancels the job.
+func (s *Store) CreateEdition(ctx context.Context, m Member, src Recording, out Recording, install func(int64) error) (int64, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO recordings
+		(workspace_id,name,day,part,event_id,setlist_id,uploaded_by,ext,mime,size,received,state,duration,chapters_json,peaks_json,source_id,source_rev)
+		SELECT workspace_id,name,day,part,event_id,setlist_id,uploaded_by, 'mp3','audio/mpeg',?,?,'published',?,?,?,id,rev
+		FROM recordings WHERE id=? AND workspace_id=? AND uploaded_by=? AND rev=? AND state='draft' AND parent_id IS NULL`,
+		out.Size, out.Size, out.Duration, string(out.Chapters), string(out.Peaks), src.ID, m.Workspace.ID, m.ID, src.Rev)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return 0, ErrStale
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err = install(id); err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
 }

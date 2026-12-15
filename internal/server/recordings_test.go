@@ -167,16 +167,14 @@ func TestRecordingUploadPlayDelete(t *testing.T) {
 	if code := b.do("PUT", path, edit, nil); code != 404 {
 		t.Fatalf("non-owner publish = %d", code)
 	}
-	if code := a.do("PUT", path, edit, &rec); code != 200 {
-		t.Fatalf("publish = %d", code)
+	if code := a.do("PUT", path, edit, nil); code != 400 {
+		t.Fatalf("raw publication = %d", code)
 	}
-	// Upload, completion and draft changes must not disclose even a path.
-	if ev, ok := next(t, events, "changed"); !ok || ev.Path != path {
-		t.Fatalf("first event should be publication, got %+v", ev)
+	if code := a.do("POST", path+"/publish", edit, nil); code != 400 {
+		t.Fatalf("no chapters = %d", code)
 	}
-	edit["rev"], edit["state"] = rec.Rev, "draft"
-	if code := b.do("PUT", path, edit, nil); code != 403 {
-		t.Fatalf("non-owner unpublish = %d", code)
+	if ev, ok := next(t, events, "changed"); ok {
+		t.Fatalf("private upload announced: %+v", ev)
 	}
 	for _, p := range []string{path, path + "/audio"} {
 		if code := x.do("GET", p, nil, nil); code != 404 {
@@ -188,17 +186,17 @@ func TestRecordingUploadPlayDelete(t *testing.T) {
 	}
 
 	// Range playback.
-	code, body, h := b.raw("GET", path+"/audio", nil, map[string]string{"Range": "bytes=1000-1999"})
+	code, body, h := a.raw("GET", path+"/audio", nil, map[string]string{"Range": "bytes=1000-1999"})
 	if code != 206 || !bytes.Equal(body, data[1000:2000]) || h.Get("Content-Type") != "audio/mpeg" ||
 		h.Get("Content-Range") != "bytes 1000-1999/100000" || h.Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("range = %d %d bytes %v", code, len(body), h)
 	}
-	if code, body, h = b.raw("GET", path+"/audio", nil, nil); code != 200 || !bytes.Equal(body, data) || h.Get("Accept-Ranges") != "bytes" {
+	if code, body, h = a.raw("GET", path+"/audio", nil, nil); code != 200 || !bytes.Equal(body, data) || h.Get("Accept-Ranges") != "bytes" {
 		t.Fatalf("full = %d %d", code, len(body))
 	}
 
 	// Delete removes the file.
-	if code := b.do("DELETE", path, nil, nil); code != 204 {
+	if code := a.do("DELETE", path, nil, nil); code != 204 {
 		t.Fatalf("delete = %d", code)
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
@@ -287,7 +285,7 @@ func TestSniffAudio(t *testing.T) {
 }
 
 func TestRecordingEdit(t *testing.T) {
-	ts, st, _ := setupRec(t, 1<<20)
+	ts, st, dir := setupRec(t, 1<<20)
 	ctx := context.Background()
 	ws, _ := st.CreateWorkspace(ctx, "One")
 	a := joined(t, ts, st, ws, "Anna")
@@ -347,6 +345,8 @@ func TestRecordingEdit(t *testing.T) {
 		}
 	}
 
+	rec = fixtureEdition(t, a, st, dir, rec)
+	path = "/api/recordings/" + itoa(rec.ID)
 	good := map[string]any{"name": "Repetitie 12/12", "day": "2026-12-12", "part": "avond", "event": ev.ID, "state": "published", "duration": 600.0, "rev": rec.Rev,
 		"chapters": []any{map[string]any{"start": 30, "end": 200, "title": "Een", "song": song.ID, "item": 0}, ch(250, 600.4)},
 		"skips":    []any{sp(0, 30), sp(200, 250)},

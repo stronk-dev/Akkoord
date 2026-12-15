@@ -13,9 +13,8 @@
 //   there is no Opus encoder in the browser outside MediaRecorder
 //   (WebCodecs' AudioEncoder could do it, but needs a muxer we would have to write).
 //
-// "Ook voor de band" uploads the condensed whole recording as the recording's
-// "ingekorte versie" (a hidden child recording with the cut list, DESIGN §9):
-// bandmates then stream the short file unless they turn on "Alles afspelen".
+// A condensed file may be kept privately alongside the draft. Publishing
+// always uses a new server render of the selected chapters.
 
 import { esc, api, toast, clientId, load, store } from './core.ts';
 import { icon } from './icons.ts';
@@ -23,7 +22,7 @@ import { pcm, fileBytes, urlBytes } from './recdecode.ts';
 import { keepSpans, lengthOf, cutsOf, Condenser, toPCM16, wavHeader, wavBytes, exportName, type Span } from '../music/export.ts';
 
 export interface ExShort { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number }
-export interface ExRec { id: number; name: string; day: string; size: number; type: string; duration: number; chapters: (Span & { title: string })[]; skips: Span[]; short: ExShort | null; file?: File }
+export interface ExRec { privateDraft: boolean; id: number; name: string; day: string; size: number; type: string; duration: number; chapters: (Span & { title: string })[]; skips: Span[]; short: ExShort | null; file?: File }
 
 const OPUS = 'audio/webm;codecs=opus';
 const canOpus = () => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(OPUS);
@@ -63,7 +62,7 @@ export function exportHtml(r: ExRec): string {
       <select data-ex="ch" aria-label="Kanalen"><option value="1"${o.ch === 1 ? ' selected' : ''}>Mono</option><option value="2"${o.ch === 2 ? ' selected' : ''}>Stereo</option></select>
       ${o.fmt === 'wav' ? `<select data-ex="rate" aria-label="Kwaliteit"><option value="22050"${o.rate === 22050 ? ' selected' : ''}>22,05 kHz</option><option value="44100"${o.rate === 44100 ? ' selected' : ''}>44,1 kHz</option></select>` : ''}
     </div>
-    ${all ? `<label class="chk small" data-tip="Deze versie volgt de zichtbaarheid van de opname. Met Alles afspelen blijft ook het origineel beschikbaar."><input type="checkbox" data-ex="band"${o.band ? ' checked' : ''}> Ingekorte versie bij de opname bewaren</label>` : ''}
+    ${r.privateDraft && all ? `<label class="chk small" data-tip="Deze extra versie blijft privé en wordt niet gebruikt voor publicatie."><input type="checkbox" data-ex="band"${o.band ? ' checked' : ''}> Ingekorte versie bij het privéconcept bewaren</label>` : ''}
     <p class="small">${clock(secs)} · ongeveer ${mb(size)}${o.fmt === 'opus' ? ` · maken duurt ${clock(secs)}; laat dit tabblad open` : ''}</p>
     <div class="row">
       ${busy ? `<button class="sm" data-a="excancel">Stoppen</button>` : `<button class="pri sm" data-a="exgo"${keeps.length ? '' : ' disabled'}>${icon('download')} Maken</button>`}
@@ -117,7 +116,7 @@ async function run(r: ExRec, onShort: (r: { id: number; short: ExShort | null })
   if (job?.running) { toast('Er wordt al iets gemaakt.'); return }
   if (job?.url) URL.revokeObjectURL(job.url);
   const keeps = keepsOf(r), opts = { ...o };
-  const band = opts.band && opts.what < 0;
+  const band = r.privateDraft && opts.band && opts.what < 0;
   job = { id: r.id, frac: 0, msg: 'Voorbereiden…', cancel: false, running: true };
   redraw(r);
   const src = r.file ? fileBytes(r.file) : urlBytes(`/api/recordings/${r.id}/audio`, r.size);
