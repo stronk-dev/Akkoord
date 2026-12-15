@@ -1,0 +1,161 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// SetItem is a song (Song > 0) or a break (Break). Transpose and capo apply
+// to this gig only; the song itself is not changed.
+type SetItem struct {
+	Song      int64  `json:"song,omitempty"`
+	Break     bool   `json:"break,omitempty"`
+	Transpose int    `json:"transpose,omitempty"`
+	Capo      int    `json:"capo,omitempty"`
+	Note      string `json:"note,omitempty"`
+}
+
+type setBody struct {
+	Date  string    `json:"date,omitempty"` // YYYY-MM-DD
+	Place string    `json:"place,omitempty"`
+	Items []SetItem `json:"items"`
+}
+
+type setReq struct {
+	Name string `json:"name"`
+	setBody
+	Rev int64 `json:"rev,omitempty"`
+}
+
+var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+func (q *setReq) validate() (string, []byte, string) {
+	name := cleanName(q.Name, 80)
+	if len(q.Items) > 200 {
+		return "", nil, "too many items (max 200)"
+	}
+	b := setBody{Place: cleanName(q.Place, 80), Items: make([]SetItem, 0, len(q.Items))}
+	if q.Date != "" {
+		if !dateRe.MatchString(q.Date) {
+			return "", nil, "bad date"
+		}
+		b.Date = q.Date
+	}
+	for _, it := range q.Items {
+		if (it.Song > 0) == it.Break {
+			return "", nil, "item must be a song or a break"
+		}
+		if it.Transpose < -11 || it.Transpose > 11 || it.Capo < 0 || it.Capo > 12 {
+			return "", nil, "transpose or capo out of range"
+		}
+		it.Note = cleanName(it.Note, 200)
+		b.Items = append(b.Items, it)
+	}
+	body, _ := json.Marshal(b)
+	return name, body, ""
+}
+
+func setOut(sl store.Setlist) map[string]any {
+	var b setBody
+	json.Unmarshal(sl.Body, &b)
+	if b.Items == nil {
+		b.Items = []SetItem{}
+	}
+	return map[string]any{"id": sl.ID, "name": sl.Name, "rev": sl.Rev, "date": b.Date, "place": b.Place, "items": b.Items, "updated_at": sl.UpdatedAt}
+}
+
+func (s *server) listSetlists(w http.ResponseWriter, r *http.Request) {
+	ls, err := s.st.Setlists(r.Context(), member(r).Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	out := make([]map[string]any, len(ls))
+	for i, sl := range ls {
+		out[i] = setOut(sl)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) getSetlist(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	sl, err := s.st.Setlist(r.Context(), member(r).Workspace.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, setOut(sl))
+}
+
+func (s *server) createSetlist(w http.ResponseWriter, r *http.Request) {
+	var req setReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name, body, msg := req.validate()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	sl, err := s.st.CreateSetlist(r.Context(), member(r).Workspace.ID, name, body)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, setOut(sl))
+}
+
+// putSetlist needs the rev the client last saw; a stale rev gets 409 + current.
+func (s *server) putSetlist(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req setReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Rev <= 0 {
+		writeErr(w, http.StatusBadRequest, "rev required")
+		return
+	}
+	name, body, msg := req.validate()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	sl, err := s.st.UpdateSetlist(r.Context(), member(r).Workspace.ID, id, req.Rev, name, body)
+	switch {
+	case errors.Is(err, store.ErrStale):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": setOut(sl)})
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, setOut(sl))
+	}
+}
+
+func (s *server) deleteSetlist(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteSetlist(r.Context(), member(r).Workspace.ID, id); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
