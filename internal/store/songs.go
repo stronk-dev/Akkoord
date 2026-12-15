@@ -231,10 +231,20 @@ func (s *Store) SaveSong(ctx context.Context, workspaceID, id, base, authorID in
 		// Coalesce an edit session, but never into the song's first revision,
 		// so the original text always stays retrievable.
 		if hasParent && headAuthor.Valid && headAuthor.Int64 == authorID && t-headAt < int64(CoalesceWindow/time.Second) {
-			if _, err := tx.ExecContext(ctx, `UPDATE revisions SET body = ? WHERE id = ?`, body, head); err != nil {
+			// Replace the head with a new row rather than updating it in place:
+			// the revision id is the version token clients save against, so it
+			// must change with every saved body, or a member holding the old id
+			// could overwrite this edit without a conflict.
+			res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at)
+				SELECT song_id, parent_id, author_id, ?, created_at FROM revisions WHERE id = ?`, body, head)
+			if err != nil {
 				return SongDoc{}, err
 			}
-			if err := setHead(ctx, tx, id, head, body, t); err != nil {
+			rid, _ := res.LastInsertId()
+			if err := setHead(ctx, tx, id, rid, body, t); err != nil {
+				return SongDoc{}, err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM revisions WHERE id = ?`, head); err != nil {
 				return SongDoc{}, err
 			}
 		} else if err := writeRevision(ctx, tx, id, &head, authorID, body, t); err != nil {
