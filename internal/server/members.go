@@ -82,6 +82,9 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 	setSession(w, r, tok)
 	m, err := s.st.SessionMember(r.Context(), tok)
+	if err == nil {
+		m, err = s.st.Profile(r.Context(), m)
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

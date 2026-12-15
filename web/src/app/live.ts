@@ -3,7 +3,8 @@
 // pages refresh at once instead of on their next poll; it also carries presence
 // and relayed ephemeral events (the ink pointer). Polling stays as the fallback.
 
-import { $, app, esc, on, clientId } from './core.ts';
+import { $, app, esc, on, api, clientId } from './core.ts';
+import { avatar, rememberAvatars } from './avatar.ts';
 
 export interface LiveEvent {
   type: 'changed' | 'presence' | 'relay';
@@ -20,14 +21,23 @@ export const onLive = (f: (e: LiveEvent) => void) => { subs.push(f) };
 /** Who else has the app open, per page. */
 export const presence = () => here;
 
+// Presence knows ids and names; the band list adds the avatar versions.
+async function loadMembers() {
+  if (!app.me) return;
+  const r = await api<{ id: number; avatar?: number }[]>('GET', '/api/members');
+  if (r.ok) { rememberAvatars(r.j); drawPresence() }
+}
+
 function open() {
   close();
   if (!app.me || document.hidden || typeof EventSource === 'undefined') return;
+  loadMembers();
   es = new EventSource(`/api/live?client=${clientId}&where=${encodeURIComponent(location.pathname)}`);
   es.onmessage = m => {
     let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
     if (e.type === 'presence') { here = e.here ?? []; drawPresence() }
     if (e.client === clientId) return;
+    if (e.type === 'changed' && e.topic === 'members') loadMembers();
     for (const f of subs) f(e);
   };
 }
@@ -48,27 +58,27 @@ function sendWhere() {
   }, 400);
 }
 
-const initials = (n: string) => n.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
 function drawPresence() {
   const el = document.getElementById('here');
   if (!el) return;
   // One dot per member (several devices count once), excluding this page.
-  const others = new Map<number, { name: string; where: Set<string> }>();
+  const others = new Map<number, { id: number; name: string; where: Set<string> }>();
   for (const h of here) {
     if (h.client === clientId) continue;
-    const o = others.get(h.member) ?? { name: h.name, where: new Set() };
+    const o = others.get(h.member) ?? { id: h.member, name: h.name, where: new Set() };
     if (h.where) o.where.add(h.where);
     others.set(h.member, o);
   }
   el.hidden = !others.size;
   el.innerHTML = [...others.values()].map(o => {
     const same = o.where.has(location.pathname);
-    return `<span class="dot${same ? ' same' : ''}" data-tip="${esc(o.name)}${same ? ' kijkt mee op deze pagina' : ' heeft Akkoord open'}">${esc(initials(o.name))}</span>`;
+    return `<span class="dot${same ? ' same' : ''}" data-tip="${esc(o.name)}${same ? ' kijkt mee op deze pagina' : ' heeft Akkoord open'}">${avatar(o, 24)}</span>`;
   }).join('');
 }
 
 export function initLive() {
   on('me', open);
+  on('profile', drawPresence);
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {
     const orig = history[k].bind(history);

@@ -13,6 +13,8 @@ import { initSets, showSets } from './setlists.ts';
 import { initPlanner, showPlanner } from './planner.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
+import { openProfile } from './profile.ts';
+import { avatar, rememberAvatars } from './avatar.ts';
 
 type View = 'liedjes' | 'setlijsten' | 'planner' | 'grepen' | 'band';
 const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', grepen: 'vGrepen', band: 'vBand' };
@@ -37,7 +39,11 @@ async function route() {
 }
 
 function drawWho() {
-  $('who').innerHTML = app.me ? `<b>${esc(app.me.workspace.name)}</b><span>${esc(app.me.name)}</span>` : '<span>Niet aangemeld</span>';
+  const me = app.me;
+  if (me) rememberAvatars([me]);
+  $('who').innerHTML = me
+    ? `<button id="whoBtn" data-tip="Mijn profiel: naam, foto en rollen" aria-label="Mijn profiel (${esc(me.name)})"><span class="whot"><b>${esc(me.workspace.name)}</b><span>${esc(me.name)}</span></span>${avatar(me, 30)}</button>`
+    : '<span>Niet aangemeld</span>';
 }
 
 // ---------- links: /i/<token> (invite / device), /s/<token> (shared collectie), #ak2… (code) ----------
@@ -170,6 +176,8 @@ initPlanner();
 initGrepen();
 initBand();
 on('me', drawWho);
+on('profile', drawWho);
+$('who').addEventListener('click', e => { if ((e.target as HTMLElement).closest('#whoBtn')) openProfile() });
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
   const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"]');
