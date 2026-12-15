@@ -24,6 +24,7 @@ noff_inv="$("$tmp/akkoord" invite -data "$tmp/noff/db" -base-url "http://127.0.0
 for _ in $(seq 50); do curl -fs "http://127.0.0.1:$noff/healthz" >/dev/null && break; sleep 0.1; done
 node test/e2e/recnoff.mjs "http://127.0.0.1:$noff" "$noff_inv"
 kill $noff_pid 2>/dev/null || true
+node test/e2e/recordingdates.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -workspace-id 3 -direct)"
 inv4="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Oefenband)"
 inv5="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 4)"
 node test/e2e/practice.mjs "$base" "$inv4" "$inv5"
