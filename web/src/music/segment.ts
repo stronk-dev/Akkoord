@@ -175,7 +175,30 @@ function percentile(v: Float32Array, p: number): number {
   return s[Math.min(s.length - 1, Math.floor(p * s.length))];
 }
 
-/** Music score of one window; >= 1.5 counts as music. */
+// ---------- sensitivity (tuning hooks) ----------
+// The defaults were tuned on synthetic signals (segment.test.ts); the editor's
+// "Gevoeligheid" control changes them per device and proposes again.
+export interface Sensitivity {
+  /** -2..2: positive hears more as music (a quiet acoustic set), negative more as talk (a noisy room). */
+  music: number;
+  /** dB under the loud part of the recording that counts as silence (20..50). */
+  silence: number;
+  /** Shortest song in seconds (15..180). */
+  minSong: number;
+  /** Pauses inside a song shorter than this many seconds are bridged (2..30). */
+  gap: number;
+}
+export const DEFAULT_SENS: Sensitivity = { music: 0, silence: 35, minSong: 45, gap: 8 };
+const clampTo = (v: unknown, lo: number, hi: number, d: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d;
+/** A complete, clamped sensitivity from anything (stored settings may be old or broken). */
+export function sensitivity(o: Partial<Sensitivity> | null | undefined = {}): Sensitivity {
+  const d = DEFAULT_SENS;
+  return { music: clampTo(o?.music, -2, 2, d.music), silence: clampTo(o?.silence, 20, 50, d.silence), minSong: clampTo(o?.minSong, 15, 180, d.minSong), gap: clampTo(o?.gap, 2, 30, d.gap) };
+}
+/** The score a window needs to count as music, for a music bias of -2..2. */
+export const musicThreshold = (bias = 0) => 1.5 - 0.5 * bias;
+
+/** Music score of one window; >= musicThreshold() (1.5 by default) counts as music. */
 export function musicScore(a: Analysis, w: number, ref: number): number {
   const l = a.lefr[w], b = a.beat[w], f = a.flat[w];
   let s = l < 0.15 ? 2.5 : l < 0.25 ? 1.5 : l < 0.35 ? 0.5 : l > 0.45 ? -2 : -0.5;
@@ -186,12 +209,12 @@ export function musicScore(a: Analysis, w: number, ref: number): number {
 }
 
 /** One label per window, smoothed (majority over ~3.5 s between talk and music). */
-export function classify(a: Analysis): Label[] {
-  const W = a.db.length;
+export function classify(a: Analysis, sens: Partial<Sensitivity> = {}): Label[] {
+  const o = sensitivity(sens), W = a.db.length;
   const ref = percentile(a.db, 0.9);
-  const silentBelow = Math.max(ref - 35, -70);
+  const silentBelow = Math.max(ref - o.silence, -70), need = musicThreshold(o.music);
   const raw: Label[] = [];
-  for (let w = 0; w < W; w++) raw.push(a.db[w] < silentBelow ? 'silence' : musicScore(a, w, ref) >= 1.5 ? 'music' : 'talk');
+  for (let w = 0; w < W; w++) raw.push(a.db[w] < silentBelow ? 'silence' : musicScore(a, w, ref) >= need ? 'music' : 'talk');
   const out = raw.slice();
   for (let w = 0; w < W; w++) {
     if (raw[w] === 'silence') continue;
@@ -214,6 +237,8 @@ export function regions(labels: Label[], hop = HOP): Region[] {
 }
 
 export interface ProposeOpts { mergeGap?: number; minMusic?: number; minSkip?: number; pad?: number }
+/** propose() options from a sensitivity. */
+export const proposeOpts = (s: Partial<Sensitivity> = {}): ProposeOpts => { const o = sensitivity(s); return { mergeGap: o.gap, minMusic: o.minSong } };
 
 /** Chapters for music runs (gaps < mergeGap merged, >= minMusic long) and skips for the rest. */
 export function propose(labels: Label[], duration: number, o: ProposeOpts = {}, hop = HOP): { chapters: Chapter[]; skips: Span[] } {

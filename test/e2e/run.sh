@@ -26,6 +26,7 @@ import_inv="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-works
 node test/e2e/import.mjs "$base" "$import_inv"
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Ankerband)"
 node test/e2e/anchor.mjs "$base" "$inv1"
+node test/e2e/recformats.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Formaatband)"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"

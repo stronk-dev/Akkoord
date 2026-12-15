@@ -15,7 +15,11 @@ const BRAVE = process.env.CHROME || [
 if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); process.exit(2) }
 const port = Number(process.env.CDP_PORT || 9333);
 const prof = mkdtempSync(join(tmpdir(), 'prof-'));
-const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+// Media flags: recordings play without a click, and getUserMedia gets a fake microphone (a beep).
+const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run',
+  '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', 'about:blank'], { stdio: 'ignore' });
+// The throwaway profile goes when the browser does (they add up to gigabytes otherwise).
+br.on('exit', () => { try { rmSync(prof, { recursive: true, force: true }) } catch { /* gone */ } });
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // A single Chromium profile can keep 90 MB of cache after a test run.
