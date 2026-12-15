@@ -9,6 +9,7 @@ import { findChord } from '../music/find.ts';
 import { codePath } from './links.ts';
 import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
+import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
 import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy } from './core.ts';
 import { onLive } from './live.ts';
@@ -21,7 +22,10 @@ interface St { sets: Coll[]; cur: string; revs: Record<string, { rev: number; sv
 
 const LS = 'akkoordkaart.v1';
 const cp = <T>(o: T): T => JSON.parse(JSON.stringify(o));
-function sample(): Coll { return { id: uid(), name: 'ii–V–I in C', chords: [voicing(2, 1, VO[1][2][2]), voicing(7, 0, VO[0][2][1]), voicing(0, 1, VO[1][2][0]), voicing(9, 0, VO[0][2][1])] } }
+const STD = [4, 9, 2, 7, 11, 4]; // the sample is guitar, whatever the instrument
+function sample(): Coll { return { id: uid(), name: 'ii–V–I in C', chords: [voicing(2, 1, VO[1][2][2], 0, STD), voicing(7, 0, VO[0][2][1], 0, STD), voicing(0, 1, VO[1][2][0], 0, STD), voicing(9, 0, VO[0][2][1], 0, STD)] } }
+/** Another instrument's grip says so under its diagram. */
+const instNote = (c: Grip) => instOf(c) === instrument().id ? '' : `<span class="small inst" style="display:block">${esc(instById(c.i).name)}</span>`;
 
 let st: St = (() => { try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d?.sets?.length) return d } catch { /* */ } return { sets: [sample()], cur: '', revs: {} } })();
 st.revs ||= {};
@@ -53,7 +57,7 @@ function drawColl() {
   $('gSets').innerHTML = st.sets.map(s => `<option value="${s.id}"${s.id === st.cur ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${app.me && s.loc ? ' · alleen hier' : ''}</option>`).join('');
   if (document.activeElement !== $('gName')) $<HTMLInputElement>('gName').value = cur().name;
   const cs = cur().chords;
-  $('gCards').innerHTML = cs.length ? cs.map((c, i) => `<div class="cd"><button class="cdb" data-e="${i}" aria-label="Open ${esc(c.n)}">${dia(c, look())}</button>
+  $('gCards').innerHTML = cs.length ? cs.map((c, i) => `<div class="cd"><button class="cdb" data-e="${i}" aria-label="Open ${esc(c.n)}">${dia(c, look())}${instNote(c)}</button>
     <div class="row"><button class="sm" data-m="${i}" data-d="-1" aria-label="Naar links">${icon('left')}</button><button class="sm" data-m="${i}" data-d="1" aria-label="Naar rechts">${icon('right')}</button><button class="sm" data-x="${i}" aria-label="Verwijder ${esc(c.n)}">×</button></div></div>`).join('')
     : '<div class="empty"><akkoord-mascot follow></akkoord-mascot><p>Deze collectie is nog leeg. Kies een greep in de bibliotheek en voeg hem toe.</p></div>';
   $('gUndo').toggleAttribute('disabled', !undoStack.length);
@@ -193,7 +197,7 @@ function sheetSvg(s: Coll) {
   h += `<text x="${W - pad}" y="40" font-size="13" text-anchor="end" fill="#6b645c">${settings.lefty ? 'Linkshandig' : 'Rechtshandig'}</text>`;
   cs.forEach((c, i) => {
     const x = pad + (i % cols) * cw, y = hd + Math.floor(i / cols) * ch;
-    h += `<svg x="${x + 5}" y="${y}" width="150" height="190" viewBox="0 0 148 182">${dia(c, o).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</svg>`;
+    h += `<svg x="${x + 5}" y="${y}" width="150" height="190" viewBox="0 0 ${28 + 20 * c.f.length} 182">${dia(c, o).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</svg>`;
   });
   return { svg: h + '</svg>', W, H };
 }
@@ -278,7 +282,7 @@ export function initGrepen() {
     for (const x of $('gGrid').querySelectorAll('.cur')) x.classList.remove('cur');
     g.classList.add('cur');
   });
-  $('gBlank').onclick = () => gripPanel({ n: '', b: 1, f: [0, 0, 0, 0, 0, 0], g: [0, 0, 0, 0, 0, 0] }, {});
+  $('gBlank').onclick = () => gripPanel(blankGrip(), {});
   $('gSets').onchange = () => { st.cur = $<HTMLSelectElement>('gSets').value; saveLS(); drawColl() };
   $('gName').addEventListener('input', () => { cur().name = $<HTMLInputElement>('gName').value; persist() });
   $('gName').addEventListener('change', drawColl);

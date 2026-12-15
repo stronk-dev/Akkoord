@@ -3,35 +3,41 @@
 //  2. the song's grepenset, song-wide entry
 //  3. the grip table in the song text ("C#m  x46654")
 //  4. the library's first grip for that chord (not chosen yet)
+// Only grips for the player's instrument count (Grip.i; absent = guitar): a
+// ukulele pick never shows as a guitar grip. The text grip table is guitar.
 
 import { findChord } from '../music/find.ts';
+import { rootOf } from '../music/theory.ts';
+import { instrument, instOf } from '../music/instrument.ts';
 import { grips, norm, finger } from '../music/grips.ts';
 import { tokenize, bareToken } from './chord.ts';
 import type { Song, Section } from './parse.ts';
 
-export interface Grip { n: string; b: number; f: number[]; g: number[]; s?: string }
+export interface Grip { n: string; b: number; f: number[]; g: number[]; s?: string; i?: string }
 export type Source = 'section' | 'song' | 'text' | 'library' | 'none';
 export interface Resolved { sym: string; grip: Grip | null; source: Source }
 
 const strip = (sym: string) => sym.replace(/^\((.*)\)$/, '$1');
 
-/** The library's first grip for a symbol; slash basses are ignored for the shape. */
+/** The library's first grip for a symbol; slash basses are ignored for the shape (on bass, they are the note). */
 export function libraryGrip(sym: string): Grip | null {
-  const base = strip(sym).replace(/\/[A-G][#b♯♭]?$/, '');
+  const sl = /\/([A-G][#b♯♭]?)$/.exec(strip(sym)), base = strip(sym).replace(/\/[A-G][#b♯♭]?$/, '');
   const f = findChord(base);
   if (!f) return null;
-  const g = grips(f.r, f.k)[0];
+  const g = sl && instrument().kind === 'bass' ? grips(rootOf(sl[1])!, '5').find((x: any) => x.fam === 'Grondtoon') : grips(f.r, f.k)[0];
   return g ? { ...g.c, f: g.c.f.slice(), g: g.c.g.slice(), n: sym } : null;
 }
 
 export function resolve(sym: string, section: string | null, sheet: Grip[], song: Song): Resolved {
+  const me = instrument().id;
+  sheet = sheet.filter(g => instOf(g) === me);
   if (section) {
     const s = sheet.find(g => g.n === sym && g.s === section);
     if (s) return { sym, grip: s, source: 'section' };
   }
   const w = sheet.find(g => g.n === sym && !g.s);
   if (w) return { sym, grip: w, source: 'song' };
-  const t = song.grips.find(g => g.name === sym);
+  const t = me === 'guitar' ? song.grips.find(g => g.name === sym) : undefined;
   if (t) return { sym, grip: norm({ n: sym, b: 1, f: t.frets.slice(), g: finger(t.frets) }), source: 'text' };
   const l = libraryGrip(sym);
   return { sym, grip: l, source: l ? 'library' : 'none' };
@@ -68,12 +74,14 @@ export function chordStrip(song: Song, sheet: Grip[]): StripItem[] {
   return out;
 }
 
-/** Set (or with grip=null, clear) the grip for sym, song-wide or for one section. */
+/** Set (or with grip=null, clear) the player's grip for sym, song-wide or for one section. Other instruments' picks stay. */
 export function pick(sheet: Grip[], sym: string, grip: Grip | null, section: string | null = null): Grip[] {
-  const out = sheet.filter(g => !(g.n === sym && (g.s || null) === section));
+  const me = grip ? instOf(grip) : instrument().id;
+  const out = sheet.filter(g => !(g.n === sym && (g.s || null) === section && instOf(g) === me));
   if (grip) {
     const e: Grip = { n: sym, b: grip.b, f: grip.f.slice(), g: grip.g.slice() };
     if (section) e.s = section;
+    if (me !== 'guitar') e.i = me;
     out.push(e);
   }
   return out;
@@ -100,6 +108,7 @@ export function transposeSheet(sheet: Grip[], oldSyms: string[], newSyms: string
     if (d !== 0 && g.f.some(x => x === 0)) continue;
     const e: Grip = { n, b: 1, f, g: g.g.slice() };
     if (g.s) e.s = g.s;
+    if (g.i) e.i = g.i;
     out.push(norm(e));
   }
   return out;

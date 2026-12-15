@@ -9,13 +9,25 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Grip mirrors the app's chord object: name, base fret, frets, fingers.
+// Grip mirrors the app's chord object: name, base fret, frets, fingers, and
+// the instrument it is for (web/src/music/instrument.ts; empty = 6-string guitar).
 type Grip struct {
 	N string `json:"n"`
 	B int    `json:"b"`
-	F [6]int `json:"f"`
-	G [6]int `json:"g"`
+	F []int  `json:"f"`
+	G []int  `json:"g"`
 	S string `json:"s,omitempty"` // section name: grip applies only there (song sheets)
+	I string `json:"i,omitempty"` // instrument id; absent for guitar (all grips before instruments existed)
+}
+
+// instrumentStrings: string count per instrument id, as in web/src/music/instrument.ts.
+var instrumentStrings = map[string]int{"": 6, "guitar7": 7, "bass": 4, "bass5": 5, "ukulele": 4, "bariuke": 4}
+
+// fit pads (with zeros, as a fixed-size JSON array used to) or truncates to n entries.
+func fit(a []int, n int) []int {
+	out := make([]int, n)
+	copy(out, a)
+	return out
 }
 
 type sheetBody struct {
@@ -38,10 +50,18 @@ func (q *sheetReq) validate() (name string, body []byte, msg string) {
 	for i, c := range q.Chords {
 		c.N = cleanName(c.N, 30)
 		c.S = cleanName(c.S, 60)
+		if c.I == "guitar" {
+			c.I = ""
+		}
+		n, ok := instrumentStrings[c.I]
+		if !ok {
+			return "", nil, "chord " + strconv.Itoa(i) + ": unknown instrument"
+		}
+		c.F, c.G = fit(c.F, n), fit(c.G, n)
 		if c.B < 1 || c.B > 24 {
 			return "", nil, "chord " + strconv.Itoa(i) + ": base fret out of range"
 		}
-		for s := range 6 {
+		for s := range n {
 			if c.F[s] < -1 || c.F[s] > 24 || c.G[s] < 0 || c.G[s] > 5 {
 				return "", nil, "chord " + strconv.Itoa(i) + ": fret or finger out of range"
 			}

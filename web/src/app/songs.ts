@@ -11,6 +11,7 @@ import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, ty
 import { sheetStrip } from '../song/strip.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
 import { useTuning, parseTuning } from '../music/tuning.ts';
+import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
@@ -553,7 +554,7 @@ function chordPanel(sym: string, section: string | null, force = false) {
       (lib.length && !editing ? `<h3>Bibliotheek</h3><p class="small">Tik een greep om hem te gebruiken voor ${esc(scopeLabel)}.</p><div class="vgrid">${gridHtml(lib, fam, r.grip, showChord(sym, notation()))}</div>` : '') +
       `<details class="lookc"><summary>Weergave</summary>${lookControls()}</details>`;
     const det = body.querySelector<HTMLElement>('.detail')!;
-    if (editing) { editing = new FretEditor(det, draft ?? r.grip ?? { n: sym, b: 1, f: [0, 0, 0, 0, 0, 0], g: [0, 0, 0, 0, 0, 0] }, g => { draft = g }) }
+    if (editing) { editing = new FretEditor(det, draft ?? r.grip ?? blankGrip(sym), g => { draft = g }) }
     else if (r.grip) new Detail(det, { ...r.grip, n: showChord(sym, notation()) }, g => use({ ...g, n: sym }));
     else det.innerHTML = '';
   };

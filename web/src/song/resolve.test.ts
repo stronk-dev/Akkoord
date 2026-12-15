@@ -51,3 +51,26 @@ test('transposing carries movable picks, drops open shapes', () => {
   const open0: Grip = { n: 'Am', b: 1, f: [-1, 0, 2, 2, 1, 0], g: [0, 0, 2, 3, 1, 0] };
   assert.equal(transposeSheet([open0], ['Am'], ['Bbm'], 1).length, 0);
 });
+
+test('grips are per instrument: a ukulele pick never shows for guitar, and the other way round', async () => {
+  const { useInstrument } = await import('../music/instrument.ts');
+  const uke: Grip = { n: 'F#m', b: 1, f: [2, 1, 2, 0], g: [2, 1, 3, 0], i: 'ukulele' };
+  let sheet = pick([], 'F#m', open);
+  sheet = pick(sheet, 'F#m', uke);
+  assert.equal(sheet.length, 2, 'both instruments keep their pick');
+  assert.deepEqual(resolve('F#m', null, sheet, song).grip!.f, open.f);
+  useInstrument('ukulele');
+  try {
+    assert.deepEqual(resolve('F#m', null, sheet, song).grip!.f, uke.f);
+    assert.equal(resolve('C#m', null, [], song).source, 'library', 'the text grip table is guitar');
+    assert.equal(resolve('C#m', null, [], song).grip!.f.length, 4);
+    assert.equal(pick(sheet, 'F#m', null).length, 1, 'clearing clears only my instrument');
+    assert.equal(pick(sheet, 'F#m', null)[0].i, undefined);
+    useInstrument('bass');
+    const b = libraryGrip('E/G#')!;
+    assert.deepEqual(b.f, [4, -1, -1, -1], 'on bass a slash chord is its bass note');
+    assert.equal(b.n, 'E/G#');
+    assert.equal(resolve('F#m', null, sheet, song).source, 'library');
+  } finally { useInstrument('guitar') }
+  assert.equal(transposeSheet([{ ...uke, f: [2, 1, 2, 4] }], ['F#m'], ['Gm'], 1)[0].i, 'ukulele');
+});
