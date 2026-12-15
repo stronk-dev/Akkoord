@@ -54,6 +54,13 @@ ssh "$DEPLOY_HOST" "set -e
   if [ -L /var/lib/akkoord ] && [ -d /var/lib/private/akkoord ]; then
     chown -R akkoord:akkoord /var/lib/private/akkoord
   fi
+  if [ -f '$AKKOORD_DATA' ]; then
+    echo '==> testing migrations on a private copy'
+    runuser -u akkoord -- ./akkoord.new -check-migrations -data '$AKKOORD_DATA' || {
+      echo 'Migration check failed. Keeping the current binary.' >&2
+      exit 1
+    }
+  fi
   mv -f akkoord.new akkoord
   if ! cmp -s akkoord.service /etc/systemd/system/akkoord.service; then
     install -m 0644 akkoord.service /etc/systemd/system/akkoord.service
@@ -62,12 +69,16 @@ ssh "$DEPLOY_HOST" "set -e
   fi
   systemctl restart akkoord
   trap - EXIT
-  sleep 1
-  systemctl is-active akkoord
+  # A newly started process can be active before it binds the socket.
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    if curl -fs --max-time 2 -o /dev/null 'http://$AKKOORD_ADDR/healthz'; then break; fi
+    if systemctl is-failed --quiet akkoord; then break; fi
+    sleep 1
+  done
   if ! runuser -u akkoord -- test -w '$AKKOORD_DATA' || ! runuser -u akkoord -- test -w /var/lib/akkoord; then
     echo 'Invite CLI cannot write the Akkoord database or its directory' >&2
     exit 1
   fi
-  curl -fsS 'http://$AKKOORD_ADDR/healthz' || { journalctl -u akkoord -n 30 --no-pager; exit 1; }"
+  systemctl is-active akkoord && curl -fsS --max-time 3 'http://$AKKOORD_ADDR/healthz' || { journalctl -u akkoord -n 30 --no-pager; exit 1; }"
 
 echo "==> deployed"

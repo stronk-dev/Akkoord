@@ -9,6 +9,7 @@ import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
+import { bindImport, importDialog } from './import.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
 import { useTuning, parseTuning } from '../music/tuning.ts';
 import { blankGrip } from '../music/instrument.ts';
@@ -853,10 +854,49 @@ function transpose(d: number) {
 }
 
 // ---------- info + history (inspector) ----------
+function startImport(existing: boolean, file?: File, pasted?: string, search = false) {
+  const target = cur, original = src().value, who = app.me;
+  const revision = target?.kind === 'band' ? target.rev : null;
+  const destination = who ? 'Band '+who.workspace.name : 'Alleen dit apparaat';
+  importDialog({
+    destination, search,
+    current: existing && target && !viewing && original.trim() !== NEW_SONG.trim()
+      ? { body: original, destination: target.kind==='band' ? destination : 'Alleen dit apparaat' } : undefined,
+    async apply(body, merge) {
+      if (app.me?.id !== who?.id || app.me?.workspace.id !== who?.workspace.id) throw new Error('Je aanmelding is veranderd. Open het voorbeeld opnieuw.');
+      if (creating || saving || conflict || dirty) throw new Error('Bewaar eerst je wijzigingen of los het conflict op.');
+      if (!merge) {
+        if (who) {
+          const r = await api<Doc>('POST','/api/songs',{ body });
+          if (!r.ok) throw new Error('Aanmaken lukte niet. Controleer je verbinding.');
+          await openBand(r.j.id);
+        } else {
+          const s = { lid: uid(), body, t: Date.now() };
+          local.unshift(s); saveLocal(); openLocal(s.lid);
+        }
+      } else {
+        if (!target || target !== cur || viewing || src().value !== original || (target.kind==='band' && target.rev !== revision)) throw new Error('Het liedje is gewijzigd. Open een nieuw voorbeeld.');
+        if (target.kind === 'band') {
+          const r = await api<Doc>('PUT','/api/songs/'+target.id,{ body, base: revision, checkpoint: true });
+          if (r.status===409) throw new Error('Iemand heeft het liedje gewijzigd. Er is niets overschreven. Open het liedje opnieuw.');
+          if (!r.ok) throw new Error('Bewaren lukte niet. Controleer je verbinding.');
+          await openBand(target.id,false);
+        } else {
+          const s = local.find(x=>x.lid===target.lid);
+          if (!s) throw new Error('Dit liedje is verwijderd.');
+          s.body = body; s.t = Date.now(); saveLocal(); openLocal(s.lid);
+        }
+      }
+      setPanes({edit:true,tab:'text'});
+      toast('Geïmporteerd. Controleer de tekst en akkoorden.',5000,'nod');
+    }
+  },file,pasted);
+}
+
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
+  b.innerHTML = `${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="small">Grepen <select data-v="grips">${[['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']].map(([v, l]) => `<option value="${v}"${settings.grips === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -878,6 +918,8 @@ function infoPanel() {
   b.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
+    if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
+    if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
     if (chordProAction(t.dataset.a, src().value, create)) return;
     if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value); return }
@@ -1230,6 +1272,7 @@ function bind() {
     if ($('vSongs').classList.contains('transformed')) { toast('Je ziet de klinkende akkoorden. Kies grepen in de strook hierboven.'); return }
     chordPanel(c.sym, c.sec);
   });
+  bindImport(startImport);
   bindChordProPaste(src());
   src().addEventListener('input', () => {
     if (viewing) return;

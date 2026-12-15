@@ -1,7 +1,7 @@
 // Minimal CDP driver over Node's built-in WebSocket: headless Chromium, one
 // browser context (= separate cookie jar) per page().
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,7 +18,17 @@ const prof = mkdtempSync(join(tmpdir(), 'prof-'));
 const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export function close() { ws.close(); br.kill() }
+// A single Chromium profile can keep 90 MB of cache after a test run.
+export function close() {
+  ws.close();
+  const cleanup = () => {
+    rmSync(prof, { recursive: true, force: true, maxRetries: 3 });
+    process.exit(fails ? 1 : 0);
+  };
+  if (br.exitCode !== null || br.signalCode !== null) return cleanup();
+  br.once('exit', cleanup);
+  br.kill();
+}
 let ver;
 for (let i = 0; i < 50; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); break } catch { await sleep(200) } }
 const ws = new WebSocket(ver.webSocketDebuggerUrl);
@@ -78,5 +88,4 @@ export function finish(e) {
   if (e) { console.log('FAIL exception', e.message); fails++ }
   check(errors.length === 0, 'no page errors', errors);
   close();
-  process.exit(fails ? 1 : 0);
 }
