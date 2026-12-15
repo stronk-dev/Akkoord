@@ -78,6 +78,9 @@ type Member struct {
 	ID          int64     `json:"id"`
 	DisplayName string    `json:"name"`
 	Workspace   Workspace `json:"workspace"`
+	// Profile (filled by Members and Profile, not by session lookups).
+	Avatar int64    `json:"avatar,omitempty"` // avatar version (unix ms), 0 = none
+	Roles  []string `json:"roles,omitempty"`
 }
 
 // SessionMember resolves a session token. It refreshes last_seen_at at most
@@ -119,18 +122,41 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 }
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL ORDER BY id`, workspaceID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Member
+	for rows.Next() {
+		var m Member
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = s.DB.QueryContext(ctx, `SELECT r.member_id, r.role FROM member_roles r JOIN members m ON m.id = r.member_id
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY r.role`, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Member
 	for rows.Next() {
-		var m Member
-		if err := rows.Scan(&m.ID, &m.DisplayName); err != nil {
+		var id int64
+		var role string
+		if err := rows.Scan(&id, &role); err != nil {
 			return nil, err
 		}
-		out = append(out, m)
+		for i := range out {
+			if out[i].ID == id {
+				out[i].Roles = append(out[i].Roles, role)
+			}
+		}
 	}
 	return out, rows.Err()
 }
@@ -173,6 +199,9 @@ func (s *Store) RemoveMember(ctx context.Context, workspaceID, memberID int64) e
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE member_id = ? OR created_by = ?`, memberID, memberID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM member_avatars WHERE member_id = ?`, memberID); err != nil {
 		return err
 	}
 	return tx.Commit()
