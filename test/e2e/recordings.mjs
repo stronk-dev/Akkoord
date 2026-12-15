@@ -206,22 +206,36 @@ try {
   check(await B.until(`return document.querySelector('#rMain .rref')?.textContent.includes('gekozen door Bas')&&document.querySelector('#rMain [data-a=ref]').getAttribute('aria-pressed')==='true'`), 'Referentie: picked, "gekozen door Bas" with the date');
   await A.go('/opnames/' + take.id);
   check(await A.until(`return document.querySelector('#rMain [data-a=edit]')&&document.querySelector('#rMain .rref')`), 'the uploader keeps Bewerken and sees the reference');
-  // J3/Q3: the song bar's Opnames button: timeline, reference, A/B.
+  // J3/Q3: the song bar's Opnames button: timeline, reference, A/B. The published chapter shows as its take
+  // only (not twice); for a second version, the source's first (unpublished) chapter is linked to this song too.
+  {
+    const src = await A.ev(`return await (await fetch('/api/recordings/${id}')).json()`);
+    const chapters = src.chapters.map((c, i) => i === 0 ? { ...c, song: s2.id } : c);
+    const body = { name: src.name, day: src.day, part: src.part, event: src.event ?? 0, setlist: src.own_setlist ?? 0, state: src.state, duration: src.duration, skips: src.skips, gain: src.gain ?? 0, norm: src.norm !== false, chapters, rev: src.rev };
+    await A.ev(`return (await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})})).status`);
+  }
   await A.go('/liedjes/' + s2.id);
   check(await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden&&b.textContent.includes('2')`), 'song bar: an Opnames button with a count');
   await A.click('#sRecBtn');
-  check(await A.until(`return document.querySelector('#sRecs .rrefh')?.textContent.includes('Referentie')&&document.querySelectorAll('#sRecs .rtl > li [data-rp]').length===2`), 'the song\'s Opnames: the reference on top, both versions on a timeline');
+  check(await A.until(`return document.querySelector('#sRecs .rrefh')?.textContent.includes('Referentie')&&document.querySelectorAll('#sRecs .rtl > li [data-rp]').length===2`), 'the song\'s Opnames: the reference on top, both versions on a timeline', await A.ev(`const l=await (await fetch('/api/recordings')).json();return {hrefs:[...document.querySelectorAll('#sRecs .rtl a')].map(a=>a.getAttribute('href')),recs:l.map(r=>({id:r.id,take:r.take,pub:r.published,ch:r.chapters.map(c=>[c.id,c.song])}))}`));
   check(await A.ev(`return document.querySelector('#sRecs .rtl > li:first-child a').getAttribute('href').startsWith('/opnames/${id}')`), 'oldest first (the source chapter, then the take)');
+  check(await A.ev(`return !document.querySelector('#sRecs .rtl a[href="/opnames/${id}?t=${named.chapters[1].start}"]')&&!!document.querySelector('#sRecs .rtl a[href^="/opnames/${take.id}"]')`), 'a published chapter shows once: as its take, not also as the session chapter');
   await A.ev(`document.querySelectorAll('#sRecs [data-ab]')[0].click()`);
   await A.until(`return document.querySelectorAll('#sRecs [data-ab][aria-pressed=true]').length===1`);
   await A.ev(`document.querySelectorAll('#sRecs [data-ab]')[1].click()`);
   check(await A.until(`return document.querySelector('#sRecs [data-abx]')`), 'A/B: two versions chosen');
   await A.ev(`document.querySelector('#sRecs [data-rp="0"]').click()`);
-  await A.until(`const a=document.getElementById('recAudio');return !a.paused&&a.currentTime>${named.chapters[1].start + 1}`, 8000);
-  const offA = await A.ev(`return document.getElementById('recAudio').currentTime-${named.chapters[1].start}`);
+  await A.until(`const a=document.getElementById('recAudio');return !a.paused&&a.currentTime>${named.chapters[0].start + 1}`, 8000);
+  const offA = await A.ev(`return document.getElementById('recAudio').currentTime-${named.chapters[0].start}`);
   await A.click('#sRecs [data-abx]');
   check(await A.until(`const a=document.getElementById('recAudio');return a.src.includes('/${take.id}/')&&Math.abs(a.currentTime-${offA})<2.5`, 8000), 'A/B: Wissel plays the other version at the same place', await A.ev(`const a=document.getElementById('recAudio');return [a.src,a.currentTime,${offA}]`));
   await A.ev(`document.getElementById('recAudio').pause()`);
+  {
+    const src = await A.ev(`return await (await fetch('/api/recordings/${id}')).json()`);
+    const chapters = src.chapters.map((c, i) => i === 0 ? { ...c, song: s1.id } : c);
+    const body = { name: src.name, day: src.day, part: src.part, event: src.event ?? 0, setlist: src.own_setlist ?? 0, state: src.state, duration: src.duration, skips: src.skips, gain: src.gain ?? 0, norm: src.norm !== false, chapters, rev: src.rev };
+    await A.ev(`return (await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})})).status`);
+  }
   // J5: the reference as a Meespelen source.
   await A.until(`return document.querySelector('#sLinks [data-play]')`);
   await A.ev(`document.querySelector('#sLinks [data-play]').click()`);
@@ -366,7 +380,7 @@ try {
   await B.go('/liedjes/' + s2.id);
   await B.until(`return !document.getElementById('sRecBtn').hidden`);
   await B.click('#sRecBtn');
-  check(await B.until(`return document.querySelector('#sRecs .rsong a[href^="/opnames/${id}?t="]')`), 'song panel: the take is listed');
+  check(await B.until(`return document.querySelector('#sRecs .rsong a[href^="/opnames/${take.id}?t="]')&&!document.querySelector('#sRecs .rsong a[href^="/opnames/${id}?t="]')`), 'song panel: the take is listed (its published chapter of the shared source not again)');
 
   // ----- timed comments -----
   const au = `document.getElementById('recAudio')`;
@@ -431,8 +445,10 @@ try {
   check(await B.ev(`return !${au}.paused&&${au}.currentTime>${t1}&&!document.getElementById('recMini').hidden&&document.getElementById('recMini').textContent.includes('Tweede nummer')`), 'still playing in the mini player on another view',
     await B.ev(`return [${au}.paused,${au}.currentTime,document.getElementById('recMini').textContent]`));
   await B.click('#recMini .rmt');
-  check(await B.until(`return location.pathname==='/opnames/${id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
+  check(await B.until(`return location.pathname==='/opnames/${take.id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
   await B.ev(`${au}.pause()`);
+  await B.go('/opnames/' + id);
+  await B.until(`return document.querySelector('[data-a=export]')`);
 
   // ----- condensed export (WAV) and the band's condensed version -----
   const keep = skips.filter(s => s.start > 0.5 || s.end < 129.5).reduce((a, s) => a - (Math.min(130, s.end) - Math.max(0, s.start)), rec.duration) + (skips.some(s => s.start < 0.5) ? 0 : 0);
