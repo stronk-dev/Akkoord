@@ -58,6 +58,7 @@ export interface Settings {
   margin: 'narrow' | 'normal' | 'wide';
   // chords
   accidentals: 'auto' | 'sharp' | 'flat';
+  capoView: 'shapes' | 'sounding'; // with a capo: the shapes you play, or what sounds
   hNotation: boolean;
   chordColor: 'red' | 'blue' | 'ink';
   chordBold: boolean;
@@ -68,7 +69,7 @@ export interface Settings {
 const LS_SET = 'akkoord.settings';
 function initialSettings(): Settings {
   const d: Settings = { lefty: false, lab: 'g', diaSize: 'm', grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
-    paper: 'a4', margin: 'normal', accidentals: 'auto', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1 };
+    paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1 };
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
   if (old) { d.lefty = !!old.lefty; if (['g', 'i', 'n', '-'].includes(old.lab)) d.lab = old.lab }
   const sv = load<any>('akkoord.songs.view', null); // the old songs page's print options

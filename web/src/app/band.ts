@@ -69,6 +69,8 @@ const SETTINGS: [string, Field[]][] = [
   ]],
   ['Akkoorden', [
     ['accidentals', '♯ of ♭', [['auto', 'Zoals geschreven'], ['sharp', 'Altijd ♯'], ['flat', 'Altijd ♭']]],
+    ['capoView', 'Met capo', [['shapes', 'Grepen zoals je speelt'], ['sounding', 'Klinkende akkoorden']],
+      'Klinkend is handig voor bas en toetsen; de gitaargrepen verdwijnen dan van het blad.'],
     ['hNotation', 'H in plaats van B', YN, 'Alleen weergave: de tekst blijft zoals hij is.'],
     ['chordColor', 'Kleur', [['red', 'Rood'], ['blue', 'Blauw'], ['ink', 'Zwart']]],
     ['chordBold', 'Vet', YN],

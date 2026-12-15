@@ -126,6 +126,24 @@ try {
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
 
+  // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
+  await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
+  await A.go('/band'); await A.click('[data-set=capoView][data-v="sounding"]');
+  await A.go(`/liedjes/${id}`);
+  check(await A.until(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'capo sounding: sheet shows sounding chords',
+    await A.ev(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent)`));
+  check((await A.text('#pages .ak-s')).includes('klinkend'), 'capo sounding: sheet says so');
+  check(await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym).join(' ')`) === 'C G', 'capo sounding: strip keeps the shapes');
+  // Stage: transpose for this screen only, and auto page-turn.
+  await A.click('#sStage'); await sleep(300);
+  await A.click('#stageUp'); await sleep(100);
+  check(await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')`) === 'Eb Bb' && (await A.text('#stageT')) === '+1', 'stage: view-only transpose', await A.ev(`return [[...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent), document.getElementById('stageT').textContent]`));
+  await A.click('#stagePlay');
+  check(await A.until(`return !document.getElementById('stageBar').hidden && parseFloat(document.querySelector('#stageBar i').style.width)>0`), 'stage: auto page-turn runs');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
+  check((await srcVal(A)).includes('C      G'), 'stage transpose never touches the text');
+  await A.go('/band'); await A.click('[data-set=capoView][data-v="shapes"]');
+
   // Anonymous: device-only songs, grips kept locally.
   await C.go('/liedjes');
   check(!(await C.ev(`return document.getElementById('sAnon').hidden`)), 'anonymous: explains device-only');
@@ -138,8 +156,9 @@ try {
   check(await C.ev(`return (await fetch('/api/songs')).status`) === 401, 'anonymous: no API access');
 
   // Delete (two clicks) from the "meer" panel.
+  await A.go(`/liedjes/${id}`);
   await A.click('#sInfo'); await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
-  check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list');
+  check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list', await A.ev(`return [location.pathname, !!document.querySelector('#inspB [data-a=del]'), document.getElementById('inspT').textContent, (await (await fetch('/api/songs')).json()).length]`));
   finish();
 } catch (e) {
   finish(e);

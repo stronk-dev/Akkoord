@@ -36,7 +36,10 @@ test('transposes chords', () => {
   assert.equal(transposeChord('Eb', -1), 'D');
   assert.equal(transposeChord('Db', 1), 'D');
   assert.equal(transposeChord('C#m', 1), 'Dm');
-  assert.equal(transposeChord('A', 1), 'A#');
+  assert.equal(transposeChord('A', 1), 'Bb'); // common chart spelling when nothing decides
+  assert.equal(transposeChord('G#', 1), 'A');
+  assert.equal(transposeChord('C', 1), 'C#');
+  assert.equal(transposeChord('C/E', 3), 'Eb/G');
   assert.equal(transposeChord('A', 1, true), 'Bb');
   assert.equal(transposeChord('D/F#', 2), 'E/G#');
   assert.equal(transposeChord('(G)', 2), '(A)');
