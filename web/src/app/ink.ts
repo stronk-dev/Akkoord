@@ -1,0 +1,427 @@
+// Ink: stylus notes on the sheet (docs/UX.md §4c).
+//
+// Strokes are anchored to a section (name + occurrence) and a line key (see
+// lineKeys in song/layout.ts), with points in units of one text row measured
+// from the section's left edge and the anchor line's top. So ink follows the
+// sheet into every layout: preview, print, stage pages or scroll, any size.
+//
+// Layers: one per member plus the band layer (0). Each member saves only their
+// own layer or the band layer. The pointer tool is never saved: it is relayed
+// over the live channel and fades out.
+
+import { $, api, app, esc, toast, on } from './core.ts';
+import { icon } from './icons.ts';
+import { onLive, relay } from './live.ts';
+
+export interface Stroke {
+  id: string; tool: 'pen' | 'hl'; color?: string; w: number;
+  s: string; o: number; k: string; p: number[][]; t?: number;
+}
+interface Layer { layer: number; name: string; rev: number; strokes: Stroke[]; updated_by?: string }
+type Tool = 'pen' | 'hl' | 'eraser' | 'ptr';
+
+const COLORS = ['#1d1a17', '#c0392b', '#2f5fa7', '#2e8b57'];
+const HL = '#f5c400';
+const PREFS = 'akkoord.ink';
+const FADE = 4000;
+
+let songId: number | null = null;
+const layers = new Map<number, Layer>();
+let loadedFor: number | null = null;
+let on_ = false; // pencil mode
+let tool: Tool = 'pen', color = COLORS[1], target: 'me' | 'band' = 'me';
+let penSeen = false;
+const prefs: { hidden: number[]; print: boolean } = (() => { try { return { hidden: [], print: false, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') } } catch { return { hidden: [], print: false } } })();
+const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)) } catch { /* full */ } };
+const roots = new Set<HTMLElement>(); // containers with rendered pages we draw on
+const undo: Array<{ layer: number; add?: Stroke; del?: Stroke }> = [];
+// Live pointer strokes from others and our own: id -> stroke + fade info.
+const ghosts = new Map<string, { st: Stroke; by: string; at: number; song: number }>();
+
+const myLayer = () => (target === 'band' ? 0 : app.me?.id ?? -1);
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+// ---------- data ----------
+async function load(id: number) {
+  const r = await api<Layer[]>('GET', `/api/ink/${id}`, undefined, true);
+  if (songId !== id || !r.ok) return;
+  layers.clear();
+  for (const l of r.j) layers.set(l.layer, l);
+  loadedFor = id;
+  redrawAll();
+}
+
+const saveT = new Map<number, number>();
+const pending = new Map<number, { add: Set<string>; del: Set<string> }>();
+function touched(layer: number) { if (!pending.has(layer)) pending.set(layer, { add: new Set(), del: new Set() }); return pending.get(layer)! }
+function queueSave(layer: number) {
+  clearTimeout(saveT.get(layer));
+  saveT.set(layer, window.setTimeout(() => save(layer), 700));
+}
+async function save(layer: number, tries = 0) {
+  const id = songId, l = layers.get(layer);
+  if (id == null || !l) return;
+  const r = await api<Layer>('PUT', `/api/ink/${id}/${layer}`, { base: l.rev, strokes: l.strokes }, true);
+  if (songId !== id) return;
+  if (r.ok) { l.rev = r.j.rev; pending.delete(layer); return }
+  if (r.status === 409 && tries < 3) {
+    // Someone else drew on the band layer meanwhile: keep both, minus what we erased.
+    const cur: Layer = r.j.current ?? r.j, p = pending.get(layer);
+    const mine = new Map(l.strokes.map(s => [s.id, s]));
+    const merged = (cur.strokes ?? []).filter(s => !p?.del.has(s.id));
+    for (const sid of p?.add ?? []) if (mine.has(sid) && !merged.some(s => s.id === sid)) merged.push(mine.get(sid)!);
+    l.rev = cur.rev; l.strokes = merged;
+    redrawAll();
+    return save(layer, tries + 1);
+  }
+  if (!r.status) { queueSave(layer); return } // offline: try again later
+  toast('Tekening opslaan lukte niet.', 5000, 'shake');
+}
+
+function addStroke(layer: number, st: Stroke, record = true) {
+  let l = layers.get(layer);
+  if (!l) { l = { layer, name: layer ? app.me?.name ?? '' : '', rev: 0, strokes: [] }; layers.set(layer, l) }
+  l.strokes.push(st);
+  touched(layer).add.add(st.id);
+  if (record) undo.push({ layer, add: st });
+  queueSave(layer);
+}
+function delStroke(layer: number, sid: string, record = true) {
+  const l = layers.get(layer);
+  const i = l?.strokes.findIndex(s => s.id === sid) ?? -1;
+  if (!l || i < 0) return;
+  const [st] = l.strokes.splice(i, 1);
+  const p = touched(layer); p.del.add(sid); p.add.delete(sid);
+  if (record) undo.push({ layer, del: st });
+  queueSave(layer);
+}
+
+// ---------- geometry ----------
+/** Row height (px, unscaled) of the text on a page. */
+function rowOf(page: HTMLElement): number {
+  const el = page.querySelector<HTMLElement>('.ak-cl,.ak-ly,.ak-lb,.ak-tb');
+  return el?.offsetHeight || parseFloat(getComputedStyle(page).fontSize) * 1.2 || 16;
+}
+interface Anchor { sec: HTMLElement; x0: number; y0: number }
+/** Where a stroke's origin sits on this page, or null if its anchor isn't here. */
+function anchorOn(page: HTMLElement, st: Stroke): Anchor | null {
+  const secs = [...page.querySelectorAll<HTMLElement>(`.ak-b`)].filter(s => s.dataset.s === st.s);
+  const exact = secs.filter(s => +(s.dataset.o ?? 0) === st.o);
+  for (const list of [exact, secs]) for (const sec of list) {
+    if (!st.k) { if (sec.querySelector('.ak-sh') || !+(sec.dataset.o ?? 0)) return { sec, x0: sec.offsetLeft, y0: sec.offsetTop } ; continue }
+    const ln = [...sec.querySelectorAll<HTMLElement>('[data-k]')].find(e => e.dataset.k === st.k);
+    if (ln) return { sec, x0: sec.offsetLeft, y0: sec.offsetTop + ln.offsetTop };
+    if (list === exact) continue;
+  }
+  return null;
+}
+/** Page-local (unscaled) coordinates of a client point. */
+function local(page: HTMLElement, cx: number, cy: number) {
+  const r = page.getBoundingClientRect(), s = r.width / page.offsetWidth || 1;
+  return { x: (cx - r.left) / s, y: (cy - r.top) / s };
+}
+/** The section a page point belongs to (under it, or the nearest), and its anchor line. */
+function anchorAt(page: HTMLElement, x: number, y: number): { s: string; o: number; k: string; x0: number; y0: number } | null {
+  let best: HTMLElement | null = null, bd = Infinity;
+  for (const sec of page.querySelectorAll<HTMLElement>('.ak-b')) {
+    const dx = Math.max(sec.offsetLeft - x, 0, x - sec.offsetLeft - sec.offsetWidth);
+    const dy = Math.max(sec.offsetTop - y, 0, y - sec.offsetTop - sec.offsetHeight);
+    const d = Math.hypot(dx, dy);
+    if (d < bd) { bd = d; best = sec }
+  }
+  if (!best) return null;
+  let k = '', y0 = best.offsetTop, ld = Infinity;
+  // A chord+lyric pair is one anchor (key on the chord row); its lyric row counts too.
+  for (const ln of best.querySelectorAll<HTMLElement>('[data-k],[data-k2]')) {
+    const mid = best.offsetTop + ln.offsetTop + ln.offsetHeight / 2, d = Math.abs(y - mid);
+    if (d >= ld) continue;
+    const head = ln.dataset.k ? ln : ln.nextElementSibling as HTMLElement;
+    ld = d; k = ln.dataset.k ?? ln.dataset.k2!; y0 = best.offsetTop + head.offsetTop;
+  }
+  return { s: best.dataset.s ?? '', o: +(best.dataset.o ?? 0), k, x0: best.offsetLeft, y0 };
+}
+
+// Ramer–Douglas–Peucker, in row units.
+function simplify(p: number[][], eps = 0.03): number[][] {
+  if (p.length < 3) return p;
+  const [a, b] = [p[0], p[p.length - 1]];
+  let idx = 0, dmax = 0;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+  for (let i = 1; i < p.length - 1; i++) {
+    const d = Math.abs((b[0] - a[0]) * (a[1] - p[i][1]) - (a[0] - p[i][0]) * (b[1] - a[1])) / L;
+    if (d > dmax) { dmax = d; idx = i }
+  }
+  if (dmax <= eps) return [a, b];
+  return [...simplify(p.slice(0, idx + 1), eps).slice(0, -1), ...simplify(p.slice(idx), eps)];
+}
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+function pathD(pts: number[][], ox: number, oy: number, row: number): string {
+  const P = pts.map(p => [ox + p[0] * row, oy + p[1] * row]);
+  if (P.length === 1) return `M${P[0][0]} ${P[0][1]}l0.01 0`;
+  let d = `M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`;
+  for (let i = 1; i < P.length - 1; i++) {
+    const mx = (P[i][0] + P[i + 1][0]) / 2, my = (P[i][1] + P[i + 1][1]) / 2;
+    d += `Q${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+  }
+  const z = P[P.length - 1];
+  return d + `L${z[0].toFixed(1)} ${z[1].toFixed(1)}`;
+}
+function strokeSvg(st: Stroke, a: Anchor, row: number, extra = ''): string {
+  const hl = st.tool === 'hl';
+  return `<path d="${pathD(st.p, a.x0, a.y0, row)}" fill="none" stroke="${esc(st.color ?? (hl ? HL : COLORS[1]))}" stroke-width="${(st.w * row).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"${hl ? ' opacity=".38" style="mix-blend-mode:multiply"' : ''}${extra}/>`;
+}
+
+// ---------- drawing on rendered pages ----------
+function overlay(page: HTMLElement): SVGSVGElement {
+  let svg = page.querySelector<SVGSVGElement>(':scope>svg.ak-ink');
+  if (!svg) {
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('ak-ink');
+    page.append(svg);
+  }
+  svg.setAttribute('viewBox', `0 0 ${page.offsetWidth} ${page.offsetHeight}`);
+  return svg;
+}
+function drawPage(page: HTMLElement) {
+  const svg = overlay(page), row = rowOf(page);
+  let h = '';
+  for (const l of layers.values()) {
+    if (prefs.hidden.includes(l.layer)) continue;
+    for (const st of l.strokes) { const a = anchorOn(page, st); if (a) h += strokeSvg(st, a, row, ` data-id="${esc(st.id)}" data-l="${l.layer}"`) }
+  }
+  const now = performance.now();
+  for (const [gid, g] of ghosts) {
+    if (g.song !== songId) continue;
+    const a = anchorOn(page, g.st);
+    if (!a) continue;
+    const op = Math.max(0, 1 - (now - g.at) / FADE);
+    h += `<g opacity="${op.toFixed(2)}" data-g="${esc(gid)}">${strokeSvg(g.st, a, row)}`;
+    const last = g.st.p[g.st.p.length - 1];
+    if (g.by) h += `<text x="${(a.x0 + last[0] * row + 6).toFixed(1)}" y="${(a.y0 + last[1] * row - 6).toFixed(1)}" font-size="${(row * 0.6).toFixed(1)}" fill="${esc(g.st.color ?? COLORS[1])}" font-family="system-ui,sans-serif" font-weight="700">${esc(g.by)}</text>`;
+    h += `</g>`;
+  }
+  svg.innerHTML = h;
+}
+function pagesIn(root: HTMLElement) { return [...root.querySelectorAll<HTMLElement>('.ak-page')].filter(p => !p.classList.contains('ak-cover')) }
+function redrawAll() {
+  for (const r of [...roots]) { if (!r.isConnected) { roots.delete(r); continue } for (const p of pagesIn(r)) drawPage(p) }
+  drawBar();
+}
+
+/** Call after (re)rendering pages into root. id: the band song shown, or null. */
+export function inkAttach(root: HTMLElement, id: number | null) {
+  roots.add(root);
+  if (id !== songId) {
+    songId = id; layers.clear(); loadedFor = null; undo.length = 0; ghosts.clear();
+    if (id != null && app.me) load(id);
+  }
+  for (const p of pagesIn(root)) { drawPage(p); bindPage(p) }
+  root.classList.toggle('inking', on_);
+  $('pInk').hidden = $('stageInk').hidden = id == null || !app.me;
+}
+
+/** Print: draw ink into the print container if the user asked for it. */
+export function inkPrint(root: HTMLElement, id: number | null) {
+  if (!prefs.print || id == null || id !== loadedFor) return;
+  // #print is display:none on screen: lay it out off-screen just to measure.
+  const old = root.style.cssText;
+  root.style.cssText = 'display:block;position:absolute;left:-100000px;top:0';
+  for (const p of pagesIn(root)) drawPage(p); // pt-sized pages: offsets stay consistent within a page
+  root.style.cssText = old;
+}
+
+// ---------- input ----------
+let drawing: { page: HTMLElement; pid: number; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][]; st: Stroke; el: SVGPathElement | null; lastSend: number } | null = null;
+let panning: { pid: number; y: number; x: number; el: HTMLElement } | null = null;
+
+function scroller(el: HTMLElement): HTMLElement {
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
+    const o = getComputedStyle(e).overflowY;
+    if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e;
+  }
+  return document.scrollingElement as HTMLElement;
+}
+
+function bindPage(page: HTMLElement) {
+  if (page.dataset.inkBound) return;
+  page.dataset.inkBound = '1';
+  page.addEventListener('pointerdown', e => {
+    if (!on_ || songId == null) return;
+    if (e.pointerType === 'pen') penSeen = true;
+    // With a stylus around, fingers keep scrolling (palm rejection).
+    if (e.pointerType === 'touch' && penSeen) { panning = { pid: e.pointerId, y: e.clientY, x: e.clientX, el: scroller(page) }; page.setPointerCapture(e.pointerId); e.preventDefault(); return }
+    if (e.button > 0 && e.pointerType === 'mouse') return;
+    e.preventDefault(); e.stopPropagation();
+    page.setPointerCapture(e.pointerId);
+    const { x, y } = local(page, e.clientX, e.clientY);
+    const t = (e.pointerType === 'pen' && (e.buttons & 32)) ? 'eraser' : tool; // pen's eraser end
+    if (t === 'eraser') { erase(page, x, y); drawing = null; panning = null; page.dataset.erasing = String(e.pointerId); return }
+    const a = anchorAt(page, x, y);
+    if (!a) return;
+    const row = rowOf(page);
+    const st: Stroke = { id: uid(), tool: t === 'hl' ? 'hl' : 'pen', color: t === 'hl' ? HL : color, w: t === 'hl' ? 0.8 : 0.09, s: a.s, o: a.o, k: a.k, p: [], t: Math.floor(Date.now() / 1000) };
+    drawing = { page, pid: e.pointerId, a, row, pts: [], st, el: null, lastSend: 0 };
+    addPoint(e);
+  });
+  page.addEventListener('pointermove', e => {
+    if (panning && e.pointerId === panning.pid) { panning.el.scrollBy(panning.x - e.clientX, panning.y - e.clientY); panning.x = e.clientX; panning.y = e.clientY; return }
+    if (page.dataset.erasing === String(e.pointerId)) { const { x, y } = local(page, e.clientX, e.clientY); erase(page, x, y); return }
+    if (!drawing || e.pointerId !== drawing.pid) return;
+    for (const c of (e.getCoalescedEvents?.() ?? [e])) addPoint(c);
+  });
+  const end = (e: PointerEvent) => {
+    if (panning && e.pointerId === panning.pid) { panning = null; return }
+    if (page.dataset.erasing === String(e.pointerId)) { delete page.dataset.erasing; redrawAll(); return }
+    if (!drawing || e.pointerId !== drawing.pid) return;
+    finish();
+  };
+  page.addEventListener('pointerup', end);
+  page.addEventListener('pointercancel', end);
+}
+
+function addPoint(e: PointerEvent) {
+  const d = drawing!;
+  const { x, y } = local(d.page, e.clientX, e.clientY);
+  const p = [r2((x - d.a.x0) / d.row), r2((y - d.a.y0) / d.row)];
+  if (e.pointerType === 'pen' && e.pressure > 0) p.push(r2(e.pressure));
+  d.pts.push(p);
+  d.st.p = d.pts;
+  const svg = overlay(d.page);
+  if (!d.el) { svg.insertAdjacentHTML('beforeend', strokeSvg(d.st, { sec: d.page, x0: d.a.x0, y0: d.a.y0 }, d.row, ' data-live="1"')); d.el = svg.lastElementChild as SVGPathElement }
+  else d.el.setAttribute('d', pathD(d.pts, d.a.x0, d.a.y0, d.row));
+  if (tool === 'ptr' && performance.now() - d.lastSend > 90) { d.lastSend = performance.now(); relay({ kind: 'ink-ptr', song: songId, st: { ...d.st, p: simplify(d.pts, 0.05) } }) }
+}
+
+function finish() {
+  const d = drawing!; drawing = null;
+  const pressures = d.pts.map(p => p[2]).filter(Boolean) as number[];
+  const avg = pressures.length ? pressures.reduce((a, b) => a + b, 0) / pressures.length : 0.5;
+  const st: Stroke = { ...d.st, p: simplify(d.pts).map(p => [p[0], p[1]]) };
+  if (st.tool === 'pen') st.w = r2(0.05 + 0.09 * avg * 2) || 0.09;
+  if (tool === 'ptr') {
+    ghosts.set(st.id, { st, by: '', at: performance.now(), song: songId! });
+    relay({ kind: 'ink-ptr', song: songId, st });
+    fadeLoop();
+    return;
+  }
+  if (myLayer() < 0) return;
+  addStroke(myLayer(), st);
+  redrawAll();
+}
+
+function erase(page: HTMLElement, x: number, y: number) {
+  const row = rowOf(page), layer = myLayer(), l = layers.get(layer);
+  if (!l) return;
+  const R = row * 0.5;
+  for (const st of [...l.strokes]) {
+    const a = anchorOn(page, st);
+    if (!a) continue;
+    if (st.p.some(p => Math.hypot(a.x0 + p[0] * row - x, a.y0 + p[1] * row - y) < R + st.w * row / 2)) {
+      delStroke(layer, st.id);
+      page.querySelector(`svg.ak-ink [data-id="${CSS.escape(st.id)}"]`)?.remove();
+    }
+  }
+}
+
+let fading = 0;
+function fadeLoop() {
+  if (fading) return;
+  const tick = () => {
+    const now = performance.now();
+    for (const [id, g] of ghosts) if (now - g.at > FADE) ghosts.delete(id);
+    for (const r of roots) for (const p of pagesIn(r)) {
+      const svg = p.querySelector('svg.ak-ink');
+      if (!svg) continue;
+      for (const g of svg.querySelectorAll<SVGGElement>('[data-g]')) {
+        const gh = ghosts.get(g.dataset.g!);
+        if (!gh) g.remove(); else g.setAttribute('opacity', Math.max(0, 1 - (now - gh.at) / FADE).toFixed(2));
+      }
+    }
+    fading = ghosts.size ? requestAnimationFrame(tick) : 0;
+  };
+  redrawAll();
+  fading = requestAnimationFrame(tick);
+}
+
+// ---------- toolbar ----------
+function drawBar() {
+  const bar = $('inkBar');
+  bar.hidden = !on_;
+  if (!on_) return;
+  const all = [...layers.values()].filter(l => l.strokes.length);
+  const mine = layers.get(myLayer());
+  const drawn = new Set<string>();
+  for (const r of roots) for (const p of pagesIn(r)) for (const el of p.querySelectorAll<SVGElement>('svg.ak-ink [data-id]')) drawn.add(el.dataset.id!);
+  const loose = mine ? mine.strokes.filter(s => !drawn.has(s.id)) : [];
+  const btn = (t: Tool, ic: string, tip: string) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" data-tip="${tip}">${icon(ic)}</button>`;
+  bar.innerHTML =
+    `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="Pen"></button>`).join('')}</span>` +
+    `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', 'Gum (ook de achterkant van je stylus)')}${btn('ptr', 'pointer', 'Aanwijzen: verdwijnt na een paar seconden en is live te zien bij de rest van de band')}</span>` +
+    `<span class="seg grp"><button data-target="me" class="${target === 'me' ? 'on' : ''}" data-tip="Teken op je eigen laag">Mijn laag</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="Teken op de gedeelde bandlaag">Band</button></span>` +
+    `<button data-a="undo" data-tip="Ongedaan maken"${undo.length ? '' : ' disabled'}>${icon('undo')}</button>` +
+    `<details class="layers"><summary data-tip="Lagen tonen of verbergen, afdrukken">${icon('layers')}</summary><div>` +
+    (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? esc(l.layer === app.me?.id ? 'Mijn laag' : l.name || 'Bandlid') : 'Band'} <span class="small">${l.strokes.length}</span></label>`).join('') : '<span class="small">Nog niets getekend.</span>') +
+    `<label><input type="checkbox" data-print${prefs.print ? ' checked' : ''}> Meeprinten</label>` +
+    (loose.length ? `<button data-a="loose" class="sm">${loose.length} losse krabbel${loose.length > 1 ? 's' : ''} wissen</button><span class="small">Hun regel staat niet meer in de tekst.</span>` : '') +
+    `</div></details>` +
+    `<button data-a="close" data-tip="Klaar met tekenen">Klaar</button>`;
+}
+
+function setOn(v: boolean) {
+  on_ = v;
+  document.body.classList.toggle('inking', v);
+  for (const r of roots) r.classList.toggle('inking', v);
+  $('pInk').classList.toggle('on', v); $('stageInk').classList.toggle('on', v);
+  if (v && songId != null && loadedFor !== songId) load(songId);
+  drawBar();
+}
+
+export function initInk() {
+  $('pInk').addEventListener('click', () => setOn(!on_));
+  $('stageInk').addEventListener('click', () => setOn(!on_));
+  const bar = $('inkBar');
+  bar.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+    if (!b) return;
+    if (b.dataset.color) { tool = 'pen'; color = b.dataset.color }
+    if (b.dataset.tool) tool = b.dataset.tool as Tool;
+    if (b.dataset.target) target = b.dataset.target as 'me' | 'band';
+    if (b.dataset.a === 'close') return setOn(false);
+    if (b.dataset.a === 'undo') {
+      const u = undo.pop();
+      if (u?.add) delStroke(u.layer, u.add.id, false);
+      if (u?.del) addStroke(u.layer, u.del, false);
+      redrawAll();
+    }
+    if (b.dataset.a === 'loose') {
+      const drawn = new Set<string>();
+      for (const r of roots) for (const p of pagesIn(r)) for (const el of p.querySelectorAll<SVGElement>('svg.ak-ink [data-id]')) drawn.add(el.dataset.id!);
+      const l = layers.get(myLayer());
+      for (const s of [...(l?.strokes ?? [])]) if (!drawn.has(s.id)) delStroke(myLayer(), s.id);
+    }
+    drawBar();
+  });
+  bar.addEventListener('change', e => {
+    const i = e.target as HTMLInputElement;
+    if (i.dataset.layer != null) {
+      const id = +i.dataset.layer;
+      prefs.hidden = i.checked ? prefs.hidden.filter(x => x !== id) : [...prefs.hidden, id];
+    }
+    if (i.dataset.print != null) prefs.print = i.checked;
+    savePrefs(); redrawAll();
+    bar.querySelector('details')?.setAttribute('open', '');
+  });
+  addEventListener('keydown', e => {
+    if (!on_) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); bar.querySelector<HTMLButtonElement>('[data-a=undo]')?.click() }
+  });
+  onLive(e => {
+    if (e.type === 'changed' && e.topic === 'ink' && songId != null && e.path?.startsWith(`/api/ink/${songId}/`) && !drawing) load(songId);
+    if (e.type === 'relay' && e.data?.kind === 'ink-ptr' && e.data.song === songId && e.data.st?.p?.length) {
+      ghosts.set(e.data.st.id, { st: e.data.st, by: e.by ?? '', at: performance.now(), song: songId! });
+      fadeLoop();
+    }
+  });
+  on('me', () => { songId = null; layers.clear(); setOn(false) });
+}

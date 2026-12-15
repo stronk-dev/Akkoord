@@ -14,6 +14,7 @@ import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
 import { onLive } from './live.ts';
+import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, highlight, closeEditorPop } from './editor.ts';
 import { icon } from './icons.ts';
@@ -219,6 +220,7 @@ function render() {
     w.append(p);
     return w;
   }));
+  inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${f.font}pt`];
   if (f.over) w.push(`<b>past niet op ${o.maxPages} pagina${o.maxPages! > 1 ? "'s" : ''}</b>`);
   else if (f.split) w.push('lange secties bij witregels gesplitst');
@@ -690,11 +692,12 @@ function doPrint() {
   render();
   const o = printOpts(), v = makeView();
   $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40).html;
+  inkPrint($('print'), cur?.kind === 'band' ? cur.id : null);
   print();
 }
 let stagePage = 0, stagePages = 1, wake: any = null;
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
-export type SetEntry = { kind: 'song'; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string } | { kind: 'break'; note: string };
+export type SetEntry = { kind: 'song'; id?: number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string } | { kind: 'break'; note: string };
 let queue: SetEntry[] | null = null, qi = 0;
 const parsed = new Map<string, Song>();
 function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0): View {
@@ -752,6 +755,7 @@ function stageRender() {
   const st = $('stage'), top = st.scrollTop;
   st.classList.toggle('scroll', scrolling);
   st.innerHTML = html;
+  inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null);
   if (scrolling) st.scrollTop = top;
   else [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
   $('stageP').textContent = !scrolling && f.pages > 1 ? `${stagePage + 1}/${f.pages}` : '';
