@@ -97,7 +97,7 @@ func (s *server) listRecComments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cs, err := s.st.RecComments(r.Context(), member(r).Workspace.ID, rec.ID)
+	cs, err := s.st.RecComments(r.Context(), member(r), rec.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -137,7 +137,7 @@ func (s *server) addRecComment(w http.ResponseWriter, r *http.Request) {
 		limit = rec.Duration + durationSlack
 	}
 	if q.Parent != 0 {
-		p, err := s.st.RecComment(r.Context(), m.Workspace.ID, rec.ID, q.Parent)
+		p, err := s.st.RecComment(r.Context(), m, rec.ID, q.Parent)
 		if err != nil || p.Parent != 0 {
 			writeErr(w, http.StatusBadRequest, "reply to a comment of this recording")
 			return
@@ -176,7 +176,7 @@ func (s *server) ownComment(w http.ResponseWriter, r *http.Request) (store.Recor
 		return rec, 0, false
 	}
 	m := member(r)
-	c, err := s.st.RecComment(r.Context(), m.Workspace.ID, rec.ID, cid)
+	c, err := s.st.RecComment(r.Context(), m, rec.ID, cid)
 	switch {
 	case errors.Is(err, store.ErrNotFound) || err == nil && c.Deleted:
 		writeErr(w, http.StatusNotFound, "not found")

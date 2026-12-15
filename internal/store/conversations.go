@@ -1,0 +1,951 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+)
+
+// Conversations (DESIGN §10): the one model behind every discussion. A
+// conversation is a channel or a thread (a subject, or a proposal to add or
+// drop a song), with an optional anchor (song + section, setlist, rehearsal
+// agenda item, recording, or an item shared into a space) and an audience
+// (scope band, private or space). Messages carry replies, reactions, cards
+// (live references) and an optional position inside the anchor.
+//
+// Who may read a conversation is decided in exactly one place: CanSeeConversation.
+// Every read and write in this file goes through Conv / convs, which apply it.
+
+// Scopes: who a conversation is for (CanSeeConversation decides).
+const (
+	ScopeBand     = "band"     // lid + invaller
+	ScopeInternal = "internal" // lid only
+	ScopeAanhang  = "aanhang"  // lid + invaller + aanhang
+	ScopePrivate  = "private"  // the people listed
+	ScopeSpace    = "space"    // lid + invaller of every band in the space
+)
+
+// Member tiers. Every member is a lid until tiers are built; MemberTier is the
+// one place that will look it up.
+const (
+	TierLid      = "lid"
+	TierInvaller = "invaller"
+	TierAanhang  = "aanhang"
+)
+
+// DefaultChannels: every band starts with these (title, scope).
+var DefaultChannels = [][2]string{{"Algemeen", ScopeBand}, {"Kroeg", ScopeBand}, {"Aanhang", ScopeAanhang}}
+
+// MemberTier returns m's tier in their band. Today: lid for everyone.
+func (s *Store) MemberTier(ctx context.Context, m Member) (string, error) { return TierLid, nil }
+
+// TierSees: which tiers a scope admits (private and space add their own checks).
+func TierSees(scope, tier string) bool {
+	switch scope {
+	case ScopeInternal:
+		return tier == TierLid
+	case ScopeAanhang:
+		return tier == TierLid || tier == TierInvaller || tier == TierAanhang
+	case ScopeBand, ScopeSpace:
+		return tier == TierLid || tier == TierInvaller
+	case ScopePrivate:
+		return true // explicitly added people
+	}
+	return false
+}
+
+// bandScope: the scopes that live inside one band.
+func bandScope(scope string) bool {
+	return scope == ScopeBand || scope == ScopeInternal || scope == ScopeAanhang || scope == ScopePrivate
+}
+
+// Kinds: a channel, a conversation on a subject, or a proposal to add or drop a song.
+const (
+	KindChannel = "channel"
+	KindTopic   = "topic"
+	KindAdd     = "add"
+	KindDrop    = "drop"
+)
+
+// Vote choices on a proposal.
+var Choices = []string{"ja", "nee", "neutraal"}
+
+// Proposal results (computed from the votes, never applied by themselves).
+const (
+	ResultOpen     = "open"
+	ResultAccepted = "aangenomen"
+	ResultRejected = "verworpen"
+)
+
+// Reactions: a small fixed set, drawn as line icons by the app.
+var Reactions = []string{"duim", "hart", "lach", "noot", "vraag", "check"}
+
+type ThreadVote struct {
+	Member int64  `json:"member"`
+	Name   string `json:"name"`
+	Choice string `json:"choice"`
+}
+
+// Conv is a conversation as one member sees it.
+type Conv struct {
+	ID            int64   `json:"id"`
+	Scope         string  `json:"scope"`
+	Space         int64   `json:"space,omitempty"`
+	SpaceName     string  `json:"space_name,omitempty"`
+	Kind          string  `json:"kind"`
+	Title         string  `json:"title"`
+	Song          int64   `json:"song,omitempty"`
+	SongTitle     string  `json:"song_title,omitempty"`
+	SongStatus    string  `json:"song_status,omitempty"`
+	SongArchived  bool    `json:"song_archived,omitempty"`
+	Section       string  `json:"section,omitempty"`
+	Setlist       int64   `json:"setlist,omitempty"`
+	SetlistName   string  `json:"setlist_name,omitempty"`
+	Event         int64   `json:"event,omitempty"`
+	EventDay      string  `json:"event_day,omitempty"`
+	Item          string  `json:"item,omitempty"`
+	Recording     int64   `json:"recording,omitempty"`
+	RecordingName string  `json:"recording_name,omitempty"`
+	SpaceItem     int64   `json:"space_item,omitempty"`
+	Artist        string  `json:"artist,omitempty"`
+	Link          string  `json:"link,omitempty"`
+	CreatedBy     int64   `json:"created_by"`
+	Creator       string  `json:"creator"`
+	CreatedAt     int64   `json:"created_at"` // unix ms
+	LastAt        int64   `json:"last_at"`    // unix ms
+	LastBy        string  `json:"last_by,omitempty"`
+	LastBody      string  `json:"last_body,omitempty"`
+	Messages      int     `json:"messages"`
+	Unread        int     `json:"unread"` // messages by others I have not read (1 for a new thread without any)
+	Archived      int64   `json:"archived_at,omitempty"`
+	People        []int64 `json:"people,omitempty"` // scope private: who is in it
+	// Proposals only.
+	ClosedAt int64        `json:"closed_at,omitempty"`
+	Closer   string       `json:"closer,omitempty"`
+	Outcome  string       `json:"outcome,omitempty"` // applied | closed
+	Votes    []ThreadVote `json:"votes,omitempty"`
+	Members  int          `json:"members,omitempty"` // who can vote
+	Result   string       `json:"result,omitempty"`  // open | aangenomen | verworpen
+
+	ws int64 // the band of a band or private conversation
+}
+
+// Thread is the old name of a conversation, kept for the Overleg code.
+type Thread = Conv
+
+// Band is the band of a band or private conversation (0 in a space).
+func (c Conv) Band() int64 { return c.ws }
+
+// ProposalResult: aangenomen once ja beats nee even if everyone who has not
+// voted yet says nee; verworpen once ja can no longer beat nee. Neutral votes
+// count as having voted, for neither side.
+func ProposalResult(ja, nee, neutraal, members int) string {
+	left := max(0, members-ja-nee-neutraal)
+	switch {
+	case ja > nee+left:
+		return ResultAccepted
+	case ja+left <= nee:
+		return ResultRejected
+	}
+	return ResultOpen
+}
+
+func activeMembers(ctx context.Context, ws int64, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) (int, error) {
+	var n int
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND removed_at IS NULL`, ws).Scan(&n)
+	return n, err
+}
+
+// ---------- the one visibility check ----------
+
+// RecordingVisible reports whether member m may see recording rec. Today's
+// rule: a recording of m's band that is not a condensed child and not an
+// upload in progress by someone else. Everything that reveals a recording
+// outside its own endpoints (cards, conversations anchored to it, sharing it
+// into a space) asks this.
+func (s *Store) RecordingVisible(ctx context.Context, rec int64, m Member) (bool, error) {
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM recordings WHERE id = ? AND workspace_id = ? AND parent_id IS NULL
+		AND (state != 'uploading' OR uploaded_by = ?))`, rec, m.Workspace.ID, m.ID).Scan(&ok)
+	return ok, err
+}
+
+// InSpace reports whether band ws is in space id.
+func (s *Store) InSpace(ctx context.Context, ws, space int64) (bool, error) {
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM space_bands WHERE space_id = ? AND workspace_id = ?)`, space, ws).Scan(&ok)
+	return ok, err
+}
+
+// CanSeeConversation is the audience rule, the only one. The member's tier
+// must be admitted by the scope; then: band, internal, aanhang — m is in the
+// band (and, with a recording anchor, may see the recording); private — m is
+// one of its people; space — m's band is in the space.
+func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool, error) {
+	tier, err := s.MemberTier(ctx, m)
+	if err != nil || !TierSees(c.Scope, tier) {
+		return false, err
+	}
+	switch c.Scope {
+	case ScopeBand, ScopeInternal, ScopeAanhang:
+		if c.ws != m.Workspace.ID {
+			return false, nil
+		}
+		if c.Recording != 0 {
+			return s.RecordingVisible(ctx, c.Recording, m)
+		}
+		return true, nil
+	case ScopePrivate:
+		if c.ws != m.Workspace.ID {
+			return false, nil
+		}
+		return slices.Contains(c.People, m.ID), nil
+	case ScopeSpace:
+		return s.InSpace(ctx, m.Workspace.ID, c.Space)
+	}
+	return false, nil
+}
+
+// ---------- listing ----------
+
+// ConvFilter selects conversations. Space > 0: that space's; otherwise the
+// band's own (band and private scope), optionally by anchor.
+type ConvFilter struct {
+	Song, Setlist, Event, Recording, Space int64
+	ID                                     int64
+	Kind                                   string
+}
+
+// convs lists the conversations m may read, newest activity first.
+func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, error) {
+	ws := m.Workspace.ID
+	where, args := []string{}, []any{m.ID, ws}
+	if f.Space > 0 {
+		where = append(where, `c.space_id = ?`)
+		args = append(args, f.Space)
+	} else if f.ID > 0 {
+		where = append(where, `c.id = ?`)
+		args = append(args, f.ID)
+	} else {
+		where = append(where, `c.workspace_id = ?2`)
+	}
+	for _, a := range []struct {
+		col string
+		v   int64
+	}{{"song_id", f.Song}, {"setlist_id", f.Setlist}, {"event_id", f.Event}, {"recording_id", f.Recording}} {
+		if a.v > 0 {
+			where = append(where, `c.`+a.col+` = ?`)
+			args = append(args, a.v)
+		}
+	}
+	if f.Kind != "" {
+		where = append(where, `c.kind = ?`)
+		args = append(args, f.Kind)
+	}
+	// Prefilter (a superset; CanSeeConversation decides): my band's, or a space my band is in.
+	seen := `coalesce(r.seen_at, (SELECT created_at * 1000 FROM members WHERE id = ?1))`
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
+		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
+		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), c.item,
+		coalesce(c.recording_id, 0), coalesce(rc.name, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
+		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
+		coalesce(c.archived_at, 0),
+		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
+		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 AND coalesce(x.author_id, 0) != ?1 AND x.created_at > `+seen+`)
+			+ (c.kind != 'channel' AND coalesce(c.created_by, 0) != ?1 AND c.created_at > `+seen+`
+				AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0)),
+		coalesce((SELECT coalesce(lm.display_name, '') || char(10) || x.body FROM messages x LEFT JOIN members lm ON lm.id = x.author_id
+			WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1), '')
+		FROM conversations c LEFT JOIN songs sg ON sg.id = c.song_id LEFT JOIN setlists sl ON sl.id = c.setlist_id LEFT JOIN events e ON e.id = c.event_id
+		LEFT JOIN recordings rc ON rc.id = c.recording_id LEFT JOIN spaces sp ON sp.id = c.space_id
+		LEFT JOIN members cm ON cm.id = c.created_by LEFT JOIN members xm ON xm.id = c.closed_by
+		LEFT JOIN conversation_reads r ON r.conversation_id = c.id AND r.member_id = ?1
+		WHERE (c.workspace_id = ?2 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?2))
+			AND (c.song_id IS NULL OR sg.deleted_at IS NULL) AND `+strings.Join(where, " AND ")+`
+		ORDER BY c.last_at DESC, c.id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	all := []Conv{}
+	for rows.Next() {
+		var c Conv
+		var last string
+		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived,
+			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
+			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &c.Archived,
+			&c.Messages, &c.Unread, &last); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if c.Song == 0 {
+			c.SongStatus, c.SongArchived = "", false
+		}
+		if by, body, ok := strings.Cut(last, "\n"); ok {
+			c.LastBy, c.LastBody = by, body
+			if r := []rune(body); len(r) > 140 {
+				c.LastBody = string(r[:140]) + "…"
+			}
+		}
+		all = append(all, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := all[:0]
+	for i := range all {
+		c := &all[i]
+		if c.Scope == ScopePrivate {
+			if c.People, err = s.convPeople(ctx, c.ID); err != nil {
+				return nil, err
+			}
+		}
+		ok, err := s.CanSeeConversation(ctx, c, m)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, *c)
+		}
+	}
+	return out, s.addVotes(ctx, m, out)
+}
+
+func (s *Store) convPeople(ctx context.Context, id int64) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT member_id FROM conversation_members WHERE conversation_id = ? ORDER BY member_id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var v int64
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
+	n := -1
+	for i := range cs {
+		c := &cs[i]
+		if c.Kind != KindAdd && c.Kind != KindDrop {
+			continue
+		}
+		if n < 0 {
+			var err error
+			if n, err = activeMembers(ctx, m.Workspace.ID, s.DB); err != nil {
+				return err
+			}
+		}
+		c.Members, c.Votes = n, []ThreadVote{}
+		vr, err := s.DB.QueryContext(ctx, `SELECT v.member_id, mm.display_name, v.choice FROM conversation_votes v JOIN members mm ON mm.id = v.member_id
+			WHERE v.conversation_id = ? AND mm.removed_at IS NULL ORDER BY v.at, mm.id`, c.ID)
+		if err != nil {
+			return err
+		}
+		cnt := map[string]int{}
+		for vr.Next() {
+			var v ThreadVote
+			if err := vr.Scan(&v.Member, &v.Name, &v.Choice); err != nil {
+				vr.Close()
+				return err
+			}
+			cnt[v.Choice]++
+			c.Votes = append(c.Votes, v)
+		}
+		vr.Close()
+		c.Result = ProposalResult(cnt["ja"], cnt["nee"], cnt["neutraal"], n)
+	}
+	return nil
+}
+
+// Convs lists what m may read with filter f.
+func (s *Store) Convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, error) {
+	return s.convs(ctx, m, f)
+}
+
+// Threads lists the band's subject threads and proposals (not channels, not
+// recording discussions); song > 0: those anchored to that song.
+func (s *Store) Threads(ctx context.Context, m Member, song int64) ([]Thread, error) {
+	cs, err := s.convs(ctx, m, ConvFilter{Song: song})
+	if err != nil {
+		return nil, err
+	}
+	out := cs[:0]
+	for _, c := range cs {
+		if c.Kind != KindChannel && c.Recording == 0 {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// Conv loads one conversation m may read (ErrNotFound otherwise).
+func (s *Store) Conv(ctx context.Context, m Member, id int64) (Conv, error) {
+	cs, err := s.convs(ctx, m, ConvFilter{ID: id})
+	if err != nil {
+		return Conv{}, err
+	}
+	if len(cs) == 0 {
+		return Conv{}, ErrNotFound
+	}
+	return cs[0], nil
+}
+
+// Thread is Conv under its old name.
+func (s *Store) Thread(ctx context.Context, m Member, id int64) (Thread, error) {
+	return s.Conv(ctx, m, id)
+}
+
+// Talk is, per song, what its "Overleg (n)" button and the dot in the songs
+// list show: threads, messages, unread messages and open proposals.
+type Talk struct {
+	Threads   int `json:"threads"`
+	Comments  int `json:"comments"`
+	Unread    int `json:"unread"`
+	Proposals int `json:"proposals"`
+}
+
+// Counts is everything the unread dots need.
+type Counts struct {
+	Songs    map[int64]Talk `json:"songs"`
+	Unread   int            `json:"unread"`   // band conversations with something unread
+	Channels map[int64]int  `json:"channels"` // unread per band channel (and private conversation)
+	Spaces   map[int64]int  `json:"spaces"`   // unread conversations per space
+	Notices  int            `json:"notices"`  // unread notices
+	Recs     map[int64]Talk `json:"recordings,omitempty"`
+	Sets     map[int64]Talk `json:"setlists,omitempty"`
+}
+
+// TalkCounts gives the unread dots for m: per song, per channel, per space,
+// band-wide, and the notices.
+func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
+	out := Counts{Songs: map[int64]Talk{}, Channels: map[int64]int{}, Spaces: map[int64]int{}, Recs: map[int64]Talk{}, Sets: map[int64]Talk{}}
+	cs, err := s.convs(ctx, m, ConvFilter{})
+	if err != nil {
+		return out, err
+	}
+	for _, c := range cs {
+		if c.Unread > 0 && c.Archived == 0 {
+			out.Unread++
+		}
+		if c.Kind == KindChannel || c.Scope == ScopePrivate {
+			out.Channels[c.ID] = c.Unread
+		}
+		add := func(mp map[int64]Talk, id int64) {
+			t := mp[id]
+			t.Threads++
+			t.Comments += c.Messages
+			t.Unread += c.Unread
+			if (c.Kind == KindAdd || c.Kind == KindDrop) && c.ClosedAt == 0 {
+				t.Proposals++
+			}
+			mp[id] = t
+		}
+		if c.Song != 0 {
+			add(out.Songs, c.Song)
+		}
+		if c.Recording != 0 {
+			add(out.Recs, c.Recording)
+		}
+		if c.Setlist != 0 {
+			add(out.Sets, c.Setlist)
+		}
+	}
+	spaces, err := s.mySpaceIDs(ctx, m.Workspace.ID)
+	if err != nil {
+		return out, err
+	}
+	for _, sp := range spaces {
+		cs, err := s.convs(ctx, m, ConvFilter{Space: sp})
+		if err != nil {
+			return out, err
+		}
+		n := 0
+		for _, c := range cs {
+			if c.Unread > 0 && c.Archived == 0 {
+				n++
+			}
+		}
+		out.Spaces[sp] = n
+	}
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM notices WHERE member_id = ? AND read_at IS NULL`, m.ID).Scan(&out.Notices)
+	return out, err
+}
+
+func (s *Store) mySpaceIDs(ctx context.Context, ws int64) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT space_id FROM space_bands WHERE workspace_id = ? ORDER BY space_id`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var v int64
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// ---------- creating and changing conversations ----------
+
+// checkIn: id (0: none) is a row of table in band ws. table is a constant.
+func (s *Store) checkIn(ctx context.Context, table string, ws, id int64) error {
+	if id == 0 {
+		return nil
+	}
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id = ? AND workspace_id = ?)`, id, ws).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// checkSong: a song must be a live song of the same band.
+func (s *Store) checkSong(ctx context.Context, ws, id int64) error {
+	if id == 0 {
+		return nil
+	}
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL)`, id, ws).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CreateConv starts conversation c by m with an optional first message.
+// c.Space > 0: a channel in that space (m's band must be in it). people
+// (non-empty): a private conversation of m and those band members. Otherwise
+// a band conversation, anchors checked against m's band; a proposal to drop
+// needs a song that is not archived yet.
+func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, people []int64) (Conv, error) {
+	ws := m.Workspace.ID
+	scope, wsArg, spaceArg := ScopeBand, any(ws), any(nil)
+	anchored := c.Song != 0 || c.Setlist != 0 || c.Event != 0 || c.Recording != 0
+	switch {
+	case c.Kind == KindAdd || c.Kind == KindDrop:
+		scope = ScopeInternal // proposals are for the full members
+	case c.Scope == ScopeInternal || (c.Scope == ScopeAanhang && !anchored && c.Kind == KindChannel):
+		// Anything about band material (songs carry lyrics) is never aanhang.
+		scope = c.Scope
+	}
+	switch {
+	case c.Space > 0:
+		ok, err := s.InSpace(ctx, ws, c.Space)
+		if err != nil {
+			return Conv{}, err
+		}
+		if !ok {
+			return Conv{}, ErrNotFound
+		}
+		if c.Kind != KindChannel {
+			return Conv{}, ErrBadChoice
+		}
+		scope, wsArg, spaceArg = ScopeSpace, nil, c.Space
+		c.Song, c.Section, c.Setlist, c.Event, c.Recording = 0, "", 0, 0, 0
+	case len(people) > 0:
+		scope = ScopePrivate
+		if isProposal(c) {
+			return Conv{}, ErrBadChoice
+		}
+		for _, p := range people {
+			if err := s.checkMember(ctx, ws, p); err != nil {
+				return Conv{}, err
+			}
+		}
+	}
+	if scope != ScopeSpace {
+		if err := s.checkSong(ctx, ws, c.Song); err != nil {
+			return Conv{}, err
+		}
+		if err := s.checkIn(ctx, "setlists", ws, c.Setlist); err != nil {
+			return Conv{}, err
+		}
+		if err := s.checkIn(ctx, "events", ws, c.Event); err != nil {
+			return Conv{}, err
+		}
+		if c.Recording != 0 {
+			if ok, err := s.RecordingVisible(ctx, c.Recording, m); err != nil || !ok {
+				return Conv{}, errors.Join(err, ErrNotFound)
+			}
+		}
+	}
+	if c.Kind == KindDrop {
+		var archived bool
+		if err := s.DB.QueryRowContext(ctx, `SELECT archived_at IS NOT NULL FROM songs WHERE id = ?`, c.Song).Scan(&archived); err != nil {
+			return Conv{}, err
+		}
+		if archived {
+			return Conv{}, ErrConflict
+		}
+	}
+	at := nowMS()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Conv{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, space_id, kind, title, song_id, section, setlist_id, event_id, recording_id, artist, link, created_by, created_at, last_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scope, wsArg, spaceArg, c.Kind, c.Title, nullable(c.Song), c.Section, nullable(c.Setlist), nullable(c.Event), nullable(c.Recording),
+		c.Artist, c.Link, m.ID, at, at)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return Conv{}, ErrConflict
+		}
+		return Conv{}, err
+	}
+	id, _ := res.LastInsertId()
+	if scope == ScopePrivate {
+		for _, p := range append([]int64{m.ID}, people...) {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO conversation_members(conversation_id, member_id) VALUES (?, ?)`, id, p); err != nil {
+				return Conv{}, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Conv{}, err
+	}
+	if first != "" {
+		if _, err := s.AddMessage(ctx, m, Message{Conv: id, Body: first}); err != nil {
+			return Conv{}, err
+		}
+	}
+	s.MarkRead(ctx, m, id)
+	return s.Conv(ctx, m, id)
+}
+
+// CreateThread is CreateConv for a band thread.
+func (s *Store) CreateThread(ctx context.Context, m Member, t Thread, first string) (Thread, error) {
+	return s.CreateConv(ctx, m, t, first, nil)
+}
+
+func (s *Store) checkMember(ctx context.Context, ws, id int64) error {
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL)`, id, ws).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// RecordingConv finds or starts the discussion of a recording m may see.
+func (s *Store) RecordingConv(ctx context.Context, m Member, rec int64) (Conv, error) {
+	cs, err := s.convs(ctx, m, ConvFilter{Recording: rec})
+	if err != nil || len(cs) > 0 {
+		if len(cs) > 0 {
+			return cs[0], nil
+		}
+		return Conv{}, err
+	}
+	var name string
+	if err := s.DB.QueryRowContext(ctx, `SELECT name FROM recordings WHERE id = ?`, rec).Scan(&name); err != nil {
+		return Conv{}, ErrNotFound
+	}
+	c, err := s.CreateConv(ctx, m, Conv{Kind: KindTopic, Title: name, Recording: rec}, "", nil)
+	if errors.Is(err, ErrConflict) { // someone else just started it
+		cs, err := s.convs(ctx, m, ConvFilter{Recording: rec})
+		if err == nil && len(cs) > 0 {
+			return cs[0], nil
+		}
+		return Conv{}, errors.Join(err, ErrNotFound)
+	}
+	return c, err
+}
+
+// RenameConv: anyone who can read a conversation may sharpen its title.
+func (s *Store) RenameConv(ctx context.Context, m Member, id int64, title string) (Conv, error) {
+	if _, err := s.Conv(ctx, m, id); err != nil {
+		return Conv{}, err
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ?`, title, id); err != nil {
+		return Conv{}, err
+	}
+	return s.Conv(ctx, m, id)
+}
+
+// RenameThread is RenameConv under its old name.
+func (s *Store) RenameThread(ctx context.Context, m Member, id int64, title string) (Thread, error) {
+	return s.RenameConv(ctx, m, id, title)
+}
+
+// ArchiveConv archives (or brings back) a channel. Anyone who can read it may.
+func (s *Store) ArchiveConv(ctx context.Context, m Member, id int64, archived bool) (Conv, error) {
+	c, err := s.Conv(ctx, m, id)
+	if err != nil {
+		return c, err
+	}
+	if c.Kind != KindChannel && c.Scope != ScopePrivate {
+		return c, ErrBadChoice
+	}
+	var at any
+	if archived {
+		at = nowMS()
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE conversations SET archived_at = ? WHERE id = ?`, at, id); err != nil {
+		return c, err
+	}
+	return s.Conv(ctx, m, id)
+}
+
+// DeleteConv: only who started it, and only while nobody else wrote in it.
+func (s *Store) DeleteConv(ctx context.Context, m Member, id int64) error {
+	c, err := s.Conv(ctx, m, id)
+	if err != nil {
+		return err
+	}
+	if c.CreatedBy != m.ID {
+		return ErrForbidden
+	}
+	var others bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE conversation_id = ? AND coalesce(author_id, 0) != ?)`, id, m.ID).Scan(&others); err != nil {
+		return err
+	}
+	if others {
+		return ErrConflict
+	}
+	_, err = s.DB.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, id)
+	return err
+}
+
+// DeleteThread is DeleteConv under its old name.
+func (s *Store) DeleteThread(ctx context.Context, m Member, id int64) error {
+	return s.DeleteConv(ctx, m, id)
+}
+
+// MarkRead records that m has read the conversation up to now.
+func (s *Store) MarkRead(ctx context.Context, m Member, id int64) error {
+	if _, err := s.Conv(ctx, m, id); err != nil {
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at) VALUES (?, ?, ?)
+		ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, m.ID, id, nowMS())
+	return err
+}
+
+// MarkThreadRead is MarkRead under its old name.
+func (s *Store) MarkThreadRead(ctx context.Context, m Member, id int64) error {
+	return s.MarkRead(ctx, m, id)
+}
+
+// Person is someone who can read a conversation (for @mentions).
+type Person struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Band   string `json:"band,omitempty"` // set in a space
+	Avatar int64  `json:"avatar,omitempty"`
+}
+
+// People lists who can read conversation c: the candidates (the band, the
+// private list, or the bands of the space), each checked with
+// CanSeeConversation — never "all members of the band" by itself.
+func (s *Store) People(ctx context.Context, m Member, c Conv) ([]Person, error) {
+	q := `SELECT mm.id, mm.display_name, mm.workspace_id, w.name, coalesce(a.updated_at, 0) FROM members mm JOIN workspaces w ON w.id = mm.workspace_id
+		LEFT JOIN member_avatars a ON a.member_id = mm.id WHERE mm.removed_at IS NULL AND `
+	var args []any
+	switch c.Scope {
+	case ScopeSpace:
+		q += `mm.workspace_id IN (SELECT workspace_id FROM space_bands WHERE space_id = ?)`
+		args = []any{c.Space}
+	case ScopePrivate:
+		q += `mm.id IN (SELECT member_id FROM conversation_members WHERE conversation_id = ?)`
+		args = []any{c.ID}
+	default:
+		q += `mm.workspace_id = ?`
+		args = []any{c.ws}
+	}
+	rows, err := s.DB.QueryContext(ctx, q+` ORDER BY w.id, mm.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	type cand struct {
+		p  Person
+		ws int64
+	}
+	var cs []cand
+	for rows.Next() {
+		var x cand
+		if err := rows.Scan(&x.p.ID, &x.p.Name, &x.ws, &x.p.Band, &x.p.Avatar); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		cs = append(cs, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []Person{}
+	for _, x := range cs {
+		ok, err := s.CanSeeConversation(ctx, &c, Member{ID: x.p.ID, DisplayName: x.p.Name, Workspace: Workspace{ID: x.ws}})
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		if c.Scope != ScopeSpace {
+			x.p.Band = ""
+		} else if x.ws != m.Workspace.ID {
+			x.p.Avatar = 0 // avatars are band-only
+		}
+		out = append(out, x.p)
+	}
+	return out, nil
+}
+
+// ---------- votes and applying a proposal ----------
+
+// ErrBadChoice: a vote that is not ja, nee or neutraal, or not on a proposal.
+var ErrBadChoice = errors.New("no such option")
+
+// ErrNotAccepted: applying a proposal the vote does not carry.
+var ErrNotAccepted = errors.New("not accepted")
+
+func isProposal(c Conv) bool { return c.Kind == KindAdd || c.Kind == KindDrop }
+
+// Vote records (or changes) m's vote on an open proposal. ErrConflict: closed.
+func (s *Store) Vote(ctx context.Context, m Member, id int64, choice string) (Thread, error) {
+	t, err := s.Conv(ctx, m, id)
+	if err != nil {
+		return t, err
+	}
+	if !isProposal(t) {
+		return t, ErrBadChoice
+	}
+	if t.ClosedAt != 0 {
+		return t, ErrConflict
+	}
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_votes(conversation_id, member_id, choice, at) VALUES (?,?,?,?)
+		ON CONFLICT(conversation_id, member_id) DO UPDATE SET choice = excluded.choice, at = excluded.at`, id, m.ID, choice, nowMS()); err != nil {
+		return t, err
+	}
+	return s.Conv(ctx, m, id)
+}
+
+// NewSongBody is the text of a song made from an accepted proposal: just its
+// metadata, to be filled in by the band.
+func NewSongBody(title, artist, link string) string {
+	b := "Title: " + title + "\n"
+	if artist != "" {
+		b += "Artist: " + artist + "\n"
+	}
+	if link != "" {
+		b += "Link: " + link + "\n"
+	}
+	return b
+}
+
+// ApplyProposal closes an accepted proposal and does what it says, at once:
+// add → the linked song (else a new one with the proposal's title, artist and
+// link) is in the repertoire with status uitzoeken; drop → the song is
+// archived. ErrConflict: someone already closed it.
+func (s *Store) ApplyProposal(ctx context.Context, m Member, id int64) (Thread, error) {
+	ws := m.Workspace.ID
+	t, err := s.Conv(ctx, m, id)
+	if err != nil {
+		return t, err
+	}
+	if !isProposal(t) {
+		return t, ErrBadChoice
+	}
+	if t.ClosedAt != 0 {
+		return t, ErrConflict
+	}
+	if t.Result != ResultAccepted {
+		return t, ErrNotAccepted
+	}
+	if t.Kind == KindDrop && t.Song == 0 {
+		return t, ErrNotFound
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return t, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE conversations SET closed_at = ?, closed_by = ?, outcome = 'applied' WHERE id = ? AND closed_at IS NULL`, nowMS(), m.ID, id)
+	if err != nil {
+		return t, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return t, ErrConflict
+	}
+	switch {
+	case t.Kind == KindDrop:
+		_, err = tx.ExecContext(ctx, `UPDATE songs SET archived_at = ? WHERE id = ? AND archived_at IS NULL`, now(), t.Song)
+	case t.Song != 0:
+		_, err = tx.ExecContext(ctx, `UPDATE songs SET status = 'uitzoeken', archived_at = NULL WHERE id = ?`, t.Song)
+	default:
+		var song int64
+		song, err = createSong(ctx, tx, ws, m.ID, NewSongBody(t.Title, t.Artist, t.Link))
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE conversations SET song_id = ? WHERE id = ?`, song, id)
+		}
+	}
+	if err != nil {
+		return t, err
+	}
+	if err := tx.Commit(); err != nil {
+		return t, err
+	}
+	return s.Conv(ctx, m, id)
+}
+
+// CloseProposal closes an open proposal without doing anything (rejected,
+// withdrawn or no longer relevant). ErrConflict: it was closed already.
+func (s *Store) CloseProposal(ctx context.Context, m Member, id int64) (Thread, error) {
+	t, err := s.Conv(ctx, m, id)
+	if err != nil {
+		return t, err
+	}
+	if !isProposal(t) {
+		return t, ErrBadChoice
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE conversations SET closed_at = ?, closed_by = ?, outcome = 'closed' WHERE id = ? AND closed_at IS NULL`, nowMS(), m.ID, id)
+	if err != nil {
+		return t, err
+	}
+	t2, err := s.Conv(ctx, m, id)
+	if err != nil {
+		return t2, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return t2, ErrConflict
+	}
+	return t2, nil
+}
+
+// SetArchived takes a song out of the repertoire (or brings it back).
+func (s *Store) SetArchived(ctx context.Context, ws, id int64, archived bool) error {
+	var at any
+	if archived {
+		at = now()
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET archived_at = CASE WHEN ?1 IS NULL THEN NULL ELSE coalesce(archived_at, ?1) END
+		WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL`, at, ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

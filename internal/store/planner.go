@@ -542,13 +542,21 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		`DELETE FROM ink WHERE layer = ?1`,
 		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
-		`UPDATE comments SET author_id = ?2 WHERE author_id = ?1`,
+		`UPDATE messages SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
-		`UPDATE threads SET created_by = ?2 WHERE created_by = ?1`,
-		`UPDATE threads SET closed_by = ?2 WHERE closed_by = ?1`,
-		`INSERT OR IGNORE INTO thread_votes(thread_id, member_id, choice, at) SELECT thread_id, ?2, choice, at FROM thread_votes WHERE member_id = ?1`,
-		`INSERT INTO thread_reads(member_id, thread_id, seen_at) SELECT ?2, thread_id, seen_at FROM thread_reads WHERE member_id = ?1
-			ON CONFLICT(member_id, thread_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
+		`UPDATE conversations SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE conversations SET closed_by = ?2 WHERE closed_by = ?1`,
+		`INSERT OR IGNORE INTO conversation_votes(conversation_id, member_id, choice, at) SELECT conversation_id, ?2, choice, at FROM conversation_votes WHERE member_id = ?1`,
+		`INSERT INTO conversation_reads(member_id, conversation_id, seen_at) SELECT ?2, conversation_id, seen_at FROM conversation_reads WHERE member_id = ?1
+			ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
+		`INSERT OR IGNORE INTO conversation_members(conversation_id, member_id) SELECT conversation_id, ?2 FROM conversation_members WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO message_reactions(message_id, member_id, reaction, at) SELECT message_id, ?2, reaction, at FROM message_reactions WHERE member_id = ?1`,
+		`UPDATE notices SET member_id = ?2 WHERE member_id = ?1`,
+		`UPDATE notices SET by_member = ?2 WHERE by_member = ?1`,
+		`UPDATE space_bands SET accepted_by = ?2 WHERE accepted_by = ?1`,
+		`UPDATE space_items SET shared_by = ?2 WHERE shared_by = ?1`,
+		`UPDATE band_connections SET requested_by = ?2 WHERE requested_by = ?1`,
+		`UPDATE band_connections SET decided_by = ?2 WHERE decided_by = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

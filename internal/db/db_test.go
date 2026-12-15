@@ -165,7 +165,7 @@ func TestThreadsMigration(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	if err := Migrate(ctx, conn); err != nil {
+	if err := migrateTo(ctx, conn, 15); err != nil {
 		t.Fatal(err)
 	}
 	type row struct {
@@ -214,5 +214,94 @@ func TestThreadsMigration(t *testing.T) {
 	conn.QueryRow(`SELECT count(*) FROM comments`).Scan(&notes)
 	if n != 3 || notes != 4 {
 		t.Fatalf("after deleting the rehearsal: %d threads, %d comments", n, notes)
+	}
+}
+
+// 0018 moves threads, messages, votes, reads and the recordings' timed
+// comments into conversations and messages, and gives every band two channels.
+func TestConversationsMigration(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, 17); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO workspaces(id, name) VALUES (1, 'B'), (2, 'C')`,
+		`INSERT INTO members(id, workspace_id, display_name, created_at) VALUES (1, 1, 'Anna', 0), (2, 1, 'Bas', 0)`,
+		`INSERT INTO songs(id, workspace_id, title) VALUES (1, 1, 'Zon')`,
+		`INSERT INTO threads(id, workspace_id, kind, title, song_id, created_by, created_at, last_at) VALUES (7, 1, 'topic', 'Intro', 1, 1, 100, 300), (8, 1, 'add', 'Vlinder', NULL, 2, 110, 110)`,
+		`INSERT INTO comments(id, workspace_id, thread_id, song_id, author_id, body, created_at, edited_at) VALUES (11, 1, 7, 1, 1, 'sneller', 200, NULL), (12, 1, 7, 1, 2, 'ja', 300, 350)`,
+		`INSERT INTO thread_votes(thread_id, member_id, choice, at) VALUES (8, 1, 'ja', 120)`,
+		`INSERT INTO thread_reads(member_id, thread_id, seen_at) VALUES (2, 7, 250)`,
+		`INSERT INTO recordings(id, workspace_id, name, day, uploaded_by, ext, mime, size, state, created_at, updated_at) VALUES (5, 1, 'Repetitie', '2026-12-01', 1, 'mp3', 'audio/mpeg', 10, 'published', 1000, 1000)`,
+		`INSERT INTO recording_comments(id, workspace_id, recording_id, member_id, parent_id, at, body, deleted, created_at, updated_at) VALUES
+			(1, 1, 5, 1, NULL, 30.5, 'overgang', 0, 2000, 2000), (2, 1, 5, 2, 1, 30.5, 'klopt', 0, 2010, 2100), (3, 1, 5, 1, NULL, 60, '', 1, 2020, 2030)`,
+	} {
+		if _, err := conn.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var kind, title string
+	var song, last int64
+	conn.QueryRow(`SELECT kind, title, song_id, last_at FROM conversations WHERE id = 7`).Scan(&kind, &title, &song, &last)
+	if kind != "topic" || title != "Intro" || song != 1 || last != 300 {
+		t.Fatalf("thread 7 = %s %s %d %d", kind, title, song, last)
+	}
+	var n, edited int64
+	conn.QueryRow(`SELECT count(*), sum(edited_at IS NOT NULL) FROM messages WHERE conversation_id = 7`).Scan(&n, &edited)
+	if n != 2 || edited != 1 {
+		t.Fatalf("thread messages %d, edited %d", n, edited)
+	}
+	var votes, reads int
+	conn.QueryRow(`SELECT count(*) FROM conversation_votes WHERE conversation_id = 8 AND choice = 'ja'`).Scan(&votes)
+	conn.QueryRow(`SELECT count(*) FROM conversation_reads WHERE conversation_id = 7 AND seen_at = 250`).Scan(&reads)
+	if votes != 1 || reads != 1 {
+		t.Fatalf("votes %d, reads %d", votes, reads)
+	}
+	// The recording's comments: one conversation, positions kept, the reply under its parent.
+	var conv int64
+	if err := conn.QueryRow(`SELECT id FROM conversations WHERE recording_id = 5`).Scan(&conv); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := conn.Query(`SELECT m.body, m.at, coalesce(p.body, ''), m.deleted, m.created_at, m.edited_at IS NOT NULL FROM messages m
+		LEFT JOIN messages p ON p.id = m.parent_id WHERE m.conversation_id = ? ORDER BY m.created_at`, conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var body, parent string
+		var at float64
+		var del, created int64
+		var ed bool
+		rows.Scan(&body, &at, &parent, &del, &created, &ed)
+		got = append(got, fmt.Sprintf("%s@%g<%s>%d/%d/%v", body, at, parent, del, created, ed))
+	}
+	rows.Close()
+	want := "[overgang@30.5<>0/2000000/false klopt@30.5<overgang>0/2010000/true @60<>1/2020000/true]"
+	if fmt.Sprint(got) != want {
+		t.Fatalf("recording messages = %v\nwant %s", got, want)
+	}
+	var channels int
+	conn.QueryRow(`SELECT count(*) FROM conversations WHERE kind = 'channel' AND ((scope = 'band' AND title IN ('Algemeen', 'Kroeg')) OR (scope = 'aanhang' AND title = 'Aanhang'))`).Scan(&channels)
+	if channels != 6 {
+		t.Fatalf("channels = %d, want 3 per band", channels)
+	}
+	var scopes string
+	conn.QueryRow(`SELECT group_concat(scope) FROM (SELECT scope FROM conversations WHERE id IN (7, 8) ORDER BY id)`).Scan(&scopes)
+	if scopes != "band,internal" {
+		t.Fatalf("thread scopes = %s (a topic is for the band, a proposal internal)", scopes)
+	}
+	var old int
+	conn.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name IN ('threads', 'comments', 'thread_reads', 'thread_votes', 'recording_comments')`).Scan(&old)
+	if old != 0 {
+		t.Fatalf("%d old tables left", old)
 	}
 }
