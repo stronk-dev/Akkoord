@@ -9,8 +9,6 @@ import { reviewAudio, reviewPlacements } from './importreview.ts';
 import { arrange } from './arrange.ts';
 import { checkSize, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
 import { arranged, fmtClock, parseClock, parseSong } from '../song/parse.ts';
-import { respace } from '../song/respace.ts';
-import { drawImportSheet, textareaHost, IMPORT_SHEET_CSS } from './importsheet.ts';
 
 interface Target {
   body: string;
@@ -38,15 +36,17 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       <div id="imTabs" role="group" aria-label="Bron">
         ${who ? '<button data-tab="Lookup">Zoeken</button>' : ''}
         <button data-tab="Text">Tekst</button>
-        <button data-tab="Audio">Audio</button>
+        <button data-tab="Audio">Audio → akkoorden</button>
       </div>
       <form id="imLookup" hidden><fieldset>
         <div class="row">
           <label>Artiest<input name="artist" value="${esc(current?.meta.artist)}" required maxlength="160" autocomplete="off"></label>
           <label>Titel<input name="title" value="${esc(current?.meta.title)}" required maxlength="160" autocomplete="off"></label>
         </div>
-        <span class="small">Zoeken deelt artiest en titel met LRCLIB. Kies een versie om de tekst op te halen.</span>
-        <button class="pri" id="imFind">Zoeken op LRCLIB</button>
+        <span class="small">Zoeken deelt artiest en titel met LRCLIB. Kies een versie voor tekst en tijdcodes of begin zonder zangtekst.</span>
+        <div class="row"><button class="pri" id="imFind">Zoeken op LRCLIB</button>
+          <button type="button" id="imNoLyrics">Blad zonder tekst maken</button></div>
+        <span class="small">Instrumentaal? Begin met de titel en voeg een lokaal audiobestand toe om akkoorden te schatten.</span>
         <span role="status" class="small"></span>
         <div id="imHits"></div>
       </fieldset></form>
@@ -76,14 +76,13 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       <div id="imExtra" hidden>
         <label for="imMatch">Akkoorden schatten met dezelfde opname</label>
         <input id="imMatch" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
-        <span class="small">Optioneel · de audio blijft op dit apparaat. Maakt een apart voorstel op basis van de oorspronkelijke tekst.</span>
+        <span class="small">Optioneel · de audio blijft op dit apparaat. Je krijgt een apart voorstel met geschatte akkoorden.</span>
       </div>
       <div id="imListen" hidden>
         <audio id="imPlayer" controls preload="metadata"></audio>
         <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button></div><div id="imWeak" class="small"></div>
       </div>
       <details id="imCheck" hidden></details>
-      <div id="imSheet" hidden></div>
       <label id="imBodyLabel" for="imBody">Voorbeeld · pas gerust aan</label>
       <div id="imTimes" role="region" aria-label="Nieuwe regeltijden" tabindex="0" hidden></div>
       <details id="imTools"><summary>Akkoorden verschuiven en secties aanpassen</summary>
@@ -109,13 +108,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const history:{body:string; caret:number}[]=[];
   const clearUndo=()=>{ history.length=0; undo.disabled=true };
   let reviewTimer:number|undefined;
-  // Chords over lyrics with guessed placements marked; a click opens Uitlijnen (importsheet.ts).
-  if (!document.getElementById('imSheetCss')) document.head.insertAdjacentHTML('beforeend',`<style id="imSheetCss">${IMPORT_SHEET_CSS}</style>`);
-  let guessed:string[]=[];
-  const sheetHost=textareaHost(output,()=>guessed);
   const refreshReview=()=>{
     clearTimeout(reviewTimer);
-    drawImportSheet(el('Sheet'),sheetHost);
     const check=el<HTMLDetailsElement>('Check');
     if (mode.value!=='merge' && el('Listen').hidden) { check.hidden=true;return }
     reviewPlacements(check,output,el<HTMLDetailsElement>('Tools'),el('Listen').hidden?undefined:seek);
@@ -198,15 +192,20 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       stop?.();
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
-      guessed=data.format==='Akkoord' ? respace(source).doubt : [];
       output.readOnly=false;
       el('Tools').hidden=false;
       mode.querySelector('[value=audio]')?.remove();
       mode.querySelector('[value=timing]')?.remove();
       const timing=opts.current && !local && !audio ? timingDraft(opts.current.body,data) : undefined;
+      mode.querySelector('[value=duration]')?.remove();
+      const addDuration = data.metadataOnly && data.duration && current && !('duration' in current.meta) &&
+        current.title.trim().toLowerCase()===data.title.toLowerCase() &&
+        (!data.artist || !current.artist || current.artist.trim().toLowerCase()===data.artist.toLowerCase());
+      if (addDuration) mode.add(new Option('Alleen duur invullen bij '+current!.title,'duration'));
       const hasWords=!!timing && /^Word times:/m.test(timing);
       if (timing) mode.add(new Option(hasWords?'Regel- en woordtijden overnemen':'Alleen regeltijden overnemen','timing'));
-      const drafts = { merge:'', new:data.body, audio:'', timing:timing||'' };
+      const drafts = { merge:'', new:data.body, audio:'', timing:timing||'',
+        duration:addDuration ? 'Duration: '+data.duration+'\n'+opts.current!.body : '' };
       const times=el('Times');
       times.replaceChildren();
       if (timing) {
@@ -247,7 +246,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         el('Layout').hidden=!merge;
         save.disabled=merge && !planner?.valid();
         const timingOnly=mode.value==='timing';
-        const destination = merge || timingOnly ? opts.current!.destination : opts.destination;
+        const durationOnly=mode.value==='duration';
+        const destination = merge || timingOnly || durationOnly ? opts.current!.destination : opts.destination;
         output.value = drafts[mode.value as keyof typeof drafts];
         el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
         el('Hint').textContent = merge ? (planner?.existing?'De gekozen zangregels worden vervangen. De vorige versie blijft in de bandgeschiedenis. ':'')+'Controleer de geschatte indeling en akkoordposities.' : why;
@@ -257,15 +257,19 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           el('Hint').textContent+=' Bij de nieuwe regeltijden vervallen de oude woordtijden.';
         times.hidden=!timingOnly;
         output.hidden=el('BodyLabel').hidden=timingOnly;
-        output.readOnly=timingOnly;
-        el('Tools').hidden=timingOnly;
+        output.readOnly=timingOnly || durationOnly;
+        el('Tools').hidden=timingOnly || durationOnly;
+        if (data.metadataOnly) el('Hint').textContent=durationOnly
+          ? 'Je bestaande blad blijft staan. Alleen de duur wordt toegevoegd.'
+          : 'Geen zangtekst. Vul zelf het schema in of laat akkoorden, tempo en toonsoort schatten uit een opname.';
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) player.pause();
         if (estimated) el('Hint').textContent='Akkoorden, toonsoort en tempo zijn schattingen. Zet de cursor in een sectie en luister mee.';
-        el('Extra').hidden=merge || timingOnly || estimated || !!drafts.audio || !data.cues.length || data.cues.some(c=>c.at===undefined);
+        el('Extra').hidden=merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
+          (!data.metadataOnly && !data.cues.length) || data.cues.some(c=>c.at===undefined);
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
-        save.textContent = merge || timingOnly ? 'Nieuwe versie bewaren' : 'Nieuw liedje bewaren';
+        save.textContent = merge || timingOnly || durationOnly ? 'Nieuwe versie bewaren' : 'Nieuw liedje bewaren';
         output.scrollTop = 0;
         refreshReview();
       };
@@ -324,7 +328,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     try {
       checkSize(output.value);
       save.disabled = true; mode.disabled = true; el<HTMLButtonElement>('Back').disabled = true;
-      await opts.apply(output.value,mode.value==='merge' || mode.value==='timing');
+      await opts.apply(output.value,mode.value==='merge' || mode.value==='timing' || mode.value==='duration');
       dialog.close();
     } catch (e) { message(e) }
     finally { save.disabled = false; mode.disabled = false; el<HTMLButtonElement>('Back').disabled = false }

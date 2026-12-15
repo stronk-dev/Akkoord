@@ -30,15 +30,21 @@ type server struct {
 	recDir   string
 	recMax   int64
 	recLocks recLocks
+	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
+	ff   tools
+	jobs *jobRunner
+	posts    postLimit // message posting rate (talk.go)
 }
 
-// Handler is the app; Close ends open live streams so a shutdown is not held up.
+// Handler is the app; Close ends open live streams and running ffmpeg jobs so
+// a shutdown is not held up.
 type Handler struct {
 	http.Handler
-	hub *hub
+	hub  *hub
+	jobs *jobRunner
 }
 
-func (h Handler) Close() { h.hub.close() }
+func (h Handler) Close() { h.hub.close(); h.jobs.close() }
 
 // New returns the root handler.
 func New(db *sql.DB, opts ...Option) http.Handler {
@@ -51,6 +57,10 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	for _, o := range opts {
 		o(s)
 	}
+	s.jobs = newJobRunner(s)
+	if s.ffEnabled() {
+		s.jobs.start()
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /assets/{file}", a.serve)
 	mux.HandleFunc("GET /brand/{file}", serveBrand)
@@ -60,7 +70,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/repetitie/{id}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -160,8 +170,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
 	s.overlegRoutes(mux)
+	s.talkRoutes(mux, limits)
 
-	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub}
+	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub, jobs: s.jobs}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -265,7 +276,11 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		h(rec, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 		// Tell the rest of the band something changed, so open pages refresh now.
 		if t := topicOf(r.URL.Path); t != "" && rec.status >= 200 && rec.status < 300 {
-			s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)})
+			allow := rec.audience
+			if t == "recordings" && !rec.audSet {
+				allow = func(id int64) bool { return id == m.ID } // default deny: a private round stays private
+			}
+			s.hub.publishTo(m.Workspace.ID, liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)}, allow)
 		}
 	})
 }

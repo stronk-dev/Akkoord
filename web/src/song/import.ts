@@ -6,8 +6,7 @@ import { looksLikeChordPro, fromChordPro } from './chordpro.ts';
 import { align, boundaries, refrain, sung, weight, type Cue } from './alignment.ts';
 import { restoreWords, wordField } from './wordtimes.ts';
 import { enrichTiming } from './lyricsfile.ts';
-import { respace } from './respace.ts';
-export interface Imported { title: string; artist: string; duration: string; cues: Cue[]; body: string; format: string }
+export interface Imported { metadataOnly?: boolean; title: string; artist: string; duration: string; cues: Cue[]; body: string; format: string }
 const tag = /\[(\d{1,4}:[0-5]?\d(?:\.\d+)?)\]/g;
 const single = (s: unknown) => typeof s === 'string' ? s.replace(/\s+/g,' ').trim() : '';
 const stamp = (cue: Cue) => cue.at === undefined ? '' : ' @' + fmtClock(cue.at);
@@ -32,10 +31,21 @@ export function readImport(source: string, file = ''): Imported {
   if (/\.json$/i.test(file) || /^\s*\{\s*"/.test(src)) {
     let r;
     try { r = JSON.parse(src) } catch { return fail('Ongeldig JSON-bestand.') }
-    if (!r || typeof (r.syncedLyrics || r.plainLyrics) !== 'string') fail('Geen liedtekst in dit bestand.');
-    src = (r.syncedLyrics || r.plainLyrics).replace(/\r\n?/g,'\n').trim();
+    if (!r || typeof r!=='object') fail('Geen liedtekst in dit bestand.');
+    const text = [r.syncedLyrics,r.plainLyrics].find(v=>typeof v==='string' && v.trim());
     title = single(r.trackName); artist = single(r.artistName);
     if (Number.isFinite(r.duration) && r.duration > 0 && r.duration < 86400) duration = fmtClock(r.duration);
+    if (r.instrumental===true || !text) {
+      const blank = (v:unknown) => v==null || (typeof v==='string' && !v.trim());
+      if (!title || !(r.instrumental===true || (('plainLyrics' in r || 'syncedLyrics' in r)
+          && blank(r.plainLyrics) && blank(r.syncedLyrics)))) fail('Geen liedtekst in dit bestand.');
+      const body = ['Title: '+title,'Artist: '+artist,...(duration?['Duration: '+duration]:[]),
+        'Status: Uitzoeken','','[Spel]',''].join('\n');
+      checkSize(body);
+      return { title, artist, duration, body, cues:[], metadataOnly:true,
+        format:r.instrumental===true?'Instrumentaal':'Zonder tekst' };
+    }
+    src = text.replace(/\r\n?/g,'\n').trim();
     timing = r.lyricsfile;
     format = 'LRCLIB';
   }
@@ -87,7 +97,7 @@ export function readImport(source: string, file = ''): Imported {
       /^(?:title|titel|artist|artiest|key|capo|tempo|order|volgorde)\s*:/im.test(src) ||
       src.split('\n').some(l => isChordLine(l) && !/^[A-G]$/.test(l.trim())))) {
     const cp = looksLikeChordPro(src) || /\.(?:cho|chopro|chordpro|crd|pro)$/i.test(file);
-    const lines = (cp ? fromChordPro(src) : respace(src).body).split('\n'); // respace.ts: tabs, proportional fonts, chord lists
+    const lines = (cp ? fromChordPro(src) : src).split('\n');
     // Keep an unlabelled opening out of the public title/artist fields, even
     // when the first explicit section only appears halfway through the file.
     const start = lines.findIndex(l => l.trim() && !/^\s*(?:[A-Za-z ]{1,20}:|\S+\s+[xX0-9]{6}\s*$)/.test(l));

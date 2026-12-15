@@ -52,7 +52,18 @@ func (s *Store) CreateWorkspace(ctx context.Context, name string) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	// Every band starts with its channels (DESIGN §10).
+	at := nowMS()
+	for _, c := range DefaultChannels {
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, kind, title, created_at, last_at) VALUES (?, ?, 'channel', ?, ?, ?)`, c[1], id, c[0], at, at); err != nil {
+			return 0, err
+		}
+	}
+	return id, nil
 }
 
 func (s *Store) Workspaces(ctx context.Context) ([]Workspace, error) {

@@ -1,6 +1,6 @@
 // Command akkoord serves the Akkoord web app.
 //
-//	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-recordings dir] [-max-recording-mb 2048]   serve
+//	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-recordings dir] [-max-recording-mb 2048] [-ffmpeg path|none] [-ffprobe path|none]   serve
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 package main
@@ -34,6 +34,8 @@ func main() {
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
 		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
+		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
+		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
 		flag.Parse()
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
@@ -41,7 +43,13 @@ func main() {
 		if *check {
 			err = db.CheckUpgrade(context.Background(), *dataPath)
 		} else {
-			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20))
+			ff, fp := server.FindFFmpeg(*ffmpeg, *ffprobe)
+			if ff == "" {
+				slog.Info("no ffmpeg: recordings are analysed and exported in the browser only")
+			} else {
+				slog.Info("ffmpeg found: recordings get proxies, peaks and server renders", "ffmpeg", ff, "ffprobe", fp)
+			}
+			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp))
 		}
 	}
 	if err != nil {

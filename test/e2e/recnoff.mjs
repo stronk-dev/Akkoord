@@ -1,0 +1,54 @@
+// Recordings on a server without ffmpeg (started with -ffmpeg none): the
+// browser does all of it, as before Opnames 2. An upload is analysed in the
+// page, nothing is derived on the server, the player streams the original,
+// and the export panel offers only the browser's own renders.
+// usage: node test/e2e/recnoff.mjs <baseURL> <invite>
+import { page as newPage, check, finish } from './cdp.mjs';
+const [BASE, INV] = process.argv.slice(2);
+
+// 40 s mono WAV at 22.05 kHz: talk-like bursts, a steady tone, silence.
+const MAKE_WAV = `
+  const rate=22050, sec=40, n=rate*sec, data=new Int16Array(n);
+  for(let i=0;i<n;i++){const t=i/rate;let v=0;
+    if(t>=5&&t<35)v=0.3*Math.sin(2*Math.PI*220*t)+0.2*Math.sin(2*Math.PI*330*t)+(t%0.5<0.05?0.3*Math.sin(2*Math.PI*60*t):0);
+    else if(t<4)v=(Math.floor(t*4)%2)*0.2*Math.sin(2*Math.PI*150*t);
+    data[i]=Math.round(v*32767)}
+  const b=new Uint8Array(44+data.byteLength),w=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  tag(0,'RIFF');w.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');w.setUint32(16,16,true);w.setUint16(20,1,true);w.setUint16(22,1,true);
+  w.setUint32(24,rate,true);w.setUint32(28,rate*2,true);w.setUint16(32,2,true);w.setUint16(34,16,true);tag(36,'data');w.setUint32(40,data.byteLength,true);
+  b.set(new Uint8Array(data.buffer),44);
+  window.__wav=new File([b],'zonder-ffmpeg.wav',{type:'audio/wav',lastModified:Date.parse('2026-12-13T20:00:00')});`;
+
+try {
+  const A = await newPage(BASE);
+  await A.join(INV, 'Anna');
+  const caps = await A.ev(`return (await fetch('/api/recordings/caps')).json()`);
+  check(caps.ffmpeg === false, 'caps: no ffmpeg on this server', caps);
+  await A.go('/opnames');
+  await A.click('#rNew');
+  await A.until(`return document.getElementById('rFile')`);
+  await A.ev(MAKE_WAV);
+  await A.ev(`const dt=new DataTransfer();dt.items.add(window.__wav);const i=document.getElementById('rFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.until(`return !document.querySelector('#rForm [type=submit]').disabled`);
+  await A.click('#rForm [type=submit]');
+  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&+m[1]`, 8000);
+  const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
+  check(rec && rec.visibility === 'private' && Math.abs(rec.duration - 40) < 0.3, 'uploaded and analysed in the browser, in the own round', rec && { v: rec.visibility, d: rec.duration });
+  check(rec && !rec.probed && !rec.proxy && !rec.peak_rate && !(rec.jobs?.length), 'nothing derived on the server', rec && { probed: rec.probed, proxy: rec.proxy, jobs: rec.jobs });
+  check(await A.ev(`return (await fetch('/api/recordings/${id}/peaks')).status`) === 404, 'no server peaks');
+  check(await A.ev(`return (await fetch('/api/recordings/${id}/render',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:'{"kind":"short"}'})).status`) === 503, 'server renders refused (503)');
+  // keep everything (the analysis may have called this synthetic sound talk)
+  await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
+    body:JSON.stringify({name:r.name,day:r.day,state:r.state,duration:r.duration,chapters:[],skips:[],rev:r.rev})})`);
+  await A.go('/opnames/' + id);
+  const au = `document.getElementById('recAudio')`;
+  check(await A.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')&&${au}.readyState>=1`), 'the player streams the original', await A.ev(`return ${au}.src`));
+  await A.click('[data-a=export]');
+  check(await A.until(`return document.querySelector('#rExport [data-a=exgo]')&&!document.querySelector('#rExport [data-a=exsrv]')`), 'export: only the browser\'s renders');
+  await A.click('#rExport [data-a=exgo]');
+  const wav = await A.until(`const a=document.getElementById('rExLink');if(!a)return null;const b=new DataView(await (await fetch(a.href)).arrayBuffer());return {rate:b.getUint32(24,true),bytes:b.byteLength}`, 30000);
+  check(wav && wav.rate > 0 && wav.bytes > 44, 'the browser export still works', wav || await A.ev(`return document.getElementById('rExport').textContent`));
+  finish();
+} catch (e) {
+  finish(e);
+}

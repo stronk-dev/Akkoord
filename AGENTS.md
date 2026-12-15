@@ -17,6 +17,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 - Frontend: TypeScript, no framework. Bundled by esbuild's Go API (`make web` → `web/dist`, committed; a Go test fails if stale). Tests run on Node's built-in TS stripping (`make test-web`). No npm dependencies. The music logic came verbatim from the original single-file app (`git show 94a2388:web/akkoordkaart.html`) into `web/src/music/`; golden tests pin it — refactor only with them green.
 - One app shell (`web/app.html` + `web/src/app/`), see `docs/UX.md`. Brand (logo, favicons, mascot web component) lives in `web/brand/`; the mascot reacts via `mascot()`/`toast(…, mood)` in `core.ts`.
 - Backups: Litestream (ops concern, not in the binary). It does not cover session recordings (audio files in `recordings/` next to the database): back those up with rsync (DESIGN §9).
+- Optional server ffmpeg/ffprobe (PATH or `-ffmpeg`/`-ffprobe`, `none` disables) for recording proxies, peaks and renders; everything must keep working without it (DESIGN §9). Recordings are private to their uploader until shared: enforce visibility on the server for every endpoint and live event.
 - Deploy: `make deploy` / `deploy/deploy.sh [user@]host [dir]`. Never commit hostnames; local defaults go in the gitignored `deploy/deploy.env`. Reverse proxy and TLS are not managed by this repo.
 - License: Unlicense (public domain).
 

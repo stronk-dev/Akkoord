@@ -62,6 +62,14 @@ func (c *client) raw(method, path string, body []byte, hdr map[string]string) (i
 	return res.StatusCode, b, res.Header
 }
 
+// share makes c's recording the band's.
+func share(t *testing.T, c *client, id int64) {
+	t.Helper()
+	if code := c.do("POST", "/api/recordings/"+itoa(id)+"/share", map[string]any{"band": true}, nil); code != 200 {
+		t.Fatalf("share = %d", code)
+	}
+}
+
 func fakeMP3(n int) []byte {
 	b := make([]byte, n)
 	rand.New(rand.NewSource(1)).Read(b)
@@ -140,7 +148,8 @@ func TestRecordingUploadPlayDelete(t *testing.T) {
 		t.Fatalf("chunk after complete = %d", code)
 	}
 
-	// The band sees the draft; another band sees nothing.
+	// Shared with the band, the band sees the draft; another band sees nothing.
+	share(t, a, rec.ID)
 	if b.do("GET", "/api/recordings", nil, &list); len(list) != 1 || list[0].State != "draft" {
 		t.Fatalf("band list = %+v", list)
 	}
@@ -279,6 +288,7 @@ func TestRecordingEdit(t *testing.T) {
 	}
 	chunk(a, rec.ID, 0, data)
 	a.do("POST", path+"/complete", nil, &rec)
+	share(t, a, rec.ID)
 	if rec.Setlist != set.ID {
 		t.Fatalf("setlist via the event = %d, want %d", rec.Setlist, set.ID)
 	}

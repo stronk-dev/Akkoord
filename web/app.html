@@ -207,7 +207,8 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 #imError{color:var(--acc)}
 #imError:empty,#imHint:empty,#imLookup [role=status]:empty,#imHits:empty{display:none}
 #imTabs{display:flex;gap:4px;padding:4px;background:var(--card);border-radius:12px}
-#imTabs button{flex:1;padding:6px;border-color:transparent;background:none}
+#imTabs button{flex:1;min-width:0;padding:6px;white-space:normal;overflow-wrap:anywhere;border-color:transparent;background:none}
+#imTabs button[data-tab=Audio]{flex:2}
 #imTabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #imText,#imLookup fieldset,#imAudio,#imExtra{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:none;padding:0;margin:0;min-width:0}
 #imLookup label{display:grid;gap:4px;flex:1 1 165px;min-width:0}
@@ -353,7 +354,8 @@ textarea#src:focus-visible{outline:none}
 #pages.screen.scroll{gap:0;overflow-y:auto;scrollbar-gutter:stable;justify-content:flex-start}
 .pnav{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut);flex:none}.pnav button{min-height:26px;padding:0 8px}
 #pages.screen.scroll .ak-pn{display:none}
-#vSongs:not([data-sheet=paper]) #pFit{display:none}
+#vSongs:not([data-sheet=paper]) #pFit,#vSongs:not([data-sheet=screen]) #pLayout{display:none}
+#pLayout{width:auto;padding:5px;font-size:12px}
 #pages.fitw{overflow-y:auto;scrollbar-gutter:stable}
 #pages.fitp,#pages.fita{overflow:hidden;justify-content:center}
 #pages .pw[hidden]{display:none}
@@ -452,8 +454,8 @@ textarea#src:focus-visible{outline:none}
 #gName{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;width:min(300px,100%)}
 
 /* ---- band ---- */
-[data-nav="band"],[data-nav="planner"]{position:relative}
-#requestBadge,#planBadge{position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}
+[data-nav="band"],[data-nav="planner"],[data-nav="opnames"],[data-nav="overleg"]{position:relative}
+#requestBadge,#planBadge,#recBadge{position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}
 #bBand,#inbT{overflow-wrap:anywhere}
 #bBand p{margin:0}
 #codeForm input{flex:1;min-width:130px}
@@ -493,7 +495,7 @@ textarea#src:focus-visible{outline:none}
 
 /* ---- stage + print ---- */
 #stage{position:fixed;inset:0;background:#fff;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:grab;touch-action:pan-y}#stage.grabbing{cursor:grabbing;user-select:none}#stage.scroll{touch-action:auto}
-#stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto;border-bottom:1px dashed #e4dfd8}
+#stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
 #stageNav{position:fixed;right:12px;bottom:10px;z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}
 #stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8;min-width:38px}
 #stageNav .grp{display:inline-flex;align-items:center;gap:4px;background:#f6f3efcc;border-radius:12px;padding:3px}
@@ -501,6 +503,19 @@ textarea#src:focus-visible{outline:none}
 .ak-pause{display:grid;place-items:center;align-content:center;gap:12px;height:100%;width:100%;color:#141210;font:700 9vmin/1.1 Inter,system-ui,sans-serif}.ak-pause span{font-size:4vmin;font-weight:500;color:#6b645c}
 #stageQ{color:#6b645c;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
+#stage .ak-pn,#pages.screen .ak-pn{display:none}
+#stageNav{max-width:calc(100vw - 24px)}
+#stageNav button{white-space:nowrap}
+@media (max-width:760px){
+  #stageNav{max-width:calc(100vw - 12px);bottom:6px;right:6px;gap:3px;overflow-x:auto;background:#fff;border-radius:12px}
+  #stageNav .grp{gap:1px;padding:1px}
+  #stageNav button{padding:4px;min-width:30px;font-size:12px;white-space:nowrap}
+  #stageNav b{font-size:11px;min-width:2em}
+  #stageMascot{display:none}
+  #stageQ:not(:empty){position:fixed;left:8px;bottom:48px;max-width:90vw;background:#fff;font-size:12px}
+  #stageX{position:sticky;right:0;font-size:0!important}
+  #stageX:after{content:'×';font-size:20px}
+}
 #stageBar{position:fixed;left:0;right:0;bottom:0;height:4px;z-index:51;background:#0001}#stageBar i{display:block;height:100%;width:0;background:var(--acc)}
 /* ---- play-along dock (follow.ts) ---- */
 #sLinks .lnk+.lnk{margin-left:4px}.linkpop{width:min(420px,calc(100vw - 12px));max-width:none}.linkpop input{flex:1;min-width:0}.linkpop .row a{text-decoration:none}
@@ -544,7 +559,7 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
 <style id="pagecss"></style>
 </head>
 <body>
-<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="here" hidden></div><div id="who"></div></header>
+<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="here" hidden></div><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde"></button><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" aria-label="Hoofdmenu">
@@ -552,7 +567,8 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
   <a href="/setlijsten" data-nav="setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
   <a href="/planner" data-nav="planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
   <a href="/oefenen" data-nav="oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen</a>
-  <a href="/opnames" data-nav="opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames</a>
+  <a href="/opnames" data-nav="opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
+  <a href="/overleg" data-nav="overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
   <a href="/grepen" data-nav="grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
   <a href="/band" data-nav="band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
 </nav>
@@ -605,11 +621,12 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
         <div class="prev"><div class="pinfo"><span id="pInfo"></span><span class="pctl">
-          <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Podium: precies wat het podium op dit scherm laat zien (indeling instelbaar op het podium)">Podium</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt">Papier</button></span>
+          <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Podium: bladeren of doorlopend lezen">Podium</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt">Papier</button></span>
+          <select id="pLayout" aria-label="Podiumindeling" data-tip="Auto: scrollen in een smal venster en bladeren op een breed scherm"><option value="auto">Auto</option><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option></select>
           <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's">Breedte</button></span>
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
           <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
-          <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters (meer pagina's mag via ⋯ → Blad)">A+</button></span></div><div id="pages"></div></div>
+          <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters">A+</button></span></div><div id="pages"></div></div>
       </div>
     </section>
   </div>
@@ -624,6 +641,7 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
 
   <div class="view" id="vPrac"></div>
   <div class="view" id="vRec"></div>
+  <div class="view" id="vTalk"></div>
 
   <div class="view" id="vPlan"><div class="plwrap"><div id="plHead" class="plhead"></div><div id="plGrid" class="plgrid"></div><p id="plLegend" class="small pllegend"></p></div></div>
 

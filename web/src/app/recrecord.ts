@@ -170,7 +170,7 @@ async function finishUpload(id: number, total: number) {
   await dropChunks(id);
   leftovers.delete(id);
   live = null; resuming = 0;
-  toast('Opname staat bij de band.', 4000, 'nod');
+  toast('Opname staat op de server. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
   await host.complete(id);
 }
 
@@ -202,7 +202,7 @@ function meterLoop() {
 }
 function draw() {
   const el = document.getElementById('rRecInfo');
-  if (el && live) el.textContent = live.err || `${mb(live.bytes)} opgenomen · ${mb(live.sent)} bij de band`;
+  if (el && live) el.textContent = live.err || `${mb(live.bytes)} opgenomen · ${mb(live.sent)} op de server`;
   if (!el) host.redraw();
 }
 
@@ -212,13 +212,13 @@ export function recorderHtml(id: number): string {
     return `<div class="rform rrec"><h2>${icon('rec')} Opnemen</h2>
       <b class="rrect rtime" id="rRecT">${clock((performance.now() - live.started) / 1000)}</b>
       <div class="rlvl" aria-hidden="true"><i id="rRecLvl"></i><span id="rRecPk"></span></div>
-      <p class="small" id="rRecInfo">${esc(live.err || `${mb(live.bytes)} opgenomen · ${mb(live.sent)} bij de band`)}</p>
+      <p class="small" id="rRecInfo">${esc(live.err || `${mb(live.bytes)} opgenomen · ${mb(live.sent)} op de server`)}</p>
       <p class="small">Laat deze pagina open; het scherm blijft aan. Gaat de verbinding weg, dan bewaart dit apparaat alles en gaat het later mee. Het formaat is ${esc(live.mime.split(';')[0] || 'het standaardformaat van de browser')}.</p>
       <div class="row"><button class="pri" data-a="recstop"${live.stopping ? ' disabled' : ''}>${icon('stop')} ${live.stopping ? 'Afronden…' : 'Stoppen'}</button></div></div>`;
   }
   if (leftovers.has(id)) {
     return `<div class="rform"><h2>${icon('rec')} Opname afmaken</h2>
-      <p>Deze opname is in deze browser gemaakt en niet helemaal bij de band aangekomen (de pagina of het apparaat stopte).</p>
+      <p>Deze opname is in deze browser gemaakt en niet helemaal op de server aangekomen (de pagina of het apparaat stopte).</p>
       <p class="small">Wat dit apparaat nog heeft, gaat nu mee; daarna kun je hem bewerken. De hoofdstukken stel je voor met “Opnieuw voorstellen”.</p>
       <div class="row"><button class="pri" data-a="recresume"${resuming ? ' disabled' : ''}>${icon('upload')} ${resuming ? 'Bezig…' : 'Verder uploaden'}</button><button data-a="del">Weggooien</button></div></div>`;
   }

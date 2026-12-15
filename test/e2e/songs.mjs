@@ -196,6 +196,13 @@ try {
   const stageCols = await A.ev(`return document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-b').length`);
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
   check(stageCols > 0 && await A.ev(`return document.querySelectorAll('#pages .ak-page')[0].querySelectorAll('.ak-b').length`) === stageCols, 'podium view: first screen matches the stage', stageCols);
+  const previewLayout = mode => A.ev(`const s=document.querySelector('#pLayout');s.value=${JSON.stringify(mode)};s.dispatchEvent(new Event('change'))`);
+  await previewLayout('scroll');
+  check(await A.until(`return document.querySelectorAll('#pages.scroll .ak-page').length === 1`), 'Podium preview flows down a single sheet');
+  await A.click('#sStage');
+  check(await A.until(`return document.querySelectorAll('#stage.scroll .ak-page').length === 1`), 'stage shares the preview layout setting');
+  await A.click('#stageX');
+  await previewLayout('auto');
   await A.click('.pctl [data-sv=paper]'); await sleep(400);
 
   // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.

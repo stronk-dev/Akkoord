@@ -16,14 +16,30 @@
 // "Ook voor de band" uploads the condensed whole recording as the recording's
 // "ingekorte versie" (a hidden child recording with the cut list, DESIGN §9):
 // bandmates then stream the short file unless they turn on "Alles afspelen".
+//
+// With ffmpeg on the server, "Op de server maken" renders instead (Opus,
+// loudness-normalised, chapter gains applied, much faster than real time):
+// the whole recording becomes the band's condensed version, a chapter a file
+// to download. The browser paths stay as the fallback.
 
 import { esc, api, toast, clientId, load, store } from './core.ts';
 import { icon } from './icons.ts';
 import { pcm, fileBytes, urlBytes } from './recdecode.ts';
 import { keepSpans, lengthOf, cutsOf, Condenser, toPCM16, wavHeader, wavBytes, exportName, type Span } from '../music/export.ts';
 
-export interface ExShort { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number }
-export interface ExRec { id: number; name: string; day: string; size: number; type: string; duration: number; chapters: (Span & { title: string })[]; skips: Span[]; short: ExShort | null; file?: File }
+export interface ExShort { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; probed?: boolean }
+export interface ExRec { id: number; name: string; day: string; size: number; type: string; duration: number; chapters: (Span & { title: string; id?: string })[]; skips: Span[]; short: ExShort | null; file?: File; srv?: boolean }
+
+// A render asked of the server: waiting for its job; ready when a chapter file can be fetched.
+let srvJob: { rec: number; chapter: string; ready: boolean } | null = null;
+/** The server finished rendering a chapter of the open recording. */
+export function exportJobDone(chapter: string) {
+  if (!srvJob || srvJob.chapter !== chapter) return;
+  srvJob.ready = true;
+  toast('Het hoofdstuk staat klaar om te downloaden.', 4000, 'nod');
+  const el = document.getElementById('rExport'); if (el) el.querySelector<HTMLElement>('[data-srv]')?.replaceWith(Object.assign(document.createElement('span'), { innerHTML: srvLink(srvJob.rec, chapter) }));
+}
+const srvLink = (rec: number, chapter: string) => `<a class="btn sm" id="rExSrv" href="/api/recordings/${rec}/render/${chapter}" download>${icon('download')} Hoofdstuk downloaden (Opus)</a>`;
 
 const OPUS = 'audio/webm;codecs=opus';
 const canOpus = () => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(OPUS);
@@ -49,8 +65,16 @@ export function exportHtml(r: ExRec): string {
   const size = o.fmt === 'wav' ? wavBytes(secs, o.rate, o.ch) : Math.round(secs * 96000 / 8);
   const busy = !!job && job.id === r.id && job.running;
   const sh = r.short;
+  const ch = o.what >= 0 ? r.chapters[o.what] : null;
+  const srvBusy = !!srvJob && srvJob.rec === r.id && !srvJob.ready && srvJob.chapter === (ch?.id ?? '');
+  const srvReady = !!srvJob && srvJob.rec === r.id && srvJob.ready && !!ch && srvJob.chapter === ch.id;
+  const server = r.srv ? `<div class="row rexsrv">
+      <button class="pri sm" data-a="exsrv"${keeps.length && (!ch || ch.id) ? '' : ' disabled'} data-tip="${all ? 'De server maakt de ingekorte versie voor de band (Opus, gelijkmatig volume); daarna kun je hem ook downloaden' : 'De server maakt dit hoofdstuk als Opus-bestand, met het volume dat je instelde'}">${icon('auto')} Op de server maken</button>
+      ${srvBusy ? '<span class="small" data-srv>De server is bezig (zie de voortgang hierboven)…</span>' : srvReady ? srvLink(r.id, ch!.id!) : ''}
+      <span class="small">Opus, gelijkmatig volume, snel.${all ? ' Wordt de ingekorte versie voor de band.' : ''}</span>
+    </div><p class="small"><b>Of in deze browser</b> (WAV of Opus):</p>` : '';
   return `<h3>${icon('download')} Ingekort downloaden</h3>
-    <p class="small">Zonder de overgeslagen stukken (praten, stemmen, stilte), met een korte fade bij elke knip. Gemaakt in deze browser${r.file ? ' van het bestand op dit apparaat' : ', van de opname op de server'}.</p>
+    <p class="small">Zonder de overgeslagen stukken (praten, stemmen, stilte), met een korte fade bij elke knip.${r.srv ? '' : ` Gemaakt in deze browser${r.file ? ' van het bestand op dit apparaat' : ', van de opname op de server'}.`}</p>
     <div class="row">
       <select data-ex="what" aria-label="Wat">
         <option value="-1"${all ? ' selected' : ''}>Hele opname (${clock(lengthOf(keepSpans(r.skips, 0, r.duration)))} van ${clock(r.duration)})</option>
@@ -63,6 +87,7 @@ export function exportHtml(r: ExRec): string {
       <select data-ex="ch" aria-label="Kanalen"><option value="1"${o.ch === 1 ? ' selected' : ''}>Mono</option><option value="2"${o.ch === 2 ? ' selected' : ''}>Stereo</option></select>
       ${o.fmt === 'wav' ? `<select data-ex="rate" aria-label="Kwaliteit"><option value="22050"${o.rate === 22050 ? ' selected' : ''}>22,05 kHz</option><option value="44100"${o.rate === 44100 ? ' selected' : ''}>44,1 kHz</option></select>` : ''}
     </div>
+    ${server}
     ${all ? `<label class="chk small" data-tip="De band luistert dan naar deze kortere versie (sneller laden); met Alles afspelen hoor je nog steeds alles"><input type="checkbox" data-ex="band"${o.band ? ' checked' : ''}> Ook als ingekorte versie voor de band uploaden</label>` : ''}
     <p class="small">${clock(secs)} · ongeveer ${mb(size)}${o.fmt === 'opus' ? ` · maken duurt ${clock(secs)}; laat dit tabblad open` : ''}</p>
     <div class="row">
@@ -70,7 +95,8 @@ export function exportHtml(r: ExRec): string {
       ${job?.url && job.id === r.id ? `<a class="btn sm" id="rExLink" href="${job.url}" download="${esc(job.name!)}">${icon('download')} ${esc(job.name!)} (${mb(job.bytes ?? 0)})</a>` : ''}
     </div>
     ${busy || (job && job.id === r.id && job.msg) ? `<div class="rprog an"><i id="rExBar" style="width:${Math.floor((job!.frac) * 100)}%"></i></div><p class="small" id="rExTxt">${esc(job!.msg)}</p>` : ''}
-    ${sh ? `<p class="small">${icon('hop')} Ingekorte versie voor de band: ${clock(sh.duration)} · ${mb(sh.size)}${sh.uploaded_by ? ` · door ${esc(sh.uploaded_by)}` : ''}.
+    ${sh ? `<p class="small">${icon('hop')} Ingekorte versie voor de band: ${clock(sh.duration)} · ${mb(sh.size)}${sh.probed ? ' · gemaakt door de server' : sh.uploaded_by ? ` · door ${esc(sh.uploaded_by)}` : ''}.
+      <a class="lnk" id="rExShort" href="/api/recordings/${sh.id}/audio" download="${esc(exportName([r.name, 'ingekort'], sh.type === 'audio/wav' ? 'wav' : 'webm'))}">Downloaden</a>
       ${shortStale(r) ? '<b>Verouderd:</b> wat er overgeslagen wordt is sindsdien veranderd; maak hem opnieuw.' : ''}
       <button class="lnk" data-a="exshortdel">Weghalen</button></p>` : ''}`;
 }
@@ -109,6 +135,14 @@ export async function exportAction(b: HTMLElement, r: ExRec, onShort: (r: { id: 
       return true;
     }
     case 'exgo': await run(r, onShort); return true;
+    case 'exsrv': {
+      const ch = o.what >= 0 ? r.chapters[o.what] : null;
+      const res = await api('POST', `/api/recordings/${r.id}/render`, ch ? { kind: 'chapter', chapter: ch.id } : { kind: 'short' });
+      if (!res.ok) { toast(res.status === 503 ? 'De server kan dit niet (geen ffmpeg); maak het in deze browser.' : 'Dat lukte niet.'); return true }
+      srvJob = { rec: r.id, chapter: ch?.id ?? '', ready: false };
+      toast(ch ? 'De server maakt het hoofdstuk.' : 'De server maakt de ingekorte versie voor de band.', 4000, 'nod');
+      redraw(r); return true;
+    }
   }
   return false;
 }

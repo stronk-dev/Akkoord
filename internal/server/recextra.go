@@ -1,11 +1,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
@@ -34,6 +34,9 @@ const (
 func (s *server) shortMeta(w http.ResponseWriter, r *http.Request, q *recReq) (store.Recording, string) {
 	m := member(r)
 	p, err := s.st.Recording(r.Context(), m.Workspace.ID, q.Parent)
+	if err == nil && !p.VisibleTo(m.ID) {
+		err = store.ErrNotFound
+	}
 	if errors.Is(err, store.ErrNotFound) || err == nil && (p.State == "uploading" || p.Parent != 0) {
 		writeErr(w, http.StatusBadRequest, "unknown recording")
 		return store.Recording{}, ""
@@ -61,9 +64,8 @@ func (s *server) shortMeta(w http.ResponseWriter, r *http.Request, q *recReq) (s
 }
 
 // dropShorts removes a recording's condensed versions (rows and files), except keep.
-func (s *server) dropShorts(r *http.Request, parent, keep int64) {
-	ws := member(r).Workspace.ID
-	shorts, err := s.st.Shorts(r.Context(), ws, parent)
+func (s *server) dropShorts(ctx context.Context, ws, parent, keep int64) {
+	shorts, err := s.st.Shorts(ctx, ws, parent)
 	if err != nil {
 		return
 	}
@@ -71,11 +73,8 @@ func (s *server) dropShorts(r *http.Request, parent, keep int64) {
 		if sh.ID == keep {
 			continue
 		}
-		if _, err := s.st.DeleteRecording(r.Context(), ws, sh.ID); err == nil {
-			os.Remove(s.partPath(sh.ID))
-			if sh.Ext != "" {
-				os.Remove(s.audioPath(sh.ID, sh.Ext))
-			}
+		if _, err := s.st.DeleteRecording(ctx, ws, sh.ID); err == nil {
+			s.removeFiles(sh)
 		}
 	}
 }
@@ -89,6 +88,9 @@ func (s *server) commentable(w http.ResponseWriter, r *http.Request) (store.Reco
 		writeErr(w, http.StatusNotFound, "not found")
 		return rec, false
 	}
+	if ok {
+		s.recAudience(w, r, rec) // comments on a private round stay in the round
+	}
 	return rec, ok
 }
 
@@ -97,7 +99,7 @@ func (s *server) listRecComments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cs, err := s.st.RecComments(r.Context(), member(r).Workspace.ID, rec.ID)
+	cs, err := s.st.RecComments(r.Context(), member(r), rec.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -137,7 +139,7 @@ func (s *server) addRecComment(w http.ResponseWriter, r *http.Request) {
 		limit = rec.Duration + durationSlack
 	}
 	if q.Parent != 0 {
-		p, err := s.st.RecComment(r.Context(), m.Workspace.ID, rec.ID, q.Parent)
+		p, err := s.st.RecComment(r.Context(), m, rec.ID, q.Parent)
 		if err != nil || p.Parent != 0 {
 			writeErr(w, http.StatusBadRequest, "reply to a comment of this recording")
 			return
@@ -176,7 +178,7 @@ func (s *server) ownComment(w http.ResponseWriter, r *http.Request) (store.Recor
 		return rec, 0, false
 	}
 	m := member(r)
-	c, err := s.st.RecComment(r.Context(), m.Workspace.ID, rec.ID, cid)
+	c, err := s.st.RecComment(r.Context(), m, rec.ID, cid)
 	switch {
 	case errors.Is(err, store.ErrNotFound) || err == nil && c.Deleted:
 		writeErr(w, http.StatusNotFound, "not found")
@@ -231,7 +233,8 @@ func (s *server) deleteRecComment(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) listTakes(w http.ResponseWriter, r *http.Request) {
 	song, _ := strconv.ParseInt(r.URL.Query().Get("song"), 10, 64)
-	ts, err := s.st.Takes(r.Context(), member(r).Workspace.ID, max(song, 0))
+	m := member(r)
+	ts, err := s.st.Takes(r.Context(), m.Workspace.ID, max(song, 0), m.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -250,6 +253,9 @@ func (s *server) setTake(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, q.Recording)
+	if err == nil && !rec.VisibleTo(m.ID) {
+		err = store.ErrNotFound
+	}
 	if errors.Is(err, store.ErrNotFound) || err == nil && (rec.State == "uploading" || rec.Parent != 0) {
 		writeErr(w, http.StatusBadRequest, "unknown recording")
 		return
@@ -274,7 +280,8 @@ func (s *server) setTake(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	ts, err := s.st.Takes(r.Context(), m.Workspace.ID, q.Song)
+	s.recAudience(w, r, rec)
+	ts, err := s.st.Takes(r.Context(), m.Workspace.ID, q.Song, m.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -292,5 +299,6 @@ func (s *server) clearTake(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	liveAudience(w, nil) // names no recording
 	w.WriteHeader(http.StatusNoContent)
 }
