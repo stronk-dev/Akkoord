@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toSegments, fromSegments, segAt, split, merge, setSkip, link, toSong, remove, moveBoundary, boundaryNear, paint,
-  suggestions, accept, adopt, renumber, findSeg, type Doc, type TChapter,
+  suggestions, accept, adopt, renumber, findSeg, segName, type Doc, type TChapter,
 } from './timeline.ts';
 
 // 0-10 talk (skipped), 10-60 song A, 60-70 pause (skipped), 70-120 song B, 120-130 tail (played)
@@ -89,9 +89,17 @@ test('setSkip: on and off for one segment, also a part of a song', () => {
 test('link: a song gets a band song (and its name unless named by hand); a pause becomes a song', () => {
   const titleOf = (id: number) => ({ 1: 'Eerste', 7: 'Zevende' } as Record<number, string>)[id] ?? '';
   const a = link(base(), D, 3, 7, titleOf)!;
-  assert.equal(a.chapters[1].song, 7); assert.equal(a.chapters[1].title, 'Zevende');
+  assert.equal(a.chapters[1].song, 7); assert.equal(a.chapters[1].title, '', 'named by the song: no subtitle');
   const b = link(base(), D, 1, 7, titleOf)!;
-  assert.equal(b.chapters[0].title, 'Zevende', 'the old song\'s title was not given by hand');
+  assert.equal(b.chapters[0].title, '', 'the old song\'s title was not given by hand');
+  assert.equal(segName(b, toSegments(b, D)[1], titleOf), 'Zevende');
+  const same = { ...base(), chapters: [{ ...base().chapters[0], title: 'zevende' }, base().chapters[1]] };
+  const ln = link(same, D, 1, 7, titleOf)!;
+  assert.equal(ln.chapters[0].title, 'zevende', 'a title equal to the new song is kept…');
+  assert.equal(segName(ln, toSegments(ln, D)[1], titleOf), 'Zevende', '…and shows no subtitle');
+  const sub = { ...base(), chapters: [{ ...base().chapters[0], title: 'warmup' }, base().chapters[1]] };
+  const ls = link(sub, D, 1, 7, titleOf)!;
+  assert.equal(ls.chapters[0].title, 'warmup'); assert.equal(segName(ls, toSegments(ls, D)[1], titleOf), 'Zevende · warmup');
   const named = { ...base(), chapters: [{ ...base().chapters[0], title: 'Lange versie' }, base().chapters[1]] };
   assert.equal(link(named, D, 1, 7, titleOf)!.chapters[0].title, 'Lange versie');
   const p = link(base(), D, 4, 7, titleOf)!;

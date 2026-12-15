@@ -26,6 +26,8 @@ import { auditionPlan } from '../music/recedit.ts';
 import { addMark, removeMark } from '../music/recmarks.ts';
 import { levelFor, range as peakRange, coarse, onPeaks } from './recpeaks.ts';
 import type { Sensitivity, Region } from '../music/segment.ts';
+import { takeName, takeLine, subtitleOf } from '../music/takename.ts';
+import { songFacts } from './takepills.ts';
 
 type Chapter = T.TChapter;
 export interface StudioRec {
@@ -38,7 +40,7 @@ export interface StudioRec {
 export interface Proposal { chapters: Chapter[]; skips: T.Span[] }
 export interface StudioHost {
   rec(): StudioRec | null;
-  songs(): { id: number; title: string }[];
+  songs(): { id: number; title: string; key?: string; status?: string; artist?: string }[];
   dur(): number;
   now(): number;
   seek(t: number): void;
@@ -156,7 +158,7 @@ function plan(v: Verb, at?: number): Plan {
   if (v === 'split' || i < 0) i = T.segAt(ss, v === 'split' ? t : host.now());
   const s = ss[i], D = dur(), d = doc();
   if (!s) return { doc: null, text: '', why: 'Kies eerst een segment.' };
-  const name = T.segName(d, s);
+  const name = T.segName(d, s, songTitle);
   switch (v) {
     case 'split': {
       const n = T.split(d, D, t);
@@ -167,8 +169,8 @@ function plan(v: Verb, at?: number): Plan {
       const nx = ss[i + 1];
       if (!nx) return { doc: null, text: '', why: 'Dit is het laatste segment: er is geen volgend segment om mee samen te voegen.' };
       const n = T.merge(d, D, i);
-      const keep = s.kind === 'song' ? name : nx.kind === 'song' ? T.segName(d, nx) : '';
-      return { doc: n, text: keep ? `Samenvoegen: “${name}” en “${T.segName(d, nx)}” worden samen één liedje “${keep}” (${clock(s.start)}–${clock(nx.end)}).` : `Samenvoegen: de twee pauzes worden één pauze (${clock(s.start)}–${clock(nx.end)}).`, select: { start: s.start, end: nx.end } };
+      const keep = s.kind === 'song' ? name : nx.kind === 'song' ? T.segName(d, nx, songTitle) : '';
+      return { doc: n, text: keep ? `Samenvoegen: “${name}” en “${T.segName(d, nx, songTitle)}” worden samen één liedje “${keep}” (${clock(s.start)}–${clock(nx.end)}).` : `Samenvoegen: de twee pauzes worden één pauze (${clock(s.start)}–${clock(nx.end)}).`, select: { start: s.start, end: nx.end } };
     }
     case 'skip': {
       const n = T.setSkip(d, D, i, !s.skip);
@@ -373,7 +375,7 @@ function segHtml(): string {
   const marks = c?.marks ?? [];
   return `<section class="re-card re-seg">
     <h3><span class="re-kind ${s.kind}" style="--c:${segColor(s)}">${s.kind === 'song' ? 'Liedje' : 'Pauze'}</span> ${i + 1} van ${ss.length}${s.skip ? ' <span class="rbadge">Overgeslagen</span>' : ''}</h3>
-    ${c ? `<label class="re-f">Naam <input id="reTitle" value="${esc(c.title)}" maxlength="120"></label>` : ''}
+    ${c ? titleField(c) : ''}
     <label class="re-f" data-tip="Koppelen aan liedje: welk liedje van de band dit is${s.kind === 'pause' ? ' (de pauze wordt dan dat liedje)' : ''}">Liedje <select id="reSong"><option value="0">${s.kind === 'song' ? 'Geen liedje' : 'Kies om er een liedje van te maken'}</option>${host.songs().map(x => `<option value="${x.id}"${c?.song === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
     <div class="re-f">Begin ${nudger('start')}</div>
     <div class="re-f">Eind ${nudger('end')}</div>
@@ -389,12 +391,25 @@ function segHtml(): string {
   </section>`;
 }
 
+/**
+ * The name field (takename.ts): linked to a band song, the song is the
+ * heading and the field is its subtitle ("eerste poging"); a title equal to
+ * the song shows as an empty subtitle. Not linked, the field is the name.
+ */
+function titleField(c: Chapter & { song?: number }): string {
+  const st = c.song ? songTitle(c.song) : '';
+  if (!st) return `<label class="re-f" id="reTitleL">Titel van het nummer <input id="reTitle" value="${esc(c.title)}" maxlength="120" placeholder="bv. Superstition, jam in E"></label>`;
+  const facts = songFacts(host.songs().find(x => x.id === c.song));
+  return `<p class="re-songh"><b>${esc(st)}</b>${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</p>
+    <label class="re-f" id="reTitleL">Ondertitel <input id="reTitle" value="${esc(subtitleOf(c.title, st))}" maxlength="120" placeholder="bv. eerste poging, warming-up" aria-label="Ondertitel (bv. eerste poging, warming-up)"></label>`;
+}
+
 function pickHtml(): string {
   const chs = pickedChapters();
   if (!chs.length) return '';
   const r = rec()!, keep = (c: Chapter) => Math.max(0, c.end - c.start - r.skips.reduce((a, k) => a + Math.max(0, Math.min(c.end, k.end) - Math.max(c.start, k.start)), 0));
   return `<section class="re-card re-pick"><h3>${icon('share')} Selectie voor een eigen opname</h3>
-    <ol class="re-pl">${chs.map(c => `<li><b>${esc(c.title || 'Naamloos')}</b> <span class="rtime small">${clock(keep(c))}</span></li>`).join('')}</ol>
+    <ol class="re-pl">${chs.map(c => `<li><b>${esc(takeLine(takeName(c, songTitle, 'Naamloos')))}</b> <span class="rtime small">${clock(keep(c))}</span></li>`).join('')}</ol>
     <p class="small">${chs.length} ${chs.length === 1 ? 'liedje' : 'liedjes'}, samen ${clock(chs.reduce((a, c) => a + keep(c), 0))}. De band krijgt een aparte opname met alleen deze liedjes (overgeslagen stukken vallen weg). ${r.visibility === 'private' ? 'Deze opname blijft privé.' : ''}</p>
     <div class="row"><button class="sm pri" data-e="pubsel">${icon('share')} Selectie publiceren als eigen opname</button><button class="sm" data-e="pickall">Alle liedjes</button><button class="sm" data-e="picknone">Wissen</button></div>
   </section>`;
@@ -446,7 +461,7 @@ function suggHtml(): string {
 function listHtml(): string {
   const ss = segs(), i = selIdx(ss), d = doc();
   return `<details class="re-card" id="reList"${load('akkoord.re.list', true) ? ' open' : ''}><summary><h3>${icon('list')} Alle segmenten</h3> <span class="small">${d.chapters.length} liedjes · ${clock(T.skippedTime(d))} overgeslagen</span></summary>
-    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="Kiezen voor een eigen opname" data-tip="Kiezen voor Selectie publiceren als eigen opname">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button></li>`).join('')}</ol>
+    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="Kiezen voor een eigen opname" data-tip="Kiezen voor Selectie publiceren als eigen opname">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button></li>`).join('')}</ol>
   </details>`;
 }
 
@@ -532,7 +547,7 @@ function drawMain() {
     if (isPicked(s)) { g.strokeStyle = '#e2462c'; g.lineWidth = 3; g.strokeRect(a + 2, RULER + 2, Math.max(2, b - a - 4), LANE - 4) }
     g.save(); g.beginPath(); g.rect(a + 4, RULER, Math.max(0, b - a - 8), LANE); g.clip();
     g.fillStyle = s.kind === 'song' ? '#fff' : ink; g.font = '600 12px Inter, system-ui, sans-serif';
-    g.fillText(`${isPicked(s) ? '✓ ' : ''}${s.kind === 'song' ? T.segName(doc(), s) : 'Pauze'}${s.skip ? ' · overslaan' : ''}`, a + 6, RULER + LANE / 2); g.restore();
+    g.fillText(`${isPicked(s) ? '✓ ' : ''}${s.kind === 'song' ? T.segName(doc(), s, songTitle) : 'Pauze'}${s.skip ? ' · overslaan' : ''}`, a + 6, RULER + LANE / 2); g.restore();
   });
   // the waveform at the level the band hears; red where it clips
   const fineLv = levelFor(r.id, view.span, W, r.peaks ? r.peaks.length / 2 : 0, d);
@@ -1191,6 +1206,7 @@ body.has-recedit{overflow:hidden}body.has-recedit #recMini{display:none}
 .re-kind{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;color:#fff;background:var(--c)}.re-kind.pause{color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card))}
 .re-f{display:grid;gap:3px;font-size:13px;color:var(--mut)}.re-f input:not([type=checkbox]):not([type=range]),.re-f select{min-height:32px;color:var(--ink)}
 label.chk.re-f{display:flex;color:var(--ink)}
+.re-songh{margin:2px 0 0;font-size:15px;overflow-wrap:anywhere}.re-songh .small{display:block;color:var(--mut)}
 .re-tin{display:flex;gap:4px;align-items:center}.re-tin input{width:7.5em;font-variant-numeric:tabular-nums}
 .re-acts{display:flex;flex-wrap:wrap;gap:4px}
 .re-marks{display:flex;flex-wrap:wrap;gap:4px}.re-mkf{display:flex;gap:4px;flex:1 1 100%}.re-mkf input{flex:1;min-height:30px}

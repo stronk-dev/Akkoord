@@ -153,7 +153,9 @@ test('editing: tidy, split, merge, subtract, add', () => {
 test('chapters follow the setlist, breaks skipped', () => {
   const chs = [{ start: 0, end: 1, title: 'Nummer 1' }, { start: 2, end: 3, title: 'Nummer 2' }, { start: 4, end: 5, title: 'Nummer 3' }];
   const got = assignSetlist(chs, [{ song: 7 }, { break: true }, { song: 9 }], id => ({ 7: 'Zeven', 9: 'Negen' } as any)[id]);
-  assert.deepEqual(got, [{ start: 0, end: 1, title: 'Zeven', song: 7, item: 0 }, { start: 2, end: 3, title: 'Negen', song: 9, item: 2 }, { start: 4, end: 5, title: 'Nummer 3' }]);
+  assert.deepEqual(got, [{ start: 0, end: 1, title: '', song: 7, item: 0 }, { start: 2, end: 3, title: '', song: 9, item: 2 }, { start: 4, end: 5, title: 'Nummer 3' }]);
+  const hand = assignSetlist([{ start: 0, end: 1, title: 'warmup' }, { start: 2, end: 3, title: 'Negen' }], [{ song: 7 }, { song: 9 }], id => ({ 7: 'Zeven', 9: 'Negen' } as any)[id]);
+  assert.deepEqual(hand.map(c => c.title), ['warmup', ''], 'a hand title stays as the subtitle; the song\'s own name is none');
 });
 
 test('wav: header, 16-bit stereo to mono, resampling keeps the pitch', () => {

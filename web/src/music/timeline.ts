@@ -13,6 +13,8 @@
 // Every operation takes the document and returns a new one; the data stays
 // chapters + skips, so listeners, renders and the server are unchanged.
 
+import { takeName, takeLine } from './takename.ts';
+
 export interface Span { start: number; end: number }
 export interface Mark { t: number; label: string }
 export interface TChapter extends Span { title: string; id?: string; song?: number; item?: number; marks?: Mark[]; gain?: number }
@@ -109,9 +111,9 @@ export function findSeg(segs: Seg[], was: Span | null): number {
   return was ? segAt(segs, mid(was)) : -1;
 }
 
-/** A pause or song the user would call it: "Nummer 2", "Pauze". */
-export function segName(doc: Doc, s: Seg): string {
-  return s.kind === 'song' ? doc.chapters[s.ch]?.title || 'Naamloos liedje' : 'Pauze';
+/** A pause or song the user would call it: "Nummer 2", "Mr Magic · warmup", "Pauze" (titleOf: band song titles, takename.ts). */
+export function segName(doc: Doc, s: Seg, titleOf: (song: number) => string | undefined = () => ''): string {
+  return s.kind === 'song' ? takeLine(takeName(doc.chapters[s.ch] ?? {}, titleOf, 'Naamloos liedje')) : 'Pauze';
 }
 
 const apply = <C extends TChapter>(doc: Doc<C>, duration: number, f: (segs: Seg[], chs: C[]) => Seg[] | null): Doc<C> | null => {
@@ -174,15 +176,17 @@ export function setSkip<C extends TChapter>(doc: Doc<C>, duration: number, i: nu
 
 /**
  * Koppelen aan liedje: link segment i to a band song (0: no song). A pause
- * becomes a song segment (a new chapter, played). The name follows the song
- * unless it was given by hand ("Nummer N", empty or the old song's title
- * count as not given).
+ * becomes a song segment (a new chapter, played). A linked chapter is named
+ * by its song (live) and its own title becomes the subtitle (takename.ts):
+ * an automatic title ("Nummer N", empty or the old song's title) becomes
+ * empty, one given by hand ("eerste poging") stays. Unlinking gives an
+ * automatic title back "Nummer".
  */
 export function link<C extends TChapter>(doc: Doc<C>, duration: number, i: number, song: number, titleOf: (song: number) => string): Doc<C> | null {
   return apply(doc, duration, (segs, chs) => {
     const s = segs[i];
     if (!s) return null;
-    const named = (c: TChapter) => fresh(c, titleOf) ? (song ? titleOf(song) || 'Nummer' : 'Nummer') : c.title;
+    const named = (c: TChapter) => fresh(c, titleOf) ? (song && titleOf(song) ? '' : 'Nummer') : c.title;
     if (s.kind === 'song') {
       const c = chs[s.ch], n = { ...c, title: named(c) } as C;
       if (song) n.song = song; else delete n.song;
@@ -190,7 +194,7 @@ export function link<C extends TChapter>(doc: Doc<C>, duration: number, i: numbe
       chs[s.ch] = n;
       return segs;
     }
-    chs.push({ start: s.start, end: s.end, title: song ? titleOf(song) || 'Nummer' : 'Nummer', ...(song ? { song } : {}) } as C);
+    chs.push({ start: s.start, end: s.end, title: song && titleOf(song) ? '' : 'Nummer', ...(song ? { song } : {}) } as C);
     segs[i] = { ...s, kind: 'song', ch: chs.length - 1, skip: false };
     return segs;
   });
