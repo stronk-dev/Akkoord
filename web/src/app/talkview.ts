@@ -66,7 +66,7 @@ function sideHtml() {
     <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">Onderwerpen en voorstellen</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
     <h4>Andere bands</h4>
     ${spaces.map(sp => `<a class="tch${route.kind === 'space' && route.id === sp.id ? ' on' : ''}" href="/overleg/ruimte/${sp.id}" data-space="${sp.id}">${icon('space')}<span class="grow">${esc(sp.name)}</span></a>
-      ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'style="padding-left:26px" class="tch')).join('')}`).join('')}
+      ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
     <a class="tch${route.kind === 'bands' ? ' on' : ''}" href="/overleg/banden" id="tBands">${icon('globe')}<span class="grow">Bands zoeken en verbinden</span></a>
     <button class="tch" data-a="newspace">${icon('plus')}<span class="grow">Nieuwe ruimte met een andere band</span></button>`;
 }
@@ -122,9 +122,9 @@ async function showConv(main: HTMLElement, id: number) {
   const aud = AUD[c.scope] ?? AUD.band;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon(aud[0])}<h2 class="tkh">${esc(c.title)}</h2>
       <span class="small">${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(' en '))}` : esc(aud[1])}</span><span class="sp"></span>
-      <button class="sm" data-a="people">${icon('people')} Wie leest mee</button>
-      <button class="sm" data-a="rename" data-id="${c.id}">${icon('pencil')} Hernoemen</button>
-      <button class="sm" data-a="archive" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}">${icon('archive')} ${c.archived_at ? 'Terughalen' : 'Archiveren'}</button></header>
+      <span class="tkacts"><button class="sm" data-a="people" aria-label="Wie leest mee">${icon('people')}<span class="lbl"> Wie leest mee</span></button>
+      <button class="sm" data-a="rename" data-id="${c.id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
+      <button class="sm" data-a="archive" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-label="${c.archived_at ? 'Terughalen' : 'Archiveren'}">${icon('archive')}<span class="lbl"> ${c.archived_at ? 'Terughalen' : 'Archiveren'}</span></button></span></header>
     ${c.scope === 'aanhang' ? '<p class="small">Hier lezen ook de aanhang mee (fans, partners, crew) zodra die er zijn. Liedteksten en kaarten kunnen hier niet.</p>' : ''}
     ${sp ? '<p class="small">Alles wat je hier plaatst, ziet de andere band ook. Een liedje deel je zonder tekst (scat), een afspraak alleen met datum, tijd en plek.</p>' : ''}
     <div class="tkpanel" id="tConv"></div>`;
@@ -143,15 +143,13 @@ async function showNew(main: HTMLElement, space: number) {
   const ms = space ? { ok: true, j: [] as Person[] } : await api<Person[]>('GET', '/api/members', undefined, true);
   const others = (ms.ok ? ms.j : []).filter(m => m.id !== app.me?.id);
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side">${icon('back')}</a><h2>Nieuw kanaal</h2></header>
-    <form class="tkpanel" id="tNew" data-space="${space}">
-      <label>Naam <input name="title" maxlength="80" required placeholder="bv. Gear, Vervoer, Merch"></label>
-      ${space ? '<p class="small">Voor beide bands in deze ruimte.</p>' : `<fieldset><legend>Wie leest mee</legend>
-        <label><input type="radio" name="aud" value="band" checked> De band</label>
-        <label><input type="radio" name="aud" value="internal"> Alleen leden <span class="small">(geen invallers)</span></label>
-        <label><input type="radio" name="aud" value="aanhang"> Band en aanhang <span class="small">(geen teksten of kaarten)</span></label>
-        <label><input type="radio" name="aud" value="private"> Alleen wie ik kies</label>
-        <div class="chips" id="tNewPeople" hidden>${others.map(m => `<label class="sm"><input type="checkbox" name="p" value="${m.id}"> ${esc(m.name)}</label>`).join('')}</div></fieldset>`}
-      <div class="row"><button class="pri">Maken</button><a class="btn" href="/overleg">Annuleren</a></div></form>`;
+    <form class="form tkpanel" id="tNew" data-space="${space}">
+      <label class="field"><span>Naam</span><input name="title" maxlength="80" required placeholder="bv. Gear, Vervoer, Merch"></label>
+      ${space ? '<p class="small">Voor beide bands in deze ruimte.</p>' : `<fieldset class="field"><legend>Wie leest mee</legend><div class="checks">
+        ${([['band', 'De band', 'Leden en invallers'], ['internal', 'Alleen leden', 'Geen invallers'], ['aanhang', 'Band en aanhang', 'Ook fans, partners en crew; geen teksten of kaarten'], ['private', 'Alleen wie ik kies', 'Een klein groepje of één persoon']] as const)
+          .map(([v, l, h], i) => `<label class="check"><input type="radio" name="aud" value="${v}"${i ? '' : ' checked'}><span>${l}<span class="small">${h}</span></span></label>`).join('')}</div></fieldset>
+        <fieldset class="field" id="tNewPeople" hidden><legend>Wie</legend><div class="checks cols">${others.map(m => `<label class="check"><input type="checkbox" name="p" value="${m.id}"><span>${esc(m.name)}</span></label>`).join('') || '<p class="small">Nog geen andere bandleden.</p>'}</div></fieldset>`}
+      <div class="actions"><button class="pri">Maken</button><a class="btn" href="/overleg">Annuleren</a></div></form>`;
   const f = $('tNew') as HTMLFormElement;
   f.onchange = () => { const p = document.getElementById('tNewPeople'); if (p) p.hidden = (f.elements.namedItem('aud') as RadioNodeList)?.value !== 'private' };
   f.querySelector<HTMLInputElement>('[name=title]')!.focus();
@@ -162,19 +160,19 @@ async function showSpace(main: HTMLElement, id: number) {
   const r = await api<{ space: Space; items: SpaceItem[] }>('GET', `/api/spaces/${id}`);
   if (!r.ok) { main.innerHTML = '<p>Deze ruimte bestaat niet (meer) of je band zit er niet (meer) in.</p>'; return }
   const sp = r.j.space, items = r.j.items, ch = (spaceChans[id] ?? []).filter(c => !c.archived_at);
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side">${icon('back')}</a>${icon('space')}<h2>${esc(sp.name)}</h2><span class="sp"></span>
-      <button class="sm" data-a="invite" data-id="${id}">${icon('link')} Uitnodigen</button>
-      <button class="sm" data-a="srename" data-id="${id}">${icon('pencil')} Hernoemen</button>
-      <button class="sm" data-a="leave" data-id="${id}">${icon('leave')} Verlaten</button></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('space')}<h2>${esc(sp.name)}</h2><span class="sp"></span>
+      <span class="tkacts"><button class="sm" data-a="invite" data-id="${id}" aria-label="Uitnodigen">${icon('link')}<span class="lbl"> Uitnodigen</span></button>
+      <button class="sm" data-a="srename" data-id="${id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
+      <button class="sm" data-a="leave" data-id="${id}" aria-label="Verlaten">${icon('leave')}<span class="lbl"> Verlaten</span></button></span></header>
     <div class="tkpanel">
       <p class="small">Een ruimte deelt alleen wat iemand er plaatst. Een liedje gaat zonder tekst (scat) mee, een afspraak alleen met datum, tijd en plek, een opname alleen om te beluisteren.</p>
-      <h3>Bands</h3><ul class="tkcards">${sp.bands.map(b => `<li><span class="grow"><b>${esc(b.name)}</b> <span class="small">${b.accepted_by ? `geaccepteerd door ${esc(b.accepted_by)}` : 'begonnen'}, ${esc(ago(Date.now() - b.joined_at))}</span></span>${b.mine ? '<span class="small">jouw band</span>' : `<button class="sm" data-a="block" data-band="${b.id}" data-name="${esc(b.name)}">${icon('block')} Blokkeren</button>`}</li>`).join('')}</ul>
+      <h3>Bands</h3><ul class="tkcards">${sp.bands.map(b => `<li><span class="grow"><b>${esc(b.name)}</b> <span class="small">${b.accepted_by ? `geaccepteerd door ${esc(b.accepted_by)}` : 'begonnen'}, ${esc(ago(Date.now() - b.joined_at))}</span></span><span class="acts">${b.mine ? '<span class="small">jouw band</span>' : `<button class="sm" data-a="block" data-band="${b.id}" data-name="${esc(b.name)}">${icon('block')} Blokkeren</button>`}</span></li>`).join('')}</ul>
       <div id="tInvite"></div>
       <h3>Kanalen <a class="sm btn" href="/overleg/nieuw/${id}">${icon('plus')} Kanaal</a></h3>
       <ul class="tkcards">${ch.map(c => `<li><a href="/overleg/${c.id}" class="grow">${icon('hash')} ${esc(c.title)}</a></li>`).join('')}</ul>
       <h3>Gedeeld (${items.length})</h3>
-      <ul class="tkcards" id="tItems">${items.map(it => `<li data-item="${it.item}">${cardHtml(it, { scope: 'space' })}<span class="small">${esc(it.shared_by)}, ${esc(ago(Date.now() - it.created_at))}</span>
-        ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} Bespreken</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">Niet meer delen</button>` : ''}</li>`).join('') || '<li class="small">Nog niets gedeeld. Plaats een kaart in een kanaal hierboven.</li>'}</ul>
+      <ul class="tkcards" id="tItems">${items.map(it => `<li data-item="${it.item}">${cardHtml(it, { scope: 'space' })}<span class="acts"><span class="small">${esc(it.shared_by)}, ${esc(ago(Date.now() - it.created_at))}</span>
+        ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} Bespreken</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">Niet meer delen</button>` : ''}</span></li>`).join('') || '<li class="small"><span class="grow">Nog niets gedeeld. Deel iets met <b>Delen…</b> in een kanaal hierboven.</span></li>'}</ul>
     </div>`;
 }
 
@@ -183,13 +181,12 @@ async function showSpace(main: HTMLElement, id: number) {
 export async function directorySettings(el: HTMLElement) {
   const r = await api<Profile>('GET', '/api/directory/profile', undefined, true);
   const p = r.ok ? r.j : { listed: false, city: '', style: '', about: '' } as Profile;
-  el.innerHTML = `<form class="tkpanel" id="tProfile">
-    <label><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}> Vermeld onze band in de bandgids van deze server</label>
-    <p class="small">Andere bands zien dan de naam, plaats, stijl en het korte stukje hieronder, en kunnen contact vragen. Verder niets. Standaard staat dit uit.</p>
-    <label>Plaats <input name="city" maxlength="60" value="${esc(p.city)}"></label>
-    <label>Stijl <input name="style" maxlength="60" value="${esc(p.style)}" placeholder="bv. funk, americana, covers"></label>
-    <label>Over ons <textarea name="about" maxlength="400" rows="3">${esc(p.about)}</textarea></label>
-    <div class="row"><button class="pri">Bewaren</button></div></form>`;
+  el.innerHTML = `<form class="form" id="tProfile">
+    <label class="check"><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}><span>Vermeld onze band in de bandgids van deze server<span class="small">Andere bands zien dan de naam, plaats, stijl en het korte stukje hieronder, en kunnen contact vragen. Verder niets. Standaard staat dit uit.</span></span></label>
+    <label class="field"><span>Plaats</span><input name="city" maxlength="60" value="${esc(p.city)}" autocomplete="address-level2"></label>
+    <label class="field"><span>Stijl</span><input name="style" maxlength="60" value="${esc(p.style)}" placeholder="bv. funk, americana, covers"></label>
+    <label class="field"><span>Over ons</span><textarea name="about" maxlength="400" rows="3">${esc(p.about)}</textarea></label>
+    <div class="actions"><button class="pri">Bewaren</button></div></form>`;
 }
 
 async function showBands(main: HTMLElement) {
@@ -203,12 +200,12 @@ async function showBands(main: HTMLElement) {
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side">${icon('back')}</a>${icon('globe')}<h2>Bands zoeken en verbinden</h2></header>
     <div class="tkpanel">
       ${pend.length ? `<h3>Verzoeken</h3><ul class="tkcards" id="tConns">${pend.map(x => `<li><span class="grow">${x.incoming ? `<b>${esc(x.from_name)}</b> wil contact (${esc(x.by)})` : `Gevraagd aan <b>${esc(x.to_name)}</b>`}${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span>
-        ${x.incoming ? `<button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button>` : ''}</li>`).join('')}</ul>` : ''}
+        ${x.incoming ? `<span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span>` : ''}</li>`).join('')}</ul>` : ''}
       <h3>Bandgids</h3>
       <p class="small">Bands op deze server die zichzelf vermelden. Na een geaccepteerd verzoek krijgen jullie samen een ruimte. Nooit deelt Akkoord iets vanzelf.</p>
-      <ul class="tkcards" id="tDir">${dir.map(p => `<li data-band="${p.band}"><span class="grow"><b>${esc(p.name)}</b> <span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span>${act(p)}<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren">${icon('block')}</button></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
+      <ul class="tkcards" id="tDir">${dir.map(p => `<li data-band="${p.band}"><span class="grow"><b>${esc(p.name)}</b> <span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${act(p)}<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren" data-tip="Blokkeren">${icon('block')}</button></span></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
       <h3>Onze vermelding</h3><div id="tDirProfile"></div>
-      ${blocks.length ? `<h3>Geblokkeerd</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><button class="sm" data-a="unblock" data-band="${x.band}">Deblokkeren</button></li>`).join('')}</ul>` : ''}
+      ${blocks.length ? `<h3>Geblokkeerd</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">Deblokkeren</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
   directorySettings($('tDirProfile'));
 }
@@ -219,8 +216,8 @@ function ask(label: string, value: string, run: (v: string) => void, optional = 
   const main = document.querySelector<HTMLElement>('#vTalk .tkmain')!;
   main.querySelector('.tkask')?.remove();
   const f = document.createElement('form');
-  f.className = 'row tkask';
-  f.innerHTML = `<label class="grow">${esc(label)} <input maxlength="120" value="${esc(value)}"${optional ? '' : ' required'}></label><button class="sm pri">OK</button><button type="button" class="sm">Annuleren</button>`;
+  f.className = 'form tkask';
+  f.innerHTML = `<label class="field"><span>${esc(label)}</span><input maxlength="120" value="${esc(value)}"${optional ? '' : ' required'}></label><div class="actions"><button class="pri">OK</button><button type="button">Annuleren</button></div>`;
   const head = main.querySelector('header');
   if (head) head.after(f); else main.prepend(f);
   const inp = f.querySelector('input')!;
@@ -260,7 +257,8 @@ async function click(e: MouseEvent) {
       const r = await api<{ token: string; path: string; expires: number }>('POST', `/api/spaces/${id}/invites`);
       if (!r.ok) { toast('Uitnodigen lukte niet.'); return }
       const url = location.origin + r.j.path;
-      $('tInvite').innerHTML = `<p class="small">Stuur deze link naar iemand van de andere band (op deze server). Eén keer te gebruiken, 14 dagen geldig.</p><div class="row"><input readonly value="${esc(url)}" aria-label="Uitnodigingslink" id="tInvUrl"><button class="sm" data-a="copyinv">${icon('copy')} Kopiëren</button></div>`;
+      $('tInvite').innerHTML = `<div class="form tkbox"><div class="field"><label for="tInvUrl">Uitnodigingslink</label><span class="inline"><input readonly value="${esc(url)}" id="tInvUrl"><button data-a="copyinv">${icon('copy')} Kopiëren</button></span></div>
+        <p class="small">Stuur deze link naar iemand van de andere band (op deze server). Eén keer te gebruiken, 14 dagen geldig.</p></div>`;
       return;
     }
     case 'copyinv': copy($<HTMLInputElement>('tInvUrl').value).then(ok => toast(ok ? 'Link gekopieerd.' : 'Kopiëren lukte niet.', 2500)); return;

@@ -11,6 +11,7 @@ import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
 import { onLive } from './live.ts';
 import { renderBody } from './convtext.ts';
+import { replaceCodes } from './emoji.ts';
 import type { Msg } from './conv.ts';
 
 export interface Cm { id: number; parent?: number; at?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean }
@@ -74,7 +75,7 @@ function itemHtml(c: Cm, reply = false): string {
     ${avatar(who(c), reply ? 22 : 28)}
     <div class="rcb">
       <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}" data-tip="Hierheen spoelen">${host.clock(c.at)}</button>`}${edited}</div>
-      ${editing ? formHtml(c.at, c.body, 'Bewaren', 'edit') : c.deleted ? '<p class="small"><i>Verwijderde opmerking</i></p>' : `<p>${renderBody(c.body)}</p>`}
+      ${editing ? formHtml(c.at, c.body, 'Bewaren', 'edit') : c.deleted ? '<p class="small"><i>Verwijderde opmerking</i></p>' : `<div class="cvbody">${renderBody(c.body, [], 0, replaceCodes)}</div>`}
       ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">Reageren</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">Bewerken</button><button class="lnk" data-a="cmdel">Verwijderen</button>` : ''}</span>`}
       ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;

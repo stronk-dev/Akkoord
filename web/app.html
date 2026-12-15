@@ -18,7 +18,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:var(--app-h,100%)}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);overflow:hidden}
 body.insp-open{grid-template-columns:88px minmax(0,1fr) var(--iw,400px)}
 h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.15;margin:0}
@@ -529,7 +529,22 @@ a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:v
 .members li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;background:var(--bg);border-radius:10px;padding:5px 5px 5px 7px;min-height:44px}
 .members .mem{display:flex;align-items:center;gap:9px;min-width:0}.members .mem>span{display:grid;min-width:0}
 .members .mroles{line-height:1.25}.members .mname{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline}
-.field{display:grid;gap:4px;margin-top:6px}.field>span{font-size:13px;color:var(--mut)}
+.field{display:grid;gap:4px;margin-top:6px;min-width:0}.field>span,.field>label,.field>legend{font-size:13px;color:var(--mut)}
+/* Form primitives (Overleg, directory, band settings): labels above their control,
+   one left edge, full-width fields up to the form's width, one button row. */
+.form{display:grid;gap:14px;max-width:560px;width:100%;min-width:0;align-content:start}
+.form .field{margin:0}
+.form .field>input,.form .field>textarea,.form .field>select,.form .field .inline>input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.form .field textarea{resize:vertical}
+fieldset.field{border:0;padding:0;margin:0}fieldset.field>legend{padding:0;margin-bottom:6px}
+.field .inline{display:flex;gap:6px;min-width:0}.field .inline>input{flex:1}
+.checks{display:grid;gap:10px}.checks.cols{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.35;cursor:pointer;min-width:0}
+.check>input{margin:2px 0 0;flex:none;width:17px;height:17px}
+.check>span{display:grid;gap:1px;min-width:0}.check .small{font-size:12.5px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=checkbox],input[type=radio]{min-height:0;accent-color:var(--acc)}
+textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:8px 10px;font:inherit;color:inherit}
 .field .seg{justify-self:start;flex-wrap:wrap}
 
 /* ---- stage + print ---- */
