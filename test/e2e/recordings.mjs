@@ -256,9 +256,9 @@ try {
   check(wav && wav.rate === 22050 && wav.ch === 1 && Math.abs(wav.seconds - expect) < 0.01 && wav.first === 0 && /ingekort\.wav$/.test(wav.name), 'condensed WAV: the length without the skips, fading in', { wav, expect, keep });
   const short = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.state!=='uploading'&&r.short`, 30000);
   check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
+  check(await B.until(`return ${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')||${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
+  check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')||${au}.src.endsWith('/recordings/${id}/audio?v=proxy')`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
 
   // ----- the server's ffmpeg jobs (only when the server has ffmpeg) -----
@@ -270,11 +270,11 @@ try {
     const lv = await B.ev(`return (await fetch('/api/recordings/${id}/peaks')).json()`);
     check(lv.rate === 16000 && lv.levels.length === 3 && lv.levels[0].count === Math.ceil(130 * 16000 / 256), 'ffmpeg: three peak levels', lv);
     await B.go('/opnames/' + id);
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
     await B.ev(`document.getElementById('rAll').click()`);
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
     await B.click('[data-a=norm][data-v="0"]');
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
     await B.click('[data-a=norm][data-v="1"]');
     await B.ev(`document.getElementById('rAll').click()`);
     // zoomed in, the waveform asks for a finer level
@@ -294,8 +294,8 @@ try {
     await B.click('#rExport [data-a=exsrv]');
     const sshort = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.probed&&r.short.id!==${short?.id}&&r.short`, 60000);
     check(sshort && sshort.type === 'audio/webm' && Math.abs(sshort.duration - expect) < 0.01 && sshort.cuts.length === skips.length, 'server render: the band\'s condensed version', sshort && { d: sshort.duration, expect });
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${sshort?.id}/audio')`, 8000), 'the player switches to the server\'s condensed version', await B.ev(`return ${au}.src`));
-    check(await B.until(`return document.getElementById('rExShort')?.getAttribute('href')==='/api/recordings/${sshort?.id}/audio'`), 'the condensed version can be downloaded');
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${sshort?.id}/audio')`, 8000), 'the player switches to the server\'s condensed version', await B.ev(`return ${au}.src`));
+    check(await B.until(`return document.getElementById('rExShort')?.getAttribute('href')?.endsWith('/recordings/${sshort?.id}/audio')`), 'the condensed version can be downloaded');
     await B.click('[data-a=export]');
   } else console.log('note: no ffmpeg on the server; its jobs are not tested here');
 

@@ -216,10 +216,10 @@ try {
     await B.shot(`${process.env.SHOTS || '/tmp'}/social-cards-${tag}.png`).catch(() => {});
   }
   await B.ev(`document.querySelector('#tConv .cvcard.k-recording .cvplay').click()`);
-  check(await B.until(`const a=[...document.querySelectorAll('audio')].find(a=>a.src.includes('/api/recordings/${rec}'));return a&&!a.paused`), 'card: the recording plays in place');
+  check(await B.until(`const a=[...document.querySelectorAll('audio')].find(a=>a.src.includes('/recordings/${rec}'));return a&&!a.paused`), 'card: the recording plays in place');
   await B.ev(`document.querySelectorAll('audio').forEach(a=>a.pause())`);
   await B.ev(`document.querySelector('#tConv .cvcard.k-setlist .cvctitle').click()`);
-  check(await B.until(`return location.pathname==='/setlijsten/${set.id}'`), 'card: the title opens the setlist');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten/${set.id}'`), 'card: the title opens the setlist');
 
   // Phone: list → conversation, nothing wider than the screen, the composer on screen with a send button.
   await B.go('/overleg');
