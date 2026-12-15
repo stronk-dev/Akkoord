@@ -1,6 +1,7 @@
 // Pure alignment. Times are seconds, line and character indices are zero-based.
 import { layoutPair, type Mark } from './anchor.ts';
 import { isChordLine, tokenize } from './chord.ts';
+import { placeColumn } from './place.ts';
 
 export interface Cue {
   at?: number; end?: number; text: string; split?: boolean; label?: string;
@@ -136,7 +137,7 @@ function paired(line:string,c:Cue,span:number) {
     const tokens=tokenize(g);
     if (!tokens.every(t=>t.chord)) return [line,c.text];
     for (const [j,t] of tokens.entries()) {
-      const col=wordColumn(c,(i+j/tokens.length)/groups.length,span);
+      const col=placeColumn(c,(i+j/tokens.length)/groups.length,span);
       marks.push({at:prefix.length+col,text:t.text+(bars && j===tokens.length-1?' |':'')});
     }
   }
@@ -168,6 +169,9 @@ export function align(lines:string[],chunk:Cue[],end?:number) {
   const times=[0];
   for (const d of durations) times.push(times.at(-1)!+Math.min(1.7*median,Math.max(.5*median,d||median)));
   const timed=chunk.every(c=>c.at!==undefined) && chunk.length>1;
+  // One chord line per sung line (the usual chart): pair them in order (place.ts).
+  const rows=lines.filter(l=>isChordLine(l));
+  if (rows.length===chunk.length && rows.every(l=>!grid(l))) return lines.flatMap(l=>isChordLine(l)?paired(l,chunk[i],span(i++)):[l]);
   const fraction=(j:number)=>timed?times[j]/times.at(-1)!:j/chunk.length;
   for (const line of lines) {
     if (!isChordLine(line)) { out.push(line); continue }

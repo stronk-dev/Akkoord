@@ -113,14 +113,16 @@ try {
   check(await A.until(`return (await (await fetch('/api/songs/${song.id}')).json()).body.includes('C G\\nHello world')`), 'sheet drag: saved as a normal edit');
   check(await A.ev(`return document.getElementById('inspT').textContent!=='G'`), 'sheet drag: the grip panel did not open');
 
-  // Sheet drag (touch, iPad): C onto "o".
+  // Sheet drag (touch, iPad): G from "llo" a little over four letters right snaps onto the next syllable, "world".
+  // (Chrome used to cancel this touch: sheetdrag.ts must preventDefault the touchmove once a drag is on.)
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  b = await chordBox('C');
+  await chordBox('G'); await sleep(400); // let scrollIntoView settle: a touch during a scroll is cancelled
+  b = await chordBox('G'); await sleep(100);
   const tp = x => [{ x, y: b.y, id: 1 }];
   await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(b.x) });
-  for (let i = 1; i <= 6; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(b.x + 1.4 * b.cell * i / 6) }); await sleep(16) }
+  for (let i = 1; i <= 6; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(b.x + 4.4 * b.cell * i / 6) }); await sleep(16) }
   await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===' C G'`), 'sheet drag (touch): C moves one syllable right', await row(CH));
+  check(await A.until(`return document.getElementById('src').value.split('\\n')[4]==='C     G'`), 'sheet drag (touch): G snaps one syllable right, onto "world"', await row(CH));
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 
   // Transposed on stage: names grow, the lyric is spread apart; nothing overlaps.
@@ -134,6 +136,16 @@ try {
   check(second && second.l === 'Ha--lo' && second.c.indexOf('C') === 3, 'stage +1: C still on the "-" of "Ha-lo", the word spread with a filler', second);
   check(await A.ev(`return document.getElementById('src').value.includes('G B\\nHa-lo')`), 'stage transpose never touches the text');
   await A.click('#stageX');
+
+  // Leave only once the touch-dragged text is saved: a dirty song asks before unload, which stalls the navigation.
+  await A.until(`return (await (await fetch('/api/songs/${song.id}')).json()).body===document.getElementById('src').value`, 10000);
+  // Papier, Pagina: a short song grows to fill its page instead of sitting in the top-left corner.
+  const short = await A.ev(`return await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Titel: Kort\\n\\n[Couplet]\\nC         G\\nEen korte regel hier\\nAm        F\\nen nog een regel daar'})})).json()`);
+  await A.go(`/liedjes/${short.id}`); await sleep(600);
+  await A.ev(`document.querySelector('.pctl [data-sv=paper]')?.click()`); await sleep(300);
+  await A.ev(`document.querySelector('.pctl [data-pf=page]')?.click()`); await sleep(400);
+  const fill = await A.ev(`const p=document.querySelector('#pages .pw:not([hidden])').getBoundingClientRect();let mx=0;document.querySelectorAll('#pages .pw:not([hidden]) .ak-b').forEach(e=>{mx=Math.max(mx,e.getBoundingClientRect().right-p.left)});return {w:mx/p.width,info:document.getElementById('pInfo').textContent}`);
+  check(fill.w > 0.6 && !/· 16pt/.test(fill.info), 'papier: a short song fills its page (no 16pt cap)', fill);
 
   finish();
 } catch (e) {
