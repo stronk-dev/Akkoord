@@ -20,14 +20,16 @@ import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
-import { inkAttach, inkPrint } from './ink.ts';
+import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource } from './editor.ts';
+import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink } from './follow.ts';
 import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
+import { tokenize } from '../song/chord.ts';
 import { shareScat } from './scat.ts';
 import { practiceSong, practiceCtx } from './practice.ts';
 import { talkSong, talkDots } from './overleg.ts';
@@ -92,6 +94,12 @@ let sheet: { id: number | null; rev: number; chords: Grip[] } = { id: null, rev:
 let song: Song = parseSong('');
 
 const src = () => $<HTMLTextAreaElement>('src');
+/** The song text as a host for alignment edits (uitlijnen.ts): each change is a normal editor edit, saved as a revision. */
+const edHost: AlignHost = {
+  text: () => src().value,
+  apply: next => applySource(next),
+  editable: () => !!cur && !viewing && !src().readOnly && !$('vSongs').classList.contains('transformed'),
+};
 function status(t: string, warn = false) { const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn) }
 const text = () => (viewing ? viewing.body : src().value);
 
@@ -106,7 +114,9 @@ export function initSongs() {
   bind();
 }
 
-const TEXT = { compact: [9, 14], normal: [10, 16], large: [12, 18], xl: [14, 22] } as const;
+// [smallest readable, largest] in pt. The fit keeps the fewest pages first and then
+// grows the text, so a short song fills its page instead of a top-left corner.
+const TEXT = { compact: [9, 18], normal: [10, 26], large: [12, 32], xl: [14, 40] } as const;
 const MARGIN = { narrow: 24, normal: 36, wide: 54 } as const;
 function printOpts(): FitOptions {
   const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
@@ -754,12 +764,13 @@ function scrollToSection(name: string) {
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
 function drawPanes() {
   const v = $('vSongs');
-  // Narrow screens show one of editor and sheet at a time.
-  if (narrow() && view.edit && view.prev) view.prev = false;
+  // Narrow screens show one of editor and sheet at a time: only for display, so a
+  // window that is narrow for a moment (or the stage resizing it) keeps your panes.
   if (!view.edit && !view.prev) view.prev = true;
-  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = view.prev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
+  const showPrev = view.prev && !(narrow() && view.edit);
+  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = showPrev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
-  for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', view.prev]] as const) $(id).setAttribute('aria-pressed', String(on));
+  for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
@@ -768,7 +779,6 @@ function drawPanes() {
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
   Object.assign(view, p);
-  if (narrow() && p.edit) view.prev = false;
   if (narrow() && p.prev) view.edit = false;
   saveView(); closeEditorPop(); drawPanes(); rerender();
 }
@@ -976,7 +986,7 @@ function infoPanel() {
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="small">Grepen <select data-v="grips">${[['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']].map(([v, l]) => `<option value="${v}"${settings.grips === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a href="/band" data-nav="band">Band → Weergave</a>. Ze gelden op dit apparaat voor alle liedjes.</p>
+    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
     <h3>Delen</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
@@ -1112,14 +1122,31 @@ function stageRender() {
   st.innerHTML = html;
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null);
   if (scrolling) st.scrollTop = top;
-  else [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
-  $('stageP').textContent = !scrolling && f.pages > 1 ? `${stagePage + 1}/${f.pages}` : '';
-  stagePages = f.pages; stageQueueInfo();
+  stagePages = f.pages;
+  if (!scrolling) showStagePage();
+  else { $('stageP').textContent = ''; drawDots() }
+  stageQueueInfo();
   return f.pages;
+}
+/** Show stagePage among the rendered pages without rebuilding them (no flicker). */
+function showStagePage() {
+  const st = $('stage');
+  [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
+  $('stageP').textContent = stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
+  drawDots();
+}
+/** Page indicator: one dot per page, the current one filled; tap a dot to go there. */
+function drawDots() {
+  const el = $('stageDots'), n = scrolling || $('stage').hidden ? 0 : stagePages;
+  el.hidden = n < 2;
+  if (n < 2) return;
+  if (el.childElementCount !== n) el.innerHTML = Array.from({ length: n }, (_, i) => `<button data-pg="${i}" aria-label="Pagina ${i + 1}"></button>`).join('') + '<span></span>';
+  el.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === stagePage));
+  el.querySelector('span')!.textContent = `${stagePage + 1} / ${n}`;
 }
 // Auto page-turn: the song's length (Duur:/Length: m:ss, else 3:30) spread over
 // the pages, scaled by a speed you can change live. Per device, per song.
-let auto = 0, autoP = 0, autoLast = 0;
+let auto = 0, autoP = 0, autoLast = 0, stageFull = false;
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
 const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? 'q' + e.title : songKeyOpen() };
 const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
@@ -1169,7 +1196,7 @@ function autoTick() {
   autoP += dt * speed() / (songSeconds() / stagePages);
   if (autoP >= 1) {
     if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    autoP = 0; stagePage++; stageRender();
+    autoP = 0; stagePage++; showStagePage();
   }
   drawAuto();
 }
@@ -1180,12 +1207,13 @@ function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Mat
 async function stageOpen() {
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   ($('stageMascot') as any).play?.('sing');
+  stageFull = false;
   try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
   try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* unsupported */ }
 }
 function stageClose() {
-  autoStop(); viewSemis = 0; queue = null; render();
-  $('stage').hidden = true; $('stageNav').hidden = true;
+  autoStop(); viewSemis = 0; queue = null; inkStop(); render();
+  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
 }
@@ -1200,7 +1228,11 @@ function stageGo(d: number) {
     }
   }
   if (scrolling) { st.scrollBy({ top: d * 0.8 * innerHeight, behavior: 'smooth' }); return }
-  const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); autoP = 0; stageRender(); drawAuto()
+  const to = Math.max(0, Math.min(stagePages - 1, stagePage + d));
+  if (to === stagePage) return;
+  stagePage = to; autoP = 0;
+  if (st.childElementCount === stagePages) showStagePage(); else stageRender();
+  drawAuto();
 }
 
 // ---------- context menus ----------
@@ -1299,7 +1331,15 @@ function bind() {
     sectionGrips(sec) { view.focus = sec; setMode('grips') },
     chords: () => song.chords,
     warnings: () => song.warnings,
+    chordMenu: (row, tok, x, y) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok)]),
   });
+  // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
+  const alignBtn = document.createElement('button');
+  alignBtn.id = 'edAlign'; alignBtn.innerHTML = `${icon('align')} Uitlijnen`;
+  alignBtn.dataset.tip = 'Akkoorden op de juiste lettergreep zetten: een grote regel waarin je akkoorden sleept, verschuift of van couplet 1 naar de rest kopieert.';
+  alignBtn.onmousedown = e => e.preventDefault();
+  alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
+  $('edFollow').after(alignBtn);
   $('sState').onclick = () => statusMenu();
   setStatus = async (value: string) => {
     if (cur?.kind !== 'band') return;
@@ -1324,9 +1364,15 @@ function bind() {
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   onCtx($('pages'), t => {
     if (document.body.classList.contains('inking')) return null; // drawing
-    const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) return chordCtx(c.sym, c.sec);
+    const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
+      // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
+      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
+      return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : [])];
+    }
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
-    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, ...practiceCtx(s)] : null;
+    const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
+    const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
+    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, ...align, ...practiceCtx(s)] : null;
   });
   onCtx($('gm'), matrixCtx);
   $('sLinks').addEventListener('click', e => {
@@ -1352,7 +1398,7 @@ function bind() {
   bindImport(startImport);
   // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
   bindSheetDrag($('pages'), {
-    can: () => !!cur && !viewing && !src().readOnly && !$('vSongs').classList.contains('transformed'),
+    can: () => edHost.editable(),
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
   });
   bindChordProPaste(src());
@@ -1466,7 +1512,17 @@ function bind() {
     if (Date.now() - wheelT < 350 || Math.abs(e.deltaY) < 10) return;
     wheelT = Date.now(); prevPage += e.deltaY > 0 ? 1 : -1; rerender();
   }, { passive: false });
-  document.addEventListener('fullscreenchange', () => { if (!$('stage').hidden) stageRender() });
+  // Esc in fullscreen is taken by the browser (it leaves fullscreen, no keydown reaches us):
+  // leaving fullscreen while the stage is open closes the stage in one go.
+  document.addEventListener('fullscreenchange', () => {
+    if ($('stage').hidden) return;
+    if (!document.fullscreenElement && stageFull) { stageFull = false; stageClose(); return }
+    stageFull = !!document.fullscreenElement; stageRender();
+  });
+  $('stageDots').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]');
+    if (b) { e.stopPropagation(); stagePage = +b.dataset.pg!; autoP = 0; showStagePage(); drawAuto() }
+  });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });
   setInterval(poll, 20000);

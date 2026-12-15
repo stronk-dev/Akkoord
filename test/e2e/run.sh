@@ -32,6 +32,7 @@ inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspa
 node test/e2e/overleg.mjs "$base" "$inv1" "$inv2"
 import_inv="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Importband)"
 node test/e2e/import.mjs "$base" "$import_inv"
+node test/e2e/chords.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Schemaband)"
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Ankerband)"
 node test/e2e/anchor.mjs "$base" "$inv1"
 node test/e2e/recformats.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Formaatband)"
@@ -39,6 +40,7 @@ inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace S
 inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 9)"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Buurband)"
 node test/e2e/social.mjs "$base" "$inv1" "$inv2" "$inv3"
+node test/e2e/align.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Uitlijnband)"
 # The recording editor (its own band, after every test that counts workspace ids).
 node test/e2e/recedit.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Montageband)"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"

@@ -2,6 +2,7 @@
 
 import { useInstrument } from '../music/instrument.ts';
 import { icon } from './icons.ts';
+import { effective, type Doc } from './prefsync.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -53,7 +54,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 export const load = <T>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return v ?? d } catch { return d } };
 export const store = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* full */ } };
 
-// ---------- settings: per device, applied everywhere ----------
+// ---------- settings: per account (with device overrides), applied everywhere ----------
 export interface Settings {
   // grips
   instrument: string; // music/instrument.ts id: guitar, guitar7, bass, bass5, ukulele, bariuke
@@ -79,10 +80,17 @@ export interface Settings {
   stageScale: number; // stage text size factor
   stageLayout: 'auto' | 'pages' | 'scroll'; // auto: scroll when portrait, pages when landscape
 }
-const LS_SET = 'akkoord.settings';
-function initialSettings(): Settings {
-  const d: Settings = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
-    paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto' };
+// Settings follow the account (prefs.ts syncs, prefsync.ts merges): defaults,
+// then the account's document (cached here), then this device's overrides for
+// the settings that depend on the screen ("alleen op dit apparaat").
+const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
+const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
+export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
+  paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto' };
+/** Settings that may differ per device (they depend on the screen). */
+export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'stageLayout', 'stageScale', 'theme'];
+function loadAccount(): Doc {
+  const d: Doc = {};
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
   if (old) { d.lefty = !!old.lefty; if (['g', 'i', 'n', '-'].includes(old.lab)) d.lab = old.lab }
   const sv = load<any>('akkoord.songs.view', null); // the old songs page's print options
@@ -94,12 +102,42 @@ function initialSettings(): Settings {
   if (typeof saved.diaSize === 'string') saved.diaSize = ({ s: 0.75, m: 1, l: 1.3 } as any)[saved.diaSize] ?? 1;
   return { ...d, ...saved };
 }
-export const settings: Settings = initialSettings();
+/** The account's settings document as this device knows it (may hold keys from newer versions). */
+export const account: Doc = loadAccount();
+/** This device's overrides; a key present here is "alleen op dit apparaat". */
+export const device: Doc = load<Doc>(LS_DEV, {});
+export const settings: Settings = effective(DEFAULTS, account, device);
 useInstrument(settings.instrument);
-export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
-  settings[k] = v; store(LS_SET, settings); applyTheme();
-  if (k === 'instrument') useInstrument(settings.instrument);
+/** Set by prefs.ts: the account document changed here and should be saved. */
+let pushHook: () => void = () => {};
+export const setPushHook = (f: () => void) => { pushHook = f };
+function applied(prevInstrument: string) {
+  Object.assign(settings, effective(DEFAULTS, account, device));
+  applyTheme();
+  if (settings.instrument !== prevInstrument) useInstrument(settings.instrument);
   emit('settings');
+}
+export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
+  const prev = settings.instrument;
+  if (k in device) { device[k] = v; store(LS_DEV, device) }
+  else { account[k] = v; store(LS_SET, account); pushHook() }
+  applied(prev);
+}
+/** Mark a setting as device-only (keeps its current value here) or let it follow the account again. */
+export function setDeviceOnly(k: keyof Settings, only: boolean) {
+  const prev = settings.instrument;
+  if (only) device[k] = settings[k]; else delete device[k];
+  store(LS_DEV, device);
+  applied(prev);
+}
+/** Replace the cached account document (prefs.ts, after a sync). */
+export function adoptAccount(doc: Doc) {
+  const prev = settings.instrument, before = JSON.stringify(settings);
+  for (const k of Object.keys(account)) delete account[k];
+  Object.assign(account, doc);
+  store(LS_SET, account);
+  Object.assign(settings, effective(DEFAULTS, account, device));
+  if (JSON.stringify(settings) !== before) applied(prev);
 }
 const CHORD_COLORS = { red: '#e2462c', blue: '#1f45c7', ink: '#141210' };
 export function applyTheme() {
@@ -115,8 +153,8 @@ export const look = () => ({ lefty: settings.lefty, lab: settings.lab, ink: 'var
 
 // ---------- app state + events ----------
 export const app: { me: Me | null } = { me: null };
-/** me: logged in/out or renamed; profile: my avatar or roles changed. */
-type Ev = 'me' | 'settings' | 'route' | 'profile';
+/** me: logged in/out or renamed; profile: my avatar or roles changed; band: the band's profile changed. */
+type Ev = 'me' | 'settings' | 'route' | 'profile' | 'band';
 const subs: Record<string, Array<() => void>> = {};
 export const on = (e: Ev, f: () => void) => { (subs[e] ||= []).push(f) };
 export const emit = (e: Ev) => { for (const f of subs[e] || []) f() };
@@ -226,6 +264,12 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
   root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
   // The tap that ends a long press must not also click.
   root.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation() } }, true);
+}
+
+/** Go to an in-app path (main.ts routes on popstate). */
+export function nav(path: string) {
+  if (location.pathname !== path) history.pushState(null, '', path);
+  dispatchEvent(new PopStateEvent('popstate'));
 }
 
 /** Two-click confirm on a button (no modal dialogs). */

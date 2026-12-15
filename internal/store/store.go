@@ -92,6 +92,7 @@ type Member struct {
 	// Profile (filled by Members and Profile, not by session lookups).
 	Avatar int64    `json:"avatar,omitempty"` // avatar version (unix ms), 0 = none
 	Roles  []string `json:"roles,omitempty"`
+	Joined int64    `json:"joined,omitempty"` // unix s; filled by Members (the band page marks new members)
 }
 
 // SessionMember resolves a session token. It refreshes last_seen_at at most
@@ -136,7 +137,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 }
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -144,7 +145,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	var out []Member
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined); err != nil {
 			rows.Close()
 			return nil, err
 		}

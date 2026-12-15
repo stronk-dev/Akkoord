@@ -213,8 +213,8 @@ type recReq struct {
 	Gain     *float64     `json:"gain"`     // whole-recording volume, dB; nil keeps it
 	Norm     *bool        `json:"norm"`     // normalised; nil keeps it
 	PeakRef  *float64     `json:"peak_ref"` // dBFS of 127 in the peaks; nil keeps it
-	Parent   int64        `json:"parent"` // create: a condensed version of this recording
-	Cuts     []recSpan    `json:"cuts"`   // create with parent: what was cut out
+	Parent   int64        `json:"parent"`   // create: a condensed version of this recording
+	Cuts     []recSpan    `json:"cuts"`     // create with parent: what was cut out
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }

@@ -1,0 +1,145 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// ---------- personal settings ----------
+//
+// GET /api/me/settings → {rev, settings}; rev 0 = nothing saved yet.
+// PUT /api/me/settings {rev, settings}: saved when rev is the current one,
+// else 409 with the current document (the client merges key by key and
+// retries). The server does not interpret the keys; it only bounds the size.
+
+const maxSettings = 16 << 10
+
+func (s *server) getSettings(w http.ResponseWriter, r *http.Request) {
+	doc, err := s.st.MemberSettings(r.Context(), member(r).ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, doc)
+}
+
+func (s *server) putSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Rev      int64           `json:"rev"`
+		Settings json.RawMessage `json:"settings"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	var obj map[string]json.RawMessage
+	if len(req.Settings) > maxSettings || json.Unmarshal(req.Settings, &obj) != nil || obj == nil {
+		writeErr(w, http.StatusBadRequest, "settings must be a JSON object (max 16 KB)")
+		return
+	}
+	body, _ := json.Marshal(obj) // compact, keys sorted
+	doc, err := s.st.PutMemberSettings(r.Context(), member(r).ID, req.Rev, body)
+	if errors.Is(err, store.ErrStale) {
+		writeJSON(w, http.StatusConflict, doc)
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, doc)
+}
+
+// ---------- band profile ----------
+
+func (s *server) getBand(w http.ResponseWriter, r *http.Request) {
+	b, err := s.st.Band(r.Context(), member(r).Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name *string `json:"name"`
+		Bio  *string `json:"bio"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Name != nil {
+		n := cleanName(*req.Name, 60)
+		if n == "" {
+			writeErr(w, http.StatusBadRequest, "name required")
+			return
+		}
+		req.Name = &n
+	}
+	if req.Bio != nil {
+		b := cleanBio(*req.Bio, 600)
+		req.Bio = &b
+	}
+	ws := member(r).Workspace.ID
+	if err := s.st.UpdateBand(r.Context(), ws, req.Name, req.Bio); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.getBand(w, r)
+}
+
+// cleanBio keeps line breaks (at most one blank line in a row) but no other
+// control characters, and at most max runes.
+func cleanBio(s string, max int) string {
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = cleanName(l, max)
+	}
+	s = strings.TrimSpace(strings.Join(lines, "\n"))
+	for strings.Contains(s, "\n\n\n") {
+		s = strings.ReplaceAll(s, "\n\n\n", "\n\n")
+	}
+	if r := []rune(s); len(r) > max {
+		s = strings.TrimSpace(string(r[:max]))
+	}
+	return s
+}
+
+func (s *server) putBandLogo(w http.ResponseWriter, r *http.Request) {
+	b, mime, ok := readImage(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.st.SetBandLogo(r.Context(), member(r).Workspace.ID, mime, b)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"logo": v})
+}
+
+func (s *server) deleteBandLogo(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.DeleteBandLogo(r.Context(), member(r).Workspace.ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) getBandLogo(w http.ResponseWriter, r *http.Request) {
+	mime, b, v, err := s.st.BandLogo(r.Context(), member(r).Workspace.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "no logo")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	serveImage(w, r, mime, b, v)
+}

@@ -1,12 +1,20 @@
+// Ik → Account (/ik/account): recovery phrase, my devices (and linking a new
+// one), merging a duplicate account, signing out. Signed out: Account herstellen.
 // Personal credentials stay on this page until dismissed. No URL or browser storage.
 import { $, api, app, arm, copy, emit, esc, toast, type Me } from './core.ts';
+import { icon } from './icons.ts';
+import { flushCollections } from './grepen.ts';
+import { clearOffline } from './offline.ts';
+import { refreshAccess } from './links.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account { recovery: boolean; devices: Device[] }
+interface Member { id: number; name: string }
 const date = (n: number) => new Date(n * 1000).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
 const privateInput = 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false" autocorrect="off"';
+const shown = () => $('vIk').classList.contains('active') && !$('ikAccount').hidden;
 
-export const restoreForm = `<details id="restore">
+export const restoreForm = `<details id="restore" open>
   <summary>Account herstellen</summary>
   <form id="restoreForm" class="accountBox" autocomplete="off">
     <label for="restoreWords">Je 12 woorden in de juiste volgorde</label>
@@ -17,18 +25,68 @@ export const restoreForm = `<details id="restore">
     <span role="alert"></span>
   </form></details>`;
 
-export const accountHtml = `<h3>Mijn account</h3>
+const accountHtml = `<h2>Account</h2>
+  <p class="small">Alleen voor jou: hoe je inlogt en weer binnenkomt. Niemand anders in de band ziet dit.</p>
+  <h3>Herstelcode</h3>
   <div id="personal" class="accountBox"><span class="small">Verbinding nodig om je account te beheren.</span></div>
   <div id="draft" class="accountBox" hidden></div>
-  <details id="myDevices"><summary>Mijn apparaten</summary>
-    <p class="small">Uitloggen stopt de toegang tot de band. Opgeslagen kopieën kunnen offline nog leesbaar zijn.</p>
-    <div id="devices"></div>
-  </details>`;
+  <h3 id="myDevices">Mijn apparaten</h3>
+  <p class="small">Uitloggen stopt de toegang tot de band. Opgeslagen kopieën kunnen offline nog leesbaar zijn.</p>
+  <div id="devices"></div>
+  <div id="devRequests" aria-live="polite" hidden></div>
+  <div class="row"><button data-b="dev" data-tip="Een link of code van 5 minuten om op je telefoon, tablet of een andere computer als jezelf in te loggen">${icon('device')} Op ander apparaat inloggen</button></div>
+  <div id="devMsg" class="msgbox" role="status" hidden></div>
+  <div id="aMergeBox"></div>
+  <h3>Uitloggen</h3>
+  <p class="small">De bandcollecties gaan van dit apparaat; je eigen spullen en instellingen blijven.</p>
+  <div class="row"><button data-b="out">${icon('logout')} Uitloggen op dit apparaat</button></div>`;
+
+let members: Member[] = [];
+
+/** Called by ik.ts when /ik/account is shown (and on login changes). */
+export async function showAccount() {
+  const root = $('ikAccount'), me = app.me;
+  if (!me) {
+    delete root.dataset.member;
+    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Kwijt na het wisselen van telefoon? Met je herstelcode kom je terug in je eigen account. Nieuw in de band? Open de uitnodigingslink, of vul hem in onder <a href="/band">Band</a>.</p>${restoreForm}`;
+    return;
+  }
+  if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml; root.dataset.member = String(me.id) }
+  refreshAccount();
+  refreshAccess();
+  const r = await api<Member[]>('GET', '/api/members');
+  if (r.ok && app.me?.id === me.id) { members = r.j; if (!document.querySelector('#bMerge select:focus, #bMerge input:focus') && !$('mergeResult')?.childElementCount) $('aMergeBox').innerHTML = mergeHtml(me.id) }
+}
+
+// Members with the same (trimmed, case-insensitive) name: probably one person
+// who joined twice instead of linking a device.
+function duplicates(): Member[][] {
+  const by = new Map<string, Member[]>();
+  for (const m of members) { const k = m.name.trim().toLowerCase(); by.set(k, [...(by.get(k) ?? []), m]) }
+  return [...by.values()].filter(g => g.length > 1);
+}
+function mergeHtml(id: number) {
+  if (members.length < 2) return '';
+  const dups = duplicates().filter(g => g.some(m => m.id === id));
+  const options = members.filter(m => m.id !== id).map(m => `<option value="${m.id}"${dups[0]?.includes(m) ? ' selected' : ''}>${esc(m.name)} · #${m.id}</option>`).join('');
+  return `<h3>Twee accounts?</h3>${dups.length ? `<p class="dupl">${icon('warn')} Je naam staat er meer dan eens in. Heb je twee accounts?</p>` : ''}
+    <details id="bMerge"${dups.length ? ' open' : ''}><summary>Mijn accounts samenvoegen</summary>
+      <div class="accountBox">
+        <p class="small">Je bent ingelogd op account #${id}. Je hebt beide accounts nodig. Het dubbele account verdwijnt en de apparaten daarvan worden uitgelogd. Rollen en bijdragen gaan mee. Bij dubbele antwoorden telt de beschikbaarheid van het account dat je houdt.</p>
+        <label for="mergeOther">Mijn andere account</label><select id="mergeOther">${options}</select>
+        <b>1 · Op het dubbele account</b>
+        <button id="makeProof">Code maken voor overdracht</button><div id="mergeResult"></div>
+        <b>2 · Op het account dat je houdt</b>
+        <label for="mergeCode">Selecteer hierboven het dubbele account en plak de overdrachtscode.</label>
+        <input id="mergeCode" type="password" autocomplete="off" spellcheck="false">
+        <button data-b="merge">Dit account houden en samenvoegen</button>
+      </div></details>`;
+}
 
 let request = 0;
 export async function refreshAccount() {
   const panel = $('personal'), me = app.me;
-  if (!panel || !me || !$('vBand').classList.contains('active')) return;
+  if (!panel || !me || !shown()) return;
   const seq = ++request;
   const r = await api<Account>('GET', '/api/account');
   if (seq !== request || !r.ok || !panel.isConnected || me !== app.me) return;
@@ -37,12 +95,14 @@ export async function refreshAccount() {
     <span class="small">${active ? 'Je code werkt één keer. Ben je hem kwijt? Maak een nieuwe.' : 'Ook zonder ingelogd apparaat kun je met 12 geheime woorden terug naar dit account.'}</span>
     <button id="generate" ${active ? '' : 'class="pri"'}>${active ? 'Herstelcode vervangen' : 'Herstelcode maken'}</button>`;
   panel.dataset.active = String(active);
-  $('devices').innerHTML = r.j.devices.map(d => `<div class="grant">
+  const html = r.j.devices.map(d => `<div class="grant">
     <div><b>${esc(d.label || 'Onbekend apparaat')}</b>
       <span class="small">Sinds ${date(d.created)} · ${esc(d.ref.slice(0, 4))}</span>
       <span class="small">Laatst actief ${date(d.seen)}</span></div>
     ${d.current ? '<b class="small">Dit apparaat</b>' : `<button class="sm" data-signout="${esc(d.ref)}">Uitloggen</button>`}
   </div>`).join('');
+  const list = $('devices');
+  if (list.dataset.rendered !== html && !list.querySelector('[data-armed]')) { list.innerHTML = html; list.dataset.rendered = html }
 }
 
 function discard() {
@@ -59,7 +119,7 @@ async function generate(b: HTMLButtonElement) {
   b.disabled = true;
   const r = await api<{ phrase: string }>('POST', '/api/account/preview');
   b.disabled = false;
-  if (!b.isConnected || !$('vBand').classList.contains('active')) return;
+  if (!b.isConnected || !shown()) return;
   if (!r.ok) { toast('Herstelcode maken lukte niet. Controleer je verbinding.'); return }
   const box = $('draft'), phrase = r.j.phrase;
   $('personal').hidden = true;
@@ -71,7 +131,7 @@ async function generate(b: HTMLButtonElement) {
     <p class="small">Activeer binnen 15 minuten. Je vorige code vervalt pas bij activering.</p>
     <button class="pri" id="activate">Ik heb de code bewaard · activeren</button>
     <button id="discard">Annuleren</button><span role="alert"></span>`;
-  const text = `Akkoord · ${app.me!.workspace.name} · ${app.me!.name}\n\n${phrase}\n\nBewaar dit geheim. Eenmalig te gebruiken via ${location.origin}/band → Account herstellen.`;
+  const text = `Akkoord · ${app.me!.workspace.name} · ${app.me!.name}\n\n${phrase}\n\nBewaar dit geheim. Eenmalig te gebruiken via ${location.origin}/ik/account → Account herstellen.`;
   $('copyWords').onclick = async () => toast(await copy(phrase) ? 'Herstelcode gekopieerd.' : 'Kopiëren lukte niet. Download de code of schrijf hem op.');
   $('saveWords').onclick = () => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
@@ -102,19 +162,31 @@ async function generate(b: HTMLButtonElement) {
   setTimeout(() => { if (activate.isConnected) discard() }, 900000);
 }
 
+async function signOut(b: HTMLButtonElement) {
+  b.disabled = true;
+  await flushCollections();
+  await api('POST', '/api/logout');
+  clearOffline();
+  app.me = null; emit('me');
+  toast('Uitgelogd. De bandcollecties staan niet meer op dit apparaat; je eigen spullen wel.');
+}
+/** Sign out from anywhere (the header menu). */
+export const logout = () => signOut(document.createElement('button'));
+
 export function initAccount() {
-  const root = $('bBand');
+  const root = $('ikAccount');
   addEventListener('pagehide', discard);
-  new MutationObserver(() => {
-    if (!$('vBand').classList.contains('active')) discard();
-  }).observe($('vBand'), { attributes: true, attributeFilter: ['class'] });
+  // Leaving the page (another view or another Ik tab) drops any phrase on screen.
+  const leave = () => { if (!shown()) discard() };
+  new MutationObserver(leave).observe($('vIk'), { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(leave).observe(root, { attributes: true, attributeFilter: ['hidden'] });
   root.addEventListener('toggle', e => {
     const panel = e.target as HTMLDetailsElement;
-    if (panel.id === 'myDevices' && panel.open) refreshAccount();
     if ((panel.id === 'restore' || panel.id === 'bMerge') && !panel.open) discard();
   }, true);
-  root.addEventListener('click', e => {
-    const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  root.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    const button = t.closest<HTMLButtonElement>('button');
     if (!button) return;
     if (button.id === 'generate') generate(button);
     const ref = button.dataset.signout;
@@ -123,10 +195,37 @@ export function initAccount() {
       toast(r.ok ? 'Apparaat uitgelogd.' : 'Uitloggen lukte niet.');
       refreshAccount();
     });
+    const a = button.dataset.b;
+    if (a === 'out') { signOut(button); return }
+    if (button.id === 'makeProof') {
+      const into = +$<HTMLSelectElement>('mergeOther').value;
+      const r = await api('POST', '/api/account/merge-proof', { into });
+      if (!r.ok || !button.isConnected) { toast('Overdrachtscode maken lukte niet.'); return }
+      const result = $('mergeResult');
+      result.innerHTML = `<p>Alleen voor account #${into}. Houd dit apparaat 5 minuten ingelogd. Deel de code met niemand.</p>
+        <code>${esc(r.j.proof)}</code> <button class="sm">Kopiëren</button>`;
+      const copyBtn = result.querySelector('button')!;
+      copyBtn.onclick = async () => toast(await copy(r.j.proof) ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
+      setTimeout(() => { if (copyBtn.isConnected) result.replaceChildren() }, 300000);
+    }
+    if (a === 'merge' && app.me) {
+      const from = +$<HTMLSelectElement>('mergeOther').value, into = app.me.id;
+      const proof = $<HTMLInputElement>('mergeCode').value.trim();
+      if (!proof) { toast('Vul de overdrachtscode van het dubbele account in.'); return }
+      arm(button, `#${from} opheffen en #${into} houden?`, async () => {
+        const r = await api('POST', `/api/members/${from}/merge`, { into, proof });
+        if (!r.ok) { toast('Controleer beide accounts en de overdrachtscode.', 5000, 'shake'); return }
+        toast('Samengevoegd.', 4000, 'nod');
+        discard();
+        $('aMergeBox').replaceChildren();
+        await showAccount();
+      });
+    }
   });
   root.addEventListener('change', e => {
     const input = e.target as HTMLInputElement;
     if (input.id === 'showWords') $<HTMLInputElement>('restoreWords').type = input.checked ? 'text' : 'password';
+    if (input.id === 'mergeOther') { $('mergeResult').replaceChildren(); $<HTMLInputElement>('mergeCode').value = '' }
   });
   root.addEventListener('submit', async e => {
     const form = e.target as HTMLFormElement;

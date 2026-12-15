@@ -1,0 +1,165 @@
+// Ik: everything personal, behind your picture in the header (a menu, also on
+// right click). Three pages with their own routes:
+//   /ik                 Mijn profiel   (profile.ts)
+//   /ik/instellingen    Instellingen   (here: display and music settings)
+//   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
+// Settings follow the account (prefs.ts); screen-dependent ones can be set
+// "alleen op dit apparaat".
+
+import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, nav, load, store, type Settings, SCREEN_KEYS } from './core.ts';
+import { INSTRUMENTS } from '../music/instrument.ts';
+import { icon } from './icons.ts';
+import { showProfile, initProfile } from './profile.ts';
+import { showAccount, initAccount, logout } from './account.ts';
+import { syncStatus, onSync } from './prefs.ts';
+import { warm } from './offline.ts';
+
+export type IkTab = 'profiel' | 'instellingen' | 'account';
+const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount' };
+const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account' };
+let tab: IkTab = 'profiel';
+
+export function showIk(t: IkTab) {
+  tab = t;
+  for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== t;
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) { const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
+  document.title = TITLES[t] + ' · Akkoord';
+  if (t === 'profiel') showProfile();
+  if (t === 'instellingen') drawSettings();
+  if (t === 'account') showAccount();
+}
+const active = () => $('vIk').classList.contains('active');
+
+// ---------- header: your picture opens the Ik menu ----------
+export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
+  const r = anchor.getBoundingClientRect();
+  const x = at?.x ?? r.right - 220, y = at?.y ?? r.bottom + 6;
+  const me = app.me;
+  ctxMenu(x, y, me ? [
+    { label: `${me.name} · ${me.workspace.name}` },
+    { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
+    { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
+    { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, samenvoegen', run: () => nav('/ik/account') },
+    '-',
+    { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
+  ] : [
+    { label: 'Niet aangemeld' },
+    { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
+    { label: 'Account herstellen', icon: 'key', run: () => nav('/ik/account') },
+    { label: 'Bij een band aansluiten', icon: 'users', run: () => nav('/band') },
+  ]);
+}
+
+// ---------- Instellingen ----------
+type Field = [keyof Settings, string, [string | number | boolean, string][] | string, string?];
+const YN: [boolean, string][] = [[true, 'Ja'], [false, 'Nee']];
+const SETTINGS: [string, Field[]][] = [
+  ['Grepen', [
+    ['instrument', 'Instrument', INSTRUMENTS.map(x => [x.id, x.name] as [string, string]),
+      'Bibliotheek, bladen en podium tonen grepen voor dit instrument. Bas: grondtoon en grondtoon–kwint–octaaf in plaats van akkoorden.'],
+    ['lefty', 'Hand', [[false, 'Rechtshandig'], [true, 'Linkshandig']]],
+    ['lab', 'In de stippen', [['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']]],
+    ['diaSize', 'Grootte van de diagrammen', 'range:0.5:3:0.05', 'Geldt overal: blad, podium, lijsten. Ook te schuiven boven het blad.'],
+  ]],
+  ['Blad', [
+    ['grips', 'Grepen op het blad', [['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']],
+      'Per sectie: elke greep waar het akkoord voor het eerst klinkt, en opnieuw waar een sectie een andere greep gebruikt.'],
+    ['textSize', 'Lettergrootte', [['compact', 'Compact'], ['normal', 'Normaal'], ['large', 'Groot'], ['xl', 'Extra groot']],
+      "Groter kost ruimte: verhoog dan ook het aantal pagina's, anders wordt het weer kleiner om te passen."],
+    ['maxPages', "Max. pagina's", [[1, '1'], [2, '2'], [3, '3'], [4, '4']]],
+    ['columns', 'Kolommen', [['auto', 'Automatisch'], ['1', '1'], ['2', '2']]],
+    ['hideTabs', 'Tabregels (e|--3--) verbergen', YN],
+    ['paper', 'Papier', [['a4', 'A4'], ['letter', 'Letter']]],
+    ['margin', 'Marges', [['narrow', 'Smal'], ['normal', 'Normaal'], ['wide', 'Breed']]],
+  ]],
+  ['Akkoorden', [
+    ['accidentals', '♯ of ♭', [['auto', 'Zoals geschreven'], ['sharp', 'Altijd ♯'], ['flat', 'Altijd ♭']]],
+    ['capoView', 'Met capo', [['shapes', 'Grepen zoals je speelt'], ['sounding', 'Klinkende akkoorden']],
+      'Klinkend is handig voor bas en toetsen; de gitaargrepen verdwijnen dan van het blad.'],
+    ['hNotation', 'H in plaats van B', YN, 'Alleen weergave: de tekst blijft zoals hij is.'],
+    ['chordColor', 'Kleur', [['red', 'Rood'], ['blue', 'Blauw'], ['ink', 'Zwart']]],
+    ['chordBold', 'Vet', YN],
+  ]],
+  ['Podium en app', [
+    ['stageLayout', 'Podium', [['auto', 'Automatisch'], ['pages', 'Pagina’s'], ['scroll', 'Scrollen']], 'Automatisch: staand scherm scrolt, liggend bladert.'],
+    ['stageScale', 'Letters op het podium', [[0.8, 'Klein'], [1, 'Normaal'], [1.25, 'Groot'], [1.5, 'Extra groot']]],
+    ['theme', 'Thema', [['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']]],
+  ]],
+];
+
+function syncLine() {
+  const s = syncStatus();
+  return s === 'local' ? `${icon('device')} Je bent niet aangemeld: deze instellingen gelden alleen op dit apparaat.`
+    : s === 'pending' ? `${icon('upload')} Nog niet in je account bewaard. Gaat vanzelf zodra er verbinding is.`
+    : `${icon('check')} Bewaard in je account: ook op je andere apparaten.`;
+}
+
+function rangeHtml(k: string, spec: string) {
+  const [, min, max, step] = spec.split(':'), v = settings[k as keyof Settings] as number;
+  return `<div class="row"><input type="range" data-range="${k}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${k}"><output>${Math.round(v * 100)}%</output></div>`;
+}
+
+function drawSettings() {
+  const root = $('ikSettings');
+  if ((document.activeElement as HTMLInputElement | null)?.matches?.('#ikSettings [data-range]')) return; // don't break a drag
+  const screen = new Set<string>(SCREEN_KEYS);
+  root.innerHTML = `<h2>Instellingen</h2>
+    <p class="small">Hoe jij liedjes, grepen en het podium ziet: op al je apparaten hetzelfde. Wat van het scherm afhangt kun je per apparaat anders zetten met <i>alleen op dit apparaat</i>.</p>
+    <p class="small ikSync" id="ikSync">${syncLine()}</p>` +
+    SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
+      const local = k in device;
+      return `<div class="field${local ? ' local' : ''}" data-field="${k}"><span>${label}${local ? ` <b class="devtag">${icon('device')} dit apparaat</b>` : ''}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
+        `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
+        ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
+    }).join('')).join('') +
+    `<h3>Dit apparaat</h3>
+    <div class="field"><span>Offline</span><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Dit gebeurt ook vanzelf op de achtergrond.">${icon('download')} Offline bewaren</button></div></div>
+    <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
+}
+
+export function initIk() {
+  initProfile();
+  initAccount();
+  const root = $('ikSettings');
+  root.addEventListener('input', e => {
+    const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
+    if (!r) return;
+    r.nextElementSibling!.textContent = Math.round(+r.value * 100) + '%';
+    setSetting(r.dataset.range as keyof Settings, +r.value as never);
+  });
+  root.addEventListener('change', e => {
+    const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-devonly]');
+    if (c) { setDeviceOnly(c.dataset.devonly as keyof Settings, c.checked); toast(c.checked ? 'Geldt nu alleen op dit apparaat.' : 'Volgt weer je account.', 3000) }
+    if ((e.target as HTMLElement).matches('[data-range]')) (e.target as HTMLElement).blur();
+  });
+  root.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    const b = t.closest<HTMLElement>('[data-set]');
+    if (b) {
+      const k = b.dataset.set as keyof Settings, v = b.dataset.v!;
+      const cur = settings[k];
+      setSetting(k, (typeof cur === 'boolean' ? v === 'true' : typeof cur === 'number' ? +v : v) as never);
+      return;
+    }
+    const a = t.closest<HTMLButtonElement>('[data-ik]');
+    if (a?.dataset.ik === 'offline') {
+      if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
+      if (!app.me) { toast('Offline bewaren is voor de liedjes van je band. Meld je eerst aan.', 5000); return }
+      a.disabled = true;
+      const n = await warm(true);
+      a.disabled = false;
+      toast(`${n} liedjes en je setlijsten staan klaar voor offline gebruik.`, 5000, 'nod');
+    }
+    if (a?.dataset.ik === 'widths') {
+      const w = load<Record<string, number>>('akkoord.widths', {});
+      for (const k of Object.keys(w)) document.documentElement.style.removeProperty(k);
+      store('akkoord.widths', {});
+      dispatchEvent(new Event('resize'));
+      toast('Standaardbreedtes terug.', 3000);
+    }
+  });
+  on('settings', () => { if (active() && tab === 'instellingen') drawSettings() });
+  onSync(() => { const s = document.getElementById('ikSync'); if (s) s.innerHTML = syncLine() });
+  on('me', () => { if (active()) showIk(tab) });
+  on('profile', () => { if (active() && tab === 'profiel') showProfile() });
+}
