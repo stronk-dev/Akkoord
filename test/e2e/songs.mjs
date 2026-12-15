@@ -1,5 +1,6 @@
-// Browser test of the songs page: create, autosave, preview, transpose,
-// conflicts between members, history restore, stage view, device-only songs.
+// Browser test of songs: create, autosave, sheet, chord strip + grip picking
+// (song-wide and per section), transpose, status, conflicts, history, stage,
+// device-only songs, delete, "add to song" from the library.
 // usage: node test/e2e/songs.mjs <baseURL> <invite1> <invite2>
 import { readFileSync } from 'node:fs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -7,87 +8,136 @@ const [BASE, INV1, INV2] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const song = readFileSync(new URL('../../testdata/songs/zomerregen.txt', import.meta.url), 'utf8');
 
-async function join(p, inv, name) {
-  await p.go(inv.replace(BASE, ''));
-  await p.type('#inbName', name); await p.click('#inbY'); await sleep(800);
-}
 const setSrc = (p, text) => p.ev(`const t=document.getElementById('src');t.value=${JSON.stringify(text)};t.dispatchEvent(new Event('input'))`);
 const srcVal = p => p.ev(`return document.getElementById('src').value`);
 const songs = p => p.ev(`return (await fetch('/api/songs')).json()`);
+const doc = (p, id) => p.ev(`return (await fetch('/api/songs/${id}')).json()`);
+const pickIn = (p, re) => p.ev(`const b=[...document.querySelectorAll('#inspB .gb')].find(b=>${re}.test(b.getAttribute('aria-label')));b.click();return b.getAttribute('aria-label')`);
 
 try {
   const A = await page(), B = await page(), C = await page();
-  await join(A, INV1, 'Anna'); await join(B, INV2, 'Bas');
+  await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
 
-  await A.go('/songs');
-  check((await srcVal(A)).startsWith('Title: Nieuw liedje'), 'empty band: editor shows a template');
-  await setSrc(A, song); await sleep(2500);
-  let list = await songs(A);
-  check(list.length === 1 && list[0].title === 'Zomerregen' && list[0].key === 'Am', 'typing creates a band song with metadata', list);
-  const id = list[0].id;
-  check(await A.ev(`return location.pathname`) === `/songs/${id}`, 'URL points at the song');
-  check(await A.ev(`return (await (await fetch('/api/songs/${id}')).json()).body`) === song.replace(/\r\n/g, '\n'), 'autosave stored the exact text (LF)');
+  await A.go('/liedjes');
+  check((await srcVal(A)).startsWith('Title: Nieuw liedje'), 'empty band: editor holds a template');
+  await setSrc(A, song);
+  const list0 = await A.until(`const l=await (await fetch('/api/songs')).json();return l.length===1&&l[0].title==='Zomerregen'&&l`);
+  check(list0 && list0[0].key === 'Am' && list0[0].status === 'uitzoeken', 'typing creates a band song with metadata', list0);
+  const id = list0[0].id;
+  check(await A.ev(`return location.pathname`) === `/liedjes/${id}`, 'URL points at the song');
+  check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(song.replace(/\r\n/g, '\n'))}`), 'autosave stored the exact text (LF)');
 
   const pages = await A.ev(`return document.querySelectorAll('#pages .ak-page').length`);
   const chords = await A.ev(`return document.querySelectorAll('#pages .ak-c').length`);
-  check(pages === 1 && chords > 10, 'preview: one A4 page with chords', { pages, chords });
-  check((await A.text('#info')).includes('pagina'), 'preview: layout info shown');
+  check(pages === 1 && chords > 10, 'sheet: one A4 page with chords', { pages, chords });
   check(await A.ev(`return [...document.querySelectorAll('#pages .ak-sh')].map(e=>e.textContent).join('|')`) ===
-    'Intro|Couplet 1|Refrein|Couplet 2|Refrein|Outro', 'preview follows Order:');
+    'Intro|Couplet 1|Refrein|Couplet 2|Refrein|Outro', 'sheet follows Order:');
 
-  await A.click('#tup'); await sleep(2000);
-  const t = await srcVal(A);
-  check(t.includes('Key: Bbm') && t.includes('| Bbm7  | D#maj7 |') === false && /Bbm7\s+Ebmaj7/.test(t), 'transpose +½ rewrites key and chords (flat spelling)', t.split('\n').slice(0, 12));
+  // Chord strip: every chord once, grips from the text's grip table, else a suggestion.
+  const strip = await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym+':'+b.className.match(/src-(\\w+)/)[1])`);
+  check(strip.join(' ') === 'Am7:text Dmaj7:text E7sus4:text C:library G/B:library F:library E:library', 'strip: chords with grip sources', strip);
+  check(await A.ev(`return document.querySelectorAll('#pages .ak-grips svg').length`) === 7, 'sheet: grip diagrams printed under the title');
 
-  // Bas edits on top; Anna edits her stale copy -> conflict -> keep mine.
-  await B.go(`/songs/${id}`);
-  check((await srcVal(B)).includes('Key: Bbm'), 'member B opens the song');
-  await A.ev(`window.__noPoll=1`);
+  // Pick a grip for C (whole song) from the strip.
+  await A.click('#strip [data-sym="C"]');
+  check(await A.until(`return document.getElementById('inspT').textContent==='C'`), 'tapping a chord opens its library');
+  const cPick = await pickIn(A, /C-vorm|A-vorm/);
+  let d = await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet&&d`);
+  check(d && d.sheet.chords.length === 1 && d.sheet.chords[0].n === 'C' && !d.sheet.chords[0].s, 'pick: song grepenset created with C', d && d.sheet);
+  check(await A.until(`return document.querySelector('#strip [data-sym="C"]').classList.contains('src-song')`), 'pick: strip shows it as chosen', cPick);
+
+  // Section override: F in the Refrein only, tapped on the sheet.
+  await A.ev(`[...document.querySelectorAll('#pages [data-sec="Refrein"] .ak-c')].find(c=>c.dataset.c==='F').click()`);
+  await A.until(`return document.querySelector('#inspB [data-scope="1"]')`);
+  await A.click('#inspB [data-scope="1"]');
+  await pickIn(A, /E-vorm/);
+  d = await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet.chords.length===2&&d`);
+  check(d && d.sheet.chords.some(g => g.n === 'F' && g.s === 'Refrein'), 'section pick: F only for Refrein', d && d.sheet.chords);
+  check(await A.until(`return !!document.querySelector('#strip [data-sym="F"][data-sec="Refrein"]')`), 'section pick: extra strip entry for the section');
+
+  // Bas sees the grips.
+  await B.go(`/liedjes/${id}`);
+  check(await B.until(`return document.querySelector('#strip [data-sym="C"]')?.classList.contains('src-song')`), 'member B sees the chosen grips');
+
+  // Status.
+  await A.ev(`const s=document.getElementById('sState');s.value='oefenen';s.dispatchEvent(new Event('change'))`);
+  check(await A.until(`return (await (await fetch('/api/songs')).json())[0].status==='oefenen'`), 'status saved');
+
+  // Transpose: text, key, and the movable section grip move along.
+  await A.click('#sUp');
+  const t = await A.until(`const v=document.getElementById('src').value;return v.includes('Key: Bbm')&&v`);
+  check(t && /Bbm7\s+Ebmaj7/.test(t), 'transpose +½ rewrites key and chords (flat spelling)');
+  d = await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet.chords.some(g=>g.n==='Gb'||g.n==='F#')&&d`);
+  check(d && d.sheet.chords.some(g => (g.n === 'Gb' || g.n === 'F#') && g.s === 'Refrein'), 'transpose: barre grip follows, still per section', d && d.sheet.chords);
+  await sleep(1500);
+
+  // Conflict: Bas edits, Anna edits her stale copy -> keep mine.
+  await B.pull(); await B.until(`return document.getElementById('src').value.includes('Key: Bbm')`);
   await setSrc(B, (await srcVal(B)).replace('Tempo: 92', 'Tempo: 96')); await sleep(2000);
-  await setSrc(A, (await srcVal(A)).replace('Capo: 0', 'Capo: 1')); await sleep(2000);
-  check(!(await A.ev(`return document.getElementById('conflict').hidden`)), 'stale save shows conflict banner');
+  await setSrc(A, (await srcVal(A)).replace('Capo: 0', 'Capo: 1'));
+  check(await A.until(`return !document.getElementById('conflict').hidden`), 'stale save shows conflict banner');
   check((await A.text('#conflictT')).includes('Bas'), 'conflict names who changed it');
-  await A.click('#cMine'); await sleep(1200);
-  const body = await A.ev(`return (await (await fetch('/api/songs/${id}')).json()).body`);
-  check(body.includes('Capo: 1') && body.includes('Tempo: 92'), 'mine-over saved my version');
+  await A.click('#cMine');
+  const body = await A.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('Capo: 1')&&b`);
+  check(body && body.includes('Tempo: 92'), 'mine-over saved my version');
 
-  // History: Bas's version is still there; restore it.
-  await A.click('#histB'); await sleep(600);
-  const revs = await A.ev(`return document.querySelectorAll('#histL [data-r]').length`);
+  // History in the inspector; restore Bas's version.
+  await A.click('#sInfo'); await A.click('#inspB [data-a=hist]');
+  const revs = await A.until(`return document.querySelectorAll('#inspB [data-r]').length`);
   check(revs >= 3, 'history lists revisions', revs);
-  await A.ev(`[...document.querySelectorAll('#histL [data-r]')].find(b=>b.textContent.includes('Bas')).click()`); await sleep(600);
-  check((await srcVal(A)).includes('Tempo: 96'), 'viewing an old revision shows its text');
-  await A.click('#restore'); await sleep(1500);
-  const after = await A.ev(`return (await (await fetch('/api/songs/${id}')).json()).body`);
-  check(after.includes('Tempo: 96'), 'restore saved the old version as new head');
+  await A.ev(`[...document.querySelectorAll('#inspB [data-r]')].find(b=>b.textContent.includes('Bas')).click()`);
+  check(await A.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'viewing an old revision shows its text');
+  await A.click('#histNote [data-h=restore]');
+  check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Tempo: 96')`), 'restore saved the old version as new head');
+  await B.pull();
+  check(await B.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'member B sees the restored version');
 
-  // B picks up the change by polling (visibility event triggers it).
-  await B.pull(); await sleep(1200);
-  check((await srcVal(B)).includes('Tempo: 96'), 'member B sees the restored version');
-
-  // Stage view.
-  await A.click('#stageB'); await sleep(500);
+  // Stage.
+  await A.click('#sStage'); await sleep(400);
   check(!(await A.ev(`return document.getElementById('stage').hidden`)) &&
     await A.ev(`return [...document.querySelectorAll('#stage .ak-page')].filter(p=>!p.hidden).length`) === 1, 'stage shows one page');
-  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
+  check(await A.ev(`return document.querySelectorAll('#stage .ak-grips svg').length`) > 0, 'stage shows the grips');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
   check(await A.ev(`return document.getElementById('stage').hidden`), 'Esc closes stage');
 
-  // Long song: two columns or two pages, never a split section.
+  // Add a grip from the library to the song.
+  await A.go('/grepen'); await A.click('[data-gtab=lib]');
+  await A.type('#gQ', 'Dmaj7'); await A.ev(`document.getElementById('gFind').requestSubmit()`); await sleep(200);
+  await A.click('#gGrid .gb');
+  await A.until(`return document.querySelector('#inspB [data-to=song]')`);
+  await A.click('#inspB [data-a=addsong]');
+  check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).sheet.chords.some(g=>g.n==='Dmaj7')`), 'library: "aan liedje" sets the song grip');
+
+  // Old URL redirects into the app.
+  await A.go(`/songs/${id}`);
+  check(await A.ev(`return location.pathname`) === `/liedjes/${id}` && await A.until(`return document.getElementById('sTitle').textContent==='Zomerregen'`), 'old /songs/<id> URL opens the song');
+
+  // Settings are global: left-handed mirrors every diagram.
+  const before = await A.ev(`return document.querySelector('#strip svg').outerHTML`);
+  await A.go('/band'); await A.click('[data-set=lefty][data-v="1"]');
+  await A.go(`/liedjes/${id}`);
+  check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
+
+  // Long song: columns/pages, never a split section.
+  await A.click('button[data-mode=edit]');
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
-  const info = await A.text('#info');
-  check(/2 kolommen|2 pagina/.test(info), 'long song uses columns/pages', info);
+  check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
 
-  // Anonymous: device-only songs.
-  await C.go('/songs');
-  check(!(await C.ev(`return document.getElementById('anon').hidden`)), 'anonymous: explains device-only');
-  await setSrc(C, 'Title: Lokaal\n[V]\nC\nla\n'); await sleep(1800);
-  check(await C.ev(`return JSON.parse(localStorage.getItem('akkoord.songs.v1')).length`) === 1, 'anonymous: song kept in localStorage');
+  // Anonymous: device-only songs, grips kept locally.
+  await C.go('/liedjes');
+  check(!(await C.ev(`return document.getElementById('sAnon').hidden`)), 'anonymous: explains device-only');
+  await setSrc(C, 'Title: Lokaal\n[V]\nC\nla\n'); await sleep(300);
+  check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1')||'[]').length===1`), 'anonymous: song kept in localStorage');
+  check(await C.until(`return !!document.querySelector('#strip [data-sym="C"]')`), 'anonymous: strip shows the chord', await C.ev(`return [innerWidth, document.getElementById('strip').innerHTML.slice(0,300), document.getElementById('src').value]`));
+  await C.click('#strip [data-sym="C"]'); await C.until(`return document.querySelector('#inspB .gb')`);
+  await C.click('#inspB .gb');
+  check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1'))[0].grips?.length===1`), 'anonymous: grip pick kept locally');
   check(await C.ev(`return (await fetch('/api/songs')).status`) === 401, 'anonymous: no API access');
 
-  // Delete (two clicks).
-  await A.click('#del'); await A.click('#del'); await sleep(800);
-  check((await songs(A)).length === 0, 'delete removes it from the band list');
+  // Delete (two clicks) from the "meer" panel.
+  await A.click('#sInfo'); await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
+  check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list');
   finish();
 } catch (e) {
   finish(e);

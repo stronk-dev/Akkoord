@@ -44,7 +44,7 @@ export function headInfo(song: Song): HeadInfo {
 }
 
 /** Render all pages. unit is 'pt' for print or 'px' for screen. */
-export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, unit: 'pt' | 'px', head = headInfo(song)): string {
+export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, unit: 'pt' | 'px', head = headInfo(song), strip = ''): string {
   const row = o.lineHeight * f.font;
   const colW = (frame.width - 2 * frame.margin - (f.columns - 1) * frame.gutter) / f.columns;
   const u = (n: number) => `${n.toFixed(2)}${unit}`;
@@ -55,11 +55,13 @@ export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, uni
       `<div class="ak-t" style="font-size:${u(f.font * 1.7)};line-height:${u(row * 1.7)}">${esc(head.title || 'Naamloos')}</div>` +
       `<div class="ak-s" style="font-size:${u(f.font)};line-height:${u(row)}">${esc(head.sub)}</div></header>`;
   }
+  if (strip && frame.headExtra && pages.length)
+    pages[0] += `<div class="ak-grips" style="left:${u(frame.margin)};top:${u(frame.margin + frame.headRows * row)};width:${u(frame.width - 2 * frame.margin)};height:${u(frame.headExtra)}">${strip}</div>`;
   for (const p of f.placed) {
     const b = f.blocks[p.block];
-    const top = frame.margin + (p.page === 0 ? frame.headRows * row : 0) + p.y * row;
+    const top = frame.margin + (p.page === 0 ? frame.headRows * row + (frame.headExtra ?? 0) : 0) + p.y * row;
     const left = frame.margin + p.col * (colW + frame.gutter);
-    pages[p.page] += `<section class="ak-b" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit)}</section>`;
+    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit)}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}">${h}` +
@@ -79,5 +81,8 @@ export const PAGE_CSS = `
 .ak-cl{color:#e2462c}.ak-c{font-weight:700}.ak-m{color:#6b645c;font-weight:400}
 .ak-lb{font-style:italic;color:#6b645c}
 .ak-tb{color:#6b645c}
+.ak-grips{position:absolute;display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
+.ak-grips svg{display:block;height:auto}
+.ak-c[data-c]{cursor:pointer}
 .ak-pn{position:absolute;color:#a29a90;font-size:9pt;font-family:Inter,system-ui,sans-serif}
 `;

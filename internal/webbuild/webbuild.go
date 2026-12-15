@@ -13,7 +13,7 @@ import (
 
 // Entries maps output file name -> entry point, relative to the repo root.
 var Entries = map[string]string{
-	"songs.js": "web/src/songs/main.ts",
+	"app.js": "web/src/app/main.ts",
 }
 
 // Build returns the bundled files keyed by output name. root is the repo root.

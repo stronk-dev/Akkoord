@@ -65,6 +65,7 @@ export interface Frame {
   margin: number;
   gutter: number; // between columns
   headRows: number; // rows reserved on the first page for title/meta (0 = none)
+  headExtra?: number; // extra fixed space under the title on page 1 (grip strip), in frame units
 }
 
 export interface FitOptions {
@@ -99,7 +100,8 @@ export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: 
   const headRows = frame.headRows; // head rows are sized relative to the body font too
   const placed: Placed[] = [];
   let page = 0, col = 0, y = 0;
-  const avail = () => colRows - (page === 0 ? headRows : 0);
+  const extra = (frame.headExtra ?? 0) / rowH;
+  const avail = () => colRows - (page === 0 ? headRows + extra : 0);
   for (let i = 0; i < bs.length; i++) {
     const b = bs[i];
     if (b.chars * o.charWidth * font > colW) return null;

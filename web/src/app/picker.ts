@@ -1,0 +1,200 @@
+// Chord library UI pieces, shared by the song inspector and the Grepen view:
+// grip grid (families), detail (big diagram, notes, embellishments) and the fret editor.
+
+import { NOTES, TUN, QUAL, IVN, ivName, rootOf, sufOf } from '../music/theory.ts';
+import { grips, norm, FAM } from '../music/grips.ts';
+import { dia } from '../music/diagram.ts';
+import { embell, nameSet, pcsOf } from '../music/embellish.ts';
+import { esc, look, settings, setSetting } from './core.ts';
+import type { Grip } from '../song/resolve.ts';
+
+export const cpGrip = (g: Grip): Grip => ({ n: g.n, b: g.b, f: g.f.slice(), g: g.g.slice(), ...(g.s ? { s: g.s } : {}) });
+export const sameShape = (a: Grip | null | undefined, b: Grip | null | undefined) => !!a && !!b && a.f.join() === b.f.join() && a.b === b.b;
+
+export interface LibItem { fam: string; grp: string; cap: string; c: Grip }
+
+/** Root + quality chips (Grepen view). */
+export function chooserHtml(root: number, q: string): string {
+  return `<div class="chips" data-roots>${NOTES.map((n: string, i: number) => `<button data-r="${i}" class="${i === root ? 'on' : ''}" aria-pressed="${i === root}">${n}</button>`).join('')}</div>
+  <div class="quals">${[...new Set(QUAL.map((x: any) => x[3]))].map(cat => `<div class="qcat"><span class="small">${cat}</span>${QUAL.filter((x: any) => x[3] === cat).map((x: any) =>
+    `<button data-q="${esc(x[0])}" class="${x[0] === q ? 'on' : ''}" aria-pressed="${x[0] === q}">${esc(NOTES[root] + x[1])}</button>`).join('')}</div>`).join('')}</div>`;
+}
+
+/** Grip grid with family tabs. Returns the items; clicks come back via data-i / data-fm. */
+export function gridHtml(items: LibItem[], fam: string, selected: Grip | null, rename?: string): string {
+  const fams = ['Alle', ...new Set(items.map(x => x.fam))];
+  if (!fams.includes(fam)) fam = 'Alle';
+  let h = `<div class="chips fams">${fams.map(f => `<button data-fm="${esc(f)}" class="${f === fam ? 'on' : ''}" aria-pressed="${f === fam}" title="${esc(f === 'Alle' ? 'Alle grepen' : (FAM as any)[f][1])}">${esc(f === 'Alle' ? 'Alle' : (FAM as any)[f][0])} <span class="small">${f === 'Alle' ? items.length : items.filter(x => x.fam === f).length}</span></button>`).join('')}</div>`;
+  if (fam !== 'Alle') h += `<p class="small">${esc((FAM as any)[fam][1])}</p>`;
+  let last = '';
+  items.forEach((x, i) => {
+    if (fam !== 'Alle' && x.fam !== fam) return;
+    if (x.grp !== last) { h += (last ? '</div>' : '') + `<div class="grp">${esc(x.grp)}</div><div class="hs">`; last = x.grp }
+    const c = rename ? { ...x.c, n: rename } : x.c;
+    h += `<button class="gb${sameShape(x.c, selected) ? ' cur' : ''}" data-i="${i}" aria-label="${esc(c.n)}, ${esc(x.grp)}, ${esc(x.cap)}">${dia(c, { ...look(), title: false })}<span class="cap">${esc(x.cap)}</span></button>`;
+  });
+  return h + (last ? '</div>' : '');
+}
+
+export function library(root: number, q: string): LibItem[] {
+  return grips(root, q).map((x: any) => ({ fam: x.fam, grp: x.grp, cap: x.cap, c: x.c }));
+}
+
+function notesHtml(c: Grip): string {
+  const rt = rootOf(c.n), q = sufOf(c.n);
+  let h = '';
+  for (let s = 0; s < 6; s++) {
+    if (c.f[s] < 0) continue;
+    const pc = (TUN[s] + c.f[s]) % 12, iv = rt !== null ? ivName(q, (pc - rt + 12) % 12) : '';
+    h += `<span title="${NOTES[pc]}${iv ? ' = ' + esc((IVN as any)[iv] || iv) : ''} · ${6 - s}e snaar"><b>${NOTES[pc]}</b><i>${iv ? esc(iv) : '&nbsp;'}</i></span>`;
+  }
+  return h;
+}
+
+/**
+ * Detail: big diagram, notes and embellishments for one grip.
+ * onOpen(grip) is called when an embellishment is opened as a grip of its own.
+ */
+export class Detail {
+  el: HTMLElement; g: Grip; emb: any[] = []; pin = new Set<number>(); hov = -1; all = false;
+  onOpen: (g: Grip) => void;
+  constructor(el: HTMLElement, g: Grip, onOpen: (g: Grip) => void) {
+    this.el = el; this.g = g; this.onOpen = onOpen;
+    el.addEventListener('click', e => {
+      const t = e.target as HTMLElement;
+      const u = t.closest<HTMLElement>('[data-ou]');
+      if (u) {
+        const o = this.emb[+u.dataset.ou!], c = cpGrip(this.g);
+        c.f[o.s] = o.f; c.g[o.s] = o.g;
+        c.n = nameSet(rootOf(this.g.n), pcsOf(c.f)) || `${this.g.n}(add${String(o.iv).replace(/^b(?=\d)|^#/, '')})`;
+        norm(c); this.onOpen(c); return;
+      }
+      const p = t.closest<HTMLElement>('[data-o]');
+      if (p) { const i = +p.dataset.o!; this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i); this.draw(); return }
+      if (t.closest('[data-ornall]')) { this.all = !this.all; this.draw() }
+    });
+    el.addEventListener('pointerover', e => {
+      if (e.pointerType !== 'mouse') return;
+      const p = (e.target as HTMLElement).closest<HTMLElement>('[data-o]');
+      const i = p ? +p.dataset.o! : -1;
+      if (i !== this.hov) { this.hov = i; this.drawDia() }
+    });
+    this.set(g);
+  }
+  set(g: Grip) { this.g = g; this.emb = embell(g); this.pin.clear(); this.hov = -1; this.draw() }
+  ghosts() { return this.emb.filter((_, i) => this.all || this.pin.has(i) || this.hov === i) }
+  drawDia() { const d = this.el.querySelector('.bigdia'); if (d) d.innerHTML = dia(this.g, { ...look(), title: false, ghost: this.ghosts() }) }
+  draw() {
+    this.el.innerHTML = `<div class="bigdia"></div><div class="nts">${notesHtml(this.g)}</div>` +
+      (this.emb.length ? `<details class="orn"><summary>Versieringen <span class="small">(${this.emb.length})</span></summary>
+        <button class="sm${this.all ? ' on' : ''}" data-ornall aria-pressed="${this.all}">Alles op diagram</button>
+        <div class="ornl">${this.emb.map((e, i) => `<div class="oi${this.pin.has(i) ? ' pin' : ''}" data-o="${i}" role="button" tabindex="0"><div><b>${esc(e.lab)}</b><span class="small">${esc(e.txt)}</span></div><button class="sm" data-ou="${i}" title="Als eigen greep openen">↗</button></div>`).join('')}</div>
+        <p class="small">Blauwe ring = extra noot via hammer-on of pull-off.</p></details>` : '');
+    const d = this.el.querySelector('details'); if (d && (this.pin.size || this.all)) d.open = true;
+    this.drawDia();
+  }
+}
+
+const FN: [number, string, string][] = [[0, '–', 'geen'], [1, '1', 'wijsvinger'], [2, '2', 'middelvinger'], [3, '3', 'ringvinger'], [4, '4', 'pink'], [5, 'Duim', 'duim']];
+
+/** Fret editor: tap to place a finger, drag to move, tap above the nut for open/muted. */
+export class FretEditor {
+  el: HTMLElement; ed: Grip; pf = 1; rootMode = false;
+  drag: any = null;
+  onChange: (g: Grip) => void;
+  constructor(el: HTMLElement, g: Grip, onChange: (g: Grip) => void) {
+    this.el = el; this.ed = cpGrip(g); this.onChange = onChange;
+    el.innerHTML = `<label class="small">Naam <input class="nm" autocomplete="off" spellcheck="false"></label>
+      <div class="big" aria-label="Fretboard: tik om een vinger te zetten, sleep om te verplaatsen"></div>
+      <div class="row fing"></div>
+      <div class="row"><button class="sm rootT">Grondtoon aanwijzen</button>
+        <span class="small">Startfret</span><button class="sm" data-k="bm" aria-label="Startfret omlaag">−</button><b class="bv"></b><button class="sm" data-k="bp" aria-label="Startfret omhoog">+</button>
+        <button class="sm" data-k="tm" title="Hele greep halve toon omlaag">−½</button><button class="sm" data-k="tp" title="Hele greep halve toon omhoog">+½</button><button class="sm" data-k="clr">Leeg</button></div>
+      <p class="small">Tik een vak om een vinger te zetten, nogmaals om te wissen; sleep een stip om hem te verplaatsen. Tik boven de kam voor open of gedempt.</p>`;
+    const nm = el.querySelector<HTMLInputElement>('.nm')!;
+    nm.value = this.ed.n;
+    nm.addEventListener('input', () => { this.ed.n = nm.value; this.changed() });
+    const big = el.querySelector<HTMLElement>('.big')!;
+    const cellAt = (x: number, y: number) => {
+      const t = (document.elementFromPoint(x, y) as Element | null)?.closest?.('.big [data-s]') as HTMLElement | null;
+      return t ? { s: +t.dataset.s!, r: +t.dataset.r! } : null;
+    };
+    big.addEventListener('pointerdown', e => {
+      const c = cellAt(e.clientX, e.clientY); if (!c) return; e.preventDefault();
+      const ed = this.ed;
+      this.drag = { c0: c, cur: c, moved: false, has: !this.rootMode && c.r >= 0 && ed.f[c.s] === ed.b + c.r, f0: ed.f.slice(), g0: ed.g.slice() };
+      try { big.setPointerCapture(e.pointerId) } catch { /* */ }
+    });
+    big.addEventListener('pointermove', e => {
+      const d = this.drag; if (!d || !d.has) return;
+      const c = cellAt(e.clientX, e.clientY); if (!c || c.r < 0 || (c.s === d.cur.s && c.r === d.cur.r)) return;
+      const o = d.c0, f = d.f0.slice(), g = d.g0.slice(), fg = g[o.s];
+      if (c.s !== o.s) { f[o.s] = -1; g[o.s] = 0 }
+      f[c.s] = this.ed.b + c.r; g[c.s] = fg; this.ed.f = f; this.ed.g = g; d.cur = c; d.moved = true; this.changed();
+    });
+    big.addEventListener('pointerup', () => { const d = this.drag; this.drag = null; if (d && !d.moved) this.tap(d.c0.s, d.c0.r) });
+    big.addEventListener('pointercancel', () => { this.drag = null });
+    el.addEventListener('click', e => {
+      const t = e.target as HTMLElement;
+      const f = t.closest<HTMLElement>('[data-f]');
+      if (f) { this.pf = +f.dataset.f!; this.rootMode = false; this.draw(); return }
+      if (t.closest('.rootT')) { this.rootMode = !this.rootMode; this.draw(); return }
+      const k = t.closest<HTMLElement>('[data-k]')?.dataset.k;
+      const ed = this.ed;
+      if (k === 'bm' && ed.b > 1) ed.b--;
+      else if (k === 'bp' && ed.b < 20) ed.b++;
+      else if (k === 'tm' || k === 'tp') return this.shift(k === 'tp' ? 1 : -1);
+      else if (k === 'clr') { ed.f = [0, 0, 0, 0, 0, 0]; ed.g = [0, 0, 0, 0, 0, 0]; ed.b = 1 }
+      else return;
+      this.changed();
+    });
+    this.draw();
+  }
+  setRootPc(pc: number) {
+    const m = /^([A-G][b#♭♯]?)(.*)$/.exec(this.ed.n || '');
+    this.ed.n = NOTES[pc] + (m ? m[2] : (this.ed.n || ''));
+    this.el.querySelector<HTMLInputElement>('.nm')!.value = this.ed.n;
+  }
+  tap(s: number, r: number) {
+    const ed = this.ed;
+    if (this.rootMode) {
+      const fr = r < 0 ? (ed.f[s] === 0 ? 0 : null) : (ed.f[s] === ed.b + r ? ed.f[s] : null);
+      if (fr === null) return;
+      this.setRootPc((TUN[s] + fr) % 12); this.rootMode = false; this.changed(); return;
+    }
+    if (r < 0) { ed.f[s] = ed.f[s] === 0 ? -1 : 0; ed.g[s] = 0 }
+    else {
+      const fr = ed.b + r;
+      if (ed.f[s] === fr) { if (ed.g[s] !== this.pf && this.pf !== 0) ed.g[s] = this.pf; else { ed.f[s] = 0; ed.g[s] = 0 } }
+      else { ed.f[s] = fr; ed.g[s] = this.pf }
+    }
+    this.changed();
+  }
+  shift(d: number) {
+    const ed = this.ed;
+    if (ed.f.some(f => f > 0 && f + d < 1)) return;
+    ed.f = ed.f.map(f => f > 0 ? f + d : f);
+    if (ed.f.some(f => f > 0)) ed.b = Math.max(1, ed.b + d);
+    const m = /^([A-G][b#♭♯]?)(.*)$/.exec(ed.n), r = rootOf(ed.n);
+    if (m && r !== null) { ed.n = NOTES[(r + d + 12) % 12] + m[2]; this.el.querySelector<HTMLInputElement>('.nm')!.value = ed.n }
+    norm(ed); this.changed();
+  }
+  changed() { this.draw(); this.onChange(cpGrip(this.ed)) }
+  draw() {
+    this.el.querySelector('.big')!.innerHTML = dia(this.ed, { ...look(), edit: true, title: false });
+    this.el.querySelector('.bv')!.textContent = String(this.ed.b);
+    this.el.querySelector('.fing')!.innerHTML = '<span class="small">Vinger</span>' + FN.map(([v, l, a]) => `<button class="sm${this.pf === v ? ' on' : ''}" data-f="${v}" aria-pressed="${this.pf === v}" aria-label="Vinger: ${a}">${l}</button>`).join('');
+    const rt = this.el.querySelector<HTMLElement>('.rootT')!;
+    rt.classList.toggle('on', this.rootMode); rt.textContent = this.rootMode ? 'Tik nu de grondtoon…' : 'Grondtoon aanwijzen';
+  }
+}
+
+/** Small settings row used in several places: hand + dot labels. */
+export function lookControls(): string {
+  return `<div class="row"><button class="sm${!settings.lefty ? ' on' : ''}" data-hand="r">Rechtshandig</button><button class="sm${settings.lefty ? ' on' : ''}" data-hand="l">Linkshandig</button>
+    <select data-lab aria-label="In de stippen">${[['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']].map(([v, l]) => `<option value="${v}"${settings.lab === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+}
+export function bindLook(el: HTMLElement) {
+  el.addEventListener('click', e => { const h = (e.target as HTMLElement).closest<HTMLElement>('[data-hand]'); if (h) setSetting('lefty', h.dataset.hand === 'l') });
+  el.addEventListener('change', e => { const s = e.target as HTMLSelectElement; if (s.matches('[data-lab]')) setSetting('lab', s.value as any) });
+}
