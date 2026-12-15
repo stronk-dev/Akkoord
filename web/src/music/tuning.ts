@@ -2,7 +2,7 @@
 // "standard" tunings keep standard shapes (charts name the shapes) and only
 // note the shift.
 
-import { setTuning } from './theory.ts';
+import { setGuitarTuning } from './instrument.ts';
 
 export interface Tuning { id: string; name: string; midi: number[]; shift: number }
 const STD = [40, 45, 50, 55, 59, 64];
@@ -52,10 +52,5 @@ export function parseTuning(raw = ''): Tuning {
   return TUNINGS[0];
 }
 
-let current = 'std';
-/** Make the grip library and diagrams follow a tuning. */
-export function useTuning(t: Tuning) {
-  const k = t.midi.join();
-  if (k === current) return;
-  current = k; setTuning(t.midi);
-}
+/** Make the grip library and diagrams follow a guitar tuning (other instruments keep theirs). */
+export function useTuning(t: Tuning) { setGuitarTuning(t.midi) }

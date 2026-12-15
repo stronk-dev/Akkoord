@@ -1,5 +1,7 @@
 // Shared app plumbing: DOM helpers, API, storage, settings, toasts, inspector.
 
+import { useInstrument } from '../music/instrument.ts';
+
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -53,6 +55,7 @@ export const store = (k: string, v: unknown) => { try { localStorage.setItem(k, 
 // ---------- settings: per device, applied everywhere ----------
 export interface Settings {
   // grips
+  instrument: string; // music/instrument.ts id: guitar, guitar7, bass, bass5, ukulele, bariuke
   lefty: boolean;
   lab: 'g' | 'i' | 'n' | '-'; // dot labels: fingers, intervals, notes, none
   diaSize: number; // grip diagram scale, 0.5 .. 3
@@ -77,7 +80,7 @@ export interface Settings {
 }
 const LS_SET = 'akkoord.settings';
 function initialSettings(): Settings {
-  const d: Settings = { lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
+  const d: Settings = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
     paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto' };
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
   if (old) { d.lefty = !!old.lefty; if (['g', 'i', 'n', '-'].includes(old.lab)) d.lab = old.lab }
@@ -91,8 +94,11 @@ function initialSettings(): Settings {
   return { ...d, ...saved };
 }
 export const settings: Settings = initialSettings();
+useInstrument(settings.instrument);
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
-  settings[k] = v; store(LS_SET, settings); applyTheme(); emit('settings');
+  settings[k] = v; store(LS_SET, settings); applyTheme();
+  if (k === 'instrument') useInstrument(settings.instrument);
+  emit('settings');
 }
 const CHORD_COLORS = { red: '#e2462c', blue: '#1f45c7', ink: '#141210' };
 export function applyTheme() {

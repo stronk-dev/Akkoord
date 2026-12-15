@@ -35,6 +35,21 @@ try {
   sh = await A.until(`const s=await (await fetch('/api/sheets')).json();return s[0].chords.length===5&&s`);
   check(sh && sh[0].rev === 2, 'edit: added chord synced', sh && sh.map(s => [s.rev, s.chords.length]));
 
+  // Instrument per device: ukulele shows 4-string grips, and its picks say so.
+  await A.go('/band'); await A.click('[data-set=instrument][data-v=ukulele]');
+  await A.go('/grepen'); await A.click('[data-gtab=lib]');
+  check(await A.until(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 108 ')`), 'ukulele: library shows 4-string diagrams',
+    await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')`));
+  await A.click('#gGrid .gb'); await sleep(200);
+  await A.click('#inspB [data-a=addcoll]');
+  sh = await A.until(`const s=await (await fetch('/api/sheets')).json();return s[0].chords.length===6&&s`);
+  check(sh && sh[0].chords[5].i === 'ukulele' && sh[0].chords[5].f.length === 4, 'ukulele: grip stored with its instrument', sh && sh[0].chords[5]);
+  await A.ev(`document.getElementById('inspX').click()`);
+  await A.go('/band'); await A.click('[data-set=instrument][data-v=guitar]');
+  await A.go('/grepen'); await A.click('[data-gtab=coll]');
+  check(await A.until(`return [...document.querySelectorAll('#gCards .inst')].map(e=>e.textContent).join()==='Ukelele'`), 'guitar: the ukulele grip in a collectie is labelled');
+  check(await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 148 ')`), 'guitar: library back to 6 strings');
+
   await A.go('/band');
   await A.click('[data-b=inv]');
   const invite = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);

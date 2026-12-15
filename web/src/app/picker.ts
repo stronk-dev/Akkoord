@@ -1,15 +1,16 @@
 // Chord library UI pieces, shared by the song inspector and the Grepen view:
 // grip grid (families), detail (big diagram, notes, embellishments) and the fret editor.
 
-import { NOTES, TUN, QUAL, IVN, ivName, rootOf, sufOf } from '../music/theory.ts';
+import { NOTES, QUAL, IVN, ivName, rootOf, sufOf } from '../music/theory.ts';
+import { tuningOf, blankGrip, stringNames, instById } from '../music/instrument.ts';
 import { grips, norm, FAM } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
 import { embell, nameSet, pcsOf } from '../music/embellish.ts';
 import { esc, look, settings, setSetting } from './core.ts';
 import type { Grip } from '../song/resolve.ts';
 
-export const cpGrip = (g: Grip): Grip => ({ n: g.n, b: g.b, f: g.f.slice(), g: g.g.slice(), ...(g.s ? { s: g.s } : {}) });
-export const sameShape = (a: Grip | null | undefined, b: Grip | null | undefined) => !!a && !!b && a.f.join() === b.f.join() && a.b === b.b;
+export const cpGrip = (g: Grip): Grip => ({ n: g.n, b: g.b, f: g.f.slice(), g: g.g.slice(), ...(g.s ? { s: g.s } : {}), ...(g.i ? { i: g.i } : {}) });
+export const sameShape = (a: Grip | null | undefined, b: Grip | null | undefined) => !!a && !!b && a.f.join() === b.f.join() && a.b === b.b && (a.i || '') === (b.i || '');
 
 export interface LibItem { fam: string; grp: string; cap: string; c: Grip }
 
@@ -41,12 +42,12 @@ export function library(root: number, q: string): LibItem[] {
 }
 
 function notesHtml(c: Grip): string {
-  const rt = rootOf(c.n), q = sufOf(c.n);
+  const rt = rootOf(c.n), q = sufOf(c.n), TUN = tuningOf(c).tun, N = c.f.length, sn = stringNames(instById(c.i).midi);
   let h = '';
-  for (let s = 0; s < 6; s++) {
+  for (let s = 0; s < N; s++) {
     if (c.f[s] < 0) continue;
     const pc = (TUN[s] + c.f[s]) % 12, iv = rt !== null ? ivName(q, (pc - rt + 12) % 12) : '';
-    h += `<span title="${NOTES[pc]}${iv ? ' = ' + esc((IVN as any)[iv] || iv) : ''} · ${6 - s}e snaar"><b>${NOTES[pc]}</b><i>${iv ? esc(iv) : '&nbsp;'}</i></span>`;
+    h += `<span title="${NOTES[pc]}${iv ? ' = ' + esc((IVN as any)[iv] || iv) : ''} · ${N - s}e snaar (${esc(sn[s])})"><b>${NOTES[pc]}</b><i>${iv ? esc(iv) : '&nbsp;'}</i></span>`;
   }
   return h;
 }
@@ -144,7 +145,7 @@ export class FretEditor {
       if (k === 'bm' && ed.b > 1) ed.b--;
       else if (k === 'bp' && ed.b < 20) ed.b++;
       else if (k === 'tm' || k === 'tp') return this.shift(k === 'tp' ? 1 : -1);
-      else if (k === 'clr') { ed.f = [0, 0, 0, 0, 0, 0]; ed.g = [0, 0, 0, 0, 0, 0]; ed.b = 1 }
+      else if (k === 'clr') { ed.f = ed.f.map(() => 0); ed.g = ed.g.map(() => 0); ed.b = 1 }
       else return;
       this.changed();
     });
@@ -160,7 +161,7 @@ export class FretEditor {
     if (this.rootMode) {
       const fr = r < 0 ? (ed.f[s] === 0 ? 0 : null) : (ed.f[s] === ed.b + r ? ed.f[s] : null);
       if (fr === null) return;
-      this.setRootPc((TUN[s] + fr) % 12); this.rootMode = false; this.changed(); return;
+      this.setRootPc((tuningOf(ed).tun[s] + fr) % 12); this.rootMode = false; this.changed(); return;
     }
     if (r < 0) { ed.f[s] = ed.f[s] === 0 ? -1 : 0; ed.g[s] = 0 }
     else {
