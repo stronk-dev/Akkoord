@@ -27,6 +27,7 @@ import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 import { initSearch } from './search.ts';
+import { initPills } from './takepills.ts';
 
 async function route() {
   const p = here();
@@ -228,6 +229,7 @@ initRehearsal();
 initOverleg();
 initTalk();
 initSearch();
+initPills();
 initGrepen();
 initBand();
 initIk();

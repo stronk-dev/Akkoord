@@ -6,8 +6,9 @@
 
 import { $, esc, api, app, on } from './core.ts';
 import { icon } from './icons.ts';
+import { takePills, type TakeCtx } from './takepills.ts';
 
-interface Hit { kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean }
+interface Hit { kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
 interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
 
 const HEAD: Record<string, [string, string]> = {
@@ -30,6 +31,7 @@ const CSS = `
 #srch .sropt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;background:none;border-radius:9px;padding:7px 8px;min-height:0;white-space:normal;font-weight:400;color:inherit;text-decoration:none}
 #srch .sropt .ic{width:18px;height:18px;flex:none;margin-top:2px;color:var(--mut)}
 #srch .sropt b{display:block;font-weight:600}#srch .sropt .small{display:block;color:var(--mut);overflow-wrap:anywhere}
+#srch .sropt .tpill .ic{width:12px;height:12px;margin-top:0}#srch .sropt>span{min-width:0}
 #srch .sropt[aria-selected=true]{background:var(--card);outline:2px solid var(--sup);outline-offset:-2px}
 #srch .srnote{padding:14px 12px;color:var(--mut)}
 @media (max-width:700px){#srch{padding:8px}#srch .srbox{max-height:calc(100vh - 16px)}}`;
@@ -75,8 +77,8 @@ function draw(res: Res | null, failed = false) {
     const [head, ic] = HEAD[g.kind] ?? [g.kind, 'search'];
     return `<h3 id="srh-${g.kind}">${head}</h3><div role="group" aria-labelledby="srh-${g.kind}">${g.hits.map(h => {
       const i = hits.push(h) - 1;
-      return `<a class="sropt" role="option" id="sro${i}" data-i="${i}" href="${esc(h.href)}" aria-selected="${i === 0}">${icon(ic)}<span><b>${esc(h.title)}</b>
-        ${h.sub || h.kept ? `<span class="small">${esc([h.sub, h.kept ? 'bewaard' : ''].filter(Boolean).join(' · '))}</span>` : ''}${h.hit ? `<span class="small">${esc(h.hit)}</span>` : ''}</span></a>`;
+      return `<a class="sropt" role="option" id="sro${i}" data-i="${i}" href="${esc(h.href)}" aria-selected="${i === 0}">${icon(ic)}<span><b>${esc(h.title)}</b>${h.subtitle ? ` <span class="tsub">${esc(h.subtitle)}</span>` : ''}
+        ${h.sub || (h.kept && !h.ctx) ? `<span class="small">${esc([h.sub, h.kept && !h.ctx ? 'bewaard' : ''].filter(Boolean).join(' · '))}</span>` : ''}${h.hit ? `<span class="small">${esc(h.hit)}</span>` : ''}${h.ctx ? takePills(h.ctx) : ''}</span></a>`;
     }).join('')}</div>`;
   }).join('');
   inp.setAttribute('aria-activedescendant', 'sro0');

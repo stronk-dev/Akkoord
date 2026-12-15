@@ -83,7 +83,8 @@ try {
   // Chapters get the setlist's songs, in order, breaks skipped.
   await A.click('[data-e=assign]');
   const named = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0]?.song===${s1.id}&&r.chapters[1]?.song===${s2.id}&&r`, 8000);
-  check(named && named.chapters[0].title === 'Eerste nummer' && named.chapters[1].item === 2, 'chapters linked to the setlist songs', named?.chapters ?? await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).chapters`));
+  check(named && named.chapters[0].title === '' && named.chapters[1].item === 2, 'chapters linked to the setlist songs (named by the song: no subtitle)', named?.chapters);
+  check(await A.until(`return [...document.querySelectorAll('#reSide .re-segs [data-si] b')].map(b=>b.textContent).filter(t=>t!=='Pauze').join('|')==='Eerste nummer|Tweede nummer'`), 'the editor names linked segments by their song');
   await A.click('[data-e=done]');
   await A.until(`return document.getElementById('recEd').hidden`);
 
@@ -250,7 +251,68 @@ try {
   // Planner day: one row for the sessie.
   await B.go('/planner/' + DAY.slice(0, 7));
   await B.click(`.pday[data-day="${DAY}"] .dn`);
-  check(await B.until(`return document.querySelector('#plRecs a[href="/opnames/sessie/${batch}"]')&&!document.querySelector('#plRecs a[href="/opnames/${take.id}"]')`), 'planner day: the sessie as one row');
+  check(await B.until(`return document.querySelector('#plRecs a[href="/opnames/sessie/${batch}"]')&&!document.querySelector('#plRecs a.rday[href="/opnames/${take.id}"]')`), 'planner day: the sessie as one row');
+  check(await B.until(`return document.querySelector('#plRecs .rdaytakes a[href="/opnames/${take.id}"] .tname')?.textContent==='Tweede nummer'`), 'planner day: the sessie lists its takes by name');
+
+  // ----- take naming and context pills (UX §4d): a segment "warmup" of Eerste nummer -----
+  {
+    const src = await A.ev(`return await (await fetch('/api/recordings/${id}')).json()`);
+    const chapters = src.chapters.map((c, i) => i === 0 ? { ...c, title: 'warmup', omit: false } : c);
+    const body = { name: src.name, day: src.day, part: src.part, event: src.event ?? 0, setlist: src.own_setlist ?? 0, state: src.state, duration: src.duration, skips: src.skips, gain: src.gain ?? 0, norm: src.norm !== false, chapters, rev: src.rev };
+    const put = await A.ev(`return await (await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})})).json()`);
+    await A.ev(`return (await fetch('/api/recordings/${id}/publish',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({rev:${put.rev}})})).status`);
+    const warm = await B.until(`const r=await (await fetch('/api/recordings')).json();return r.find(x=>x.take&&x.id!==${take.id})`, 60000);
+    check(warm && warm.name === 'Eerste nummer' && warm.subtitle === 'warmup' && warm.song === s1.id && !JSON.stringify(warm).includes('Eerste nummer: '), 'the take of "warmup" is named by its song, "warmup" its subtitle (never "Song: Song")', warm && { name: warm.name, subtitle: warm.subtitle, song: warm.song });
+    const pillTexts = (P, sel) => P.ev(`return [...document.querySelectorAll(${JSON.stringify(sel)} + ' .tpill')].map(p=>p.textContent.trim())`);
+    // The list, Per liedje: song, sessie, event and setlist pills.
+    await B.go('/opnames');
+    await B.click('#rList [data-mode=liedjes]');
+    const row = `#rList .rsg [data-id="${warm.id}"]`;
+    check(await B.until(`const b=document.querySelector('${row}');return b&&b.querySelector('.tname')?.textContent==='Eerste nummer'&&b.querySelector('.tsub')?.textContent==='warmup'`), 'list: "Eerste nummer" with subtitle "warmup"');
+    const lp = await pillTexts(B, `#rList .rsg li:has(> [data-id="${warm.id}"])`);
+    check(lp.includes('Eerste nummer') && lp.some(t => t.startsWith('Sessie ')) && lp.some(t => t.startsWith('Repetitie ')) && lp.includes('Repetitieset'), 'list: pills for the song, sessie, event and setlist', lp);
+    await B.click('#rList [data-mode=sessies]');
+    // The take page header.
+    await B.go('/opnames/' + warm.id);
+    check(await B.until(`const h=document.querySelector('#rMain .rhead h2');return h?.querySelector('.tname')?.textContent==='Eerste nummer'&&h.querySelector('.tsub')?.textContent==='warmup'`), 'take page: song title with subtitle "warmup"');
+    const hp = await pillTexts(B, '#rMain .rpills');
+    check(hp.includes('Eerste nummer') && hp.some(t => t.startsWith('Sessie ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
+    // No pill reveals the source: none points at it, none names it.
+    const hrefs = await B.ev(`return [...document.querySelectorAll('.tpill[data-href]')].map(p=>p.dataset.href)`);
+    check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
+    // The sessie page and the card.
+    await B.go('/opnames/sessie/' + batch);
+    check(await B.until(`const a=document.querySelector('#rMain .rbtakes a[href="/opnames/${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.closest('li').querySelector('.tpill')`), 'sessie page: the take with its subtitle and pills', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
+    await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
+    await B.go('/overleg/' + alg);
+    check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Sessie ')))`), 'Overleg card: name, subtitle and pills');
+    // ⌘K search.
+    await B.click('#srchBtn');
+    await B.ev(`const i=document.querySelector('#srch input');i.value='warmup';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+    check(await B.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.getAttribute('href').startsWith('/opnames/${warm.id}'));return o&&o.querySelector('b').textContent==='Eerste nummer'&&o.querySelector('.tsub')?.textContent==='warmup'&&o.querySelector('.tpill')`), 'search: the take by its song, subtitle and pills');
+    // A pill navigates (and closes the search).
+    await B.ev(`[...document.querySelectorAll('#srch .tpill[data-href^="/setlijsten/"]')][0].click()`);
+    check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten/${set.id}'&&document.getElementById('srch').hidden`), 'clicking the setlist pill opens the setlist');
+    await B.go('/opnames/' + warm.id);
+    await B.until(`return document.querySelector('#rMain .rpills .tpill[data-href^="/liedjes/"]')`);
+    await B.ev(`document.querySelector('#rMain .rpills .tpill[data-href^="/liedjes/"]').click()`);
+    check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/liedjes/${s1.id}'`), 'clicking the song pill opens the song');
+    // The mini player carries the name and the pills.
+    await B.go('/opnames/' + warm.id);
+    await B.until(`return document.getElementById('rPlay')`);
+    await tap(B, '#rPlay');
+    await B.until(`return !document.getElementById('recAudio').paused`);
+    await B.click('[data-nav=setlijsten]');
+    check(await B.until(`const m=document.getElementById('recMini');return !m.hidden&&m.querySelector('b').textContent==='Eerste nummer · warmup'&&m.querySelector('.tpill')`), 'mini player: "Eerste nummer · warmup" with pills');
+    await B.ev(`document.getElementById('recAudio').pause()`);
+    // Phone width: nothing sticks out sideways.
+    await B.size(390, 844);
+    await B.go('/opnames/' + warm.id);
+    check(await B.until(`const h=document.querySelector('#rMain .rhead');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
+    await B.go('/opnames');
+    check(await B.until(`const l=document.getElementById('rList');return l&&l.querySelector('.tpill')&&l.scrollWidth<=l.clientWidth+1`), 'phone: the list with pills does not overflow');
+    await B.size(1400, 900);
+  }
   await B.go('/opnames/' + take.id);
   await B.until(`return document.querySelector('#rMain [data-a=keep]')`);
 

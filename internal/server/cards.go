@@ -214,12 +214,29 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 		}
 		out := map[string]any{"kind": "recording", "id": rec.ID, "title": rec.Name, "day": rec.Day, "duration": rec.Duration, "take": rec.Take, "href": "/opnames/" + id}
 		out["comments"] = s.st.RecCommentCount(ctx, rec.ID)
+		out["subtitle"], out["ctx"] = rec.Subtitle, rec.Ctx()
+		if rec.Song != 0 { // the song's key facts, live (never its text)
+			if d, err := s.st.Song(ctx, ws, rec.Song); err == nil {
+				out["song_meta"] = map[string]any{"artist": d.Artist, "key": d.Key, "tempo": songTempo(d.Body), "status": d.Status}
+			}
+		}
 		if sc.Chapter != "" {
 			ch, ok := chapterOf(rec, sc.Chapter)
 			if !ok {
 				return gone(sc.Kind)
 			}
-			out["chapter"] = map[string]any{"id": ch.ID, "title": ch.Title, "start": ch.Start, "end": ch.End}
+			// A chapter by its song (live) and its own title as subtitle (takename.go).
+			st := ""
+			if ch.Song != 0 {
+				if d, err := s.st.Song(ctx, ws, ch.Song); err == nil {
+					st = d.Title
+				}
+			}
+			t, sub := store.TakeName(ch.Title, st, "")
+			if sub != "" {
+				t += " · " + sub
+			}
+			out["chapter"] = map[string]any{"id": ch.ID, "title": t, "start": ch.Start, "end": ch.End}
 			out["wave"] = miniWave(rec, ch.Start, ch.End)
 		} else {
 			out["wave"] = miniWave(rec, 0, rec.Duration)
@@ -250,7 +267,7 @@ func (s *server) batchCard(r *http.Request, id int64) map[string]any {
 		if i == 0 {
 			out["day"], out["part"], out["event_kind"], out["title"] = rec.Day, partLabel[rec.Part], rec.EventKind, rec.SetName
 		}
-		takes = append(takes, map[string]any{"id": rec.ID, "title": rec.Name, "duration": rec.Duration, "comments": s.st.RecCommentCount(ctx, rec.ID)})
+		takes = append(takes, map[string]any{"id": rec.ID, "title": rec.Name, "subtitle": rec.Subtitle, "duration": rec.Duration, "comments": s.st.RecCommentCount(ctx, rec.ID)})
 	}
 	if len(takes) == 0 {
 		return gone("sessie")
@@ -325,7 +342,11 @@ func (s *server) spaceCard(r *http.Request, space int64, sc storedCard) map[stri
 		if !ok {
 			return gone(it.Kind)
 		}
+		// Title and subtitle only: the other band sees nothing else of ours (no pills).
 		out["title"], out["day"], out["duration"], out["audio"], out["take"] = rec.Name, rec.Day, rec.Duration, base+"/audio", rec.Take
+		if rec.Subtitle != "" {
+			out["subtitle"] = rec.Subtitle
+		}
 		out["wave"] = miniWave(rec, 0, rec.Duration)
 		if it.Chapter != "" {
 			ch, ok := chapterOf(rec, it.Chapter)

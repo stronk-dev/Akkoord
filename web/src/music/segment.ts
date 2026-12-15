@@ -253,18 +253,23 @@ export function propose(labels: Label[], duration: number, o: ProposeOpts = {}, 
   const chapters: Chapter[] = runs.filter(r => r.end - r.start >= minMusic).map((r, i) => ({
     start: round(Math.max(0, r.start - pad)), end: round(Math.min(duration, r.end + pad)), title: `Nummer ${i + 1}`,
   }));
-  return { chapters, skips: complement(chapters, duration, minSkip) };
+  // Silence before the first song and after the last one is always skipped, however short:
+  // a played sliver at either end is never what the band wants to hear.
+  return { chapters, skips: complement(chapters, duration, minSkip, 0) };
 }
 
-/** The parts of [0, duration] outside the spans, at least minLen long. */
-export function complement(spans: Span[], duration: number, minLen = 0): Span[] {
+/**
+ * The parts of [0, duration] outside the spans, at least minLen long; the
+ * part before the first span and after the last at least edgeMin long.
+ */
+export function complement(spans: Span[], duration: number, minLen = 0, edgeMin = minLen): Span[] {
   const out: Span[] = [];
   let t = 0;
-  for (const s of spans) {
-    if (s.start - t >= Math.max(minLen, 1e-6)) out.push({ start: round(t), end: round(s.start) });
+  for (const [i, s] of spans.entries()) {
+    if (s.start - t >= Math.max(i ? minLen : edgeMin, 1e-3)) out.push({ start: round(t), end: round(s.start) });
     t = Math.max(t, s.end);
   }
-  if (duration - t >= Math.max(minLen, 1e-6)) out.push({ start: round(t), end: round(duration) });
+  if (duration - t >= Math.max(spans.length ? edgeMin : minLen, 1e-3)) out.push({ start: round(t), end: round(duration) });
   return out;
 }
 
@@ -350,12 +355,20 @@ export function addSpan(spans: Span[], add: Span): Span[] {
 
 // ---------- chapters <-> setlist ----------
 export interface SetItemRef { song?: number; break?: boolean }
-/** Give the chapters the setlist's songs in order (breaks skipped); extra chapters keep theirs. */
+/**
+ * Give the chapters the setlist's songs in order (breaks skipped); extra
+ * chapters keep theirs. A linked chapter's title is its subtitle (takename.ts):
+ * an automatic name ("Nummer N", empty, the old song's title) becomes empty,
+ * one given by hand ("eerste poging") stays.
+ */
 export function assignSetlist(chs: Chapter[], items: SetItemRef[], titleOf: (song: number) => string): Chapter[] {
   const songs = items.map((it, i) => ({ it, i })).filter(x => x.it.song && !x.it.break);
+  const auto = (c: Chapter) => !c.title.trim() || /^Nummer( \d+)?$/.test(c.title) || (!!c.song && c.title === titleOf(c.song));
   return chs.map((c, k) => {
     const s = songs[k];
-    return s ? { ...c, song: s.it.song, item: s.i, title: titleOf(s.it.song!) || c.title } : c;
+    if (!s) return c;
+    const st = titleOf(s.it.song!);
+    return { ...c, song: s.it.song, item: s.i, title: auto(c) || (!!st && c.title.trim().toLocaleLowerCase('nl') === st.toLocaleLowerCase('nl')) ? '' : c.title };
   });
 }
 

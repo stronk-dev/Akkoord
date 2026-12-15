@@ -33,6 +33,9 @@ type SearchHit struct {
 	T     *float64 `json:"t,omitempty"` // a recording: seconds of the hit (marker, timed comment)
 	Take  bool     `json:"take,omitempty"`
 	Kept  bool     `json:"kept,omitempty"`
+	// A recording: its subtitle and context pills (takename.go).
+	Subtitle string   `json:"subtitle,omitempty"`
+	Ctx      *TakeCtx `json:"ctx,omitempty"`
 }
 
 // SearchLimit is the most hits per group.
@@ -283,7 +286,7 @@ func (s *Store) searchRecordings(ctx context.Context, ws int64, m Member, q stri
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.name, r.day, r.chapters_json, r.source_rev > 0, r.kept FROM recordings r
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, `+takeNameSQL("r")+`, r.day, r.chapters_json, r.source_rev > 0, r.kept FROM recordings r
 		WHERE r.workspace_id = ? AND r.visibility = 'band' AND r.parent_id IS NULL AND r.state != 'uploading'
 		ORDER BY r.day DESC, r.id DESC`, ws)
 	if err != nil {
@@ -382,6 +385,10 @@ func (s *Store) searchRecordings(ctx context.Context, ws int64, m Member, q stri
 			continue
 		}
 		h.Hit = hit
+		if rec, err := s.Recording(ctx, ws, h.ID); err == nil {
+			c := rec.Ctx()
+			h.Title, h.Subtitle, h.Ctx = rec.Name, rec.Subtitle, &c
+		}
 		if h.T != nil {
 			h.Href += "?t=" + strconv.FormatFloat(*h.T, 'f', -1, 64)
 		}
