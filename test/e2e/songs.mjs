@@ -210,6 +210,12 @@ try {
     let bumps = 0;
     for (; bumps < 3 && !(await pg()); bumps++) { await A.ev(`document.querySelector('[data-ts="1"]').click()`); await sleep(400) }
     const n = +(await pg()).split('/')[1] || 1;
+    // The stage controls never overlap each other (or the dots) and stay on screen.
+    const lay = await A.ev(`const nav=document.getElementById('stageNav');const els=[...nav.children].filter(e=>e.offsetParent&&e.getBoundingClientRect().width>0);
+      const r=els.map(e=>[e.id||e.className||e.tagName,e.getBoundingClientRect()]);const hits=[];
+      for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++){const a=r[i][1],b=r[j][1];if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)hits.push(r[i][0]+'/'+r[j][0])}
+      const nb=nav.getBoundingClientRect();return {hits,inside:nb.left>=0&&nb.right<=innerWidth+1&&nb.bottom<=innerHeight+1,dotsInNav:nav.contains(document.getElementById('stageDots'))}`);
+    check(!lay.hits.length && lay.inside && lay.dotsInNav, `carousel ${tag}: stage controls, mascot and page dots do not overlap`, lay);
     check(n >= 2, `stage carousel (${tag}): the song has several pages`, await pg());
     if (n >= 2) {
       await A.click('#stageDots [data-pg="0"]'); await rest();
@@ -265,6 +271,7 @@ try {
   await setSrc(A, long + Array.from({ length: 14 }, (_, i) => `[Coda ${i}]\nAm7    Dmaj7\nla la la la la la la\nC   G   F\nla la la la\n`).join('\n')); await sleep(400);
   await A.click('#sStage'); await sleep(500);
   await carousel('ipad-landscape', 1180, 820);
+  await carousel('ipad-1024', 1024, 768);
   await carousel('phone', 390, 844);
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
   await setSrc(A, long); await sleep(400);

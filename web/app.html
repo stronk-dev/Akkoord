@@ -550,7 +550,7 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 /* ---- stage + print ---- */
 #stage{position:fixed;inset:0;background:#fff;z-index:50;display:grid;place-items:center;overflow:hidden;cursor:grab;touch-action:pan-y}#stage:not(.scroll)>*{grid-area:1/1}#stage:not(.scroll)>.ak-page[hidden]{display:block!important;visibility:hidden}#stage.moving>*{will-change:translate;box-shadow:0 0 0 1px #0000000d,0 0 28px #0000001f}#stage.grabbing{cursor:grabbing;user-select:none}#stage.scroll{touch-action:auto}
 #stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
-#stageDots{position:fixed;left:50%;bottom:14px;translate:-50% 0;z-index:51;display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:20px;background:#f6f3efd9;color:#6b645c;font-size:12.5px;font-variant-numeric:tabular-nums}#stageDots[hidden]{display:none}#stageDots button{width:10px;height:10px;min-width:0;min-height:0;padding:0;border-radius:50%;border:1.5px solid #8a8078;background:transparent}#stageDots button.on{background:var(--acc);border-color:var(--acc);width:22px;border-radius:6px}#stageDots span{margin-left:4px}@media (max-width:700px){#stageDots{bottom:auto;top:8px}}
+#stageDots{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:12px;background:#f6f3efcc;color:#6b645c;font-size:12.5px;font-variant-numeric:tabular-nums;flex:none}#stageDots:not([hidden])~#stageP{display:none}#stageDots[hidden]{display:none}#stageDots button{width:10px;height:10px;min-width:0;min-height:0;padding:0;border-radius:50%;border:1.5px solid #8a8078;background:transparent}#stageDots button.on{background:var(--acc);border-color:var(--acc);width:22px;border-radius:6px}#stageDots span{margin-left:4px}@media (max-width:700px){}
 #stageNav{position:fixed;right:12px;bottom:10px;z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}
 #stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8;min-width:38px}
 #stageNav .grp{display:inline-flex;align-items:center;gap:4px;background:#f6f3efcc;border-radius:12px;padding:3px}
@@ -562,13 +562,13 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 #stageNav{max-width:calc(100vw - 24px)}
 #stageNav button{white-space:nowrap}
 @media (max-width:760px){
-  #stageNav{max-width:calc(100vw - 12px);bottom:6px;right:6px;gap:3px;overflow-x:auto;background:#fff;border-radius:12px}
+  #stageNav{max-width:calc(100vw - 12px);bottom:6px;right:6px;gap:3px;flex-wrap:wrap;justify-content:flex-end;row-gap:4px;background:#fff;border-radius:12px;padding:3px}
   #stageNav .grp{gap:1px;padding:1px}
   #stageNav button{padding:4px;min-width:30px;font-size:12px;white-space:nowrap}
   #stageNav b{font-size:11px;min-width:2em}
   #stageMascot{display:none}
   #stageQ:not(:empty){position:fixed;left:8px;bottom:48px;max-width:90vw;background:#fff;font-size:12px}
-  #stageX{position:sticky;right:0;font-size:0!important}
+  #stageX{font-size:0!important}
   #stageX:after{content:'×';font-size:20px}
 }
 #stageBar{position:fixed;left:0;right:0;bottom:0;height:4px;z-index:51;background:#0001}#stageBar i{display:block;height:100%;width:0;background:var(--acc)}
@@ -739,8 +739,7 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
 <div id="toast" role="status" hidden></div>
 <div id="stage" hidden></div>
 <div id="stageBar" hidden><i></i></div>
-<div id="stageDots" hidden></div>
-<div id="stageNav" hidden><akkoord-mascot id="stageMascot"></akkoord-mascot>
+<div id="stageNav" hidden><akkoord-mascot id="stageMascot"></akkoord-mascot><span id="stageDots" hidden></span>
   <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
