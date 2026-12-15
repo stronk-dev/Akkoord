@@ -198,6 +198,20 @@ try {
   check(dme && dme.name === 'Anna', 'device link: second device is Anna');
   check((await A.ev(`return (await (await fetch('/api/members')).json()).length`)) === 2, 'device link: no new member');
 
+  // Revoke another device, then recover from a clean browser with no active sessions.
+  await A.send('Page.bringToFront');
+  await A.click('#myDevices summary');
+  check(await A.until(`return !!document.querySelector('[data-signout]')`), 'devices: paired browser listed');
+  await A.click('[data-signout]'); await A.click('[data-signout]');
+  check(await D.until(`return (await fetch('/api/me')).status===401`), 'devices: paired browser signed out');
+  await A.until(`return !document.querySelector('[data-signout]')`);
+  await A.click('#generate');
+  const words = await A.until(`const w=[...document.querySelectorAll('#draft .words span')];return w.length===12&&w.map(s=>s.lastChild.textContent.trim()).join(' ')`);
+  check(!!words, 'recovery: twelve words');
+  check(await A.ev(`return !JSON.stringify([localStorage,sessionStorage,location.href]).includes(${JSON.stringify(words)})`),'recovery: no phrase in storage or URL');
+  await A.click('#activate');
+  check(await A.until(`return document.querySelector('#personal').textContent.includes('Herstelcode actief') && !document.querySelector('.words')`), 'recovery: confirmed and hidden');
+
   // Logout drops band collecties from the device.
   await A.click('[data-b=out]');
   check(await A.until(`return document.getElementById('bBand').textContent.includes('Niet aangemeld')`), 'logout: back to logged out');
@@ -205,6 +219,17 @@ try {
   check(!(await A.setNames()).some(n => n.startsWith('Versie')), 'logout: band collecties removed from device', await A.setNames());
   check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'logout: session gone');
 
+  await D.send('Page.bringToFront');
+  await D.size(375,750);
+  await D.go('/band'); await D.click('#restore summary');
+  await D.type('#restoreWords', words);
+  await D.click('#restoreForm button');
+  check(await D.until(`const r=await fetch('/api/me');return r.ok&&(await r.json()).id===${dme.id}&&!!document.querySelector('#generate')`), 'recovery: original member restored, can create a fresh code');
+  check(await D.ev(`return (await (await fetch('/api/members')).json()).length===2`),'recovery: no duplicate member');
+  await D.click('#generate');
+  check(await D.until(`return !!document.querySelector('#activate') && document.querySelector('#vBand').scrollWidth<=375`),'recovery: words fit mobile');
+  await D.click('#discard');
+  await D.size(1280,900);
   // Bas removes Anna (two clicks): her other device is logged out too.
   await B.go('/band'); await B.until(`return document.querySelector('[data-rm]')`);
   await B.click('[data-rm]'); await B.click('[data-rm]');

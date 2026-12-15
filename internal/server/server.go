@@ -80,7 +80,14 @@ func New(db *sql.DB) http.Handler {
 	mux.HandleFunc("GET /api/s/{token}", limits.limit(s.getShared))
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
 
+	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
+
 	// Member API.
+	mux.Handle("GET /api/account", s.auth(s.account))
+	mux.Handle("DELETE /api/devices/{ref}", s.auth(s.revokeDevice))
+	mux.Handle("POST /api/account/preview", s.auth(s.previewRecovery))
+	mux.Handle("POST /api/account/activate", s.auth(s.activateRecovery))
+	mux.Handle("POST /api/account/merge-proof", s.auth(s.mergeProof))
 	mux.Handle("GET /api/requests", s.auth(s.requests))
 	mux.Handle("POST /api/requests/{id}", s.auth(s.decide))
 	mux.Handle("GET /api/links", s.auth(s.links))
@@ -214,7 +221,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			writeErr(w, http.StatusUnauthorized, "not logged in")
 			return
 		}
-		m, refreshed, err := s.st.SessionMemberRefresh(r.Context(), c.Value)
+		m, refreshed, err := s.st.SessionMemberRefresh(r.Context(), c.Value, deviceLabel(r.UserAgent()))
 		if errors.Is(err, store.ErrNotFound) {
 			clearSession(w, r)
 			writeErr(w, http.StatusUnauthorized, "not logged in")

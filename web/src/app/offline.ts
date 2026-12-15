@@ -42,7 +42,7 @@ export function initOffline() {
   addEventListener('online', () => { warm() });
   addEventListener('offline', () => noteNet(false));
   if (!navigator.onLine) noteNet(false);
-  on('me', () => { if (app.me) setTimeout(() => warm(), 3000) });
+  on('me', () => { if (app.me) setTimeout(() => warm(), 3000); else clearOffline() });
   if (!('serviceWorker' in navigator) || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) return;
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => setTimeout(() => warm(), 3000)).catch(() => { /* unsupported */ });
 }

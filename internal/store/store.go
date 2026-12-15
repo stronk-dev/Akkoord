@@ -83,23 +83,26 @@ type Member struct {
 // SessionMember resolves a session token. It refreshes last_seen_at at most
 // daily; Refreshed tells the caller to re-issue the cookie (sliding expiry).
 func (s *Store) SessionMember(ctx context.Context, token string) (Member, error) {
-	m, _, err := s.SessionMemberRefresh(ctx, token)
+	m, _, err := s.SessionMemberRefresh(ctx, token, "")
 	return m, err
 }
 
-func (s *Store) SessionMemberRefresh(ctx context.Context, token string) (Member, bool, error) {
+func (s *Store) SessionMemberRefresh(ctx context.Context, token, label string) (Member, bool, error) {
 	var m Member
-	var lastSeen int64
+	var lastSeen, seen int64
 	h := HashToken(token)
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT m.id, m.display_name, w.id, w.name, s.last_seen_at
+		SELECT m.id, m.display_name, w.id, w.name, s.last_seen_at,coalesce(s.seen,0)
 		FROM sessions s JOIN members m ON m.id = s.member_id JOIN workspaces w ON w.id = m.workspace_id
-		WHERE s.token_hash = ? AND m.removed_at IS NULL`, h).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &lastSeen)
+		WHERE s.token_hash = ? AND m.removed_at IS NULL`, h).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &lastSeen, &seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, false, ErrNotFound
 	}
 	if err != nil {
 		return m, false, err
+	}
+	if label != "" && now()-seen > 300 {
+		s.DB.ExecContext(ctx, `UPDATE sessions SET seen=unixepoch(),device=? WHERE token_hash=?`, label, h)
 	}
 	if now()-lastSeen > 86400 {
 		s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`, now(), h)
@@ -162,7 +165,7 @@ func (s *Store) RemoveMember(ctx context.Context, workspaceID, memberID int64) e
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE members SET removed_at = ? WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, now(), memberID, workspaceID)
+	res, err := tx.ExecContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, now(), memberID, workspaceID)
 	if err != nil {
 		return err
 	}

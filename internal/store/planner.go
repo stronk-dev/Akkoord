@@ -478,9 +478,9 @@ func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
 // ---------- merging duplicate members ----------
 
 // MergeMember folds member `from` into member `into` (same band, both active):
-// devices, availability (into's answer wins), roles (union) and authorship
+// availability (into's answer wins), roles (union) and authorship
 // move over, then `from` is deleted.
-func (s *Store) MergeMember(ctx context.Context, ws, from, into int64) error {
+func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, targetSession string) error {
 	if from == into {
 		return ErrConflict
 	}
@@ -489,20 +489,20 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE id IN (?, ?) AND workspace_id = ? AND removed_at IS NULL`, from, into, ws).Scan(&n); err != nil {
+	// Take the write lock and verify both sessions before touching either identity.
+	err = affected(tx.ExecContext(ctx, `UPDATE sessions SET merge_hash=NULL WHERE member_id=? AND merge_hash=? AND merge_into=? AND merge_until>unixepoch()
+ AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND member_id=?)
+ AND (SELECT count(*) FROM members WHERE id IN (?,?) AND workspace_id=? AND removed_at IS NULL)=2`,
+		from, HashToken(proof), into, HashToken(targetSession), into, from, into, ws))
+	if err != nil {
 		return err
 	}
-	if n != 2 {
-		return ErrNotFound
-	}
 	for _, q := range []string{
-		`UPDATE sessions SET member_id = ?2 WHERE member_id = ?1`,
-		`UPDATE invites SET member_id = ?2 WHERE member_id = ?1`,
+		// Deletion cascades to source sessions and pairing links. Never transfer logins.
 		`UPDATE invites SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE revisions SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE share_links SET created_by = ?2 WHERE created_by = ?1`,
-		`UPDATE join_requests SET approved_by = ?2 WHERE approved_by = ?1`,
+
 		`UPDATE events SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE events SET updated_by = ?2 WHERE updated_by = ?1`,
 		`UPDATE calendar_feeds SET created_by = ?2 WHERE created_by = ?1`,

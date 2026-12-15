@@ -15,7 +15,7 @@ const SHELL_URL = '/liedjes';
 const TIMEOUT = 4000;
 
 // Never cache: public token lookups, approval polling, auth, the live channel.
-const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live)/;
+const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|account|devices|recover)/;
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
