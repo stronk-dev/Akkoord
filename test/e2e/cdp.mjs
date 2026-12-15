@@ -38,11 +38,14 @@ for (let i = 0; i < 50; i++) { try { ver = await (await fetch(`http://127.0.0.1:
 const ws = new WebSocket(ver.webSocketDebuggerUrl);
 await new Promise(r => ws.onopen = r);
 let seq = 0; const waits = new Map(); export const errors = [];
+/** Raw CDP event listeners (e.g. Fetch.requestPaused): f(message). */
+export const listeners = new Set();
 ws.onmessage = ev => {
   const m = JSON.parse(ev.data);
   if (m.id && waits.has(m.id)) { const w = waits.get(m.id); waits.delete(m.id); m.error ? w.rej(new Error(JSON.stringify(m.error))) : w.res(m.result) }
   if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value).join(' '));
+  if (m.method) for (const f of listeners) f(m);
 };
 const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) });
 
@@ -60,6 +63,7 @@ export async function page(BASE, opts = {}) {
     newTab: () => page(BASE, { browserContextId }),
     closeTab: () => send('Target.closeTarget', { targetId }),
     send: (method, params = {}) => send(method, params, sessionId),
+    sessionId,
     async go(path) {
       await send('Page.bringToFront', {}, sessionId); // background tabs get no animation frames
       await send('Page.navigate', { url: BASE + path }, sessionId);

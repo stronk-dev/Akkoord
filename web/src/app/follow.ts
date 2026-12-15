@@ -1,16 +1,19 @@
 // Play along: a small dock with one transport (play/pause, ±5 s, count-in,
-// tempo, metronome) over a local file, an external link with manual timing or the
-// metronome alone). While it runs, the section being played is highlighted on
-// the sheet and on stage, and the stage turns its pages to follow it.
+// tempo, metronome) over a local file, the band's reference take, the song's
+// YouTube/Spotify link (embedded player, or a new tab with a manual clock when
+// embeds are off, signed out or failing) or the metronome alone. While it runs,
+// the section being played is highlighted on the sheet and on stage, and the
+// stage turns its pages to follow it. On stage a compact control names the
+// source; the dock may fold away there and keeps playing.
 
-import { $, esc, load, store, toast, bp } from './core.ts';
+import { $, app, esc, load, settings, store, toast, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/timeline.ts';
 import { mediaOf, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, urlSource, manualClock, type Source } from './player.ts';
+import { audioSource, urlSource, manualClock, youtubeSource, spotifySource, type Source, type EmbedProblem } from './player.ts';
 import { songReference } from './recordings.ts';
 
 export interface Shown { key: string; body: string; editable: boolean; song?: number } // song: the band song's id (for its reference take)
@@ -34,6 +37,19 @@ let cur = -1, staged = -1, timer = 0, busy = false;
 let ref: Awaited<ReturnType<typeof songReference>> = null, refFor = 0;
 
 const stageOpen = () => !$('stage').hidden;
+/** Embedded YouTube/Spotify players: only for signed-in members, unless switched off in Instellingen. */
+export const embedsAllowed = () => !!app.me && settings.embeds !== false;
+// The chosen source per song on this device: a link's URL or 'ref'.
+const LS_PICK = 'akkoord.play.src';
+const picked = (k: string): string => load<Record<string, string>>(LS_PICK, {})[k] ?? '';
+function remember(v: string) {
+  if (!key) return;
+  const m = load<Record<string, string>>(LS_PICK, {});
+  if (v) m[key] = v; else delete m[key];
+  store(LS_PICK, m);
+}
+let gen = 0; // bumps when the source changes: a late embed load is dropped
+let wantPlay = false; // play as soon as the chosen source is ready (the stage's play button)
 
 // ---------- clock ----------
 function now(): number {
@@ -73,8 +89,9 @@ function seek(t: number) {
 
 function stopAll() {
   if (metro) { metro.stop(); metro = null }
+  gen++;
   media?.destroy(); media = null; mediaId = ''; metroPos = 0; mode = 'none';
-  if (dock) $('dkMedia').replaceChildren();
+  if (dock) { $('dkMedia').replaceChildren(); note('') }
 }
 
 // ---------- the song ----------
@@ -84,7 +101,14 @@ function sync(): boolean {
   if (s.key !== key) { // another song: start over
     stopAll(); key = s.key; cur = -1; staged = -1; bpmSet = false;
     ref = null; refFor = s.song ?? 0;
-    if (refFor) { const want = refFor; songReference(want).then(r => { if (refFor === want) { ref = r; if (dock) drawSources() } }).catch(() => {}) }
+    if (refFor) {
+      const want = refFor;
+      songReference(want).then(r => {
+        if (refFor !== want) return;
+        ref = r;
+        if (dock) { drawSources(); if (r && mode === 'none' && picked(key) === 'ref') choose('ref') }
+      }).catch(() => {});
+    }
     if (dock) drawSources();
   }
   if (s.body !== body) {
@@ -99,8 +123,28 @@ function sync(): boolean {
 function mediaLinks(): { m: Media; label: string }[] {
   return (song.meta.link || '').split('\n').map(l => l.trim()).flatMap(l => {
     const m = mediaOf(l);
-    return m ? [{ m, label: m.kind === 'spotify' ? 'Spotify' : /music\.youtube/.test(l) ? 'YouTube Music' : 'YouTube' }] : [];
+    return m ? [{ m, label: mediaLabel(m, l) }] : [];
   });
+}
+export const mediaLabel = (m: Media, url: string) => m.kind === 'spotify' ? 'Spotify' : /music\.youtube/.test(url) ? 'YouTube Music' : 'YouTube';
+/** This device's pick for the song, else its first link. */
+function pickId(): string {
+  const p = picked(key), links = mediaLinks();
+  if (p === 'ref') return ref ? 'ref' : '';
+  const i = links.findIndex(l => l.m.url.trim() === p);
+  return i >= 0 ? 'm' + i : links.length ? 'm0' : '';
+}
+/** The source to start when the dock opens: a link only as an embed (a new tab is never opened unasked). */
+function preferred(): string {
+  const id = pickId();
+  return id[0] === 'm' && !embedsAllowed() ? '' : id;
+}
+/** What plays, by name (dock and stage). */
+function sourceName(): string {
+  if (mode === 'metro') return 'Metronoom';
+  if (mode === 'media' && media) return media.label;
+  const id = pickId(), l = id[0] === 'm' ? mediaLinks()[+id.slice(1)] : null;
+  return l ? l.label : id === 'ref' && ref ? (ref.reference ? 'Referentie-take' : 'Nieuwste take') : '';
 }
 
 // ---------- highlight + stage ----------
@@ -112,6 +156,7 @@ function paint() {
 const watch = new MutationObserver(() => { if (dock) paint() });
 
 function tick() {
+  drawStage();
   if (!dock) return;
   if (!sync()) { $('dkSec').textContent = 'Pauze'; return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
@@ -150,9 +195,9 @@ function markNext() {
 
 // ---------- dock ----------
 function drawSources() {
-  const links = mediaLinks();
-  $('dkSrc').innerHTML = links.map(({ m, label }, i) =>
-    `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="Open ${label} in een nieuw tabblad. Start de klok zelf.">${icon('listen')} ${esc(label)} ↗</button>`).join('') +
+  const links = mediaLinks(), emb = embedsAllowed();
+  $('dkSrc').innerHTML = links.map(({ label }, i) =>
+    `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="${emb ? `${label} speelt hier, ingesloten. Het blad volgt de speler.` : `Open ${label} in een nieuw tabblad. Start de klok zelf.${app.me ? ' (Insluiten staat uit in Instellingen.)' : ''}`}">${icon(emb ? 'play' : 'listen')} ${esc(label)}${emb ? '' : ' ↗'}</button>`).join('') +
     (ref ? `<button class="sm" data-src="ref" aria-pressed="${mediaId === 'ref'}" data-tip="${ref.reference ? `De referentie van de band${ref.by ? `, gekozen door ${esc(ref.by)}` : ''}` : 'Er is nog geen referentie gekozen: dit is de nieuwste take'} (${esc(ref.rec.day)})">${icon('wave')} ${ref.reference ? 'Referentie-take' : 'Nieuwste take'}</button>` : '') +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>`;
@@ -164,20 +209,46 @@ function draw() {
   $('dkBpm').textContent = String(Math.round(bpm));
   $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
   $('dkHint').hidden = !(mode === 'media' && media && !media.synced);
+  const emb = mode === 'media' && (media?.kind === 'youtube' || media?.kind === 'spotify');
+  dock.classList.toggle('dk-emb', emb);
+  const mb = $('dkMin');
+  mb.hidden = !emb && !dock.classList.contains('dk-min');
+  mb.setAttribute('aria-pressed', String(dock.classList.contains('dk-min')));
+  mb.innerHTML = icon(dock.classList.contains('dk-min') ? 'up' : 'down');
+  mb.dataset.tip = dock.classList.contains('dk-min') ? 'Speler weer tonen' : 'Speler inklappen (blijft spelen)';
   tick();
 }
+/** A message under the player: a problem with the embed, always with the way out. */
+function note(html: string) {
+  if (!dock) return;
+  const n = $('dkNote');
+  n.innerHTML = html; n.hidden = !html;
+}
+const tabLink = (url: string) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-a="tab">${icon('open')} Openen in nieuw tabblad</a>`;
+/** The link plays outside Akkoord: a manual clock here, and the way to open it. */
+function external(l: { m: Media; label: string }, why: string, open: boolean) {
+  if (open) window.open(l.m.url, '_blank', 'noopener,noreferrer');
+  wantPlay = false; // a manual clock starts when the music does: by hand
+  media = manualClock(l.label + (why ? ' (handmatig)' : '')); mode = 'media';
+  if (l.m.kind === 'youtube' && l.m.start) media.seek(l.m.start);
+  $('dkMedia').innerHTML = why
+    ? `<div class="dk-fail" role="status">${icon('warn')} <span><b>${esc(why)}</b> ${tabLink(l.m.url)} en start de klok hier zelf (afspelen hieronder).</span></div>`
+    : `<span class="small">${esc(l.label)} opent apart. Start de klok hier zelf. <a href="${esc(l.m.url)}" target="_blank" rel="noopener noreferrer">Opnieuw openen ↗</a></span>`;
+  dock?.classList.remove('dk-min');
+}
 
-async function choose(id: string) {
+async function choose(id: string, pick = false) {
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
   if (id === 'ref') {
     if (!ref || mediaId === 'ref') return;
+    if (pick) remember('ref');
     stopAll(); mediaId = 'ref';
     const r = ref, c = r.chapter;
     media = r.rec.take ? urlSource(bp(`/api/recordings/${r.rec.id}/audio`), r.reference ? 'Referentie-take' : 'Nieuwste take', $('dkMedia'))
       : urlSource(bp(`/api/recordings/${r.rec.id}/audio`), 'Opname', $('dkMedia'), c.start, c.end);
     mode = 'media';
     $('plAudio').addEventListener('seeked', tick);
-    draw(); return;
+    draw(); startWanted(); return;
   }
   if (id === 'metro') {
     if (mode === 'metro') { pause(); mode = 'none'; metroPos = 0 }
@@ -185,13 +256,34 @@ async function choose(id: string) {
     draw(); return;
   }
   const l = mediaLinks()[+id.slice(1)];
-  if (!l || mediaId === id) return;
+  if (!l || mediaId === id && !media?.label.endsWith('(handmatig)')) return;
+  if (pick) remember(l.m.url.trim());
   stopAll(); mediaId = id; draw();
-  window.open(l.m.url, '_blank', 'noopener,noreferrer');
-  media = manualClock(l.label); mode = 'media';
-  if (l.m.kind === 'youtube' && l.m.start) media.seek(l.m.start);
-  $('dkMedia').innerHTML = `<span class="small">${esc(l.label)} opent apart. Start de klok hier zelf. <a href="${esc(l.m.url)}" target="_blank" rel="noopener noreferrer">Opnieuw openen ↗</a></span>`;
-  draw();
+  if (!embedsAllowed()) { external(l, '', true); draw(); return }
+  if (!navigator.onLine) { external(l, `Geen internet: ${l.label} kan hier niet spelen.`, false); draw(); return }
+  const g = gen, box = $('dkMedia');
+  box.innerHTML = `<span class="small">${esc(l.label)} laden…</span>`;
+  const problem = (p: EmbedProblem) => {
+    if (g !== gen || !dock) return;
+    if (!p.fatal) { note(`${icon('warn')} <span>${esc(p.msg)} ${tabLink(l.m.url)}</span>`); dock.classList.remove('dk-min'); draw(); return }
+    media?.destroy(); media = null;
+    external(l, p.msg, false); draw();
+  };
+  try {
+    const src = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, box, problem) : await spotifySource(l.m, l.label, box, problem);
+    if (g !== gen || !dock) { src.destroy(); return }
+    if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
+    media = src; mode = 'media';
+    draw(); startWanted();
+  } catch {
+    if (g !== gen || !dock || media) return;
+    external(l, `${l.label} laadt niet: geen verbinding, of de browser houdt de speler tegen.`, false); draw();
+  }
+}
+function startWanted() {
+  if (!wantPlay) return;
+  wantPlay = false;
+  if (media?.synced) play();
 }
 function useFile(f: File) {
   stopAll(); mediaId = 'file';
@@ -206,13 +298,16 @@ function setBpm(b: number) {
   draw();
 }
 
-export function openDock() {
-  if (dock) { dock.querySelector<HTMLElement>('#dkPlay')?.focus(); return }
+/** Open the dock; it starts this device's pick for the song (or its first link, embedded). min: folded away (stage). */
+export function openDock(o: { min?: boolean; play?: boolean } = {}) {
+  if (dock) { if (!o.min) { dock.classList.remove('dk-min'); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus(); return }
   dock = document.createElement('div'); dock.id = 'dock'; dock.setAttribute('role', 'region'); dock.setAttribute('aria-label', 'Meespelen');
   dock.innerHTML = `<div class="dk-row"><b class="dk-t">${icon('listen')} Meespelen</b><span id="dkSrc" class="dk-src"></span><span class="sp"></span>
+      <button class="sm" id="dkMin" data-a="min" aria-label="Speler inklappen" hidden></button>
       <button class="sm" data-a="close" aria-label="Meespelen sluiten" data-tip="Sluiten (stopt het afspelen)">${icon('x')}</button></div>
     <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
     <div id="dkMedia" class="dk-media"></div>
+    <div id="dkNote" class="dk-note small" role="status" hidden></div>
     <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door: druk hier en in de speler tegelijk op afspelen.</div>
     <div class="dk-row dk-tr">
       <button class="sm" data-a="back" aria-label="5 seconden terug">−5</button><button class="pri" id="dkPlay" data-a="play" aria-label="Afspelen">${icon('play')}</button><button class="sm" data-a="fwd" aria-label="5 seconden vooruit">+5</button>
@@ -230,9 +325,10 @@ export function openDock() {
   dock.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-src]');
     if (!b) return;
-    if (b.dataset.src) { choose(b.dataset.src); return }
+    if (b.dataset.src) { choose(b.dataset.src, true); return }
     switch (b.dataset.a) {
       case 'close': closeDock(); break;
+      case 'min': dock!.classList.toggle('dk-min'); draw(); break;
       case 'play': playing() || busy ? pause() : play(); break;
       case 'back': seek(now() - 5); break;
       case 'fwd': seek(now() + 5); break;
@@ -248,21 +344,28 @@ export function openDock() {
     }
   });
   watch.observe($('pages'), { childList: true }); watch.observe($('stage'), { childList: true, subtree: true });
+  if (o.min) dock.classList.add('dk-min');
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
+  wantPlay = !!o.play;
+  const first = o.play ? pickId() : preferred(); // the stage's play button asks for it: a new tab is fine then
+  if (first) void choose(first);
+  else if (wantPlay) { wantPlay = false; dock.classList.remove('dk-min'); draw() }
 }
 /** Plays one of the song's links in the dock right away (opens the dock if needed). */
 export async function playLink(url: string) {
-  if (!dock) openDock();
+  const s = hooks.shown();
+  if (s) { key = s.key; remember(url.trim()) } // the pick is what openDock starts
+  if (!dock) openDock(); else dock.classList.remove('dk-min');
   const i = (song.meta.link || '').split('\n').map(l => l.trim()).filter(l => mediaOf(l)).indexOf(url.trim());
   if (i < 0) return false;
-  await choose('m' + i);
+  await choose('m' + i, true);
   return true;
 }
 export function closeDock() {
   if (!dock) return;
   stopAll(); clearInterval(timer); watch.disconnect();
-  dock.remove(); dock = null; cur = -1; paint();
+  dock.remove(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
 
@@ -288,4 +391,46 @@ export function initFollow(h: FollowHooks) {
   sb.dataset.tip = 'Meespelen: opname of metronoom, het blad volgt';
   sb.onclick = e => { e.stopPropagation(); dock ? closeDock() : openDock() };
   $('stageTools').prepend(sb);
+  // On stage: the source by name, with play/pause and the time. The dock may be folded away; it keeps playing.
+  const ss = document.createElement('span');
+  ss.id = 'stageSrc'; ss.className = 'grp'; ss.hidden = true;
+  ss.innerHTML = `<button data-ss="play" aria-label="Afspelen"></button><button data-ss="name" class="ss-name"><b></b><span class="ss-t"></span></button>`;
+  ss.onclick = e => {
+    e.stopPropagation();
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ss]');
+    if (!b) return;
+    if (b.dataset.ss === 'play') {
+      if (!dock) { openDock({ min: true, play: true }); return }
+      if (mode === 'none') { const p = pickId(); if (p) { wantPlay = true; void choose(p) } else { dock.classList.remove('dk-min'); draw() } return }
+      playing() || busy ? pause() : play();
+    } else {
+      if (!dock) openDock();
+      else { dock.classList.toggle('dk-min'); draw() }
+    }
+    drawStage();
+  };
+  sb.after(ss);
 }
+
+let onStage = false;
+/** The stage's source control: what plays (or would), play/pause and the time. */
+function drawStage() {
+  const ss = document.getElementById('stageSrc');
+  if (!ss) return;
+  // Entering the stage with an embed playing: fold the player away, the bar takes over.
+  if (stageOpen() !== onStage) { onStage = stageOpen(); if (onStage && dock?.classList.contains('dk-emb')) { dock.classList.add('dk-min'); draw() } }
+  if (!stageOpen() || (!dock && !sync())) { ss.hidden = true; return }
+  const name = sourceName();
+  ss.hidden = !name;
+  if (!name) return;
+  const p = playing() || busy, live = !!dock && mode !== 'none';
+  const pb = ss.querySelector<HTMLElement>('[data-ss=play]')!, nb = ss.querySelector<HTMLElement>('[data-ss=name]')!;
+  if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : `${name} afspelen`) }
+  nb.querySelector('b')!.textContent = name;
+  nb.querySelector('.ss-t')!.textContent = live ? fmtClock(Math.max(0, now())) : '';
+  const shown = !!dock && !dock.classList.contains('dk-min');
+  nb.setAttribute('aria-expanded', String(shown));
+  nb.dataset.tip = shown ? `${name}: speler inklappen (blijft spelen)` : `${name}: de speler tonen`;
+}
+/** Called when the stage draws (another song, opened): refresh the source control. */
+export const stageSource = () => drawStage();

@@ -1,0 +1,269 @@
+// Browser test of the embedded YouTube and Spotify players (AGENTS rule 5):
+// the source chip under the title, the docked player, the transport and
+// section follow driven by the player's clock, the stage's source control, the
+// remembered pick, failure states with "Openen in nieuw tabblad", the setting
+// that switches embeds off, and that nothing goes to YouTube or Spotify for a
+// song without a link or with the setting off.
+// No network: every request to a YouTube/Spotify host is intercepted (CDP
+// Fetch) and answered with a stub of the provider's API (a fake YT.Player and
+// onSpotifyIframeApiReady that emit state events), or failed on purpose.
+// usage: node test/e2e/embed.mjs <baseURL> <invite>
+import { page as newPage, sleep, check, finish, listeners } from './cdp.mjs';
+const [BASE, INVITE] = process.argv.slice(2);
+
+const YT_ID = 'dQw4w9WgXcQ', SP_ID = '4uLU6hMCjMI75M1A2tKUQC';
+const SONG = `Title: Insluiten
+Tempo: 120
+Time: 4/4
+Link: https://music.youtube.com/watch?v=${YT_ID}
+Link: https://open.spotify.com/track/${SP_ID}
+
+[Intro @0:00]
+C   G
+
+[Refrein @0:10]
+F       G
+la la la
+
+[Couplet @0:20]
+Am      F
+lo lo lo
+`;
+const BARE = `Title: Zonder link
+Tempo: 100
+
+[Couplet]
+C G
+la la
+`;
+const BLOCKED = `Title: Niet insluitbaar
+Link: https://youtu.be/Blocked_150
+
+[Couplet @0:00]
+C G
+la la
+`;
+
+// The IFrame API as YouTube documents it: YT.Player on an existing iframe, onReady,
+// onStateChange (1 playing, 2 paused), onError (150 for the blocked video), the clock.
+const YT_STUB = `(function(){
+  var log = window.__yt = { calls: [], players: [] };
+  function Player(el, o) {
+    var p = this; p.el = el; p.o = o; p.t = 0; p.s = -1; log.players.push(p);
+    p.iv = setInterval(function(){ if (p.s === 1) p.t += 0.1 }, 100);
+    setTimeout(function(){
+      o.events.onReady && o.events.onReady({ target: p });
+      if (/Blocked_150/.test(el.src)) o.events.onError && o.events.onError({ target: p, data: 150 });
+    }, 60);
+  }
+  Player.prototype.getCurrentTime = function(){ return this.t };
+  Player.prototype.getDuration = function(){ return 200 };
+  Player.prototype.getPlayerState = function(){ return this.s };
+  Player.prototype.set = function(s){ this.s = s; this.o.events.onStateChange && this.o.events.onStateChange({ target: this, data: s }) };
+  Player.prototype.playVideo = function(){ log.calls.push('play'); this.set(1) };
+  Player.prototype.pauseVideo = function(){ log.calls.push('pause'); this.set(2) };
+  Player.prototype.seekTo = function(t){ log.calls.push('seek:' + Math.round(t)); this.t = t };
+  Player.prototype.destroy = function(){ log.calls.push('destroy'); clearInterval(this.iv); this.el.remove() };
+  window.YT = { Player: Player, PlayerState: { PLAYING: 1, PAUSED: 2 } };
+  window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
+})();`;
+// The Spotify iFrame API: createController(el, {uri,width,height}, cb), ready,
+// playback_update {isPaused,isBuffering,position,duration} in ms; __spDur sets the length (30 s: a preview).
+const SP_STUB = `(function(){
+  var log = window.__sp = { calls: [], uris: [] };
+  var api = { createController: function(el, o, cb){
+    log.uris.push(o.uri);
+    var f = document.createElement('iframe'); f.className = 'sp-stub'; f.title = 'Spotify';
+    el.replaceWith(f);
+    var L = {}, st = { pos: 0, paused: true, dur: window.__spDur || 215000 };
+    var emit = function(n, d){ (L[n] || []).forEach(function(fn){ fn({ data: d }) }) };
+    var upd = function(){ emit('playback_update', { isPaused: st.paused, isBuffering: false, position: st.pos, duration: st.dur, playingURI: o.uri }) };
+    var iv = setInterval(function(){ if (!st.paused) { st.pos += 250; upd() } }, 250);
+    var c = {
+      addListener: function(n, fn){ (L[n] = L[n] || []).push(fn) },
+      play: function(){ log.calls.push('play'); st.paused = false; upd() },
+      resume: function(){ log.calls.push('resume'); st.paused = false; upd() },
+      pause: function(){ log.calls.push('pause'); st.paused = true; upd() },
+      seek: function(s){ log.calls.push('seek:' + s); st.pos = s * 1000; upd() },
+      destroy: function(){ log.calls.push('destroy'); clearInterval(iv); f.remove() },
+    };
+    cb(c);
+    setTimeout(function(){ emit('ready', {}); upd() }, 40);
+  } };
+  window.onSpotifyIframeApiReady && window.onSpotifyIframeApiReady(api);
+})();`;
+
+try {
+  const A = await newPage(BASE);
+  // Every request to a provider host: recorded, answered by a stub (or failed).
+  const hits = []; let failNet = false;
+  const PROVIDER = /youtube|youtu\.be|ytimg|googlevideo|spotify|scdn\.co/;
+  listeners.add(async m => {
+    if (m.method !== 'Fetch.requestPaused' || m.sessionId !== A.sessionId) return;
+    const { requestId, request } = m.params, url = request.url;
+    if (!PROVIDER.test(new URL(url).hostname)) { A.send('Fetch.continueRequest', { requestId }).catch(() => {}); return }
+    hits.push(url);
+    if (failNet) { A.send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' }).catch(() => {}); return }
+    const body = url.startsWith('https://www.youtube.com/iframe_api') ? YT_STUB
+      : url.startsWith('https://open.spotify.com/embed/iframe-api/v1') ? SP_STUB
+      : '<!doctype html><title>embed stub</title><body>embed</body>';
+    const type = /iframe_api|iframe-api/.test(url) ? 'text/javascript' : 'text/html';
+    A.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: type }], body: Buffer.from(body).toString('base64') }).catch(() => {});
+  });
+  await A.send('Fetch.enable', { patterns: [{ urlPattern: '*youtube*' }, { urlPattern: '*youtu.be*' }, { urlPattern: '*ytimg*' }, { urlPattern: '*googlevideo*' }, { urlPattern: '*spotify*' }, { urlPattern: '*scdn.co*' }] });
+
+  await A.join(INVITE, 'Speler');
+  const mk = b => A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(b)}})})).json()`);
+  const s1 = await mk(SONG), s2 = await mk(BARE), s3 = await mk(BLOCKED);
+  const now = () => A.ev(`return document.querySelector('#pages .ak-now')?.dataset.seq ?? ''`);
+  const countOff = () => A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
+  const inView = sel => A.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1`);
+
+  // A song without a link: Meespelen opens, nothing goes to YouTube or Spotify.
+  await A.go('/liedjes/' + s2.id);
+  await A.until(`return document.querySelector('#sLinks [data-play]')`);
+  await A.click('#sLinks [data-play]');
+  check(await A.until(`return !!document.getElementById('dock')`), 'no link: Meespelen opens');
+  await sleep(500);
+  check(hits.length === 0 && !(await A.ev(`return !!document.querySelector('iframe,script[src*="youtube"],script[src*="spotify"]')`)), 'no link: no request to YouTube or Spotify', hits);
+  await A.click('#dock [data-a=close]');
+
+  // The song with links: a visible source chip per link, nothing loaded yet.
+  await A.size(1366, 860);
+  await A.go('/liedjes/' + s1.id);
+  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
+  check(await A.ev(`return [...document.querySelectorAll('#sLinks a.srcchip')].map(a=>a.textContent.trim()).join('|')`) === 'YouTube Music ▸|Spotify ▸', 'source chips: "YouTube Music ▸" and "Spotify ▸" under the title', await A.ev(`return document.getElementById('sLinks').textContent`));
+  check(await inView('#sLinks a.srcchip'), 'source chip is visible on screen');
+  check(hits.length === 0, 'nothing loads before the chip is used', hits);
+
+  // Offline: the plain message and the way out, without a request.
+  await A.send('Network.enable');
+  await A.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await A.click('#sLinks a.srcchip');
+  check(await A.until(`return document.querySelector('#dkMedia .dk-fail')?.textContent.includes('Geen internet')&&!!document.querySelector('#dkMedia .dk-fail a[target=_blank][href*="${YT_ID}"]')`), 'offline: "Geen internet" with Openen in nieuw tabblad');
+  check(hits.length === 0 && !(await A.ev(`return document.getElementById('dkHint').hidden`)), 'offline: no request, the manual clock takes over', hits);
+  await A.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await A.click('#dock [data-a=close]');
+
+  // The API does not load (blocked, no connection): same fallback.
+  failNet = true;
+  await A.click('#sLinks a.srcchip');
+  check(await A.until(`return document.querySelector('#dkMedia .dk-fail')?.textContent.includes('laadt niet')&&!!document.querySelector('#dkMedia .dk-fail a[target=_blank]')`, 12000), 'API blocked: "laadt niet" with Openen in nieuw tabblad', hits);
+  failNet = false;
+  await A.click('#dock [data-a=close]');
+
+  // YouTube Music, embedded and docked.
+  hits.length = 0;
+  await A.click('#sLinks a.srcchip');
+  check(await A.until(`return window.__yt?.players.length===1&&document.querySelector('#dock #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube-nocookie.com/embed/${YT_ID}?')`), 'chip docks the YouTube player (youtube-nocookie, IFrame API)', hits);
+  const yr = await A.ev(`const r=document.querySelector('#dkMedia iframe.pl-yt').getBoundingClientRect();return {w:r.width,h:r.height}`);
+  check(yr.w >= 200 && yr.h >= 200 && await inView('#dock #dkMedia iframe.pl-yt'), 'docked player is on screen, at least 200×200 (YouTube minimum)', yr);
+  check(await A.ev(`return document.querySelector('#dkMedia iframe.pl-yt').referrerPolicy==='strict-origin-when-cross-origin'`), 'the embed sends the origin as referrer (else YouTube error 153)');
+  check(hits.some(u => u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)) && hits.every(u => u.startsWith('https://www.youtube.com/iframe_api') || u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)), 'only the API and the video id go to YouTube', hits);
+  const shot = async n => { if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/${n}.png`) };
+  await shot('dock-desktop');
+  check(await A.ev(`return document.querySelector('#dock [data-src=m0]').getAttribute('aria-pressed')==='true'&&document.getElementById('dkHint').hidden`), 'dock: YouTube Music pressed, synced (no manual hint)');
+  await countOff();
+  await A.click('#dkPlay');
+  check(await A.until(`return window.__yt.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'transport play → playVideo, shown as playing');
+  check(await A.until(`return document.getElementById('dkTime').textContent.endsWith(' / 3:20')`), 'transport shows the player\'s length (3:20)');
+  await A.click('#dock [data-a=fwd]'); await A.click('#dock [data-a=fwd]');
+  check(await A.until(`return window.__yt.calls.includes('seek:10')&&document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +10 s → seekTo(10), Refrein highlighted', await now());
+  await A.ev(`window.__yt.players[0].pauseVideo()`); // paused in the YouTube player itself
+  check(await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`), 'pausing in the embed shows as paused in the transport');
+  await A.click('#pages [data-seq="2"] .ak-sh');
+  check(await A.until(`return window.__yt.calls.includes('seek:20')&&document.querySelector('#pages .ak-now')?.dataset.seq==='2'`), 'tapping a section seeks the embed (seekTo(20)), Couplet highlighted', await now());
+  await A.click('#dkPlay');
+  await A.ev(`window.__yt.players[0].t=9.8`);
+  check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'the player\'s clock drives section follow');
+
+  // Stage: the source by name, compact play/pause and time; the player folds away and keeps playing.
+  await A.click('#sStage');
+  check(await A.until(`const s=document.getElementById('stageSrc');return s&&!s.hidden&&s.textContent.includes('YouTube Music')`), 'stage bar names the source: YouTube Music');
+  check(await A.until(`return /\\d:\\d\\d/.test(document.querySelector('#stageSrc .ss-t').textContent)`), 'stage bar shows the time');
+  check(await A.until(`const d=document.getElementById('dock');return d.classList.contains('dk-min')&&d.getBoundingClientRect().right<0&&!!d.querySelector('iframe.pl-yt')`), 'stage: the player folds away on entering (off screen, still there)');
+  await A.click('#stageSrc [data-ss=name]');
+  check(await A.until(`return !document.getElementById('dock').classList.contains('dk-min')&&${'true'}`) && await inView('#dock iframe.pl-yt'), 'stage: the name shows the player again');
+  await shot('stage-open-dock');
+  await A.click('#stageSrc [data-ss=name]');
+  check(await A.until(`const d=document.getElementById('dock');return d.classList.contains('dk-min')&&d.getBoundingClientRect().right<0`), 'stage: and folds it away again');
+  const t0 = await A.ev(`return window.__yt.players[0].t`); await sleep(500);
+  check(await A.ev(`return window.__yt.players[0].t`) > t0 && !(await A.ev(`return window.__yt.calls.includes('destroy')`)), 'folded away, it keeps playing');
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.until(`return window.__yt.calls.filter(c=>c==='pause').length>=2&&document.querySelector('#stageSrc [data-ss=play]').dataset.on==='false'`), 'stage pause button pauses the embed');
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.until(`return window.__yt.players[0].s===1&&document.querySelector('#stageSrc [data-ss=play]').dataset.on==='true'`), 'stage play button plays it again');
+  check(await A.until(`return !!document.querySelector('#stage .ak-now')`), 'stage follows the sections');
+  for (const [w, h] of [[390, 844], [820, 1180], [1366, 860]]) {
+    await A.size(w, h); await sleep(300); await shot('stage-' + w);
+    const lay = await A.ev(`const s=document.getElementById('stageSrc').getBoundingClientRect(),x=document.getElementById('stageX').getBoundingClientRect(),n=document.getElementById('stageNav').getBoundingClientRect();
+      return {s:[s.left,s.right,s.top,s.bottom],x:[x.left,x.right],n:[n.left,n.right],ok:s.width>0&&s.left>=n.left-1&&s.right<=x.left+1&&s.right<=innerWidth}`);
+    // The tools row scrolls on a phone: the control is reachable there, never under Sluiten.
+    check(lay.ok || (w < 700 && await A.ev(`return document.getElementById('stageTools').scrollWidth>document.getElementById('stageTools').clientWidth`)), `stage ${w}px: the source control sits in the bar, clear of Sluiten`, lay);
+  }
+  await A.size(1366, 860);
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  await A.click('#dock [data-a=close]');
+  check(await A.until(`return !document.getElementById('dock')&&window.__yt.calls.includes('destroy')`), 'closing the dock removes the player');
+
+  // Spotify: picked in the dock, remembered for this song on this device.
+  await A.click('#sLinks [data-play]');
+  await A.until(`return document.querySelector('#dock [data-src=m1]')`);
+  await A.size(390, 844); await sleep(400); await shot('dock-phone'); await A.size(1366, 860);
+  await A.click('#dock [data-src=m1]');
+  check(await A.until(`return window.__sp?.uris.at(-1)==='spotify:track:${SP_ID}'&&!!document.querySelector('#dkMedia iframe.sp-stub')`), 'Spotify: the iFrame API controller loads the track uri');
+  check(hits.some(u => u.startsWith('https://open.spotify.com/embed/iframe-api/v1')), 'Spotify API script from open.spotify.com/embed/iframe-api/v1', hits);
+  await countOff();
+  await A.click('#dkPlay');
+  check(await A.until(`return window.__sp.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'Spotify: play() starts it');
+  await A.click('#dock [data-a=fwd]'); await A.click('#dock [data-a=fwd]');
+  check(await A.until(`return window.__sp.calls.some(c=>/^seek:1[01]$/.test(c))&&document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'Spotify: seek in whole seconds; playback_update drives follow', [await A.ev(`return window.__sp.calls`), await now()]);
+  await A.click('#dkPlay');
+  check(await A.until(`return window.__sp.calls.includes('pause')&&document.getElementById('dkPlay').dataset.on==='false'`), 'Spotify: pause');
+  check(await A.ev(`return Object.values(JSON.parse(localStorage.getItem('akkoord.play.src')||'{}')).includes('https://open.spotify.com/track/${SP_ID}')`), 'the pick is stored for this song on this device');
+  await A.click('#dock [data-a=close]');
+  await A.click('#sLinks [data-play]');
+  check(await A.until(`return window.__sp.uris.length===2&&document.querySelector('#dock [data-src=m1]')?.getAttribute('aria-pressed')==='true'`), 'reopening Meespelen starts the remembered source (Spotify)');
+  await A.click('#dock [data-a=close]');
+  // Not logged in to Spotify: 30 s previews, said plainly.
+  await A.ev(`window.__spDur=30000`);
+  await A.click('#sLinks [data-play]');
+  await A.until(`return window.__sp.uris.length===3`);
+  await countOff(); await A.click('#dkPlay');
+  check(await A.until(`const n=document.getElementById('dkNote');return !n.hidden&&n.textContent.includes('30 seconden')&&!!n.querySelector('a[target=_blank][href*="${SP_ID}"]')`), 'Spotify preview (30 s): said plainly, with Openen in nieuw tabblad');
+  await A.click('#dock [data-a=close]');
+  await A.ev(`delete window.__spDur`);
+
+  // A video that may not be embedded (YouTube error 150).
+  await A.go('/liedjes/' + s3.id);
+  await A.until(`return document.querySelector('#sLinks a.srcchip')`);
+  await A.click('#sLinks a.srcchip');
+  check(await A.until(`const f=document.querySelector('#dkMedia .dk-fail');return f&&f.textContent.includes('eigenaar')&&!!f.querySelector('a[target=_blank][href*="Blocked_150"]')&&!document.querySelector('#dkMedia iframe')`), 'error 150: "eigenaar staat afspelen buiten YouTube niet toe" with Openen in nieuw tabblad');
+  check(await A.ev(`return !document.getElementById('dkHint').hidden`), 'error 150: the manual clock takes over');
+  await shot('fail-150');
+  await A.click('#dock [data-a=close]');
+
+  // The setting: off gives the link and the manual clock; nothing goes to the providers.
+  await A.go('/ik/instellingen');
+  await A.until(`return document.querySelector('[data-set=embeds][data-v=false]')`);
+  check(await A.ev(`return document.querySelector('[data-field=embeds]').textContent.includes('Spelers van YouTube/Spotify insluiten')&&document.querySelector('[data-set=embeds][data-v=true]').classList.contains('on')`), 'Instellingen: "Spelers van YouTube/Spotify insluiten", on by default');
+  await A.click('[data-set=embeds][data-v=false]');
+  await A.go('/liedjes/' + s1.id);
+  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
+  hits.length = 0;
+  check(await A.ev(`return document.querySelector('#sLinks a.srcchip').textContent.includes('↗')`), 'setting off: the chip says it opens elsewhere (↗)');
+  await A.click('#sLinks [data-play]');
+  await A.until(`return !!document.getElementById('dock')`); await sleep(400);
+  check(!(await A.ev(`return !!document.querySelector('#dkMedia iframe')`)) && hits.length === 0, 'setting off: Meespelen loads no player', hits);
+  await A.ev(`window.open=(...a)=>{window.opened=a}`);
+  await A.click('#dock [data-src=m0]');
+  check(await A.until(`return window.opened?.[0]?.includes('${YT_ID}')&&!document.getElementById('dkHint').hidden&&!document.querySelector('#dkMedia iframe')`), 'setting off: the link opens in a new tab, with the manual clock');
+  await sleep(300);
+  check(hits.length === 0, 'setting off: no request to YouTube or Spotify', hits);
+  await A.click('#dock [data-a=close]');
+  await A.go('/ik/instellingen'); await A.until(`return document.querySelector('[data-set=embeds][data-v=true]')`);
+  await A.click('[data-set=embeds][data-v=true]');
+  finish();
+} catch (e) {
+  finish(e);
+}

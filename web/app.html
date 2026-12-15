@@ -652,7 +652,7 @@ body:has(#insp:not([hidden]),#recEd:not([hidden]),#scatView) :is(#dock,#recMini,
 body:has(#stage:not([hidden])) #recMini{display:none}
 @media(max-width:700px){
   #dock{bottom:calc(66px + var(--safe-end))}
-  #dock .dk-row:first-child{display:grid;grid-template-columns:1fr auto;position:sticky;top:-8px;background:var(--bg);padding-block:4px;z-index:1}
+  #dock .dk-row:first-child{display:grid;grid-template-columns:1fr auto auto;position:sticky;top:-8px;background:var(--bg);padding-block:4px;z-index:1}
   #dock .dk-row:first-child .sp{display:none}
   #dock .dk-src{grid-row:2;grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto}
   #dock .dk-src button{flex:none}
@@ -660,7 +660,26 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #dock .dk-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#dock .sp{flex:1}
 #dock .dk-t{display:inline-flex;gap:5px;align-items:center;margin-right:4px}
 #dock .dk-src{display:inline-flex;flex-wrap:wrap;gap:4px}#dock [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-#dock .dk-media:empty{display:none}#dock .dk-media iframe{border:0;border-radius:10px;display:block}#dock .pl-yt{width:min(320px,100%);aspect-ratio:16/9;height:auto}#dock .pl-sp{width:100%;height:80px}
+#dock .dk-media:empty{display:none}#dock .dk-media iframe{border:0;border-radius:10px;display:block}
+/* YouTube asks for a player of at least 200×200 px; Spotify's compact embed is 80 px high and at least 280 px wide. */
+#dock .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}#dock .dk-media>iframe:not(.pl-yt){width:100%;min-width:min(280px,100%);height:80px}
+/* Wide screens: the player beside the controls, so the dock stays low over the sheet. */
+@media (min-width:900px){
+  #dock.dk-emb:not(.dk-min){width:min(980px,calc(var(--safe-w) - 16px));grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:start}
+  #dock.dk-emb:not(.dk-min)>*{grid-column:2}
+  #dock.dk-emb:not(.dk-min)>.dk-media{grid-column:1;grid-row:1/span 5;width:356px}
+  #dock .dk-row:first-child{flex-wrap:nowrap;align-items:flex-start}#dock .dk-row:first-child .dk-src{flex:1;min-width:0}#dock .dk-row:first-child .sp{display:none}#dock .dk-row:first-child .dk-t{padding-top:5px;white-space:nowrap}
+}
+#dock .dk-fail,#dock .dk-note{display:flex;gap:6px;align-items:flex-start;padding:6px 8px;border-radius:10px;background:var(--card);line-height:1.35}#dock .dk-note[hidden]{display:none}
+#dock .dk-fail .ic,#dock .dk-note .ic{flex:none;color:var(--acc)}#dock .dk-fail a,#dock .dk-note a{white-space:nowrap;font-weight:600}
+/* Folded away: the player keeps playing out of sight (never display:none, which would stop it). */
+#dock.dk-min .dk-media,#dock.dk-min .dk-note{position:fixed;left:-10000px;top:0;width:400px;pointer-events:none}#dock.dk-min .dk-src{display:none}
+body:has(#stage:not([hidden])) #dock.dk-min{left:-10000px;opacity:0;pointer-events:none}
+#sLinks a.srcchip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--card);min-height:26px}
+#sLinks a.srcchip:hover{border-color:var(--acc)}
+#stageSrc{max-width:min(46vw,260px)}#stageSrc .ss-name{display:inline-flex;gap:5px;align-items:baseline;min-width:0;overflow:hidden}
+#stageSrc .ss-name b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:13px}#stageSrc .ss-t{font-variant-numeric:tabular-nums;font-size:12px;color:#6b645c}#stageSrc .ss-t:empty{display:none}
+#stageSrc[hidden]{display:none!important}
 #dock .dk-time{font-variant-numeric:tabular-nums;min-width:5.5em;text-align:center}
 #dock .dk-sec{min-width:6em;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--acc)}
 #dock .dk-grp{display:inline-flex;gap:3px;align-items:center;background:var(--card);border-radius:10px;padding:2px 4px}#dock .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
