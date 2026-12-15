@@ -6,7 +6,7 @@
 // drill only remembers its tempo. Bronnen, wissels and reeksen are pure
 // (music/bron.ts); this file only fetches, draws and times.
 
-import { $, esc, api, app, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dia } from '../music/diagram.ts';
 import { parseSong, type Song } from '../song/parse.ts';
@@ -32,7 +32,7 @@ const LS_PREF = 'akkoord.practice', LS_PENDING = 'akkoord.practice.pending';
 // bpm: the last tempo set by hand, only when neither the drill nor the song has one.
 const pref = { bpm: 0, seconds: 60, click: true, beats: 2, ...load<any>(LS_PREF, {}) };
 const savePref = () => store(LS_PREF, pref);
-type Pending = { path: string; body: any };
+type Pending = { path: string; body: any; band?: string }; // band: where it was played (before bands: unknown, sent to the current one)
 // Only drill scores wait offline; work-list edits need the server.
 let pending: Pending[] = load<Pending[]>(LS_PENDING, []).filter(p => p.path.endsWith('/drills'));
 
@@ -51,14 +51,17 @@ const allDrills = (): Drill[] => [...data.drills, ...pending.map(p => p.body as 
 async function sendDrill(body: Drill): Promise<boolean> {
   const r = await api('POST', '/api/practice/drills', body);
   if (r.ok) { data.drills.push(body); return true }
-  if (r.status === 0) { pending.push({ path: '/api/practice/drills', body }); store(LS_PENDING, pending); toast('Offline: bewaard op dit apparaat, wordt verstuurd zodra er verbinding is.'); return true }
+  if (r.status === 0) { pending.push({ path: '/api/practice/drills', body, band: band() }); store(LS_PENDING, pending); toast('Offline: bewaard op dit apparaat, wordt verstuurd zodra er verbinding is.'); return true }
   toast('Niet bewaard: ' + (r.j?.error ?? r.status), 5000, 'shake');
   return false;
 }
 async function flushPending() {
   if (!pending.length || !app.me) return;
   const left: Pending[] = [];
-  for (const p of pending) { const r = await api('POST', p.path, p.body, true); if (!r.ok && (r.status === 0 || r.status >= 500)) left.push(p) }
+  for (const p of pending) {
+    const r = await api('POST', p.band ? '/api/b/' + p.band + p.path.slice(4) : p.path, p.body, true);
+    if (!r.ok && (r.status === 0 || r.status >= 500)) left.push(p);
+  }
   pending = left; store(LS_PENDING, pending);
 }
 

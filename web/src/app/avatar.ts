@@ -17,7 +17,9 @@ export function initials(name: string): string {
 /** Hue 0..359 for a member id: golden-angle steps, so neighbours differ. */
 export const avatarHue = (id: number) => Math.round((Math.abs(id) * 137.508) % 360);
 export const avatarColor = (id: number) => `hsl(${avatarHue(id)} 52% 40%)`;
-export const avatarUrl = (id: number, version: number) => `/api/members/${id}/avatar?v=${version}`;
+let apiBase = '/api'; // '/api/b/{band}' once the app knows its band (main.ts)
+export const setAvatarBase = (b: string) => { apiBase = b };
+export const avatarUrl = (id: number, version: number) => `${apiBase}/members/${id}/avatar?v=${version}`;
 
 // Avatar versions of the band, by member id, so places that only know an id and
 // a name (presence, ink layers) can show the picture too.

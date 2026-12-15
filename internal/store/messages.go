@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"unicode"
@@ -132,12 +133,21 @@ func (s *Store) addReactions(ctx context.Context, viewer Member, ms []Message) e
 		return err
 	}
 	defer rows.Close()
+	seen := map[string]bool{}
 	for rows.Next() {
 		var id, who int64
 		var key, name string
 		if err := rows.Scan(&id, &key, &who, &name); err != nil {
 			return err
 		}
+		if e, ok := LegacyReactions[key]; ok {
+			key = e
+		}
+		seenKey := fmt.Sprint(id, key, who)
+		if seen[seenKey] {
+			continue // the same person under the old and the new key
+		}
+		seen[seenKey] = true
 		m := &ms[idx[id]]
 		j := -1
 		for k := range m.Reactions {
@@ -153,6 +163,7 @@ func (s *Store) addReactions(ctx context.Context, viewer Member, ms []Message) e
 		if who == viewer.ID {
 			m.Reactions[j].Mine = true
 		}
+
 	}
 	return rows.Err()
 }
@@ -431,7 +442,13 @@ func (s *Store) React(ctx context.Context, m Member, id int64, key string, on bo
 	if on {
 		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO message_reactions(message_id, member_id, reaction, at) VALUES (?,?,?,?)`, id, m.ID, key, at)
 	} else {
-		_, err = s.DB.ExecContext(ctx, `DELETE FROM message_reactions WHERE message_id = ? AND member_id = ? AND reaction = ?`, id, m.ID, key)
+		old := key
+		for k, e := range LegacyReactions {
+			if e == key {
+				old = k
+			}
+		}
+		_, err = s.DB.ExecContext(ctx, `DELETE FROM message_reactions WHERE message_id = ? AND member_id = ? AND reaction IN (?, ?)`, id, m.ID, key, old)
 	}
 	if err != nil {
 		return c, err

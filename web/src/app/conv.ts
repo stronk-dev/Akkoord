@@ -1,21 +1,37 @@
 // The conversation component: one implementation for every discussion (a band
 // channel, a subject thread, a proposal's discussion, a space channel, a
-// shared item's discussion). Messages page in upwards (infinite scroll), stay
-// live (topic "talk" plus ?changed=), and carry replies (as a quote), the
-// fixed reactions, @mentions, live cards, edit/delete of your own and a
-// context menu. Bodies are plain text: convtext.ts escapes and linkifies.
-// Who may read what is decided on the server (Store.CanSeeConversation).
+// shared item's discussion), built on the conventions people know from Slack,
+// Discord, WhatsApp, Matrix and Discourse (docs/UX.md, "Chat conventions"):
+//
+//   - messages: grouped per author, day separators, a "Nieuw" line at what you
+//     had not read, a hover (or long-press) toolbar, "(bewerkt)", jump to the
+//     newest, older ones page in above without moving what you read;
+//   - replies are inline quotes (one model everywhere; a subject is its own
+//     conversation, like a Discourse topic);
+//   - the composer grows with the text, Enter sends (Shift+Enter: new line; on
+//     a touch screen Enter is a new line and the send button sends), a light
+//     formatting toolbar for the markdown subset in convtext.ts, @mentions and
+//     :shortcode: autocomplete, an emoji picker, "Delen…" for cards, a draft
+//     per conversation kept on this device;
+//   - reactions are emoji with counts and who reacted.
+//
+// Bodies are plain text: convtext.ts escapes them. Who may read what is
+// decided on the server (Store.CanSeeConversation).
 
-import { esc, api, app, toast, arm, copy, onCtx, type CtxItem } from './core.ts';
+import { esc, api, app, toast, copy, onCtx, ctxMenu, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
-import { ago } from './quorum.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
-import { renderBody, mentionQuery, mentionMatches, insertMention, cardFromHref, mergeMessages, clock, REACTIONS, type CardRef } from './convtext.ts';
-import { loadRec, seek, play, setUntil, type PRec } from './recplayer.ts';
-import { showScat } from './scat.ts';
-import { isoLocal } from './quorum.ts';
+import {
+  renderBody, plainBody, mentionQuery, mentionMatches, insertMention, cardFromHref, mergeMessages, clock, wrapSel, prefixLines, codeBlock, linkSel,
+  dayKey, dayLabel, continues, firstUnread, LEGACY_REACTIONS, type CardRef, type Edit,
+} from './convtext.ts';
+import { replaceCodes, searchEmoji, shortcodeQuery, nameOf, QUICK, useEmoji, type Emoji } from './emoji.ts';
+import { cardHtml, playCard, viewCard, KIND_LABEL, type Card } from './convcards.ts';
+import { emojiPicker, sharePicker, closePopover } from './convpop.ts';
 import { convCss } from './convcss.ts';
+
+export { cardHtml, playCard, viewCard, type Card } from './convcards.ts';
 
 export interface Reaction { key: string; who: string[]; mine?: boolean }
 export interface Msg {
@@ -23,12 +39,6 @@ export interface Msg {
   card?: Card; parent?: number; quote?: { id: number; author: string; body: string; deleted?: boolean }; replies?: number;
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
-}
-export interface Card {
-  kind: 'song' | 'setlist' | 'event' | 'recording'; gone?: boolean; unshared?: boolean; id?: number; item?: number; space?: number;
-  band?: string; mine?: boolean; view?: string; href?: string; title?: string; artist?: string; key?: string; status?: string;
-  songs?: number; event_kind?: string; day?: string; part?: string; start?: string; place?: string; rsvp?: boolean; answer?: string;
-  answers?: Record<string, number>; duration?: number; audio?: string; chapter?: { id: string; title: string; start: number; end: number };
 }
 export interface ConvInfo { id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number }
 export interface Person { id: number; name: string; band?: string; avatar?: number }
@@ -48,6 +58,16 @@ export interface ConvView { el: HTMLElement; conv(): ConvInfo | null; messages()
 
 const views = new Set<View>();
 let liveHooked = false;
+const touch = () => matchMedia('(pointer:coarse)').matches && !matchMedia('(pointer:fine)').matches;
+const DRAFT = (id: number) => `akkoord.draft.${id}`;
+const reactKey = (k: string) => LEGACY_REACTIONS[k] ?? k;
+const FMT: [key: string, label: string, html: string, keys: string][] = [
+  ['b', 'Vet', '<b>B</b>', 'Ctrl+B'], ['i', 'Cursief', '<i>I</i>', 'Ctrl+I'], ['s', 'Doorhalen', '<s>S</s>', 'Ctrl+Shift+X'],
+  ['code', 'Code', '<code>&lt;/&gt;</code>', 'Ctrl+E'], ['pre', 'Codeblok', '<code>{ }</code>', ''], ['quote', 'Citaat', '<span class="q">❝</span>', ''],
+  ['ul', 'Lijst', icon('list'), ''], ['ol', 'Genummerde lijst', '<span class="ol">1.</span>', ''], ['link', 'Link', icon('link'), 'Ctrl+K'],
+];
+
+type Ac = { kind: 'mention'; start: number; q: string; list: Person[]; i: number } | { kind: 'emoji'; start: number; q: string; list: Emoji[]; i: number };
 
 class View implements ConvView {
   el: HTMLElement;
@@ -57,30 +77,42 @@ class View implements ConvView {
   list: Msg[] = [];
   more = false;
   synced = 0;
+  readAt = 0;
   people: Person[] | null = null;
   replyTo: Msg | null = null;
   card: (CardRef & { label: string }) | null = null;
   editing = 0;
-  picking = 0; // message whose reaction picker is open
+  confirmDel = 0;
   pending = false;
   loadingOlder = false;
+  unseen = 0;
   io: IntersectionObserver | null = null;
-  ac: { start: number; q: string; list: Person[]; i: number } | null = null;
+  ac: Ac | null = null;
+  scroller: HTMLElement | null = null;
+  onScroll = () => this.drawJump();
 
   constructor(el: HTMLElement, id: number, o: ConvOpts) { this.el = el; this.id = id; this.o = o }
 
   conv() { return this.info }
   messages() { return this.list }
+  ta() { return this.el.querySelector<HTMLTextAreaElement>('.cvf textarea') }
 
   async reload() {
-    const r = await api<{ conv: ConvInfo; messages: Msg[]; more: boolean }>('GET', `/api/convs/${this.id}?seen=1`, undefined, true);
+    const r = await api<{ conv: ConvInfo; messages: Msg[]; more: boolean; read_at?: number }>('GET', `/api/convs/${this.id}?seen=1`, undefined, true);
     if (!this.el.isConnected) return;
     if (!r.ok) { this.el.innerHTML = `<p class="small">${r.status === 404 ? 'Dit gesprek bestaat niet (meer) of is niet voor jou.' : 'Laden lukte niet.'}</p>`; return }
-    this.info = r.j.conv; this.list = r.j.messages; this.more = r.j.more;
+    this.info = r.j.conv; this.list = r.j.messages; this.more = r.j.more; this.readAt = r.j.read_at ?? 0;
     this.track(this.list);
     this.shell();
-    this.redraw();
-    this.scrollEnd();
+    this.redraw(true);
+    this.scroller?.removeEventListener('scroll', this.onScroll);
+    this.scroller = scrollParent(this.el.querySelector('.cvl')!);
+    this.scroller?.addEventListener('scroll', this.onScroll, { passive: true });
+    const hash = /^#m(\d+)$/.exec(location.hash);
+    const nu = this.el.querySelector<HTMLElement>('.cvnew');
+    if (hash && this.el.querySelector(`li[data-c="${hash[1]}"]`)) this.jump(+hash[1]);
+    else if (nu) nu.scrollIntoView({ block: 'center' });
+    else this.scrollEnd();
   }
 
   track(ms: Msg[]) {
@@ -88,36 +120,69 @@ class View implements ConvView {
   }
 
   shell() {
-    const c = this.info!, closed = !!c.archived_at;
+    const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang';
+    const draft = (() => { try { return localStorage.getItem(DRAFT(this.id)) ?? '' } catch { return '' } })();
     this.el.innerHTML = `<div class="cv" data-conv="${c.id}">
       <div class="cvtop"></div>
-      <ul class="tkc cvl"></ul>
-      ${closed ? `<p class="small cvclosed">${icon('archive')} Gearchiveerd: er kan niets meer bij.</p>` : `<form class="tkf cvf">
-        <div class="cvctx" hidden></div>
-        <div class="cvta"><textarea name="t" rows="2" maxlength="4000" placeholder="${esc(this.o.placeholder ?? 'Schrijf een bericht… (@naam om iemand te noemen)')}" aria-label="Bericht"></textarea>
-          <div class="cvac pop" role="listbox" hidden></div></div>
-        <div class="row">${c.scope !== 'aanhang' ? `<button type="button" class="sm" data-a="cardpick" data-tip="Deel een liedje, setlijst, afspraak of opname als kaart">${icon('card')} Kaart</button>` : ''}
-          <span class="sp"></span><button class="pri" aria-label="Plaatsen">${icon('send')} Plaatsen</button></div>
-        <div class="cvpick" hidden></div>
-      </form>`}
+      <ol class="cvl" role="log" aria-label="Berichten" tabindex="0"></ol>
+      <div class="cvdock">
+        <button type="button" class="cvjump" data-a="latest" hidden>${icon('down')} <span>Naar nieuwste</span></button>
+        ${closed ? `<p class="small cvclosed">${icon('archive')} Gearchiveerd: er kan niets meer bij.</p>` : `<form class="cvf" aria-label="Bericht schrijven">
+          <div class="cvctx" hidden></div>
+          <div class="cvbox">
+            <div class="cvtools" role="toolbar" aria-label="Opmaak">
+              <span class="cvfmt">${FMT.map(([k, l, h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${l}" data-tip="${l}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
+              <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="Opmaak tonen" aria-expanded="false" data-tip="Opmaak">Aa</button>
+              <button type="button" class="cvtb" data-a="emoji" aria-label="Emoji" data-tip="Emoji (of typ :naam:)">${icon('smile')}</button>
+              ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="Een liedje, setlijst, afspraak of opname delen als kaart">${icon('share')}<span>Delen…</span></button>` : ''}
+            </div>
+            <div class="cvta"><textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? `Bericht aan ${c.title || 'het gesprek'}`)}" aria-label="Bericht" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>
+              <button class="pri cvsend" aria-label="Versturen" data-tip="Versturen">${icon('send')}</button></div>
+            <div class="cvac pop" role="listbox" hidden></div>
+          </div>
+          <p class="cvhint small" id="cvhint${c.id}">${touch() ? '' : '<b>Enter</b> verstuurt · <b>Shift+Enter</b> nieuwe regel · <b>**vet**</b> <i>*cursief*</i> <code>`code`</code> · @naam · :emoji:'}</p>
+        </form>`}
+      </div>
     </div>`;
-    const ta = this.el.querySelector<HTMLTextAreaElement>('.cvf textarea');
+    const ta = this.ta();
     if (ta) {
-      ta.oninput = () => this.autocomplete(ta);
+      ta.oninput = () => { this.grow(ta); this.autocomplete(ta); this.saveDraft(ta) };
       ta.onkeydown = e => this.keys(e, ta);
-      ta.onblur = () => setTimeout(() => { this.ac = null; this.drawAc() }, 150);
+      ta.onpaste = e => this.paste(e, ta);
+      ta.onblur = () => setTimeout(() => { if (document.activeElement !== ta) { this.ac = null; this.drawAc() } }, 150);
+      this.grow(ta);
     }
+  }
+
+  grow(ta: HTMLTextAreaElement) {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(innerHeight * 0.4)) + 'px';
+  }
+
+  saveDraft(ta: HTMLTextAreaElement) {
+    try { ta.value.trim() ? localStorage.setItem(DRAFT(this.id), ta.value) : localStorage.removeItem(DRAFT(this.id)) } catch { /* full */ }
   }
 
   redraw(force = false) {
     const ul = this.el.querySelector<HTMLElement>('.cvl');
     if (!ul || !this.info) return;
     const f = document.activeElement as HTMLElement | null;
-    if (!force && (this.editing || (f && ul.contains(f) && f.matches('textarea,select,input')))) { this.pending = true; return }
+    if (!force && (this.editing || this.confirmDel || (f && ul.contains(f) && f.matches('textarea,select,input')))) { this.pending = true; return }
     this.pending = false;
     const top = this.el.querySelector<HTMLElement>('.cvtop')!;
     top.innerHTML = this.more ? `<button type="button" class="sm cvmore" data-a="older">Oudere berichten</button>` : '';
-    ul.innerHTML = this.list.map(m => this.msgHtml(m)).join('') || `<li class="small cvempty">${esc(this.o.empty ?? 'Nog geen berichten.')}</li>`;
+    const nu = firstUnread(this.list, this.readAt, app.me?.id ?? 0);
+    const focused = f && ul.contains(f) ? (f.closest<HTMLElement>('li[data-c]')?.dataset.c ?? '') : '';
+    let out = '', day = '';
+    this.list.forEach((m, i) => {
+      const k = dayKey(m.created_at);
+      if (k !== day) { day = k; out += `<li class="cvday" role="separator"><span>${esc(dayLabel(m.created_at))}</span></li>` }
+      if (i === nu) out += '<li class="cvnew" role="separator" aria-label="Nieuwe berichten"><span>Nieuw</span></li>';
+      const prev = this.list[i - 1];
+      out += this.msgHtml(m, i !== nu && continues(prev, m));
+    });
+    ul.innerHTML = out || `<li class="small cvempty">${esc(this.o.empty ?? 'Nog geen berichten.')}</li>`;
+    if (focused) ul.querySelector<HTMLElement>(`li[data-c="${focused}"]`)?.focus({ preventScroll: true });
     this.io?.disconnect();
     const more = top.querySelector('.cvmore');
     if (more && 'IntersectionObserver' in window) {
@@ -128,43 +193,69 @@ class View implements ConvView {
   }
 
   scrollEnd() {
-    const ul = this.el.querySelector<HTMLElement>('.cvl');
-    const last = ul?.lastElementChild as HTMLElement | null;
-    last?.scrollIntoView({ block: 'nearest' });
+    const sp = this.scroller ?? scrollParent(this.el.querySelector('.cvl')!);
+    if (sp) sp.scrollTop = sp.scrollHeight;
+    this.unseen = 0;
+    this.drawJump();
   }
 
-  msgHtml(m: Msg): string {
+  drawJump() {
+    const b = this.el.querySelector<HTMLElement>('.cvjump');
+    if (!b) return;
+    const near = this.nearEnd();
+    if (near) this.unseen = 0;
+    b.hidden = near;
+    b.querySelector('span')!.textContent = this.unseen ? `${this.unseen} ${this.unseen === 1 ? 'nieuw bericht' : 'nieuwe berichten'}` : 'Naar nieuwste';
+  }
+
+  mentionsMe(m: Msg) {
+    const me = app.me;
+    if (!me || m.author === me.id || m.deleted) return false;
+    return new RegExp('(^|[^\\p{L}\\p{N}])@' + me.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu').test(m.body);
+  }
+
+  msgHtml(m: Msg, cont: boolean): string {
     const me = app.me?.id ?? 0, mine = m.author === me && !m.deleted;
-    if (this.editing === m.id) return `<li data-c="${m.id}" class="cvm"><form class="tkedit" data-c="${m.id}"><textarea name="t" rows="3" maxlength="4000" aria-label="Bericht">${esc(m.body)}</textarea>
-      <div class="row"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="ccancel">Annuleren</button></div></form></li>`;
+    const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
+    const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
+    const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : avatar({ id: m.author, name }, 34);
+    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}
+      ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
+    const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}`;
+    const aria = `${esc(name)}, ${esc(full)}`;
+    if (m.deleted) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>Verwijderd bericht</i></p></div></li>`;
+    if (this.editing === m.id) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} editing">${gutter}<div class="cvmb">${head}<form class="tkedit cvedit" data-c="${m.id}">
+      <textarea name="t" rows="2" maxlength="4000" aria-label="Bericht bewerken">${esc(m.body)}</textarea>
+      <div class="row"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="ccancel">Annuleren</button><span class="small">${touch() ? '' : 'Enter opslaan · Esc annuleren'}</span></div></form></div></li>`;
     const people = this.people ?? [];
-    const mentioned = !mine && !m.deleted && people.length > 0 && new RegExp('@' + (app.me?.name ?? '\u0000').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(m.body);
-    const head = `<div class="row cvh">${avatar({ id: m.author, name: m.author_name || 'Oud lid' }, 22)}<b>${esc(m.author_name || 'Oud lid')}</b>${m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}
-      ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<span class="small" title="${new Date(m.created_at).toLocaleString('nl-NL')}">${esc(ago(Date.now() - m.created_at))}${m.edited_at ? ', bewerkt' : ''}</span></div>`;
-    const quote = m.quote ? `<button type="button" class="cvq" data-a="jump" data-to="${m.quote.id}">${icon('reply')} <b>${esc(m.quote.author)}</b> ${m.quote.deleted ? '<i>verwijderd bericht</i>' : esc(m.quote.body.slice(0, 140))}</button>` : '';
-    if (m.deleted) return `<li data-c="${m.id}" class="cvm del">${head}<p class="small"><i>Verwijderd bericht</i></p></li>`;
+    const quote = m.quote ? `<button type="button" class="cvq" data-a="jump" data-to="${m.parent}" aria-label="Antwoord op ${esc(m.quote.author)}: naar dat bericht">${icon('reply')} <b>${esc(m.quote.author)}</b> <span>${m.quote.deleted ? '<i>verwijderd bericht</i>' : esc(plainBody(m.quote.body).slice(0, 140))}</span></button>` : '';
     const reacts = (m.reactions ?? []).map(r => {
-      const def = REACTIONS.find(x => x[0] === r.key);
-      return def ? `<button type="button" class="cvr${r.mine ? ' on' : ''}" data-react="${r.key}" aria-pressed="${!!r.mine}" data-tip="${esc(def[2])}: ${esc(r.who.join(', '))}">${icon(def[1])}<span>${r.who.length}</span></button>` : '';
+      const k = reactKey(r.key), who = r.who.join(', ');
+      return `<button type="button" class="cvr${r.mine ? ' on' : ''}" data-react="${esc(k)}" aria-pressed="${!!r.mine}" aria-label="${esc(`${k} ${r.who.length}: ${who}`)}" data-tip="${esc(`${who} (:${nameOf(k).replace(/ /g, '_')}:)`)}"><span class="e">${esc(k)}</span><span>${r.who.length}</span></button>`;
     }).join('');
-    const picker = this.picking === m.id ? `<span class="cvrp" role="group" aria-label="Reageer met">${REACTIONS.map(([k, ic, l]) => `<button type="button" class="cvr" data-react="${k}" aria-label="${l}" data-tip="${l}">${icon(ic)}</button>`).join('')}</span>` : '';
-    return `<li data-c="${m.id}" class="cvm${mine ? ' mine' : ''}${mentioned ? ' at' : ''}">
-      ${head}${quote}
-      ${m.body ? `<div class="tkbody">${renderBody(m.body, people, me)}</div>` : ''}
+    const confirm = this.confirmDel === m.id ? `<div class="cvconfirm" role="alert">Bericht verwijderen? Dit kan niet ongedaan.<button type="button" class="sm danger" data-a="cdelyes">Verwijderen</button><button type="button" class="sm" data-a="cdelno">Annuleren</button></div>` : '';
+    const bar = `<div class="cvbar" role="toolbar" aria-label="Acties voor dit bericht">
+      ${QUICK.slice(0, 3).map(e => `<button type="button" class="cvtb e" data-react="${e}" aria-label="Reageer met ${e}">${e}</button>`).join('')}
+      <button type="button" class="cvtb" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}</button>
+      <button type="button" class="cvtb" data-a="reply" aria-label="Antwoorden" data-tip="Antwoorden (met citaat)">${icon('reply')}</button>
+      ${mine ? `<button type="button" class="cvtb" data-a="cedit" aria-label="Bewerken" data-tip="Bewerken">${icon('pencil')}</button>` : ''}
+      <button type="button" class="cvtb" data-a="more" aria-label="Meer" data-tip="Meer: kopiëren, link, verwijderen">${icon('dots')}</button></div>`;
+    const extra = this.o.extra?.(m) ?? '';
+    return `<li data-c="${m.id}" id="m${m.id}" class="${cls}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}
+      ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}
-      <div class="row cva">${reacts}${picker}
-        <span class="cvacts"><button type="button" class="lnk" data-a="reply">Reageren</button><button type="button" class="lnk" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}</button>
-        ${this.o.extra?.(m) ?? ''}${mine ? `<button type="button" class="sm" data-a="cedit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-a="cdel">Verwijderen</button>` : ''}</span></div>
-    </li>`;
+      ${reacts ? `<div class="cvrs">${reacts}<button type="button" class="cvr add" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}<span>+</span></button></div>` : ''}
+      ${extra ? `<div class="row cvextra">${extra}</div>` : ''}${confirm}</div>${bar}</li>`;
   }
 
   drawCtx() {
     const box = this.el.querySelector<HTMLElement>('.cvctx');
     if (!box) return;
     const bits: string[] = [];
-    if (this.replyTo) bits.push(`<span class="cvchip">${icon('reply')} Antwoord op <b>${esc(this.replyTo.author_name)}</b> <button type="button" class="lnk" data-a="noreply" aria-label="Niet meer antwoorden">${icon('x')}</button></span>`);
-    if (this.card) bits.push(`<span class="cvchip">${icon('card')} ${esc(this.card.label)} <button type="button" class="lnk" data-a="nocard" aria-label="Kaart weghalen">${icon('x')}</button></span>`);
-    if (this.card?.kind === 'recording' && this.card.chapter && this.info?.scope === 'space') bits.push('<span class="small">Let op: de andere band kan de hele opname beluisteren, niet alleen dit hoofdstuk.</span>');
+    if (this.replyTo) bits.push(`<span class="cvchip">${icon('reply')} <span>Antwoord op <b>${esc(this.replyTo.author_name)}</b>: ${esc(plainBody(this.replyTo.body).slice(0, 80))}</span> <button type="button" class="lnk" data-a="noreply" aria-label="Niet meer antwoorden">${icon('x')}</button></span>`);
+    if (this.card) bits.push(`<span class="cvchip">${icon('share')} <span>${esc(KIND_LABEL[this.card.kind])}: <b>${esc(this.card.label)}</b></span> <button type="button" class="lnk" data-a="nocard" aria-label="Niet delen">${icon('x')}</button></span>`);
+    if (this.card?.kind === 'recording' && this.card.chapter && this.info?.scope === 'space') bits.push('<span class="small">Let op: de andere band kan de hele opname beluisteren, niet alleen dit fragment.</span>');
     box.innerHTML = bits.join('');
     box.hidden = !bits.length;
   }
@@ -176,15 +267,14 @@ class View implements ConvView {
     const r = await api<{ messages: Msg[]; more: boolean }>('GET', `/api/convs/${this.id}/messages?before=${first}&limit=50`, undefined, true);
     this.loadingOlder = false;
     if (!r.ok) return;
-    const ul = this.el.querySelector<HTMLElement>('.cvl');
-    const anchor = ul?.querySelector<HTMLElement>(`[data-c="${first}"]`), y = anchor?.getBoundingClientRect().top ?? 0;
+    const anchor = this.el.querySelector<HTMLElement>(`li[data-c="${first}"]`), y = anchor?.getBoundingClientRect().top ?? 0;
     this.list = [...r.j.messages, ...this.list];
     this.more = r.j.more;
     this.track(r.j.messages);
     this.redraw(true);
     // Keep what you were reading in place.
-    const again = this.el.querySelector<HTMLElement>(`[data-c="${first}"]`);
-    if (again) { const dy = again.getBoundingClientRect().top - y; scrollParent(again)?.scrollBy(0, dy) }
+    const again = this.el.querySelector<HTMLElement>(`li[data-c="${first}"]`);
+    if (again) { const dy = again.getBoundingClientRect().top - y; (this.scroller ?? scrollParent(again))?.scrollBy(0, dy) }
   }
 
   async sync() {
@@ -193,17 +283,18 @@ class View implements ConvView {
     if (!r.ok) { if (r.status === 404) this.reload(); return }
     if (!r.j.messages.length) return;
     const atEnd = this.nearEnd();
-    const fresh = r.j.messages.some(m => !this.list.some(x => x.id === m.id) && m.author !== app.me?.id);
+    const fresh = r.j.messages.filter(m => !this.list.some(x => x.id === m.id) && m.author !== app.me?.id && m.id > (this.list.at(-1)?.id ?? 0)).length;
     this.list = mergeMessages(this.list, r.j.messages);
     this.track(r.j.messages);
     this.redraw();
     if (atEnd) this.scrollEnd();
-    if (fresh && !document.hidden) api('POST', `/api/convs/${this.id}/seen`, undefined, true);
+    else { this.unseen += fresh; this.drawJump() }
+    if (fresh && !document.hidden && this.el.offsetParent) api('POST', `/api/convs/${this.id}/seen`, undefined, true); // only while it is on screen
   }
 
   nearEnd() {
-    const ul = this.el.querySelector<HTMLElement>('.cvl'), sp = ul && scrollParent(ul);
-    return !sp || sp.scrollHeight - sp.scrollTop - sp.clientHeight < 120;
+    const sp = this.scroller;
+    return !sp || sp.scrollHeight - sp.scrollTop - sp.clientHeight < 160;
   }
 
   async loadPeople() {
@@ -214,82 +305,127 @@ class View implements ConvView {
     return this.people;
   }
 
-  // ---------- @mention autocomplete ----------
+  // ---------- autocomplete: @mentions and :shortcodes: ----------
   async autocomplete(ta: HTMLTextAreaElement) {
-    const q = mentionQuery(ta.value, ta.selectionStart ?? ta.value.length);
+    const caret = ta.selectionStart ?? ta.value.length;
+    const sq = shortcodeQuery(ta.value, caret);
+    if (sq) {
+      const list = searchEmoji(sq.q, 8);
+      this.ac = list.length ? { kind: 'emoji', ...sq, list, i: 0 } : null;
+      this.drawAc();
+      return;
+    }
+    const q = mentionQuery(ta.value, caret);
     if (!q) { if (this.ac) { this.ac = null; this.drawAc() } return }
     const ps = await this.loadPeople();
     const list = mentionMatches(ps.filter(p => p.id !== app.me?.id), q.q);
-    this.ac = list.length ? { ...q, list, i: 0 } : null;
+    this.ac = list.length ? { kind: 'mention', ...q, list, i: 0 } : null;
     this.drawAc();
   }
   drawAc() {
     const box = this.el.querySelector<HTMLElement>('.cvac');
     if (!box) return;
-    box.hidden = !this.ac;
-    box.innerHTML = this.ac ? this.ac.list.map((p, i) => `<button type="button" role="option" class="${i === this.ac!.i ? 'on' : ''}" aria-selected="${i === this.ac!.i}" data-mention="${i}">${avatar(p, 18)} ${esc(p.name)}${p.band ? ` <span class="small">${esc(p.band)}</span>` : ''}</button>`).join('') : '';
+    const ac = this.ac;
+    box.hidden = !ac;
+    if (!ac) { box.innerHTML = ''; return }
+    box.setAttribute('aria-label', ac.kind === 'emoji' ? 'Emoji' : 'Noemen');
+    box.innerHTML = ac.kind === 'emoji'
+      ? ac.list.map((e, i) => `<button type="button" role="option" class="${i === ac.i ? 'on' : ''}" aria-selected="${i === ac.i}" data-acpick="${i}"><span class="e">${e.e}</span> :${esc(e.code)}:</button>`).join('')
+      : ac.list.map((p, i) => `<button type="button" role="option" class="${i === ac.i ? 'on' : ''}" aria-selected="${i === ac.i}" data-acpick="${i}">${avatar(p, 18)} ${esc(p.name)}${p.band ? ` <span class="small">${esc(p.band)}</span>` : ''}</button>`).join('');
   }
-  pickMention(i: number) {
-    const ta = this.el.querySelector<HTMLTextAreaElement>('.cvf textarea'), ac = this.ac;
+  pickAc(i: number) {
+    const ta = this.ta(), ac = this.ac;
     if (!ta || !ac) return;
-    const r = insertMention(ta.value, ac, ac.list[i].name);
-    ta.value = r.text; ta.focus(); ta.setSelectionRange(r.caret, r.caret);
-    this.ac = null; this.drawAc();
-  }
-  keys(e: KeyboardEvent, ta: HTMLTextAreaElement) {
-    if (this.ac) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); this.ac.i = (this.ac.i + (e.key === 'ArrowDown' ? 1 : this.ac.list.length - 1)) % this.ac.list.length; this.drawAc(); return }
-      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); this.pickMention(this.ac.i); return }
-      if (e.key === 'Escape') { e.preventDefault(); this.ac = null; this.drawAc(); return }
+    let r: { text: string; caret: number };
+    if (ac.kind === 'mention') r = insertMention(ta.value, ac, ac.list[i].name);
+    else {
+      const e = ac.list[i].e, end = ac.start + 1 + ac.q.length;
+      useEmoji(e);
+      r = { text: ta.value.slice(0, ac.start) + e + ' ' + ta.value.slice(end), caret: ac.start + e.length + 1 };
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); ta.form?.requestSubmit() }
+    ta.value = r.text; ta.focus(); ta.setSelectionRange(r.caret, r.caret);
+    this.ac = null; this.drawAc(); this.grow(ta); this.saveDraft(ta);
   }
 
-  // ---------- the card picker ----------
-  async cardPick() {
-    const box = this.el.querySelector<HTMLElement>('.cvpick');
-    if (!box) return;
-    if (!box.hidden) { box.hidden = true; return }
-    box.hidden = false;
-    box.innerHTML = '<p class="small">Laden…</p>';
-    const from = isoLocal(new Date(Date.now() - 7 * 864e5)), to = isoLocal(new Date(Date.now() + 180 * 864e5));
-    const [s, l, p, rc] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true), api<any[]>('GET', '/api/setlists', undefined, true),
-      api<{ events: any[] }>('GET', `/api/planner?from=${from}&to=${to}`, undefined, true), api<any[]>('GET', '/api/recordings', undefined, true)]);
-    const opts: { ref: CardRef; label: string; group: string }[] = [];
-    for (const x of s.ok ? s.j : []) opts.push({ ref: { kind: 'song', id: x.id }, label: x.title || 'Naamloos', group: 'Liedjes' });
-    for (const x of l.ok ? l.j : []) opts.push({ ref: { kind: 'setlist', id: x.id }, label: x.name || 'Setlijst', group: 'Setlijsten' });
-    for (const x of p.ok ? p.j.events ?? [] : []) opts.push({ ref: { kind: 'event', id: x.id }, label: `${dayLabel(x.day)} ${x.kind}${x.place ? ', ' + x.place : ''}`, group: 'Planner' });
-    for (const x of rc.ok ? rc.j : []) {
-      if (x.state === 'uploading') continue;
-      opts.push({ ref: { kind: 'recording', id: x.id }, label: x.name || 'Opname', group: 'Opnames' });
-      for (const ch of x.chapters ?? []) opts.push({ ref: { kind: 'recording', id: x.id, chapter: ch.id }, label: `${x.name || 'Opname'}: ${ch.title || clock(ch.start)}`, group: 'Opnames' });
+  apply(ta: HTMLTextAreaElement, ed: Edit | null) {
+    if (!ed) return;
+    ta.focus();
+    // Through the editing command when possible, so the browser's undo works.
+    ta.setSelectionRange(0, ta.value.length);
+    if (!document.execCommand?.('insertText', false, ed.text)) ta.value = ed.text;
+    ta.setSelectionRange(ed.start, ed.end);
+    this.grow(ta); this.saveDraft(ta);
+  }
+
+  format(k: string, ta: HTMLTextAreaElement) {
+    const s = ta.selectionStart ?? 0, e = ta.selectionEnd ?? s, v = ta.value;
+    const marks: Record<string, string> = { b: '**', i: '_', s: '~~', code: '`' };
+    if (marks[k]) return this.apply(ta, wrapSel(v, s, e, marks[k]));
+    if (k === 'pre') return this.apply(ta, codeBlock(v, s, e));
+    if (k === 'quote' || k === 'ul' || k === 'ol') return this.apply(ta, prefixLines(v, s, e, k));
+    if (k === 'link') {
+      const sel = v.slice(s, e);
+      if (/^https?:\/\/\S+$/i.test(sel)) return this.apply(ta, linkSel(v, s, e, sel));
+      // [selection](https://) with the address selected, ready to type or paste.
+      const label = sel || 'tekst', ins = `[${label}](https://)`;
+      this.apply(ta, { text: v.slice(0, s) + ins + v.slice(e), start: sel ? s + label.length + 3 : s + 1, end: sel ? s + ins.length - 1 : s + 1 + label.length });
     }
-    const draw = (q: string) => {
-      const l = q.toLowerCase(), shown = opts.filter(o => o.label.toLowerCase().includes(l)).slice(0, 60);
-      box.querySelector('.plist')!.innerHTML = shown.map(o => `<button type="button" data-card="${o.ref.kind}:${o.ref.id}:${o.ref.chapter ?? ''}" data-label="${esc(o.label)}"><span class="small">${o.group}</span>${esc(o.label)}</button>`).join('') || '<p class="small">Niets gevonden.</p>';
-    };
-    box.innerHTML = `<input type="search" placeholder="Zoek een liedje, setlijst, afspraak of opname" aria-label="Zoek iets om te delen"><div class="plist"></div>`;
-    const inp = box.querySelector('input')!;
-    inp.oninput = () => draw(inp.value);
-    inp.onkeydown = e => { if (e.key === 'Escape') { box.hidden = true; e.preventDefault() } if (e.key === 'Enter') { e.preventDefault(); box.querySelector<HTMLElement>('[data-card]')?.click() } };
-    draw('');
-    inp.focus();
+  }
+
+  paste(e: ClipboardEvent, ta: HTMLTextAreaElement) {
+    const t = e.clipboardData?.getData('text/plain')?.trim() ?? '';
+    if (!/^https?:\/\/\S+$/i.test(t)) return;
+    const s = ta.selectionStart ?? 0, en = ta.selectionEnd ?? s;
+    // A link pasted over selected text makes that text the link (Slack, GitHub).
+    if (en > s && !/^https?:\/\//i.test(ta.value.slice(s, en))) { e.preventDefault(); this.apply(ta, linkSel(ta.value, s, en, t)); return }
+    // An app link becomes a card preview (an unfurl); the link text stays.
+    const ref = cardFromHref(t, location.origin);
+    if (ref && !this.card && this.info?.scope !== 'aanhang') this.attach(ref);
+  }
+
+  async attach(ref: CardRef, label?: string) {
+    if (!label) {
+      const path = ref.kind === 'song' ? `/api/songs/${ref.id}` : ref.kind === 'setlist' ? `/api/setlists/${ref.id}` : ref.kind === 'recording' ? `/api/recordings/${ref.id}` : '';
+      const r = path ? await api<any>('GET', path, undefined, true) : null;
+      if (path && !r?.ok) return;
+      label = r?.j?.title || r?.j?.name || KIND_LABEL[ref.kind];
+    }
+    this.card = { ...ref, label: label! };
+    this.drawCtx();
+  }
+
+  keys(e: KeyboardEvent, ta: HTMLTextAreaElement) {
+    const ac = this.ac;
+    if (ac) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ac.i = (ac.i + (e.key === 'ArrowDown' ? 1 : ac.list.length - 1)) % ac.list.length; this.drawAc(); return }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); this.pickAc(ac.i); return }
+      if (e.key === 'Escape') { e.preventDefault(); this.ac = null; this.drawAc(); return }
+    }
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && !e.altKey) {
+      const k = e.key.toLowerCase();
+      const f = k === 'b' ? 'b' : k === 'i' ? 'i' : k === 'e' ? 'code' : k === 'k' ? 'link' : k === 'x' && e.shiftKey ? 's' : '';
+      if (f) { e.preventDefault(); this.format(f, ta); return }
+    }
+    if (e.key === 'Escape' && (this.replyTo || this.card)) { e.preventDefault(); this.replyTo = null; this.card = null; this.drawCtx(); return }
+    // Up in an empty composer edits your last message (Slack, Discord).
+    if (e.key === 'ArrowUp' && !ta.value && !mod && !e.shiftKey) {
+      const last = [...this.list].reverse().find(m => m.author === app.me?.id && !m.deleted);
+      if (last) { e.preventDefault(); this.edit(last); return }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (!touch() || mod)) {
+      // Inside a list, Enter continues it (like an editor) unless the item is empty.
+      e.preventDefault(); ta.form?.requestSubmit();
+    }
   }
 
   // ---------- actions ----------
   async click(e: MouseEvent) {
     const t = e.target as HTMLElement;
-    const ment = t.closest<HTMLElement>('[data-mention]');
-    if (ment) { e.preventDefault(); this.pickMention(+ment.dataset.mention!); return }
-    const cp = t.closest<HTMLElement>('[data-card]');
-    if (cp) {
-      const [kind, id, chapter] = cp.dataset.card!.split(':');
-      this.card = { kind: kind as CardRef['kind'], id: +id, ...(chapter ? { chapter } : {}), label: cp.dataset.label! };
-      this.el.querySelector<HTMLElement>('.cvpick')!.hidden = true;
-      this.drawCtx();
-      this.el.querySelector<HTMLTextAreaElement>('.cvf textarea')?.focus();
-      return;
-    }
+    const acp = t.closest<HTMLElement>('[data-acpick]');
+    if (acp) { e.preventDefault(); this.pickAc(+acp.dataset.acpick!); return }
+    const fb = t.closest<HTMLElement>('[data-fmt]');
+    if (fb) { const ta = this.ta(); if (ta) this.format(fb.dataset.fmt!, ta); return }
     const li = t.closest<HTMLElement>('li[data-c]'), m = li ? this.list.find(x => x.id === +li.dataset.c!) : undefined;
     const rb = t.closest<HTMLElement>('[data-react]');
     if (rb && m) { await this.react(m, rb.dataset.react!); return }
@@ -300,39 +436,82 @@ class View implements ConvView {
     const a = b.dataset.a!;
     switch (a) {
       case 'older': this.older(); return;
-      case 'cardpick': this.cardPick(); return;
+      case 'latest': this.scrollEnd(); this.ta()?.focus({ preventScroll: true }); return;
+      case 'share': sharePicker(b, (ref, label) => { this.attach(ref, label); this.ta()?.focus() }, this.info?.scope === 'space'); return;
+      case 'emoji': {
+        const ta = this.ta();
+        const s = ta?.selectionStart ?? 0, en = ta?.selectionEnd ?? 0;
+        emojiPicker(b, em => { if (ta) this.apply(ta, { text: ta.value.slice(0, s) + em + ta.value.slice(en), start: s + em.length, end: s + em.length }) });
+        return;
+      }
+      case 'fmt': { const box = this.el.querySelector<HTMLElement>('.cvtools')!; const on = box.classList.toggle('show'); b.setAttribute('aria-expanded', String(on)); return }
       case 'nocard': this.card = null; this.drawCtx(); return;
       case 'noreply': this.replyTo = null; this.drawCtx(); return;
       case 'reply': if (m) this.reply(m); return;
-      case 'reactpick': if (m) { this.picking = this.picking === m.id ? 0 : m.id; this.redraw(true) } return;
+      case 'reactpick': if (m) emojiPicker(b, em => this.react(m, em, true), 'Reageren met een emoji'); return;
+      case 'more': if (m) { const r = b.getBoundingClientRect(); ctx(this, m, r.left, r.bottom) } return;
       case 'jump': this.jump(+b.dataset.to!); return;
-      case 'cedit': if (m) { this.editing = m.id; this.redraw(true); const ta = this.el.querySelector<HTMLTextAreaElement>('.tkedit textarea'); ta?.focus(); ta?.setSelectionRange(ta.value.length, ta.value.length) } return;
-      case 'ccancel': this.editing = 0; this.redraw(true); return;
-      case 'cdel': if (m) arm(b, 'Echt verwijderen?', () => this.del(m)); return;
+      case 'cedit': if (m) this.edit(m); return;
+      case 'ccancel': this.editing = 0; this.redraw(true); this.ta()?.focus(); return;
+      case 'cdelyes': if (m) { this.confirmDel = 0; this.del(m) } return;
+      case 'cdelno': this.confirmDel = 0; this.redraw(true); return;
       case 'cardplay': if (m?.card) playCard(m.card); return;
       case 'cardview': if (m?.card) viewCard(m.card); return;
     }
     if (this.o.action && await this.o.action(a, m, b)) return;
   }
 
+  /** Arrow keys between messages; r (or Enter) answers, e edits, Esc back to the composer. */
+  listKeys(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    if (t.matches('textarea,input') || !t.closest('.cvl')) return;
+    const items = [...this.el.querySelectorAll<HTMLElement>('.cvl li[data-c]')];
+    const cur = t.closest<HTMLElement>('li[data-c]');
+    const i = cur ? items.indexOf(cur) : -1;
+    const m = cur ? this.list.find(x => x.id === +cur.dataset.c!) : undefined;
+    const go = (n: number) => { e.preventDefault(); const el = items[Math.max(0, Math.min(items.length - 1, n))]; el?.focus(); el?.scrollIntoView({ block: 'nearest' }) };
+    if (e.key === 'ArrowUp') return go(i < 0 ? items.length - 1 : i - 1);
+    if (e.key === 'ArrowDown') { if (i === items.length - 1) { e.preventDefault(); this.ta()?.focus(); return } return go(i < 0 ? items.length - 1 : i + 1) }
+    if (e.key === 'Home') return go(0);
+    if (e.key === 'End') return go(items.length - 1);
+    if (e.key === 'Escape') { e.preventDefault(); this.ta()?.focus(); return }
+    if (!m || t !== cur) return;
+    if (e.key === 'r' || e.key === 'Enter') { e.preventDefault(); this.reply(m) }
+    else if (e.key === 'e' && m.author === app.me?.id && !m.deleted) { e.preventDefault(); this.edit(m) }
+  }
+
+  edit(m: Msg) {
+    this.editing = m.id; this.redraw(true);
+    const ta = this.el.querySelector<HTMLTextAreaElement>('.cvedit textarea');
+    if (!ta) return;
+    ta.style.height = Math.min(ta.scrollHeight + 2, innerHeight * 0.4) + 'px';
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.onkeydown = e => {
+      if (e.key === 'Escape') { e.preventDefault(); this.editing = 0; this.redraw(true); this.ta()?.focus() }
+      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch()) { e.preventDefault(); ta.form?.requestSubmit() }
+    };
+    ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, innerHeight * 0.4) + 'px' };
+  }
+
   reply(m: Msg) {
     this.replyTo = m;
     this.drawCtx();
-    this.el.querySelector<HTMLTextAreaElement>('.cvf textarea')?.focus();
+    this.ta()?.focus();
   }
 
   jump(id: number) {
     const li = this.el.querySelector<HTMLElement>(`li[data-c="${id}"]`);
     if (!li) { toast('Dat bericht staat verder terug.'); return }
-    li.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500);
+    li.scrollIntoView({ block: 'center' });
+    li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1600);
+    li.focus({ preventScroll: true });
   }
 
-  async react(m: Msg, key: string) {
-    const on = !(m.reactions ?? []).some(r => r.key === key && r.mine);
+  async react(m: Msg, key: string, recent = false) {
+    if (recent) useEmoji(key);
+    const on = !(m.reactions ?? []).some(r => reactKey(r.key) === key && r.mine);
     const r = await api<Msg>('POST', `/api/messages/${m.id}/reactions`, { key, on });
     if (!r.ok) { toast('Reageren lukte niet.'); return }
-    this.picking = 0;
     this.put(r.j);
   }
 
@@ -343,6 +522,8 @@ class View implements ConvView {
     await this.sync();
     toast(answer === 'kan' ? 'Je kunt: doorgegeven.' : answer === 'niet' ? 'Je kunt niet: doorgegeven.' : 'Misschien: doorgegeven.', 3000, 'nod');
   }
+
+  askDelete(m: Msg) { this.confirmDel = m.id; this.redraw(true); this.el.querySelector<HTMLElement>('.cvconfirm .danger')?.focus() }
 
   async del(m: Msg) {
     const r = await api('DELETE', `/api/messages/${m.id}`);
@@ -369,14 +550,16 @@ class View implements ConvView {
       const r = await api<Msg>('PUT', `/api/messages/${f.dataset.c}`, { text });
       if (!r.ok) { toast('Opslaan lukte niet.'); return }
       this.editing = 0; this.put(r.j);
+      this.ta()?.focus({ preventScroll: true });
       return;
     }
     let card: CardRef | null = this.card;
-    if (!card && text && !/\s/.test(text)) card = cardFromHref(text, location.origin); // a bare app link becomes its card
+    const bare = !card && text && !/\s/.test(text) ? cardFromHref(text, location.origin) : null; // a bare app link becomes its card
+    if (bare && this.info?.scope !== 'aanhang') card = bare;
     if (!text && !card) return;
-    const btn = f.querySelector<HTMLButtonElement>('button.pri');
+    const btn = f.querySelector<HTMLButtonElement>('button.cvsend');
     if (btn) btn.disabled = true;
-    const body: Record<string, unknown> = { text: card && card === this.card ? text : card ? '' : text };
+    const body: Record<string, unknown> = { text: bare ? '' : replaceCodes(text) };
     if (this.replyTo) body.parent = this.replyTo.id;
     if (card) body.card = { kind: card.kind, id: card.id, ...(card.chapter ? { chapter: card.chapter } : {}) };
     const r = await api<Msg>('POST', `/api/convs/${this.id}/messages`, body);
@@ -385,7 +568,8 @@ class View implements ConvView {
       toast(r.status === 429 ? 'Even rustig aan: je plaatst wel heel snel.' : r.status === 409 ? 'Dit gesprek is gearchiveerd.' : r.status === 0 ? 'Geen verbinding: je bericht staat er nog, probeer het zo opnieuw.' : r.status === 400 && card ? 'Die kaart kan hier niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
       return;
     }
-    ta.value = ''; this.replyTo = null; this.card = null; this.drawCtx();
+    ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
+    try { localStorage.removeItem(DRAFT(this.id)) } catch { /* ok */ }
     this.put(r.j);
     this.scrollEnd();
     ta.focus();
@@ -395,100 +579,85 @@ class View implements ConvView {
   menu(t: HTMLElement): CtxItem[] | null {
     const li = t.closest<HTMLElement>('li[data-c]'), m = li ? this.list.find(x => x.id === +li.dataset.c!) : undefined;
     if (!m || m.deleted || t.closest('a')) return null;
-    const mine = m.author === app.me?.id;
-    const items: CtxItem[] = [
-      { label: 'Kopiëren', icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? 'Gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
-      { label: 'Reageren', icon: 'reply', run: () => this.reply(m) },
-      '-',
-      ...REACTIONS.map(([k, ic, l]): CtxItem => ({ label: l, icon: ic, on: !!m.reactions?.some(r => r.key === k && r.mine), run: () => { this.react(m, k) } })),
-    ];
-    if (m.card && !m.card.gone) {
-      items.push('-');
-      if (m.card.href) items.push({ label: 'Kaart openen', icon: 'card', run: () => { history.pushState(null, '', m.card!.href!); dispatchEvent(new PopStateEvent('popstate')) } });
-      else if (m.card.kind === 'song' || m.card.kind === 'setlist') items.push({ label: 'Kaart bekijken', icon: 'card', run: () => viewCard(m.card!) });
-      if (m.card.kind === 'recording') items.push({ label: 'Afspelen', icon: 'play', run: () => playCard(m.card!) });
-    }
-    if (mine) items.push('-', { label: 'Bewerken', icon: 'pencil', run: () => { this.editing = m.id; this.redraw(true); this.el.querySelector<HTMLTextAreaElement>('.tkedit textarea')?.focus() } },
-      { label: 'Verwijderen', icon: 'x', danger: true, run: () => this.del(m) });
-    return items;
+    return items(this, m);
   }
 
-  destroy() { this.io?.disconnect(); views.delete(this) }
+  destroy() { this.io?.disconnect(); this.scroller?.removeEventListener('scroll', this.onScroll); views.delete(this) }
 }
+
+/** The message menu (right click, long press, or the ⋯ button). */
+function items(v: View, m: Msg): CtxItem[] {
+  const mine = m.author === app.me?.id;
+  const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
+  const out: CtxItem[] = [
+    { label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), 'Reageren met een emoji') } },
+    ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
+    '-',
+    { label: 'Antwoorden', icon: 'reply', run: () => v.reply(m) },
+    { label: 'Tekst kopiëren', icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? 'Gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
+    { label: 'Link naar bericht kopiëren', icon: 'link', run: () => { copy(link).then(ok => toast(ok ? 'Link gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
+  ];
+  if (m.card && !m.card.gone) {
+    out.push('-');
+    if (m.card.href) out.push({ label: `${KIND_LABEL[m.card.kind]} openen`, icon: 'open', run: () => nav(m.card!.href!) });
+    else if (m.card.kind === 'song' || m.card.kind === 'setlist') out.push({ label: `${KIND_LABEL[m.card.kind]} bekijken`, icon: 'eye', run: () => viewCard(m.card!) });
+    if (m.card.kind === 'recording') out.push({ label: 'Afspelen', icon: 'play', run: () => playCard(m.card!) });
+  }
+  if (mine) out.push('-', { label: 'Bewerken', icon: 'pencil', run: () => v.edit(m) }, { label: 'Verwijderen…', icon: 'x', danger: true, run: () => v.askDelete(m) });
+  return out;
+}
+
+const ctx = (v: View, m: Msg, x: number, y: number) => ctxMenu(x, y, items(v, m));
 
 function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
     const o = getComputedStyle(p).overflowY;
-    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+    if (o === 'auto' || o === 'scroll') return p;
   }
   return document.scrollingElement as HTMLElement | null;
 }
 
-const dayLabel = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen' };
-const EVENT_KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', anders: 'Afspraak' };
-const ANSWERS: [string, string][] = [['kan', 'Kan'], ['misschien', 'Misschien'], ['niet', 'Kan niet']];
-
-/** A card, from what the server resolved for this viewer. */
-export function cardHtml(c: Card, conv: { scope: string }): string {
-  if (c.gone) return `<div class="cvcard gone">${icon(KIND_ICON[c.kind] ?? 'card')} <span class="small">${c.unshared ? 'Niet meer gedeeld.' : 'Niet (meer) beschikbaar.'}</span></div>`;
-  const from = c.band && conv.scope === 'space' ? `<span class="cvband">${esc(c.band)}</span>` : '';
-  const open = c.href ? `<a class="sm btn" href="${esc(c.href)}">Openen</a>` : (c.kind === 'song' || c.kind === 'setlist') && c.view ? `<button type="button" class="sm" data-a="cardview">Bekijken</button>` : '';
-  let what = '', more = '';
-  switch (c.kind) {
-    case 'song':
-      what = `<b>${esc(c.title || 'Naamloos')}</b>${c.artist ? ` <span class="small">${esc(c.artist)}</span>` : ''}${c.key ? ` <span class="rsec">${esc(c.key)}</span>` : ''}`;
-      if (!c.href && c.view) more = '<span class="small">Akkoorden en opbouw; de tekst is vervangen door scat.</span>';
-      break;
-    case 'setlist': what = `<b>${esc(c.title || 'Setlijst')}</b> <span class="small">${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}</span>`; break;
-    case 'event':
-      what = `<b>${esc(EVENT_KIND[c.event_kind ?? ''] ?? c.event_kind ?? 'Afspraak')}</b> ${esc(c.day ? dayLabel(c.day) : '')}${c.start ? ` ${esc(c.start)}` : ` ${esc(c.part ?? '')}`}${c.place ? ` <span class="small">${esc(c.place)}</span>` : ''}`;
-      if (c.rsvp) more = `<span class="row cvrsvp" role="group" aria-label="Kun je?">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</span>`;
-      break;
-    case 'recording':
-      what = `<b>${esc(c.title || 'Opname')}</b>${c.chapter ? `: ${esc(c.chapter.title || 'hoofdstuk')} <span class="small">${clock(c.chapter.start)}–${clock(c.chapter.end)}</span>` : c.duration ? ` <span class="small">${clock(c.duration)}</span>` : ''}${c.day ? ` <span class="small">${esc(dayLabel(c.day))}</span>` : ''}`;
-      more = `<button type="button" class="sm" data-a="cardplay">${icon('play')} Afspelen</button>`;
-      break;
-  }
-  return `<div class="cvcard k-${c.kind}">${icon(KIND_ICON[c.kind] ?? 'card')}<div class="cvcm"><div>${what} ${from}</div>${more}</div>${open}</div>`;
-}
-
-/** Play a recording card in the shared player: a band recording through its
- *  own endpoint, a space item through the share-scoped one. */
-export async function playCard(c: Card) {
-  let r: PRec, src = '';
-  if (c.audio) { r = { id: -(c.item ?? 0), name: c.title ?? 'Opname', day: c.day ?? '', duration: c.duration ?? 0, chapters: [], skips: [] }; src = c.audio }
-  else {
-    const g = await api<PRec>('GET', `/api/recordings/${c.id}`);
-    if (!g.ok) { toast('Deze opname kun je niet (meer) afspelen.'); return }
-    r = g.j;
-  }
-  loadRec(r, src);
-  if (c.chapter) { seek(c.chapter.start); setUntil(c.chapter.end) } else setUntil(null);
-  play();
-}
-
-/** A shared song (scat) or setlist from a space: read-only. */
-export async function viewCard(c: Card) {
-  if (!c.view) return;
-  const r = await api<any>('GET', c.view);
-  if (!r.ok) { toast('Dit is niet meer gedeeld.'); return }
-  if (r.j.kind === 'scat') { showScat(r.j, () => document.getElementById('scatView')?.remove()); return }
-  toast(`${r.j.title || 'Setlijst'}: ${(r.j.songs ?? []).map((s: any) => s.title).join(', ') || 'leeg'}`, 9000);
+// The on-screen keyboard: keep the composer above it. The layout viewport does
+// not shrink on every phone, so the app's height follows the visual viewport
+// while a text field in a conversation has focus.
+let kbHooked = false;
+function hookKeyboard() {
+  if (kbHooked || !window.visualViewport) return;
+  kbHooked = true;
+  const vv = window.visualViewport;
+  const fit = () => {
+    const f = document.activeElement as HTMLElement | null;
+    const typing = !!f?.closest('.cv') && f.matches('textarea,input');
+    const kb = innerHeight - vv.height > 120 && typing;
+    document.documentElement.style.setProperty('--app-h', kb ? `${vv.height}px` : '');
+    document.body.classList.toggle('kb', kb);
+    if (kb) { scrollTo(0, 0); f?.scrollIntoView({ block: 'nearest' }) }
+  };
+  vv.addEventListener('resize', fit);
+  document.addEventListener('focusin', fit);
+  document.addEventListener('focusout', () => setTimeout(fit, 50));
 }
 
 /** Render conversation id into el, live. */
 export function mountConv(el: HTMLElement, id: number, o: ConvOpts = {}): ConvView {
   convCss();
+  hookKeyboard();
+  closePopover();
   for (const v of views) if (v.el === el || !v.el.isConnected) v.destroy();
   const v = new View(el, id, o);
   views.add(v);
   el.onclick = e => { v.click(e) };
   el.onsubmit = e => { v.submit(e) };
-  el.onfocusout = () => setTimeout(() => { if (v.pending && !v.editing) v.redraw() }, 120);
+  el.onkeydown = e => v.listKeys(e);
+  el.onfocusout = () => setTimeout(() => { if (v.pending && !v.editing && !v.confirmDel) v.redraw() }, 120);
   if (!el.dataset.ctx) { el.dataset.ctx = '1'; onCtx(el, t => [...views].find(x => x.el === el)?.menu(t) ?? null) }
   if (!liveHooked) {
     liveHooked = true;
+    // A link to a message (#m123) in a conversation that is already open.
+    addEventListener('hashchange', () => {
+      const m = /^#m(\d+)$/.exec(location.hash);
+      if (m) for (const x of views) if (x.el.isConnected && x.el.querySelector(`li[data-c="${m[1]}"]`)) x.jump(+m[1]);
+    });
     onLive(e => {
       if (e.type !== 'changed' || e.topic !== 'talk') return;
       for (const x of [...views]) {

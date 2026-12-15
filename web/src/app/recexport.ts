@@ -22,7 +22,7 @@
 // the whole recording becomes the band's condensed version, a chapter a file
 // to download. The browser paths stay as the fallback.
 
-import { esc, api, toast, clientId, load, store } from './core.ts';
+import { esc, api, toast, clientId, load, store, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { pcm, fileBytes, urlBytes } from './recdecode.ts';
 import { keepSpans, lengthOf, cutsOf, Condenser, toPCM16, wavHeader, wavBytes, exportName, type Span } from '../music/export.ts';
@@ -39,7 +39,7 @@ export function exportJobDone(chapter: string) {
   toast('Het hoofdstuk staat klaar om te downloaden.', 4000, 'nod');
   const el = document.getElementById('rExport'); if (el) el.querySelector<HTMLElement>('[data-srv]')?.replaceWith(Object.assign(document.createElement('span'), { innerHTML: srvLink(srvJob.rec, chapter) }));
 }
-const srvLink = (rec: number, chapter: string) => `<a class="btn sm" id="rExSrv" href="/api/recordings/${rec}/render/${chapter}" download>${icon('download')} Hoofdstuk downloaden (Opus)</a>`;
+const srvLink = (rec: number, chapter: string) => `<a class="btn sm" id="rExSrv" href="${bp(`/api/recordings/${rec}/render/${chapter}`)}" download>${icon('download')} Hoofdstuk downloaden (Opus)</a>`;
 
 const OPUS = 'audio/webm;codecs=opus';
 const canOpus = () => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(OPUS);
@@ -96,7 +96,7 @@ export function exportHtml(r: ExRec): string {
     </div>
     ${busy || (job && job.id === r.id && job.msg) ? `<div class="rprog an"><i id="rExBar" style="width:${Math.floor((job!.frac) * 100)}%"></i></div><p class="small" id="rExTxt">${esc(job!.msg)}</p>` : ''}
     ${sh ? `<p class="small">${icon('hop')} Ingekorte versie voor de band: ${clock(sh.duration)} · ${mb(sh.size)}${sh.probed ? ' · gemaakt door de server' : sh.uploaded_by ? ` · door ${esc(sh.uploaded_by)}` : ''}.
-      <a class="lnk" id="rExShort" href="/api/recordings/${sh.id}/audio" download="${esc(exportName([r.name, 'ingekort'], sh.type === 'audio/wav' ? 'wav' : 'webm'))}">Downloaden</a>
+      <a class="lnk" id="rExShort" href="${bp(`/api/recordings/${sh.id}/audio`)}" download="${esc(exportName([r.name, 'ingekort'], sh.type === 'audio/wav' ? 'wav' : 'webm'))}">Downloaden</a>
       ${shortStale(r) ? '<b>Verouderd:</b> wat er overgeslagen wordt is sindsdien veranderd; maak hem opnieuw.' : ''}
       <button class="lnk" data-a="exshortdel">Weghalen</button></p>` : ''}`;
 }

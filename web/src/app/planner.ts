@@ -5,7 +5,7 @@
 // visit are highlighted (and counted on the rail badge); answers nobody
 // re-confirmed for weeks are stale: faded, and a stale "kan" counts as maybe.
 
-import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector } from './core.ts';
+import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { markPlayed, goStats } from './played.ts';
@@ -329,7 +329,7 @@ function drawAll() {
 export async function showPlanner(m: string | null) {
   const want = parseMonth(m) ?? month;
   if (want !== month) { month = want; openDay = null }
-  if (!m && location.pathname !== '/planner') history.replaceState(null, '', '/planner');
+  if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
   drawAll();
   setBadge(0);
   await Promise.all([load(true), loadSetlists()]);

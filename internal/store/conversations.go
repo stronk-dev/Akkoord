@@ -79,8 +79,32 @@ const (
 	ResultRejected = "verworpen"
 )
 
-// Reactions: a small fixed set, drawn as line icons by the app.
-var Reactions = []string{"duim", "hart", "lach", "noot", "vraag", "check"}
+// Reactions are native Unicode emoji (members pick any from the app's
+// picker). The first version stored a fixed set of words drawn as line icons;
+// those rows are read as their emoji (LegacyReactions), so no data moves.
+var LegacyReactions = map[string]string{"duim": "👍", "hart": "❤️", "lach": "😂", "noot": "🎵", "vraag": "❓", "check": "✅"}
+
+// ValidReaction: one emoji (a sequence with ZWJ, variation selectors, skin
+// tones, keycaps or flags), nothing else. No letters, so it can never carry text.
+func ValidReaction(k string) bool {
+	if k == "" || len(k) > 40 {
+		return false
+	}
+	pict, keycap := false, strings.ContainsRune(k, 0x20E3)
+	for _, r := range k {
+		switch {
+		case r == 0x200D || r == 0xFE0F || r == 0xFE0E || r == 0x20E3 || (r >= 0xE0020 && r <= 0xE007F):
+		case r >= 0x1F000 && r <= 0x1FAFF, r >= 0x2190 && r <= 0x2BFF, r >= 0x3030 && r <= 0x303D, r == 0x3297 || r == 0x3299,
+			r == 0xA9 || r == 0xAE || r == 0x203C || r == 0x2049 || r == 0x2122 || r == 0x2139:
+			pict = true
+		case keycap && (r == '#' || r == '*' || (r >= '0' && r <= '9')):
+			pict = true
+		default:
+			return false
+		}
+	}
+	return pict
+}
 
 type ThreadVote struct {
 	Member int64  `json:"member"`
@@ -743,6 +767,13 @@ func (s *Store) MarkRead(ctx context.Context, m Member, id int64) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at) VALUES (?, ?, ?)
 		ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, m.ID, id, nowMS())
 	return err
+}
+
+// ReadAt is when m last marked the conversation read (unix ms, 0 = never).
+func (s *Store) ReadAt(ctx context.Context, m Member, id int64) int64 {
+	var at int64
+	s.DB.QueryRowContext(ctx, `SELECT seen_at FROM conversation_reads WHERE member_id = ? AND conversation_id = ?`, m.ID, id).Scan(&at)
+	return at
 }
 
 // MarkThreadRead is MarkRead under its old name.

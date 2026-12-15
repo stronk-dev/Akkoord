@@ -55,7 +55,7 @@ try {
   await A.click(`.pday[data-day="${DAY}"] .dn`);
   check(await A.until(`return !!document.querySelector('#plRecs a[href="/opnames?dag=${DAY}"]')`), 'planner day: recordings section with an add link');
   await A.click(`#plRecs a[href="/opnames?dag=${DAY}"]`);
-  check(await A.until(`return location.pathname==='/opnames'&&document.getElementById('vRec').classList.contains('active')&&document.querySelector('#rForm [name=day]')?.value==='${DAY}'`), 'add link opens the upload form for that day');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.getElementById('vRec').classList.contains('active')&&document.querySelector('#rForm [name=day]')?.value==='${DAY}'`), 'add link opens the upload form for that day');
   check(await A.ev(`return document.querySelector('[data-nav=opnames]').classList.contains('on')`), 'rail: Opnames is on');
 
   // Pick the file; the form keeps the planner's day and picks its only event.
@@ -65,7 +65,7 @@ try {
     await A.ev(`const f=document.getElementById('rForm');return f&&[f.querySelector('[name=event]').value,f.querySelector('[name=day]').value,f.querySelector('[name=name]').value]`));
   await A.ev(`window.__chunks=[];const f0=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('/chunk'))window.__chunks.push(String(u));return f0(u,o)}`);
   await A.click('#rForm [type=submit]');
-  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname);return m&&+m[1]`, 8000);
+  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]`, 8000);
   check(id > 0, 'upload starts: URL points at the recording', id);
 
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length&&r.peaks.length&&r`, 60000);
@@ -77,7 +77,7 @@ try {
   check(chs.length === 2 && Math.abs(chs[0].start - 15) < 3 && Math.abs(chs[0].end - 65) < 3 && Math.abs(chs[1].start - 80) < 3 && chs[1].end > 127, 'analysis: two songs as chapters', chs);
   check(skips.length >= 2 && skips.some(s => s.start < 1 && Math.abs(s.end - 15) < 3) && skips.some(s => Math.abs(s.start - 65) < 3 && Math.abs(s.end - 80) < 3), 'analysis: the talk and silence as skips', skips);
   check(rec && rec.peaks.length > 100 && rec.peaks.length <= 8000, 'waveform peaks stored', rec?.peaks.length);
-  check(await A.until(`return location.pathname==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&[...document.querySelectorAll('#reSide .re-segs [data-si]')].filter(b=>b.textContent.startsWith('Nummer')).length===2`), 'after the upload the editor opens with the songs');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&[...document.querySelectorAll('#reSide .re-segs [data-si]')].filter(b=>b.textContent.startsWith('Nummer')).length===2`), 'after the upload the editor opens with the songs');
 
   // Chapters get the setlist's songs, in order, breaks skipped.
   await A.click('[data-e=assign]');
@@ -236,12 +236,12 @@ try {
   await B.send('Runtime.evaluate', { expression: `document.querySelector('#sRecs [data-rp="0"]').click()`, userGesture: true });
   check(await B.until(`return !${au}.paused&&!document.getElementById('recMini').hidden`), 'playing a take shows the mini player');
   await B.click('[data-nav=setlijsten]');
-  await B.until(`return location.pathname==='/setlijsten'`);
+  await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten'`);
   const t1 = await B.ev(`return ${au}.currentTime`); await sleep(800);
   check(await B.ev(`return !${au}.paused&&${au}.currentTime>${t1}&&!document.getElementById('recMini').hidden&&document.getElementById('recMini').textContent.includes('Tweede nummer')`), 'still playing in the mini player on another view',
     await B.ev(`return [${au}.paused,${au}.currentTime,document.getElementById('recMini').textContent]`));
   await B.click('#recMini .rmt');
-  check(await B.until(`return location.pathname==='/opnames/${id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
   await B.ev(`${au}.pause()`);
 
   // ----- condensed export (WAV) and the band's condensed version -----
@@ -394,7 +394,7 @@ try {
   await A.send('Page.bringToFront');
   await A.ev(`document.querySelector('#rForm [name=name]').value='Live opname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
-  const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
+  const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
   check(live > 0, 'recording in the browser: timer and level meter', await A.ev(`return document.getElementById('rMain').textContent.slice(0,200)`));
   // The fake microphone beeps intermittently. Observe the bar over the
   // recording window instead of sampling one potentially silent frame.

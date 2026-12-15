@@ -14,7 +14,7 @@ try {
   // The editor, with Gegevens open (the panel remembers it).
   const edit = async () => {
     await A.go('/opnames/'+id+'/bewerken');
-    if (!await A.until(`return !!document.querySelector('#reMeta')`, 20000)) throw new Error('the editor did not open: '+await A.ev(`return location.pathname+' '+document.body.innerText.slice(0,200)`));
+    if (!await A.until(`return !!document.querySelector('#reMeta')`, 20000)) throw new Error('the editor did not open: '+await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')+' '+document.body.innerText.slice(0,200)`));
     await A.ev(`document.querySelector('#reMeta').open=true`);
   };
   await edit();

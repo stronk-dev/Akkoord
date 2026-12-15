@@ -70,7 +70,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -101,6 +101,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
 
 	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
+	mux.HandleFunc("GET /koppel/{code}", s.page(s.app)) // pairing: the URL in the QR on the waiting device
 
 	// Member API.
 	mux.Handle("GET /api/account", s.auth(s.account))
@@ -309,6 +310,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		m, refreshed, err := s.st.SessionMemberBand(r.Context(), c.Value, deviceLabel(r.UserAgent()), bandOf(r))
 		if errors.Is(err, store.ErrNoBand) { // signed in, but not in that band: like a missing page
+			w.Header().Set("X-Akkoord-Band", "gone") // the service worker drops this band's cache
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "not a member of this band", "band": false})
 			return
 		}

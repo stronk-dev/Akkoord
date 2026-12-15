@@ -48,7 +48,7 @@ func (s *Store) issue(ctx context.Context, ws, creator int64, ttl time.Duration,
 		var tok string
 		switch {
 		case device:
-			tok = invite.Device()
+			tok = invite.Pair() // short and typeable; no approval step (single use, 5 minutes)
 		case direct:
 			tok = invite.Slug(name) + "/" + invite.Setup()
 		default:
@@ -58,7 +58,7 @@ func (s *Store) issue(ctx context.Context, ws, creator int64, ttl time.Duration,
 		err := s.DB.QueryRowContext(ctx, `INSERT INTO invites
     (token_hash,workspace_id,created_by,member_id,expires_at,max_uses,approval,ref)
     VALUES(?,?,?,?,?,?,?,lower(hex(randomblob(12)))) ON CONFLICT(token_hash) DO NOTHING RETURNING ref`,
-			HashToken(tok), ws, by, bound, exp, limit, !direct).Scan(&ref)
+			HashToken(tok), ws, by, bound, exp, limit, !direct && !device).Scan(&ref)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -84,6 +84,7 @@ const validInvite = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
  AND m.workspace_id=i.workspace_id AND m.removed_at IS NULL))`
 
 func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
+	token, _ = invite.Canon(token) // a pairing code as typed: k7qm 3xpa
 	var in InviteInfo
 	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL
  FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id
@@ -92,7 +93,7 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 		return in, ErrNotFound
 	}
 	// A short pairing code must not identify its owner to strangers.
-	if in.Device && in.Approval {
+	if in.Device {
 		in.Member = ""
 		in.Workspace = Workspace{}
 	}
@@ -115,6 +116,7 @@ var ErrBusy = errors.New("too many pending requests")
 // member to that account and returns no new session (the device keeps its
 // login); a signed-out join makes a new account. The member id is returned.
 func (s *Store) Join(ctx context.Context, token, name string, acct int64) (string, int64, *Pending, error) {
+	token, _ = invite.Canon(token)
 	info, err := s.Invite(ctx, token)
 	if err != nil {
 		return "", 0, nil, err

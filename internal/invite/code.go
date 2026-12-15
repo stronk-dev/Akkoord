@@ -61,3 +61,55 @@ func Recovery() string {
 	}
 	return strings.Join(parts[:], " ")
 }
+
+// PairAlphabet has no 0/O, 1/I/L or U/V lookalikes: symbols that read
+// and type the same on any keyboard (29 symbols).
+const PairAlphabet = "23456789ABCDEFGHJKMNPQRSTWXYZ"
+
+// PairLen symbols: 29^8 ≈ 5·10^11 codes (≈ 38.8 bits). With a code alive for
+// at most 10 minutes and failed tries capped per IP and per server (see
+// server.attempts), guessing one is out of reach (docs/BANDS.md §15).
+const PairLen = 8
+
+// Pair is a short device-pairing code, stored and compared in its canonical
+// form (Canon); shown grouped as K7QM-3XPA (Group).
+func Pair() string {
+	b := make([]byte, PairLen)
+	for i := range b {
+		b[i] = PairAlphabet[pick(len(PairAlphabet))]
+	}
+	return string(b)
+}
+
+// Canon returns the canonical pairing code for what someone typed or pasted
+// (any case, dashes and spaces, or a /koppel/… or /d/… link), and whether it
+// is one. Anything else is returned unchanged with false.
+func Canon(s string) (string, bool) {
+	t := strings.TrimSpace(s)
+	if i := strings.LastIndexByte(t, '/'); i >= 0 {
+		t = t[i+1:]
+	}
+	var b strings.Builder
+	for _, r := range strings.ToUpper(t) {
+		switch {
+		case r == '-' || r == ' ' || r == '–' || r == '—':
+			continue
+		case r < 128 && strings.IndexByte(PairAlphabet, byte(r)) >= 0:
+			b.WriteRune(r)
+		default:
+			return s, false
+		}
+	}
+	if b.Len() != PairLen {
+		return s, false
+	}
+	return b.String(), true
+}
+
+// Group shows a canonical code as two groups of four: K7QM-3XPA.
+func Group(code string) string {
+	if len(code) != PairLen {
+		return code
+	}
+	return code[:4] + "-" + code[4:]
+}

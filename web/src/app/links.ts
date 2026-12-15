@@ -2,6 +2,7 @@
 // Band → Leden shows people asking to join and makes invites; Band →
 // Bandinstellingen lists the active links; Ik → Account pairs your own devices.
 import { $, api, app, arm, copy, esc, on, toast, onCtx } from './core.ts';
+import { pairCode, grouped } from './login.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number }
 interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
@@ -23,6 +24,8 @@ export function codePath(value: string) {
   if (/^\/(?:i\/(?:[a-z0-9-]+\/)?|d\/|s\/)[\w-]+\/?$/.test(s)) return s.replace(/\/$/, '');
   s = s.toLowerCase().replace(/\s*\/\s*/g, '/').replace(/[\s–—]+/g, '-');
   if (/^[a-z]+-\d\d-[a-z]+$/.test(s)) return '/d/' + s;
+  const pc = pairCode(value);
+  if (pc) return '/d/' + pc;
   if (/^[a-z]+-\d\d-[a-z]+-\d\d-[a-z]+$/.test(s)) return '/s/' + s;
   const band = /^([a-z0-9-]+)[/-]([a-z]+-\d\d-[a-z]+-\d\d)$/.exec(s);
   return band ? '/i/' + band[1] + '/' + band[2] : '';
@@ -98,8 +101,9 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   const copied = await copy(url);
   ++current;
   holder.hidden = false;
-  holder.innerHTML = `<strong class="plate">${esc(r.j.token)}</strong>
-    <span class="small">${device ? 'Eén keer geldig, 5 minuten. Bevestig hier het nummer van je andere apparaat.' : '14 dagen geldig. Een bandlid moet elke aanvraag goedkeuren.'}</span>
+  holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
+    <span class="small">Typ deze code op je andere apparaat in het vak <b>Inloggen</b> (staat op elke pagina zolang je niet bent ingelogd). Eén keer geldig, 5 minuten. Je komt daar binnen in al je bands.</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
+    <span class="small">14 dagen geldig. Een bandlid moet elke aanvraag goedkeuren.</span>`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : 'Link kopiëren'}</button>
     <span class="small">Kenmerk ${esc(r.j.ref.slice(0, 4))}</span></div>`;

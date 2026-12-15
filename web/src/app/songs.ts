@@ -18,7 +18,8 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
-import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
+import { originLine, otherBands, copyItems } from './bands.ts';
+import { $, esc, api, app, band as bandSlug, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -35,7 +36,7 @@ import { practiceSong, practiceCtx } from './practice.ts';
 import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots } from './overleg.ts';
 
-interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
+interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
@@ -78,7 +79,25 @@ function statusMenu() {
 }
 const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
-const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = 'akkoord.songs.draft.', LS_VIEW = 'akkoord.songs.view';
+const LS_LOCAL = 'akkoord.songs.v1', LS_VIEW = 'akkoord.songs.view';
+// Offline edits of band songs wait per band: akkoord.songs.draft.{band}.{id}
+// (docs/BANDS.md §7), so a band you leave takes its drafts along.
+const DRAFTS = 'akkoord.songs.draft.';
+const draftKey = () => DRAFTS + bandSlug() + '.';
+/** Leaving (or removed from) a band: its drafts go. */
+export function dropDrafts(slug: string) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFTS + slug + '.')) localStorage.removeItem(k);
+}
+/** Drafts from before bands (akkoord.songs.draft.{id}) move to their song's band. */
+async function adoptOldDrafts() {
+  for (const k of Object.keys(localStorage)) {
+    const m = /^akkoord\.songs\.draft\.(\d+)$/.exec(k);
+    if (!m) continue;
+    const r = await api<{ slug: string }>('GET', '/api/bands/resolve?song=' + m[1], undefined, true);
+    if (r.ok) { localStorage.setItem(DRAFTS + r.j.slug + '.' + m[1], localStorage.getItem(k)!); localStorage.removeItem(k) }
+    else if (r.status === 404) localStorage.removeItem(k); // gone, or not a band of mine
+  }
+}
 let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
 const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', sheet: 'screen' as 'paper' | 'screen', fit: 'page' as 'page' | 'all' | 'width', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
@@ -452,12 +471,12 @@ export async function openBand(id: number, push = true) {
   conflict = null; $('conflict').hidden = true;
   setText(r.j.body);
   if (push) history.pushState(null, '', `/liedjes/${id}`);
-  const d = load<Draft | null>(LS_DRAFT + id, null);
+  const d = load<Draft | null>(draftKey() + id, null);
   if (d && d.body !== r.j.body) {
     src().value = d.body; dirty = true; rerender();
     if (d.base === r.j.rev) { status('Niet-opgeslagen wijzigingen hersteld.'); queueSave() }
     else showConflict(r.j);
-  } else { localStorage.removeItem(LS_DRAFT + id); status(`Bewaard door ${r.j.updated_by || 'onbekend'}`) }
+  } else { localStorage.removeItem(draftKey() + id); status(`Bewaard door ${r.j.updated_by || 'onbekend'}`) }
   closeInspector(); showSong(true); drawList();
   practiceSong(id, () => song.sections.map(s => s.name));
 }
@@ -498,14 +517,14 @@ async function save() {
     saved = body; dirty = false; status('Bewaard op dit apparaat.'); drawList(); return;
   }
   const c = cur;
-  store(LS_DRAFT + c.id, { body, base: c.rev, t: Date.now() } satisfies Draft);
+  store(draftKey() + c.id, { body, base: c.rev, t: Date.now() } satisfies Draft);
   saving = true; status('Opslaan…');
   const r = await api<any>('PUT', `/api/songs/${c.id}`, { body, base: c.rev });
   saving = false;
   if (cur !== c) return;
   if (r.ok) {
     c.rev = r.j.rev; saved = body; dirty = src().value !== body;
-    if (!dirty) localStorage.removeItem(LS_DRAFT + c.id);
+    if (!dirty) localStorage.removeItem(draftKey() + c.id);
     const i = band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
     status('Opgeslagen.'); drawList();
     // "Status: Oefenen" in the text moves the song in the funnel too.
@@ -991,6 +1010,8 @@ function infoPanel() {
     <h3>Delen</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
+    ${isBand && cur?.kind === 'band' ? (i => originLine(i?.origin, i?.origin_at))(band.find(x => x.id === (cur as { id: number }).id)) : ''}
+    ${isBand && otherBands().length ? `<div class="row">${otherBands().map(o => `<button data-a="copyto" data-to="${esc(o.slug)}">${icon('copy')} Kopie naar ${esc(o.name)}</button>`).join('')}</div><p class="small">Een eigen kopie voor die band, met eigen geschiedenis. Wijzigingen hier gaan niet mee.</p>` : ''}
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
@@ -1008,6 +1029,7 @@ function infoPanel() {
     if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
+    if (t.dataset.a === 'copyto' && cur.kind === 'band') { const it = copyItems(cur.id).find((_, i) => otherBands()[i].slug === t.dataset.to); if (it && it !== '-' && it.run) it.run(); return }
     if (chordProAction(t.dataset.a, src().value, create)) return;
     if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value); return }
     if (t.dataset.a === 'toband' && cur.kind === 'local') {
@@ -1024,7 +1046,7 @@ function infoPanel() {
       if (cur.kind === 'band') {
         const id = cur.id, r = await api('DELETE', `/api/songs/${id}`);
         if (!r.ok) { toast('Verwijderen lukte niet.'); return }
-        band = band.filter(s => s.id !== id); localStorage.removeItem(LS_DRAFT + id);
+        band = band.filter(s => s.id !== id); localStorage.removeItem(draftKey() + id);
       } else { const lid = cur.lid; local = local.filter(s => s.lid !== lid); saveLocal() }
       cur = null; dirty = false; closeInspector(); showSong(false); history.pushState(null, '', '/liedjes');
       toast('Verwijderd.'); drawList(); openFirst();
@@ -1420,7 +1442,7 @@ function bind() {
   $('cTheirs').onclick = () => {
     if (!conflict || cur?.kind !== 'band') return;
     local.unshift({ lid: uid(), body: src().value, t: Date.now(), grips: sheet.chords }); saveLocal();
-    localStorage.removeItem(LS_DRAFT + cur.id);
+    localStorage.removeItem(draftKey() + cur.id);
     const theirs = conflict; conflict = null; $('conflict').hidden = true;
     cur.rev = theirs.rev; setText(theirs.body);
     status('Hun versie geladen. Jouw versie staat onder “Op dit apparaat”.'); drawList();
@@ -1529,7 +1551,7 @@ function bind() {
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });
   setInterval(poll, 20000);
-  on('me', () => { refreshList() });
+  on('me', () => { refreshList(); if (app.me) flushDrafts() });
   addEventListener('online', () => { save(); flushDrafts() });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
 }
@@ -1537,11 +1559,13 @@ function bind() {
 /** Back online: send edits of songs that were left while offline. A song changed
  *  by someone else in the meantime keeps its draft; opening it shows the conflict. */
 async function flushDrafts() {
-  if (!app.me) return;
+  if (!app.me || !bandSlug()) return;
+  await adoptOldDrafts();
+  const pre = draftKey();
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (!k?.startsWith(LS_DRAFT)) continue;
-    const id = +k.slice(LS_DRAFT.length);
+    if (!k?.startsWith(pre)) continue;
+    const id = +k.slice(pre.length);
     if (!id || (cur?.kind === 'band' && cur.id === id)) continue;
     const d = load<Draft | null>(k, null);
     if (!d) continue;

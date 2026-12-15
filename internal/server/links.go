@@ -179,3 +179,14 @@ func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
 		}
 	}
 }
+
+// every is limit for calls that cost something even when they succeed
+// (opening a pairing request): each one counts against the minute's budget.
+func (a *attempts) every(next http.HandlerFunc) http.HandlerFunc {
+	return a.limit(func(w http.ResponseWriter, r *http.Request) {
+		next(w, r)
+		if lr, ok := w.(*linkResponse); ok {
+			lr.failed = true
+		}
+	})
+}

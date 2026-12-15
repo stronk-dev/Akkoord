@@ -530,3 +530,80 @@ func postIn(t *testing.T, c *client, slug string, conv int64, body map[string]an
 	code := c.do("POST", "/api/b/"+slug+"/convs/"+itoa(conv)+"/messages", body, &m)
 	return code, m
 }
+
+// Pairing the other way round: the new device shows a code, a signed-in
+// device of the person types it; the new device gets all bands (Q6).
+func TestPairingByCode(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	w1, _ := st.CreateWorkspace(ctx, "Een")
+	w2, _ := st.CreateWorkspace(ctx, "Twee")
+	a := joined(t, ts, st, w1, "Anna")
+	joinWith(t, a, st, w2, "Anna")
+	x := joined(t, ts, st, w1, "Xander")
+	tv := newClient(t, ts.URL)
+	var p struct{ Code, Ticket, Path string }
+	if c := tv.do("POST", "/api/pair", nil, &p); c != 201 || len(p.Code) != 9 || p.Code[4] != '-' || p.Path != "/koppel/"+strings.ReplaceAll(p.Code, "-", "") {
+		t.Fatalf("start = %d %+v", c, p)
+	}
+	want(t, tv.do("POST", "/api/pair/claim", map[string]string{"ticket": p.Ticket}, nil), 202)
+	// The code does not redeem; the ticket does not approve.
+	want(t, tv.do("POST", "/api/pair/claim", map[string]string{"ticket": p.Code}, nil), 404)
+	want(t, a.do("POST", "/api/pair/approve", map[string]string{"code": p.Ticket}, nil), 404)
+	want(t, newClient(t, ts.URL).do("POST", "/api/pair/approve", map[string]string{"code": p.Code}, nil), 401)
+	// Typed lower case with a space.
+	typed := strings.ToLower(strings.ReplaceAll(p.Code, "-", " "))
+	var ok struct{ Device string }
+	want(t, a.do("POST", "/api/pair/approve", map[string]string{"code": typed}, &ok), 200)
+	// Once approved, nobody else can take it over.
+	want(t, x.do("POST", "/api/pair/approve", map[string]string{"code": p.Code}, nil), 404)
+	var me meRes
+	want(t, tv.do("POST", "/api/pair/claim", map[string]string{"ticket": p.Ticket}, &me), 200)
+	if me.Name != "Anna" || len(me.Bands) != 2 {
+		t.Fatalf("paired device = %+v", me)
+	}
+	want(t, tv.do("POST", "/api/pair/claim", map[string]string{"ticket": p.Ticket}, nil), 404) // single use
+	var acc store.Account
+	a.do("GET", "/api/account", nil, &acc)
+	if len(acc.Devices) != 2 {
+		t.Fatalf("devices %+v", acc.Devices)
+	}
+	// Expired: neither approve nor claim.
+	tv2 := newClient(t, ts.URL)
+	tv2.do("POST", "/api/pair", nil, &p)
+	st.DB.Exec(`UPDATE pairings SET expires_at = 1`)
+	want(t, a.do("POST", "/api/pair/approve", map[string]string{"code": p.Code}, nil), 404)
+	want(t, tv2.do("POST", "/api/pair/claim", map[string]string{"ticket": p.Ticket}, nil), 404)
+	// Cancel.
+	tv2.do("POST", "/api/pair", nil, &p)
+	want(t, tv2.do("POST", "/api/pair/claim", map[string]any{"ticket": p.Ticket, "cancel": true}, nil), 204)
+	want(t, a.do("POST", "/api/pair/approve", map[string]string{"code": p.Code}, nil), 404)
+}
+
+// Guessing codes runs into the per-IP limit (15 failed tries a minute), for
+// device codes (join), pairing approvals and pairing starts alike.
+func TestPairingCodeLimits(t *testing.T) {
+	ts, st := setup(t)
+	w1, _ := st.CreateWorkspace(context.Background(), "Een")
+	a := joined(t, ts, st, w1, "Anna")
+	g := newClient(t, ts.URL)
+	last := 0
+	for i := range 20 {
+		last = g.do("POST", "/api/join", map[string]string{"token": "K7QM-3XP" + string("ABCDEFGHJKMNPQRSTWXYZ"[i])}, nil)
+	}
+	if last != 429 {
+		t.Fatalf("join guesses not limited: %d", last)
+	}
+	for i := range 20 {
+		last = a.do("POST", "/api/pair/approve", map[string]string{"code": "K7QM-3XP" + string("ABCDEFGHJKMNPQRSTWXYZ"[i])}, nil)
+	}
+	if last != 429 {
+		t.Fatalf("approve guesses not limited: %d", last)
+	}
+	for range 20 {
+		last = newClient(t, ts.URL).do("POST", "/api/pair", nil, nil)
+	}
+	if last != 429 {
+		t.Fatalf("pairing starts not limited: %d", last)
+	}
+}

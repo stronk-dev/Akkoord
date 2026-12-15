@@ -2,7 +2,7 @@
 // data when the network is gone; this module registers it, shows when you are
 // looking at an offline copy, and keeps the cache warm while online.
 
-import { $, app, on } from './core.ts';
+import { $, app, on, band } from './core.ts';
 
 let offline = false;
 /** Called by api(): did this response come from the network? */
@@ -14,11 +14,11 @@ export function noteNet(fromNetwork: boolean) {
   el.hidden = !offline;
 }
 
-const WARM_KEY = 'akkoord.offline.warm', WARM_EVERY = 6 * 3600 * 1000;
+const WARM_KEY = 'akkoord.offline.warm.', WARM_EVERY = 6 * 3600 * 1000;
 /** Fetch everything the band has, so the service worker has a copy for the studio. */
 export async function warm(force = false): Promise<number> {
-  if (!app.me || !navigator.serviceWorker?.controller) return 0;
-  const last = +(localStorage.getItem(WARM_KEY) ?? 0);
+  if (!app.me || !band() || !navigator.serviceWorker?.controller) return 0;
+  const key = WARM_KEY + band(), last = +(localStorage.getItem(key) ?? 0);
   if (!force && Date.now() - last < WARM_EVERY) return 0;
   const get = async (p: string) => { try { const r = await fetch(p, { headers: { 'X-Akkoord': '1' }, credentials: 'same-origin' }); return r.ok && !r.headers.get('X-Akkoord-Offline') ? r.json() : null } catch { return null } };
   const songs: { id: number }[] = (await get('/api/songs')) ?? [];
@@ -28,14 +28,15 @@ export async function warm(force = false): Promise<number> {
     const got = await Promise.all(songs.slice(i, i + 4).map(s => get(`/api/songs/${s.id}`)));
     n += got.filter(Boolean).length;
   }
-  if (n === songs.length) localStorage.setItem(WARM_KEY, String(Date.now()));
+  if (n === songs.length) localStorage.setItem(key, String(Date.now()));
   return n;
 }
 
-/** Logout: drop the band's cached data from this device. */
-export function clearOffline() {
-  localStorage.removeItem(WARM_KEY);
-  navigator.serviceWorker?.controller?.postMessage('clear');
+/** Drop cached band data from this device: one band (left it), or all (logout). */
+export function clearOffline(slug?: string) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(WARM_KEY) && (!slug || k === WARM_KEY + slug)) localStorage.removeItem(k);
+  localStorage.removeItem('akkoord.offline.warm'); // before bands
+  navigator.serviceWorker?.controller?.postMessage(slug ? { clear: slug } : 'clear');
 }
 
 export function initOffline() {

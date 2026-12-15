@@ -7,7 +7,7 @@
 // membership tiers (Lid / Invaller / Aanhang) are marked data-slot; other
 // branches fill them.
 
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp } from './core.ts';
 import { initAccess, enterCode, refreshAccess } from './links.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
@@ -50,7 +50,7 @@ async function load() {
 
 /** Logo: the uploaded picture, else the band's initials on a colour of its own. */
 export function bandLogo(b: { id: number; name: string; logo?: number }, size: number) {
-  if (b.logo) return `<img class="blogo" src="/api/band/logo?v=${b.logo}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async" draggable="false">`;
+  if (b.logo) return `<img class="blogo" src="${bp('/api/band/logo')}?v=${b.logo}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async" draggable="false">`;
   return `<span class="blogo" aria-hidden="true" style="--s:${size}px;--av:${avatarColor(-b.id)};font-size:${Math.round(size * 0.38)}px">${esc(initials(b.name))}</span>`;
 }
 

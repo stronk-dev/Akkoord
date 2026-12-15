@@ -6,6 +6,8 @@ import { icon } from './icons.ts';
 import { flushCollections } from './grepen.ts';
 import { clearOffline } from './offline.ts';
 import { refreshAccess } from './links.ts';
+import { linkHtml, linkClick } from './bands.ts';
+import { approveDevice } from './login.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account { recovery: boolean; devices: Device[] }
@@ -34,8 +36,10 @@ const accountHtml = `<h2>Account</h2>
   <p class="small">Uitloggen stopt de toegang tot de band. Opgeslagen kopieën kunnen offline nog leesbaar zijn.</p>
   <div id="devices"></div>
   <div id="devRequests" aria-live="polite" hidden></div>
-  <div class="row"><button data-b="dev" data-tip="Een link of code van 5 minuten om op je telefoon, tablet of een andere computer als jezelf in te loggen">${icon('device')} Op ander apparaat inloggen</button></div>
+  <div class="row"><button data-b="dev" data-tip="Een code van 5 minuten om op je telefoon, tablet of een andere computer als jezelf in te loggen">${icon('device')} Op ander apparaat inloggen</button>
+    <button data-b="approve" data-tip="Het andere apparaat toont een code (Koppel dit apparaat): typ die hier">${icon('link')} Apparaat koppelen</button></div>
   <div id="devMsg" class="msgbox" role="status" hidden></div>
+  ${'' /* linking: bands.ts */}<div id="aLinkBox"></div>
   <div id="aMergeBox"></div>
   <h3>Uitloggen</h3>
   <p class="small">De bandcollecties gaan van dit apparaat; je eigen spullen en instellingen blijven.</p>
@@ -48,10 +52,10 @@ export async function showAccount() {
   const root = $('ikAccount'), me = app.me;
   if (!me) {
     delete root.dataset.member;
-    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Kwijt na het wisselen van telefoon? Met je herstelcode kom je terug in je eigen account. Nieuw in de band? Open de uitnodigingslink, of vul hem in onder <a href="/band">Band</a>.</p>${restoreForm}`;
+    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Log in met een code van je andere apparaat of je uitnodigingscode in het vak <b>Inloggen</b> bovenaan. Geen ander apparaat meer (telefoon kwijt)? Met je herstelcode kom je terug in je eigen account.</p>${restoreForm}`;
     return;
   }
-  if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml; root.dataset.member = String(me.id) }
+  if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml; $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
   refreshAccount();
   refreshAccess();
   const r = await api<Member[]>('GET', '/api/members');
@@ -197,6 +201,8 @@ export function initAccount() {
     });
     const a = button.dataset.b;
     if (a === 'out') { signOut(button); return }
+    if (a === 'linkMake' || a === 'linkUse') { linkClick(a); return }
+    if (a === 'approve') { if (await approveDevice()) refreshAccount(); return }
     if (button.id === 'makeProof') {
       const into = +$<HTMLSelectElement>('mergeOther').value;
       const r = await api('POST', '/api/account/merge-proof', { into });

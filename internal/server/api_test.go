@@ -289,7 +289,7 @@ func TestDeviceLinksAndRemoval(t *testing.T) {
 		t.Fatalf("device link info = %+v", info)
 	}
 	var me store.Member
-	approveJoin(t, a, phone, dl.Token, "")
+	deviceJoin(t, phone, dl.Token)
 	if code := phone.do("GET", "/api/me", nil, &me); code != 200 || me.DisplayName != "Anna" {
 		t.Fatalf("device join = %d %+v", code, me)
 	}

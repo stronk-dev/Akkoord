@@ -39,7 +39,7 @@ try {
       let run=0,longest=0,jump=0,gapAt=0,jumpAt=0;const a0=Math.round(rate*0.1),a1=n-Math.round(rate*0.1);
       for(let i=a0;i<a1;i++){if(Math.abs(x[i])<30){run++;if(run>longest){longest=run;gapAt=i/rate}}else run=0;const j=Math.abs(x[i]-x[i-1]);if(j>jump){jump=j;jumpAt=i/rate}}
       return {seconds:n/rate,gap:longest/rate,gapAt,jump,jumpAt}`, 20000);
-    check(w && Math.abs(w.seconds - rec.duration) < 0.05 && w.gap < 0.003 && w.jump < 5000, `${name}: exported WAV is continuous`, w ?? await A.ev(`return [location.pathname, document.getElementById('rExport')?.textContent.replace(/\\s+/g,' ').slice(0,300)]`));
+    check(w && Math.abs(w.seconds - rec.duration) < 0.05 && w.gap < 0.003 && w.jump < 5000, `${name}: exported WAV is continuous`, w ?? await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rExport')?.textContent.replace(/\\s+/g,' ').slice(0,300)]`));
     await A.click('[data-a=export]');
   }
   finish();

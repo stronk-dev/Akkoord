@@ -14,7 +14,7 @@ try {
   await a.click('#imShow');
   check(await a.ev(`return (await (await fetch('/api/songs')).json()).length===0`),'import: preview does not save');
   await a.click('#imSave');
-  const id = await a.until(`return !document.querySelector('#songImport') && +location.pathname.split('/')[2]`);
+  const id = await a.until(`return !document.querySelector('#songImport') && +location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').split('/')[2]`);
   check(!!id,'import: creates song');
   // The actual provider never sees the test, even when running online.
   await a.ev(`const orig=window.fetch; window.calls=[];
