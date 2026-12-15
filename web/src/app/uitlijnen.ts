@@ -7,7 +7,7 @@
 import { tokenize, isChordToken, bareToken } from '../song/chord.ts';
 import { moveChord } from '../song/anchor.ts';
 import { syllables, snapCol, type Syl } from '../song/syllable.ts';
-import { editRow, stepChord, shiftLine, shiftSection, removeAt, renameChord, copyTargets, copySection, sectionOfRow, songEnglish, type SectionRef } from '../song/realign.ts';
+import { editRow, stepChord, shiftLine, shiftSection, removeAt, renameChord, copyTargets, copySection, sectionOfRow, sectionsOf, songEnglish, type SectionRef } from '../song/realign.ts';
 import { esc, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -83,8 +83,11 @@ function apply(host: AlignHost, next: string) { if (next !== host.text()) host.a
 export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'name') {
   css();
   document.getElementById('alignDlg')?.remove();
-  const start = sectionOfRow(host.text(), row);
-  if (!start || !start.pairs.length) return;
+  // From a row outside any sung lines (the header, an instrumental part): the next section with chords over words.
+  const all = sectionsOf(host.text()).filter(s => s.pairs.length);
+  const here = sectionOfRow(host.text(), row);
+  const start = here?.pairs.length ? here : all.find(s => s.row > row) ?? all[0];
+  if (!start) return;
   const dlg = document.createElement('dialog');
   dlg.id = 'alignDlg';
   dlg.setAttribute('aria-labelledby', 'alT');
@@ -188,6 +191,8 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
         <span class="small alMsg" role="status">${esc(msg)}</span><span class="sp"></span><button class="pri" data-a="close">Klaar</button></div>
     </div>`;
     fit();
+    // Redrawing removed the focused element: keep the keyboard on the selected chord.
+    if (dlg.open && !dlg.contains(document.activeElement)) focusSel();
   }
   /** Zoom the line to fill the stage: as big as fits, never smaller than readable (then it scrolls). */
   function fit() {
