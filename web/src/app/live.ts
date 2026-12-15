@@ -1,0 +1,81 @@
+// Live channel: one EventSource per page while it is visible. The server pings
+// "changed" after every successful write by someone else in the band, so open
+// pages refresh at once instead of on their next poll; it also carries presence
+// and relayed ephemeral events (the ink pointer). Polling stays as the fallback.
+
+import { $, app, esc, on, clientId } from './core.ts';
+
+export interface LiveEvent {
+  type: 'changed' | 'presence' | 'relay';
+  topic?: string; path?: string; by?: string; member?: number; client?: string;
+  data?: any; here?: { client: string; member: number; name: string; where?: string }[];
+}
+
+let es: EventSource | null = null;
+let here: NonNullable<LiveEvent['here']> = [];
+const subs: Array<(e: LiveEvent) => void> = [];
+
+/** Listen to events from others (own echoes are dropped). */
+export const onLive = (f: (e: LiveEvent) => void) => { subs.push(f) };
+/** Who else has the app open, per page. */
+export const presence = () => here;
+
+function open() {
+  close();
+  if (!app.me || document.hidden || typeof EventSource === 'undefined') return;
+  es = new EventSource(`/api/live?client=${clientId}&where=${encodeURIComponent(location.pathname)}`);
+  es.onmessage = m => {
+    let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
+    if (e.type === 'presence') { here = e.here ?? []; drawPresence() }
+    if (e.client === clientId) return;
+    for (const f of subs) f(e);
+  };
+}
+function close() { es?.close(); es = null; here = []; drawPresence() }
+
+/** Send an ephemeral event to the rest of the band (not stored). */
+export function relay(data: unknown) {
+  if (!app.me) return;
+  fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: JSON.stringify({ data }) }).catch(() => { /* offline */ });
+}
+
+let whereT = 0;
+function sendWhere() {
+  clearTimeout(whereT);
+  whereT = window.setTimeout(() => {
+    if (!es || !app.me) return;
+    fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: JSON.stringify({ where: location.pathname }) }).catch(() => {});
+  }, 400);
+}
+
+const initials = (n: string) => n.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+function drawPresence() {
+  const el = document.getElementById('here');
+  if (!el) return;
+  // One dot per member (several devices count once), excluding this page.
+  const others = new Map<number, { name: string; where: Set<string> }>();
+  for (const h of here) {
+    if (h.client === clientId) continue;
+    const o = others.get(h.member) ?? { name: h.name, where: new Set() };
+    if (h.where) o.where.add(h.where);
+    others.set(h.member, o);
+  }
+  el.hidden = !others.size;
+  el.innerHTML = [...others.values()].map(o => {
+    const same = o.where.has(location.pathname);
+    return `<span class="dot${same ? ' same' : ''}" data-tip="${esc(o.name)}${same ? ' kijkt mee op deze pagina' : ' heeft Akkoord open'}">${esc(initials(o.name))}</span>`;
+  }).join('');
+}
+
+export function initLive() {
+  on('me', open);
+  // The app changes pages with pushState; tell the band where this page is now.
+  for (const k of ['pushState', 'replaceState'] as const) {
+    const orig = history[k].bind(history);
+    history[k] = (...a: Parameters<History['pushState']>) => { const p = location.pathname; orig(...a); if (location.pathname !== p) { sendWhere(); drawPresence() } };
+  }
+  addEventListener('popstate', () => { sendWhere(); drawPresence() });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) close(); else open() });
+  addEventListener('online', open);
+  $('here').hidden = true;
+}

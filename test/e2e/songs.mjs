@@ -77,13 +77,18 @@ try {
 
   // Conflict: Bas edits, Anna edits her stale copy -> keep mine.
   await B.pull(); await B.until(`return document.getElementById('src').value.includes('Key: Bbm')`);
-  await setSrc(B, (await srcVal(B)).replace('Tempo: 92', 'Tempo: 96')); await sleep(2000);
+  // Live: Anna's open page follows Bas's save without polling.
+  await setSrc(B, (await srcVal(B)).replace('Tempo: 92', 'Tempo: 94'));
+  check(await A.until(`return document.getElementById('src').value.includes('Tempo: 94')`, 5000), 'live: other member sees a save at once');
+  check(await A.until(`return [...document.querySelectorAll('#here .dot')].some(d=>d.dataset.tip.startsWith('Bas'))`), 'live: presence shows Bas');
+  // Both edit at the same time: Bas saves first, Anna's save is stale.
   await setSrc(A, (await srcVal(A)).replace('Capo: 0', 'Capo: 1'));
+  await B.ev(`const d=await (await fetch('/api/songs/${id}')).json();await fetch('/api/songs/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:d.body.replace('Tempo: 94','Tempo: 96'),base:d.rev})})`);
   check(await A.until(`return !document.getElementById('conflict').hidden`), 'stale save shows conflict banner');
   check((await A.text('#conflictT')).includes('Bas'), 'conflict names who changed it');
   await A.click('#cMine');
   const body = await A.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('Capo: 1')&&b`);
-  check(body && body.includes('Tempo: 92'), 'mine-over saved my version');
+  check(body && body.includes('Tempo: 94'), 'mine-over saved my version');
 
   // History in the inspector; restore Bas's version.
   await A.click('#sInfo'); await A.click('#inspB [data-a=hist]');

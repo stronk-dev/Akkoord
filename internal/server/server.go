@@ -25,7 +25,16 @@ type server struct {
 	st     *store.Store
 	app    []byte
 	assets *assets
+	hub    *hub
 }
+
+// Handler is the app; Close ends open live streams so a shutdown is not held up.
+type Handler struct {
+	http.Handler
+	hub *hub
+}
+
+func (h Handler) Close() { h.hub.close() }
 
 // New returns the root handler.
 func New(db *sql.DB) http.Handler {
@@ -34,7 +43,7 @@ func New(db *sql.DB) http.Handler {
 		panic("embedded app missing: " + err.Error())
 	}
 	a := loadAssets()
-	s := &server{st: &store.Store{DB: db}, app: a.rewrite(page), assets: a}
+	s := &server{st: &store.Store{DB: db}, app: a.rewrite(page), assets: a, hub: newHub()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /assets/{file}", a.serve)
 	mux.HandleFunc("GET /brand/{file}", serveBrand)
@@ -76,6 +85,8 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("GET /api/links", s.auth(s.links))
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
+	mux.Handle("GET /api/live", s.auth(s.liveStream))
+	mux.Handle("POST /api/live", s.auth(s.livePost))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
@@ -103,7 +114,7 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("GET /api/songs/{id}/revisions", s.auth(s.listRevisions))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
 
-	return securityHeaders(csrf(mux))
+	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -199,7 +210,16 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		if refreshed {
 			setSession(w, r, c.Value) // sliding expiry: active members never get logged out
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
+		if r.Method == http.MethodGet {
+			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
+			return
+		}
+		rec := &recorder{ResponseWriter: w}
+		h(rec, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
+		// Tell the rest of the band something changed, so open pages refresh now.
+		if t := topicOf(r.URL.Path); t != "" && rec.status >= 200 && rec.status < 300 {
+			s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)})
+		}
 	})
 }
 

@@ -11,6 +11,7 @@ import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
 import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy } from './core.ts';
+import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
 import type { Grip } from '../song/resolve.ts';
@@ -168,6 +169,7 @@ async function sync(withPull: boolean) {
     if (again) { again = false; queueSync() }
   }
 }
+let liveBound = false;
 async function onMe() {
   clearInterval(pollT);
   if (!app.me) { // logged out: band collecties leave the device
@@ -177,6 +179,7 @@ async function onMe() {
   if (st.ws !== app.me.workspace.id) { for (const s of st.sets) { s.sid = null; s.loc = true } st.revs = {}; st.ws = app.me.workspace.id; saveLS() }
   await sync(true);
   pollT = window.setInterval(() => { if (!document.hidden) sync(true) }, 30000);
+  if (!liveBound) { liveBound = true; onLive(e => { if (e.type === 'changed' && e.topic === 'sheets' && app.me) sync(true) }) }
 }
 export const flushCollections = () => sync(false);
 

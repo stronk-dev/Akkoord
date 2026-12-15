@@ -54,6 +54,11 @@ akkoord-mascot{display:inline-block;width:64px}
 #stageMascot{width:30px}
 #who{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-size:13px;color:#cbbdb0}
 #net:not([hidden])+#who{margin-left:0}
+#here{margin-left:auto;display:flex;gap:4px;margin-right:6px}
+#here[hidden]{display:none}
+#here:not([hidden])~#who,#net:not([hidden])~#here{margin-left:0}
+#here .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:#4a3a30;color:#f4ece4;border:2px solid transparent}
+#here .dot.same{border-color:var(--acc)}
 #who b{color:#f4ece4;font-weight:600}
 nav.rail{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 8px;grid-row:2}
 nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border-radius:12px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600}
@@ -325,7 +330,7 @@ textarea#src:focus-visible{outline:none}
 <style id="pagecss"></style>
 </head>
 <body>
-<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="who"></div></header>
+<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="here" hidden></div><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" aria-label="Hoofdmenu">

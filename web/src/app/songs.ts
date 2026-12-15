@@ -13,6 +13,7 @@ import { useTuning, parseTuning } from '../music/tuning.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
+import { onLive } from './live.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, highlight, closeEditorPop } from './editor.ts';
 import { icon } from './icons.ts';
@@ -942,6 +943,7 @@ function bind() {
   setInterval(poll, 20000);
   on('me', () => { refreshList() });
   addEventListener('online', () => { save(); flushDrafts() });
+  onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
 }
 
 /** Back online: send edits of songs that were left while offline. A song changed

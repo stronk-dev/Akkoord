@@ -22,6 +22,9 @@ function busy(d: number) {
   if (busyN === 0 && strumming) { strumming = false; mascot('idle', 0) }
 }
 
+/** This page's id on the live channel, so it can skip its own echoes. */
+export const clientId = Math.random().toString(36).slice(2, 12);
+
 /** Set by offline.ts: tells whether a response came from the network (kept here to avoid an import cycle). */
 let netHook: (fromNetwork: boolean) => void = () => {};
 export const setNetHook = (f: typeof netHook) => { netHook = f };
@@ -32,7 +35,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   try {
     const r = await fetch(path, {
       method, credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json', 'X-Akkoord': '1' } : { 'X-Akkoord': '1' },
+      headers: body !== undefined ? { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId } : { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     let j: any = null;

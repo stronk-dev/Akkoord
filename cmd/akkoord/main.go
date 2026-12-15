@@ -55,6 +55,9 @@ func serve(addr, dataPath string) error {
 		IdleTimeout:       120 * time.Second,
 	}
 
+	if c, ok := srv.Handler.(interface{ Close() }); ok {
+		srv.RegisterOnShutdown(c.Close) // end live streams
+	}
 	errc := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", addr, "data", dataPath)
