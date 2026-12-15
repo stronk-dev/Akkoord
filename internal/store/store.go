@@ -142,8 +142,14 @@ type Member struct {
 	Workspace   Workspace `json:"workspace"`
 }
 
-// SessionMember resolves a session token. It refreshes last_seen_at at most daily.
+// SessionMember resolves a session token. It refreshes last_seen_at at most
+// daily; Refreshed tells the caller to re-issue the cookie (sliding expiry).
 func (s *Store) SessionMember(ctx context.Context, token string) (Member, error) {
+	m, _, err := s.SessionMemberRefresh(ctx, token)
+	return m, err
+}
+
+func (s *Store) SessionMemberRefresh(ctx context.Context, token string) (Member, bool, error) {
 	var m Member
 	var lastSeen int64
 	h := HashToken(token)
@@ -152,15 +158,16 @@ func (s *Store) SessionMember(ctx context.Context, token string) (Member, error)
 		FROM sessions s JOIN members m ON m.id = s.member_id JOIN workspaces w ON w.id = m.workspace_id
 		WHERE s.token_hash = ?`, h).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &lastSeen)
 	if errors.Is(err, sql.ErrNoRows) {
-		return m, ErrNotFound
+		return m, false, ErrNotFound
 	}
 	if err != nil {
-		return m, err
+		return m, false, err
 	}
 	if now()-lastSeen > 86400 {
 		s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`, now(), h)
+		return m, true, nil
 	}
-	return m, nil
+	return m, false, nil
 }
 
 func (s *Store) DeleteSession(ctx context.Context, token string) error {

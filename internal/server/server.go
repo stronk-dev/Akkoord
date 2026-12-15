@@ -68,7 +68,8 @@ func New(db *sql.DB) http.Handler {
 
 func (s *server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
+	// no-transform: keep Cloudflare (Rocket Loader, minify) away from the inline script.
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Write(s.index)
 }
 
@@ -86,6 +87,9 @@ func securityHeaders(next http.Handler) http.Handler {
 // send it cross-site without a CORS preflight, which we never allow.
 func csrf(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store") // never cached by Cloudflare or browsers
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") && r.Method != http.MethodGet && r.Method != http.MethodHead &&
 			r.Header.Get("X-Akkoord") != "1" {
 			writeErr(w, http.StatusForbidden, "missing X-Akkoord header")
@@ -106,7 +110,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			writeErr(w, http.StatusUnauthorized, "not logged in")
 			return
 		}
-		m, err := s.st.SessionMember(r.Context(), c.Value)
+		m, refreshed, err := s.st.SessionMemberRefresh(r.Context(), c.Value)
 		if errors.Is(err, store.ErrNotFound) {
 			clearSession(w, r)
 			writeErr(w, http.StatusUnauthorized, "not logged in")
@@ -116,13 +120,20 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			serverErr(w, err)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
+		if refreshed {
+			setSession(w, r, c.Value) // sliding expiry: active members never get logged out
+		}
 		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 	})
 }
 
+// secure reports whether the visitor's connection is HTTPS. Behind Cloudflare
+// the origin may be reached over plain HTTP, so trust its CF-Visitor header too.
+// The service only listens on localhost behind the proxy, so these headers
+// can't be forged by visitors directly.
 func secure(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" ||
+		strings.Contains(r.Header.Get("CF-Visitor"), `"https"`)
 }
 
 func setSession(w http.ResponseWriter, r *http.Request, token string) {
