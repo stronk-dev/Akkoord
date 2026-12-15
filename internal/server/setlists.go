@@ -15,7 +15,7 @@ type SetItem struct {
 	Song      int64  `json:"song,omitempty"`
 	Break     bool   `json:"break,omitempty"`
 	Transpose int    `json:"transpose,omitempty"`
-	Capo      int    `json:"capo,omitempty"`
+	Capo      *int   `json:"capo,omitempty"` // nil: the song's own capo; 0: none
 	Note      string `json:"note,omitempty"`
 }
 
@@ -49,7 +49,7 @@ func (q *setReq) validate() (string, []byte, string) {
 		if (it.Song > 0) == it.Break {
 			return "", nil, "item must be a song or a break"
 		}
-		if it.Transpose < -11 || it.Transpose > 11 || it.Capo < 0 || it.Capo > 12 {
+		if it.Transpose < -11 || it.Transpose > 11 || (it.Capo != nil && (*it.Capo < 0 || *it.Capo > 12)) {
 			return "", nil, "transpose or capo out of range"
 		}
 		it.Note = cleanName(it.Note, 200)

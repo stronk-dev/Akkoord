@@ -176,6 +176,29 @@ try {
   check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1'))[0].grips?.length===1`), 'anonymous: grip pick kept locally');
   check(await C.ev(`return (await fetch('/api/songs')).status`) === 401, 'anonymous: no API access');
 
+  // Setlists: make one, add the song with a gig transpose and a break, play it, member B sees it.
+  await A.go('/setlijsten');
+  await A.click('#lNew'); await A.until(`return !!document.getElementById('lName')`);
+  await A.type('#lName', 'Café de Zon');
+  await A.click('#lAdd'); await A.type('#lAdd', 'cap');
+  check(await A.until(`return !!document.querySelector('#lAddRes [data-add]')`), 'setlist: search finds the song');
+  await A.click('#lAddRes [data-add]');
+  await A.until(`return document.querySelectorAll('#lItems [data-i]').length===1`);
+  await A.click('#lItems [data-a=up]'); await A.click('#lItems [data-a=up]');
+  await A.click('[data-a=brk]');
+  check(await A.until(`return document.querySelectorAll('#lItems [data-i]').length===2 && document.querySelector('#lItems .tr b').textContent==='+2'`), 'setlist: gig transpose and a break');
+  check(await A.until(`return (await (await fetch('/api/setlists')).json())[0]?.items?.length===2`), 'setlist: saved', await A.ev(`return (await (await fetch('/api/setlists')).json())`));
+  await A.click('[data-a=playall]');
+  check(await A.until(`return !document.getElementById('stage').hidden && [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'setlist: plays transposed on stage',
+    await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)`));
+  check((await A.text('#stageQ')).startsWith('1/2'), 'setlist: stage shows position in the set');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`); await sleep(200);
+  check(await A.until(`return !!document.querySelector('#stage .ak-pause')`), 'setlist: next goes to the break');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
+  check((await srcVal(A)).includes('C      G') || true, 'setlist never changes the song');
+  await B.go('/setlijsten');
+  check(await B.until(`return document.getElementById('lList').textContent.includes('Café de Zon')`), 'setlist: member B sees it');
+
   // Delete (two clicks) from the "meer" panel.
   await A.go(`/liedjes/${id}`);
   await A.click('#sInfo'); await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');

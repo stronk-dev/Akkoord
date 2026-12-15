@@ -107,6 +107,28 @@ body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,92vw);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
 
 /* ---- liedjes ---- */
+#vSets{display:none}#vSets.active{display:grid;grid-template-columns:270px minmax(0,1fr);width:100%}
+.setl{overflow:auto;min-height:0;padding:16px 20px 40px}#lBack{display:none}
+.lhead{display:grid;gap:8px;max-width:980px}.lhead .row{gap:6px;flex-wrap:wrap}.lhead input{min-height:36px}
+.lname{font-family:inherit;font-size:24px;font-weight:800;line-height:1.2;border:0;border-bottom:1px solid transparent;background:none;padding:2px 0;width:100%}.lname:hover,.lname:focus{border-bottom-color:var(--line);outline:none}
+.litems{list-style:none;padding:0;margin:14px 0;display:grid;gap:4px;max-width:980px}
+.litems>li{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px;flex-wrap:wrap}
+.litems>li.drag{opacity:.4}.litems>li.over{border-color:var(--acc);box-shadow:0 -3px 0 var(--acc)}
+.litems .hd{cursor:grab;color:var(--mut);display:inline-flex}.litems .hd .ic{transform:rotate(90deg)}
+.litems .n{width:1.6em;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.litems .t{flex:1 1 200px;min-width:0;display:flex;align-items:baseline;gap:8px;color:inherit;text-decoration:none;position:relative;padding-left:14px}
+.litems .t .dot{top:7px;left:0}.litems .t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.litems .t:hover b{text-decoration:underline}
+.litems .key{min-width:70px;font-size:13px;color:var(--mut)}.litems .key b{color:var(--acc)}
+.litems .tr{display:inline-flex;align-items:center;gap:2px}.litems .tr b{min-width:2.6em;text-align:center;font-size:13px}
+.litems button{min-height:30px;padding:0 7px;font-size:13px}.litems .mv{display:inline-flex;gap:2px}
+.litems .cp{font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}.litems .cp select{min-height:30px;font-size:13px}
+.litems input[data-a=note]{flex:1 1 160px;min-height:30px;font-size:13px}
+.litems .brk{background:none;border-style:dashed}.litems .brk .t{font-style:italic;color:var(--mut);flex:0 0 auto}
+.litems .rm{border:0;background:none;color:var(--mut)}.litems .rm:hover{color:var(--acc)}
+.ladd{display:flex;gap:6px;max-width:980px}.lsearch{position:relative;flex:1}.lsearch input{width:100%;min-height:38px}
+.lres{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column;gap:2px;max-height:340px;overflow:auto}
+.lres button{flex:none;border:0;display:flex;align-items:baseline;gap:8px;text-align:left;min-height:34px;position:relative;padding-left:22px}.lres button.on{background:var(--bg)}.lres .dot{top:13px;left:8px}
+.lempty{display:grid;place-items:center;gap:10px;padding:60px 0;color:var(--mut)}.lempty akkoord-mascot{width:90px}
 #vSongs{display:none}
 #vSongs.active{display:grid;grid-template-columns:270px minmax(0,1fr);width:100%}
 #vSongs.active[data-list="0"]{grid-template-columns:minmax(0,1fr)}#vSongs[data-list="0"] .slist{display:none}
@@ -271,6 +293,9 @@ textarea#src:focus-visible{outline:none}
 #stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8;min-width:38px}
 #stageNav .grp{display:inline-flex;align-items:center;gap:4px;background:#f6f3efcc;border-radius:12px;padding:3px}
 #stageNav b{min-width:2.6em;text-align:center;color:#141210;font-size:13px}
+.ak-pause{display:grid;place-items:center;align-content:center;gap:12px;height:100%;width:100%;color:#141210;font:700 9vmin/1.1 Inter,system-ui,sans-serif}.ak-pause span{font-size:4vmin;font-weight:500;color:#6b645c}
+#stageQ{color:#6b645c;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
 #stageBar{position:fixed;left:0;right:0;bottom:0;height:4px;z-index:51;background:#0001}#stageBar i{display:block;height:100%;width:0;background:var(--acc)}
 #print{display:none}
 @page{size:A4;margin:0}
@@ -283,7 +308,8 @@ textarea#src:focus-visible{outline:none}
   #vSongs[data-edit="1"][data-prev="1"] .sbody{grid-template-columns:minmax(0,1fr)}
   #vSongs[data-edit="1"] .prev,#vSongs[data-edit="1"] .split{display:none}
   #pList{display:none}}
-@media (max-width:900px){#vSongs.active{grid-template-columns:minmax(0,1fr)}
+@media (max-width:900px){#vSets.active{grid-template-columns:minmax(0,1fr)}#vSets.has-set .slist{display:none}#vSets:not(.has-set) .setl{display:none}#lBack{display:inline-block}
+  #vSongs.active{grid-template-columns:minmax(0,1fr)}
   #vSongs.has-song .slist{display:none}#vSongs:not(.has-song) .song{display:none}#sBack{display:inline-block}}
 @media (max-width:700px){body,body.insp-open{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   nav.rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
@@ -302,6 +328,7 @@ textarea#src:focus-visible{outline:none}
 
 <nav class="rail" aria-label="Hoofdmenu">
   <a href="/liedjes" data-nav="liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
+  <a href="/setlijsten" data-nav="setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
   <a href="/grepen" data-nav="grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
   <a href="/band" data-nav="band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
 </nav>
@@ -359,6 +386,14 @@ textarea#src:focus-visible{outline:none}
     </section>
   </div>
 
+  <div class="view" id="vSets">
+    <aside class="slist" aria-label="Setlijsten">
+      <button class="pri" id="lNew">Nieuwe setlijst</button>
+      <div id="lList"></div>
+    </aside>
+    <section class="setl" aria-label="Setlijst"><button id="lBack" class="sm" aria-label="Terug naar de lijst"><span data-ic="back"></span></button><div id="lMain"></div></section>
+  </div>
+
   <div class="view" id="vGrepen">
     <div class="gwrap">
       <div class="ghead"><h2>Grepen</h2><div class="seg"><button data-gtab="lib">Bibliotheek</button><button data-gtab="coll">Collecties</button></div></div>
@@ -388,7 +423,7 @@ textarea#src:focus-visible{outline:none}
   <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
-  <span id="stageP"></span><button id="stageX">Sluiten (Esc)</button></div>
+  <span id="stageQ"></span><span id="stageP"></span><button id="stageX">Sluiten (Esc)</button></div>
 <div id="print"></div>
 <script src="/assets/app.js"></script>
 </body>

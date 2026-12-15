@@ -6,15 +6,17 @@ import { initSongs, showSongs } from './songs.ts';
 import { fillIcons } from './icons.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
+import { initSets, showSets } from './setlists.ts';
 import { clean, dec2 } from '../music/share.ts';
 
-type View = 'liedjes' | 'grepen' | 'band';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', grepen: 'vGrepen', band: 'vBand' };
+type View = 'liedjes' | 'setlijsten' | 'grepen' | 'band';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', grepen: 'vGrepen', band: 'vBand' };
 
 async function route() {
   const p = location.pathname;
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null;
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
+  else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if (/^\/band\/?$/.test(p)) v = 'band';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
@@ -22,6 +24,7 @@ async function route() {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) a.classList.toggle('on', a.dataset.nav === v);
   closeInspector();
   if (v === 'liedjes') await showSongs(id);
+  if (v === 'setlijsten') await showSets(id);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') { showBand(); document.title = 'Band · Akkoord' }
 }
@@ -144,11 +147,13 @@ applyTheme();
 initTips();
 fillIcons();
 initSongs();
+initSets();
 initGrepen();
 initBand();
 on('me', drawWho);
 document.addEventListener('click', e => {
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav]');
+  // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   if (location.pathname !== a.getAttribute('href')) history.pushState(null, '', a.getAttribute('href')!);

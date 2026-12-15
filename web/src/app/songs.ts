@@ -106,23 +106,32 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
 interface View { song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string }
 export let viewSemis = 0; // stage-only transpose
 const capoOf = (s: Song) => Math.max(0, Math.min(12, parseInt(s.meta.capo || '0', 10) || 0));
-function makeView(extra = 0): View {
-  const capo = capoOf(song), sounding = settings.capoView === 'sounding' && capo > 0;
-  const semis = (sounding ? capo : 0) + extra;
-  if (!semis) return { song, chords: sheet.chords, grips: settings.grips, semis: 0, note: '' };
-  let t = transposeSource(text(), semis);
-  if (sounding) t = t.replace(/^(\s*capo\s*:\s*)\d+/im, '$10');
-  const vs = parseSong(t);
+/**
+ * The sheet for a song text: optionally transposed (t semitones of sounding
+ * pitch) and played with capo g instead of the song's own capo. With "klinkend"
+ * capo view the sounding chords are shown and guitar grips dropped.
+ */
+function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)): View {
+  const c = capoOf(base), sounding = settings.capoView === 'sounding' && g > 0;
+  const semis = sounding ? t + c : t + c - g;
+  if (!semis && g === c) return { song: base, chords, grips: settings.grips, semis: 0, note: '' };
+  let txt = semis ? transposeSource(src, semis) : src;
+  const capoLine = /^(\s*capo\s*:\s*)\d+/im, show = sounding ? 0 : g;
+  const hasLine = capoLine.test(txt);
+  if (hasLine) txt = txt.replace(capoLine, '$1' + show);
+  const vs = parseSong(txt);
   const notes: string[] = [];
-  if (sounding) notes.push(`klinkend (capo ${capo} niet nodig)`);
-  if (extra) notes.push(`${extra > 0 ? '+' : ''}${extra} getransponeerd`);
+  if (sounding) notes.push(`klinkend (capo ${g} niet nodig)`);
+  if (t) notes.push(`${t > 0 ? '+' : ''}${t} getransponeerd`);
+  if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? `capo ${g}` : 'zonder capo');
   return {
     song: vs, semis, note: notes.join(' · '),
     // Grips are guitar shapes: with the capo gone they no longer apply.
-    chords: sounding ? [] : transposeSheet(sheet.chords, song.chords, vs.chords, extra),
+    chords: sounding ? [] : semis ? transposeSheet(chords, base.chords, vs.chords, semis) : chords,
     grips: sounding ? 'off' : settings.grips,
   };
 }
+function makeView(extra = 0): View { return viewOf(text(), song, sheet.chords, extra) }
 
 /** Sections to show, with tab staves dropped when asked. */
 function shownSections(v: View) {
@@ -683,8 +692,51 @@ function doPrint() {
   print();
 }
 let stagePage = 0, stagePages = 1, wake: any = null;
+// ---------- sets: a queue of songs (and breaks) on stage and in print ----------
+export type SetEntry = { kind: 'song'; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string } | { kind: 'break'; note: string };
+let queue: SetEntry[] | null = null, qi = 0;
+const parsed = new Map<string, Song>();
+function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0): View {
+  let base = parsed.get(e.body);
+  if (!base) { base = parseSong(e.body); parsed.set(e.body, base) }
+  useTuning(parseTuning(base.meta.tuning));
+  return viewOf(e.body, base, e.chords, e.transpose + extra, e.capo ?? capoOf(base));
+}
+const curEntry = () => (queue ? queue[qi] : null);
+function stageQueueInfo() {
+  if (!queue) { $('stageQ').textContent = ''; return }
+  const next = queue.slice(qi + 1).find(e => e.kind === 'song') as any;
+  $('stageQ').textContent = `${qi + 1}/${queue.length}${next ? ' · volgende: ' + next.title : ' · laatste'}`;
+}
+/** Play a set on stage, starting at entry i. */
+export function playSet(entries: SetEntry[], i = 0) {
+  if (!entries.length) return;
+  queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
+  stageOpen();
+}
+/** Print a set: an overview page, then every song (with its gig transpose and capo). */
+export function printSet(name: string, sub: string, entries: SetEntry[]) {
+  const o = printOpts();
+  const fr0 = paper(settings.paper, MARGIN[settings.margin] ?? 36, 0);
+  let n = 0;
+  const rows = entries.map(e => e.kind === 'break'
+    ? `<li class="brk">Pauze${e.note ? ' · ' + esc(e.note) : ''}</li>`
+    : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${e.transpose ? ` <span>${e.transpose > 0 ? '+' : ''}${e.transpose}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+  let html = `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;padding:${fr0.margin}pt"><h1>${esc(name || 'Setlijst')}</h1><p>${esc(sub)}</p><ol>${rows}</ol></div>`;
+  for (const e of entries) if (e.kind === 'song') { const v = entryView(e); html += layout(v, printFrame(v), o, 'pt', 40).html }
+  render(); // back to this device's open song (tuning etc.)
+  $('print').innerHTML = html;
+  print();
+}
+
 function stageRender() {
-  const v = makeView(viewSemis);
+  const e = curEntry();
+  if (e?.kind === 'break') {
+    const st = $('stage'); st.classList.remove('scroll');
+    st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
+    $('stageP').textContent = ''; stagePages = 1; stageQueueInfo(); return 1;
+  }
+  const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: headRows(v.song) };
   const k = settings.stageScale;
   scrolling = stageMode() === 'scroll';
@@ -702,17 +754,19 @@ function stageRender() {
   if (scrolling) st.scrollTop = top;
   else [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
   $('stageP').textContent = !scrolling && f.pages > 1 ? `${stagePage + 1}/${f.pages}` : '';
-  stagePages = f.pages;
+  stagePages = f.pages; stageQueueInfo();
   return f.pages;
 }
 // Auto page-turn: the song's length (Duur:/Length: m:ss, else 3:30) spread over
 // the pages, scaled by a speed you can change live. Per device, per song.
 let auto = 0, autoP = 0, autoLast = 0;
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
-const songKey = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
+const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? 'q' + e.title : songKeyOpen() };
+const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
 const speed = () => speeds[songKey()] ?? 1;
 function songSeconds(): number {
-  const m = /^(\d{1,2}):(\d{2})$/.exec((song.meta.duration || '').trim());
+  const e = curEntry(), s = e?.kind === 'song' ? (parsed.get(e.body) ?? parseSong(e.body)) : song;
+  const m = /^(\d{1,2}):(\d{2})$/.exec((s.meta.duration || '').trim());
   return m ? +m[1] * 60 + +m[2] : 210;
 }
 function drawAuto() {
@@ -752,13 +806,22 @@ async function stageOpen() {
   try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* unsupported */ }
 }
 function stageClose() {
-  autoStop(); viewSemis = 0;
+  autoStop(); viewSemis = 0; queue = null; render();
   $('stage').hidden = true; $('stageNav').hidden = true;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
 }
 function stageGo(d: number) {
-  if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'smooth' }); return }
+  const st = $('stage');
+  if (queue) { // past the end of a song: next/previous song in the set
+    const atEnd = scrolling ? st.scrollTop >= st.scrollHeight - st.clientHeight - 2 : stagePage >= stagePages - 1;
+    const atStart = scrolling ? st.scrollTop <= 2 : stagePage === 0;
+    if ((d > 0 && atEnd && qi < queue.length - 1) || (d < 0 && atStart && qi > 0)) {
+      qi += d; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
+      stageRender(); drawAuto(); return;
+    }
+  }
+  if (scrolling) { st.scrollBy({ top: d * 0.8 * innerHeight, behavior: 'smooth' }); return }
   const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); autoP = 0; stageRender(); drawAuto()
 }
 
