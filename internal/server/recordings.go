@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -27,11 +29,12 @@ import (
 // ~100 MB and rehearsal recordings are often bigger:
 //
 //	POST /api/recordings                       {name, day, part?, event?, setlist?, size, type} -> recording (state uploading)
+//	POST /api/recordings/{id}/verify           {received, hashes} -> 204 for a matching prefix, 422 on mismatch
 //	PUT  /api/recordings/{id}/chunk?offset=N   raw bytes, at most maxChunk; offset must be <= received
 //	POST /api/recordings/{id}/complete         when received == size -> state draft
 //
-// Chunks are idempotent by offset: a repeated chunk rewrites the same bytes, a
-// chunk past what was received gets 409 with the offset to continue from. The
+// Chunks are idempotent by offset: a retry must match all overlapping bytes.
+// A chunk past what was received gets 409 with the offset to continue from. The
 // first chunk is sniffed: anything that is not a known audio container is
 // refused (and the upload dropped), whatever its name or declared type.
 // Playback is GET .../audio with Range support (http.ServeContent).
@@ -86,6 +89,7 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/{id}", s.auth(s.recEnabled(s.getRecording)))
 	mux.Handle("PUT /api/recordings/{id}", s.auth(s.recEnabled(s.putRecording)))
 	mux.Handle("DELETE /api/recordings/{id}", s.auth(s.recEnabled(s.deleteRecording)))
+	mux.Handle("POST /api/recordings/{id}/verify", s.auth(s.recEnabled(s.verifyUpload)))
 	mux.Handle("PUT /api/recordings/{id}/chunk", s.auth(s.recEnabled(s.putChunk)))
 	mux.Handle("POST /api/recordings/{id}/complete", s.auth(s.recEnabled(s.completeRecording)))
 	mux.Handle("GET /api/recordings/{id}/audio", s.auth(s.recEnabled(s.recordingAudio)))
@@ -597,6 +601,61 @@ func (s *server) purgeAbandoned(r *http.Request) {
 	}
 }
 
+// verifyUpload compares every previously accepted byte, including a partial
+// final chunk. Only the uploader may verify. No file data leaves the server.
+func (s *server) verifyUpload(w http.ResponseWriter, r *http.Request) {
+	const block int64 = 16 << 20
+	var q struct {
+		Received int64    `json:"received"`
+		Hashes   []string `json:"hashes"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	unlock := s.recLocks.lock(id)
+	defer unlock()
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	if rec.Uploader != member(r).ID {
+		writeErr(w, 403, "uploader only")
+		return
+	}
+	if rec.State != "uploading" || rec.Received != q.Received || q.Received <= 0 || int64(len(q.Hashes)) != (q.Received+block-1)/block {
+		writeErr(w, 409, "upload changed")
+		return
+	}
+	f, err := os.Open(s.partPath(id))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	defer f.Close()
+	left := q.Received
+	for _, digest := range q.Hashes {
+		if r.Context().Err() != nil {
+			return
+		}
+		h := sha256.New()
+		n, err := io.CopyN(h, f, min(left, block))
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if hex.EncodeToString(h.Sum(nil)) != digest {
+			writeErr(w, 422, "different file")
+			return
+		}
+		left -= n
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -631,6 +690,38 @@ func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := min(int64(maxChunk), rec.Size-off)
 	body := io.Reader(http.MaxBytesReader(w, r.Body, maxChunk))
+	// A stale retry must not overwrite previously verified bytes. Only
+	// append the suffix beyond the current offset after checking the overlap.
+	if off < rec.Received {
+		f, err := os.Open(s.partPath(id))
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		defer f.Close()
+		buf, prev := make([]byte, 64<<10), make([]byte, 64<<10)
+		for off < rec.Received {
+			n, err := io.ReadFull(body, buf[:min(int64(len(buf)), rec.Received-off)])
+			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				writeErr(w, 400, "incomplete retry")
+				return
+			}
+			if n == 0 {
+				writeJSON(w, 200, map[string]any{"received": rec.Received})
+				return
+			}
+			if _, err = f.ReadAt(prev[:n], off); err != nil {
+				serverErr(w, err)
+				return
+			}
+			if !bytes.Equal(prev[:n], buf[:n]) {
+				writeErr(w, 422, "different file")
+				return
+			}
+			off += int64(n)
+			limit -= int64(n)
+		}
+	}
 	if off == 0 {
 		head := make([]byte, min(16, rec.Size))
 		n, _ := io.ReadFull(body, head)

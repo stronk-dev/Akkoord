@@ -28,6 +28,27 @@ export function libraryGrip(sym: string): Grip | null {
   return g ? { ...g.c, f: g.c.f.slice(), g: g.c.g.slice(), n: sym } : null;
 }
 
+const sequence = (part: Section) => part.lines.flatMap(l => l.kind === 'pair' || l.kind === 'chords'
+  ? tokenize(l.chords).filter(t => t.chord).map(t => bareToken(t.text)) : []).join(' ');
+
+/** A rename must leave the part in place with exactly the same chord order.
+ * Never merge names, clobber a destination pick, or guess between repeats. */
+export function renamedPicks(before: Song, after: Song, picks: Grip[]): Grip[] {
+  if (before.sections.length !== after.sections.length || !picks.some(g => g.s)) return picks;
+  const from = before.sections, to = after.sections;
+  const changes = new Map<string,string>();
+  from.forEach((s,i) => {
+    const name = to[i].name;
+    if (!name || !s.name || name === s.name || [...name].length > 60 || picks.some(g => g.s === name)) return;
+    if (from.some((x,j) => x.name === name || (j !== i && x.name === s.name)) ||
+        to.some((x,j) => x.name === s.name || (j !== i && x.name === name))) return;
+    if (sequence(s) && sequence(s) === sequence(to[i])) changes.set(s.name, name);
+  });
+  return picks.some(g => g.s && changes.has(g.s))
+    ? picks.map(g => g.s && changes.has(g.s) ? { ...g, s: changes.get(g.s)! } : g)
+    : picks;
+}
+
 export function resolve(sym: string, section: string | null, sheet: Grip[], song: Song): Resolved {
   const me = instrument().id;
   sheet = sheet.filter(g => instOf(g) === me);
@@ -40,8 +61,6 @@ export function resolve(sym: string, section: string | null, sheet: Grip[], song
     const parent=base!==section && sheet.find(g=>g.n===sym && g.s===base);
     if (parent) {
       const first=song.sections.find(x=>x.name===base), here=song.sections.find(x=>x.name===section);
-      const sequence=(part:Section)=>part.lines.flatMap(l=>l.kind==='pair'||l.kind==='chords'
-        ?tokenize(l.chords).filter(t=>t.chord).map(t=>bareToken(t.text)):[]).join(' ');
       if (first && here && sequence(first)===sequence(here)) return {sym,grip:parent,source:'section'};
     }
   }

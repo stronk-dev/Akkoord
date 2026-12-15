@@ -5,7 +5,7 @@ const CSS = `
 #vReh{overflow:auto;width:100%}
 .rwrap{padding:14px 18px 60px;max-width:900px;width:100%;display:grid;gap:10px;align-content:start}
 #vReh .rhead{display:flex;gap:10px;align-items:center}#vReh .rhead h2{margin:0}
-.rnowbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--sup);color:#fff;border-radius:12px;padding:8px 12px;position:sticky;top:0;z-index:5}
+.rnowbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1f45c7;color:#fff;border-radius:12px;padding:8px 12px;position:sticky;top:0;z-index:5}
 .rnowbar.idle{background:var(--card);color:inherit;position:static}
 .rnowbar .ic{width:16px;height:16px;vertical-align:-3px}
 .rnowbar button:not(.pri){background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)}
@@ -28,7 +28,7 @@ const CSS = `
 .rnotes li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-left:3px solid var(--line);padding:2px 8px}
 .rntext{flex:1 1 200px;font-family:var(--hand,inherit)}
 .rin{color:#2f9e44}
-.rnote,.rnedit,#rTopicF{display:flex;gap:6px}.rnote input,.rnedit input,#rTopic{flex:1;min-height:32px}
+#vReh .rnote,.rnedit,#rTopicF{display:flex;gap:6px}#vReh .rnote input,.rnedit input,#rTopic{flex:1;min-height:32px}
 .radd{display:grid;gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media (max-width:700px){.radd{grid-template-columns:minmax(0,1fr)}}
 .rsum{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
@@ -70,6 +70,45 @@ const CSS = `
 .tkc a{color:var(--sup)}.tkbody{white-space:pre-wrap;overflow-wrap:anywhere}
 .tkf{display:grid;gap:6px}
 #bTalk{margin-top:10px}
+.tk .tkback,.tkform .tkback{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.tk,.tkform,.tkform label,.tkconv,.rwrap,.rmain,.ritems,.rnotes{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.tk .rsec{display:inline-flex;align-items:center;min-height:28px;max-width:100%;white-space:normal}
+.tkform select,.tkform input,.rctl select,.rprom select{max-width:100%;min-width:0}
+@media (max-width:700px){
+  .rwrap{padding:10px 8px 26px;gap:8px}
+  #vReh .rhead button{min-height:38px;min-width:38px}
+  #vReh .rhead a,.plpart .plev a{display:inline-block;min-height:24px}
+  .ritem{padding:8px;gap:6px 8px}
+  .ritem>.rmain{display:contents}
+  .ritem .rtitle{grid-column:2;align-self:center;gap:4px}
+  .ritem :is(.rctl,.rnotes,.rnote){grid-column:1/-1;min-width:0}
+  .rctl .rmin{margin-right:auto;white-space:nowrap}
+  .rctl:has(select) .rmin{margin:0}
+  .rctl select{flex:1 1 calc(100% - 100px);min-width:102px;max-width:calc(100% - 98px)}
+  .ritem .rnedit{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ritem .rnedit input{grid-column:1/-1}
+  .rprom{flex-basis:100%}
+  .rprom label{flex:1 1 100%;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+  .rnotes li>.row{max-width:100%}
+  .rnotes .rntext{flex-basis:100%}
+  .rctl:has(select) [data-a=now]{margin-right:auto}
+  .ritem .rctl,.ritem .rnotes li{gap:5px}
+  .ritem .rctl button,.ritem .rnotes button,.ritem .rctl input,.ritem .rctl select,.ritem .rnote button{min-height:36px}
+  .ritem .rctl button,.ritem .rnotes button{padding-inline:7px;min-width:36px}
+  .rnote input,.rnedit input,#rTopic,#rAdd{min-width:0;font-size:16px}
+  #vReh .rnote input{min-height:38px}
+  #vReh .rnowbar{gap:4px 6px;padding:7px}
+  .rnowbar:not(.idle)>span:first-child{flex-basis:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.2}
+  .rnowbar .rleft{font-size:12px}
+  .rnowbar .rleft:empty{display:none}
+  .rnowbar .sp{flex:1}
+  #rAddRes{width:100%;position:relative;top:0;margin-top:4px;max-height:min(300px,38dvh)}
+  #rAddRes button{display:grid;gap:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+  .tkthread>p.small{margin:0}
+  .tk .tkback,.tkform .tkback{min-height:38px}
+  .tkform :is(input,textarea,select){font-size:16px}
+  .tknewrow button,.tkrow{min-height:36px}
+}
 `;
 
 export function overlegCss() {

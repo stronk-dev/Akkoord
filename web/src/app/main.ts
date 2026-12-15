@@ -1,7 +1,7 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, ctxMenu, type Me } from './core.ts';
 import { initSongs, showSongs } from './songs.ts';
 import { fillIcons, icon } from './icons.ts';
 import { initOffline, noteNet } from './offline.ts';
@@ -42,7 +42,11 @@ async function route() {
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v));
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
+    if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  $('railMore').classList.toggle('on', ['oefenen','overleg','grepen','band'].includes(v));
   closeInspector();
   if (v === 'liedjes') await showSongs(id);
   if (v === 'setlijsten') await showSets(id);
@@ -220,8 +224,15 @@ document.addEventListener('click', e => {
 });
 addEventListener('popstate', route);
 $('inspX').onclick = closeInspector;
+$('railMore').onclick = () => {
+  const b = $('railMore'), rect = b.getBoundingClientRect();
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth);
+  ctxMenu(rect.left, rect.top, links.map(a => ({
+    label: [a.querySelector('svg')?.nextSibling?.textContent, a.querySelector('span:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!, on: a.classList.contains('on'), run: () => a.click()
+  })));
+};
 $('logo').addEventListener('click', () => mascot('nod'));
-addEventListener('keydown', e => { if (e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
+addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
 
 (async () => {
   const r = await api<Me>('GET', '/api/me');

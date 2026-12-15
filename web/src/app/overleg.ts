@@ -230,7 +230,11 @@ function draw(force = false) {
   if (!slot || pane.kind !== 'thread') { view?.destroy(); view = null; return }
   if (keep) { slot.replaceWith(keep); return }
   const id = pane.thread.id;
-  view = mountConv(slot, id, { extra: promoHtml, action: promoAction, changed: () => { reloadBand(); refreshCounts() }, placeholder: 'Schrijf een antwoord… (@naam om iemand te noemen)' });
+  view = mountConv(slot, id, { seen: () => {
+    const bt = bandThreads.find(x => x.id === id);
+    if (bt) bt.unread = 0;
+    refreshCounts(); drawBand();
+  }, extra: promoHtml, action: promoAction, changed: () => { reloadBand(); refreshCounts() }, placeholder: 'Schrijf een antwoord…' });
   slot.dataset.id = String(id);
 }
 
@@ -244,13 +248,12 @@ async function loadSongPane(id: number) {
   pane = { kind: 'song', song, threads: ts.j };
   return true;
 }
-async function loadThreadPane(id: number, back: number | null, seen = true) {
-  const r = await api<{ thread: Thread }>('GET', `/api/threads/${id}${seen ? '?seen=1' : ''}`);
+async function loadThreadPane(id: number, back: number | null) {
+  const r = await api<{ thread: Thread }>('GET', `/api/threads/${id}`);
   if (!r.ok) return r.status;
   const sid = r.j.thread.song;
   const song = !sid ? null : pane?.kind === 'thread' && pane.song?.id === sid ? pane.song : await songDoc(sid);
   pane = { kind: 'thread', thread: r.j.thread, song, back };
-  if (seen) { const bt = bandThreads.find(x => x.id === id); if (bt) bt.unread = 0 }
   return 200;
 }
 async function loadPicks() {
@@ -470,7 +473,7 @@ function drawBand() {
 
 export function initOverleg() {
   const b = document.createElement('button');
-  b.id = 'sTalk'; b.hidden = true;
+  b.id = 'sTalk'; b.setAttribute('aria-label', 'Overleg over dit liedje'); b.hidden = true;
   b.dataset.tip = 'Overleg over dit nummer: onderwerpen, berichten en voorstellen van de band';
   b.onclick = () => { if (songId) openTalk(songId) };
   $('sInfo').before(b);
@@ -482,7 +485,7 @@ export function initOverleg() {
     if (bandEl?.isConnected) reloadBand();
     if (!inspectorMine() || !pane) return;
     if (pane.kind === 'song') { if (await loadSongPane(pane.song.id)) draw() }
-    else if (pane.kind === 'thread' && e.topic === 'talk' && e.path === `/api/convs/${pane.thread.id}`) { if (await loadThreadPane(pane.thread.id, pane.back, false) === 200) draw() }
+    else if (pane.kind === 'thread' && e.topic === 'talk' && e.path === `/api/convs/${pane.thread.id}`) { if (await loadThreadPane(pane.thread.id, pane.back) === 200) draw() }
   });
   on('me', () => { counts = {}; pane = null; picks = null; refreshCounts() });
   setInterval(() => { if (!document.hidden) refreshCounts() }, 60000);

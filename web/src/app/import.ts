@@ -1,4 +1,8 @@
 import { $, esc, app, on } from './core.ts';
+import { collecties } from './grepen.ts';
+import { instOf, instrument } from '../music/instrument.ts';
+import { parseChord } from '../song/chord.ts';
+import { renamedPicks, sectionChords, resolve, type Grip } from '../song/resolve.ts';
 import { bindLookup } from './lookup.ts';
 import { decodeInto, fileBytes } from './recdecode.ts';
 import { ChordEstimator, type Hints } from '../music/estimate.ts';
@@ -15,6 +19,7 @@ import { drawImportSheet, textareaHost, IMPORT_SHEET_CSS } from './importsheet.t
 
 interface Target {
   body: string;
+  picks: Grip[];
   destination: string;
 }
 interface Options {
@@ -76,6 +81,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       <select id="imMode">${current ? `<option value="merge">Toevoegen aan ${esc(current.title)}</option>` : ''}
         <option value="new">Nieuw liedje</option></select>
       <span class="small" id="imHint"></span>
+      <details id="imChanges" style="overflow-wrap:anywhere"><summary></summary><div class="small" style="white-space:pre-line"></div></details>
       <div id="imLayout" hidden></div>
       <div id="imScheme" hidden>
         <div id="imSource" hidden>
@@ -90,6 +96,11 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <details id="imLoop">
           <summary>Zelf een akkoordschema herhalen</summary>
           <div class="small">Maak een apart voorstel. Het schema begint opnieuw bij elke sectie.</div>
+          <div id="imCollections" hidden>
+            <label>Uit collectie <select id="imCollection" style="max-width:100%"></select></label>
+            <button type="button" class="sm" id="imUseVerse">Vul schema in</button>
+            <button type="button" class="sm" id="imUseHook">Vul refrein in</button>
+          </div>
           <div class="row">
             <label>Schema <input id="imVerse" maxlength="160" placeholder="Am F C G" style="width:145px"></label>
             <label id="imHookLabel">Refrein <input id="imHook" maxlength="160" placeholder="Als schema" style="width:145px"></label>
@@ -141,6 +152,43 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const refreshReview=()=>{
     clearTimeout(reviewTimer);
     drawImportSheet(el('Sheet'),sheetHost);
+    const next = parseSong(output.value);
+    const order = arranged(next).map(s => s.name || 'Zonder naam');
+    const lines = next.sections.flatMap(s => s.lines);
+    const timed = next.sections.filter(s => s.at !== undefined).length;
+    const vocals = lines.filter(l => l.kind==='pair' || l.kind==='lyric').length;
+    const notes = [
+      'Volgorde · ' + (order.join(' → ') || 'Geen secties'),
+      [timed+(timed===1?' sectie':' secties')+' met tijd', next.meta['line times'] && 'regeltijden', next.meta['word times'] && 'woordtijden'].filter(Boolean).join(' · ')
+    ];
+    const updating = ['merge','timing','duration'].includes(mode.value);
+    let loose: string[] = [];
+    if (updating && current && opts.current) {
+      const was = opts.current.picks;
+      const picks = renamedPicks(current,next,was);
+      const changes = new Set<string>(), inherited = new Set<string>();
+      const active = picks.filter(g => instOf(g) === instrument().id);
+      const used = new Set<Grip>();
+      for (const section of next.sections) for (const sym of sectionChords(section)) {
+        const g = resolve(sym,section.name,active,next).grip;
+        if (!g || !active.includes(g)) continue;
+        used.add(g);
+        if (g.s && g.s !== section.name) inherited.add(sym+' in '+section.name+' uit '+g.s);
+      }
+      picks.forEach((g,i) => { if (g.s !== was[i].s) changes.add(was[i].s+' → '+g.s) });
+      loose = active.filter(g => !used.has(g)).map(g => [g.n,g.s].filter(Boolean).join(' in '));
+      notes.unshift('Bestaand blad · '+used.size+' gekozen grepen in gebruik voor dit instrument');
+      if (changes.size) notes.push('Grepen verhuizen mee · '+[...changes].join(', '));
+      if (inherited.size) notes.push('Overgenomen · '+[...inherited].join(', '));
+      if (loose.length) notes.push('Bewaard maar niet gebruikt · '+loose.join(', '));
+      if (current.meta['word times'] && !next.meta['word times']) notes.push('Oude woordtijden vervallen.');
+      if (current.meta['line times'] && !next.meta['line times']) notes.push('Oude regeltijden vervallen.');
+    } else if (current) notes.push('Nieuw blad. Het vorige blad en de gekozen grepen blijven apart.');
+    const details=el<HTMLDetailsElement>('Changes');
+    const count=(n:number,single:string,multiple:string)=>n+' '+(n===1?single:multiple);
+    details.querySelector('summary')!.textContent=[count(order.length,'deel','delen'),count(vocals,'zangregel','zangregels'),
+      count(next.chords.length,'akkoord','akkoorden'),loose.length?count(loose.length,'ongebruikte greep','ongebruikte grepen'):''].filter(Boolean).join(' · ');
+    details.querySelector('div')!.textContent=notes.join('\n');
     const check=el<HTMLDetailsElement>('Check');
     if (mode.value!=='merge' && !mode.value.startsWith('chart') && mode.value!=='loop' && el('Listen').hidden) { check.hidden=true;return }
     reviewPlacements(check,output,el<HTMLDetailsElement>('Tools'),el('Listen').hidden?undefined:seek);
@@ -256,7 +304,18 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         } catch { /* A bad catalog entry must never block the lyric import. */ }
       }
       el<HTMLInputElement>('Verse').value=el<HTMLInputElement>('Hook').value='';
-      el<HTMLDetailsElement>('Loop').open=false;
+      const select = el<HTMLSelectElement>('Collection');
+      select.replaceChildren();
+      for (const c of collecties()) {
+        const names = c.chords.filter(g => instOf(g) === instrument().id && parseChord(g.n || '')).map(g=>g.n);
+        if (!names.length || names.length > 32 || names.join(' ').length > 160) continue;
+        select.add(new Option((c.name || 'Naamloos')+' · '+names.join(' '),names.join(' ')));
+      }
+      el('Collections').hidden = !select.options.length;
+      el('UseHook').hidden = !data.cues.length;
+      el('UseVerse').onclick = () => { el<HTMLInputElement>('Verse').value=select.value };
+      el('UseHook').onclick = () => { el<HTMLInputElement>('Hook').value=select.value };
+      el<HTMLDetailsElement>('Loop').open=!proposals.size && !parseSong(data.body).chords.length;
       el('HookLabel').hidden=el('CountLabel').hidden=!data.cues.length;
       const times=el('Times');
       times.replaceChildren();

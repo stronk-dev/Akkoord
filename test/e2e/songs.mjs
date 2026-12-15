@@ -373,8 +373,9 @@ try {
   await A.click('.linkpop .pri');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Link: https://music.youtube.com/watch?v=dQw4w9WgXcQ')`), 'link added through the header');
   check((await A.text('#sLinks')).includes('YouTube Music'), 'header shows YouTube Music');
+  await A.ev(`window.open=(...args)=>{window.link=args}`);
   await A.click('#sLinks a[data-inapp]');
-  check(await A.until(`return (document.querySelector('#dkMedia iframe')?.src||'').includes('youtube-nocookie.com/embed/dQw4w9WgXcQ')`, 15000), 'link plays in the app (embed, no new tab)', await A.ev(`return [!!document.getElementById('dock'), document.getElementById('dkMedia')?.innerHTML?.slice(0,300), document.getElementById('dkSrc')?.innerText, [...document.querySelectorAll('#sLinks a')].map(a=>a.outerHTML.slice(0,120))]`));
+  check(await A.until(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && !document.querySelector('#dkMedia iframe') && !!document.querySelector('#dkMedia a[target="_blank"]')`), 'link opens outside Akkoord with a manual clock and reopen link');
   await A.ev(`document.querySelector('#dock [data-a=close]')?.click()`); await sleep(200);
   // Right click on a song in the list: "Op setlijst…" appends it to a setlist.
   const ctxSet = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Ctx set',items:[]})})).json()).id`);

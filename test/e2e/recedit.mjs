@@ -172,7 +172,7 @@ try {
   check(+(/\+(\d+(?:,\d)?)/.exec(boost)?.[1] ?? '0').replace(',', '.') > 15, 'a quiet recording: normalising boosts it a lot', boost);
   await A.click('[data-gd="6"]');
   check(await A.until(`return ${R}.gain===6`, 8000), 'the recording\'s volume is saved in the edit document');
-  check(await A.until(`return document.getElementById('reLvlStat').textContent.includes('te hard op')`), 'too loud: clipping is shown');
+  check(await A.until(`return document.getElementById('reLvlStat').textContent.includes('te hard op')`), 'too loud: clipping is shown', await A.text('#reLvlStat'));
   await A.click('[data-e=clipfix]');
   check(await A.until(`const r=${R};return r.gain<6&&!document.getElementById('reLvlStat').textContent.includes('te hard op')&&r`, 8000), '"Oplossen" lowers the volume until nothing clips',
     await A.ev(`return [${R}.gain,document.getElementById('reLvlStat').textContent]`));
@@ -198,7 +198,15 @@ try {
   await A.ev(`document.body.click()`);
   await key('?');
   check(await A.until(`return !document.getElementById('reHelp').hidden&&document.getElementById('reHelp').textContent.includes('Samenvoegen')`), '? shows the shortcuts');
+  check(await A.ev(`return !!document.activeElement.closest('#reHelp') && document.querySelector('.re-top').inert`), 'shortcuts own focus and disable tools underneath');
+  const beforeHelp = await A.text('#reTime');
+  await key('ArrowRight');
+  check(await A.text('#reTime') === beforeHelp, 'arrow keys in help do not seek the recording');
   await key('Escape');
+  await A.ev(`document.querySelector('.re-top [data-e=back]').focus()`);
+  for (const type of ['keyDown','keyUp']) await A.send('Input.dispatchKeyEvent', { type, key:'Tab', code:'Tab', windowsVirtualKeyCode:9 });
+  check(await A.ev(`return document.activeElement.id==='reName'`), 'Tab moves from the back button to the recording name');
+  await A.ev(`document.getElementById('recEd').focus()`);
 
   // ----- the selection for an edition (each song its own take; recordings.mjs publishes) -----
   await A.ev(`window.__ed=null;addEventListener('akkoord:edition',e=>{window.__ed={...e.detail,taken:e.defaultPrevented}})`);

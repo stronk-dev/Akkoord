@@ -223,15 +223,40 @@ func (s *Store) MarkRecordingSeen(ctx context.Context, m Member, id int64) error
 // ShareRecording makes a private round visible to the band (and marks it
 // unread for everyone again), or takes it back to the uploader's own round.
 func (s *Store) ShareRecording(ctx context.Context, ws, id int64, band bool) error {
-	if band {
-		if _, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'band', shared_at = ?, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), now(), ws, id); err != nil {
-			return err
-		}
-		_, err := s.DB.ExecContext(ctx, `DELETE FROM recording_seen WHERE recording_id = ?`, id)
+	return s.ChangeAudience(ctx, ws, id, band, 0)
+}
+
+// ChangeAudience commits a reviewed full-source publication in the same
+// transaction as its visibility and unread markers. Zero is the legacy
+// visibility-only operation, also used to re-share already rendered takes.
+func (s *Store) ChangeAudience(ctx context.Context, ws, id int64, band bool, rev int64) error {
+	if !band {
+		_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'private', shared_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), ws, id)
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'private', shared_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), ws, id)
-	return err
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE recordings SET visibility = 'band', shared_at = ?1, updated_at = ?1,
+		state = CASE WHEN ?4 > 0 THEN 'published' ELSE state END,
+		rev = rev + CASE WHEN ?4 > 0 THEN 1 ELSE 0 END
+		WHERE workspace_id = ?2 AND id = ?3 AND state != 'uploading' AND (?4 = 0 OR rev = ?4)`, now(), ws, id, rev)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrConflict
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM recording_seen WHERE recording_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetHelpers replaces the members invited into a recording's round. Members

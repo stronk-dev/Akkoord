@@ -1,5 +1,5 @@
 // Play along: a small dock with one transport (play/pause, ±5 s, count-in,
-// tempo, metronome) over whatever plays (local file, YouTube, Spotify, or the
+// tempo, metronome) over a local file, an external link with manual timing or the
 // metronome alone). While it runs, the section being played is highlighted on
 // the sheet and on stage, and the stage turns its pages to follow it.
 
@@ -10,7 +10,7 @@ import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/ti
 import { mediaOf, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, youtubeSource, spotifySource, urlSource, type Source } from './player.ts';
+import { audioSource, manualClock, type Source } from './player.ts';
 import { songReference } from './recordings.ts';
 
 export interface Shown { key: string; body: string; editable: boolean; song?: number } // song: the band song's id (for its reference take)
@@ -152,7 +152,7 @@ function markNext() {
 function drawSources() {
   const links = mediaLinks();
   $('dkSrc').innerHTML = links.map(({ m, label }, i) =>
-    `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="Laadt de ${label}-speler hier (pas nu, niet eerder). ${label} ziet dan dat je dit afspeelt.">${icon('listen')} ${esc(label)}: speel hier af</button>`).join('') +
+    `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="Open ${label} in een nieuw tabblad. Start de klok zelf.">${icon('listen')} ${esc(label)} ↗</button>`).join('') +
     (ref ? `<button class="sm" data-src="ref" aria-pressed="${mediaId === 'ref'}" data-tip="${ref.reference ? `De referentie van de band${ref.by ? `, gekozen door ${esc(ref.by)}` : ''}` : 'Er is nog geen referentie gekozen: dit is de nieuwste take'} (${esc(ref.rec.day)})">${icon('wave')} ${ref.reference ? 'Referentie-take' : 'Nieuwste take'}</button>` : '') +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>`;
@@ -187,13 +187,10 @@ async function choose(id: string) {
   const l = mediaLinks()[+id.slice(1)];
   if (!l || mediaId === id) return;
   stopAll(); mediaId = id; draw();
-  $('dkMedia').innerHTML = `<span class="small">${esc(l.label)} laden…</span>`;
-  try {
-    media = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, $('dkMedia')) : await spotifySource(l.m, l.label, $('dkMedia'));
-    mode = 'media';
-  } catch {
-    mediaId = ''; $('dkMedia').innerHTML = `<span class="small">${esc(l.label)} laden lukte niet (geen internet?). <a href="${esc(l.m.url)}" target="_blank" rel="noopener noreferrer">Open in een nieuw tabblad</a>, of kies een bestand of de metronoom.</span>`;
-  }
+  window.open(l.m.url, '_blank', 'noopener,noreferrer');
+  media = manualClock(l.label); mode = 'media';
+  if (l.m.kind === 'youtube' && l.m.start) media.seek(l.m.start);
+  $('dkMedia').innerHTML = `<span class="small">${esc(l.label)} opent apart. Start de klok hier zelf. <a href="${esc(l.m.url)}" target="_blank" rel="noopener noreferrer">Opnieuw openen ↗</a></span>`;
   draw();
 }
 function useFile(f: File) {
@@ -290,5 +287,5 @@ export function initFollow(h: FollowHooks) {
   sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro'); sb.setAttribute('aria-label', 'Meespelen');
   sb.dataset.tip = 'Meespelen: opname of metronoom, het blad volgt';
   sb.onclick = e => { e.stopPropagation(); dock ? closeDock() : openDock() };
-  $('stageNav').prepend(sb);
+  $('stageTools').prepend(sb);
 }
