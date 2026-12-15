@@ -8,13 +8,15 @@ import { icon } from './icons.ts';
 import { clock } from './convtext.ts';
 import { loadRec, seek, play, setUntil, playQueue, type PRec } from './recplayer.ts';
 import { showScat } from './scat.ts';
+import { takePills, songFacts, type TakeCtx, type SongFacts } from './takepills.ts';
 
 export interface Card {
   kind: 'song' | 'setlist' | 'event' | 'recording' | 'sessie'; gone?: boolean; unshared?: boolean; id?: number; item?: number; space?: number;
   band?: string; mine?: boolean; view?: string; href?: string; title?: string; artist?: string; key?: string; capo?: number; tempo?: number; status?: string;
   songs?: number; titles?: string[]; event_kind?: string; day?: string; part?: string; start?: string; place?: string; rsvp?: boolean; answer?: string;
   answers?: Record<string, number>; duration?: number; audio?: string; wave?: number[]; chapter?: { id: string; title: string; start: number; end: number }; take?: boolean;
-  comments?: number; by?: string; takes?: { id: number; title: string; duration: number; comments: number }[]; // a take's comment count; a sessie's takes
+  comments?: number; by?: string; takes?: { id: number; title: string; subtitle?: string; duration: number; comments: number }[]; // a take's comment count; a sessie's takes
+  subtitle?: string; ctx?: TakeCtx; song_meta?: SongFacts; // a recording: its subtitle, context pills (band cards only) and its song's key facts
 }
 
 export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave' };
@@ -42,7 +44,7 @@ export function cardFacts(c: Card): string[] {
     case 'setlist': return [`${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}`];
     case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? ''].filter(Boolean);
     case 'sessie': return [c.day ? shortDay(c.day) : '', `${c.takes?.length ?? 0} ${c.takes?.length === 1 ? 'take' : 'takes'}`, c.by ? `door ${c.by}` : ''].filter(Boolean);
-    case 'recording': return [c.take ? 'take' : '', c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : ''].filter(Boolean);
+    case 'recording': return [c.take ? 'take' : '', c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : '', songFacts(c.song_meta)].filter(Boolean);
   }
 }
 
@@ -51,8 +53,9 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
   if (c.gone) return `<div class="cvcard gone k-${c.kind}"><span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span><div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind] ?? 'Kaart'}</span><span class="small">${c.unshared ? 'Niet meer gedeeld.' : 'Niet (meer) beschikbaar.'}</span></div></div>`;
   const from = c.band && conv.scope === 'space' ? ` <span class="cvband">${esc(c.band)}</span>` : '';
   const name = c.kind === 'event' ? EVENT_KIND[c.event_kind ?? ''] ?? c.event_kind ?? 'Afspraak' : c.title || (c.kind === 'song' ? 'Naamloos' : KIND_LABEL[c.kind]);
-  const title = c.href ? `<a class="cvctitle" href="${esc(c.href)}">${esc(name)}</a>`
-    : (c.kind === 'song' || c.kind === 'setlist') && c.view ? `<button type="button" class="cvctitle lnk" data-a="cardview">${esc(name)}</button>` : `<b class="cvctitle">${esc(name)}</b>`;
+  const sub = c.subtitle ? ` <span class="tsub">${esc(c.subtitle)}</span>` : '';
+  const title = c.href ? `<a class="cvctitle" href="${esc(c.href)}">${esc(name)}${sub}</a>`
+    : (c.kind === 'song' || c.kind === 'setlist') && c.view ? `<button type="button" class="cvctitle lnk" data-a="cardview">${esc(name)}</button>` : `<b class="cvctitle">${esc(name)}${sub}</b>`;
   let side = `<span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span>`, more = '';
   const facts = cardFacts(c).map(esc);
   switch (c.kind) {
@@ -72,11 +75,11 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       break;
     case 'recording':
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || 'Opname'} afspelen`)}" data-tip="Afspelen">${icon('play')}</button>`;
-      more = `${c.wave?.length ? waveSvg(c.wave) : ''}${c.chapter ? `<span class="small">${icon('marker')} ${esc(c.chapter.title || 'Fragment')}</span>` : ''}${c.comments && c.href ? `<a class="small cvcm-n" href="${esc(c.href)}">${icon('chat')} ${c.comments} ${c.comments === 1 ? 'opmerking' : 'opmerkingen'}</a>` : ''}`;
+      more = `${c.wave?.length ? waveSvg(c.wave) : ''}${c.chapter ? `<span class="small">${icon('marker')} ${esc(c.chapter.title || 'Fragment')}</span>` : ''}${c.comments && c.href ? `<a class="small cvcm-n" href="${esc(c.href)}">${icon('chat')} ${c.comments} ${c.comments === 1 ? 'opmerking' : 'opmerkingen'}</a>` : ''}${c.ctx ? takePills(c.ctx) : ''}`;
       break;
     case 'sessie':
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="Alle takes afspelen" data-tip="Alles afspelen">${icon('play')}</button>`;
-      more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>`;
+      more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}${t.subtitle ? ` <span class="tsub">${esc(t.subtitle)}</span>` : ''}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>`;
       break;
   }
   return `<div class="cvcard k-${c.kind}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}
@@ -89,7 +92,7 @@ export async function playCard(c: Card, from = 0) {
   if (c.kind === 'sessie') {
     const rs = (await Promise.all((c.takes ?? []).map(t => api<PRec>('GET', `/api/recordings/${t.id}`, undefined, true)))).flatMap(g => g.ok ? [g.j] : []);
     if (!rs.length) { toast('Deze takes kun je niet (meer) afspelen.'); return }
-    playQueue(rs, Math.min(from, rs.length - 1));
+    playQueue(rs.map(r => { const sub = (r as PRec & { subtitle?: string }).subtitle; return sub ? { ...r, name: `${r.name} · ${sub}` } : r }), Math.min(from, rs.length - 1));
     return;
   }
   let r: PRec, src = '';
@@ -98,6 +101,9 @@ export async function playCard(c: Card, from = 0) {
     const g = await api<PRec>('GET', `/api/recordings/${c.id}`);
     if (!g.ok) { toast('Deze opname kun je niet (meer) afspelen.'); return }
     r = g.j;
+    const sub = (g.j as PRec & { subtitle?: string }).subtitle;
+    if (sub) r = { ...r, name: `${r.name} · ${sub}` };
+    if (c.ctx) r = { ...r, pills: takePills(c.ctx, ['kept', 'faved', 'uploader']) };
   }
   loadRec(r, src);
   if (c.chapter) { seek(c.chapter.start); setUntil(c.chapter.end) } else setUntil(null);
