@@ -55,6 +55,8 @@ export const FIELDS: Field[] = [
   { key: 'tempo', names: ['tempo', 'bpm'], label: 'Tempo', hint: 'Slagen per minuut.', example: '92' },
   { key: 'time', names: ['time', 'maat', 'maatsoort', 'time signature', 'meter'], label: 'Maat', hint: 'Maatsoort.', example: '4/4' },
   { key: 'duration', names: ['duration', 'duur', 'length', 'lengte', 'tijd'], label: 'Duur', hint: 'm:ss; het podium bladert hiermee automatisch.', example: '3:45' },
+  { key: 'vocal parts', names: ['vocal parts'], label: 'Zangsecties', hint: 'Secties met geïmporteerde zangregels.', example: 'A, B, Break' },
+  { key: 'line times', names: ['line times'], label: 'Zangtijden', hint: 'Start in seconden per geïmporteerde zangregel, in speelvolgorde.', example: '4 8.5 12' },
   { key: 'order', names: ['order', 'volgorde'], label: 'Volgorde', hint: 'Secties in speelvolgorde, met komma’s.', example: 'Intro, Couplet 1, Refrein, Couplet 2, Refrein' },
   { key: 'notes', names: ['notes', 'note', 'notities', 'notitie', 'opmerking', 'opmerkingen', 'let op'], label: 'Notities', hint: 'Op het blad onder de titel. Meerdere regels mag.', example: 'Refrein laatste keer a capella', multi: true },
   { key: 'credits', names: ['credits', 'writer', 'writers', 'composer', 'componist', 'tekst', 'muziek', 'auteur', 'schrijver'], label: 'Credits', hint: 'Tekst/muziek; klein onder de titel.', example: 'Anna & Bas' },

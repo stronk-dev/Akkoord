@@ -1,0 +1,195 @@
+// Pure alignment. Times are seconds, line and character indices are zero-based.
+import { layoutPair, type Mark } from './anchor.ts';
+import { isChordLine, tokenize } from './chord.ts';
+
+export interface Cue {
+  at?: number; end?: number; text: string; split?: boolean; label?: string;
+  words?: { offset: number; col: number }[];
+}
+export interface Part { name: string; at?: number; weight: number }
+export interface Boundary { start: number; reason: string }
+const normal = (s:string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+const chorus = (s:string) => /\b(?:refrein|chorus|hook|refrain)\b/i.test(s) && !/pre[- ]?chorus/i.test(s);
+export const sung = (s:string) => /(?:^|\s)(?:couplet|verse|refrein|chorus|voorrefrein|pre[- ]?chorus|brug|bridge|zang|vocal|hook|refrain|strofe|[vc])(?:\b|\d)/i.test(s);
+function category(s:string) {
+  if (chorus(s)) return 'chorus';
+  if (/couplet|verse|strofe/i.test(s)) return 'verse';
+  if (/bridge|brug/i.test(s)) return 'bridge';
+  return normal(s.replace(/\d+$/,''));
+}
+
+// Repeated phrases are stronger evidence for a chorus than equal line counts.
+// Prefer a prefix recurring in every chorus. Extend it until the words diverge.
+export function refrain(cues:Cue[], count?:number) {
+  const keys=cues.map(c=>normal(c.text));
+  const pairs=new Map<string,number[]>();
+  for (let i=0;i<keys.length-1;i++) {
+    if (!keys[i] || !keys[i+1]) continue;
+    const k=keys[i]+' '+keys[i+1];
+    if (!pairs.has(k)) pairs.set(k,[]);
+    pairs.get(k)!.push(i);
+  }
+  let best=0, starts:number[]=[], length=0;
+  for (const group of pairs.values()) {
+    if (group.length<2 || group.length>24) continue;
+    const hits=group.filter((v,i)=>!i || v-group[i-1]>=2);
+    if (hits.length<2) continue;
+    let n=2;
+    const limit=Math.min(16,...hits.slice(1).map((v,i)=>v-hits[i]));
+    while (n<limit) {
+      const counts=new Map<string,number>();
+      for (const i of hits) if (keys[i+n]) counts.set(keys[i+n],(counts.get(keys[i+n])||0)+1);
+      if (Math.max(0,...counts.values())<Math.max(2,Math.ceil(hits.length*2/3))) break;
+      n++;
+    }
+    const score=(count && hits.length===count ? 20 : 0)+Math.min(4,hits.length)*2+n+
+      hits.filter(i=>cues[i].split).length;
+    if (score>best) { best=score; starts=hits; length=n }
+  }
+  return {starts,length};
+}
+
+// Fix high-confidence boundaries first. In each remaining interval distribute
+// by musical length, preferring nearby stanza breaks and vocal pauses.
+export function boundaries(parts:Part[], cues:Cue[], useTimes=true):Boundary[] {
+  if (!parts.length || parts.length>cues.length) throw new Error('Onvoldoende zangregels of geen zangsecties gevonden.');
+  const points=new Map<number,Boundary>();
+  points.set(0,{start:0,reason:'Begin'});
+  points.set(parts.length,{start:cues.length,reason:'Einde'});
+  function pin(i:number,start:number,reason:string) {
+    if (points.has(i) || i<1 || i>=parts.length) return;
+    for (const [j,p] of points) if (j<i ? start-p.start<i-j : p.start-start<j-i) return;
+    points.set(i,{start,reason});
+  }
+  if (useTimes) parts.forEach((p,i)=>{
+    if (p.at===undefined) return;
+    const start=cues.findIndex(c=>c.at!==undefined && c.at>=p.at!-.10);
+    if (start>0) pin(i,start,'Tijdcode');
+  });
+  const marked=cues.flatMap((c,i)=>c.label?[i]:[]);
+  let last=-1;
+  for (let i=0;i<parts.length;i++) {
+    const j=marked.find(k=>k>last && category(cues[k].label!)===category(parts[i].name));
+    if (j!==undefined) { pin(i,j,'Sectienaam'); last=j }
+  }
+  const breaks=cues.flatMap((c,i)=>i && c.split?[i]:[]);
+  if (breaks.length===parts.length-1) breaks.forEach((j,i)=>pin(i+1,j,'Strofe'));
+  const cs=parts.flatMap((p,i)=>chorus(p.name)?[i]:[]);
+  const rep=refrain(cues,cs.length);
+  if (cs.length===rep.starts.length && cs.length>=2) {
+    cs.forEach((i,j)=>pin(i,rep.starts[j],'Herhaling'));
+    cs.forEach((i,j)=>{
+      if (points.get(i)?.start===rep.starts[j] && !chorus(parts[i+1]?.name || ''))
+        pin(i+1,rep.starts[j]+rep.length,'Na herhaling');
+    });
+  }
+  const fixed=[...points.keys()].sort((a,b)=>a-b);
+  for (let k=1;k<fixed.length;k++) {
+    const a=fixed[k-1], b=fixed[k], end=points.get(b)!.start;
+    let start=points.get(a)!.start;
+    let total=parts.slice(a,b).reduce((n,p)=>n+p.weight,0);
+    for (let i=a+1;i<b;i++) {
+      const expected=start+(end-start)*parts[i-1].weight/total;
+      const lo=start+1, hi=end-(b-i);
+      let idx=Math.min(hi,Math.max(lo,Math.round(expected))), best=Infinity;
+      for (let j=lo;j<=hi;j++) {
+        const gap=(cues[j].at??0)-(cues[j-1].at??0);
+        const score=Math.abs(j-expected)-(cues[j].split?2.5:Math.min(1,gap/8));
+        if (score<best) { best=score; idx=j }
+      }
+      points.set(i,{start:idx,reason:cues[idx].split?'Strofe':'Geschat'});
+      start=idx; total-=parts[i-1].weight;
+    }
+  }
+  return parts.map((_,i)=>points.get(i)!);
+}
+
+function grid(line:string):string[] | null {
+  const m=/^\s*\|(.+)\|\s*(?:[x×]([1-9]\d?))?\s*$/i.exec(line);
+  if (!m || Number(m[2])>16) return null;
+  const bars=m[1].split('|').map(s=>s.trim());
+  if (!bars.every(s=>s && tokenize(s).every(t=>t.chord))) return null;
+  return Array(Number(m[2] || 1)).fill(bars).flat();
+}
+export const weight = (lines:string[])=>Math.max(1,lines.reduce((n,l)=>n+(isChordLine(l)?grid(l)?.length??1:0),0));
+
+export function wordColumn(c:Cue, fraction:number, span:number) {
+  const timed=c.words?.filter(w=>w.col<c.text.length && w.offset>=0 && w.offset<=span);
+  if (timed?.length && span>0) {
+    const target=fraction*span;
+    return timed.reduce((a,b)=>Math.abs(a.offset-target)<=Math.abs(b.offset-target)?a:b).col;
+  }
+  const words=[...c.text.matchAll(/\S+/g)];
+  return words[Math.min(words.length-1,Math.floor(fraction*words.length))]?.index ?? 0;
+}
+
+// A leading barline occupies its own columns, never the first sung character.
+// Attach closing bars to the preceding mark so layoutPair can widen the lyric.
+function paired(line:string,c:Cue,span:number) {
+  const bars=grid(line), groups=bars || [line];
+  const marks:Mark[]=[];
+  const prefix=bars?'  ':'';
+  for (const [i,g] of groups.entries()) {
+    const tokens=tokenize(g);
+    if (!tokens.every(t=>t.chord)) return [line,c.text];
+    for (const [j,t] of tokens.entries()) {
+      const col=wordColumn(c,(i+j/tokens.length)/groups.length,span);
+      marks.push({at:prefix.length+col,text:t.text+(bars && j===tokens.length-1?' |':'')});
+    }
+  }
+  const pair=layoutPair(prefix+c.text,marks);
+  return [bars?'|'+pair.chords.slice(1):pair.chords,pair.lyric];
+}
+
+export function align(lines:string[],chunk:Cue[],end?:number) {
+  const out:string[]=[];
+  let i=0, used=0;
+  // Reflow an earlier import as one continuous grid even when the previous
+  // importer happened to split it into a separate row per lyric.
+  const compact:string[]=[];
+  let run:string[]=[];
+  function flush() { if (run.length) compact.push('| '+run.join(' | ')+' |'); run=[] }
+  for (const line of lines) {
+    const bars=grid(line);
+    if (bars && run.length+bars.length<=256) run.push(...bars);
+    else { flush(); compact.push(line) }
+  }
+  flush();
+  lines=compact;
+  const total=weight(lines);
+  // A bounded window keeps long solos from stretching the last sung line.
+  const span=(j:number)=>Math.min(8,Math.max(0,(chunk[j].end??chunk[j+1]?.at??end??0)-(chunk[j].at??0)));
+  const durations=chunk.map((_,j)=>span(j));
+  const sorted=durations.filter(n=>n>0).sort((a,b)=>a-b);
+  const median=sorted[Math.floor(sorted.length/2)] || 1;
+  const times=[0];
+  for (const d of durations) times.push(times.at(-1)!+Math.min(1.7*median,Math.max(.5*median,d||median)));
+  const timed=chunk.every(c=>c.at!==undefined) && chunk.length>1;
+  const fraction=(j:number)=>timed?times[j]/times.at(-1)!:j/chunk.length;
+  for (const line of lines) {
+    if (!isChordLine(line)) { out.push(line); continue }
+    const bars=grid(line);
+    const before=used;
+    used+=bars?.length??1;
+    let limit=Math.round(used*chunk.length/total);
+    if (timed) {
+      limit=i;
+      while (limit<chunk.length && (fraction(limit)+fraction(limit+1))/2<=used/total) limit++;
+    }
+    if (!bars || limit<=i) {
+      if (limit>i) { out.push(...paired(line,chunk[i],span(i))); i++ }
+      else out.push(line);
+      while (i<limit) out.push(chunk[i++].text);
+      continue;
+    }
+    let from=0;
+    while (i<limit) {
+      const to=i+1===limit?bars.length:Math.min(bars.length,Math.max(from,Math.round(fraction(i+1)*total-before)));
+      if (from<to) out.push(...paired('| '+bars.slice(from,to).join(' | ')+' |',chunk[i],span(i)));
+      else out.push(chunk[i].text);
+      from=to; i++;
+    }
+  }
+  while (i<chunk.length) out.push(chunk[i++].text);
+  return out;
+}

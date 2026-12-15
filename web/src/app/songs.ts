@@ -569,6 +569,11 @@ function drawMatrix() {
       const f = (view.focus === x.name ? ' class="focus"' : '') + ` data-r="${ri}" data-c="${ci + 1}"`;
       if (!x.chords.has(sym)) return `<td${f.replace(/ data-r="\d+" data-c="\d+"/, '')}><span class="na" data-tip="${esc(sym)} komt niet voor in ${esc(x.name)}">·</span></td>`;
       if (sheet.chords.some(g => g.n === sym && g.s === x.name)) return `<td${f}>${cell(sym, x.name)}</td>`;
+      const inherited=resolve(sym,x.name,sheet.chords,song);
+      if (inherited.source==='section' && inherited.grip?.s!==x.name) {
+        const from=esc(inherited.grip?.s);
+        return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in ${from}. Klik voor een eigen greep.">= ${from}</button></td>`;
+      }
       return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in het hele liedje. Klik om in ${esc(x.name)} een andere te kiezen.">=</button></td>`;
     }).join('') + `</tr>`).join('') + `</tbody></table>`;
   if (gmSel && (gmSel.r1 >= syms.length || gmSel.c1 > secs.length)) gmSel = null;

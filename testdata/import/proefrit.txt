@@ -1,0 +1,34 @@
+Title: Proefrit
+Order: Couplet, Refrein, Couplet 2, Refrein 2
+Line times: 0 4 8 12 16 20 24 28 32 36 40 44
+[Couplet @0:00]
+| C |
+  Regel 1
+| F |
+  Regel 2
+| G |
+  Regel 3
+| C |
+  Regel 4
+
+[Refrein @0:16]
+| Am |
+  Regel 5
+| G |
+  Regel 6
+
+[Couplet 2 @0:24]
+| C |
+  Regel 7
+| F |
+  Regel 8
+| G |
+  Regel 9
+| C |
+  Regel 10
+
+[Refrein 2 @0:40]
+| Am |
+  Regel 11
+| G |
+  Regel 12
