@@ -15,9 +15,9 @@ try {
   await A.join(INV, 'Olga');
   const body = 'Title: Offline proef\n\n[Verse]\nC       G\nla la la\n';
   const id = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(body)}})})).json()).id`);
-  await A.go('/band');
+  await A.go('/ik/instellingen');
   check(await A.until(`return !!navigator.serviceWorker.controller`, 8000), 'offline: service worker controls the page');
-  await A.click('[data-b=offline]');
+  await A.click('[data-ik=offline]');
   check(await A.until(`return document.body.textContent.includes('klaar voor offline gebruik')`, 8000), 'offline: songs stored for offline use');
 
   process.kill(Number(process.env.SERVER_PID)); await sleep(400);
@@ -27,8 +27,18 @@ try {
   await A.ev(`const t=document.getElementById('src');t.value+='la la laatste\\n';t.dispatchEvent(new Event('input'))`);
   check(await A.until(`return document.getElementById('sStatus').textContent.includes('veilig')`, 5000), 'offline: edit kept on the device');
 
+  // A setting changed offline waits on the device and goes to the account later.
+  await A.go('/ik/instellingen');
+  await A.click('[data-set=chordColor][data-v=blue]');
+  check(await A.until(`return document.getElementById('ikSync')?.textContent.includes('Nog niet in je account')`, 5000), 'offline: setting kept on the device, waiting',
+    await A.ev(`return document.getElementById('ikSync')?.textContent`));
+  check(await A.ev(`return getComputedStyle(document.documentElement).getPropertyValue('--ak-chord').trim()==='#1f45c7'`), 'offline: setting applies at once');
+
   await start();
   await A.ev(`dispatchEvent(new Event('online'))`);
+  check(await A.until(`const r=await fetch('/api/me/settings');return r.ok&&!r.headers.get('X-Akkoord-Offline')&&(await r.json()).settings.chordColor==='blue'`, 9000), 'offline: setting sent to the account when back online');
+  check(await A.until(`return document.getElementById('ikSync')?.textContent.includes('Bewaard in je account')`), 'offline: settings say saved again');
+  await A.go(`/liedjes/${id}`);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('laatste')`, 9000), 'offline: edit sent when back online');
   check(await A.until(`return document.getElementById('net').hidden`), 'offline: badge gone');
 } catch (e) { check(false, 'exception ' + (e.stack || e).toString().split('\n')[0]) }

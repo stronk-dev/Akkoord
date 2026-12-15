@@ -1,5 +1,7 @@
 // Band access, pairing and revocable collection links.
-import { $, api, app, arm, copy, esc, on, toast } from './core.ts';
+// Band → Leden shows people asking to join and makes invites; Band →
+// Bandinstellingen lists the active links; Ik → Account pairs your own devices.
+import { $, api, app, arm, copy, esc, on, toast, onCtx } from './core.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number }
 interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
@@ -29,6 +31,8 @@ export function codePath(value: string) {
 let last = '';
 let current = 0;
 const open = () => $('vBand').classList.contains('active');
+const mine = () => $('vIk').classList.contains('active');
+let linkList: Link[] = [];
 
 function changed(el: HTMLElement, html: string) {
   // Avoid replacing focused buttons on every refresh.
@@ -47,17 +51,24 @@ export async function refreshAccess() {
   badge.hidden = !r.j.length;
   badge.textContent = String(r.j.length);
   const ids = r.j.map(v => v.id).join(',');
-  if (ids && ids !== last && !open()) toast('Nieuwe aanvraag. Open Band om de code te controleren.', 6500, 'nod');
+  const dev = r.j.filter(q => q.device), join = r.j.filter(q => !q.device);
+  if (ids && ids !== last && !(dev.length ? mine() : open()))
+    toast(dev.length && !join.length ? 'Iemand wil een apparaat aan jouw account koppelen. Open Account (je foto rechtsboven) om het nummer te controleren.' : 'Nieuwe aanvraag. Open Band → Leden om de code te controleren.', 6500, 'nod');
   last = ids;
+  const render = (box: HTMLElement | null, qs: Request[], title: string) => {
+    if (!box) return;
+    box.hidden = !qs.length;
+    changed(box, qs.length ? `<h3>${title}</h3><p class="small">Vergelijk het nummer met de aanvrager. Alleen bij hetzelfde nummer geef je toegang.</p>` + qs.map(q =>
+      `<div class="grant"><div><b>${q.device ? 'Je eigen apparaat koppelen' : esc(q.name) + ' wil meespelen'}</b>
+        <span class="small">Geldig tot ${time(q.expires)}</span></div><strong class="plate">${esc(q.check)}</strong>
+        <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? 'Koppelen' : 'Toelaten'}</button>
+        <button data-deny="${q.id}">Weigeren</button></div></div>`).join('') : '');
+  };
+  if (mine()) render(document.getElementById('devRequests'), dev, 'Apparaat koppelen');
   if (!open()) return;
-  const box = document.getElementById('requests');
-  if (!box) return;
-  box.hidden = !ids;
-  changed(box, ids ? `<h3>Aanvragen</h3><p class="small">Vergelijk het nummer met de aanvrager. Alleen bij hetzelfde nummer geef je toegang.</p>` + r.j.map(q =>
-    `<div class="grant"><div><b>${q.device ? 'Je eigen apparaat koppelen' : esc(q.name) + ' wil meespelen'}</b>
-      <span class="small">Geldig tot ${time(q.expires)}</span></div><strong class="plate">${esc(q.check)}</strong>
-      <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? 'Koppelen' : 'Toelaten'}</button>
-      <button data-deny="${q.id}">Weigeren</button></div></div>`).join('') : '');
+  render(document.getElementById('requests'), join, 'Aanvragen');
+  const n = document.getElementById('bReqN');
+  if (n) { n.hidden = !join.length; n.textContent = String(join.length) }
   const links = await api<Link[]>('GET', '/api/links');
   const list = document.getElementById('activeLinks');
   if (seq !== current || app.me?.id !== who.id || !list || !links.ok) return;
@@ -67,7 +78,8 @@ export async function refreshAccess() {
     msg.replaceChildren();
     delete msg.dataset.ref;
   }
-  changed(list, links.j.map(l => `<div class="grant">
+  linkList = links.j;
+  changed(list, links.j.map(l => `<div class="grant" data-link="${esc(l.ref)}">
     <div><b>${types[l.kind]}${l.name ? ' · ' + esc(l.name) : ''}</b>
     <span class="small">${esc(l.creator || 'Beheerder')} · ${time(l.created)} · ${esc(l.ref.slice(0, 4))}</span>
     <span class="small">${l.expires ? 'Tot ' + time(l.expires) : 'Geen einddatum'}${l.kind === 'invite' ? ' · ' + l.uses + '× gebruikt' : ''}</span></div>
@@ -82,7 +94,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   if (!me || me.id !== app.me?.id || !button.isConnected) return;
   if (!r.ok) { toast('Link maken lukte niet.', 4000, 'shake'); return }
   const url = location.origin + r.j.path;
-  const holder = $('bMsg');
+  const holder = $(device ? 'devMsg' : 'bMsg');
   const copied = await copy(url);
   ++current;
   holder.hidden = false;
@@ -98,8 +110,27 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   refreshAccess();
 }
 
+function revoke(b: HTMLElement, ref: string) {
+  arm(b, 'Echt intrekken?', async () => {
+    const r = await api('DELETE', '/api/links/' + ref);
+    const msg = document.getElementById('bMsg');
+    if (msg && msg.dataset.ref === ref) { msg.hidden = true; msg.replaceChildren() }
+    toast(r.ok ? 'Link ingetrokken.' : 'Intrekken lukte niet.');
+    refreshAccess();
+  });
+}
+
 export function initAccess(refreshMembers: () => void) {
   const root = $('bBand');
+  // Right click (long press) on a link: copy its reference, or revoke it.
+  onCtx(root, t => {
+    const g = t.closest<HTMLElement>('[data-link]'), l = g && linkList.find(x => x.ref === g.dataset.link);
+    if (!g || !l) return null;
+    const btn = g.querySelector<HTMLElement>('[data-revoke]')!;
+    return [{ label: `${types[l.kind]}${l.name ? ' · ' + l.name : ''}` }, '-',
+      { label: 'Kenmerk kopiëren', icon: 'copy', hint: 'De link zelf is alleen te zien bij het maken', run: async () => toast(await copy(l.ref.slice(0, 4)) ? 'Kenmerk gekopieerd.' : 'Kopiëren lukte niet.') },
+      { label: 'Intrekken', icon: 'x', danger: true, hint: 'Klik daarna nog een keer op Intrekken', run: () => { revoke(btn, l.ref); btn.focus() } }];
+  });
   root.addEventListener('submit', e => {
     if ((e.target as HTMLElement).id !== 'codeForm') return;
     e.preventDefault();
@@ -107,10 +138,10 @@ export function initAccess(refreshMembers: () => void) {
     if (path) location.assign(path);
     else toast('Controleer de code. Gebruik bij een uitnodiging ook de bandnaam.', 6000, 'shake');
   });
-  root.addEventListener('click', async e => {
+  const click = async (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
-    const { allow, deny, revoke, b: action } = b.dataset;
+    const { allow, deny, revoke: ref, b: action } = b.dataset;
     if (action === 'inv' || action === 'dev') return makeLink(b, action === 'dev');
     if (allow || deny) {
       b.disabled = true;
@@ -119,14 +150,10 @@ export function initAccess(refreshMembers: () => void) {
       toast(r.ok ? (allow ? 'Goedgekeurd. De aanvrager kan nu inloggen.' : 'Aanvraag geweigerd.') : 'Controleer of de aanvraag nog actief is.');
       refreshAccess();
     }
-    if (revoke) arm(b, 'Echt intrekken?', async () => {
-      const r = await api('DELETE', '/api/links/' + revoke);
-      const msg = document.getElementById('bMsg');
-      if (msg && msg.dataset.ref === revoke) { msg.hidden = true; msg.replaceChildren() }
-      toast(r.ok ? 'Link ingetrokken.' : 'Intrekken lukte niet.');
-      refreshAccess();
-    });
-  });
+    if (ref) revoke(b, ref);
+  };
+  root.addEventListener('click', click);
+  $('ikAccount').addEventListener('click', click);
   on('me', () => {
     ++current;
     last = '';
