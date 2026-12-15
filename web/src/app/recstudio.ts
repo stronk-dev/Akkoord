@@ -26,8 +26,6 @@ import { auditionPlan } from '../music/recedit.ts';
 import { addMark, removeMark } from '../music/recmarks.ts';
 import { levelFor, range as peakRange, coarse, onPeaks } from './recpeaks.ts';
 import type { Sensitivity, Region } from '../music/segment.ts';
-import { takeName, takeLine, subtitleOf } from '../music/takename.ts';
-import { songFacts } from './takepills.ts';
 
 type Chapter = T.TChapter;
 export interface StudioRec {
@@ -40,7 +38,7 @@ export interface StudioRec {
 export interface Proposal { chapters: Chapter[]; skips: T.Span[] }
 export interface StudioHost {
   rec(): StudioRec | null;
-  songs(): { id: number; title: string; key?: string; status?: string; artist?: string }[];
+  songs(): { id: number; title: string }[];
   dur(): number;
   now(): number;
   seek(t: number): void;
@@ -94,8 +92,6 @@ let band = false; // "Speel zoals de band hoort"
 let raf = 0;
 let lv: { amp: Float32Array; step: number } | null = null; // amplitudes for measuring (server's coarse peaks or the overview)
 let lvFor = 0;
-let measuredRef: number | null | undefined;
-let measurement = 0;
 const PALETTE = ['#e2462c', '#2f6fd6', '#2f9e44', '#b5179e', '#c98a00', '#0d9488'];
 const RULER = 18, LANE = 28;
 
@@ -158,7 +154,7 @@ function plan(v: Verb, at?: number): Plan {
   if (v === 'split' || i < 0) i = T.segAt(ss, v === 'split' ? t : host.now());
   const s = ss[i], D = dur(), d = doc();
   if (!s) return { doc: null, text: '', why: 'Kies eerst een segment.' };
-  const name = T.segName(d, s, songTitle);
+  const name = T.segName(d, s);
   switch (v) {
     case 'split': {
       const n = T.split(d, D, t);
@@ -169,8 +165,8 @@ function plan(v: Verb, at?: number): Plan {
       const nx = ss[i + 1];
       if (!nx) return { doc: null, text: '', why: 'Dit is het laatste segment: er is geen volgend segment om mee samen te voegen.' };
       const n = T.merge(d, D, i);
-      const keep = s.kind === 'song' ? name : nx.kind === 'song' ? T.segName(d, nx, songTitle) : '';
-      return { doc: n, text: keep ? `Samenvoegen: “${name}” en “${T.segName(d, nx, songTitle)}” worden samen één liedje “${keep}” (${clock(s.start)}–${clock(nx.end)}).` : `Samenvoegen: de twee pauzes worden één pauze (${clock(s.start)}–${clock(nx.end)}).`, select: { start: s.start, end: nx.end } };
+      const keep = s.kind === 'song' ? name : nx.kind === 'song' ? T.segName(d, nx) : '';
+      return { doc: n, text: keep ? `Samenvoegen: “${name}” en “${T.segName(d, nx)}” worden samen één liedje “${keep}” (${clock(s.start)}–${clock(nx.end)}).` : `Samenvoegen: de twee pauzes worden één pauze (${clock(s.start)}–${clock(nx.end)}).`, select: { start: s.start, end: nx.end } };
     }
     case 'skip': {
       const n = T.setSkip(d, D, i, !s.skip);
@@ -237,13 +233,8 @@ async function measure() {
   const r = rec();
   if (!r) return;
   lvFor = r.id;
-  const ticket = ++measurement;
-  measuredRef = r.peak_ref;
-  // Normalization uses the browser's measured overview. Use that same
-  // reference for clipping, especially for quiet files where absolute
-  // 8-bit server peaks lose resolution. Older recordings lack this reference.
-  const c = r.peak_rate && (r.peak_ref == null || !r.peaks?.length) ? await coarse(r.id) : null;
-  if (ticket !== measurement || rec()?.id !== r.id) return;
+  const c = r.peak_rate ? await coarse(r.id) : null;
+  if (rec()?.id !== r.id) return;
   if (c) lv = c;
   else if (r.peaks?.length) lv = { amp: L.amplitudes(r.peaks, r.peak_ref), step: dur() / (r.peaks.length / 2) };
   else lv = null;
@@ -254,7 +245,7 @@ async function measure() {
 function shell(): string {
   const r = rec()!;
   return `<header class="re-top">
-      <button class="sm" data-e="back" data-tip="Terug naar luisteren">${icon('back')} Terug</button>
+      <button class="sm" data-e="back" data-tip="Terug naar luisteren (alles is al opgeslagen)">${icon('back')} Terug</button>
       <input id="reName" class="re-name" value="${esc(r.name)}" placeholder="Naam van de opname" aria-label="Naam van de opname" maxlength="120">
       <span id="reSrc"></span>
       <span class="small re-state" id="reState"></span>
@@ -267,7 +258,6 @@ function shell(): string {
       <button class="pri" data-e="play" id="rePlay" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauze (spatie)">${icon('play')}</button>
       <button data-e="next" aria-label="Volgend segment" data-tip="Naar het volgende segment (Shift + →)">${icon('next')}</button>
       <b class="rtime re-time" id="reTime">0:00,0</b>
-      <button class="sm re-more" data-e="more" aria-expanded="false">Meer gereedschap</button>
       <span class="seg" role="group" aria-label="Shuttle">
         <button class="sm" data-e="j" data-tip="J: terug en afspelen (vaker drukken: verder terug)">J</button><button class="sm" data-e="k" data-tip="K: stop">K</button><button class="sm" data-e="l" data-tip="L: afspelen; nog eens drukken: sneller (1,5×, 2×, 3×)">L</button>
       </span>
@@ -375,7 +365,7 @@ function segHtml(): string {
   const marks = c?.marks ?? [];
   return `<section class="re-card re-seg">
     <h3><span class="re-kind ${s.kind}" style="--c:${segColor(s)}">${s.kind === 'song' ? 'Liedje' : 'Pauze'}</span> ${i + 1} van ${ss.length}${s.skip ? ' <span class="rbadge">Overgeslagen</span>' : ''}</h3>
-    ${c ? titleField(c) : ''}
+    ${c ? `<label class="re-f">Naam <input id="reTitle" value="${esc(c.title)}" maxlength="120"></label>` : ''}
     <label class="re-f" data-tip="Koppelen aan liedje: welk liedje van de band dit is${s.kind === 'pause' ? ' (de pauze wordt dan dat liedje)' : ''}">Liedje <select id="reSong"><option value="0">${s.kind === 'song' ? 'Geen liedje' : 'Kies om er een liedje van te maken'}</option>${host.songs().map(x => `<option value="${x.id}"${c?.song === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
     <div class="re-f">Begin ${nudger('start')}</div>
     <div class="re-f">Eind ${nudger('end')}</div>
@@ -391,25 +381,12 @@ function segHtml(): string {
   </section>`;
 }
 
-/**
- * The name field (takename.ts): linked to a band song, the song is the
- * heading and the field is its subtitle ("eerste poging"); a title equal to
- * the song shows as an empty subtitle. Not linked, the field is the name.
- */
-function titleField(c: Chapter & { song?: number }): string {
-  const st = c.song ? songTitle(c.song) : '';
-  if (!st) return `<label class="re-f" id="reTitleL">Titel van het nummer <input id="reTitle" value="${esc(c.title)}" maxlength="120" placeholder="bv. Superstition, jam in E"></label>`;
-  const facts = songFacts(host.songs().find(x => x.id === c.song));
-  return `<p class="re-songh"><b>${esc(st)}</b>${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</p>
-    <label class="re-f" id="reTitleL">Ondertitel <input id="reTitle" value="${esc(subtitleOf(c.title, st))}" maxlength="120" placeholder="bv. eerste poging, warming-up" aria-label="Ondertitel (bv. eerste poging, warming-up)"></label>`;
-}
-
 function pickHtml(): string {
   const chs = pickedChapters();
   if (!chs.length) return '';
   const r = rec()!, keep = (c: Chapter) => Math.max(0, c.end - c.start - r.skips.reduce((a, k) => a + Math.max(0, Math.min(c.end, k.end) - Math.max(c.start, k.start)), 0));
   return `<section class="re-card re-pick"><h3>${icon('share')} Selectie voor een eigen opname</h3>
-    <ol class="re-pl">${chs.map(c => `<li><b>${esc(takeLine(takeName(c, songTitle, 'Naamloos')))}</b> <span class="rtime small">${clock(keep(c))}</span></li>`).join('')}</ol>
+    <ol class="re-pl">${chs.map(c => `<li><b>${esc(c.title || 'Naamloos')}</b> <span class="rtime small">${clock(keep(c))}</span></li>`).join('')}</ol>
     <p class="small">${chs.length} ${chs.length === 1 ? 'liedje' : 'liedjes'}, samen ${clock(chs.reduce((a, c) => a + keep(c), 0))}. De band krijgt een aparte opname met alleen deze liedjes (overgeslagen stukken vallen weg). ${r.visibility === 'private' ? 'Deze opname blijft privé.' : ''}</p>
     <div class="row"><button class="sm pri" data-e="pubsel">${icon('share')} Selectie publiceren als eigen opname</button><button class="sm" data-e="pickall">Alle liedjes</button><button class="sm" data-e="picknone">Wissen</button></div>
   </section>`;
@@ -461,7 +438,7 @@ function suggHtml(): string {
 function listHtml(): string {
   const ss = segs(), i = selIdx(ss), d = doc();
   return `<details class="re-card" id="reList"${load('akkoord.re.list', true) ? ' open' : ''}><summary><h3>${icon('list')} Alle segmenten</h3> <span class="small">${d.chapters.length} liedjes · ${clock(T.skippedTime(d))} overgeslagen</span></summary>
-    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="Kiezen voor een eigen opname" data-tip="Kiezen voor Selectie publiceren als eigen opname">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button></li>`).join('')}</ol>
+    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="Kiezen voor een eigen opname" data-tip="Kiezen voor Selectie publiceren als eigen opname">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button></li>`).join('')}</ol>
   </details>`;
 }
 
@@ -547,7 +524,7 @@ function drawMain() {
     if (isPicked(s)) { g.strokeStyle = '#e2462c'; g.lineWidth = 3; g.strokeRect(a + 2, RULER + 2, Math.max(2, b - a - 4), LANE - 4) }
     g.save(); g.beginPath(); g.rect(a + 4, RULER, Math.max(0, b - a - 8), LANE); g.clip();
     g.fillStyle = s.kind === 'song' ? '#fff' : ink; g.font = '600 12px Inter, system-ui, sans-serif';
-    g.fillText(`${isPicked(s) ? '✓ ' : ''}${s.kind === 'song' ? T.segName(doc(), s, songTitle) : 'Pauze'}${s.skip ? ' · overslaan' : ''}`, a + 6, RULER + LANE / 2); g.restore();
+    g.fillText(`${isPicked(s) ? '✓ ' : ''}${s.kind === 'song' ? T.segName(doc(), s) : 'Pauze'}${s.skip ? ' · overslaan' : ''}`, a + 6, RULER + LANE / 2); g.restore();
   });
   // the waveform at the level the band hears; red where it clips
   const fineLv = levelFor(r.id, view.span, W, r.peaks ? r.peaks.length / 2 : 0, d);
@@ -915,7 +892,7 @@ function ctxItems(t: number): CtxItem[] {
 // ---------- shortcuts ----------
 const KEYS: [string, string][] = [
   ['Spatie', 'Afspelen / pauze'], ['J / K / L', 'Terug / stop / vooruit (L nog eens: sneller)'], ['← / →', '5 seconden terug / vooruit, of de gekozen rand 0,1 s verschuiven (Shift: 1 s, Alt: 0,01 s)'],
-  ['Shift + ← / →', 'Vorig / volgend segment'], ['Alt + PageUp / PageDown', 'Vorig / volgend segment kiezen'], ['Esc', 'Rand of venster loslaten'],
+  ['Shift + ← / →', 'Vorig / volgend segment'], ['Tab / Shift + Tab', 'Volgend / vorig segment kiezen'], ['Esc', 'Rand of venster loslaten'],
   ['S', 'Splitsen op de afspeelpositie'], ['V', 'Samenvoegen met het volgende segment'], ['O', 'Overslaan aan/uit'], ['Enter', 'Koppelen aan liedje'], ['N', 'Pauze wordt liedje'], ['Delete', 'Liedje verwijderen (wordt pauze)'],
   ['A', 'Knip beluisteren'], ['R', 'Gekozen segment herhalen'], ['B', 'Speel zoals de band hoort aan/uit'], ['M', 'Markering op de afspeelpositie'],
   ['+ / −', 'In- / uitzoomen'], ['F', 'Segment passend'], ['0', 'Alles in beeld'], ['Shift/Cmd + klik', 'Liedje kiezen voor Selectie publiceren als eigen opname'], ['Ctrl/Cmd + Z', 'Ongedaan maken'], ['Shift + Ctrl/Cmd + Z', 'Opnieuw'], ['?', 'Deze lijst'],
@@ -923,33 +900,21 @@ const KEYS: [string, string][] = [
 function drawHelp() {
   const h = root.querySelector<HTMLElement>('#reHelp');
   if (!h) return;
-  const closing = !h.hidden && !helpOpen;
-  for (const child of root.children) if (child !== h) (child as HTMLElement).inert = helpOpen;
   h.hidden = !helpOpen;
-  h.innerHTML = helpOpen ? `<div class="re-helpbox" role="dialog" aria-modal="true" aria-label="Sneltoetsen"><header class="row"><h3>Sneltoetsen</h3><span class="sp"></span><button class="pri" data-e="help">Sluiten</button></header><dl>${KEYS.map(([k, v]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  h.innerHTML = helpOpen ? `<div class="re-helpbox" role="dialog" aria-label="Sneltoetsen"><h3>Sneltoetsen</h3><dl>${KEYS.map(([k, v]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join('')}</dl>
     <p class="small">Muis en trackpad: scrollen schuift, Ctrl/Cmd + scrollen of knijpen zoomt waar je wijst. Sleep de achtergrond of het kader in het overzicht om te schuiven; sleep de afspeellijn om te scrubben; sleep een rand om een segment te veranderen (Alt: precies). Rechtsklik op een segment voor alle acties.</p>
-    </div>` : '';
-  if (helpOpen) h.querySelector('button')?.focus({ preventScroll: true });
-  else if (closing) root.querySelector<HTMLButtonElement>('.re-top [data-e=help]')?.focus({ preventScroll: true });
+    <button class="pri" data-e="help">Sluiten</button></div>` : '';
 }
 
 function onKey(e: KeyboardEvent) {
-  if (!open || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (!open) return;
   const t = e.target as HTMLElement;
-  if (t.closest('.ctx')) return;
-  if (helpOpen) {
-    if (e.key === 'Escape' || e.key === '?') {
-      e.preventDefault(); e.stopImmediatePropagation();
-      helpOpen = false; drawHelp();
-    }
-    return;
-  }
-  if (e.key === 'Escape') { if (selB >= 0) { selB = -1; drawCanvas() } else if (preview) { preview = null; drawCanvas() } return }
-  if (t.closest('input,select,textarea,[contenteditable]')) return;
+  if (e.key === 'Escape') { if (helpOpen) { helpOpen = false; drawHelp() } else if (selB >= 0) { selB = -1; drawCanvas() } else if (preview) { preview = null; drawCanvas() } return }
+  if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) { e.preventDefault(); host.undo(e.key === 'y' || e.shiftKey); return }
   if (mod) return;
-  if ((e.key === ' ' || e.key === 'Enter') && t.closest('button,a,summary')) return;
+  if (e.key === ' ' && t.closest('button,a,summary')) return;
   const k = e.key;
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation() };
   if (k === ' ') { stop(); host.toggle() }
@@ -961,9 +926,9 @@ function onKey(e: KeyboardEvent) {
     else if (e.shiftKey) action(dir > 0 ? 'next' : 'prev', t);
     else { host.seek(host.now() + dir * 5); keepInView(host.now()) }
   }
-  else if (e.altKey && (k === 'PageUp' || k === 'PageDown')) {
+  else if (k === 'Tab') {
     stop();
-    const ss = segs(), i = selIdx(ss), j = Math.max(0, Math.min(ss.length - 1, (i < 0 ? T.segAt(ss, host.now()) : i) + (k === 'PageUp' ? -1 : 1)));
+    const ss = segs(), i = selIdx(ss), j = Math.max(0, Math.min(ss.length - 1, (i < 0 ? T.segAt(ss, host.now()) : i) + (e.shiftKey ? -1 : 1)));
     if (ss[j]) { sel = ss[j]; selB = -1; keepInView(ss[j].start); drawAll() }
   }
   else if (k === 's' || k === 'S') { stop(); run('split') }
@@ -998,12 +963,6 @@ function bind() {
   root.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-e],[data-v],[data-si],[data-nb],[data-pb],[data-gd],[data-sga],[data-sgr],[data-sgo],[data-mj],[data-md]');
     if (!b || !rec()) return;
-    if (b.dataset.e === 'more') {
-      const expanded = b.getAttribute('aria-expanded') !== 'true';
-      b.setAttribute('aria-expanded', String(expanded));
-      b.textContent = expanded ? 'Minder gereedschap' : 'Meer gereedschap';
-      return;
-    }
     if (b.dataset.v) { run(b.dataset.v as Verb); return }
     if (b.dataset.si && (e.shiftKey || e.metaKey || e.ctrlKey)) { togglePick(segs()[+b.dataset.si]); return }
     if (b.dataset.si) { const ss = segs(), s = ss[+b.dataset.si]; if (s) { sel = s; selB = -1; host.seek(s.start); keepInView(s.start); drawAll() } return }
@@ -1111,16 +1070,12 @@ function bind() {
 export function initStudio(h: StudioHost) {
   host = h;
   root = Object.assign(document.createElement('div'), { id: 'recEd', hidden: true });
-  root.tabIndex = -1; root.setAttribute('aria-modal','true');
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Opname bewerken');
   document.body.append(root);
   document.head.append(Object.assign(document.createElement('style'), { id: 'recEdCss', textContent: CSS }));
   band = load('akkoord.re.band', false);
   bind();
 }
-
-const studioBackground = new Set<HTMLElement>();
-let studioReturn: HTMLElement | null = null;
 
 /** Open the editor for the host's current recording. */
 export function openStudio() {
@@ -1129,23 +1084,16 @@ export function openStudio() {
   if (!open || openId !== r.id) {
     view = V.all(dur()); sel = null; selB = -1; bounds = []; rejected = new Set(); picked = new Set(); preview = null; lv = null;
   }
-  if (!open) {
-    studioReturn = document.activeElement as HTMLElement;
-    for (const el of document.querySelectorAll<HTMLElement>('body > main,body > header,body > nav,body > #insp,body > #inbox')) {
-      if (!el.inert) { studioBackground.add(el); el.inert = true }
-    }
-  }
   open = true; openId = r.id;
   root.hidden = false;
   document.body.classList.add('has-recedit');
   root.innerHTML = shell();
-  root.focus({ preventScroll: true });
   bindMain(root.querySelector('#reMain')!);
   bindOverview(root.querySelector('#reOv')!);
   P.setEditMode(band ? 'band' : 'all');
   if (!sel) { const ss = segs(); sel = ss[T.segAt(ss, host.now())] ?? ss[0] ?? null }
   drawAll(); drawHelp();
-  if (lvFor !== r.id || !lv || measuredRef !== r.peak_ref) measure();
+  if (lvFor !== r.id || !lv) measure();
   requestAnimationFrame(() => drawCanvas());
 }
 
@@ -1153,7 +1101,6 @@ export function openStudio() {
 export function studioChanged() {
   if (!open) return;
   if (rec()?.id !== openId) { closeStudio(); return }
-  if (!lv || measuredRef !== rec()?.peak_ref) measure();
   drawAll();
 }
 /** A short status line (analysis progress) under the toolbar. */
@@ -1165,8 +1112,6 @@ export function closeStudio() {
   if (!open) return;
   open = false;
   root.hidden = true; root.innerHTML = '';
-  studioBackground.forEach(el => { el.inert = false }); studioBackground.clear();
-  studioReturn?.focus({ preventScroll: true }); studioReturn = null;
   document.body.classList.remove('has-recedit');
   P.setEditMode(null);
   helpOpen = false;
@@ -1174,8 +1119,7 @@ export function closeStudio() {
 }
 
 const CSS = `
-#recEd{position:fixed;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);box-shadow:0 0 0 100vmax var(--bg);z-index:56;background:var(--bg);color:var(--ink);display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr);overflow:hidden}
-#recEd:focus{outline:none}
+#recEd{position:fixed;inset:0;z-index:56;background:var(--bg);color:var(--ink);display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr);overflow:hidden}
 body.has-recedit{overflow:hidden}body.has-recedit #recMini{display:none}
 .re-top{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
 .re-top .sp,.re-trans .sp,.re-tools .sp{flex:1}
@@ -1206,7 +1150,6 @@ body.has-recedit{overflow:hidden}body.has-recedit #recMini{display:none}
 .re-kind{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;color:#fff;background:var(--c)}.re-kind.pause{color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card))}
 .re-f{display:grid;gap:3px;font-size:13px;color:var(--mut)}.re-f input:not([type=checkbox]):not([type=range]),.re-f select{min-height:32px;color:var(--ink)}
 label.chk.re-f{display:flex;color:var(--ink)}
-.re-songh{margin:2px 0 0;font-size:15px;overflow-wrap:anywhere}.re-songh .small{display:block;color:var(--mut)}
 .re-tin{display:flex;gap:4px;align-items:center}.re-tin input{width:7.5em;font-variant-numeric:tabular-nums}
 .re-acts{display:flex;flex-wrap:wrap;gap:4px}
 .re-marks{display:flex;flex-wrap:wrap;gap:4px}.re-mkf{display:flex;gap:4px;flex:1 1 100%}.re-mkf input{flex:1;min-height:30px}
@@ -1222,53 +1165,11 @@ label.chk.re-f{display:flex;color:var(--ink)}
 .re-segs button{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:6px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:4px 6px;border-radius:6px;min-height:30px}
 .re-segs button i{width:8px;height:18px;border-radius:3px;background:var(--c)}.re-segs button b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .re-segs button.skip b{text-decoration:line-through;opacity:.7}.re-segs button.cur{background:color-mix(in srgb,var(--acc) 18%,var(--card))}
-.re-help{position:fixed;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:57}
-.re-helpbox{background:var(--bg);border-radius:14px;padding:0 16px 16px;max-width:min(640px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 16px);overflow:auto;overscroll-behavior:contain;box-shadow:0 20px 60px rgba(0,0,0,.35)}
-.re-helpbox header{position:sticky;top:0;background:var(--bg);padding-block:8px}
-.re-helpbox h3{margin:0}.re-helpbox dd{overflow-wrap:anywhere}
+.re-help{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:57}
+.re-helpbox{background:var(--bg);border-radius:14px;padding:16px 20px;max-width:640px;max-height:85vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .re-helpbox dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0}.re-helpbox dt{white-space:nowrap}.re-helpbox dd{margin:0}
-@media(max-width:480px){
-  .re-helpbox dl{grid-template-columns:minmax(0,1fr);gap:4px}
-  .re-helpbox dt:not(:first-child){margin-top:8px}
-}
-@media(pointer:coarse),(max-width:900px){
-  .re-segs li{grid-template-columns:34px minmax(0,1fr)}
-  .re-segs input[data-pick]{width:24px;height:24px}
-  .re-top [data-e=help]{min-width:34px}
-}
 .re-helpbox kbd{font:600 12px Inter,system-ui,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--card)}
 @media (max-width:1100px){.re-body{grid-template-columns:minmax(0,1fr) 300px}}
 .re-card p{margin:0}
-@media (max-width:860px),(max-height:540px){
-.re-top{position:sticky;top:0;background:var(--bg);z-index:6}
-#recEd{display:block;overflow:auto;overscroll-behavior:contain}.re-body{grid-template-columns:minmax(0,1fr)}.re-waves{grid-template-rows:auto auto auto}.re-side{border-left:0;border-top:1px solid var(--line);overflow:visible}.re-mainwrap{height:min(46vh,420px)}.re-meter{width:110px}.re-time{min-width:0}}
-.re-more{display:none}
-@media(max-width:700px),(max-height:500px){
-.re-more{display:inline-flex;align-items:center;justify-content:center}
-.re-more[aria-expanded=false] ~ :not(#reLoop),
-.re-trans:has(.re-more[aria-expanded=false]) + .re-tools > :not([data-v=split],[data-v=skip],#rePub,.seg){display:none}
-.re-tools,.re-trans{padding:5px 8px;gap:5px}
-.re-trans:has(.re-more[aria-expanded=false]) + .re-tools [role=group]{display:none}
-.re-top button,.re-tools button,.re-trans button{flex:none}
-}
-@media(max-width:700px){
-.re-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:5px;padding:6px}
-.re-top .sp{display:none}.re-top button{padding:0 8px;min-height:38px}
-.re-name{grid-row:2;grid-column:1/5;width:100%;background:var(--card)}
-#reState:empty{display:none}
-#reState:not(:empty){grid-row:3;grid-column:1/5;white-space:normal}
-#reSrc{overflow-wrap:anywhere}
-.re-card summary{flex-wrap:wrap;gap:4px 8px}
-.re-card>summary h3{flex:auto}
-.re-card summary .small{white-space:normal}
-.re-card .re-tin{flex-wrap:wrap}
-.re-card .re-tin button{flex:none}
-.re-card .re-tin input,.re-card .re-f input:not([type=checkbox],[type=range]),.re-card .re-f select{font-size:16px}
-.re-card .re-marks button,.re-card .re-sgo{white-space:normal;overflow-wrap:anywhere}
-}
-@media(max-height:400px) and (min-width:500px){
-.re-top{display:flex;gap:5px;padding:4px 6px}
-.re-name{flex:1}
-.re-state{max-width:22vw;overflow:hidden;text-overflow:ellipsis}
-}
+@media (max-width:860px){#recEd{display:block;overflow:auto;overscroll-behavior:contain}.re-body{grid-template-columns:minmax(0,1fr)}.re-waves{grid-template-rows:auto auto auto}.re-side{border-left:0;border-top:1px solid var(--line);overflow:visible}.re-mainwrap{height:min(46vh,420px)}.re-meter{width:110px}.re-time{min-width:0}}
 @media print{#recEd{display:none!important}}`;

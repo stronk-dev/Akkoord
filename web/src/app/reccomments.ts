@@ -11,7 +11,6 @@ import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
 import { onLive } from './live.ts';
 import { renderBody } from './convtext.ts';
-import { replaceCodes } from './emoji.ts';
 import type { Msg } from './conv.ts';
 
 export interface Cm { id: number; parent?: number; at?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean }
@@ -19,7 +18,6 @@ interface Host { recId(): number; seek(t: number): void; now(): number; clock(t:
 
 let host: Host;
 let list: Cm[] = [];
-let through = 0, request = 0;
 let forRec = 0;
 let conv = 0; // the recording's conversation, 0 until someone writes
 let timedOnly = false;
@@ -36,32 +34,16 @@ const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, body: m.bo
 
 /** Load the discussion of a recording (again). */
 export async function loadComments(id: number) {
-  const ticket = ++request;
-  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0 }
+  if (forRec !== id) { list = []; composer = null; focus = 0; conv = 0 }
   forRec = id;
   if (!conv) {
     const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
-    if (forRec !== id || ticket !== request) return;
+    if (forRec !== id) return;
     conv = c.ok && c.j.length ? c.j[0].id : 0;
   }
   if (!conv) { list = []; return }
-  // The initial waveform needs the entire time index. Thereafter merge
-  // edits and tombstones, overlapping one millisecond at the boundary.
-  const query = through ? 'changed=' + (through - 1) : 'all=1';
-  const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${conv}/messages?${query}`, undefined, true);
-  if (ticket !== request || forRec !== id) return;
-  if (!r.ok) {
-    if ([401,403,404].includes(r.status)) { list = []; conv = through = 0; composer = null }
-    return;
-  }
-  const byId = new Map(list.map(c => [c.id, c]));
-  for (const m of r.j.messages) {
-    through = Math.max(through, m.updated_at);
-    byId.set(m.id, toCm(m));
-  }
-  const rows = [...byId.values()].sort((a,b) => a.id - b.id);
-  const parents = new Set(rows.filter(c => !c.deleted).map(c => c.parent));
-  list = rows.filter(c => !c.deleted || parents.has(c.id));
+  const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${conv}/messages?all=1`, undefined, true);
+  if (r.ok && forRec === id) list = r.j.messages.map(toCm);
 }
 
 const top = () => list.filter(c => !c.parent && (!timedOnly || c.at != null));
@@ -92,7 +74,7 @@ function itemHtml(c: Cm, reply = false): string {
     ${avatar(who(c), reply ? 22 : 28)}
     <div class="rcb">
       <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}" data-tip="Hierheen spoelen">${host.clock(c.at)}</button>`}${edited}</div>
-      ${editing ? formHtml(c.at, c.body, 'Bewaren', 'edit') : c.deleted ? '<p class="small"><i>Verwijderde opmerking</i></p>' : `<div class="cvbody">${renderBody(c.body, [], 0, replaceCodes)}</div>`}
+      ${editing ? formHtml(c.at, c.body, 'Bewaren', 'edit') : c.deleted ? '<p class="small"><i>Verwijderde opmerking</i></p>' : `<p>${renderBody(c.body)}</p>`}
       ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">Reageren</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">Bewerken</button><button class="lnk" data-a="cmdel">Verwijderen</button>` : ''}</span>`}
       ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;
@@ -121,7 +103,7 @@ function redrawList() {
 export function compose(t: number) {
   composer = { at: Math.max(0, Math.round(t * 10) / 10) };
   redrawList();
-  document.getElementById('rCms')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  document.getElementById('rCms')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 /** Jump to a comment and highlight it. */
@@ -131,7 +113,7 @@ export function show(id: number) {
   focus = id;
   if (c.at != null) host.seek(c.at);
   redrawList();
-  document.querySelector(`#rCms [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  document.querySelector(`#rCms [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 /** Clicks in the main pane; true when it was a comment action. */

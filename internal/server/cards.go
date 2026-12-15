@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -24,12 +23,6 @@ import (
 //     text is only ever served as server-made scat (GET /api/spaces/{id}/items/{item}).
 //     An event shows day, part, time, place and kind; RSVP only for the owning
 //     band. A recording plays through the share-scoped audio endpoint.
-//
-// What may be carded of recordings (shareableRec): never a private round (a
-// session source; not even by its uploader or a helper), nor a chapter of a
-// published take (the take itself is the card). Into a space only a published
-// take crosses, whole: never a source, a whole session or a chapter of one
-// (the space audio endpoint streams the whole file).
 
 type storedCard struct {
 	Kind    string `json:"kind"`
@@ -52,22 +45,8 @@ func chapterOf(rec store.Recording, id string) (recChapter, bool) {
 	return recChapter{}, false
 }
 
-// shareableRec: may this recording (or chapter of it) be carded? space: into
-// a space (only a whole published take), else into a band conversation (what
-// the band already sees: not a private round, no chapter of a take).
-func shareableRec(rec store.Recording, chapter string, space bool) bool {
-	if rec.Visibility != "band" || rec.State == "uploading" || rec.Parent != 0 {
-		return false
-	}
-	if space {
-		return rec.Take && chapter == ""
-	}
-	return chapter == "" || !rec.Take
-}
-
-// checkItem: kind/id is an item of m's band that m may see and may share
-// (into a space when space is set).
-func (s *server) checkItem(ctx context.Context, m store.Member, in cardIn, space bool) error {
+// checkItem: kind/id is an item of m's band that m may see.
+func (s *server) checkItem(ctx context.Context, m store.Member, in cardIn) error {
 	ws := m.Workspace.ID
 	var err error
 	switch in.Kind {
@@ -83,7 +62,7 @@ func (s *server) checkItem(ctx context.Context, m store.Member, in cardIn, space
 			return errCard
 		}
 		rec, e := s.st.Recording(ctx, ws, in.ID)
-		if e != nil || !shareableRec(rec, in.Chapter, space) {
+		if e != nil || rec.State == "uploading" {
 			return errCard
 		}
 		if in.Chapter != "" {
@@ -91,12 +70,6 @@ func (s *server) checkItem(ctx context.Context, m store.Member, in cardIn, space
 				return errCard
 			}
 		}
-	case "sessie":
-		// A publish batch: only in the band, and only when m sees a take of it.
-		if space {
-			return errCard
-		}
-		_, err = s.st.BatchOf(ctx, ws, m.ID, in.ID)
 	default:
 		return errCard
 	}
@@ -114,7 +87,7 @@ func (s *server) cardRef(r *http.Request, c store.Conv, in cardIn) (json.RawMess
 	if in.ID <= 0 || len(in.Chapter) > 16 || (in.Chapter != "" && in.Kind != "recording") {
 		return nil, http.StatusBadRequest, errCard
 	}
-	if err := s.checkItem(r.Context(), m, in, c.Scope == store.ScopeSpace); err != nil {
+	if err := s.checkItem(r.Context(), m, in); err != nil {
 		return nil, http.StatusBadRequest, err
 	}
 	if c.Scope == store.ScopeSpace {
@@ -167,8 +140,8 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 		if err != nil {
 			return gone(sc.Kind)
 		}
-		return map[string]any{"kind": "song", "id": d.ID, "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo, "tempo": songTempo(d.Body),
-			"status": d.Status, "archived": d.Archived != 0, "href": "/liedjes/" + id}
+		return map[string]any{"kind": "song", "id": d.ID, "title": d.Title, "artist": d.Artist, "key": d.Key, "status": d.Status,
+			"archived": d.Archived != 0, "href": "/liedjes/" + id}
 	case "setlist":
 		sl, err := s.st.Setlist(ctx, ws, sc.ID)
 		if err != nil {
@@ -187,13 +160,7 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 				n++
 			}
 		}
-		titles := []string{}
-		for _, x := range s.setlistSongs(ctx, ws, sl) {
-			if len(titles) < 4 {
-				titles = append(titles, x.Title)
-			}
-		}
-		return map[string]any{"kind": "setlist", "id": sl.ID, "title": sl.Name, "songs": n, "titles": titles, "href": "/setlijsten/" + id}
+		return map[string]any{"kind": "setlist", "id": sl.ID, "title": sl.Name, "songs": n, "href": "/setlijsten/" + id}
 	case "event":
 		ev, err := s.st.Event(ctx, ws, sc.ID)
 		if err != nil {
@@ -207,81 +174,23 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 			return gone(sc.Kind) // no name, no date: nothing about a recording you may not see
 		}
 		rec, err := s.st.Recording(ctx, ws, sc.ID)
-		// A private round (a session source) never shows as a card, not even
-		// to its uploader: it was never the band's to see.
-		if err != nil || rec.State == "uploading" || rec.Visibility != "band" {
+		if err != nil || rec.State == "uploading" {
 			return gone(sc.Kind)
 		}
-		out := map[string]any{"kind": "recording", "id": rec.ID, "title": rec.Name, "day": rec.Day, "duration": rec.Duration, "take": rec.Take, "href": "/opnames/" + id}
-		out["comments"] = s.st.RecCommentCount(ctx, rec.ID)
-		out["subtitle"], out["ctx"] = rec.Subtitle, rec.Ctx()
-		if rec.Song != 0 { // the song's key facts, live (never its text)
-			if d, err := s.st.Song(ctx, ws, rec.Song); err == nil {
-				out["song_meta"] = map[string]any{"artist": d.Artist, "key": d.Key, "tempo": songTempo(d.Body), "status": d.Status}
-			}
-		}
+		out := map[string]any{"kind": "recording", "id": rec.ID, "title": rec.Name, "day": rec.Day, "duration": rec.Duration, "href": "/opnames/" + id}
 		if sc.Chapter != "" {
 			ch, ok := chapterOf(rec, sc.Chapter)
 			if !ok {
 				return gone(sc.Kind)
 			}
-			// A chapter by its song (live) and its own title as subtitle (takename.go).
-			st := ""
-			if ch.Song != 0 {
-				if d, err := s.st.Song(ctx, ws, ch.Song); err == nil {
-					st = d.Title
-				}
-			}
-			t, sub := store.TakeName(ch.Title, st, "")
-			if sub != "" {
-				t += " · " + sub
-			}
-			out["chapter"] = map[string]any{"id": ch.ID, "title": t, "start": ch.Start, "end": ch.End}
-			out["wave"] = miniWave(rec, ch.Start, ch.End)
-		} else {
-			out["wave"] = miniWave(rec, 0, rec.Duration)
+			out["chapter"] = map[string]any{"id": ch.ID, "title": ch.Title, "start": ch.Start, "end": ch.End}
 		}
 		return out
-	case "sessie":
-		return s.batchCard(r, sc.ID)
 	}
 	return gone(sc.Kind)
 }
 
-// batchCard: a publish batch ("sessie") as the viewer sees it: its visible
-// takes in order with their length and comment count, and what the night was
-// (day, event, setlist) from those takes. Nothing about the source.
-func (s *server) batchCard(r *http.Request, id int64) map[string]any {
-	ctx, m := r.Context(), member(r)
-	b, err := s.st.BatchOf(ctx, m.Workspace.ID, m.ID, id)
-	if err != nil {
-		return gone("sessie")
-	}
-	out := map[string]any{"kind": "sessie", "id": b.ID, "by": b.UploadedBy, "href": "/opnames/sessie/" + strconv.FormatInt(b.ID, 10)}
-	var takes []map[string]any
-	for i, t := range b.Takes {
-		rec, err := s.st.Recording(ctx, m.Workspace.ID, t)
-		if err != nil {
-			continue
-		}
-		if i == 0 {
-			out["day"], out["part"], out["event_kind"], out["title"] = rec.Day, partLabel[rec.Part], rec.EventKind, rec.SetName
-		}
-		takes = append(takes, map[string]any{"id": rec.ID, "title": rec.Name, "subtitle": rec.Subtitle, "duration": rec.Duration, "comments": s.st.RecCommentCount(ctx, rec.ID)})
-	}
-	if len(takes) == 0 {
-		return gone("sessie")
-	}
-	out["takes"] = takes
-	return out
-}
-
-// sharedRecording loads a shared recording if its sharer may still see it and
-// the band still does (a source taken back into its uploader's own round stops
-// streaming). A chapter item streams only when the recording is a take (the
-// audio endpoint serves the whole file; a session's chapter would give away
-// the whole session). Items made before only takes could be shared keep
-// working when they are a whole recording the band sees.
+// sharedRecording loads a shared recording if its sharer may still see it.
 func (s *server) sharedRecording(ctx context.Context, it store.SpaceItem) (store.Recording, bool) {
 	var sharer store.Member
 	sharer.Workspace.ID = it.Band
@@ -292,8 +201,8 @@ func (s *server) sharedRecording(ctx context.Context, it store.SpaceItem) (store
 		return store.Recording{}, false
 	}
 	rec, err := s.st.Recording(ctx, it.Band, it.Ref)
-	if err != nil || rec.State == "uploading" || rec.Visibility != "band" || (it.Chapter != "" && !rec.Take) {
-		return store.Recording{}, false
+	if err != nil || rec.State == "uploading" {
+		return rec, false
 	}
 	return rec, true
 }
@@ -342,19 +251,13 @@ func (s *server) spaceCard(r *http.Request, space int64, sc storedCard) map[stri
 		if !ok {
 			return gone(it.Kind)
 		}
-		// Title and subtitle only: the other band sees nothing else of ours (no pills).
-		out["title"], out["day"], out["duration"], out["audio"], out["take"] = rec.Name, rec.Day, rec.Duration, base+"/audio", rec.Take
-		if rec.Subtitle != "" {
-			out["subtitle"] = rec.Subtitle
-		}
-		out["wave"] = miniWave(rec, 0, rec.Duration)
+		out["title"], out["day"], out["duration"], out["audio"] = rec.Name, rec.Day, rec.Duration, base+"/audio"
 		if it.Chapter != "" {
 			ch, ok := chapterOf(rec, it.Chapter)
 			if !ok {
 				return gone(it.Kind)
 			}
 			out["chapter"] = map[string]any{"id": ch.ID, "title": ch.Title, "start": ch.Start, "end": ch.End}
-			out["wave"] = miniWave(rec, ch.Start, ch.End)
 		}
 	}
 	return out
@@ -384,76 +287,4 @@ func (s *server) setlistSongs(ctx context.Context, ws int64, sl store.Setlist) [
 		}
 	}
 	return out
-}
-
-// songTempo: the "Tempo:" (or "BPM:") header field of a song's text, digits
-// only. Only header lines before the first section are read: never lyrics.
-func songTempo(body string) int {
-	for _, l := range strings.Split(body, "\n") {
-		l = strings.TrimSpace(l)
-		if strings.HasPrefix(l, "[") {
-			break
-		}
-		k, v, ok := strings.Cut(l, ":")
-		if !ok {
-			continue
-		}
-		if k = strings.ToLower(strings.TrimSpace(k)); k != "tempo" && k != "bpm" {
-			continue
-		}
-		n := 0
-		for _, r := range strings.TrimSpace(v) {
-			if r < '0' || r > '9' {
-				break
-			}
-			n = n*10 + int(r-'0')
-			if n > 999 {
-				return 0
-			}
-		}
-		if n >= 20 {
-			return n
-		}
-		return 0
-	}
-	return 0
-}
-
-// miniWave: a 48-bar sketch (0..100) of the recording's overview peaks
-// between from and to seconds, for a card. Nil without peaks.
-func miniWave(rec store.Recording, from, to float64) []int {
-	var p []int
-	if json.Unmarshal(rec.Peaks, &p) != nil || len(p) < 2 || rec.Duration <= 0 {
-		return nil
-	}
-	a, b := int(from/rec.Duration*float64(len(p))), int(to/rec.Duration*float64(len(p)))
-	a, b = max(0, min(a, len(p)-1)), max(0, min(b, len(p)))
-	if b-a < 1 {
-		return nil
-	}
-	const bars = 48
-	out := make([]int, bars)
-	top := 1
-	for _, v := range p[a:b] {
-		top = max(top, abs(v))
-	}
-	for i := range out {
-		lo, hi := a+i*(b-a)/bars, a+(i+1)*(b-a)/bars
-		if hi <= lo {
-			hi = lo + 1
-		}
-		m := 0
-		for _, v := range p[lo:min(hi, b)] {
-			m = max(m, abs(v))
-		}
-		out[i] = m * 100 / top
-	}
-	return out
-}
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

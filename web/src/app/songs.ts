@@ -9,7 +9,7 @@ import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { FILL } from '../song/anchor.ts';
-import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
+import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
 import { bindImport, importDialog } from './import.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
@@ -18,7 +18,7 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
-import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
+import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -27,7 +27,7 @@ import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink } from './follow.ts';
-import { recSong } from './recordings.ts';
+import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize } from '../song/chord.ts';
 import { shareScat } from './scat.ts';
@@ -39,7 +39,7 @@ interface Info { id: number; title: string; artist: string; key: string; capo: n
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
-interface Draft { client?: string; sheet?: SheetDoc; body: string; base: number; t: number }
+interface Draft { body: string; base: number; t: number }
 type Cur = { kind: 'band'; id: number; rev: number } | { kind: 'local'; lid: string };
 
 // Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready.
@@ -67,19 +67,18 @@ function statusMenu() {
   document.querySelector('.smenu')?.remove();
   const m = document.createElement('div');
   m.className = 'pop smenu'; m.setAttribute('role', 'menu');
-  m.innerHTML = `<div class="popDismiss"><b>Status</b><button type="button" role="menuitem" aria-label="Sluiten">${icon('x')}</button></div>` + STATUSES.map(([k, l]) => `<button role="menuitemradio" aria-checked="${b.dataset.v === k}" class="${b.dataset.v === k ? 'on' : ''}" data-status="${k}">${icon(STATUS_IC[k])}<b>${l}</b><span class="small">${STATUS_HINT[k]}</span></button>`).join('');
+  m.innerHTML = STATUSES.map(([k, l]) => `<button role="menuitemradio" aria-checked="${b.dataset.v === k}" class="${b.dataset.v === k ? 'on' : ''}" data-status="${k}">${icon(STATUS_IC[k])}<b>${l}</b><span class="small">${STATUS_HINT[k]}</span></button>`).join('');
   document.body.append(m);
-  placePopup(m, r.left, r.bottom + 6);
+  m.style.left = Math.max(6, Math.min(innerWidth - m.offsetWidth - 6, r.left)) + 'px'; m.style.top = r.bottom + 6 + 'px';
   const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('mousedown', close) };
   setTimeout(() => document.addEventListener('mousedown', close));
-  m.querySelector<HTMLButtonElement>('.popDismiss button')!.onclick = () => { close(); b.focus({preventScroll:true}) };
   m.onclick = e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-status]')?.dataset.status; if (k) { close(); setStatus(k) } };
   (m.querySelector('.on') as HTMLElement ?? m.querySelector('button'))?.focus({ preventScroll: true } as any);
   m.onkeydown = e => { if (e.key === 'Escape') { close(); b.focus() } };
 }
 const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
-const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = () => `akkoord.songs.draft.${owner()}.`, LS_VIEW = 'akkoord.songs.view';
+const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = 'akkoord.songs.draft.', LS_VIEW = 'akkoord.songs.view';
 let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
 const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', sheet: 'screen' as 'paper' | 'screen', fit: 'page' as 'page' | 'all' | 'width', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
@@ -89,7 +88,7 @@ const saveView = () => store(LS_VIEW, view);
 
 let band: Info[] = [];
 let cur: Cur | null = null;
-let saved = '', dirty = false, saving: Promise<void> | null = null, opening = 0;
+let saved = '', dirty = false, saving = false;
 let conflict: Doc | null = null;
 let viewing: { id: number; body: string; label: string } | null = null;
 let sheet: { id: number | null; rev: number; chords: Grip[] } = { id: null, rev: 0, chords: [] };
@@ -226,17 +225,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
 
 /** Use the same layout for the stage and its preview, with a narrower frame in continuous mode. */
-function stageSize() {
-  // Same frame as #stage, including the bottom toolbar. The preview
-  // needs these dimensions even while the actual stage is hidden.
-  const css = getComputedStyle(document.documentElement);
-  const px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
-  return {
-    width: Math.max(160, innerWidth - px('--safe-l') - px('--safe-r')),
-    height: Math.max(120, innerHeight - Math.max(px('--safe-t'), px('--vv-top')) - Math.max(px('--safe-b'), px('--vv-bottom')) - 56)
-  };
-}
-function stageLayout(v: View, scroll: boolean, width: number, height: number) {
+function stageLayout(v: View, scroll: boolean, width = innerWidth, height = innerHeight) {
   const frame: Frame = { width, height, margin: 18, gutter: 32, headRows: headRows(v.song) };
   const k = settings.stageScale;
   // Pages: fill each screen (columns as needed). Scroll: one column at a steady size, read top to bottom.
@@ -258,9 +247,8 @@ function renderScreen(v: View) {
   // A portrait editor pane would reduce a landscape preview to a tiny strip.
   const tall = box.clientHeight > box.clientWidth * 1.1 && box.clientWidth > 0;
   const continuous = stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
-  const size = stageSize();
-  const width = continuous ? Math.max(180, box.clientWidth - 8) : size.width;
-  const { f, html, frame } = stageLayout(v, continuous, width, size.height);
+  const width = continuous ? Math.max(180, box.clientWidth - 8) : innerWidth;
+  const { f, html, frame } = stageLayout(v, continuous, width);
   const scroll = continuous || f.over;
   last = null;
   box.classList.remove('across', 'fitp', 'fita', 'fitw');
@@ -271,7 +259,7 @@ function renderScreen(v: View) {
   const pages = [...(() => { const t = document.createElement('div'); t.innerHTML = html; return t.children })()] as HTMLElement[];
   const n = pages.length;
   prevPage = Math.max(0, Math.min(n - 1, prevPage));
-  const s = scroll ? Math.min(1, W / width) : Math.min(W / width, (H - (n > 1 ? 34 : 0)) / size.height);
+  const s = scroll ? Math.min(1, W / width) : Math.min(W / width, (H - (n > 1 ? 34 : 0)) / innerHeight);
   const top = box.scrollTop;
   box.replaceChildren(...pages.map((p, i) => {
     const w = document.createElement('div');
@@ -353,7 +341,7 @@ function drawHead() {
   $('sSub').textContent = headInfo(song).sub;
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
-    ? `<a href="${esc(l)}" data-link="${esc(l)}" data-inapp data-tip="Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf. Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('play')} ${esc(linkName(l))}</a>`
+    ? `<a href="${esc(l)}" data-link="${esc(l)}" data-inapp data-tip="Speelt ${esc(linkName(l))} hier in de app af; het blad volgt mee. Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('play')} ${esc(linkName(l))}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
     (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Luisteren: link toevoegen'}</button>`) + playButton();
   document.title = `${t} · Akkoord`;
@@ -366,7 +354,6 @@ function drawHead() {
     st.querySelector('.ic')!.classList.add('st');
   }
   talkSong(info?.id ?? null);
-  void recSong(info?.id ?? null);
   drawPanes();
 }
 
@@ -376,27 +363,24 @@ function linkPop(anchor: HTMLElement) {
   const q = encodeURIComponent([song.title, song.meta.artist].filter(Boolean).join(' '));
   const m = document.createElement('div');
   m.className = 'pop linkpop';
-  m.innerHTML = `<div class="popDismiss"><b>Link toevoegen</b><button type="button" aria-label="Sluiten">${icon('x')}</button></div>
-    <form class="row"><input id="lpUrl" placeholder="Plak een link (YouTube, YouTube Music, Spotify, …)" aria-label="Link"><button class="pri">Toevoegen</button></form>
-    <p class="small" id="lpHint">Links openen in een nieuw tabblad. Bij YouTube en Spotify kun je hier zelf de klok starten.</p>
+  m.innerHTML = `<form class="row"><input id="lpUrl" placeholder="Plak een link (YouTube, YouTube Music, Spotify, …)" aria-label="Link"><button class="pri">Toevoegen</button></form>
+    <p class="small" id="lpHint">YouTube en Spotify spelen in de app mee (Meespelen); andere links openen in een nieuw tabblad.</p>
     <div class="small">Nog niet gevonden? Zoek op:</div>
     <div class="row"><a class="sm" target="_blank" rel="noopener noreferrer" href="https://music.youtube.com/search?q=${q}">YouTube Music</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://open.spotify.com/search/${q}">Spotify</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${q}">YouTube</a></div>
     <p class="small">Kopieer daar de link (Delen › Link kopiëren) en plak hem hierboven.</p>`;
   document.body.append(m);
   const r = anchor.getBoundingClientRect();
-  placePopup(m, r.left, r.bottom + 6);
+  m.style.left = Math.max(6, Math.min(innerWidth - m.offsetWidth - 6, r.left)) + 'px'; m.style.top = r.bottom + 6 + 'px';
   const inp = m.querySelector<HTMLInputElement>('#lpUrl')!;
   inp.focus();
   inp.oninput = () => {
     const v = inp.value.trim(), md = mediaOf(v);
-    $('lpHint').textContent = !v ? 'Links openen in een nieuw tabblad. Bij YouTube en Spotify kun je hier zelf de klok starten.'
-      : md ? `${md.kind === 'youtube' ? (/music\.youtube/.test(v) ? 'YouTube Music' : 'YouTube') : 'Spotify'}: opent apart met een handmatige klok op het blad.` : /^https?:\/\//.test(v) ? `${linkName(v)}: opent in een nieuw tabblad.` : 'Dat lijkt geen link (begint met https://).';
+    $('lpHint').textContent = !v ? 'YouTube en Spotify spelen in de app mee (Meespelen); andere links openen in een nieuw tabblad.'
+      : md ? `${md.kind === 'youtube' ? (/music\.youtube/.test(v) ? 'YouTube Music' : 'YouTube') : 'Spotify'}: speelt mee in de app.` : /^https?:\/\//.test(v) ? `${linkName(v)}: opent in een nieuw tabblad.` : 'Dat lijkt geen link (begint met https://).';
   };
   const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('pointerdown', close, true) };
   setTimeout(() => document.addEventListener('pointerdown', close, true));
-  const cancel = () => { close(); anchor.focus({ preventScroll: true }) };
-  m.querySelector<HTMLButtonElement>('.popDismiss button')!.onclick = cancel;
-  m.onkeydown = e => { if (e.key === 'Escape') cancel() };
+  m.onkeydown = e => { if (e.key === 'Escape') close() };
   m.querySelector('form')!.onsubmit = e => {
     e.preventDefault();
     const v = inp.value.trim();
@@ -453,57 +437,27 @@ async function refreshList() {
 }
 
 // ---------- open / save ----------
-function sheetForEdit(before: string, after: string) {
-  if (!sheet.id || !sheet.chords.some(g => g.s)) return;
-  const chords = renamedPicks(parseSong(before), parseSong(after), sheet.chords);
-  if (chords !== sheet.chords) return { id: sheet.id, rev: sheet.rev, chords };
-}
-function checkpoint() {
-  if (cur?.kind === 'local' && dirty && !viewing) {
-    const c = cur, doc = local.find(s => s.lid === c.lid);
-    if (!doc) return false;
-    doc.body = src().value; doc.t = Date.now();
-    doc.grips = renamedPicks(parseSong(saved), parseSong(doc.body), sheet.chords);
-    return saveLocal();
-  }
-  if (cur?.kind !== 'band' || !app.me || viewing) return true;
-  const key = LS_DRAFT() + cur.id;
-  if (!dirty && !saving) {
-    const draft = load<Draft | null>(key, null);
-    if (draft?.base === cur.rev && draft.client === clientId) removeStored(key);
-    return true;
-  }
-  return store(key, { client: clientId, body: src().value, base: cur.rev, t: Date.now(), sheet: sheetForEdit(saved,src().value) } satisfies Draft);
-}
-async function flush() {
-  if (saving) await saving;
-  if (dirty && !conflict) await save();
-  if (dirty && !checkpoint()) { toast('Opslaan mislukt. Houd dit liedje open en kopieer je tekst.', 8000, 'shake'); return false }
-  return true;
-}
+async function flush() { if (dirty) await save() }
 function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; $('histNote').hidden = true; src().readOnly = false; rerender() }
 function showSong(on: boolean) { $('vSongs').classList.toggle('has-song', on) }
 
 export async function openBand(id: number, push = true) {
-  const seq = ++opening, who = owner();
   prevPage = 0;
-  if (!await flush() || seq !== opening || who !== owner()) return;
+  await flush();
   const r = await api<Doc>('GET', `/api/songs/${id}`);
-  if (seq !== opening || who !== owner() || (dirty && !checkpoint())) return;
   if (!r.ok) { status('Liedje niet gevonden.', true); return }
   cur = { kind: 'band', id, rev: r.j.rev };
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
   const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j);
   conflict = null; $('conflict').hidden = true;
   setText(r.j.body);
-  src().setSelectionRange(0,0);
   if (push) history.pushState(null, '', `/liedjes/${id}`);
-  const d = load<Draft | null>(LS_DRAFT() + id, null);
+  const d = load<Draft | null>(LS_DRAFT + id, null);
   if (d && d.body !== r.j.body) {
     src().value = d.body; dirty = true; rerender();
     if (d.base === r.j.rev) { status('Niet-opgeslagen wijzigingen hersteld.'); queueSave() }
     else showConflict(r.j);
-  } else { removeStored(LS_DRAFT() + id); status(`Bewaard door ${r.j.updated_by || 'onbekend'}`) }
+  } else { localStorage.removeItem(LS_DRAFT + id); status(`Bewaard door ${r.j.updated_by || 'onbekend'}`) }
   closeInspector(); showSong(true); drawList();
   practiceSong(id, () => song.sections.map(s => s.name));
 }
@@ -511,21 +465,18 @@ export async function openBand(id: number, push = true) {
 function openLocal(lid: string) {
   const s = local.find(x => x.lid === lid);
   if (!s) return;
-  ++opening;
-  if (dirty && !checkpoint()) return;
-  void save();
+  flush();
   cur = { kind: 'local', lid };
   sheet = { id: null, rev: 0, chords: s.grips ?? [] };
   conflict = null; $('conflict').hidden = true;
   setText(s.body);
-  src().setSelectionRange(0,0);
   history.pushState(null, '', '/liedjes');
   status('Staat alleen op dit apparaat.');
   closeInspector(); showSong(true); drawList();
 }
 
 async function create(body: string) {
-  if (!await flush()) return;
+  await flush();
   if (app.me) {
     const r = await api<Doc>('POST', '/api/songs', { body });
     if (r.ok) { band.push(r.j); view.edit = true; view.tab = 'text'; saveView(); drawPanes(); await openBand(r.j.id); src().focus(); return }
@@ -536,49 +487,37 @@ async function create(body: string) {
 }
 
 let saveT = 0;
-function queueSave() {
-  if (!checkpoint()) status('Lokale kopie mislukt. Houd dit venster open tot de server heeft opgeslagen.', true);
-  clearTimeout(saveT);
-  const c = cur;
-  saveT = window.setTimeout(() => { if (cur === c) void save() }, 1200);
-}
+function queueSave() { clearTimeout(saveT); saveT = window.setTimeout(save, 1200) }
 async function save() {
   clearTimeout(saveT);
-  if (saving) return saving;
-  if (!cur || !dirty || conflict || viewing) return;
+  if (!cur || !dirty || conflict || saving || viewing) return;
   const body = src().value;
   if (cur.kind === 'local') {
     const s = local.find(x => x.lid === (cur as any).lid);
-    if (s) { s.body = body; s.t = Date.now(); s.grips = sheet.chords = renamedPicks(parseSong(saved), parseSong(body), sheet.chords); rerender(); if (!saveLocal()) { status('Lokale opslag vol. Kopieer je tekst.', true); return } }
+    if (s) { s.body = body; s.t = Date.now(); saveLocal() }
     saved = body; dirty = false; status('Bewaard op dit apparaat.'); drawList(); return;
   }
   const c = cur;
-  if (!app.me) return;
-  const stored = checkpoint(), key = LS_DRAFT() + c.id;
-  const before = load<Draft | null>(key, null);
-  status('Opslaan…');
-  const updatedSheet = sheetForEdit(saved, body);
-  const request = api<Doc>('PUT', `/api/songs/${c.id}`, { body, base: c.rev, sheet: updatedSheet });
-  saving = request.then(() => {});
-  const r = await request;
-  saving = null;
+  store(LS_DRAFT + c.id, { body, base: c.rev, t: Date.now() } satisfies Draft);
+  saving = true; status('Opslaan…');
+  const r = await api<any>('PUT', `/api/songs/${c.id}`, { body, base: c.rev });
+  saving = false;
   if (cur !== c) return;
   if (r.ok) {
-    if (updatedSheet && r.j.sheet && sheet.rev === updatedSheet.rev) { sheet = r.j.sheet; rerender() }
     c.rev = r.j.rev; saved = body; dirty = src().value !== body;
-    if (dirty) queueSave();
-    else if (load<Draft | null>(key, null)?.t === before?.t) removeStored(key);
+    if (!dirty) localStorage.removeItem(LS_DRAFT + c.id);
     const i = band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
-    status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen.'); drawList();
+    status('Opgeslagen.'); drawList();
     // "Status: Oefenen" in the text moves the song in the funnel too.
     const want = statusFromText(parseSong(body).meta.status);
     if (want && i >= 0 && band[i].status !== want) {
       const p = await api<Doc>('PATCH', `/api/songs/${c.id}`, { status: want });
-      if (p.ok && cur === c && band[i]?.id === c.id) { band[i] = p.j; drawList(); drawHead() }
+      if (p.ok) { band[i] = p.j; drawList(); drawHead() }
     }
+    if (dirty) queueSave();
   } else if (r.status === 409) showConflict(r.j.current);
   else if (r.status === 401) status('Niet meer aangemeld; je tekst staat veilig op dit apparaat.', true);
-  else { status(stored ? 'Offline? Je tekst staat veilig op dit apparaat; ik probeer het zo opnieuw.' : 'Opslaan mislukt, houd deze pagina open.', true); mascot('shake'); saveT = window.setTimeout(() => { if (cur === c) void save() }, 5000) }
+  else { status('Offline? Je tekst staat veilig op dit apparaat; ik probeer het zo opnieuw.', true); mascot('shake'); saveT = window.setTimeout(save, 5000) }
 }
 
 let creating = false;
@@ -643,8 +582,7 @@ function drawMatrix() {
   };
   gmModel = { syms, secs: secs.map(x => x.name) };
   const sugg = syms.filter(s => resolve(s, null, sheet.chords, song).source === 'library').length;
-  const help = $('gm').querySelector<HTMLDetailsElement>('.gmHelp')?.open ?? matchMedia('(min-width:701px)').matches;
-  $('gm').innerHTML = `<details class="gmHelp"${help ? ' open' : ''}><summary>Uitleg</summary><p>Links staat de greep voor het <b>hele liedje</b>. Tik op <b>=</b> om in een sectie een andere greep te spelen. Sleep om de tabel te verschuiven. Houd een cel ingedrukt of sleep met <b>Shift</b> om meerdere cellen te kiezen. Sleep met <b>Alt</b> om een greep naar een andere cel in dezelfde rij te kopiëren.</p></details><div id="gmSel" hidden></div>` +
+  $('gm').innerHTML = `<p>Links de greep voor het <b>hele liedje</b>. Speel je een akkoord in een sectie anders (bv. hoger in het refrein)? Klik dan op <b>=</b> in die kolom. <b>Slepen</b> schuift het overzicht. <b>Shift</b>+slepen (of lang drukken) kiest meerdere cellen; <b>Alt</b>+slepen neemt een greep mee naar een andere cel in dezelfde rij.</p><div id="gmSel" hidden></div>` +
     (sugg ? `<p><button id="gmFix" data-tip="Zet alle voorstellen vast als gekozen greep, zodat iedereen dezelfde speelt">${sugg} voorstel${sugg > 1 ? 'len' : ''} vastzetten</button></p>` : '') +
     `<table><thead><tr><th class="sym">Akkoord</th><th data-tip="Greep die overal geldt, tenzij een sectie afwijkt">Hele liedje</th>` +
     secs.map(x => `<th class="${view.focus === x.name ? 'focus' : ''}" data-col="${esc(x.name)}" data-tip="Grepen die in ${esc(x.name)} anders zijn">${esc(x.name)}</th>`).join('') + `</tr></thead><tbody>` +
@@ -821,8 +759,8 @@ function bindMatrix() {
 function scrollToSection(name: string) {
   if (!name) return;
   const el = [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === name);
-  el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center', inline: 'center' });
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
 }
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
 function drawPanes() {
@@ -838,13 +776,9 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-pf]')) b.classList.toggle('on', b.dataset.pf === view.fit);
-  for (const b of document.querySelectorAll<HTMLElement>('.pctl button.on,.pctl [data-sg],.pctl [data-sv],.pctl [data-pf]')) b.setAttribute('aria-pressed', String(b.classList.contains('on')));
-  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
-  $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
   const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
-  $('sActions').setAttribute('aria-expanded', 'false');
   Object.assign(view, p);
   if (narrow() && p.prev) view.edit = false;
   saveView(); closeEditorPop(); drawPanes(); rerender();
@@ -884,20 +818,13 @@ function bindPanes() {
   $('pEditX').onclick = () => setPanes({ edit: false, prev: true });
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]'))
     b.onclick = () => { setPanes({ tab: b.dataset.tab as any }); if (view.tab === 'text') src().focus() };
-  document.querySelector('.ptabs')!.addEventListener('keydown', (event) => {
-    const e = event as KeyboardEvent;
-    if (!(e.target as HTMLElement).matches('[role=tab]') || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-    e.preventDefault();
-    const tab = e.key === 'Home' ? 'text' : e.key === 'End' ? 'grips' : view.tab === 'text' ? 'grips' : 'text';
-    setPanes({ tab }); $(tab === 'text' ? 'textTab' : 'gripTab').focus();
-  });
   const sp = $('split'), body = sp.parentElement!;
   const setSplit = (f: number) => { view.split = Math.max(0.2, Math.min(0.8, f)); drawPanes() };
   sp.onpointerdown = e => {
     sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
     const r = body.getBoundingClientRect();
     sp.onpointermove = m => setSplit((m.clientX - r.left) / r.width);
-    sp.onpointercancel = sp.onpointerup = () => { sp.onpointermove = null; sp.classList.remove('drag'); saveView(); rerender() };
+    sp.onpointerup = () => { sp.onpointermove = null; sp.classList.remove('drag'); saveView(); rerender() };
   };
   sp.ondblclick = () => { setSplit(0.5); saveView(); rerender() };
   sp.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setSplit(view.split + (e.key === 'ArrowLeft' ? -0.05 : 0.05)); saveView(); rerender() } };
@@ -988,9 +915,9 @@ export async function poll() {
   if (document.hidden || !app.me || !$('vSongs').classList.contains('active')) return;
   refreshList();
   if (cur?.kind !== 'band' || dirty || saving || conflict || viewing) return;
-  const c = cur, rev = c.rev, sheetRev = sheet.rev;
+  const c = cur;
   const r = await api<Doc>('GET', `/api/songs/${c.id}`);
-  if (!r.ok || cur !== c || dirty || saving || viewing || c.rev !== rev || sheet.rev !== sheetRev) return;
+  if (!r.ok || cur !== c || dirty) return;
   const sh = r.j.sheet;
   if (sh && (sh.id !== sheet.id || sh.rev !== sheet.rev)) { sheet = { id: sh.id, rev: sh.rev, chords: sh.chords }; rerender(); chordRedraw?.() }
   if (r.j.rev === c.rev && r.j.body === saved) return;
@@ -1021,7 +948,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
   importDialog({
     destination, search,
     current: existing && target && !viewing && original.trim() !== NEW_SONG.trim()
-      ? { body: original, picks: sheet.chords, destination: target.kind==='band' ? destination : 'Alleen dit apparaat' } : undefined,
+      ? { body: original, destination: target.kind==='band' ? destination : 'Alleen dit apparaat' } : undefined,
     async apply(body, merge) {
       if (app.me?.id !== who?.id || app.me?.workspace.id !== who?.workspace.id) throw new Error('Je aanmelding is veranderd. Open het voorbeeld opnieuw.');
       if (creating || saving || conflict || dirty) throw new Error('Bewaar eerst je wijzigingen of los het conflict op.');
@@ -1032,25 +959,19 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
           await openBand(r.j.id);
         } else {
           const s = { lid: uid(), body, t: Date.now() };
-          local.unshift(s);
-          if (!saveLocal()) { local.shift(); throw new Error('Lokale opslag vol. Kopieer je tekst.') }
-          openLocal(s.lid);
+          local.unshift(s); saveLocal(); openLocal(s.lid);
         }
       } else {
         if (!target || target !== cur || viewing || src().value !== original || (target.kind==='band' && target.rev !== revision)) throw new Error('Het liedje is gewijzigd. Open een nieuw voorbeeld.');
         if (target.kind === 'band') {
-          const r = await api<Doc>('PUT','/api/songs/'+target.id,{ body, base: revision, checkpoint: true, sheet: sheetForEdit(original,body) });
+          const r = await api<Doc>('PUT','/api/songs/'+target.id,{ body, base: revision, checkpoint: true });
           if (r.status===409) throw new Error('Iemand heeft het liedje gewijzigd. Er is niets overschreven. Open het liedje opnieuw.');
           if (!r.ok) throw new Error('Bewaren lukte niet. Controleer je verbinding.');
           await openBand(target.id,false);
         } else {
           const s = local.find(x=>x.lid===target.lid);
           if (!s) throw new Error('Dit liedje is verwijderd.');
-          const grips = renamedPicks(parseSong(original), parseSong(body), sheet.chords);
-          const old = { ...s };
-          s.grips = grips; s.body = body; s.t = Date.now();
-          if (!saveLocal()) { Object.assign(s,old); throw new Error('Lokale opslag vol. Kopieer je tekst.') }
-          openLocal(s.lid);
+          s.body = body; s.t = Date.now(); saveLocal(); openLocal(s.lid);
         }
       }
       setPanes({edit:true,tab:'text'});
@@ -1073,8 +994,9 @@ function infoPanel() {
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
-    <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
+    ${isBand ? '<div id="sRecs"></div>' : ''}<h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
   if (cur?.kind === 'band') playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id);
+  if (isBand) songRecordings($('sRecs'), (cur as { id: number }).id);
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
@@ -1102,7 +1024,7 @@ function infoPanel() {
       if (cur.kind === 'band') {
         const id = cur.id, r = await api('DELETE', `/api/songs/${id}`);
         if (!r.ok) { toast('Verwijderen lukte niet.'); return }
-        band = band.filter(s => s.id !== id); removeStored(LS_DRAFT() + id);
+        band = band.filter(s => s.id !== id); localStorage.removeItem(LS_DRAFT + id);
       } else { const lid = cur.lid; local = local.filter(s => s.lid !== lid); saveLocal() }
       cur = null; dirty = false; closeInspector(); showSong(false); history.pushState(null, '', '/liedjes');
       toast('Verwijderd.'); drawList(); openFirst();
@@ -1112,7 +1034,7 @@ function infoPanel() {
 
 async function historyPanel() {
   if (cur?.kind !== 'band') { toast('Geschiedenis is er alleen voor bandliedjes.'); return }
-  if (!await flush()) return;
+  await flush();
   const c = cur;
   const r = await api<{ id: number; author: string; created_at: number }[]>('GET', `/api/songs/${c.id}/revisions`);
   if (!r.ok) return;
@@ -1186,21 +1108,18 @@ function stageRender() {
   const e = curEntry();
   if (e?.kind === 'break') {
     const st = $('stage'); st.classList.remove('scroll');
-    stopGlide(); off = 0; st.classList.remove('moving');
     st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
-    $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); return 1;
+    $('stageP').textContent = ''; stagePages = 1; stageQueueInfo(); return 1;
   }
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   scrolling = stageMode() === 'scroll';
-  const size = stageSize();
-  const { f, html } = stageLayout(v, scrolling, size.width, size.height);
+  const { f, html } = stageLayout(v, scrolling);
   scrolling ||= f.over;
   $('stageT').textContent = viewSemis ? `${viewSemis > 0 ? '+' : ''}${viewSemis}` : '±0';
   $('stageLay').textContent = { auto: 'Auto', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
   const st = $('stage'), top = st.scrollTop;
   st.classList.toggle('scroll', scrolling);
-  stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null);
   if (scrolling) st.scrollTop = top;
@@ -1210,63 +1129,10 @@ function stageRender() {
   stageQueueInfo();
   return f.pages;
 }
-// ---------- stage page carousel ----------
-// Every page of the song stays in #stage, stacked in one grid cell (off-screen ones
-// [hidden] but laid out, so ink lands right on every page). The strip is
-// positioned by stagePage (where it is going) plus off (px, how far the strip still
-// is from there). Page i sits at (i - stagePage) * width + off; a page is shown only
-// while it overlaps the screen, so at rest only the current page is (and the
-// neighbours ride along, attached, while the strip moves). A drag moves off with the
-// finger; every turn (release, key, pedal, tap, dot, auto) rebases stagePage and
-// glides off back to 0 with an ease-out that starts at the release speed.
-// Chosen over CSS scroll-snap: that cannot be grabbed with a mouse, needs pointer
-// code anyway for the set queue past the last page, and loses its scroll position
-// on each re-render. View transitions animate snapshots and cannot follow a finger.
-let off = 0, glide = 0, glideGen = 0;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const pageW = () => $('stage').clientWidth || innerWidth;
-function stopGlide() { if (glide) cancelAnimationFrame(glide); glide = 0; glideGen++ }
-function placePages() {
-  const st = $('stage'), W = pageW();
-  st.classList.toggle('moving', off !== 0);
-  [...st.children].forEach((p, i) => {
-    const el = p as HTMLElement, x = (i - stagePage) * W + off, show = Math.abs(x) < W - 0.5;
-    el.hidden = !show;
-    el.style.translate = show && x ? `${x.toFixed(1)}px 0` : '';
-  });
-}
-/** Glide off back to 0; v (px/ms) is the release speed, so a flick keeps its momentum. */
-function settle(v = 0) {
-  stopGlide();
-  if (!off || reducedMotion.matches) { off = 0; placePages(); return }
-  placePages(); // show the moving strip now, not a frame later
-  const from = off, t0 = performance.now();
-  const dur = Math.max(160, Math.min(420, Math.abs(v) > 0.05 ? 3 * Math.abs(from) / Math.abs(v) : 300));
-  const step = (now: number) => {
-    const k = Math.max(0, Math.min(1, (now - t0) / dur));
-    off = k >= 1 ? 0 : from * (1 - k) ** 3;
-    placePages();
-    glide = off ? requestAnimationFrame(step) : 0;
-  };
-  glide = requestAnimationFrame(step);
-  const gen = glideGen;
-  setTimeout(() => { if (gen === glideGen && glide && off) { stopGlide(); off = 0; placePages() } }, dur + 250); // no frames (hidden tab): land anyway
-}
-/** Make page `to` the reference page without moving anything on screen. */
-function rebase(to: number) { off += (to - stagePage) * pageW(); stagePage = to }
-/** Turn to page `to`, sliding the strip there (instant with reduced motion). */
-function turnTo(to: number, v = 0) {
-  to = Math.max(0, Math.min(stagePages - 1, to));
-  if (to !== stagePage) rebase(to);
-  showLabel();
-  settle(v);
-}
 /** Show stagePage among the rendered pages without rebuilding them (no flicker). */
 function showStagePage() {
-  placePages();
-  showLabel();
-}
-function showLabel() {
+  const st = $('stage');
+  [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
   $('stageP').textContent = stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
   drawDots();
 }
@@ -1275,14 +1141,9 @@ function drawDots() {
   const el = $('stageDots'), n = scrolling || $('stage').hidden ? 0 : stagePages;
   el.hidden = n < 2;
   if (n < 2) return;
-  if (el.childElementCount !== n + 1) el.innerHTML = Array.from({ length: n }, (_, i) => `<button data-pg="${i}" aria-label="Pagina ${i + 1}"></button>`).join('') + '<span role="status"></span>';
+  if (el.childElementCount !== n) el.innerHTML = Array.from({ length: n }, (_, i) => `<button data-pg="${i}" aria-label="Pagina ${i + 1}"></button>`).join('') + '<span></span>';
+  el.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === stagePage));
   el.querySelector('span')!.textContent = `${stagePage + 1} / ${n}`;
-  el.querySelectorAll('button').forEach((b, i) => {
-    b.classList.toggle('on', i === stagePage);
-    if (i === stagePage) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
-  });
-  const selected = el.querySelector<HTMLButtonElement>('.on');
-  if (selected) el.scrollLeft = selected.offsetLeft - (el.clientWidth - selected.offsetWidth) / 2;
 }
 // Auto page-turn: the song's length (Duur:/Length: m:ss, else 3:30) spread over
 // the pages, scaled by a speed you can change live. Per device, per song.
@@ -1297,16 +1158,16 @@ function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
   if (e) return { key: songKey(), body: e.body, editable: false };
-  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined };
+  return { key: songKeyOpen(), body: text(), editable: !viewing };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number) {
   const st = $('stage'), el = st.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
   if (st.hidden || !el) return;
   if (auto) autoStop();
-  if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - innerHeight * 0.15), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
+  if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - innerHeight * 0.15), behavior: 'smooth' }); return }
   const pg = +(el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1;
-  if (pg !== stagePage) { autoP = 0; turnTo(pg); drawAuto() }
+  if (pg !== stagePage) { stagePage = pg; autoP = 0; stageRender(); drawAuto() }
 }
 const speed = () => speeds[songKey()] ?? 1;
 function songSeconds(): number {
@@ -1336,7 +1197,7 @@ function autoTick() {
   autoP += dt * speed() / (songSeconds() / stagePages);
   if (autoP >= 1) {
     if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    autoP = 0; turnTo(stagePage + 1);
+    autoP = 0; stagePage++; showStagePage();
   }
   drawAuto();
 }
@@ -1344,34 +1205,18 @@ function autoStart() { autoStop(); autoLast = performance.now(); auto = window.s
 function autoStop() { clearInterval(auto); auto = 0; drawAuto() }
 function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds); drawAuto() }
 
-let stageReturn: HTMLElement | null = null;
-const stageBackground = new Set<HTMLElement>();
-async function keepAwake() {
-  if (document.hidden || $('stage').hidden || (wake && !wake.released)) return;
-  try {
-    const lock = await navigator.wakeLock?.request('screen');
-    if ($('stage').hidden || (wake && !wake.released)) await lock?.release(); else wake = lock;
-  } catch { /* optional */ }
-}
 async function stageOpen() {
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   ($('stageMascot') as any).play?.('sing');
-  stageReturn = document.activeElement as HTMLElement;
-  for (const el of document.querySelectorAll<HTMLElement>('body > main,body > header,body > nav,body > #insp,body > #inbox')) {
-    if (!el.inert) { stageBackground.add(el); el.inert = true }
-  }
-  $('stage').focus({ preventScroll: true });
   stageFull = false;
   try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
-  await keepAwake();
+  try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* unsupported */ }
 }
 function stageClose() {
   autoStop(); viewSemis = 0; queue = null; inkStop(); render();
   $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
-  stageBackground.forEach(el => { el.inert = false }); stageBackground.clear();
-  stageReturn?.focus({ preventScroll: true }); stageReturn = null;
 }
 function stageGo(d: number) {
   const st = $('stage');
@@ -1380,16 +1225,14 @@ function stageGo(d: number) {
     const atStart = scrolling ? st.scrollTop <= 2 : stagePage === 0;
     if ((d > 0 && atEnd && qi < queue.length - 1) || (d < 0 && atStart && qi > 0)) {
       qi += d; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
-      stageRender(); drawAuto();
-      if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() } // the next song slides in
-      return;
+      stageRender(); drawAuto(); return;
     }
   }
-  if (scrolling) { st.scrollBy({ top: d * 0.8 * innerHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
+  if (scrolling) { st.scrollBy({ top: d * 0.8 * innerHeight, behavior: 'smooth' }); return }
   const to = Math.max(0, Math.min(stagePages - 1, stagePage + d));
   if (to === stagePage) return;
-  autoP = 0;
-  if (st.childElementCount === stagePages) turnTo(to); else { stagePage = to; stageRender() }
+  stagePage = to; autoP = 0;
+  if (st.childElementCount === stagePages) showStagePage(); else stageRender();
   drawAuto();
 }
 
@@ -1499,13 +1342,6 @@ function bind() {
   alignBtn.onmousedown = e => e.preventDefault();
   alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
   $('edFollow').after(alignBtn);
-  // On a phone, keep at most one extra toolbar between the player and the sheet.
-  const toolbars = [$('sActions'), $('pOptions'), $('edMore')];
-  for (const button of toolbars) button.onclick = () => {
-    const expand = button.getAttribute('aria-expanded') !== 'true';
-    for (const b of toolbars) b.setAttribute('aria-expanded', String(expand && b === button));
-    if (!view.edit) rerender();
-  };
   $('sState').onclick = () => statusMenu();
   setStatus = async (value: string) => {
     if (cur?.kind !== 'band') return;
@@ -1551,7 +1387,7 @@ function bind() {
     const a = t.closest<HTMLAnchorElement>('[data-link]'); if (!a) return null;
     const url = a.dataset.link!, md = mediaOf(url);
     const items: CtxItem[] = [{ label: linkName(url) }, { label: 'Openen in nieuw tabblad', icon: 'open', run: () => open(url, '_blank', 'noopener') }];
-    if (md) items.splice(1, 0, { label: 'Extern openen met volgklok', icon: 'play', run: () => playLink(url) });
+    if (md) items.splice(1, 0, { label: 'Hier afspelen', icon: 'play', run: () => playLink(url) });
     items.push({ label: 'Link kopiëren', icon: 'copy', run: () => navigator.clipboard?.writeText(url).then(() => toast('Link gekopieerd.')) });
     if (!viewing) items.push('-', { label: 'Link verwijderen', icon: 'x', danger: true, run: () => { if (removeMetaValue(url)) toast('Link verwijderd.') } });
     return items;
@@ -1572,24 +1408,20 @@ function bind() {
   src().addEventListener('input', () => {
     if (viewing) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }
-    dirty = !!saving || src().value !== saved;
+    dirty = src().value !== saved;
     status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen.');
     rerender(); queueSave();
   });
   $('cMine').onclick = async () => {
     if (!conflict || cur?.kind !== 'band') return;
-    sheet = conflict.sheet ?? { id: null, rev: 0, chords: [] };
-    saved = conflict.body;
     cur.rev = conflict.rev; conflict = null; $('conflict').hidden = true;
     dirty = true; await save();
   };
   $('cTheirs').onclick = () => {
     if (!conflict || cur?.kind !== 'band') return;
-    local.unshift({ lid: uid(), body: src().value, t: Date.now(), grips: sheet.chords });
-    if (!saveLocal()) { local.shift(); toast('Lokale opslag vol. Kopieer eerst je tekst.', 6000, 'shake'); return }
-    removeStored(LS_DRAFT() + cur.id);
+    local.unshift({ lid: uid(), body: src().value, t: Date.now(), grips: sheet.chords }); saveLocal();
+    localStorage.removeItem(LS_DRAFT + cur.id);
     const theirs = conflict; conflict = null; $('conflict').hidden = true;
-    sheet = theirs.sheet ?? { id: null, rev: 0, chords: [] };
     cur.rev = theirs.rev; setText(theirs.body);
     status('Hun versie geladen. Jouw versie staat onder “Op dit apparaat”.'); drawList();
   };
@@ -1614,47 +1446,39 @@ function bind() {
   $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
-  // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
-  // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
-  // pointer while drawing, so no swipe then.
+  // Page turns: grab and swipe the page (finger or mouse); a tap only turns at the outer edges.
   {
     const st = $('stage');
-    let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [];
+    let x0 = 0, y0 = 0, t0 = 0, pid = -1, dragging = false, swiped = false;
+    const pageEl = () => st.querySelector<HTMLElement>('.ak-page:not([hidden])');
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
       if (scrolling || busy(e.target) || e.button > 0) return;
-      x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; dragging = false; swiped = false;
-      trail = [[performance.now(), e.clientX]];
-      stopGlide(); // catch a strip that is still gliding
+      x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;
     });
     st.addEventListener('pointermove', e => {
       if (e.pointerId !== pid) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
-      if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
-        dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing');
-        rebase(Math.max(0, Math.min(stagePages - 1, Math.round(stagePage - off / pageW()))));
-        base = off; // the page stays under the finger from where it was grabbed
-      }
-      if (!dragging) return;
-      let o = base + dx;
-      if ((o > 0 && stagePage === 0) || (o < 0 && stagePage === stagePages - 1)) o /= 3; // rubber band past the ends
-      off = o; placePages();
-      const now = performance.now();
-      trail.push([now, e.clientX]);
-      while (trail.length > 2 && now - trail[0][0] > 100) trail.shift();
+      if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing') }
+      if (dragging) { const p = pageEl(); if (p) { p.style.transition = 'none'; p.style.translate = `${dx}px 0` } }
     });
     const end = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
       pid = -1; st.classList.remove('grabbing');
-      if (!dragging) { if (off) settle(); return }
+      if (!dragging) return;
+      const dx = e.clientX - x0, v = Math.abs(dx) / Math.max(1, performance.now() - t0);
+      const p = pageEl();
       swiped = true;
-      const [ta, xa] = trail[0], v = (e.clientX - xa) / Math.max(16, performance.now() - ta); // px/ms over the last 0.1 s, + = rightwards
-      const W = pageW();
-      let d = off < -0.18 * W || (v < -0.4 && off < -20) ? 1 : off > 0.18 * W || (v > 0.4 && off > 20) ? -1 : 0;
-      if (d && v * d > 0.3) d = 0; // flung back the other way: stay
-      const to = stagePage + d;
-      if (d && (to < 0 || to >= stagePages)) { stageGo(d); if (off) settle(v); return } // past the ends: the set's next/previous song
-      if (d) { autoP = 0; turnTo(to, v); drawAuto() } else settle(v);
+      if (Math.abs(dx) > innerWidth * 0.18 || (v > 0.5 && Math.abs(dx) > 30)) {
+        const d = dx < 0 ? 1 : -1;
+        if (p) { p.style.transition = 'translate .16s ease-out, opacity .16s'; p.style.translate = `${-d * innerWidth}px 0`; p.style.opacity = '0' }
+        setTimeout(() => {
+          stageGo(d);
+          const q = pageEl();
+          if (q) { q.style.transition = 'none'; q.style.translate = `${d * innerWidth * 0.3}px 0`; q.style.opacity = '0'; requestAnimationFrame(() => { q.style.transition = 'translate .18s ease-out, opacity .18s'; q.style.translate = '0 0'; q.style.opacity = '1' }) }
+          if (p && p !== q) { p.style.translate = ''; p.style.opacity = '' }
+        }, 150);
+      } else if (p) { p.style.transition = 'translate .2s ease-out'; p.style.translate = '0 0' }
     };
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('click', e => {
@@ -1665,8 +1489,7 @@ function bind() {
     });
   }
   addEventListener('keydown', e => {
-    if ($('stage').hidden || e.defaultPrevented || document.querySelector('dialog[open]')) return;
-    if ((e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]') || (e.key === ' ' && (e.target as HTMLElement)?.closest?.('button,a'))) return;
+    if ($('stage').hidden) return;
     if (e.key === 'Escape') stageClose();
     else if (e.key === 'p' || e.key === 'P') auto ? autoStop() : autoStart();
     else if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); stageGo(1) }
@@ -1701,19 +1524,12 @@ function bind() {
   });
   $('stageDots').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]');
-    if (b) { e.stopPropagation(); autoP = 0; turnTo(+b.dataset.pg!); drawAuto() }
+    if (b) { e.stopPropagation(); stagePage = +b.dataset.pg!; autoP = 0; showStagePage(); drawAuto() }
   });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
-  addEventListener('visibilitychange', () => { if (document.hidden) save(); else { keepAwake(); poll() } });
+  addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });
   setInterval(poll, 20000);
-  let identity = '';
-  on('me', () => {
-    if (identity && identity !== owner() && cur?.kind === 'band') {
-      ++opening; clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
-      $('conflict').hidden = true; setText(''); showSong(false); if (!$('stage').hidden) stageClose();
-    }
-    identity = owner(); refreshList();
-  });
+  on('me', () => { refreshList() });
   addEventListener('online', () => { save(); flushDrafts() });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
 }
@@ -1722,18 +1538,16 @@ function bind() {
  *  by someone else in the meantime keeps its draft; opening it shows the conflict. */
 async function flushDrafts() {
   if (!app.me) return;
-  const prefix = LS_DRAFT();
-  for (let i = 0; i < localStorage.length && prefix === LS_DRAFT(); i++) {
+  for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (!k?.startsWith(prefix)) continue;
-    const id = +k.slice(prefix.length);
+    if (!k?.startsWith(LS_DRAFT)) continue;
+    const id = +k.slice(LS_DRAFT.length);
     if (!id || (cur?.kind === 'band' && cur.id === id)) continue;
     const d = load<Draft | null>(k, null);
     if (!d) continue;
-    const r = await api<Doc>('PUT', `/api/songs/${id}`, { body: d.body, base: d.base, sheet: d.sheet }, true);
+    const r = await api<Doc>('PUT', `/api/songs/${id}`, { body: d.body, base: d.base }, true);
     if (r.ok) {
-      if (prefix !== LS_DRAFT()) return;
-      if (load<Draft | null>(k, null)?.t === d.t) { removeStored(k); i-- }
+      localStorage.removeItem(k); i--;
       const j = band.findIndex(s => s.id === id); if (j >= 0) band[j] = r.j;
       toast(`Offline wijziging verstuurd: ${r.j.title || 'liedje'}.`);
     } else if (r.status === 409) toast('Een offline wijziging botst met een nieuwere versie. Open het liedje om te kiezen.', 7000, 'shake');

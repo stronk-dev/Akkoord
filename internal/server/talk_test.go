@@ -106,13 +106,13 @@ func TestChannelsMessagesReactionsMentions(t *testing.T) {
 		t.Fatalf("cross-conversation parent = %d", code)
 	}
 	var re msgRes
-	if code := b.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "👍", "on": true}, &re); code != 200 || len(re.Reactions) != 1 || re.Reactions[0].Who[0] != "Bas" {
+	if code := b.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "duim", "on": true}, &re); code != 200 || len(re.Reactions) != 1 || re.Reactions[0].Who[0] != "Bas" {
 		t.Fatalf("react = %d %+v", code, re)
 	}
 	if code := b.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "<img>", "on": true}, nil); code != 400 {
 		t.Fatalf("unknown reaction = %d", code)
 	}
-	if code := x.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "❤️", "on": true}, nil); code != 404 {
+	if code := x.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": "hart", "on": true}, nil); code != 404 {
 		t.Fatalf("other band reacts = %d", code)
 	}
 	if code := b.do("PUT", "/api/messages/"+itoa(m1.ID), map[string]any{"text": "kaapt"}, nil); code != 403 {
@@ -405,13 +405,6 @@ func TestSpacePrivacy(t *testing.T) {
 
 	// A posts the song, the recording and the event as cards.
 	_, sm := post(t, a, sc, map[string]any{"text": "ons nieuwe nummer", "card": map[string]any{"kind": "song", "id": song}})
-	// Only a published take crosses into a space; a whole session does not.
-	if code, _ := post(t, a, sc, map[string]any{"card": map[string]any{"kind": "recording", "id": rec.ID}}); code != 400 {
-		t.Fatalf("space share of a session = %d, want 400", code)
-	}
-	if _, err := st.DB.ExecContext(ctx, `UPDATE recordings SET source_rev = 1 WHERE id = ?`, rec.ID); err != nil { // now a take
-		t.Fatal(err)
-	}
 	post(t, a, sc, map[string]any{"card": map[string]any{"kind": "recording", "id": rec.ID}})
 	_, em := post(t, a, sc, map[string]any{"text": "kom je?", "card": map[string]any{"kind": "event", "id": ev.ID}})
 	if sm.Card["item"] == nil || sm.Card["id"] != nil {

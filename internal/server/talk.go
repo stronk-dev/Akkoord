@@ -300,7 +300,6 @@ func (s *server) getConv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	readAt := s.st.ReadAt(r.Context(), m, id) // before marking: the client draws the "Nieuw" line from it
 	if r.URL.Query().Get("seen") == "1" {
 		if err := s.st.MarkRead(r.Context(), m, id); err != nil {
 			storeErr(w, err)
@@ -319,7 +318,7 @@ func (s *server) getConv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cards(r, c, p.Messages)
-	writeJSON(w, http.StatusOK, map[string]any{"conv": c, "messages": p.Messages, "more": p.More, "read_at": readAt})
+	writeJSON(w, http.StatusOK, map[string]any{"conv": c, "messages": p.Messages, "more": p.More})
 }
 
 // getThread (old path): the thread with all its messages.
@@ -661,7 +660,7 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// react: {key, on}; key is one emoji.
+// react: {key, on}; key from the fixed set.
 func (s *server) react(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -674,7 +673,7 @@ func (s *server) react(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if !store.ValidReaction(req.Key) {
+	if !slices.Contains(store.Reactions, req.Key) {
 		writeErr(w, http.StatusBadRequest, "unknown reaction")
 		return
 	}

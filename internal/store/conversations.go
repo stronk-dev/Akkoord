@@ -79,32 +79,8 @@ const (
 	ResultRejected = "verworpen"
 )
 
-// Reactions are native Unicode emoji (members pick any from the app's
-// picker). The first version stored a fixed set of words drawn as line icons;
-// those rows are read as their emoji (LegacyReactions), so no data moves.
-var LegacyReactions = map[string]string{"duim": "👍", "hart": "❤️", "lach": "😂", "noot": "🎵", "vraag": "❓", "check": "✅"}
-
-// ValidReaction: one emoji (a sequence with ZWJ, variation selectors, skin
-// tones, keycaps or flags), nothing else. No letters, so it can never carry text.
-func ValidReaction(k string) bool {
-	if k == "" || len(k) > 40 {
-		return false
-	}
-	pict, keycap := false, strings.ContainsRune(k, 0x20E3)
-	for _, r := range k {
-		switch {
-		case r == 0x200D || r == 0xFE0F || r == 0xFE0E || r == 0x20E3 || (r >= 0xE0020 && r <= 0xE007F):
-		case r >= 0x1F000 && r <= 0x1FAFF, r >= 0x2190 && r <= 0x2BFF, r >= 0x3030 && r <= 0x303D, r == 0x3297 || r == 0x3299,
-			r == 0xA9 || r == 0xAE || r == 0x203C || r == 0x2049 || r == 0x2122 || r == 0x2139:
-			pict = true
-		case keycap && (r == '#' || r == '*' || (r >= '0' && r <= '9')):
-			pict = true
-		default:
-			return false
-		}
-	}
-	return pict
-}
+// Reactions: a small fixed set, drawn as line icons by the app.
+var Reactions = []string{"duim", "hart", "lach", "noot", "vraag", "check"}
 
 type ThreadVote struct {
 	Member int64  `json:"member"`
@@ -279,7 +255,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
 		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), c.item,
-		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
+		coalesce(c.recording_id, 0), coalesce(rc.name, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
 		coalesce(c.archived_at, 0),
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
@@ -400,10 +376,8 @@ func (s *Store) Convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	return s.convs(ctx, m, f)
 }
 
-// Threads lists the band's subject threads and proposals (not channels);
-// song > 0: those anchored to that song. A recording's discussion (a take's
-// comments) is listed band-wide once it has messages (TAKES Q5), through the
-// same visibility rule (a private round's discussion only for those who see it).
+// Threads lists the band's subject threads and proposals (not channels, not
+// recording discussions); song > 0: those anchored to that song.
 func (s *Store) Threads(ctx context.Context, m Member, song int64) ([]Thread, error) {
 	cs, err := s.convs(ctx, m, ConvFilter{Song: song})
 	if err != nil {
@@ -411,7 +385,7 @@ func (s *Store) Threads(ctx context.Context, m Member, song int64) ([]Thread, er
 	}
 	out := cs[:0]
 	for _, c := range cs {
-		if c.Kind != KindChannel && (c.Recording == 0 || (song == 0 && c.Messages > 0 && s.bandRecording(ctx, m.Workspace.ID, c.Recording))) {
+		if c.Kind != KindChannel && c.Recording == 0 {
 			out = append(out, c)
 		}
 	}
@@ -687,7 +661,7 @@ func (s *Store) RecordingConv(ctx context.Context, m Member, rec int64) (Conv, e
 		return Conv{}, err
 	}
 	var name string
-	if err := s.DB.QueryRowContext(ctx, `SELECT `+takeNameSQL("r")+` FROM recordings r WHERE r.id = ?`, rec).Scan(&name); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT name FROM recordings WHERE id = ?`, rec).Scan(&name); err != nil {
 		return Conv{}, ErrNotFound
 	}
 	c, err := s.CreateConv(ctx, m, Conv{Kind: KindTopic, Title: name, Recording: rec}, "", nil)
@@ -769,13 +743,6 @@ func (s *Store) MarkRead(ctx context.Context, m Member, id int64) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at) VALUES (?, ?, ?)
 		ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, m.ID, id, nowMS())
 	return err
-}
-
-// ReadAt is when m last marked the conversation read (unix ms, 0 = never).
-func (s *Store) ReadAt(ctx context.Context, m Member, id int64) int64 {
-	var at int64
-	s.DB.QueryRowContext(ctx, `SELECT seen_at FROM conversation_reads WHERE member_id = ? AND conversation_id = ?`, m.ID, id).Scan(&at)
-	return at
 }
 
 // MarkThreadRead is MarkRead under its old name.
@@ -985,12 +952,4 @@ func (s *Store) SetArchived(ctx context.Context, ws, id int64, archived bool) er
 		return ErrNotFound
 	}
 	return nil
-}
-
-// bandRecording: the recording is the whole band's (a take or a shared
-// session), not a private round: only those are listed with the band's topics.
-func (s *Store) bandRecording(ctx context.Context, ws, rec int64) bool {
-	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM recordings WHERE workspace_id = ? AND id = ? AND visibility = 'band')`, ws, rec).Scan(&ok)
-	return ok
 }

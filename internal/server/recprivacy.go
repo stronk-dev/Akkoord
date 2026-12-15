@@ -55,8 +55,7 @@ func (s *server) recAudience(w http.ResponseWriter, r *http.Request, rec store.R
 
 func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Band *bool  `json:"band"`
-		Rev  *int64 `json:"rev"`
+		Band *bool `json:"band"`
 	}
 	if !readJSON(w, r, &q) {
 		return
@@ -82,19 +81,7 @@ func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := s.audienceOf(r.Context(), m.Workspace.ID, rec)
-	var rev int64
-	if q.Rev != nil {
-		if *q.Rev <= 0 {
-			writeErr(w, http.StatusBadRequest, "invalid revision")
-			return
-		}
-		rev = *q.Rev
-	}
-	if err := s.st.ChangeAudience(r.Context(), m.Workspace.ID, rec.ID, *q.Band, rev); err != nil {
-		if errors.Is(err, store.ErrConflict) {
-			writeErr(w, http.StatusConflict, "stale recording")
-			return
-		}
+	if err := s.st.ShareRecording(r.Context(), m.Workspace.ID, rec.ID, *q.Band); err != nil {
 		serverErr(w, err)
 		return
 	}

@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -71,7 +70,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -178,10 +177,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PATCH /api/practice/work/{id}", s.auth(s.patchWork))
 	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
-	s.sessionRoutes(mux)
 	s.overlegRoutes(mux)
 	s.talkRoutes(mux, limits)
-	s.searchRoutes(mux)
 
 	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub, jobs: s.jobs}
 }
@@ -274,12 +271,6 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		if err != nil {
 			serverErr(w, err)
-			return
-		}
-		// A tab can outlive the session cookie (shared rehearsal tablets).
-		// Never apply a queued operation to a different logged-in member.
-		if owner := r.Header.Get("X-Akkoord-Owner"); owner != "" && owner != fmt.Sprintf("%d.%d", m.Workspace.ID, m.ID) {
-			writeErr(w, http.StatusUnauthorized, "account changed")
 			return
 		}
 		if refreshed {

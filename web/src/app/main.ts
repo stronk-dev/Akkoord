@@ -1,7 +1,7 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, ctxMenu, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, type Me } from './core.ts';
 import { initSongs, showSongs } from './songs.ts';
 import { fillIcons, icon } from './icons.ts';
 import { initOffline, noteNet } from './offline.ts';
@@ -24,18 +24,15 @@ const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', pl
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
-import { initSearch } from './search.ts';
-import { initPills } from './takepills.ts';
 
 async function route() {
   const p = location.pathname;
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0;
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false;
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
   else if ((m = /^\/opnames(?:\/(\d+)(\/bewerken)?)?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null; edit = !!m[2] }
-  else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|leden|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
@@ -43,18 +40,14 @@ async function route() {
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
-    if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  }
-  $('railMore').classList.toggle('on', ['oefenen','overleg','grepen','band'].includes(v));
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v));
   closeInspector();
   if (v === 'liedjes') await showSongs(id);
   if (v === 'setlijsten') await showSets(id);
   if (v === 'planner') await showPlanner(month);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
-  if (v === 'opnames') await showRecordings(id, edit, batch);
+  if (v === 'opnames') await showRecordings(id, edit);
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') showBand(sub as Parameters<typeof showBand>[0]);
@@ -205,8 +198,6 @@ initRecordings();
 initRehearsal();
 initOverleg();
 initTalk();
-initSearch();
-initPills();
 initGrepen();
 initBand();
 initIk();
@@ -218,7 +209,7 @@ $('who').addEventListener('click', e => { const b = (e.target as HTMLElement).cl
 $('who').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) { e.preventDefault(); whoMenu(b, { x: e.clientX, y: e.clientY }) } });
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/planner"],a[href^="/repetitie"],a[href^="/overleg"],a[href^="/band"],a[href^="/ik"]');
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/repetitie"],a[href^="/overleg"],a[href^="/band"],a[href^="/ik"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   if (location.pathname !== a.getAttribute('href')) history.pushState(null, '', a.getAttribute('href')!);
@@ -226,15 +217,8 @@ document.addEventListener('click', e => {
 });
 addEventListener('popstate', route);
 $('inspX').onclick = closeInspector;
-$('railMore').onclick = () => {
-  const b = $('railMore'), rect = b.getBoundingClientRect();
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth);
-  ctxMenu(rect.left, rect.top, links.map(a => ({
-    label: [a.querySelector('svg')?.nextSibling?.textContent, a.querySelector('span:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!, on: a.classList.contains('on'), run: () => a.click()
-  })));
-};
 $('logo').addEventListener('click', () => mascot('nod'));
-addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
 
 (async () => {
   const r = await api<Me>('GET', '/api/me');

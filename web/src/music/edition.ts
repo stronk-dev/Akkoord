@@ -6,7 +6,6 @@
 // render the audio it uploads.
 
 import { keepSpans, lengthOf, type Span } from './export.ts';
-import { audible } from './timeline.ts';
 
 export interface SelChapter extends Span { omit?: boolean }
 
@@ -17,13 +16,9 @@ export function selection(chapters: SelChapter[], skips: Span[], duration: numbe
   return { per, all, length: Math.round(lengthOf(all) * 1000) / 1000 };
 }
 
-/**
- * The length each chapter contributes when it is selected (omitted or not):
- * its played song segments, as the editor shows them. A chapter with audible
- * time is never 0, whatever the stored duration says.
- */
+/** The length each chapter contributes when it is selected (omitted or not). */
 export const chapterLengths = (chapters: SelChapter[], skips: Span[], duration: number) =>
-  audible({ chapters: chapters.map(c => ({ start: c.start, end: c.end, title: '' })), skips }, duration);
+  chapters.map(c => Math.round(lengthOf(keepSpans(skips, c.start, Math.min(c.end, duration))) * 1000) / 1000);
 
 /** Min/max int8 pairs over a stream of `total` frames, at most `pairs` pairs (the stored overview). */
 export class PeakBins {

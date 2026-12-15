@@ -165,8 +165,7 @@ async function generate(b: HTMLButtonElement) {
 async function signOut(b: HTMLButtonElement) {
   b.disabled = true;
   await flushCollections();
-  const result = await api('POST', '/api/logout');
-  if (!result.ok && result.status !== 401) { b.disabled = false; toast('Uitloggen mislukt. Controleer je verbinding.', 6000, 'shake'); return }
+  await api('POST', '/api/logout');
   clearOffline();
   app.me = null; emit('me');
   toast('Uitgelogd. De bandcollecties staan niet meer op dit apparaat; je eigen spullen wel.');

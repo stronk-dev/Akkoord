@@ -1,4 +1,5 @@
-// Identify supported external music links. Pure parsing, no provider requests.
+// Song links ("Link:" lines) that can play inside the app. Pure: URL in,
+// what to embed out. Nothing here loads anything.
 
 export type Media =
   | { kind: 'youtube'; id: string; start: number; url: string }
