@@ -95,10 +95,11 @@ try {
   await B.until(`return document.querySelector('#plRecs a.add')`);
   check(!(await B.ev(`return !!document.querySelector('#plRecs a[href="/opnames/${id}"]')`)), 'own round: not on the planner day of others');
 
-  // ----- "Selectie publiceren": the second song as an independent recording for the band -----
+  // ----- "Selectie publiceren": the second song as its own recording (a take) for the band -----
   await A.go('/opnames/' + id);
   await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`);
   check(await A.ev(`return document.querySelector('#rMain .rhead .row .pri')?.dataset.a`) === 'edpub', 'publishing a selection is the own round\'s primary action');
+  check(await A.ev(`return [...document.querySelectorAll('#rChaps .rpub')].map(e=>e.textContent).join('|')`) === 'niet gepubliceerd|niet gepubliceerd', 'each chapter shows it is not published yet');
   await A.click('#rMain [data-a=edpub]');
   await A.until(`return document.querySelectorAll('#rReview input').length===2`);
   await A.click('#rReview [data-pick=none]');
@@ -106,18 +107,28 @@ try {
   await A.ev(`document.querySelectorAll('#rReview input')[1].click()`);
   await A.click('#rReview [data-pick=publish]');
   check(await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0].omit===true&&!r.chapters[1].omit`), 'the choice is saved with the recording');
-  const edition = await B.until(`const r=await (await fetch('/api/recordings')).json();return r.length===1&&r[0].edition&&r[0].id!==${id}&&r[0]`, 60000);
+  const take = await B.until(`const r=await (await fetch('/api/recordings')).json();return r.length===1&&r[0].take&&r[0].id!==${id}&&r[0]`, 60000);
   const ch2 = named.chapters[1], keep2 = (ch2.end - ch2.start) - skips.reduce((a, s) => a + Math.max(0, Math.min(s.end, ch2.end) - Math.max(s.start, ch2.start)), 0);
-  check(edition && edition.chapters.length === 1 && edition.chapters[0].start === 0 && edition.chapters[0].song === s2.id && edition.skips.length === 0 && Math.abs(edition.chapters[0].end - keep2) < 0.3,
-    'the band gets a separate recording: only the chosen song, from 0', edition && { chapters: edition.chapters, keep2 });
-  check(edition && !('source' in edition) && !('source_id' in edition) && !named.chapters.some(c => JSON.stringify(edition).includes(c.id)), 'nothing in it points back at the source', edition);
+  check(take && take.chapters.length === 1 && take.chapters[0].start === 0 && take.chapters[0].song === s2.id && take.skips.length === 0 && Math.abs(take.chapters[0].end - keep2) < 0.3,
+    'the band gets a separate recording: only the chosen song, from 0', take && { chapters: take.chapters, keep2 });
+  check(take && !('source' in take) && !('source_id' in take) && !('source_chapter' in take) && !named.chapters.some(c => JSON.stringify(take).includes(c.id)), 'nothing in it points back at the source', take);
   check(await B.ev(`return (await fetch('/api/recordings/${id}')).status`) === 404 && await B.ev(`return (await fetch('/api/recordings/${id}/audio')).status`) === 404, 'the source stays private');
   check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')&&document.querySelector('#rMain [data-a=srcdel]')`, 20000), 'the source shows what was published and offers to free its space');
-  await B.go('/opnames/' + edition.id);
-  check(await B.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===1&&document.querySelector('#rList [data-id="${edition.id}"] .rbadge.sel')`), 'the band opens it: one chapter, marked as a selection');
+  check(await A.until(`return [...document.querySelectorAll('#rChaps .rpub')].map(e=>e.textContent).join('|')==='gepubliceerd'&&document.querySelector('#rChaps .rpub a')?.getAttribute('href')==='/opnames/${take.id}'`), 'the published chapter says so and links to its take');
+  // Publishing again without changes does nothing.
+  await A.ev(`document.getElementById('toast').hidden=true`);
+  await A.click('#rMain [data-a=edpub]');
+  await A.until(`return document.querySelectorAll('#rReview input').length===2`);
+  await A.click('#rReview [data-pick=publish]');
+  check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&/al gepubliceerd, ongewijzigd/i.test(t.textContent)`), 'publishing again unchanged: "al gepubliceerd, ongewijzigd"');
+  check(await B.ev(`return (await (await fetch('/api/recordings')).json()).length`) === 1, 'no second take');
+  await B.go('/opnames/' + take.id);
+  check(await B.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===1&&document.querySelector('#rList [data-id="${take.id}"] .rbadge.sel')`), 'the band opens it: one chapter, marked as a take');
   check(await B.until(`const a=document.getElementById('recAudio');return a.readyState>=1&&a.duration<${keep2 + 1}&&a.duration>${keep2 - 1}`, 20000), 'its audio is just that song', await B.ev(`return document.getElementById('recAudio').duration`));
   await B.click('#rMain [data-a=keep]');
-  check(await B.until(`return (await (await fetch('/api/recordings/${edition.id}')).json()).kept===true`), 'a band member marks it "Bewaard"');
+  check(await B.until(`return (await (await fetch('/api/recordings/${take.id}')).json()).kept===true`), 'a band member marks it "Bewaard"');
+  await A.go('/opnames/' + id);
+  await A.until(`return document.querySelector('#rMain [data-a=edpub]')`);
 
   // ----- "Meekijken": Bas is invited to help -----
   await A.click('[data-a=helpers]');

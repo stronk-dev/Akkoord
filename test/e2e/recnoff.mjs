@@ -58,12 +58,24 @@ try {
   await A.until(`return document.querySelectorAll('#rReview input').length===2`);
   await A.ev(`document.querySelectorAll('#rReview input')[1].click()`); // leave out "Twee"
   await A.click('#rReview [data-pick=publish]');
-  const ed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.editions?.length===1&&r.editions[0]`, 60000);
-  check(ed && Math.abs(ed.duration - 13) < 0.01 && ed.chapters === 1, 'selection published from this browser: one chapter, without its skip', ed);
-  const edr = await A.ev(`const r=await (await fetch('/api/recordings/${ed?.id}')).json();const b=new DataView(await (await fetch('/api/recordings/${ed?.id}/audio')).arrayBuffer());
-    return {edition:r.edition,visibility:r.visibility,type:r.type,peaks:r.peaks?.length,chapters:r.chapters,seconds:(b.byteLength-44)/(b.getUint32(24,true)*b.getUint16(22,true)*2)}`);
-  check(edr.edition && edr.visibility === 'band' && edr.type === 'audio/wav' && edr.peaks > 100 && Math.abs(edr.seconds - 13) < 0.01 && edr.chapters.length === 1 && edr.chapters[0].start === 0,
+  const ed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.published?.length===1&&r.published[0].state==='published'&&r.published[0].take&&r`, 60000);
+  const tid = ed?.published[0].take;
+  check(ed && ed.published[0].chapter === ed.chapters[0].id, 'selection published from this browser: a take of the first chapter', ed?.published);
+  const wavOf = id => A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();const b=new DataView(await (await fetch('/api/recordings/${id}/audio')).arrayBuffer());
+    return {take:r.take,id:r.id,rev:r.rev,chid:r.chapters[0]?.id,visibility:r.visibility,type:r.type,peaks:r.peaks?.length,chapters:r.chapters,seconds:(b.byteLength-44)/(b.getUint32(24,true)*b.getUint16(22,true)*2)}`);
+  const edr = await wavOf(tid);
+  check(edr.take && edr.visibility === 'band' && edr.type === 'audio/wav' && edr.peaks > 100 && Math.abs(edr.seconds - 13) < 0.01 && edr.chapters.length === 1 && edr.chapters[0].start === 0,
     'an independent WAV for the band, just that audio, with its waveform', edr);
+  // A longer skip in the published chapter: "Bijwerken" gives the same take the new audio.
+  await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();r.skips=[{start:10,end:14}];await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
+    body:JSON.stringify({name:r.name,day:r.day,state:r.state,duration:r.duration,chapters:r.chapters,skips:r.skips,rev:r.rev})})`);
+  await A.go('/opnames/' + id);
+  check(await A.until(`return document.querySelector('#rChaps .rpub.changed')?.textContent==='gewijzigd sinds publicatie'&&document.querySelector('#rMain [data-a=pubupd]')`), 'the changed chapter says so and offers "Bijwerken"');
+  await A.click('#rMain [data-a=pubupd]');
+  check(await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.published?.[0]?.state==='published'`, 60000), 'after Bijwerken the chapter is published again');
+  const upd = await wavOf(tid);
+  check(upd.id === tid && upd.rev > edr.rev && upd.chid === edr.chid && Math.abs(upd.seconds - 11) < 0.01 && (await A.ev(`return (await (await fetch('/api/recordings')).json()).filter(r=>r.take).length`)) === 1,
+    'the same take, new audio (rendered here again), no second take', upd);
   check((await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).visibility`)) === 'private', 'the source stays in the own round');
   finish();
 } catch (e) {
