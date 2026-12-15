@@ -135,7 +135,7 @@ async function entries(from = 0): Promise<SetEntry[]> {
   return c.items.slice(from).flatMap((it): SetEntry[] => {
     if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
     const d = docs.get(it.song!), s = songOf(it.song);
-    return d ? [{ kind: 'song', title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' }] : [];
+    return d ? [{ kind: 'song', id: it.song, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' }] : [];
   });
 }
 

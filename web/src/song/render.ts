@@ -31,7 +31,8 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
     const k = keys[i] ? ` data-k="${esc(keys[i])}"` : '';
     const ln = (cls: string, html: string) => `<div class="${cls}"${k} style="height:${r(1)};line-height:${r(1)}">${html}</div>`;
     switch (l.kind) {
-      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords, n)) + ln('ak-ly', esc(l.lyric) || '&nbsp;').replace(` data-k=`, ` data-k2=`); break;
+      // Ink anchors on the words: the lyric row carries the key, its chord row data-k2.
+      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords, n)).replace(` data-k=`, ` data-k2=`) + ln('ak-ly', esc(l.lyric) || '&nbsp;'); break;
       case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
       case 'lyric': h += ln('ak-ly', esc(l.lyric)); break;
       case 'label': h += ln('ak-lb', esc(l.text)); break;

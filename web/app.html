@@ -114,6 +114,25 @@ body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body
 
 /* ---- liedjes ---- */
 #net{margin-left:auto;margin-right:4px;background:#d9a400;color:#1d1a17;font-weight:700;font-size:12px;border-radius:20px;padding:3px 10px}
+/* ink */
+svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.inking .ak-page{touch-action:none;cursor:crosshair}
+.inking .ak-b{outline:1.5px dashed #2f5fa766;outline-offset:3px;border-radius:2px}
+.inking .ak-c[data-c],.inking .ak-dg{pointer-events:none}
+#pInk.on,#stageInk.on{background:var(--acc);color:#fff}
+#inkBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--panel,#fffaf3);color:var(--ink);border:1px solid var(--line,#0002);border-radius:14px;padding:8px 10px;box-shadow:0 8px 28px #0003;max-width:calc(100vw - 20px)}
+#inkBar[hidden]{display:none}
+#inkBar .grp{display:flex;gap:4px}
+#inkBar button{min-width:36px;min-height:36px}
+#inkBar button.on{background:var(--acc);color:#fff}
+#inkBar .sw{background:var(--c);border:2px solid transparent;border-radius:50%;width:30px;height:30px;min-width:30px;min-height:30px;padding:0}
+#inkBar .sw.on{outline:3px solid var(--acc);outline-offset:2px;background:var(--c)}
+#inkBar details{position:relative}
+#inkBar summary{list-style:none;cursor:pointer;padding:6px 8px;border-radius:8px}
+#inkBar summary::-webkit-details-marker{display:none}
+#inkBar details>div{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:var(--panel,#fffaf3);border:1px solid var(--line,#0002);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:200px;box-shadow:0 8px 28px #0003}
+#inkBar label{display:flex;gap:6px;align-items:center;white-space:nowrap}
+@media print{svg.ak-ink{display:block}#inkBar{display:none}}
 #vSets{display:none}#vSets.active{display:grid;grid-template-columns:270px minmax(0,1fr);width:100%}
 .setl{overflow:auto;min-height:0;padding:16px 20px 40px}#lBack{display:none}
 .lhead{display:grid;gap:8px;max-width:980px}.lhead .row{gap:6px;flex-wrap:wrap}.lhead input{min-height:36px}
@@ -388,7 +407,7 @@ textarea#src:focus-visible{outline:none}
         <div class="prev"><div class="pinfo"><span id="pInfo"></span><span class="pctl">
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
           <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
-          <button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters (meer pagina's mag via ⋯ → Blad)">A+</button></span></div><div id="pages"></div></div>
+          <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters (meer pagina's mag via ⋯ → Blad)">A+</button></span></div><div id="pages"></div></div>
       </div>
     </section>
   </div>
@@ -430,7 +449,8 @@ textarea#src:focus-visible{outline:none}
   <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
-  <span id="stageQ"></span><span id="stageP"></span><button id="stageX">Sluiten (Esc)</button></div>
+  <span id="stageQ"></span><span id="stageP"></span><button id="stageInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad"></button><button id="stageX">Sluiten (Esc)</button></div>
+<div id="inkBar" hidden></div>
 <div id="print"></div>
 <script src="/assets/app.js"></script>
 </body>

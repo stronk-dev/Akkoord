@@ -101,6 +101,38 @@ try {
   await B.pull();
   check(await B.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'member B sees the restored version');
 
+  // Ink: draw on the sheet with a mouse; Bas sees it live; it stays on its line.
+  await A.send('Page.bringToFront'); await A.size(1300, 900); await B.size(1300, 900);
+  for (const P of [A, B]) if (await P.ev(`return document.getElementById('vSongs').dataset.prev!=='1'`)) await P.click('#pPrev');
+  await sleep(400);
+  await A.click('#pInk');
+  check(!(await A.ev(`return document.getElementById('inkBar').hidden`)), 'ink: pencil mode shows the toolbar');
+  const ly = await A.ev(`const e=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim().length>8);e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,100));const r=e.getBoundingClientRect();return {x:r.left+4,y:r.top+r.height/2,k:e.dataset.k,text:e.textContent.trim()}`);
+  const mouse = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mousePressed', ly.x, ly.y);
+  for (let i = 1; i <= 8; i++) await mouse('mouseMoved', ly.x + i * 12, ly.y + (i % 2 ? 3 : -3));
+  await mouse('mouseReleased', ly.x + 96, ly.y);
+  const ink = await A.until(`const l=await (await fetch('/api/ink/${id}')).json();return l.length&&l`, 5000);
+  check(ink && ink[0].strokes.length === 1 && ink[0].strokes[0].k === ly.k && ink[0].name === 'Anna', 'ink: stroke saved on my layer, anchored to the line', ink);
+  check(await B.until(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===1`, 6000), 'ink: Bas sees it (live)');
+  // A line inserted above: the stroke follows its line.
+  const yOf = P => P.ev(`const p=document.querySelector('#pages svg.ak-ink path[data-id]');const l=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim()===${JSON.stringify(ly.text)});return p&&l?Math.abs(p.getBoundingClientRect().top-l.getBoundingClientRect().top):null`);
+  const inkY0 = await yOf(A);
+  await A.click('#inkBar [data-a=close]');
+  await setSrc(A, (await srcVal(A)).replace(ly.text, 'Een nieuwe regel erboven\n' + ly.text)); await sleep(600);
+  const inkY1 = await yOf(A);
+  check(inkY0 != null && inkY1 != null && Math.abs(inkY1 - inkY0) < 4, "ink: stays on its line after an edit above", [inkY0, inkY1]);
+  // Pointer: not saved, shown to Bas and fading.
+  await A.click('#pInk'); await A.click('#inkBar [data-tool=ptr]');
+  const ly2 = await A.ev(`const e=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim().length>8);e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,100));const r=e.getBoundingClientRect();return {x:r.left+4,y:r.top+r.height/2}`);
+  await mouse('mousePressed', ly2.x, ly2.y);
+  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', ly2.x + i * 10, ly2.y + i * 2);
+  await mouse('mouseReleased', ly2.x + 60, ly2.y + 12);
+  check(await B.until(`return [...document.querySelectorAll('#pages svg.ak-ink g[data-g] text')].some(t=>t.textContent==='Anna')`, 4000), 'ink: Bas sees the pointer with my name');
+  check((await A.ev(`return (await (await fetch('/api/ink/${id}')).json())[0].strokes.length`)) === 1, 'ink: the pointer is not saved');
+  check(await B.until(`return !document.querySelector('#pages svg.ak-ink g[data-g]')`, 7000), 'ink: the pointer fades away');
+  await A.click('#inkBar [data-a=close]');
+
   // Stage.
   await A.click('#sStage'); await sleep(400);
   check(!(await A.ev(`return document.getElementById('stage').hidden`)) &&
