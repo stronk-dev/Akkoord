@@ -21,7 +21,7 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, inspectorOpen } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -40,6 +40,7 @@ import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '..
 import { onPeaks, levelFor, range as peakRange, envelope, forgetPeaks } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, type PillKind } from './takepills.ts';
+import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, LIB_CSS, type LibRow } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
 import * as L from '../music/levels.ts';
@@ -88,10 +89,12 @@ let cur: Rec | null = null;
 let songs: SongInfo[] = [];
 let sets: SetInfo[] = [];
 let takes: TakeVote[] = [];
-let batches: Batch[] = [];
 let refs: SongRef[] = [];
 let batchCur: Batch | null = null; // the sessie the main pane shows (/opnames/sessie/{id})
-let listMode: 'sessies' | 'liedjes' = load('akkoord.rec.mode', 'sessies');
+let batchRecs: Rec[] = []; // its takes, in the order of the night
+let libStale = true; // the library needs the server again (something changed)
+let pendRecs: Rec[] = [];
+let libFor = ''; // the member the library was drawn for // interrupted uploads of this device (the upload form offers to continue them)
 const toasted = new Set<number>(); // batches announced by a toast in this tab
 const dayEvents = new Map<string, EvInfo[]>();
 let editing = false; // the editor (recstudio.ts) is open for cur
@@ -200,12 +203,12 @@ function toggle() { if (ensure()) P.toggle() }
 // ---------- data ----------
 async function refresh() {
   if (!app.me) { list = []; return }
-  const [r, s, l, k, c, m, b, x] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
+  // The library pages itself (reclib.ts); the whole list is only loaded for the planner and the song panel (listCached).
+  const [s, l, k, c, m, x] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
     api<TakeVote[]>('GET', '/api/recordings/takes'), api<typeof caps>('GET', '/api/recordings/caps'), api<Member[]>('GET', '/api/members'),
-    api<Batch[]>('GET', '/api/sessies'), api<SongRef[]>('GET', '/api/recordings/refs')]);
-  if (b.ok) batches = b.j;
+    api<SongRef[]>('GET', '/api/recordings/refs')]);
   if (x.ok) refs = x.j;
-  if (r.ok) { list = r.j; listAt = Date.now(); setRecBadge() }
+  void refreshRecBadge();
   if (s.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
   if (l.ok) sets = l.j;
   if (k.ok) takes = k.j;
@@ -214,7 +217,7 @@ async function refresh() {
 }
 
 // ---------- unread: the rail badge ----------
-function setRecBadge(n = list.filter(r => r.unread).length) {
+function setRecBadge(n: number) {
   const b = document.getElementById('recBadge');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) }
 }
@@ -225,11 +228,13 @@ async function refreshRecBadge() {
 }
 /** Opening a recording shared with you clears its unread marker. */
 function markSeen(r: Rec) {
-  const l = list.find(x => x.id === r.id);
-  if (!(r.unread || l?.unread)) return;
+  const l = list.find(x => x.id === r.id), row = libraryRows().find(x => x.id === r.id);
+  // Unread is known from the library row; opened by a link, the rail badge says something is new.
+  const badge = !document.getElementById('recBadge')?.hidden && !isMine(r);
+  if (!(r.unread || l?.unread || row?.unread || badge)) return;
   r.unread = false; if (l) l.unread = false;
+  patchRow(r.id, { unread: false });
   api('POST', `/api/recordings/${r.id}/seen`, undefined, true).then(() => refreshRecBadge());
-  setRecBadge();
 }
 
 // ---------- undo / redo of the edit document ----------
@@ -347,6 +352,7 @@ async function saveRec(r: Rec, withPeaks: boolean): Promise<boolean> {
     r.peaks = res.j.peaks?.length ? res.j.peaks : peaks;
     const i = list.findIndex(x => x.id === r.id);
     if (i >= 0) list[i] = { ...r, peaks: undefined };
+    patchRow(r.id, { name: r.name, day: r.day, part: r.part, duration: r.duration, chapters: r.chapters.length, state: r.state, event_kind: r.event_kind, setlist_name: r.setlist_name });
     P.sync(toP(r));
     return true;
   }
@@ -395,7 +401,6 @@ async function save() {
   else { dirty = true; saveT = window.setTimeout(save, 5000) }
   saveMsg = ok ? 'Opgeslagen.' : 'Offline? Ik probeer het zo opnieuw.';
   const s = document.getElementById('rState'); if (s) s.textContent = saveMsg;
-  drawList();
   if (ok && !markFor) drawMain();
   studioState();
 }
@@ -442,7 +447,7 @@ async function publishSelection(c: Rec, review = true, pick?: string[]) {
   }
   const r = res.j;
   if (r.state === 'queued') {
-    publishing.add(c.id); drawMain();
+    publishing.add(c.id); drawMain(); studioChanged();
     toast(`De server maakt ${r.render!.length === 1 ? 'de take' : `${r.render!.length} takes`}. Je kunt verder; de band krijgt een melding.`, 6000, 'nod');
     return;
   }
@@ -452,7 +457,7 @@ async function publishSelection(c: Rec, review = true, pick?: string[]) {
 
 /** No ffmpeg on the server: this browser cuts each chapter and uploads it as its take. */
 async function publishInBrowser(c: Rec, ids: string[]) {
-  publishing.add(c.id); drawMain();
+  publishing.add(c.id); drawMain(); studioChanged();
   const txt = () => cur === c ? document.getElementById('rAnTxt') : null;
   try {
     for (const [k, id] of ids.entries()) {
@@ -476,7 +481,7 @@ async function publishedDone(src: number, msg = 'Gepubliceerd: elk nummer staat 
     const g = await api<Rec>('GET', `/api/recordings/${src}`);
     if (g.ok && cur?.id === src && !dirty) { cur.published = g.j.published; cur.editions = g.j.editions; cur.disk = g.j.disk; cur.jobs = g.j.jobs; jobsOf.delete(src) }
   }
-  drawList();
+  libChanged();
   if (cur?.id === src && !dirty && !markFor) { drawMain(); studioChanged() }
   toast(msg, 6000, 'nod');
 }
@@ -491,6 +496,7 @@ async function deleteRec(c: Rec) {
   setPend(pend().filter(p => p.id !== c.id));
   list = list.filter(x => x.id !== c.id); dirty = false;
   if (P.playing()?.id === c.id) P.closePlayer();
+  libChanged();
   await openRec(null); toast('Opname verwijderd.');
 }
 
@@ -502,7 +508,7 @@ async function startUpload(file: File, meta: { name: string; day: string; part: 
     return;
   }
   const rec: Rec = r.j;
-  list.unshift(rec); listAt = Date.now();
+  list.unshift(rec); listAt = Date.now(); libChanged();
   setPend([...pend().filter(p => p.id !== rec.id), { id: rec.id, name: file.name, size: file.size, modified: file.lastModified }]);
   newForm = null;
   begin(rec, file);
@@ -555,7 +561,7 @@ async function pump(u: Up) {
       if (i >= 0) list[i] = r.j;
       if (cur?.id === u.id) cur = { ...r.j, peaks: cur.peaks };
       await applyAnalysis(u.id);
-      drawList();
+      libChanged();
       if (cur?.id === u.id && active()) enterEditor(); // after an upload: straight into the editor
       else if (cur?.id === u.id) drawMain();
       toast('Opname geüpload. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
@@ -573,7 +579,7 @@ function fail(u: Up, msg: string) {
     list = list.filter(r => r.id !== u.id);
     if (cur?.id === u.id) cur = null;
     toast(msg, 8000, 'shake');
-    drawList(); drawMain();
+    libChanged(); drawMain();
     return;
   }
   upProgress(u);
@@ -706,62 +712,32 @@ function repropose() {
   studioChanged();
 }
 
-// ---------- list ----------
-function badge(r: Rec): string {
+// ---------- the library (reclib.ts) ----------
+function badge(r: Pick<Rec, 'id' | 'state' | 'unread' | 'kept' | 'take' | 'visibility' | 'uploaded_by' | 'helpers' | 'received' | 'size'>): string {
   if (r.state === 'uploading') { const u = ups.get(r.id); return `<span class="rbadge">${u ? (u.failed ? 'Mislukt' : Math.floor((u.sent / u.file.size) * 100) + '%') : recorderBusy(r.id) ? 'Opnemen' : 'Onderbroken'}</span>` }
-  return (r.unread ? '<span class="rbadge new">Nieuw</span>' : '') + (r.kept && !r.take && r.visibility !== 'band' ? `<span class="rbadge keep" data-tip="Bewaard">${icon('heart')}</span>` : '') +
-    (r.take ? '<span class="rbadge sel" data-tip="Een gepubliceerd nummer uit een langere opname, met een eigen gesprek">Take</span>' : '') + (r.visibility === 'private' ? `<span class="rbadge own" data-tip="${isMine(r) ? 'Alleen jij' : `Eigen ronde van ${esc(r.uploaded_by)}; jij kijkt mee`}${r.helpers.length ? ` (met ${esc(r.helpers.map(memberName).join(', '))})` : ''}">Eigen ronde</span>` : r.state === 'draft' ? '<span class="rbadge">Concept</span>' : '');
+  return (r.unread ? '<span class="rbadge new">Nieuw</span>' : '') + (r.visibility === 'private' ? `<span class="rbadge own" data-tip="${r.take ? 'Uit de band gehaald: alleen jij ziet deze take' : isMine(r as Rec) ? 'Je eigen bron: alleen jij' : `Eigen ronde van ${esc(r.uploaded_by)}; jij kijkt mee`}${r.helpers.length ? ` (met ${esc(r.helpers.map(memberName).join(', '))})` : ''}">${r.take ? 'Uit de band' : 'Eigen ronde'}</span>` : r.state === 'draft' && !r.take ? '<span class="rbadge">Concept</span>' : '');
 }
 /** "3 nummers" for a session; nothing for a take (it is one song). */
 const nrsLabel = (r: Rec) => r.take || !r.chapters.length ? '' : `${r.chapters.length} ${r.chapters.length === 1 ? 'nummer' : 'nummers'}`;
-const recItem = (r: Rec, omit: PillKind[] = ['sessie', 'uploader']) => `<li><button data-id="${r.id}" class="${cur?.id === r.id ? 'cur' : ''}"><span class="rnm">${nameHtml(nameOf(r))}${badge(r)}</span><span class="small">${esc([fmtDay(r.day), PARTS[r.part]?.toLowerCase(), r.duration ? clock(r.duration) : '', nrsLabel(r)].filter(Boolean).join(' · '))}</span></button>${r.take || r.visibility === 'band' ? pillsOf(r, omit) : ''}</li>`;
 /** A take's song (its one chapter's). */
 const takeSong = (r: Rec) => r.chapters[0]?.song ?? 0;
-const batchOf = (id?: number) => id ? batches.find(b => b.id === id) : undefined;
-/** What a sessie was, from its first take: "di 3 jun 2025 · avond · Optreden". */
-function batchLabel(b: Batch) {
-  const r = list.find(x => x.id === b.takes[0]);
+/** What a sessie was, from its first take: "di 3 jun 2025 · avond · Optreden · Melkweg". */
+function batchLabel(r?: Pick<Rec, 'day' | 'part' | 'event_kind' | 'setlist_name'>) {
   return r ? [fmtDay(r.day), PARTS[r.part]?.toLowerCase(), r.event_kind ? KIND[r.event_kind] ?? r.event_kind : '', r.setlist_name ?? ''].filter(Boolean).join(' · ') : 'Sessie';
 }
-const batchItem = (b: Batch, takes: Rec[]) => `<li class="rbatch"><a href="/opnames/sessie/${b.id}" class="${batchCur?.id === b.id ? 'cur' : ''}" data-batch="${b.id}"><b>${icon('list')} ${esc(batchLabel(b))}${takes.some(t => t.unread) ? '<span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${takes.length} ${takes.length === 1 ? 'take' : 'takes'} · ${esc(b.uploaded_by || 'iemand')}</span></a><ul>${takes.map(r => recItem(r, ['sessie', 'event', 'setlist', 'uploader'])).join('')}</ul></li>`;
-/** Sessies: each publish batch with its takes, then the band's other recordings; your own rounds under Mijn bronnen. */
-function sessiesHtml(rs: Rec[]) {
-  const out: string[] = [], seen = new Set<number>();
-  for (const r of rs) {
-    const b = r.take ? batchOf(r.batch) : undefined;
-    if (b) {
-      if (seen.has(b.id)) continue;
-      seen.add(b.id);
-      out.push(batchItem(b, b.takes.map(id => rs.find(x => x.id === id)).filter((x): x is Rec => !!x)));
-    } else out.push(recItem(r));
-  }
-  return out.join('');
+/** The highlight follows the open recording or sessie (the rows stay). */
+function drawList() { markLibrary() }
+/** Something in the library changed: fetch it again (now when it is on screen, else when it is shown). */
+let libT = 0;
+function libChanged() {
+  libStale = true; listAt = 0;
+  clearTimeout(libT);
+  if (active()) libT = window.setTimeout(() => { libStale = false; void reloadLibrary(true) }, 300);
 }
-/** Per liedje: the band's takes by song (A–Z), newest first; the reference marked. */
-function perSongHtml(rs: Rec[]) {
-  const by = new Map<number, Rec[]>();
-  for (const r of rs) if (r.take || r.visibility === 'band') for (const id of new Set(r.take ? [takeSong(r)] : r.chapters.map(c => c.song ?? 0))) by.set(id, [...(by.get(id) ?? []), r]);
-  const keys = [...by.keys()].sort((a, b) => !a ? 1 : !b ? -1 : songTitle(a).localeCompare(songTitle(b), 'nl'));
-  return keys.map(id => `<li class="rsg"><b class="small">${id ? esc(songTitle(id) || 'Liedje') : 'Zonder liedje'}</b><ul>${by.get(id)!.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id).map(r => recItem(r, [])).join('')}</ul></li>`).join('');
-}
-/** The list; old recordings nobody kept ("Bewaard", or a kept take) sit in the archive below it. */
-function drawList() {
-  const el = document.getElementById('rList');
-  if (!el) return;
-  const own = list.filter(r => r.visibility === 'private' && !r.take);
-  const band = list.filter(r => !own.includes(r));
-  const main = band.filter(r => !r.archived), arch = band.filter(r => r.archived);
-  const open = load('akkoord.rec.archive', false) || arch.some(r => r.id === cur?.id);
-  const seg = `<div class="seg rmode" role="group" aria-label="Indeling"><button class="sm" data-mode="sessies" aria-pressed="${listMode === 'sessies'}">Sessies</button><button class="sm" data-mode="liedjes" aria-pressed="${listMode === 'liedjes'}">Per liedje</button></div>`;
-  const body = (rs: Rec[]) => listMode === 'liedjes' ? perSongHtml(rs) : sessiesHtml(rs);
-  el.innerHTML = app.me
-    ? (list.length ? `${seg}<ul class="rmain">${body(main) || '<li class="small pad">Nog niets van de band.</li>'}</ul>
-      ${own.length ? `<h4 class="rgrp" data-tip="Je eigen rondes en waar je bij meekijkt: alleen jullie zien ze. Publiceer er takes uit voor de band.">${icon('eye')} Mijn bronnen (${own.length})</h4><ul class="rown">${own.map(r => recItem(r)).join('')}</ul>` : ''}
-      ${arch.length ? `<details class="rarch"${open ? ' open' : ''}><summary data-tip="Opnames van meer dan een half jaar oud die niemand bewaarde, favoriet maakte of als referentie koos. Er wordt niets weggegooid.">${icon('archive')} Archief (${arch.length})</summary><ul>${body(arch)}</ul></details>` : ''}`
-      : '<p class="small pad">Nog geen opnames.</p>')
-    : '<p class="small pad">Opnames zijn van de band. Meld je aan met een uitnodiging (Band).</p>';
-  el.querySelector('details')?.addEventListener('toggle', e => store('akkoord.rec.archive', (e.target as HTMLDetailsElement).open));
-  $('rNew').hidden = !app.me;
+/** A row of the library was chosen: a private source opens in the editor for whoever may edit it, the rest to listen. */
+function openRow(r: LibRow) {
+  if (isSource(r) && r.state !== 'uploading') void openRec(r.id, true, undefined, true);
+  else void openRec(r.id);
 }
 
 // ---------- main pane ----------
@@ -775,7 +751,7 @@ function setOptions(sel?: number, label = 'Geen setlijst') {
   return `<option value="0">${label}</option>${sets.map(s => `<option value="${s.id}"${sel === s.id ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}`;
 }
 function formHtml() {
-  const f = newForm!, p = pend().filter(x => list.some(r => r.id === x.id && r.state === 'uploading' && !ups.has(r.id)));
+  const f = newForm!, p = pend().filter(x => pendRecs.some(r => r.id === x.id && !ups.has(r.id)));
   return `<form class="rform" id="rForm">
     <h2>Opname toevoegen</h2>
     <p class="small">Je opname begint privé. Controleer de voorgestelde hoofdstukken en publiceer alleen de nummers die de band mag horen.</p>
@@ -792,6 +768,13 @@ function formHtml() {
       <button type="button" data-a="record" data-tip="Neem nu op met de microfoon van dit apparaat; het gaat meteen naar de server, in stukjes, zodat er niets verloren gaat; alleen jij ziet het tot je het deelt">${icon('mic')} Opnemen in de browser</button>
       <button type="button" data-a="cancel">Annuleren</button></div>
   </form>`;
+}
+/** This device's interrupted uploads that the server still has (the form offers to continue them). */
+async function checkPend() {
+  const ps = pend();
+  const got = await Promise.all(ps.map(p => api<Rec>('GET', `/api/recordings/${p.id}`, undefined, true)));
+  pendRecs = got.filter(g => g.ok && g.j.state === 'uploading').map(g => g.j);
+  if (newForm && pendRecs.length) drawMain();
 }
 function formMeta() {
   const f = document.getElementById('rForm') as HTMLFormElement | null;
@@ -832,10 +815,11 @@ function uploadingHtml(r: Rec) {
 function votesFor(c: RChapter): TakeVote[] {
   return c.id && c.song && cur ? takes.filter(v => v.recording === cur!.id && v.chapter === c.id && v.song === c.song) : [];
 }
-function favHtml(c: RChapter) {
+/** The star: my favourite take of the chapter's song (labelled on a take page, where it is the only chapter). */
+function favHtml(c: RChapter, labelled = false) {
   if (!c.song) return '';
   const vs = votesFor(c), me = vs.some(v => v.member === app.me?.id);
-  return `<button class="sm rfav" data-a="fav" aria-pressed="${me}" aria-label="Mijn favoriete take" data-tip="${me ? 'Jouw favoriete take van dit liedje (klik om weg te halen)' : 'Kies dit als jouw favoriete take van dit liedje'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${vs.length ? ` ${avatarStack(vs.map(v => ({ id: v.member, name: v.name })), 16, 3)}` : ''}</button>`;
+  return `<button class="${labelled ? '' : 'sm '}rfav" data-a="fav"${labelled ? ' data-i="0"' : ''} aria-pressed="${me}" aria-label="Mijn favoriete take" data-tip="${me ? 'Jouw favoriete take van dit liedje (klik om weg te halen)' : 'Kies dit als jouw favoriete take van dit liedje'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${labelled ? ' Favoriet' : ''}${vs.length ? ` ${avatarStack(vs.map(v => ({ id: v.member, name: v.name })), 16, 3)}` : ''}</button>`;
 }
 function marksHtml(c: RChapter, i: number) {
   const ms = c.marks ?? [], form = markFor?.ch === i;
@@ -848,14 +832,22 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const song = c.song ? songs.find(s => s.id === c.song) : null;
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="Herhalen" data-tip="Dit hoofdstuk herhalen om mee te oefenen (snelheid kies je bij Snelheid)">${icon('repeat')}</button>`;
-  const keepBtn = `<button class="sm" data-a="ckeep" aria-pressed="${!!c.keep}" aria-label="Bewaard" data-tip="${c.keep ? 'Bewaard: een take om te houden (klik om weg te halen)' : 'Bewaren: een take om te houden; staat bovenaan bij het liedje en houdt de opname uit het archief'}">${icon('heart')}</button>`;
-  const omit = cur!.take ? '' : c.omit ? '<span class="romit" data-tip="Gaat niet mee als je de selectie publiceert">niet in selectie</span>' : pubHtml(c);
-  return `<li data-i="${i}" class="${[playing ? 'now' : '', c.omit ? 'omit' : ''].filter(Boolean).join(' ')}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${song ? ` <a href="/liedjes/${song.id}" class="small">liedje</a>` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''} ${omit}${song && factsOf(song.id) ? `<span class="small tfacts">${esc(factsOf(song.id))}</span>` : ''}</span>
-    ${favHtml(c)}${keepBtn}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}${c.gain ? ` · ${L.fmtDb(c.gain)}` : ''}</span>${marksHtml(c, i)}</li>`;
+  return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${song ? ` <a href="/liedjes/${song.id}" class="small">liedje</a>` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
+    ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
 
+/**
+ * The listening view of a recording, by what it is (UX §4d):
+ * - a private source (its uploader and helpers): minimal, since the editor is
+ *   its workspace: the player, a summary of what was published, Bewerken;
+ *   the rest under Meer;
+ * - a take: a clean listening page: name, song facts, pills, Favoriet,
+ *   Referentie, Bewaard, A/B, the conversation (Bewerken only for its
+ *   uploader and helpers);
+ * - a recording shared whole with the band: the player with its chapters.
+ */
 function playerHtml(r: Rec) {
   const t = now();
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
@@ -864,37 +856,48 @@ function playerHtml(r: Rec) {
     r.duration ? clock(r.duration) : '', r.uploaded_by ? `door ${esc(r.uploaded_by)}` : ''].filter(Boolean);
   const playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
   const sh = shortOf(r), prop = proposals.get(r.id);
+  const src = isSource(r), song = r.take ? takeSong(r) : 0, ch0 = r.chapters[0];
+  const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
+  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} Bewerken</button>`;
+  const more: string[] = [];
+  if (r.take) {
+    more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
+    if (isMine(r) && r.visibility === 'band') more.push(`<button class="sm" data-a="unshare" data-tip="De band ziet deze take niet meer; hij blijft bewaard met zijn gesprek en komt terug als je hem opnieuw publiceert">Uit de band halen</button>`);
+  } else {
+    if (src && isMine(r)) more.push(`<button class="sm" data-a="helpers" aria-pressed="${helpersOpen}" data-tip="Bandleden uitnodigen om mee te kijken en te helpen bewerken, voordat de band iets hoort">${icon('eye')} Meekijken${r.helpers.length ? ` (${r.helpers.length})` : ''}</button>`);
+    if (src && isMine(r)) more.push(`<button class="sm" data-a="share">${icon('users')} Hele bron delen, inclusief pauzes…</button>`);
+    if (r.visibility === 'band' && r.state === 'published') more.push('<button class="sm" data-a="unpublish">Terug naar concept</button>');
+    if (r.visibility === 'band' && isMine(r)) more.push('<button class="sm" data-a="unshare" data-tip="Alleen jij (en wie meekijkt) ziet hem dan weer; de band niet meer">Terug naar eigen ronde</button>');
+  }
+  if (pub.length && (r.visibility === 'band' || isMine(r))) more.push(`<button class="sm" data-a="srcdel" data-tip="De gepubliceerde nummers hebben hun eigen bestand en blijven gewoon te beluisteren">${icon('x')} Bron verwijderen${r.disk ? ` (${fmtBytes(r.disk)} vrij)` : ''}</button>`);
+  else if (r.visibility === 'band' || isMine(r)) more.push('<button class="sm" data-a="del">Verwijderen</button>');
+  const actions = src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
+    : r.take ? `${song && ch0 ? favHtml(ch0, true) : ''}
+        ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
+        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze take gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
+        ${song ? `<button data-a="ab" data-tip="Alle takes van dit liedje op een tijdlijn; kies er twee en wissel op dezelfde plek (A/B)">${icon('listen')} A/B vergelijken</button>` : ''}
+        ${r.visibility === 'band' ? `<button data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>` : ''}
+        ${edit}`
+    : `${edit}${r.visibility === 'band' && r.state === 'draft' ? `<button data-a="publish" data-tip="Iedereen in de band ziet de opname zonder concept-label">${icon('check')} Publiceren</button>` : ''}
+        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze opname gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
+        <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>`;
+  const marks = r.take && ch0 ? marksHtml(ch0, 0) : '';
   return `
     <div class="rhead">
-      <h2>${nameHtml(nameOf(r), 'span')}${r.state === 'draft' && r.visibility === 'band' ? ' <span class="rbadge">Concept</span>' : ''}</h2>
+      <h2>${nameHtml(nameOf(r), 'span')}${src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}</h2>
       <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
-      ${r.take && factsOf(takeSong(r)) ? `<p class="small tfacts">${icon('note')} ${esc(factsOf(takeSong(r)))}</p>` : ''}
-      ${r.take || r.visibility === 'band' ? `<div class="rpills">${pillsOf(r)}</div>` : ''}
-      ${r.take ? `<p class="small">${icon('share')} Een gepubliceerd nummer uit een langere opname: een eigen opname met een eigen gesprek en eigen favorieten.</p>` : ''}
+      ${r.take && factsOf(song) ? `<p class="small tfacts">${icon('note')} ${esc(factsOf(song))}</p>` : ''}
+      ${r.take || r.visibility === 'band' ? `<div class="rpills">${pillsOf(r, ['kept', 'faved'])}</div>` : ''}
       ${refHtml(r)}
-      ${r.take && r.batch && batchOf(r.batch) ? `<p class="small">Uit de sessie <a href="/opnames/sessie/${r.batch}">${esc(batchLabel(batchOf(r.batch)!))}</a></p>` : ''}
       ${r.take && r.source ? `<p class="small rsrc">Editie van <a href="/opnames/${r.source.id}">${esc(r.source.name)}</a> (je eigen bron; alleen jij ziet deze link)</p>` : ''}
-      ${roundHtml(r)}
-      ${publishedHtml(r)}
+      ${src ? roundHtml(r) : ''}
+      ${src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
-        ${canPublishSel(r) ? `<button${r.visibility === 'private' ? ' class="pri"' : ''} data-a="edpub"${r.chapters.length && !publishing.has(r.id) ? '' : ' disabled'} data-tip="Kies hoofdstukken: elk wordt een eigen opname (take) voor de band, zonder wat je overslaat${r.visibility === 'private' ? '; dit origineel blijft in je eigen ronde' : ''}">${icon('share')} ${publishing.has(r.id) ? 'Takes worden gemaakt…' : 'Selectie publiceren'}</button>` : ''}
-        ${canPublishSel(r) && changedPubs(r) && !publishing.has(r.id) ? `<button data-a="pubupd" data-tip="Wat je na het publiceren veranderde (randen, knippen, volume, titel) naar de band; gesprek en favorieten blijven">${icon('upload')} Bijwerken (${changedPubs(r)})</button>` : ''}
-        ${r.take && isMine(r) && r.visibility === 'band' ? `<button data-a="unshare" data-tip="De band ziet deze take niet meer; hij blijft bewaard met zijn gesprek en komt terug als je hem opnieuw publiceert">Uit de band halen</button>` : ''}
-        ${r.read_only ? '' : `<button${canPublishSel(r) && r.visibility === 'private' ? '' : ' class="pri"'} data-a="edit" data-tip="De editor: segmenten (liedjes en pauzes), wat de band overslaat, het volume en de voorstellen van de analyse">${icon('pencil')} Bewerken</button>`}
-        ${r.take && r.visibility === 'band' && takeSong(r) ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
-        ${r.take && r.visibility === 'band' ? `<button data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>` : ''}
-        ${r.visibility === 'private' && isMine(r) ? `<button data-a="helpers" aria-pressed="${helpersOpen}" data-tip="Bandleden uitnodigen om mee te kijken en te helpen bewerken, voordat de band hem ziet">${icon('eye')} Meekijken${r.helpers.length ? ` (${r.helpers.length})` : ''}</button>` : ''}
-        ${r.visibility === 'band' && r.state === 'draft' ? `<button data-a="publish" data-tip="Iedereen in de band ziet de opname zonder concept-label">${icon('check')} Publiceren</button>` : ''}
-        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze opname gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
-        <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>
-        <button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opnameopties" data-tip="Meer opnameopties">${icon('dots')}</button>
+        ${actions}
+        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${src ? 'meekijken, delen, verwijderen' : r.take ? 'downloaden, uit de band halen' : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
-      ${moreOpen ? `<div class="row rmore">
-        ${r.visibility === 'private' && isMine(r) ? `<button data-a="share">${icon('users')} Hele bron delen, inclusief pauzes…</button>` : ''}
-        ${r.visibility === 'band' && r.state === 'published' ? '<button class="sm" data-a="unpublish">Terug naar concept</button>' : ''}
-        ${r.visibility === 'band' && isMine(r) && !r.take ? '<button class="sm" data-a="unshare" data-tip="Alleen jij (en wie meekijkt) ziet hem dan weer; de band niet meer">Terug naar eigen ronde</button>' : ''}
-        ${r.visibility === 'band' || isMine(r) ? '<button class="sm" data-a="del">Verwijderen</button>' : ''}</div>` : ''}
+      ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
       ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
       <p class="small" id="rJobs">${jobsHtml(r)}</p>
       ${prop ? `<p class="small rnote">${icon('auto')} Er is een nieuw voorstel van de analyse. <button class="sm" data-a="edit">Bekijken in Bewerken</button></p>` : ''}
@@ -905,9 +908,9 @@ function playerHtml(r: Rec) {
     <div class="rwave"><canvas id="rCanvas" aria-label="Golfvorm: tik om te spoelen${loopMode ? ', sleep om een stuk te kiezen om te herhalen' : ''}"></canvas>
       <div class="rcl" id="rCl" data-tip="Klik hier om een opmerking op dat moment te plaatsen"></div></div>
     <div class="rtrans">
-      <button data-a="prev" aria-label="Vorig hoofdstuk" data-tip="Vorig hoofdstuk (Shift + ←)">${icon('prev')}</button>
+      ${r.chapters.length > 1 ? `<button data-a="prev" aria-label="Vorig hoofdstuk" data-tip="Vorig hoofdstuk (Shift + ←)">${icon('prev')}</button>` : ''}
       <button class="pri" data-a="play" id="rPlay" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauze (spatie)">${icon(playingHere ? 'pause' : 'play')}</button>
-      <button data-a="next" aria-label="Volgend hoofdstuk" data-tip="Volgend hoofdstuk (Shift + →)">${icon('next')}</button>
+      ${r.chapters.length > 1 ? `<button data-a="next" aria-label="Volgend hoofdstuk" data-tip="Volgend hoofdstuk (Shift + →)">${icon('next')}</button>` : ''}
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
       <span id="rNow" class="small"></span>
       <span class="sp"></span>
@@ -915,7 +918,7 @@ function playerHtml(r: Rec) {
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>
       <button class="sm" data-a="cmnew" aria-label="Opmerking bij de afspeelpositie" data-tip="Opmerking bij de afspeelpositie (C)">${icon('chat')}</button>
-      <label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>
+      ${r.skips.length || sh ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
       <span class="seg" role="group" aria-label="Volume">
         <button class="sm" data-a="norm" data-v="1" aria-pressed="${P.normOn()}" data-tip="Het niveau dat in Bewerken is ingesteld${r.proxy ? ' (de lichte versie van de server: gelijkmatig volume, snel geladen)' : ''}">${icon('gain')} Genormaliseerd</button>
         <button class="sm" data-a="norm" data-v="0" aria-pressed="${!P.normOn()}" data-tip="Het geüploade bestand, zonder normaliseren">Origineel</button>
@@ -923,9 +926,18 @@ function playerHtml(r: Rec) {
       <span class="seg"><button data-a="zout" aria-label="Uitzoomen" data-tip="Uitzoomen (Ctrl + scrollen zoomt waar de muis staat)">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie; scrol of sleep daarna over de golfvorm om te schuiven">+</button></span>
     </div>
     ${loopMode ? `<p class="small rloophint">${icon('repeat')} Sleep over de golfvorm om het stuk te kiezen dat herhaald wordt.</p>` : ''}
-    <h3>Hoofdstukken</h3>
-    <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">Geen hoofdstukken. Zet ze in Bewerken.</li>`}</ol>
+    ${marks ? `<div class="rtmarks" data-i="0">${marks}</div>` : ''}
+    ${!r.take && !src ? `<h3>Hoofdstukken</h3>
+    <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">Geen hoofdstukken. Zet ze in Bewerken.</li>`}</ol>` : ''}
     <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
+}
+/** A source's summary: what was published from it and the room it takes (the editor has the details). */
+function summaryHtml(r: Rec) {
+  const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn'), changed = changedPubs(r), songs = r.chapters.length;
+  const what = publishing.has(r.id) ? 'Takes worden gemaakt…'
+    : pub.length ? `${pub.length} ${pub.length === 1 ? 'nummer' : 'nummers'} gepubliceerd${changed ? `, ${changed} gewijzigd sinds publicatie` : ''}`
+    : songs ? `${songs} ${songs === 1 ? 'nummer' : 'nummers'}, nog niets gepubliceerd` : 'Nog geen nummers gevonden';
+  return `<p class="small rsum reds">${icon('share')} <span>${esc(what)}${r.disk ? ` · neemt ${fmtBytes(r.disk)} in` : ''}.</span> <span class="rsum-h">${pub.length ? 'In Bewerken zie je per nummer wat de band heeft.' : 'Kies in Bewerken welke nummers de band krijgt.'}</span></p>`;
 }
 /** A take's place as the band's reference for its song: who picked it and when. */
 function refHtml(r: Rec) {
@@ -935,10 +947,10 @@ function refHtml(r: Rec) {
 }
 /** A sessie: the takes one member published from one night. */
 function batchHtml(b: Batch) {
-  const takes = b.takes.map(id => list.find(x => x.id === id)).filter((x): x is Rec => !!x);
+  const takes = batchRecs;
   const total = takes.reduce((s, r) => s + (r.duration || 0), 0), q = P.queueState(), playing = P.isPlaying() ? P.playing()?.id : 0;
   return `<div class="rhead">
-      <h2>Sessie: ${esc(batchLabel(b))}</h2>
+      <h2>Sessie: ${esc(batchLabel(takes[0]))}</h2>
       <p class="small">${takes.length} ${takes.length === 1 ? 'take' : 'takes'}${total ? ` · ${clock(total)}` : ''} · gepubliceerd door ${esc(b.uploaded_by || 'iemand')}</p>
       ${b.text ? `<p class="rbtext">${esc(b.text)}</p>` : ''}
       <div class="row rbar"><button class="pri" data-a="ball"${takes.length ? '' : ' disabled'}>${icon('play')} Alles afspelen</button></div>
@@ -946,38 +958,28 @@ function batchHtml(b: Batch) {
     <ol class="rchaps rbtakes">${takes.map((r, i) => `<li data-i="${i}"${q.items[q.at] === r.id ? ' class="now"' : ''}><button class="sm" data-a="bone" aria-label="Afspelen vanaf hier">${icon(playing === r.id ? 'pause' : 'play')}</button>
       <span class="rt"><a href="/opnames/${r.id}">${nameHtml(nameOf(r))}</a>${badge(r)}${pillsOf(r, ['sessie', 'uploader'])}</span><span class="small rtime">${clock(r.duration)}</span></li>`).join('') || '<li class="small pad">Geen takes die je kunt zien.</li>'}</ol>`;
 }
-/** Open a sessie in the main pane. */
+/** Open a sessie in the main pane: its takes come whole (to play them as a queue). */
 export async function openBatch(id: number, push = true) {
   if (!await flushRecording()) return;
   newForm = null; cur = null; P.setViewing(0);
-  const g = await api<Batch>('GET', `/api/sessies/${id}`);
+  const [g, l] = await Promise.all([api<Batch>('GET', `/api/sessies/${id}`), api<Rec[]>('GET', `/api/recordings?batch=${id}`)]);
   batchCur = g.ok ? g.j : null;
-  if (batchCur) { const i = batches.findIndex(b => b.id === id); if (i >= 0) batches[i] = batchCur; else batches.unshift(batchCur) }
-  if (batchCur?.takes.some(t => list.find(r => r.id === t)?.unread)) {
-    for (const t of batchCur.takes) { const r = list.find(x => x.id === t); if (r) r.unread = false }
-    api('POST', `/api/sessies/${id}/seen`, undefined, true).then(() => refreshRecBadge());
+  batchRecs = batchCur && l.ok ? l.j : [];
+  if (batchCur?.unread || batchRecs.some(r => r.unread)) {
+    for (const r of batchRecs) { r.unread = false; patchRow(r.id, { unread: false }) }
+    api('POST', `/api/sessies/${id}/seen`, undefined, true).then(() => { refreshRecBadge(); libChanged() });
   }
   if (push) history.pushState(null, '', batchCur ? `/opnames/sessie/${id}` : '/opnames');
-  document.title = `${batchCur ? 'Sessie ' + batchLabel(batchCur) : 'Opnames'} · Akkoord`;
+  document.title = `${batchCur ? 'Sessie ' + batchLabel(batchRecs[0]) : 'Opnames'} · Akkoord`;
   drawList(); drawMain();
 }
 const canPublishSel = (r: Rec) => isMine(r) && !r.take && r.state !== 'uploading';
 const changedPubs = (r: Rec) => (r.published ?? []).filter(p => p.state === 'changed' && !r.chapters.find(c => c.id === p.chapter)?.omit).length;
-/** A source chapter's publication state (niet gepubliceerd / gepubliceerd / gewijzigd sinds publicatie / uit de band gehaald). */
-function pubHtml(c: RChapter) {
-  const r = cur!;
-  if (!r.published?.length && !canPublishSel(r)) return '';
-  const p = r.published?.find(x => x.chapter === c.id);
-  const label = PUB_NL[p?.state ?? 'none'];
-  return `<span class="rpub ${p?.state ?? 'none'}">${p?.take ? `<a href="/opnames/${p.take}">${label}</a>` : label}</span>`;
-}
 /** What was published from this recording, and freeing its space ("Bron verwijderen"). */
 function publishedHtml(r: Rec) {
   const pubs = (r.published ?? []).filter(p => p.state !== 'withdrawn');
   if (!pubs.length) return '';
-  const canDel = r.visibility === 'band' || isMine(r);
-  return `<div class="rnote small reds">${icon('share')} <span>${pubs.length} ${pubs.length === 1 ? 'nummer' : 'nummers'} gepubliceerd, elk als eigen opname met een eigen bestand.${r.disk ? ` Deze bron neemt ${fmtBytes(r.disk)} in.` : ''}</span>
-    ${canDel ? `<span><button class="sm" data-a="srcdel" data-tip="De gepubliceerde nummers hebben hun eigen bestand en blijven gewoon te beluisteren">${icon('x')} Bron verwijderen${r.disk ? ` (${fmtBytes(r.disk)} vrij)` : ''}</button></span>` : ''}</div>`;
+  return `<p class="small rsum reds">${icon('share')} <span>${pubs.length} ${pubs.length === 1 ? 'nummer' : 'nummers'} gepubliceerd, elk als eigen opname.${r.disk ? ` Deze bron neemt ${fmtBytes(r.disk)} in.` : ''}</span></p>`;
 }
 /** Who sees a private round. */
 function roundHtml(r: Rec) {
@@ -1301,11 +1303,10 @@ function drawWave() {
 
 // ---------- events ----------
 function bind() {
-  $('rNew').onclick = async () => { if (!await flushRecording()) return; cur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames'); drawList(); drawMain() };
-  $('rList').addEventListener('click', e => {
-    const md = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]');
-    if (md) { listMode = md.dataset.mode === 'liedjes' ? 'liedjes' : 'sessies'; store('akkoord.rec.mode', listMode); drawList(); return }
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (b) openRec(+b.dataset.id!);
+  $('vRec').addEventListener('click', async e => {
+    if (!(e.target as HTMLElement).closest('#rNew')) return;
+    if (!await flushRecording()) return;
+    cur = null; batchCur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames'); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
   const m = $('rMain');
@@ -1313,7 +1314,7 @@ function bind() {
     const t = e.target as HTMLInputElement;
     if (t.id === 'rFile' && newForm && t.files?.[0]) {
       const f = t.files[0], p = pend().find(x => x.name === f.name && x.size === f.size && x.modified === f.lastModified);
-      const r = p && list.find(x => x.id === p.id && x.state === 'uploading');
+      const r = p && pendRecs.find(x => x.id === p.id);
       if (r) { toast('Ik ga verder waar de upload bleef.', 4000, 'nod'); resume(r, f); return }
       const day = (m.querySelector('[name=day]') as HTMLInputElement)?.value;
       newForm.file = f;
@@ -1339,6 +1340,7 @@ function bind() {
       if (!r.ok) { toast('Dat lukte niet.'); return }
       cur.helpers = r.j.helpers; helpersOpen = false;
       const l = list.find(x => x.id === cur!.id); if (l) l.helpers = r.j.helpers;
+      patchRow(cur.id, { helpers: r.j.helpers });
       toast(ids.length ? `${ids.map(memberName).join(', ')} ${ids.length === 1 ? 'kijkt' : 'kijken'} mee.` : 'Niemand kijkt meer mee.', 4000, 'nod');
       drawList(); drawMain(); return;
     }
@@ -1397,7 +1399,7 @@ async function action(b: HTMLElement, a: string, i: number) {
   if (a === 'record') { const meta = formMeta(); newForm = null; await recorderAction('start', meta); return }
   if (a?.startsWith('rec')) { await recorderAction(a, formMeta()); return }
   if ((a === 'ball' || a === 'bone') && batchCur) {
-    const takes = batchCur.takes.map(id => list.find(x => x.id === id)).filter((x): x is Rec => !!x);
+    const takes = batchRecs;
     const k = a === 'ball' ? 0 : i, q = P.queueState();
     if (a === 'bone' && P.playing()?.id === takes[k]?.id) { P.toggle(); drawMain(); return }
     if (q.at >= 0 && q.items.join() === takes.map(t => t.id).join() && a === 'ball') { P.toggle(); drawMain(); return }
@@ -1436,10 +1438,12 @@ async function action(b: HTMLElement, a: string, i: number) {
       if (!c.reference) refs.push(r.j as SongRef);
       for (const x of list) x.reference = refs.some(y => y.recording === x.id);
       c.reference = !c.reference;
+      libChanged(); // the song's other take may have been the reference
       toast(c.reference ? `De referentie voor ${songTitle(song) || 'dit liedje'}: de band speelt en luistert hiermee.` : 'Geen referentie meer voor dit liedje.', 4000, c.reference ? 'nod' : undefined);
       drawList(); drawMain(); break;
     }
     case 'xshare': await shareToSpace(b, c); break;
+    case 'ab': { const song = takeSong(c); if (song) openSongRecs(song); break }
     case 'more': moreOpen = !moreOpen; drawMain(); document.querySelector<HTMLElement>('#rMain [data-a=more]')?.focus({preventScroll:true}); break;
     case 'publish':
       c.state = 'published'; await save();
@@ -1457,7 +1461,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       }
       Object.assign(c, { visibility: r.j.visibility, shared_at: r.j.shared_at, state: r.j.state, rev: r.j.rev });
       const l = list.find(x => x.id === c.id); if (l) Object.assign(l, { visibility: c.visibility, state: c.state });
-      helpersOpen = false;
+      helpersOpen = false; libChanged();
       toast('De hele bron is gedeeld met de band.', 5000, 'nod');
       drawList(); drawMain(); break;
     }
@@ -1466,6 +1470,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       if (!r.ok) { toast('Dat lukte niet.'); return }
       c.visibility = 'private';
       const l = list.find(x => x.id === c.id); if (l) l.visibility = 'private';
+      libChanged();
       toast(c.take ? 'Uit de band gehaald: de take blijft bewaard en komt terug als je opnieuw publiceert.' : 'Weer je eigen ronde: alleen jij (en wie meekijkt) ziet hem.', 5000);
       drawList(); drawMain();
     }); break;
@@ -1481,6 +1486,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       if (!r.ok) { toast('Dat lukte niet.'); return }
       c.kept = !!r.j.kept;
       const l = list.find(x => x.id === c.id); if (l) { l.kept = c.kept; if (c.kept) l.archived = false }
+      patchRow(c.id, { kept: c.kept });
       toast(c.kept ? 'Bewaard: deze opname gaat niet naar het archief.' : 'Niet meer bewaard.', 3000, c.kept ? 'nod' : undefined);
       listAt = 0; drawList(); drawMain(); break;
     }
@@ -1702,11 +1708,12 @@ export async function recSong(id: number | null) {
   const n = l.filter(r => r.state !== 'uploading' && r.chapters.some(c => c.song === id)).length;
   b.innerHTML = `${icon('wave')}<span class="tkl"> Opnames</span>${n ? ` <span class="tkn">${n}</span>` : ''}`;
 }
-function openSongRecs() {
-  if (!barSong) return;
-  const el = inspector('Opnames van dit liedje');
+/** The song's takes on a timeline with the reference and A/B (the song bar's Opnames, a take's A/B vergelijken). */
+function openSongRecs(song = barSong) {
+  if (!song) return;
+  const el = inspector(`Opnames van ${songTitle(song) || 'dit liedje'}`);
   const box = document.createElement('div'); box.id = 'sRecs'; el.append(box);
-  void songRecordings(box, barSong);
+  void songRecordings(box, song);
 }
 
 /** "Delen met andere band…": the take as a card in a shared space's channel (only takes cross; the server checks). */
@@ -1742,11 +1749,14 @@ async function shareToSpace(anchor: HTMLElement, r: Rec) {
 export async function showRecordings(id: number | null, edit = false, batch = 0) {
   if (!edit && editing) leaveEditor(false);
   await refresh();
+  // The library: drawn once (and again for another member), fetched again when something changed.
+  if (libFor !== owner()) { libFor = owner(); drawLibrary(); libStale = true }
+  if (libStale) { libStale = false; void reloadLibrary(true) }
   if (batch) { await openBatch(batch, false); return }
   batchCur = null;
   const q = new URLSearchParams(location.search), t = q.get('t');
   if (id === null && !await flushRecording()) return;
-  if (id === null && q.get('dag')) { cur = null; newForm = { day: q.get('dag')!, file: null } }
+  if (id === null && q.get('dag')) { cur = null; newForm = { day: q.get('dag')!, file: null }; void checkPend() }
   else if (id !== null && (id !== cur?.id || t !== null || edit !== editing)) await openRec(id, false, t !== null ? +t : undefined, edit);
   else if (id === null && !newForm) cur = null;
   P.setViewing(cur?.id ?? 0);
@@ -1755,27 +1765,25 @@ export async function showRecordings(id: number | null, edit = false, batch = 0)
 }
 
 const CSS = `${EDITION_CSS}
-#vRec{display:none}#vRec.active{display:grid;grid-template-columns:270px minmax(0,1fr);width:100%}
-#vRec .slist li button{padding-right:9px}
-#rList li>.tpills{padding:0 10px 6px}#rList .rnm{display:block;font-weight:700;overflow-wrap:anywhere}
+#vRec{display:none}#vRec.active{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:0}
+#vRec.active>.recm{display:none}
+/* Open next to the library on wide screens (the detail gets the room), a page of its own below that. */
+@media (min-width:1101px){#vRec.active.has-rec{grid-template-columns:minmax(340px,34%) minmax(0,1fr)}#vRec.active.has-rec>.recm{display:block}#vRec.has-rec #rBack{display:none}}
+@media (max-width:1100px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
+.rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
+.rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
+.rbar .rfav .avs{margin-left:4px}
 .rpills{margin:2px 0 4px}.rpills .tpills{margin:0}
 .rhead h2 .tname{font-weight:inherit}.rhead h2 .tsub{font-size:.7em}
 .rdaytakes{list-style:none;margin:2px 0 0 10px;padding:0 0 0 10px;border-left:2px solid var(--line);display:grid;gap:3px;font-size:13px}
 .rdaytakes a{color:inherit;text-decoration:none}.rdaytakes a:hover .tname{text-decoration:underline}
 .rsong a{min-width:0;flex:1 1 160px}.rchaps .rt .tfacts{display:block}
-.rmode{display:flex;margin:8px 10px 4px}.rmode button{flex:1}
-#rList ul{list-style:none;margin:0;padding:0}
-.rbatch>a{display:grid;gap:1px;padding:7px 10px;color:inherit;text-decoration:none;border-radius:8px}.rbatch>a:hover b{text-decoration:underline}.rbatch>a.cur{background:var(--card)}
-.rbatch>a .ic{width:14px;height:14px;vertical-align:-2px;color:var(--mut)}
-.rbatch>ul,.rsg>ul{padding-left:12px!important;border-left:2px solid var(--line);margin-left:12px!important}
-.rsg>b{display:block;padding:8px 10px 2px}
-.rgrp{margin:14px 10px 2px;font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center}
 .rbadge.ref{background:color-mix(in srgb,#1c7ed6 22%,var(--card))}
 .rbtext{margin:0;padding:6px 10px;border-left:3px solid var(--acc);background:var(--card);border-radius:0 8px 8px 0;white-space:pre-wrap;max-width:70ch}
 .rbtakes>li .rt{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .rbadge{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,#d9a400 25%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap}
 h2 .rbadge{font-size:12px}
-.recm{overflow:auto;min-height:0;padding:16px 20px 60px}#rBack{display:none}
+.recm{overflow:auto;min-height:0;padding:16px 20px 60px}
 body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .rec-decision{width:min(92vw,480px);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:0 16px 16px;overflow-wrap:anywhere}
 .rec-decision header{display:grid;grid-template-columns:1fr auto;align-items:center;position:sticky;top:0;background:var(--bg);padding-block:12px;gap:8px}
@@ -1826,7 +1834,6 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .rday.new{box-shadow:inset 3px 0 0 var(--acc)}
 .pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--acc)}
 .redit .seg button[disabled]{opacity:.4}
-@media (max-width:900px){#vRec.active{grid-template-columns:minmax(0,1fr)}#vRec.has-rec .slist{display:none}#vRec:not(.has-rec) .recm{display:none}#rBack{display:inline-block}}
 @media(max-width:700px),(max-height:500px){
   #vRec .recm{padding:8px 10px 24px}
   #rBack{margin-bottom:6px;min-height:36px}
@@ -1856,6 +1863,7 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
  */
 async function studioPublish(ids: string[]) {
   if (!cur) return;
+  if (!ids.length) { await publishSelection(cur); return } // nothing picked: the saved choice, in the dialog
   if (saving) await saving;
   if (dirty) await save();
   const chapters = cur.chapters.filter(c => c.id && ids.includes(c.id)).map(c => c.id!);
@@ -1897,14 +1905,25 @@ const studioHost = {
   setOptions: () => cur ? setOptions(cur.own_setlist, cur.event && cur.setlist && !cur.own_setlist ? 'Setlijst van de afspraak' : 'Geen setlijst') : '',
   assignSetlist: () => assignSetlist(),
   publishSelection: (ids: string[]) => studioPublish(ids),
+  canPublish: () => !!cur && canPublishSel(cur),
+  publishing: () => !!cur && publishing.has(cur.id),
+  publishUpdate: async () => { if (cur) await publishSelection(cur, false) },
   close: () => leaveEditor(),
 };
 
 export function initRecordings() {
   const v = $('vRec');
-  v.innerHTML = `<aside class="slist" aria-label="Opnames"><button class="pri" id="rNew">${icon('upload')} Opname toevoegen</button><div id="rList"></div></aside>
-    <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de lijst">${icon('back')}</button><div id="rMain"></div></section>`;
-  document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
+  v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
+    <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
+  document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
+  initLibrary($('rLib'), {
+    open: r => openRow(r),
+    openBatch: id => { void openBatch(id) },
+    current: () => ({ id: cur?.id ?? 0, batch: batchCur?.id ?? 0 }),
+    badge: r => badge(r),
+    songs: () => songs, sets: () => sets, members: () => members,
+    clock,
+  });
   P.initPlayer();
   P.onPlayer(e => { if (active() && mine()) tickUI(); if (e === 'state' && active() && batchCur) drawMain() });
   initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
@@ -1925,16 +1944,22 @@ export function initRecordings() {
   const sb = document.createElement('button');
   sb.id = 'sRecBtn'; sb.hidden = true;
   sb.dataset.tip = 'De opnames van dit liedje: een tijdlijn van takes, de referentie van de band en A/B vergelijken';
-  sb.onclick = openSongRecs;
+  sb.onclick = () => openSongRecs();
   $('sInfo').before(sb);
   // The editor's "Selectie publiceren": the dialog with its songs ticked.
   onEditionRequest(async ({ recording, chapters }) => { if (cur?.id === recording) await publishSelection(cur, true, chapters) });
   bind();
   addEventListener('resize', () => drawWave());
   addEventListener('keydown', e => {
-    if (document.querySelector('dialog[open]') || !active() || !cur || cur.state === 'uploading' || !$('stage').hidden || studioOpen()) return;
+    if (document.querySelector('dialog[open]') || !active() || !$('stage').hidden || studioOpen()) return;
     const t = e.target as HTMLElement;
     if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return;
+    // The library: "/" searches; Esc closes what is open next to it (back to the list, on its row).
+    if (e.key === '/' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); focusLibrarySearch(); return }
+    if (e.key === 'Escape' && (cur || batchCur || newForm) && !inspectorOpen() && !document.querySelector('.pop.ctx')) {
+      const id = cur?.id ?? 0; e.preventDefault(); newForm = null; void openRec(null).then(() => focusLibraryRow(id)); return;
+    }
+    if (t.closest('#rLib') || !cur || cur.state === 'uploading') return;
     if ((e.key === ' ' && t.closest('button,a')) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === ' ') { e.preventDefault(); toggle() }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -1955,9 +1980,9 @@ export function initRecordings() {
     if (identity && identity !== owner()) {
       clearTimeout(saveT); dirty = false; unresolved = null;
       for (const u of ups.values()) { u.failed = true; URL.revokeObjectURL(u.url) }
-      ups.clear(); list = []; cur = null; P.closePlayer(); closeStudio();
+      ups.clear(); list = []; cur = null; batchCur = null; libFor = ''; P.closePlayer(); closeStudio();
       document.querySelectorAll<HTMLDialogElement>('.rec-decision').forEach(d => d.close());
-      if (active()) { drawMain(); drawList() }
+      if (active()) { drawMain(); drawLibrary(); libFor = owner(); void reloadLibrary() }
     }
     identity = owner(); refreshRecBadge();
   });
@@ -1970,7 +1995,7 @@ export function initRecordings() {
       if (j.state === 'done' && j.kind === 'chapter' && cur?.id === j.recording) exportJobDone(j.chapter!);
       if (j.kind === 'publish' && publishing.has(j.recording)) {
         if (j.state === 'done') await publishedDone(j.recording);
-        else if (j.state === 'failed') { publishing.delete(j.recording); toast(`Publiceren lukte niet op de server${j.error ? ` (${j.error})` : ''}. Je opname is niet veranderd.`, 7000); if (cur?.id === j.recording) drawMain() }
+        else if (j.state === 'failed') { publishing.delete(j.recording); toast(`Publiceren lukte niet op de server${j.error ? ` (${j.error})` : ''}. Je opname is niet veranderd.`, 7000); if (cur?.id === j.recording) { drawMain(); studioChanged() } }
       }
       return;
     }
@@ -1990,16 +2015,19 @@ export function initRecordings() {
     if (e.path === '/api/recordings/refs') {
       const x = await api<SongRef[]>('GET', '/api/recordings/refs', undefined, true);
       if (x.ok) { refs = x.j; for (const r of list) r.reference = refs.some(y => y.recording === r.id); if (cur) cur.reference = refs.some(y => y.recording === cur!.id) }
-      if (active()) { drawList(); if (!dirty) drawMain() }
+      libChanged();
+      if (active() && !dirty) drawMain();
       return;
     }
     if (e.path?.startsWith('/api/recordings/takes')) { const k = await api<TakeVote[]>('GET', '/api/recordings/takes'); if (k.ok) { takes = k.j; if (active() && cur && !dirty) drawMain() } return }
     const cm = /^\/api\/recordings\/(\d+)\/comments/.exec(e.path ?? '');
     if (cm) { if (active() && cur?.id === +cm[1]) await commentsChanged(+cm[1]); return }
+    libChanged();
     if (!active()) return;
-    const [r, bs] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), api<Batch[]>('GET', '/api/sessies')]);
-    if (bs.ok) { batches = bs.j; if (batchCur) { batchCur = batches.find(b => b.id === batchCur!.id) ?? batchCur; if (!dirty) drawMain() } }
-    if (r.ok) { list = r.j; listAt = Date.now(); drawList() }
+    if (batchCur) {
+      const id = batchCur.id, [g, l] = await Promise.all([api<Batch>('GET', `/api/sessies/${id}`, undefined, true), api<Rec[]>('GET', `/api/recordings?batch=${id}`, undefined, true)]);
+      if (batchCur?.id === id && g.ok && l.ok) { batchCur = g.j; batchRecs = l.j; if (!dirty) drawMain() }
+    }
     if (cur && !dirty && !saving && !markFor && e.path?.startsWith(`/api/recordings/${cur.id}`)) {
       const g = await api<Rec>('GET', `/api/recordings/${cur.id}`);
       if (!cur || dirty || saving || (g.ok && g.j.id !== cur.id)) return;

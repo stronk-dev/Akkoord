@@ -36,6 +36,8 @@ export interface StudioRec {
   gain?: number; norm?: boolean; peak_ref?: number | null; proxy?: string; peak_rate?: number; uploader?: number;
   /** Editions: recordings published from chosen songs of this one (the source stays private), or the source of this one. */
   editions?: { id: number; name: string }[]; source?: { id: number; name: string } | null;
+  /** A source's chapters as the band has them (server: published), and whether this is a take. */
+  published?: { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number }[]; take?: boolean;
 }
 export interface Proposal { chapters: Chapter[]; skips: T.Span[] }
 export interface StudioHost {
@@ -76,6 +78,10 @@ export interface StudioHost {
   assignSetlist(): Promise<void>;
   /** "Selectie publiceren als eigen opname": the chosen songs (chapter ids, in time order) become a recording of their own. */
   publishSelection(chapters: string[]): Promise<void>;
+  /** Publishing (UX §4d): may this member publish (the uploader), is it busy, and "Bijwerken": republish the changed songs. */
+  canPublish(): boolean;
+  publishing(): boolean;
+  publishUpdate(): Promise<void>;
   close(): void;
 }
 
@@ -286,7 +292,7 @@ function shell(): string {
       <button class="sm" data-v="song" data-tip="Liedje maken (N): deze pauze is toch een liedje.">${icon('plus')} Liedje maken</button>
       <button class="sm" data-v="remove" data-tip="Verwijderen (Delete): het liedje wordt een pauze. Het geluid blijft staan.">${icon('x')} Verwijderen</button>
       <span class="re-div"></span>
-      <button class="sm re-pub" data-e="pubsel" id="rePub" data-tip="Selectie publiceren als eigen opname: de gekozen liedjes (Shift- of Cmd-klik, of vink ze aan in Alle segmenten) worden een aparte opname voor de band. Deze opname en het geluid ervan blijven privé.">${icon('share')} Selectie publiceren <b id="rePubN"></b></button>
+      <button class="sm re-pub" data-e="pubsel" id="rePub">${icon('share')} <span id="rePubL">Selectie publiceren</span> <b id="rePubN"></b></button>
       <span class="re-div"></span>
       <button class="sm" data-e="snap" id="reSnap" aria-pressed="${host.snapOn()}" data-tip="Naar stilte: een rand die je loslaat springt naar het stilste punt in de buurt (houd Alt ingedrukt voor precies waar je hem zet)">${icon('magnet')} Naar stilte</button>
       <span class="seg"><button class="sm" data-e="undo" id="reUndo" aria-label="Ongedaan maken" data-tip="Ongedaan maken (Ctrl/Cmd + Z)">${icon('undo')}</button><button class="sm" data-e="redo" id="reRedo" aria-label="Opnieuw" data-tip="Opnieuw (Shift + Ctrl/Cmd + Z)">${icon('redo')}</button></span>
@@ -332,10 +338,24 @@ function drawSource() {
   ].join(' ');
 }
 
+/** Chapters whose take differs from the source now (and are still in the selection): "Bijwerken (n)". */
+const changedN = () => { const r = rec(); return r ? (r.published ?? []).filter(p => p.state === 'changed' && !r.chapters.find(c => c.id === p.chapter)?.omit).length : 0 };
 function drawTools() {
-  const n = pickedChapters().length, pb = root.querySelector<HTMLButtonElement>('#rePub'), pn = root.querySelector('#rePubN');
-  if (pb) pb.disabled = !n;
-  if (pn) pn.textContent = n ? `(${n})` : '';
+  const n = pickedChapters().length, pb = root.querySelector<HTMLButtonElement>('#rePub'), pn = root.querySelector('#rePubN'), pl = root.querySelector('#rePubL');
+  // One publishing action: the songs picked here, else Bijwerken for what changed since, else the saved choice in the dialog.
+  const r = rec()!, upd = !n && changedN() > 0, busy = host.publishing();
+  if (pb) {
+    pb.hidden = !!r.take;
+    pb.disabled = busy || !host.canPublish() || !r.chapters.length;
+    pb.dataset.e = upd ? 'pubupd' : 'pubsel';
+    pb.classList.toggle('pri', upd || n > 0);
+    pb.dataset.tip = !host.canPublish() ? 'Alleen wie de opname uploadde, publiceert voor de band.' : busy ? 'De takes worden gemaakt…'
+      : upd ? 'Bijwerken: wat je na het publiceren veranderde (randen, knippen, volume, titel) naar de band; gesprek en favorieten blijven'
+      : n ? 'De gekozen liedjes publiceren: elk wordt een eigen take voor de band. Deze opname en het geluid ervan blijven privé.'
+      : 'Selectie publiceren: kies welke nummers elk een eigen take voor de band worden (Shift- of Cmd-klik kiest liedjes hier). Deze opname blijft privé.';
+  }
+  if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? 'Bijwerken' : 'Selectie publiceren';
+  if (pn) pn.textContent = n ? `(${n})` : upd ? `(${changedN()})` : '';
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-v]')) {
     const v = b.dataset.v as Verb, p = v === 'link' ? { doc: {} as T.Doc, text: '' } : plan(v);
     b.disabled = !p.doc;
@@ -376,6 +396,7 @@ function segHtml(): string {
   return `<section class="re-card re-seg">
     <h3><span class="re-kind ${s.kind}" style="--c:${segColor(s)}">${s.kind === 'song' ? 'Liedje' : 'Pauze'}</span> ${i + 1} van ${ss.length}${s.skip ? ' <span class="rbadge">Overgeslagen</span>' : ''}</h3>
     ${c ? titleField(c) : ''}
+    ${c && pubChip(c) ? `<p class="re-f re-pubrow small">Voor de band ${pubChip(c)}</p>` : ''}
     <label class="re-f" data-tip="Koppelen aan liedje: welk liedje van de band dit is${s.kind === 'pause' ? ' (de pauze wordt dan dat liedje)' : ''}">Liedje <select id="reSong"><option value="0">${s.kind === 'song' ? 'Geen liedje' : 'Kies om er een liedje van te maken'}</option>${host.songs().map(x => `<option value="${x.id}"${c?.song === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
     <div class="re-f">Begin ${nudger('start')}</div>
     <div class="re-f">Eind ${nudger('end')}</div>
@@ -402,6 +423,20 @@ function titleField(c: Chapter & { song?: number }): string {
   const facts = songFacts(host.songs().find(x => x.id === c.song));
   return `<p class="re-songh"><b>${esc(st)}</b>${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</p>
     <label class="re-f" id="reTitleL">Ondertitel <input id="reTitle" value="${esc(subtitleOf(c.title, st))}" maxlength="120" placeholder="bv. eerste poging, warming-up" aria-label="Ondertitel (bv. eerste poging, warming-up)"></label>`;
+}
+
+const PUB: Record<string, [string, string]> = {
+  none: ['niet gepubliceerd', 'De band heeft dit nummer nog niet'],
+  published: ['gepubliceerd', 'De band heeft dit nummer als eigen take: naar de take'],
+  changed: ['gewijzigd', 'Veranderd sinds het publiceren: Bijwerken geeft de band de nieuwe versie (naar de take)'],
+  withdrawn: ['uit de band', 'Uit de band gehaald: publiceer opnieuw om hem terug te brengen'],
+};
+/** A song segment's publication state as a chip (a source only): niet gepubliceerd / gepubliceerd → / gewijzigd. */
+function pubChip(c: Chapter | undefined): string {
+  const r = rec();
+  if (!c || !r || r.take || (!r.published?.length && !host.canPublish())) return '';
+  const p = r.published?.find(x => x.chapter === c.id), st = p?.state ?? 'none', [label, tip] = PUB[st];
+  return p?.take ? `<a class="re-chip ${st}" href="/opnames/${p.take}" data-tip="${esc(tip)}">${label} →</a>` : `<span class="re-chip ${st}" data-tip="${esc(tip)}">${label}</span>`;
 }
 
 function pickHtml(): string {
@@ -461,7 +496,7 @@ function suggHtml(): string {
 function listHtml(): string {
   const ss = segs(), i = selIdx(ss), d = doc();
   return `<details class="re-card" id="reList"${load('akkoord.re.list', true) ? ' open' : ''}><summary><h3>${icon('list')} Alle segmenten</h3> <span class="small">${d.chapters.length} liedjes · ${clock(T.skippedTime(d))} overgeslagen</span></summary>
-    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="Kiezen voor een eigen opname" data-tip="Kiezen voor Selectie publiceren als eigen opname">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button></li>`).join('')}</ol>
+    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="Kiezen voor een eigen opname" data-tip="Kiezen voor Selectie publiceren als eigen opname">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button>${s.kind === 'song' ? pubChip(rec()!.chapters[s.ch]) : ''}</li>`).join('')}</ol>
   </details>`;
 }
 
@@ -858,11 +893,11 @@ async function action(a: string, b: HTMLElement) {
     case 'pickall': picked = new Set(r.chapters.map(chKey)); drawAll(); return;
     case 'picknone': picked.clear(); drawAll(); return;
     case 'pubsel': {
-      const chs = pickedChapters();
-      if (!chs.length) { toast('Kies eerst liedjes: Shift- of Cmd-klik op een liedje, of vink ze aan in Alle segmenten.', 5000); return }
-      await host.publishSelection(chs.map(c => c.id ?? '').filter(Boolean));
+      // The picked songs, or (none picked) the saved choice in the dialog.
+      await host.publishSelection(pickedChapters().map(c => c.id ?? '').filter(Boolean));
       return;
     }
+    case 'pubupd': await host.publishUpdate(); return;
   }
 }
 
@@ -1216,7 +1251,12 @@ label.chk.re-f{display:flex;color:var(--ink)}
 .re-sugs{list-style:none;margin:0;padding:0;display:grid;gap:3px}.re-sugs li{display:flex;gap:3px;align-items:center}.re-sugo{flex:1;justify-content:flex-start;text-align:left}
 .re-sens{display:flex;align-items:center;gap:6px}.re-sens input{flex:1;min-width:80px}
 .re-segs{list-style:none;margin:0;padding:0;display:grid;gap:2px;max-height:300px;overflow:auto}
-.re-segs li{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center}.re-segs input{margin:0 4px}
+.re-segs li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center}
+.re-chip{font-size:11px;font-weight:600;white-space:nowrap;border-radius:20px;padding:0 7px;line-height:1.6;border:1px solid var(--line);color:var(--mut);text-decoration:none;margin-left:4px}
+.re-chip.published{color:var(--ink);background:color-mix(in srgb,#2f9e44 22%,var(--card));border-color:transparent}
+.re-chip.changed{color:var(--ink);background:color-mix(in srgb,#d9a400 28%,var(--card));border-color:transparent}
+a.re-chip:hover{text-decoration:underline}
+.re-pubrow{display:flex;gap:6px;align-items:center;margin:2px 0}.re-segs input{margin:0 4px}
 .re-pick{border-color:var(--acc)}.re-pl{margin:0;padding-left:20px;display:grid;gap:2px}
 .re-eds a,.re-ed{color:var(--sup)}.rbadge .ic{width:12px;height:12px;vertical-align:-2px}
 .re-segs button{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:6px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:4px 6px;border-radius:6px;min-height:30px}
@@ -1232,7 +1272,7 @@ label.chk.re-f{display:flex;color:var(--ink)}
   .re-helpbox dt:not(:first-child){margin-top:8px}
 }
 @media(pointer:coarse),(max-width:900px){
-  .re-segs li{grid-template-columns:34px minmax(0,1fr)}
+  .re-segs li{grid-template-columns:34px minmax(0,1fr) auto}
   .re-segs input[data-pick]{width:24px;height:24px}
   .re-top [data-e=help]{min-width:34px}
 }
