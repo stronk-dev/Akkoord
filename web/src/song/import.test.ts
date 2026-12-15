@@ -45,7 +45,8 @@ test('chord sheets, plain lyrics, malformed data and bracketed vocal text',()=>{
 test('repeat markers expand across vocal lines without dropping bars', () => {
   const song = combine('Title: Hemel\n[Couplet]\n| Am | G D | x2', readImport(lrc));
   const lines = parseSong(song).sections[0].lines;
-  assert.deepEqual(lines.map(l=>l.kind==='pair' && l.chords.trim()), ['| Am |','| G  D |','| Am |','| G        D |']);
+  // Untimed lines: after the pickup "De", by syllable with a held last note (place.ts).
+  assert.deepEqual(lines.map(l=>l.kind==='pair' && l.chords.trim()), ['| Am |','|    G         D |','| Am |','| G              D |']);
   assert.doesNotMatch(song,/x2/);
 });
 
