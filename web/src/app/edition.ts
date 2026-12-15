@@ -121,6 +121,21 @@ export async function browserTake(r: EdRec, i: number, file: File | undefined, p
   return done.j.id;
 }
 
+/**
+ * The editor (recstudio.ts) asks to publish its chosen songs with the
+ * cancelable window event `akkoord:edition` ({recording, chapters: chapter
+ * ids in time order}); this takes it (preventDefault, so the editor does not
+ * say "not available") and runs the publishing flow.
+ */
+export function onEditionRequest(run: (d: { recording: number; chapters: string[] }) => void | Promise<void>) {
+  addEventListener('akkoord:edition', e => {
+    const d = (e as CustomEvent).detail;
+    if (!d || typeof d.recording !== 'number' || !Array.isArray(d.chapters)) return;
+    e.preventDefault();
+    void run(d);
+  });
+}
+
 export const EDITION_CSS = `
 #rReview{width:min(580px,94vw);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
 #rReview::backdrop{background:#12141d88}

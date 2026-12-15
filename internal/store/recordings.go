@@ -332,9 +332,10 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 		peaks = string(r.Peaks)
 	}
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
-		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
-		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec, now(), now())
+		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
+		r.Gain, r.Norm || r.SourceRev == 0, now(), now()) // uploads start normalised; a take has its source's levels
 	if err != nil {
 		return Recording{}, err
 	}

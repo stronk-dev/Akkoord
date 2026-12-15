@@ -447,16 +447,37 @@ type recView struct {
 	store.Recording
 	Jobs      []jobView    `json:"jobs,omitempty"`
 	Published []chapterPub `json:"published,omitempty"`
+	Editions  []takeRef    `json:"editions,omitempty"` // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
+	SourceRef *takeRef     `json:"source,omitempty"`   // a take's source, for its uploader only (the editor's "Editie van")
 	Disk      int64        `json:"disk,omitempty"`
 }
 
-// fullView is view plus the publication and disk use (rec was checked visible).
+// takeRef names a take or a take's source.
+type takeRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// fullView is view plus the publication and disk use (rec was checked
+// visible). A take names its source only to its uploader (the source's
+// uploader too), and only while the source exists: never to the band.
 func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 	v := s.view(rec)
-	if rec.Parent == 0 && rec.State != "uploading" {
-		m := member(r)
-		v.Published = s.publication(r.Context(), m.Workspace.ID, rec, m.ID)
-		v.Disk = s.diskUse(rec)
+	if rec.Parent != 0 || rec.State == "uploading" {
+		return v
+	}
+	m := member(r)
+	v.Published = s.publication(r.Context(), m.Workspace.ID, rec, m.ID)
+	for _, p := range v.Published {
+		if p.Take != 0 {
+			v.Editions = append(v.Editions, takeRef{p.Take, p.Name})
+		}
+	}
+	v.Disk = s.diskUse(rec)
+	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {
+		if src, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.Source); err == nil && src.Uploader == m.ID && src.Parent == 0 {
+			v.SourceRef = &takeRef{src.ID, src.Name}
+		}
 	}
 	return v
 }

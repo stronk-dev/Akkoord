@@ -306,7 +306,7 @@ func TestConversationsMigration(t *testing.T) {
 	}
 }
 
-// 0020: published takes and keepers. Existing recordings keep their round
+// 0021: published takes and keepers. Existing recordings keep their round
 // and stay whole (unlike the private-draft model it replaces, nothing is
 // demoted); one published take per source chapter, more takes per source;
 // a take's link to its source is severed, not cascaded, when the source goes.
@@ -317,7 +317,7 @@ func TestRecordingTakesMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if err := migrateTo(ctx, conn, 19); err != nil {
+	if err := migrateTo(ctx, conn, 20); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(`INSERT INTO workspaces(id, name) VALUES (1, 'Band');

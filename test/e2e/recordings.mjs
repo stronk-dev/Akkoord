@@ -117,6 +117,14 @@ try {
   check(await B.ev(`return (await fetch('/api/recordings/${id}')).status`) === 404 && await B.ev(`return (await fetch('/api/recordings/${id}/audio')).status`) === 404, 'the source stays private');
   check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')&&document.querySelector('#rMain [data-a=srcdel]')`, 20000), 'the source shows what was published and offers to free its space');
   check(await A.until(`return [...document.querySelectorAll('#rChaps .rpub')].map(e=>e.textContent).join('|')==='gepubliceerd'&&document.querySelector('#rChaps .rpub a')?.getAttribute('href')==='/opnames/${take.id}'`), 'the published chapter says so and links to its take');
+  // The editor links source and take, for the uploader; the band never learns the source.
+  await A.go('/opnames/' + id + '/bewerken');
+  check(await A.until(`return document.querySelector('#reSrc .re-eds a[href="/opnames/${take.id}"]')`), 'the editor of the source: "Gepubliceerd als" links to the take');
+  await A.go('/opnames/' + take.id + '/bewerken');
+  check(await A.until(`return document.querySelector('#reSrc .re-ed[href="/opnames/${id}"]')?.textContent.includes('Editie van')`), 'the uploader\'s editor of the take: "Editie van" the source');
+  check(!('source' in await B.ev(`return await (await fetch('/api/recordings/${take.id}')).json()`)), 'the band gets no source link');
+  await A.go('/opnames/' + id);
+  await A.until(`return document.querySelector('#rMain [data-a=edpub]')`);
   // Publishing again without changes does nothing.
   await A.ev(`document.getElementById('toast').hidden=true`);
   await A.click('#rMain [data-a=edpub]');

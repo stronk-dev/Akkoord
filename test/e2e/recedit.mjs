@@ -200,8 +200,8 @@ try {
   check(await A.until(`return !document.getElementById('reHelp').hidden&&document.getElementById('reHelp').textContent.includes('Samenvoegen')`), '? shows the shortcuts');
   await key('Escape');
 
-  // ----- the selection for an edition -----
-  await A.ev(`window.__ed=null;addEventListener('akkoord:edition',e=>{e.preventDefault();window.__ed=e.detail})`);
+  // ----- the selection for an edition (each song its own take; recordings.mjs publishes) -----
+  await A.ev(`window.__ed=null;addEventListener('akkoord:edition',e=>{window.__ed={...e.detail,taken:e.defaultPrevented}})`);
   const songs = await A.ev(`return [...document.querySelectorAll('#reSide .re-segs [data-pick]')].map(i=>i.dataset.pick)`);
   for (const k of songs) await A.ev(`document.querySelector('#reSide [data-si="${k}"]').dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}))`);
   check(await A.until(`return !document.getElementById('rePub').disabled&&document.getElementById('rePubN').textContent==='(2)'`), 'Shift-click picks songs for an edition');
@@ -209,6 +209,9 @@ try {
   const ed = await A.until(`return window.__ed`);
   const ids = (await A.ev(`return ${R}`)).chapters.map(c => c.id);
   check(ed && ed.recording === id && JSON.stringify(ed.chapters) === JSON.stringify(ids), '"Selectie publiceren als eigen opname" hands over the chosen chapter ids', ed);
+  check(ed?.taken && await A.until(`const d=document.getElementById('rReview');return d?.open&&[...d.querySelectorAll('input')].filter(i=>i.checked).length===${ids.length}`), 'the publishing dialog takes it, with those songs ticked', ed);
+  await A.click('#rReview [data-pick=cancel]');
+  await A.until(`return !document.getElementById('rReview')`);
 
   // ----- touch (iPad): pinch zooms -----
   await A.size(820, 1180);
