@@ -561,7 +561,7 @@ function drawMatrix() {
   };
   gmModel = { syms, secs: secs.map(x => x.name) };
   const sugg = syms.filter(s => resolve(s, null, sheet.chords, song).source === 'library').length;
-  $('gm').innerHTML = `<p>Links de greep voor het <b>hele liedje</b>. Speel je een akkoord in een sectie anders (bv. hoger in het refrein)? Klik dan op <b>=</b> in die kolom. <b>Sleep</b> over cellen om er meerdere tegelijk te kiezen; sleep een greep naar een andere cel in dezelfde rij om hem daar te gebruiken.</p><div id="gmSel" hidden></div>` +
+  $('gm').innerHTML = `<p>Links de greep voor het <b>hele liedje</b>. Speel je een akkoord in een sectie anders (bv. hoger in het refrein)? Klik dan op <b>=</b> in die kolom. <b>Slepen</b> schuift het overzicht. <b>Shift</b>+slepen (of lang drukken) kiest meerdere cellen; <b>Alt</b>+slepen neemt een greep mee naar een andere cel in dezelfde rij.</p><div id="gmSel" hidden></div>` +
     (sugg ? `<p><button id="gmFix" data-tip="Zet alle voorstellen vast als gekozen greep, zodat iedereen dezelfde speelt">${sugg} voorstel${sugg > 1 ? 'len' : ''} vastzetten</button></p>` : '') +
     `<table><thead><tr><th class="sym">Akkoord</th><th data-tip="Greep die overal geldt, tenzij een sectie afwijkt">Hele liedje</th>` +
     secs.map(x => `<th class="${view.focus === x.name ? 'focus' : ''}" data-col="${esc(x.name)}" data-tip="Grepen die in ${esc(x.name)} anders zijn">${esc(x.name)}</th>`).join('') + `</tr></thead><tbody>` +
@@ -621,45 +621,92 @@ function gmApply(a: string) {
   }
   gmSel = null;
 }
+// The matrix is a 2-D canvas: a plain drag grabs and pans it (touch: one finger
+// pans natively). Shift+drag selects a rectangle, Alt/Option+drag on a diagram
+// copies it along its row; touch long-press starts a selection. While
+// selecting or copying, the canvas scrolls when the pointer nears an edge.
 function bindMatrixDrag() {
   const gm = $('gm');
-  let start: { r: number; c: number; x: number; y: number; copy: boolean; pid: number } | null = null, over: { r: number; c: number } | null = null;
+  type Mode = 'pan' | 'select' | 'copy';
+  let start: { r: number; c: number; x: number; y: number; sx: number; sy: number; mode: Mode; pid: number } | null = null;
+  let over: { r: number; c: number } | null = null, lx = 0, ly = 0, edge = 0, press = 0;
   const at = (x: number, y: number) => {
     const td = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('#gm td[data-r]');
     return td ? { r: +td.dataset.r!, c: +td.dataset.c! } : null;
   };
+  const track = (x: number, y: number) => {
+    if (!start || start.mode === 'pan') return;
+    const p = at(x, y);
+    if (!p) return;
+    over = p;
+    if (start.mode === 'copy') gmPaint(start, p);
+    else { gmSel = { r0: Math.min(start.r, p.r), r1: Math.max(start.r, p.r), c0: Math.min(start.c, p.c), c1: Math.max(start.c, p.c) }; gmPaint() }
+  };
+  const autoScroll = () => {
+    edge = 0;
+    if (!start || start.mode === 'pan' || !gmDragged) return;
+    const b = gm.getBoundingClientRect(), m = 36, sp = (d: number) => Math.round(Math.max(0, m - d) / 3);
+    const dx = lx < b.left + m ? -sp(lx - b.left) : lx > b.right - m ? sp(b.right - lx) : 0;
+    const dy = ly < b.top + m ? -sp(ly - b.top) : ly > b.bottom - m ? sp(b.bottom - ly) : 0;
+    if (dx || dy) { gm.scrollLeft += dx; gm.scrollTop += dy; track(lx, ly) }
+    edge = requestAnimationFrame(autoScroll);
+  };
+  const begin = (mode: Mode) => {
+    if (!start) return;
+    gmDragged = true; start.mode = mode;
+    gm.setPointerCapture(start.pid);
+    gm.classList.add(mode === 'pan' ? 'panning' : mode === 'copy' ? 'copying' : 'selecting');
+    if (mode !== 'pan') { track(lx, ly); if (!edge) edge = requestAnimationFrame(autoScroll) }
+  };
   gm.addEventListener('pointerdown', e => {
-    const td = (e.target as HTMLElement).closest<HTMLElement>('td[data-r]');
-    if (!td || e.button > 0 || (e.target as HTMLElement).closest('[data-reset]')) return;
-    // Grabbing a diagram copies it; starting anywhere else selects.
-    const copy = !!(e.target as HTMLElement).closest('.cell svg') && e.pointerType !== 'touch';
-    start = { r: +td.dataset.r!, c: +td.dataset.c!, x: e.clientX, y: e.clientY, copy, pid: e.pointerId };
-    over = null; gmDragged = false;
+    const t = e.target as HTMLElement;
+    if (e.button === 2 || t.closest('button,a,input,select,[data-reset]')) return;
+    const td = t.closest<HTMLElement>('td[data-r]');
+    const touch = e.pointerType === 'touch';
+    const mode: Mode = e.button === 1 ? 'pan'
+      : e.altKey && td && t.closest('.cell svg') ? 'copy'
+      : e.shiftKey && td ? 'select' : 'pan';
+    if (touch && mode === 'pan') { // native pan; a still long-press selects
+      if (!td) return;
+      start = { r: +td.dataset.r!, c: +td.dataset.c!, x: e.clientX, y: e.clientY, sx: gm.scrollLeft, sy: gm.scrollTop, mode, pid: e.pointerId };
+      lx = e.clientX; ly = e.clientY; gmDragged = false;
+      clearTimeout(press);
+      press = window.setTimeout(() => { if (start && !gmDragged && gm.scrollLeft === start.sx && gm.scrollTop === start.sy) { gm.style.touchAction = 'none'; begin('select'); navigator.vibrate?.(15) } }, 450);
+      return;
+    }
+    if (e.button === 1) e.preventDefault();
+    start = { r: td ? +td.dataset.r! : -1, c: td ? +td.dataset.c! : -1, x: e.clientX, y: e.clientY, sx: gm.scrollLeft, sy: gm.scrollTop, mode, pid: e.pointerId };
+    lx = e.clientX; ly = e.clientY; over = null; gmDragged = false;
   });
   gm.addEventListener('pointermove', e => {
     if (!start || e.pointerId !== start.pid) return;
-    if (!gmDragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
-    if (!gmDragged) { gmDragged = true; gm.setPointerCapture(e.pointerId); gm.classList.add(start.copy ? 'copying' : 'selecting') }
-    const p = at(e.clientX, e.clientY);
-    if (!p) return;
-    over = p;
-    if (start.copy) gmPaint(start, p);
-    else { gmSel = { r0: Math.min(start.r, p.r), r1: Math.max(start.r, p.r), c0: Math.min(start.c, p.c), c1: Math.max(start.c, p.c) }; gmPaint() }
+    lx = e.clientX; ly = e.clientY;
+    if (!gmDragged) {
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+      if (e.pointerType === 'touch' && start.mode === 'pan') { clearTimeout(press); start = null; return } // the browser pans
+      begin(start.mode);
+    }
+    if (start.mode === 'pan') { gm.scrollLeft = start.sx - (e.clientX - start.x); gm.scrollTop = start.sy - (e.clientY - start.y) }
+    else track(e.clientX, e.clientY);
   });
   const end = (e: PointerEvent) => {
     if (!start || e.pointerId !== start.pid) return;
+    clearTimeout(press); cancelAnimationFrame(edge); edge = 0;
     const s = start; start = null;
-    gm.classList.remove('copying', 'selecting');
-    if (!gmDragged) return;
-    if (s.copy && over && over.r === s.r && over.c !== s.c) {
+    gm.style.touchAction = '';
+    gm.classList.remove('copying', 'selecting', 'panning');
+    if (!gmDragged || s.mode === 'pan') return;
+    if (s.mode === 'copy' && over && over.r === s.r && over.c !== s.c) {
       const sym = gmModel.syms[s.r], g = resolve(sym, gmSec(s.c), sheet.chords, song).grip;
       const to = gmSec(over.c);
       if (g) { saveSheet(chords => pick(chords, sym, g, to)); toast(`${sym}: greep gebruikt in ${to ?? 'het hele liedje'}.`, 4000, 'nod') }
-    } else if (s.copy && over && over.r !== s.r) toast('Een greep kan alleen naar dezelfde rij (hetzelfde akkoord).');
+    } else if (s.mode === 'copy' && over && over.r !== s.r) toast('Een greep kan alleen naar dezelfde rij (hetzelfde akkoord).');
     gmPaint();
   };
   gm.addEventListener('pointerup', end);
   gm.addEventListener('pointercancel', end);
+  gm.addEventListener('touchmove', e => { if (start && gmDragged && start.mode !== 'pan') e.preventDefault() }, { passive: false });
+  gm.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault() });
   gm.addEventListener('keydown', e => { if (e.key === 'Escape' && gmSel) { gmSel = null; gmPaint() } });
 }
 
