@@ -53,7 +53,7 @@ func New(db *sql.DB) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/oefenen", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -130,6 +130,10 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("DELETE /api/songs/{id}", s.auth(s.deleteSong))
 	mux.Handle("GET /api/songs/{id}/revisions", s.auth(s.listRevisions))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
+	mux.Handle("GET /api/practice", s.auth(s.getPractice))
+	mux.Handle("POST /api/practice/ratings", s.auth(s.postRating))
+	mux.Handle("POST /api/practice/drills", s.auth(s.postDrill))
+	mux.Handle("DELETE /api/practice/log/{id}", s.auth(s.deletePractice))
 
 	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub}
 }

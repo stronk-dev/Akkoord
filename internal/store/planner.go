@@ -509,6 +509,10 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64) error {
 		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at)
 			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at FROM availability WHERE member_id = ?1`,
 		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
+		// Practice: history moves over; for scheduling state the remaining member's wins.
+		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO practice_items(member_id, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating)
+			SELECT ?2, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating FROM practice_items WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO member_roles(member_id, role) SELECT ?2, role FROM member_roles WHERE member_id = ?1`,
 		// Ink: the merged member's layer joins the other one (strokes combined).
 		`UPDATE ink SET strokes = (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(ink.strokes)
