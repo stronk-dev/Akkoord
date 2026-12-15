@@ -1,7 +1,7 @@
 // Optional, foreground LRCLIB requests only. Never reuse the Akkoord API
 // wrapper here: it adds application-specific headers and updates login state.
 import { app, type Me } from './core.ts';
-import { fmtClock } from '../song/parse.ts';
+import { fmtClock, parseClock } from '../song/parse.ts';
 
 interface Recording {
   id: number;
@@ -11,6 +11,7 @@ interface Recording {
   duration: number;
   instrumental: boolean;
   hasSyncedLyrics: boolean;
+  hasWordSync?: boolean;
   hasPlainLyrics: boolean;
 }
 
@@ -41,7 +42,17 @@ async function request(path: string, who: Me, signal: AbortSignal) {
   return result;
 }
 
-export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: string)=>void) {
+function rank(r:Recording,title:string,artist:string,duration:number|null) {
+  const clean=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const match=(a:string,b:string)=>clean(a)===clean(b);
+  return (match(r.trackName,title)?40:0)+(match(r.artistName,artist)?20:0)
+    +(r.hasSyncedLyrics?15:0)+(r.hasWordSync?6:0)
+    -(/\b(live|remix|karaoke|soundtrack|tribute|cover|demo|acoustic)\b/i.test([r.trackName,r.albumName].join(' ')) && !/\b(live|remix|acoustic)\b/i.test(title)?7:0)
+    -(r.instrumental || !(r.hasSyncedLyrics||r.hasPlainLyrics)?100:0)
+    -(duration && r.duration?Math.min(30,Math.abs(duration-r.duration)):0);
+}
+
+export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: string)=>void, length='') {
   const fields = form.querySelector('fieldset')!;
   const title = form.querySelector<HTMLInputElement>('[name=title]')!;
   const artist = form.querySelector<HTMLInputElement>('[name=artist]')!;
@@ -69,27 +80,47 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
   }
   function show(rows: Recording[]) {
     if (!Array.isArray(rows)) throw new Error('Onverwacht antwoord van LRCLIB.');
-    for (const r of rows.slice(0,20)) {
-      if (!r || !Number.isSafeInteger(r.id) || r.id<1 || typeof r.trackName!=='string' || typeof r.artistName!=='string') continue;
+    const score=(r:Recording)=>rank(r,title.value,artist.value,parseClock(length));
+    const valid=rows.filter(r=>r && Number.isSafeInteger(r.id) && r.id>0 && typeof r.trackName==='string' && typeof r.artistName==='string');
+    const seen=new Set<number>(), shown=new Set<string>();
+    for (const r of valid.sort((a,b)=>score(b)-score(a))) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
       const item = document.createElement('button'), sub = document.createElement('span');
       item.type = 'button';
-      item.textContent = r.trackName+' · '+r.artistName;
+      const name=document.createElement('strong');
+      name.textContent=r.trackName+' · '+r.artistName;
+      item.append(name);
+      const signature=JSON.stringify([r.trackName,r.artistName,r.albumName,Math.round(r.duration),!!r.instrumental,!!r.hasWordSync,!!r.hasSyncedLyrics]);
+      item.hidden=shown.size>=3 || shown.has(signature);
+      if (!item.hidden) shown.add(signature);
       const duration = Number.isFinite(r.duration) && r.duration>0 ? fmtClock(r.duration) : '';
-      const kind = r.instrumental ? 'Instrumentaal' : r.hasSyncedLyrics ? 'Met tijdcodes' : r.hasPlainLyrics ? 'Zonder tijdcodes' : 'Geen tekst';
+      const kind = r.instrumental ? 'Instrumentaal' : r.hasWordSync ? 'Woordtijden' : r.hasSyncedLyrics ? 'Met tijdcodes' : r.hasPlainLyrics ? 'Zonder tijdcodes' : 'Geen tekst';
       sub.className = 'small';
       sub.textContent = [duration,kind,r.albumName].filter(Boolean).join(' · ');
+      const badge=document.createElement('span');
+      badge.className='imBadge';
+      badge.textContent=seen.size===1 && (r.hasSyncedLyrics||r.hasPlainLyrics) && !r.instrumental ? 'Beste match' : '#'+r.id;
+      item.append(badge);
       item.append(sub);
       item.disabled = !!r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics);
       item.onclick = () => run('get/'+r.id,record=>{
         if (record?.id!==r.id || record.instrumental) throw new Error('Geen tekst voor deze opname.');
-        const {trackName,artistName,duration,syncedLyrics,plainLyrics} = record;
+        const {trackName,artistName,duration,syncedLyrics,plainLyrics,lyricsfile} = record;
         const timed = typeof syncedLyrics==='string' && syncedLyrics.trim();
         if (!timed && !(typeof plainLyrics==='string' && plainLyrics.trim())) throw new Error('Geen tekst voor deze opname.');
-        preview(JSON.stringify({trackName,artistName,duration,...(timed ? {syncedLyrics} : {plainLyrics})}));
+        preview(JSON.stringify({trackName,artistName,duration,lyricsfile,...(timed ? {syncedLyrics} : {plainLyrics})}));
       });
       results.append(item);
     }
-    status.textContent = results.children.length ? 'Kies de opname om de tekst op te halen.' : 'Niets gevonden. Probeer een kortere titel.';
+    status.textContent = seen.size ? 'Kies een opname op basis van album en duur.' : 'Niets gevonden. Probeer een kortere titel.';
+    if (seen.size>shown.size) {
+      const more=document.createElement('button');
+      more.type='button'; more.className='imMore';
+      more.textContent='Alle '+seen.size+' versies tonen';
+      more.onclick=()=>{ for (const hit of results.querySelectorAll('button')) hit.hidden=false; more.remove() };
+      results.append(more);
+    }
   }
   form.onsubmit = e => {
     e.preventDefault();

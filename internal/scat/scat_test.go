@@ -99,6 +99,13 @@ func TestNoLyricWordSurvives(t *testing.T) {
 	}
 }
 
+func TestImportTimesStayPrivate(t *testing.T) {
+	body := "Title: Rondje\n[Couplet]\n| C | G |\n  Lampen aan\n"
+	if Render("Line times: 7.234 8.937\nVocal parts: Couplet\n"+body, 7) != Render(body, 7) {
+		t.Fatal("line timing metadata affected the public song")
+	}
+}
+
 func TestDropsNotesAndPrivateMeta(t *testing.T) {
 	src, _ := os.ReadFile(filepath.Join(dir, "nachtbus.txt"))
 	out := Render(string(src), 7)

@@ -34,6 +34,16 @@ export function resolve(sym: string, section: string | null, sheet: Grip[], song
   if (section) {
     const s = sheet.find(g => g.n === sym && g.s === section);
     if (s) return { sym, grip: s, source: 'section' };
+    // A repeated part expanded by the importer still plays the same shape.
+    // Only inherit when both sections exist and have the same chord sequence.
+    const base=section.replace(/ \d+$/,'');
+    const parent=base!==section && sheet.find(g=>g.n===sym && g.s===base);
+    if (parent) {
+      const first=song.sections.find(x=>x.name===base), here=song.sections.find(x=>x.name===section);
+      const sequence=(part:Section)=>part.lines.flatMap(l=>l.kind==='pair'||l.kind==='chords'
+        ?tokenize(l.chords).filter(t=>t.chord).map(t=>bareToken(t.text)):[]).join(' ');
+      if (first && here && sequence(first)===sequence(here)) return {sym,grip:parent,source:'section'};
+    }
   }
   const w = sheet.find(g => g.n === sym && !g.s);
   if (w) return { sym, grip: w, source: 'song' };

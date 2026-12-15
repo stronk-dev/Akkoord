@@ -1,11 +1,13 @@
 import { $, esc, app, on } from './core.ts';
 import { bindLookup } from './lookup.ts';
 import { decodeInto, fileBytes } from './recdecode.ts';
-import { ChordEstimator } from '../music/estimate.ts';
+import { ChordEstimator, type Hints } from '../music/estimate.ts';
 import { SR } from '../music/segment.ts';
 import { recordingDraft } from '../song/recording.ts';
-import { combine, checkSize, readImport } from '../song/import.ts';
-import { parseSong } from '../song/parse.ts';
+import { editDraft } from '../song/draft.ts';
+import { arrange } from './arrange.ts';
+import { checkSize, readImport, savedVocals, vocalNames } from '../song/import.ts';
+import { fmtClock, parseClock, parseSong } from '../song/parse.ts';
 
 interface Target {
   body: string;
@@ -29,6 +31,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   dialog.innerHTML = `<div class="imWrap">
     <div class="row"><h2 id="imTitle">Liedje importeren</h2><span class="sp"></span><button id="imClose" aria-label="Sluiten">×</button></div>
     <div id="imStart">
+      <button id="imReflow" hidden>Bestaande tekst opnieuw indelen</button>
       <div id="imTabs" role="group" aria-label="Bron">
         ${who ? '<button data-tab="Lookup">Zoeken</button>' : ''}
         <button data-tab="Text">Tekst</button>
@@ -46,7 +49,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       </fieldset></form>
       <div id="imAudio" hidden>
         <b>Akkoorden uit een opname</b>
-        <span class="small">Kies een lokaal audiobestand van maximaal 15 minuten en 100 MB. De audio blijft op je apparaat. Je krijgt een nieuw blad met geschatte majeur- en mineurakkoorden.</span>
+        <span class="small">Kies een lokaal audiobestand van maximaal 15 minuten en 100 MB. De audio blijft op je apparaat. Je krijgt een nieuw blad met geschatte akkoorden en waar mogelijk tempo en toonsoort.</span>
         <input aria-label="Opname kiezen" type="file" id="imRecording" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
         <span class="small">Ook zangtekst nodig? Importeer eerst tekst met tijdcodes en kies in het voorbeeld dezelfde opname.</span>
       </div>
@@ -66,12 +69,24 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       <select id="imMode">${current ? `<option value="merge">Toevoegen aan ${esc(current.title)}</option>` : ''}
         <option value="new">Nieuw liedje</option></select>
       <span class="small" id="imHint"></span>
+      <div id="imLayout" hidden></div>
       <div id="imExtra" hidden>
         <label for="imMatch">Akkoorden schatten met dezelfde opname</label>
         <input id="imMatch" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
         <span class="small">Optioneel · de audio blijft op dit apparaat. Maakt een apart voorstel op basis van de oorspronkelijke tekst.</span>
       </div>
+      <div id="imListen" hidden>
+        <audio id="imPlayer" controls preload="metadata"></audio>
+        <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button><span id="imWeak" class="small"></span></div>
+      </div>
       <label for="imBody">Voorbeeld · pas gerust aan</label>
+      <details id="imTools"><summary>Akkoorden verschuiven en secties aanpassen</summary>
+        <span class="small">Zet de cursor op een akkoord (Alt + ← of →) of kies een regel om de sectie daar te splitsen. Samenvoegen verwijdert de huidige sectiekop en starttijd.</span>
+        <div class="row"><button class="sm" data-edit="left" aria-label="Akkoord naar links">←</button><button class="sm" data-edit="right" aria-label="Akkoord naar rechts">→</button>
+        <label><input id="imRepeat" type="checkbox"> Ook identieke regels</label></div>
+        <div class="row"><button class="sm" data-edit="split">Hier splitsen</button><button class="sm" data-edit="join">Bij vorige voegen</button>
+        <button class="sm" id="imUndo" disabled>Ongedaan maken</button></div>
+      </details>
       <textarea id="imBody" wrap="off" spellcheck="false"></textarea>
       <button id="imSave" class="pri">Bewaren</button>
     </div>
@@ -84,11 +99,55 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const input = el<HTMLTextAreaElement>('Raw'), output = el<HTMLTextAreaElement>('Body');
   const mode = el<HTMLSelectElement>('Mode'), save = el<HTMLButtonElement>('Save');
   const message = (e: unknown) => { el('Error').textContent = e instanceof Error ? e.message : 'Importeren lukte niet.' };
-  const cancel = () => { if (!save.disabled) dialog.close() };
-  dialog.oncancel = e => { if (save.disabled) e.preventDefault() };
+  const undo=el<HTMLButtonElement>('Undo');
+  let last:{body:string; caret:number}|undefined;
+  const clearUndo=()=>{ last=undefined; undo.disabled=true };
+  function setDraft(body:string,caret:number) {
+    output.value=body; output.focus(); output.setSelectionRange(caret,caret);
+    el('Error').textContent='';
+  }
+  function edit(op:Parameters<typeof editDraft>[2]) {
+    try {
+      const result=editDraft(output.value,output.selectionStart,op,el<HTMLInputElement>('Repeat').checked);
+      last={body:output.value,caret:output.selectionStart}; undo.disabled=false;
+      setDraft(result.body,result.caret);
+      if (result.count>1) el('Error').textContent=result.count+' regels aangepast.';
+    } catch (e) { message(e) }
+  }
+  undo.onclick=()=>{ if (last) setDraft(last.body,last.caret); clearUndo() };
+  output.oninput=clearUndo;
+  output.onkeydown=e=>{
+    if (e.altKey && (e.key==='ArrowLeft'||e.key==='ArrowRight')) {
+      e.preventDefault(); e.stopPropagation(); edit(e.key==='ArrowLeft'?'left':'right');
+    }
+  };
+  el('Tools').querySelectorAll<HTMLButtonElement>('[data-edit]').forEach(b=>b.onclick=()=>edit(b.dataset.edit as Parameters<typeof editDraft>[2]));
+  const cancel = () => { if (!mode.disabled) dialog.close() };
+  dialog.oncancel = e => { if (mode.disabled) e.preventDefault() };
   const lookup = el<HTMLFormElement>('Lookup');
-  const stop = who ? bindLookup(lookup,who,source=>preview(source)) : undefined;
-  dialog.onclose = () => { stop?.(); dialog.remove() };
+  const stop = who ? bindLookup(lookup,who,source=>preview(source),current?.meta.duration) : undefined;
+  const savedParts=current?vocalNames(current):[];
+  if (current?.sections.some(s=>savedParts.includes(s.name) && s.lines.some(l=>l.kind==='pair'||l.kind==='lyric'))) {
+    el('Reflow').hidden=false;
+    el('Reflow').onclick=()=>preview('','',false,true);
+  }
+  const player=el<HTMLAudioElement>('Player');
+  let audioURL='';
+  function release() {
+    player.pause();
+    if (audioURL) URL.revokeObjectURL(audioURL);
+    player.removeAttribute('src'); audioURL='';
+    el('Listen').hidden=true;
+  }
+  dialog.onclose = () => { stop?.(); release(); dialog.remove() };
+  const seek=(at:number)=>{
+    player.currentTime=Math.max(0,at);
+    player.play().catch(()=>message(new Error('Afspelen lukt niet in deze browser.')));
+  };
+  el('Seek').onclick=()=>{
+    const times=[...output.value.slice(0,output.selectionStart).matchAll(/^\[[^\]\n]*?@(\d+:\d+(?:\.\d+)?)/gm)];
+    seek(parseClock(times.at(-1)?.[1]||'0')||0);
+  };
   const tab = (id: string) => {
     stop?.();
     el('Error').textContent='';
@@ -100,43 +159,54 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   el('Tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.tab!));
   el('Close').onclick = cancel;
   el('Back').onclick = () => {
+    release();
     el('Start').hidden = false; el('Review').hidden = true; el('Error').textContent = '';
     el('Where').textContent = 'Het voorbeeld blijft op dit apparaat. Gebruik alleen tekst die je mag delen.';
   };
-  function preview(source: string, name = '', audio = false) {
+  function preview(source: string, name = '', audio = false, local = false) {
     el('Error').textContent = '';
     try {
       stop?.();
-      const data = readImport(source,name);
+      const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
       mode.querySelector('[value=audio]')?.remove();
-      let merged = '', why = '';
-      if (opts.current && !audio) {
-        try { merged = combine(opts.current.body, data) }
-        catch (e) { why = (e as Error).message }
-        mode.options[0].disabled = !merged;
+      const drafts = { merge:'', new:data.body, audio:'' };
+      const canMerge=!!opts.current && !audio && data.cues.length>0;
+      let why=opts.current && !canMerge?'Een volledig blad wordt als nieuw liedje geopend.':'';
+      el('Layout').replaceChildren();
+      const planner=canMerge ? arrange(el('Layout'),opts.current!.body,data,output,body=>{
+        clearUndo(); drafts.merge=body;
+        if (mode.value==='merge') { output.value=body; save.disabled=!body }
+      },local) : undefined;
+      if (opts.current) {
+        mode.options[0].disabled=!canMerge;
+        mode.options[0].textContent=(planner?.existing?'Zangtekst opnieuw indelen in ':'Toevoegen aan ')+current!.title;
+        if (planner?.existing) why='Dit liedje bevat al tekst. Kies opnieuw indelen om de zangregels in de gekozen secties te vervangen.';
       }
-      if (opts.current && audio) mode.options[0].disabled=true;
-      const drafts = { merge: merged, new: data.body, audio:'' };
       const differs = (a: string,b: string) => {
         const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
         const x = normalize(a), y = normalize(b);
         return !x.includes(y) && !y.includes(x);
       };
-      if (current && merged && (differs(current.artist,data.artist) ||
+      if (current && canMerge && (differs(current.artist,data.artist) ||
           (data.title !== 'Nieuw liedje' && differs(current.title,data.title)))) {
         why = 'De titel of artiest wijkt af. Controleer het liedje voordat je samenvoegt.';
       }
-      mode.value = merged && !why ? 'merge' : 'new';
+      mode.value = canMerge && (!why || local) ? 'merge' : 'new';
       let previous = mode.value as keyof typeof drafts;
       const paint = () => {
+        clearUndo();
         const merge = mode.value === 'merge';
+        el('Layout').hidden=!merge;
+        save.disabled=merge && !planner?.valid();
         const destination = merge ? opts.current!.destination : opts.destination;
         output.value = drafts[mode.value as keyof typeof drafts];
-        el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : ''].filter(Boolean).join(' · ');
-        el('Hint').textContent = merge ? why + ' Verdeling en akkoordposities zijn schattingen. Controleer herhalingen en de timing.' : why;
+        el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
+        el('Hint').textContent = merge ? (planner?.existing?'De gekozen zangregels worden vervangen. De vorige versie blijft in de bandgeschiedenis. ':'')+'Controleer de geschatte indeling en akkoordposities.' : why;
         const estimated = audio || mode.value==='audio';
-        if (estimated) el('Hint').textContent='Geschatte majeur- en mineurakkoorden. Controleer de wissels en de timing op gehoor.';
+        el('Listen').hidden=!estimated || !audioURL;
+        if (!estimated) player.pause();
+        if (estimated) el('Hint').textContent='Akkoorden, toonsoort en tempo zijn schattingen. Zet de cursor in een sectie en luister mee.';
         el('Extra').hidden=merge || estimated || !!drafts.audio || data.cues[0]?.at===undefined;
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
         save.textContent = merge ? 'Nieuwe versie bewaren' : 'Nieuw liedje bewaren';
@@ -147,8 +217,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         previous = mode.value as keyof typeof drafts;
         paint();
       };
-      el<HTMLInputElement>('Match').onchange = e=>analyze(e.target as HTMLInputElement,(changes,seconds,name)=>{
-        drafts.audio=recordingDraft(changes,seconds,name,data);
+      el<HTMLInputElement>('Match').onchange = e=>analyze(e.target as HTMLInputElement,(changes,seconds,name,hints)=>{
+        drafts.audio=recordingDraft(changes,seconds,name,data,hints);
         drafts[previous]=output.value;
         mode.add(new Option('Nieuw liedje met geschatte akkoorden','audio'));
         previous='audio'; mode.value='audio'; paint();
@@ -157,7 +227,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       dialog.scrollTop=0;
     } catch (e) { message(e) }
   }
-  async function analyze(field: HTMLInputElement, done: (changes: ReturnType<ChordEstimator['finish']>, seconds: number, name: string)=>void) {
+  async function analyze(field: HTMLInputElement, done: (changes: ReturnType<ChordEstimator['finish']>, seconds: number, name: string, hints: Hints)=>void) {
     const file=field.files?.[0];
     field.value='';
     if (!file) return;
@@ -179,12 +249,25 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       return;
     } finally { progress.hidden=true; panel.hidden=false }
     if (!cancelled()) {
-      try { done(estimator.finish(),estimator.samples/SR,file.name) }
-      catch (e) { message(e) }
+      try {
+        const changes=estimator.finish();
+        release();
+        audioURL=URL.createObjectURL(file);
+        player.src=audioURL;
+        const weak=el('Weak');
+        const times=estimator.hints.uncertain;
+        weak.textContent=times.length?'Controleer '+times.length+' wissels ':'';
+        for (const t of times.slice(0,16)) {
+          const btn=document.createElement('button');
+          btn.className='sm'; btn.textContent=fmtClock(t); btn.onclick=()=>seek(t-1);
+          weak.append(btn);
+        }
+        done(changes,estimator.samples/SR,file.name,estimator.hints);
+      } catch (e) { release(); message(e) }
     }
   }
-  el<HTMLInputElement>('Recording').onchange=e=>analyze(e.target as HTMLInputElement,(changes,seconds,name)=>{
-    preview(recordingDraft(changes,seconds,name),'',true);
+  el<HTMLInputElement>('Recording').onchange=e=>analyze(e.target as HTMLInputElement,(changes,seconds,name,hints)=>{
+    preview(recordingDraft(changes,seconds,name,undefined,hints),'',true);
   });
   save.onclick = async () => {
     if (save.disabled) return;
