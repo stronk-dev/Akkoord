@@ -1,0 +1,588 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Published takes (DESIGN §9): "Selectie publiceren". The uploader picks the
+// chapters of a recording (chapter flag `omit` marks the ones left out,
+// saved with the edit document like any change) and publishes them: every
+// selected chapter becomes its own small recording, a take of that song,
+// holding only that chapter's audio minus its skips, with its own timeline,
+// waveform, conversation and favourites. Takes are shared with the band the
+// moment they exist; the source stays where it is (typically the uploader's
+// own round). Publishing again adds the chapters that have no take yet and
+// replaces the audio of the ones whose edges, gain or skips changed, in
+// place (same id, rev + 1, conversation and favourites kept, timed comments
+// moved with the chapter's start); unchanged ones are left alone, withdrawn
+// ones come back.
+//
+//	POST /api/recordings/{id}/publish  {rev}  uploader -> {state, render, created, updated, unchanged, reshared, job?}
+//	POST /api/recordings  {take_of, chapter, rev, size, type, peaks?}  without ffmpeg: the browser renders a chapter and uploads it
+//	PUT  /api/recordings/{id}/keep     {kept} "Bewaard"
+//
+// A take is an ordinary recording under the one visibility rule
+// (store.CanSee, RecordingVisible, the live audience). Nothing of the source
+// reaches it: not its id or chapter id (never serialised), audio, peaks,
+// skips, other chapters or comments. Its audio is a separate file, so
+// deleting the source leaves every take playable.
+
+const takeBitrate = "160k" // the band's copy of these songs: more than the 96k listening proxy
+
+// takeSpec is what a take was cut from: the source spans and levels (the
+// audio) and the chapter's title, song, setlist item and markers.
+type takeSpec struct {
+	Keeps   []recSpan `json:"k"`
+	Gain    float64   `json:"g,omitempty"`  // the chapter's
+	RecGain float64   `json:"rg,omitempty"` // the whole recording's
+	Norm    bool      `json:"n,omitempty"`  // the recording is normalised
+	Title   string    `json:"t,omitempty"`
+	Song    int64     `json:"s,omitempty"`
+	Item    *int      `json:"i,omitempty"`
+	Marks   []recMark `json:"m,omitempty"`
+}
+
+func (s takeSpec) audio() string {
+	b, _ := json.Marshal(takeSpec{Keeps: s.Keeps, Gain: s.Gain, RecGain: s.RecGain, Norm: s.Norm})
+	return string(b)
+}
+func (s takeSpec) String() string { b, _ := json.Marshal(s); return string(b) }
+func (s takeSpec) start() float64 {
+	if len(s.Keeps) == 0 {
+		return 0
+	}
+	return s.Keeps[0].Start
+}
+
+func parseSpec(v string) takeSpec { var s takeSpec; json.Unmarshal([]byte(v), &s); return s }
+
+// takePlan: one chapter of a source on the take's own clock.
+type takePlan struct {
+	spec     takeSpec
+	baked    bool       // the levels are in the audio (server render)
+	chapter  recChapter // the take's single chapter (ID to be filled in)
+	duration float64
+}
+
+// planTake cuts chapter c of src out of its skips (nil: nothing playable).
+// baked: the levels the uploader set (the recording's normalising and gain,
+// the chapter's gain) are applied to the audio (server render), so the take
+// does not apply the gains again; the browser render applies none, so the
+// take carries them (see takeRecord).
+func planTake(src store.Recording, skips []recSpan, c recChapter, baked bool) *takePlan {
+	keeps := keepSpansOf(skips, c.Start, min(c.End, src.Duration))
+	if len(keeps) == 0 {
+		return nil
+	}
+	p := &takePlan{spec: takeSpec{Keeps: keeps, Gain: c.Gain, RecGain: src.Gain, Norm: src.Norm, Title: c.Title, Song: c.Song, Item: c.Item, Marks: c.Marks}, baked: baked}
+	var marks []recMark
+	used := make([]bool, len(c.Marks))
+	for _, k := range keeps {
+		for i, mk := range c.Marks {
+			if !used[i] && mk.T >= k.Start && mk.T <= k.End {
+				used[i] = true
+				marks = append(marks, recMark{T: roundMS(p.duration + mk.T - k.Start), Label: mk.Label})
+			}
+		}
+		p.duration = roundMS(p.duration + k.End - k.Start)
+	}
+	p.chapter = recChapter{Start: 0, End: p.duration, Title: c.Title, Song: c.Song, Item: c.Item, Marks: marks, Keep: c.Keep}
+	if !baked {
+		p.chapter.Gain = c.Gain
+	}
+	return p
+}
+
+// takeName: the chapter's title, else the source's name and the chapter's number.
+func takeName(src store.Recording, c recChapter, i int) string {
+	if c.Title != "" {
+		return c.Title
+	}
+	return cleanName(fmt.Sprintf("%s %d", src.Name, i+1), 120)
+}
+
+// takeRecord is what a plan becomes for the store; old: the take it
+// replaces (its chapter id and keeper flag stay), or nil.
+func takeRecord(src store.Recording, c recChapter, i int, p *takePlan, old *store.Recording) store.Recording {
+	ch := p.chapter
+	ch.ID = newChapterID()
+	if old != nil {
+		var oc []recChapter
+		json.Unmarshal(old.Chapters, &oc)
+		if len(oc) > 0 {
+			ch.ID, ch.Keep = oc[0].ID, ch.Keep || oc[0].Keep
+		}
+	}
+	out := store.Recording{Name: takeName(src, c, i), Duration: p.duration, Source: src.ID, SourceChapter: c.ID, SourceRev: src.Rev, SourceSpec: p.spec.String(), Norm: src.Norm}
+	if !p.baked {
+		out.Gain = src.Gain
+	}
+	out.Chapters, _ = json.Marshal([]recChapter{ch})
+	return out
+}
+
+// chapterPub is a source chapter's publication state for the source's viewers.
+type chapterPub struct {
+	Chapter string `json:"chapter"`
+	State   string `json:"state"`          // published | changed | withdrawn (no entry: not published)
+	Take    int64  `json:"take,omitempty"` // when the viewer may see the take
+	Name    string `json:"name,omitempty"` // and its name
+}
+
+// publication lists the state of src's chapters (src was checked visible to viewer).
+func (s *server) publication(ctx context.Context, ws int64, src store.Recording, viewer int64) []chapterPub {
+	takes, err := s.st.SourceTakes(ctx, ws, src.ID)
+	if err != nil || len(takes) == 0 {
+		return nil
+	}
+	var chs []recChapter
+	var skips []recSpan
+	json.Unmarshal(src.Chapters, &chs)
+	json.Unmarshal(src.Skips, &skips)
+	byCh := map[string]store.Recording{}
+	for _, t := range takes {
+		byCh[t.SourceChapter] = t
+	}
+	var out []chapterPub
+	for _, c := range chs {
+		t, ok := byCh[c.ID]
+		if !ok {
+			continue
+		}
+		pub := chapterPub{Chapter: c.ID, State: "published"}
+		if p := planTake(src, skips, c, true); p == nil || p.spec.String() != t.SourceSpec {
+			pub.State = "changed"
+		}
+		if t.Visibility == "private" {
+			pub.State = "withdrawn"
+		}
+		if t.VisibleTo(viewer) {
+			pub.Take, pub.Name = t.ID, t.Name
+		}
+		out = append(out, pub)
+	}
+	return out
+}
+
+// publishResult answers POST …/publish.
+type publishResult struct {
+	State     string   `json:"state"` // done | queued (server job) | browser (render these here)
+	Render    []string `json:"render,omitempty"`
+	Created   int      `json:"created,omitempty"` // set by the job (in its result) or the browser
+	Updated   int      `json:"updated,omitempty"` // titles, songs or markers changed: no new audio needed
+	Unchanged int      `json:"unchanged,omitempty"`
+	Reshared  int      `json:"reshared,omitempty"` // withdrawn takes shared again
+	Job       *jobView `json:"job,omitempty"`
+}
+
+// publishTakes publishes the saved selection of a recording at rev.
+func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Rev int64 `json:"rev"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	unlock := s.recLocks.lock(id)
+	defer unlock()
+	src, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if !s.mayPublish(w, m, src, q.Rev) {
+		return
+	}
+	s.recAudience(w, r, src)
+	ctx := r.Context()
+	takes, err := s.st.SourceTakes(ctx, m.Workspace.ID, src.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	byCh := map[string]store.Recording{}
+	for _, t := range takes {
+		byCh[t.SourceChapter] = t
+	}
+	var chs []recChapter
+	var skips []recSpan
+	json.Unmarshal(src.Chapters, &chs)
+	json.Unmarshal(src.Skips, &skips)
+	var res publishResult
+	playable := false
+	for i, c := range chs {
+		p := planTake(src, skips, c, s.ffEnabled())
+		if c.Omit || p == nil {
+			continue
+		}
+		playable = true
+		t, ok := byCh[c.ID]
+		if !ok || parseSpec(t.SourceSpec).audio() != p.spec.audio() {
+			res.Render = append(res.Render, c.ID) // new audio: rendered below
+			continue
+		}
+		if t.SourceSpec != p.spec.String() {
+			// Same audio: only the chapter's words changed. The gain stays as the take has it.
+			nt := takeRecord(src, c, i, p, &t)
+			var nc, oc []recChapter
+			json.Unmarshal(nt.Chapters, &nc)
+			json.Unmarshal(t.Chapters, &oc)
+			if len(oc) > 0 {
+				nc[0].Gain = oc[0].Gain
+			}
+			nt.Chapters, _ = json.Marshal(nc)
+			if err := s.st.UpdateTakeMeta(ctx, m.Workspace.ID, t.ID, nt); err != nil {
+				serverErr(w, err)
+				return
+			}
+			res.Updated++
+			s.publishChanged(m.Workspace.ID, t.ID)
+		} else if t.Visibility != "private" {
+			res.Unchanged++
+		}
+		if t.Visibility == "private" {
+			if err := s.reshareTake(ctx, m, t.ID); err != nil {
+				serverErr(w, err)
+				return
+			}
+			res.Reshared++
+		}
+	}
+	if !playable {
+		writeErr(w, http.StatusBadRequest, "no chapters selected")
+		return
+	}
+	switch {
+	case len(res.Render) == 0:
+		res.State = "done"
+	case s.ffEnabled():
+		res.State = "queued"
+		jv := s.jobs.addRev(m.Workspace.ID, src.ID, m.ID, q.Rev, "publish", "")
+		res.Job = &jv
+	default:
+		res.State = "browser"
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// mayPublish: only the uploader publishes the current revision of a complete recording.
+func (s *server) mayPublish(w http.ResponseWriter, m store.Member, src store.Recording, rev int64) bool {
+	switch {
+	case src.Parent != 0:
+		writeErr(w, http.StatusBadRequest, "a condensed version follows its recording")
+	case src.Take:
+		writeErr(w, http.StatusBadRequest, "a take is published already")
+	case src.Uploader != m.ID:
+		writeErr(w, http.StatusForbidden, "only the uploader publishes")
+	case src.State == "uploading":
+		writeErr(w, http.StatusConflict, "upload not complete")
+	case rev <= 0 || rev != src.Rev:
+		writeErr(w, http.StatusConflict, "stale")
+	default:
+		return true
+	}
+	return false
+}
+
+// reshareTake: a withdrawn take is the band's again (with its history).
+func (s *server) reshareTake(ctx context.Context, m store.Member, id int64) error {
+	if err := s.st.ShareRecording(ctx, m.Workspace.ID, id, true); err != nil {
+		return err
+	}
+	s.takeShared(m.Workspace.ID, id, m.ID, m.DisplayName, false)
+	return nil
+}
+
+// takeShared: the band hears about the take (only its own id). derive: the
+// server derives its waveform, duration and listening proxy.
+func (s *server) takeShared(ws, id, by int64, name string, derive bool) {
+	if derive {
+		s.derive(ws, id)
+	}
+	s.hub.publishTo(ws, liveEvent{Type: "changed", Topic: "recordings", Path: "/api/recordings/" + strconv.FormatInt(id, 10) + "/share", Member: by, By: name}, nil)
+}
+
+// takesJob renders the chapters that need new audio: ffmpeg decodes the
+// stored file (without loudness normalisation, which would listen across the
+// cuts), the server keeps exactly the chapter's spans with 20 ms fades and
+// its gain, and a second ffmpeg encodes only those samples into a new file.
+// Each take's row is inserted or replaced (rev-checked) together with moving
+// its file into place.
+func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file string) error {
+	if src.Rev != q.rev {
+		return errors.New("the recording changed since; publish again")
+	}
+	takes, err := s.st.SourceTakes(ctx, q.ws, src.ID)
+	if err != nil {
+		return err
+	}
+	byCh := map[string]store.Recording{}
+	for _, t := range takes {
+		byCh[t.SourceChapter] = t
+	}
+	var chs []recChapter
+	var skips []recSpan
+	json.Unmarshal(src.Chapters, &chs)
+	json.Unmarshal(src.Skips, &skips)
+	type work struct {
+		i   int
+		p   *takePlan
+		old *store.Recording
+	}
+	var todo []work
+	for i, c := range chs {
+		p := planTake(src, skips, c, true)
+		if c.Omit || p == nil {
+			continue
+		}
+		if t, ok := byCh[c.ID]; !ok {
+			todo = append(todo, work{i, p, nil})
+		} else if parseSpec(t.SourceSpec).audio() != p.spec.audio() {
+			todo = append(todo, work{i, p, &t})
+		}
+	}
+	done := 0
+	for k, wk := range todo {
+		if err := s.roomFor(int64(max(wk.p.duration, 60) * 24000 * 2)); err != nil {
+			return err
+		}
+		c := chs[wk.i]
+		cond := newCondenser(wk.p.spec.Keeps, chs, src.Duration, renderRate, 2)
+		cond.setRecGain(src.Gain)
+		tmp := s.derivedPath(src.ID, "take.webm")
+		progress := func(f float64) { s.progress(q, (float64(k)+f*0.99)/float64(len(todo))) }
+		if err := s.ff.render(ctx, file, tmp, cond, renderOpts{norm: src.Norm, limiter: src.Gain > 0 || src.Gain+c.Gain > 0, bitrate: takeBitrate}, progress); err != nil {
+			return err
+		}
+		st, err := os.Stat(tmp)
+		if err != nil {
+			return err
+		}
+		t := takeRecord(src, c, wk.i, wk.p, wk.old)
+		t.Ext, t.Mime, t.Size = "webm", "audio/webm", st.Size()
+		err = s.installTake(ctx, q.ws, src, t, wk.old, tmp, 0, q.by, src.UploadedBy, true)
+		os.Remove(tmp)
+		if err != nil {
+			return err
+		}
+		done++
+		s.jobs.mu.Lock()
+		q.Result = int64(done)
+		s.jobs.mu.Unlock()
+	}
+	return nil
+}
+
+// installTake stores a rendered take: a new row (shared with the band) or
+// new audio for old in place. file is moved to the take's audio path inside
+// the store's transaction. drop: the upload row file came from (browser).
+func (s *server) installTake(ctx context.Context, ws int64, src store.Recording, t store.Recording, old *store.Recording, file string, drop, by int64, name string, checkRev bool) error {
+	installed := ""
+	var err error
+	if old == nil {
+		_, err = s.st.CreateTake(ctx, ws, src.ID, t.SourceRev, by, t, func(id int64) error {
+			dest := s.audioPath(id, t.Ext)
+			if err := os.Rename(file, dest); err != nil {
+				return err
+			}
+			installed = dest
+			t.ID = id
+			return nil
+		})
+	} else {
+		s.jobs.forget(old.ID) // its derivations were of the old audio
+		shift := parseSpec(t.SourceSpec).start() - parseSpec(old.SourceSpec).start()
+		dest := s.audioPath(old.ID, t.Ext)
+		err = s.st.ReplaceTake(ctx, ws, old.ID, checkRev, t, shift, drop, func() error {
+			if err := os.Rename(file, dest); err != nil {
+				return err
+			}
+			installed = dest
+			return nil
+		})
+		t.ID = old.ID
+	}
+	if err != nil {
+		if installed != "" && old == nil {
+			os.Remove(installed)
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			return errGone
+		}
+		if errors.Is(err, store.ErrStale) {
+			return errors.New("the recording changed since; publish again")
+		}
+		return err
+	}
+	if old == nil {
+		s.takeShared(ws, t.ID, by, name, true)
+		return nil
+	}
+	// New audio in place: what was derived from the old file goes, and is made again.
+	files, _ := filepath.Glob(filepath.Join(s.recDir, strconv.FormatInt(old.ID, 10)+".*"))
+	for _, f := range files {
+		if f != installed {
+			os.Remove(f)
+		}
+	}
+	s.dropShorts(ctx, ws, old.ID, 0)
+	s.derive(ws, old.ID)
+	if old.Visibility == "private" { // withdrawn: publishing brings it back
+		if err := s.st.ShareRecording(ctx, ws, old.ID, true); err != nil {
+			return err
+		}
+		s.takeShared(ws, old.ID, by, name, false)
+	} else {
+		s.publishChanged(ws, old.ID)
+	}
+	return nil
+}
+
+// takeUpload validates the start of a browser-rendered take's upload. On a
+// refusal it writes the error and returns a recording with SourceRev 0.
+func (s *server) takeUpload(w http.ResponseWriter, r *http.Request, q *recReq) store.Recording {
+	m := member(r)
+	src, err := s.st.Recording(r.Context(), m.Workspace.ID, q.TakeOf)
+	if err == nil {
+		var see bool
+		if see, err = s.st.CanSee(r.Context(), m.Workspace.ID, src, m.ID); err == nil && !see {
+			err = store.ErrNotFound
+		}
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusBadRequest, "unknown recording")
+		return store.Recording{}
+	}
+	if err != nil {
+		serverErr(w, err)
+		return store.Recording{}
+	}
+	if !s.mayPublish(w, m, src, q.Rev) {
+		return store.Recording{}
+	}
+	var chs []recChapter
+	var skips []recSpan
+	json.Unmarshal(src.Chapters, &chs)
+	json.Unmarshal(src.Skips, &skips)
+	i := -1
+	for k, c := range chs {
+		if c.ID == q.Chapter && q.Chapter != "" {
+			i = k
+		}
+	}
+	var p *takePlan
+	if i >= 0 {
+		p = planTake(src, skips, chs[i], false)
+	}
+	if p == nil {
+		writeErr(w, http.StatusBadRequest, "no such chapter, or nothing playable in it")
+		return store.Recording{}
+	}
+	takes, err := s.st.SourceTakes(r.Context(), m.Workspace.ID, src.ID)
+	if err != nil {
+		serverErr(w, err)
+		return store.Recording{}
+	}
+	var old *store.Recording
+	for k := range takes {
+		if takes[k].SourceChapter == q.Chapter {
+			old = &takes[k]
+		}
+	}
+	if old != nil && parseSpec(old.SourceSpec).audio() == p.spec.audio() {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "unchanged", "take": old.ID})
+		return store.Recording{}
+	}
+	peaks, msg := peaksOf(q.Peaks)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return store.Recording{}
+	}
+	rec := takeRecord(src, chs[i], i, p, old)
+	rec.Day, rec.Part, rec.Event, rec.OwnSetlist, rec.Peaks = src.Day, src.Part, src.Event, src.OwnSetlist, peaks
+	return rec
+}
+
+// completeTake finishes a browser-rendered take: new audio for the chapter's
+// existing take, or a new take shared with the band. Returns the take's id.
+func (s *server) completeTake(ctx context.Context, m store.Member, up store.Recording) (int64, error) {
+	takes, err := s.st.SourceTakes(ctx, m.Workspace.ID, up.Source)
+	if err != nil {
+		return 0, err
+	}
+	for k := range takes {
+		if t := takes[k]; t.SourceChapter == up.SourceChapter && t.ID != up.ID {
+			src := store.Recording{ID: up.Source}
+			err := s.installTake(ctx, m.Workspace.ID, src, up, &t, s.audioPath(up.ID, up.Ext), up.ID, m.ID, m.DisplayName, false)
+			return t.ID, err
+		}
+	}
+	if err := s.st.PublishTake(ctx, m.Workspace.ID, up.ID); err != nil {
+		return 0, err
+	}
+	s.takeShared(m.Workspace.ID, up.ID, m.ID, m.DisplayName, true)
+	return up.ID, nil
+}
+
+// keepRecording marks a recording "Bewaard" (a keeper): kept recordings
+// never move to the archive. Anyone who may see it may mark it.
+func (s *server) keepRecording(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Kept *bool `json:"kept"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	if q.Kept == nil {
+		writeErr(w, http.StatusBadRequest, "kept required")
+		return
+	}
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	switch {
+	case rec.Parent != 0:
+		writeErr(w, http.StatusBadRequest, "a condensed version follows its recording")
+		return
+	case rec.State == "uploading":
+		writeErr(w, http.StatusConflict, "upload not complete")
+		return
+	}
+	m := member(r)
+	if err := s.st.SetKept(r.Context(), m.Workspace.ID, rec.ID, *q.Kept); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.recAudience(w, r, rec)
+	s.writeRecording(w, r, rec.ID)
+}
+
+// diskUse is what deleting rec frees: its audio, everything derived from it
+// and its condensed version (takes are separate files and stay).
+func (s *server) diskUse(rec store.Recording) int64 {
+	var n int64
+	files, _ := filepath.Glob(filepath.Join(s.recDir, strconv.FormatInt(rec.ID, 10)+".*"))
+	for _, f := range files {
+		if st, err := os.Stat(f); err == nil {
+			n += st.Size()
+		}
+	}
+	if rec.Short != nil {
+		n += rec.Short.Size
+	}
+	return n
+}
