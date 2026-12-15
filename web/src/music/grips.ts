@@ -1,7 +1,9 @@
 // Ported verbatim from web/akkoordkaart.html (the original single-file app).
 // Keep behaviour identical: golden tests in music.test.ts pin it. Refactor only
 // with the goldens green.
-import { NOTES, TUN, BASE, QUAL, ivName } from './theory.ts';
+import { NOTES, TUN, BASE, STD_BASE, QUAL, ivName } from './theory.ts';
+// Hand-made and CAGED shapes assume standard tuning: keep one only if every string it uses is tuned as standard.
+const stdOK=f=>!!f&&f.every((x,s)=>x<0||BASE[s]===STD_BASE[s]);
 
 // ---------- handgemaakte voicings (offsets vanaf grondtoonfret, null = gedempt) ----------
 const X=null;
@@ -74,10 +76,17 @@ function capOf(q,root,f){const s=f.findIndex(x=>x>=0);if(s<0)return'';const pc=(
 function grips(root,qk){const q=QUAL.find(x=>x[0]===qk)||QUAL[2],iv=q[2],name=NOTES[root]+q[1],out=[],seen=new Set();
   const add=(fam,grp,f,g,pre)=>{if(!f)return;const k=f.join();if(seen.has(k))return;seen.add(k);
     out.push({fam,grp,set:pre||'',c:norm({n:name,b:1,f:f.slice(),g:g||finger(f)}),cap:(pre||'')+capOf(q[0],root,f),pos:f.includes(0)?0:Math.min(...f.filter(x=>x>0))})};
-  VO.forEach(G=>G[2].forEach(v=>{if(v[0].replace(' shell','')!==q[0])return;const c=voicing(root,G[1],v);if(v[0].includes('shell'))add('Shells',FAM.Shells[0],c.f,c.g,strOf(c.f)+' · ');else add('Gangbaar','Gangbaar',c.f,c.g)}));
+  VO.forEach(G=>G[2].forEach(v=>{if(v[0].replace(' shell','')!==q[0])return;const c=voicing(root,G[1],v);if(!stdOK(c.f))return;if(v[0].includes('shell'))add('Shells',FAM.Shells[0],c.f,c.g,strOf(c.f)+' · ');else add('Gangbaar','Gangbaar',c.f,c.g)}));
   if(CAGED[q[0]])CAGED[q[0]].map(([nm,off,rs,ro,go,gb])=>{const n=((root-TUN[rs]-ro)%12+12)%12;return{nm,off,go,gb,n}})
     .filter(x=>x.n===0?x.go:x.gb).sort((a,b)=>a.n-b.n)
-    .forEach(x=>add('Gangbaar','Gangbaar',x.off.map(o=>o===null?-1:x.n+o),(x.n===0?x.go:x.gb).slice(),x.n===0?'open · ':x.nm+' · '));
+    .forEach(x=>{const f=x.off.map(o=>o===null?-1:x.n+o);if(stdOK(f))add('Gangbaar','Gangbaar',f,(x.n===0?x.go:x.gb).slice(),x.n===0?'open · ':x.nm+' · ')});
+  // Open tunings: one finger (or none) across the strings, all strings or the top five.
+  if(!stdOK([0,0,0,0,0,0])){const want=new Set(iv.map(i=>(root+i)%12));
+    for(let fr=0;fr<=12;fr++)for(const from of[0,1]){const f=[0,1,2,3,4,5].map(s=>s<from?-1:fr),pcs=new Set(f.filter(x=>x>=0).map((x,i)=>(TUN[i+from]+x)%12));
+      if([...pcs].every(p=>want.has(p))&&pcs.has(root)&&pcs.size>=Math.min(3,want.size))add('Gangbaar','Gangbaar',f,null,fr?'barré · ':'open · ')}}
+  // Drop tunings: a retuned open low string that is the root rings under the shape.
+  if(BASE[0]!==STD_BASE[0]&&TUN[0]===root)for(const x of out.slice()){const f=x.c.f;
+    if(f[0]<0&&f[1]!==undefined&&Math.max(0,...f.filter(v=>v>0))<=5){const g=f.slice();g[0]=0;add('Gangbaar','Gangbaar',g,null,'lage snaar open · ')}}
   const n=iv.length,inv=[...Array(n)].map((_,k)=>iv.slice(k).concat(iv.slice(0,k)));
   if(n===2){}
   else if(n===3)[[0,1,2],[1,2,3],[2,3,4],[3,4,5]].forEach(ss=>inv.forEach(o=>add('Drieklanken',FAM.Drieklanken[0],place(root,o,ss),null,setName(ss)+' · ')));
