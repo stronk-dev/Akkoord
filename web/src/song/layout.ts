@@ -20,6 +20,12 @@ export interface Block {
   rows: number;
   chars: number;
   occ: number; // how many earlier blocks started this same section (repeats)
+  notes: number[]; // lengths of note lines: they wrap, so their height depends on font and column
+}
+
+/** Rows a performance note takes: it wraps to the column instead of widening it. */
+export function noteRows(len: number, font: number, colW: number, charWidth: number): number {
+  return Math.max(1, Math.ceil(((len + 3) * charWidth * font * 0.95) / Math.max(colW, 1)));
 }
 
 function lineChars(l: Section['lines'][number]): number {
@@ -28,7 +34,7 @@ function lineChars(l: Section['lines'][number]): number {
     case 'chords': return l.chords.length;
     case 'lyric': return l.lyric.length;
     case 'label': case 'tab': return l.text.length;
-    case 'note': return l.text.length + 3;
+    case 'note': return 0; // wraps
     default: return 0;
   }
 }
@@ -43,6 +49,7 @@ function measure(section: Section, lines: Section['lines'], part: number): Block
     section: { name: header, lines },
     part,
     occ: 0,
+    notes: lines.flatMap(l => (l.kind === 'note' ? [l.text.length] : [])),
     rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l), 0),
     chars: Math.max(header.length, ...lines.map(lineChars), 1),
   };
@@ -113,7 +120,8 @@ export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: 
   for (let i = 0; i < bs.length; i++) {
     const b0 = bs[i];
     if (b0.chars * o.charWidth * font > colW) return null;
-    const ex = extra ? extra(b0, colW) / rowH : 0;
+    const wrap = b0.notes.reduce((a, n) => a + noteRows(n, font, colW, o.charWidth) - 1, 0);
+    const ex = (extra ? extra(b0, colW) / rowH : 0) + wrap;
     const b = ex ? { ...b0, rows: b0.rows + ex } : b0;
     const gap = y > 0 ? ROWS.gap : 0;
     if (y + gap + b.rows > avail()) {
@@ -181,6 +189,5 @@ export function paper(size: keyof typeof PAPER, margin: number, headRows = 3.2):
 
 /** Rows needed for the title block. */
 export function headRows(song: Song): number {
-  const notes = (song.meta.notes || '').split('\n').filter(s => s.trim()).length;
-  return song.title || song.artist || notes ? 3.2 + Math.min(3, notes) : 0;
+  return song.title || song.artist ? 3.2 : 0;
 }

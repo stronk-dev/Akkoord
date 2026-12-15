@@ -5,7 +5,7 @@
 import { parseSong, arranged, type Song } from '../song/parse.ts';
 import { fit, paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
-import { renderPages, headInfo, PAGE_CSS } from '../song/render.ts';
+import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
@@ -92,7 +92,6 @@ export function initSongs() {
 
 const TEXT = { compact: [9, 14], normal: [10, 16], large: [12, 18], xl: [14, 22] } as const;
 const MARGIN = { narrow: 24, normal: 36, wide: 54 } as const;
-const DIA = { s: 0.75, m: 1, l: 1.3 } as const;
 function printOpts(): FitOptions {
   const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
   return { ...PRINT, readable, maxFont, charWidth: CW, maxPages: settings.maxPages, columns: settings.columns === 'auto' ? [1, 2] : [+settings.columns] };
@@ -157,7 +156,7 @@ function sectionGrips(v: View): Map<string, StripItem[]> {
 
 /** Pages for a frame, with grips on top / per section / not at all. */
 function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number) {
-  const n = notation(), w = diaW * (DIA[settings.diaSize] ?? 1);
+  const n = notation(), w = diaW * settings.diaSize;
   const named = (items: StripItem[]) => items.map(i => ({ ...i, sym: showChord(i.sym, n) }));
   let fr: Frame = frame, topHtml = '';
   let secStrip: ((b: Block, colW: number) => { html: string; height: number }) | undefined;
@@ -173,7 +172,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
       return cache.get(k)!;
     };
   }
-  const f = fit(shownSections(v), fr, o, secStrip && ((b, colW) => secStrip!(b, colW).height));
+  const nsec = notesSection(v.song), secs = nsec ? [nsec, ...shownSections(v)] : shownSections(v);
+  const f = fit(secs, fr, o, secStrip && ((b, colW) => secStrip!(b, colW).height));
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
   return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { head, strip: topHtml, notation: n, sectionStrip: secStrip }) };
@@ -473,6 +473,7 @@ function drawPanes() {
   for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', view.prev]] as const) $(id).setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
+  const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
   Object.assign(view, p);
@@ -489,6 +490,7 @@ function bindPanes() {
   $('pStrip').onclick = () => setPanes({ strip: !view.strip });
   $('pList').onclick = () => setPanes({ list: !view.list });
   // Sheet controls live on the sheet.
+  $('pDia').addEventListener('input', () => setSetting('diaSize', +$<HTMLInputElement>('pDia').value));
   document.querySelector('.pctl')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
@@ -690,7 +692,7 @@ function stageRender() {
   const o: FitOptions = scrolling
     ? { minFont: 10 * k, readable: 24 * k, maxFont: 24 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
     : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
-  const { f, html } = layout(v, frame, o, 'px', Math.max(56, Math.min(90, innerWidth / 14)));
+  const { f, html } = layout(v, frame, o, 'px', Math.min(innerWidth, innerHeight) / 11);
   $('stageT').textContent = viewSemis ? `${viewSemis > 0 ? '+' : ''}${viewSemis}` : '±0';
   $('stageLay').textContent = { auto: 'Auto', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);

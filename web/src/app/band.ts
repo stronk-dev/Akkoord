@@ -44,17 +44,21 @@ function draw() {
   if (me && $('vBand').classList.contains('active')) refreshAccess();
   $('bSettings').innerHTML = `<h2>Weergave</h2><p class="small">Geldt op dit apparaat, overal: liedjes, bibliotheek, afdrukken en podium.</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) =>
-      `<div class="field"><span>${label}</span><div class="seg">${opts.map(([v, l]) =>
-        `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>${hint ? `<span class="small">${hint}</span>` : ''}</div>`).join('')).join('');
+      `<div class="field"><span>${label}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
+        `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}</div>`).join('')).join('');
+}
+function rangeHtml(k: string, spec: string) {
+  const [, min, max, step] = spec.split(':'), v = settings[k as keyof typeof settings] as number;
+  return `<div class="row"><input type="range" data-range="${k}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${k}"><output>${Math.round(v * 100)}%</output></div>`;
 }
 
-type Field = [keyof typeof settings, string, [string | number | boolean, string][], string?];
+type Field = [keyof typeof settings, string, [string | number | boolean, string][] | string, string?];
 const YN: [boolean, string][] = [[true, 'Ja'], [false, 'Nee']];
 const SETTINGS: [string, Field[]][] = [
   ['Grepen', [
     ['lefty', 'Hand', [[false, 'Rechtshandig'], [true, 'Linkshandig']]],
     ['lab', 'In de stippen', [['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']]],
-    ['diaSize', 'Grootte van de diagrammen', [['s', 'Klein'], ['m', 'Normaal'], ['l', 'Groot']]],
+    ['diaSize', 'Grootte van de diagrammen', 'range:0.5:3:0.05', 'Geldt overal: blad, podium, lijsten. Ook te schuiven boven het blad.'],
   ]],
   ['Blad', [
     ['grips', 'Grepen op het blad', [['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']],
@@ -84,6 +88,12 @@ const SETTINGS: [string, Field[]][] = [
 
 export function initBand() {
   initAccess(refreshMembers);
+  $('bSettings').addEventListener('input', e => {
+    const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
+    if (!r) return;
+    r.nextElementSibling!.textContent = Math.round(+r.value * 100) + '%';
+    setSetting(r.dataset.range as keyof typeof settings, +r.value as never);
+  });
   $('bSettings').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-set]');
     if (!b) return;
