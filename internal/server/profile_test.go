@@ -23,7 +23,7 @@ func pngBytes(t *testing.T) []byte {
 }
 
 // raw sends body as-is (not JSON) and returns the response.
-func (c *client) raw(method, path, ctype string, body []byte, hdr map[string]string) *http.Response {
+func (c *client) rawT(method, path, ctype string, body []byte, hdr map[string]string) *http.Response {
 	c.t.Helper()
 	req, _ := http.NewRequest(method, c.url+path, bytes.NewReader(body))
 	if ctype != "" {
@@ -53,26 +53,26 @@ func TestAvatar(t *testing.T) {
 	img := pngBytes(t)
 
 	// Own profile only.
-	if res := b.raw("PUT", path, "image/png", img, nil); res.StatusCode != 403 {
+	if res := b.rawT("PUT", path, "image/png", img, nil); res.StatusCode != 403 {
 		t.Fatalf("upload for someone else = %d", res.StatusCode)
 	}
 	// Type and size limits (the type is sniffed, not taken from the header).
-	if res := a.raw("PUT", path, "image/png", []byte("<html>not an image</html>"), nil); res.StatusCode != 415 {
+	if res := a.rawT("PUT", path, "image/png", []byte("<html>not an image</html>"), nil); res.StatusCode != 415 {
 		t.Fatalf("non-image = %d", res.StatusCode)
 	}
 	gif := []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")
-	if res := a.raw("PUT", path, "image/png", gif, nil); res.StatusCode != 415 {
+	if res := a.rawT("PUT", path, "image/png", gif, nil); res.StatusCode != 415 {
 		t.Fatalf("gif = %d", res.StatusCode)
 	}
 	big := append(append([]byte{}, img...), make([]byte, maxAvatar)...)
-	if res := a.raw("PUT", path, "image/png", big, nil); res.StatusCode != 413 {
+	if res := a.rawT("PUT", path, "image/png", big, nil); res.StatusCode != 413 {
 		t.Fatalf("too large = %d", res.StatusCode)
 	}
-	if res := a.raw("PUT", path, "image/png", img, map[string]string{"X-Akkoord": ""}); res.StatusCode != 403 {
+	if res := a.rawT("PUT", path, "image/png", img, map[string]string{"X-Akkoord": ""}); res.StatusCode != 403 {
 		t.Fatalf("upload without CSRF header = %d", res.StatusCode)
 	}
 
-	res := a.raw("PUT", path, "image/png", img, nil)
+	res := a.rawT("PUT", path, "image/png", img, nil)
 	if res.StatusCode != 200 {
 		t.Fatalf("upload = %d", res.StatusCode)
 	}
@@ -90,7 +90,7 @@ func TestAvatar(t *testing.T) {
 	if len(ms) != 2 || ms[0].ID != aid || ms[0].Avatar != me.Avatar || ms[1].Avatar != 0 {
 		t.Fatalf("members: %+v", ms)
 	}
-	res = b.raw("GET", path+"?v="+v, "", nil, nil)
+	res = b.rawT("GET", path+"?v="+v, "", nil, nil)
 	got, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != 200 || !bytes.Equal(got, img) || res.Header.Get("Content-Type") != "image/png" {
@@ -99,23 +99,23 @@ func TestAvatar(t *testing.T) {
 	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") || !strings.Contains(cc, "private") {
 		t.Fatalf("versioned avatar cache = %q", cc)
 	}
-	res = b.raw("GET", path, "", nil, nil)
+	res = b.rawT("GET", path, "", nil, nil)
 	res.Body.Close()
 	if cc := res.Header.Get("Cache-Control"); res.StatusCode != 200 || strings.Contains(cc, "immutable") || res.Header.Get("ETag") != `"`+v+`"` {
 		t.Fatalf("unversioned avatar = %d %q %q", res.StatusCode, cc, res.Header.Get("ETag"))
 	}
-	res = b.raw("GET", path, "", nil, map[string]string{"If-None-Match": `"` + v + `"`})
+	res = b.rawT("GET", path, "", nil, map[string]string{"If-None-Match": `"` + v + `"`})
 	res.Body.Close()
 	if res.StatusCode != 304 {
 		t.Fatalf("revalidate = %d", res.StatusCode)
 	}
-	if res := x.raw("GET", path, "", nil, nil); res.StatusCode != 404 {
+	if res := x.rawT("GET", path, "", nil, nil); res.StatusCode != 404 {
 		t.Fatalf("other band = %d", res.StatusCode)
 	}
-	if res := newClient(t, ts.URL).raw("GET", path, "", nil, nil); res.StatusCode != 401 {
+	if res := newClient(t, ts.URL).rawT("GET", path, "", nil, nil); res.StatusCode != 401 {
 		t.Fatalf("anonymous = %d", res.StatusCode)
 	}
-	if res := b.raw("GET", "/api/members/"+itoa(bid)+"/avatar", "", nil, nil); res.StatusCode != 404 {
+	if res := b.rawT("GET", "/api/members/"+itoa(bid)+"/avatar", "", nil, nil); res.StatusCode != 404 {
 		t.Fatalf("no avatar = %d", res.StatusCode)
 	}
 	var p plan
@@ -125,7 +125,7 @@ func TestAvatar(t *testing.T) {
 	}
 
 	// A new upload gets a new version.
-	res = a.raw("PUT", path, "image/png", img, nil)
+	res = a.rawT("PUT", path, "image/png", img, nil)
 	var up struct{ Avatar int64 }
 	readBody(t, res, &up)
 	if up.Avatar <= me.Avatar {
@@ -133,13 +133,13 @@ func TestAvatar(t *testing.T) {
 	}
 
 	// Others cannot remove it; the owner can.
-	if res := b.raw("DELETE", path, "", nil, nil); res.StatusCode != 403 {
+	if res := b.rawT("DELETE", path, "", nil, nil); res.StatusCode != 403 {
 		t.Fatalf("delete someone else's = %d", res.StatusCode)
 	}
-	if res := a.raw("DELETE", path, "", nil, nil); res.StatusCode != 204 {
+	if res := a.rawT("DELETE", path, "", nil, nil); res.StatusCode != 204 {
 		t.Fatalf("delete = %d", res.StatusCode)
 	}
-	if res := b.raw("GET", path, "", nil, nil); res.StatusCode != 404 {
+	if res := b.rawT("GET", path, "", nil, nil); res.StatusCode != 404 {
 		t.Fatalf("deleted avatar = %d", res.StatusCode)
 	}
 	me = store.Member{}
@@ -168,7 +168,7 @@ func TestProfileRolesAndMergeAvatar(t *testing.T) {
 	}
 
 	// Merge: the avatar of the duplicate moves over when the survivor has none ...
-	a2.raw("PUT", "/api/members/"+itoa(a2id)+"/avatar", "image/png", img, nil).Body.Close()
+	a2.rawT("PUT", "/api/members/"+itoa(a2id)+"/avatar", "image/png", img, nil).Body.Close()
 	if code := b.do("POST", "/api/members/"+itoa(a2id)+"/merge", map[string]any{"into": aid}, nil); code != 204 {
 		t.Fatalf("merge = %d", code)
 	}
@@ -176,17 +176,17 @@ func TestProfileRolesAndMergeAvatar(t *testing.T) {
 	if me.Avatar == 0 {
 		t.Fatal("avatar not carried over by merge")
 	}
-	if res := b.raw("GET", "/api/members/"+itoa(aid)+"/avatar", "", nil, nil); res.StatusCode != 200 {
+	if res := b.rawT("GET", "/api/members/"+itoa(aid)+"/avatar", "", nil, nil); res.StatusCode != 200 {
 		t.Fatalf("merged avatar = %d", res.StatusCode)
 	}
 	// ... and the survivor's own avatar wins over the duplicate's.
 	a3 := joined(t, ts, st, ws, "Anna 3")
 	a3id := meID(a3)
 	other := append(append([]byte{}, img...), 0) // a different image
-	a3.raw("PUT", "/api/members/"+itoa(a3id)+"/avatar", "image/png", other, nil).Body.Close()
+	a3.rawT("PUT", "/api/members/"+itoa(a3id)+"/avatar", "image/png", other, nil).Body.Close()
 	before := me.Avatar
 	b.do("POST", "/api/members/"+itoa(a3id)+"/merge", map[string]any{"into": aid}, nil)
-	res := b.raw("GET", "/api/members/"+itoa(aid)+"/avatar", "", nil, nil)
+	res := b.rawT("GET", "/api/members/"+itoa(aid)+"/avatar", "", nil, nil)
 	got, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if !bytes.Equal(got, img) {
@@ -203,7 +203,7 @@ func TestProfileRolesAndMergeAvatar(t *testing.T) {
 	}
 
 	// Removing a member drops their avatar.
-	b.raw("PUT", "/api/members/"+itoa(bid)+"/avatar", "image/png", img, nil).Body.Close()
+	b.rawT("PUT", "/api/members/"+itoa(bid)+"/avatar", "image/png", img, nil).Body.Close()
 	a.do("DELETE", "/api/members/"+itoa(bid), nil, nil)
 	st.DB.QueryRow(`SELECT count(*) FROM member_avatars WHERE member_id = ?`, bid).Scan(&n)
 	if n != 0 {
