@@ -1,0 +1,212 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+// Recording is a session recording's metadata. The audio itself is a file
+// owned by the server package; Ext is empty until the first chunk was sniffed.
+type Recording struct {
+	ID         int64           `json:"id"`
+	Name       string          `json:"name"`
+	Day        string          `json:"day"`
+	Part       string          `json:"part"`
+	Event      int64           `json:"event,omitempty"`
+	EventKind  string          `json:"event_kind,omitempty"`
+	Setlist    int64           `json:"setlist,omitempty"` // own link, else the event's setlist
+	OwnSetlist int64           `json:"own_setlist,omitempty"`
+	SetName    string          `json:"setlist_name,omitempty"`
+	Uploader   int64           `json:"uploader"`
+	UploadedBy string          `json:"uploaded_by"`
+	Ext        string          `json:"ext"`
+	Mime       string          `json:"type"`
+	Size       int64           `json:"size"`
+	Received   int64           `json:"received"`
+	State      string          `json:"state"`
+	Duration   float64         `json:"duration"`
+	Chapters   json.RawMessage `json:"chapters"`
+	Skips      json.RawMessage `json:"skips"`
+	Peaks      json.RawMessage `json:"peaks,omitempty"`
+	Rev        int64           `json:"rev"`
+	CreatedAt  int64           `json:"created_at"`
+	UpdatedAt  int64           `json:"updated_at"`
+}
+
+const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id, 0), coalesce(e.kind, ''),
+	coalesce(r.setlist_id, e.setlist_id, 0), coalesce(r.setlist_id, 0), coalesce(l.name, ''),
+	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
+	r.duration, r.chapters_json, r.skips_json, r.rev, r.created_at, r.updated_at`
+
+const recFrom = ` FROM recordings r
+	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
+	LEFT JOIN setlists l ON l.id = coalesce(r.setlist_id, e.setlist_id) AND l.workspace_id = r.workspace_id
+	LEFT JOIN members m ON m.id = r.uploaded_by`
+
+func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording, error) {
+	var r Recording
+	var ch, sk string
+	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
+		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
+		&r.Duration, &ch, &sk, &r.Rev, &r.CreatedAt, &r.UpdatedAt}, extra...)...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	r.Chapters, r.Skips = json.RawMessage(ch), json.RawMessage(sk)
+	return r, err
+}
+
+// Recordings lists a band's recordings, newest day first, without peaks.
+// Unfinished uploads are only listed for their uploader.
+func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+`
+		WHERE r.workspace_id = ? AND (r.state != 'uploading' OR r.uploaded_by = ?)
+		ORDER BY r.day DESC, r.part = 'avond' DESC, r.id DESC`, ws, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Recording{}
+	for rows.Next() {
+		r, err := scanRecording(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// Recording loads one recording with its peaks.
+func (s *Store) Recording(ctx context.Context, ws, id int64) (Recording, error) {
+	var peaks string
+	r, err := scanRecording(s.DB.QueryRowContext(ctx, `SELECT `+recCols+`, r.peaks_json`+recFrom+`
+		WHERE r.workspace_id = ? AND r.id = ?`, ws, id), &peaks)
+	r.Peaks = json.RawMessage(peaks)
+	return r, err
+}
+
+// checkLinks: a linked event and setlist must belong to the same band.
+func (s *Store) checkLinks(ctx context.Context, ws int64, r Recording) error {
+	if r.Event != 0 {
+		if _, err := s.Event(ctx, ws, r.Event); err != nil {
+			return err
+		}
+	}
+	return s.checkSetlist(ctx, ws, r.OwnSetlist)
+}
+
+// CreateRecording starts an upload of size bytes.
+func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Recording, error) {
+	if err := s.checkLinks(ctx, m.Workspace.ID, r); err != nil {
+		return Recording{}, err
+	}
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size, now(), now())
+	if err != nil {
+		return Recording{}, err
+	}
+	id, _ := res.LastInsertId()
+	return s.Recording(ctx, m.Workspace.ID, id)
+}
+
+// SetRecordingType records what the first chunk turned out to be.
+func (s *Store) SetRecordingType(ctx context.Context, id int64, ext, mime string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET ext = ?, mime = ? WHERE id = ?`, ext, mime, id)
+	return err
+}
+
+// SetReceived records how many contiguous bytes are on disk.
+func (s *Store) SetReceived(ctx context.Context, id, n int64) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET received = ?, updated_at = ? WHERE id = ?`, n, now(), id)
+	return err
+}
+
+// CompleteRecording turns a finished upload into a draft.
+func (s *Store) CompleteRecording(ctx context.Context, ws, id int64) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET state = 'draft', rev = rev + 1, updated_at = ?
+		WHERE workspace_id = ? AND id = ? AND state = 'uploading' AND received = size`, now(), ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// UpdateRecording saves metadata, chapters and skips (and peaks when not nil)
+// only on the current rev; otherwise ErrStale with the current recording.
+func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Recording) (Recording, error) {
+	if err := s.checkLinks(ctx, ws, r); err != nil {
+		return Recording{}, err
+	}
+	peaks := sql.NullString{String: string(r.Peaks), Valid: r.Peaks != nil}
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
+		state = ?, duration = ?, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json), rev = rev + 1, updated_at = ?
+		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading'`,
+		r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), r.State, r.Duration,
+		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev)
+	if err != nil {
+		return Recording{}, err
+	}
+	cur, err := s.Recording(ctx, ws, r.ID)
+	if err != nil {
+		return Recording{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return cur, ErrStale
+	}
+	return cur, nil
+}
+
+// DeleteRecording removes the row and returns it, so the caller can remove the file.
+func (s *Store) DeleteRecording(ctx context.Context, ws, id int64) (Recording, error) {
+	r, err := s.Recording(ctx, ws, id)
+	if err != nil {
+		return r, err
+	}
+	_, err = s.DB.ExecContext(ctx, `DELETE FROM recordings WHERE workspace_id = ? AND id = ?`, ws, id)
+	return r, err
+}
+
+// Abandoned is an unfinished upload nobody touched for a long time.
+type Abandoned struct{ ID, Workspace int64 }
+
+// AbandonedUploads lists unfinished uploads not touched since before (unix s).
+func (s *Store) AbandonedUploads(ctx context.Context, before int64) ([]Abandoned, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id FROM recordings WHERE state = 'uploading' AND updated_at < ?`, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Abandoned
+	for rows.Next() {
+		var a Abandoned
+		if err := rows.Scan(&a.ID, &a.Workspace); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// SongIDs returns the ids of a band's songs (to validate chapter links).
+func (s *Store) SongIDs(ctx context.Context, ws int64) (map[int64]bool, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM songs WHERE workspace_id = ? AND deleted_at IS NULL`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}

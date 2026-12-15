@@ -1,0 +1,560 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Session recordings: audio files on disk, metadata in SQLite, band-only.
+//
+// Upload is chunked and resumable, because Cloudflare caps a request at
+// ~100 MB and rehearsal recordings are often bigger:
+//
+//	POST /api/recordings                       {name, day, part?, event?, setlist?, size, type} -> recording (state uploading)
+//	PUT  /api/recordings/{id}/chunk?offset=N   raw bytes, at most maxChunk; offset must be <= received
+//	POST /api/recordings/{id}/complete         when received == size -> state draft
+//
+// Chunks are idempotent by offset: a repeated chunk rewrites the same bytes, a
+// chunk past what was received gets 409 with the offset to continue from. The
+// first chunk is sniffed: anything that is not a known audio container is
+// refused (and the upload dropped), whatever its name or declared type.
+// Playback is GET .../audio with Range support (http.ServeContent).
+
+const (
+	maxChunk        = 32 << 20
+	diskReserve     = 256 << 20 // keep this much free on the disk besides the upload
+	abandonedAfter  = 7 * 24 * time.Hour
+	maxRecDuration  = 12 * 3600 // seconds
+	maxChapters     = 500
+	maxSkips        = 2000
+	maxPeaks        = 16384
+	durationSlack   = 1.0 // seconds a chapter or skip may run past the reported duration
+	DefaultRecMaxMB = 2048
+)
+
+// Option configures the handler.
+type Option func(*server)
+
+// WithRecordings stores recordings under dir, refusing uploads over maxBytes.
+func WithRecordings(dir string, maxBytes int64) Option {
+	return func(s *server) { s.recDir, s.recMax = dir, maxBytes }
+}
+
+type recLocks struct {
+	mu sync.Mutex
+	m  map[int64]*sync.Mutex
+}
+
+// lock serialises chunk writes per recording.
+func (l *recLocks) lock(id int64) func() {
+	l.mu.Lock()
+	if l.m == nil {
+		l.m = map[int64]*sync.Mutex{}
+	}
+	mu := l.m[id]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		l.m[id] = mu
+	}
+	l.mu.Unlock()
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (s *server) recordingRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/recordings", s.auth(s.recEnabled(s.listRecordings)))
+	mux.Handle("POST /api/recordings", s.auth(s.recEnabled(s.createRecording)))
+	mux.Handle("GET /api/recordings/{id}", s.auth(s.recEnabled(s.getRecording)))
+	mux.Handle("PUT /api/recordings/{id}", s.auth(s.recEnabled(s.putRecording)))
+	mux.Handle("DELETE /api/recordings/{id}", s.auth(s.recEnabled(s.deleteRecording)))
+	mux.Handle("PUT /api/recordings/{id}/chunk", s.auth(s.recEnabled(s.putChunk)))
+	mux.Handle("POST /api/recordings/{id}/complete", s.auth(s.recEnabled(s.completeRecording)))
+	mux.Handle("GET /api/recordings/{id}/audio", s.auth(s.recEnabled(s.recordingAudio)))
+}
+
+func (s *server) recEnabled(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.recDir == "" {
+			writeErr(w, http.StatusServiceUnavailable, "recordings are not enabled on this server")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func (s *server) partPath(id int64) string {
+	return filepath.Join(s.recDir, strconv.FormatInt(id, 10)+".part")
+}
+func (s *server) audioPath(id int64, ext string) string {
+	return filepath.Join(s.recDir, strconv.FormatInt(id, 10)+"."+ext)
+}
+
+// ---------- sniffing ----------
+
+// sniffAudio names the container from the first bytes, or "" if it is not
+// one we accept. Declared types and file names are never trusted.
+func sniffAudio(b []byte) (ext, mime string) {
+	has := func(off int, sig string) bool { return len(b) >= off+len(sig) && string(b[off:off+len(sig)]) == sig }
+	switch {
+	case has(0, "ID3"):
+		return "mp3", "audio/mpeg"
+	case has(0, "fLaC"):
+		return "flac", "audio/flac"
+	case has(0, "OggS"):
+		return "ogg", "audio/ogg"
+	case (has(0, "RIFF") || has(0, "RF64")) && has(8, "WAVE"):
+		return "wav", "audio/wav"
+	case has(4, "ftyp"):
+		return "m4a", "audio/mp4"
+	case has(0, "\x1a\x45\xdf\xa3"):
+		return "webm", "audio/webm"
+	case len(b) >= 2 && b[0] == 0xFF && b[1]&0xF6 == 0xF0: // ADTS AAC (layer bits 00)
+		return "aac", "audio/aac"
+	case len(b) >= 3 && b[0] == 0xFF && b[1]&0xE0 == 0xE0 && b[1]&0x06 != 0 && b[1]&0x18 != 0x08 && b[2]&0xF0 != 0xF0:
+		return "mp3", "audio/mpeg" // MPEG audio frame: sync, valid layer and version, not the "bad" bitrate
+	}
+	return "", ""
+}
+
+// ---------- validation ----------
+
+type recChapter struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+	Title string  `json:"title"`
+	Song  int64   `json:"song,omitempty"`
+	Item  *int    `json:"item,omitempty"` // setlist item index
+}
+
+type recSpan struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+}
+
+type recReq struct {
+	Name     string       `json:"name"`
+	Day      string       `json:"day"`
+	Part     string       `json:"part"`
+	Event    int64        `json:"event"`
+	Setlist  int64        `json:"setlist"`
+	Size     int64        `json:"size"`
+	Type     string       `json:"type"`
+	Rev      int64        `json:"rev"`
+	State    string       `json:"state"`
+	Duration float64      `json:"duration"`
+	Chapters []recChapter `json:"chapters"`
+	Skips    []recSpan    `json:"skips"`
+	Peaks    *[]int       `json:"peaks"`
+}
+
+func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
+
+// spansOK: each span inside [0, limit], start < end, sorted and not overlapping.
+func spansOK(n int, at func(int) (float64, float64), limit float64) bool {
+	prev := 0.0
+	for i := 0; i < n; i++ {
+		a, b := at(i)
+		if math.IsNaN(a) || math.IsNaN(b) || a < 0 || b <= a || b > limit || a < prev-0.001 {
+			return false
+		}
+		prev = b
+	}
+	return true
+}
+
+func (q *recReq) meta() (store.Recording, string) {
+	r := store.Recording{Name: cleanName(q.Name, 120), Day: q.Day, Part: q.Part, Event: q.Event, OwnSetlist: q.Setlist}
+	if !validDay(q.Day) {
+		return r, "day must be YYYY-MM-DD"
+	}
+	if q.Part != "" && q.Part != "middag" && q.Part != "avond" {
+		return r, "part must be middag or avond"
+	}
+	if q.Event < 0 || q.Setlist < 0 {
+		return r, "bad link"
+	}
+	return r, ""
+}
+
+// edit validates a full update. songs are the band's song ids.
+func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
+	r, msg := q.meta()
+	if msg != "" {
+		return r, msg
+	}
+	if q.State != "draft" && q.State != "published" {
+		return r, "state must be draft or published"
+	}
+	if math.IsNaN(q.Duration) || q.Duration < 0 || q.Duration > maxRecDuration {
+		return r, "duration out of range"
+	}
+	r.State, r.Duration = q.State, roundMS(q.Duration)
+	limit := r.Duration + durationSlack
+	if len(q.Chapters) > maxChapters || len(q.Skips) > maxSkips {
+		return r, "too many chapters or skips"
+	}
+	if !spansOK(len(q.Chapters), func(i int) (float64, float64) { return q.Chapters[i].Start, q.Chapters[i].End }, limit) {
+		return r, "chapters must be sorted, not overlapping and within the duration"
+	}
+	if !spansOK(len(q.Skips), func(i int) (float64, float64) { return q.Skips[i].Start, q.Skips[i].End }, limit) {
+		return r, "skips must be sorted, not overlapping and within the duration"
+	}
+	chs := make([]recChapter, len(q.Chapters))
+	for i, c := range q.Chapters {
+		if c.Song != 0 && !songs[c.Song] {
+			return r, "unknown song in chapter"
+		}
+		if c.Item != nil && (*c.Item < 0 || *c.Item >= 200) {
+			return r, "bad setlist item"
+		}
+		chs[i] = recChapter{Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item}
+	}
+	sks := make([]recSpan, len(q.Skips))
+	for i, k := range q.Skips {
+		sks[i] = recSpan{roundMS(k.Start), roundMS(k.End)}
+	}
+	r.Chapters, _ = json.Marshal(chs)
+	r.Skips, _ = json.Marshal(sks)
+	if q.Peaks != nil {
+		p := *q.Peaks
+		if len(p) > maxPeaks || len(p)%2 != 0 {
+			return r, "peaks: at most 16384 values, min/max pairs"
+		}
+		for _, v := range p {
+			if v < -128 || v > 127 {
+				return r, "peaks must be int8"
+			}
+		}
+		r.Peaks, _ = json.Marshal(p)
+	}
+	return r, ""
+}
+
+// ---------- handlers ----------
+
+func (s *server) listRecordings(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	rs, err := s.st.Recordings(r.Context(), m.Workspace.ID, m.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rs)
+}
+
+// recording loads one recording of the member's band, writing 404 if not
+// found. Unfinished uploads exist only for their uploader.
+func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Recording, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return store.Recording{}, false
+	}
+	m := member(r)
+	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, id)
+	if err == nil && rec.State == "uploading" && rec.Uploader != m.ID {
+		err = store.ErrNotFound
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return rec, false
+	}
+	if err != nil {
+		serverErr(w, err)
+		return rec, false
+	}
+	return rec, true
+}
+
+func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
+	if rec, ok := s.recording(w, r); ok {
+		writeJSON(w, http.StatusOK, rec)
+	}
+}
+
+func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
+	var q recReq
+	if !readJSON(w, r, &q) {
+		return
+	}
+	rec, msg := q.meta()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	if q.Size <= 0 || q.Size > s.recMax {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "file too large", "max": s.recMax})
+		return
+	}
+	s.purgeAbandoned(r)
+	if err := os.MkdirAll(s.recDir, 0o700); err != nil {
+		serverErr(w, err)
+		return
+	}
+	if free, ok := diskFree(s.recDir); ok && free < uint64(q.Size)+diskReserve {
+		writeErr(w, http.StatusInsufficientStorage, "not enough disk space")
+		return
+	}
+	rec.Size = q.Size
+	rec, err := s.st.CreateRecording(r.Context(), member(r), rec)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusBadRequest, "unknown event or setlist")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, rec)
+}
+
+// purgeAbandoned drops uploads nobody continued for a week.
+func (s *server) purgeAbandoned(r *http.Request) {
+	old, err := s.st.AbandonedUploads(r.Context(), time.Now().Add(-abandonedAfter).Unix())
+	if err != nil {
+		return
+	}
+	for _, a := range old {
+		unlock := s.recLocks.lock(a.ID)
+		if _, err := s.st.DeleteRecording(r.Context(), a.Workspace, a.ID); err == nil {
+			os.Remove(s.partPath(a.ID))
+		}
+		unlock()
+	}
+}
+
+func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	off, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if err != nil || off < 0 {
+		writeErr(w, http.StatusBadRequest, "offset required")
+		return
+	}
+	if r.ContentLength > maxChunk {
+		writeErr(w, http.StatusRequestEntityTooLarge, "chunk too large")
+		return
+	}
+	unlock := s.recLocks.lock(id)
+	defer unlock()
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	switch {
+	case rec.Uploader != m.ID:
+		writeErr(w, http.StatusForbidden, "only the uploader can upload")
+		return
+	case rec.State != "uploading":
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "complete", "received": rec.Received})
+		return
+	case off > rec.Received:
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "gap", "received": rec.Received})
+		return
+	}
+	limit := min(int64(maxChunk), rec.Size-off)
+	body := io.Reader(http.MaxBytesReader(w, r.Body, maxChunk))
+	if off == 0 {
+		head := make([]byte, min(16, rec.Size))
+		n, _ := io.ReadFull(body, head)
+		head = head[:n]
+		ext, mime := sniffAudio(head)
+		if ext == "" {
+			// Not audio (an HTML or script file renamed .mp3, say): drop the upload.
+			s.st.DeleteRecording(r.Context(), m.Workspace.ID, rec.ID)
+			os.Remove(s.partPath(rec.ID))
+			writeErr(w, http.StatusUnsupportedMediaType, "not a supported audio file")
+			return
+		}
+		if ext != rec.Ext {
+			if err := s.st.SetRecordingType(r.Context(), rec.ID, ext, mime); err != nil {
+				serverErr(w, err)
+				return
+			}
+		}
+		body = io.MultiReader(bytes.NewReader(head), body)
+	}
+	f, err := os.OpenFile(s.partPath(rec.ID), os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	n, err := io.Copy(io.NewOffsetWriter(f, off), io.LimitReader(body, limit+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	over := n > limit
+	n = min(n, limit)
+	// Bytes that made it to disk are real data, even if the request broke off.
+	if got := off + n; got > rec.Received {
+		if serr := s.st.SetReceived(r.Context(), rec.ID, got); serr != nil {
+			serverErr(w, serr)
+			return
+		}
+		rec.Received = got
+	}
+	switch {
+	case over:
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "chunk too large or past the declared size", "received": rec.Received})
+	case errors.Is(err, syscall.ENOSPC):
+		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "disk full", "received": rec.Received})
+	case err != nil:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "upload interrupted", "received": rec.Received})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"received": rec.Received})
+	}
+}
+
+func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	unlock := s.recLocks.lock(id)
+	defer unlock()
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if rec.State != "uploading" { // already done: idempotent
+		writeJSON(w, http.StatusOK, rec)
+		return
+	}
+	if rec.Uploader != m.ID {
+		writeErr(w, http.StatusForbidden, "only the uploader can upload")
+		return
+	}
+	if rec.Received != rec.Size || rec.Ext == "" {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "incomplete", "received": rec.Received})
+		return
+	}
+	final := s.audioPath(rec.ID, rec.Ext)
+	if f, err := os.OpenFile(s.partPath(rec.ID), os.O_WRONLY, 0); err == nil {
+		err = f.Truncate(rec.Size) // drop anything written past the declared size
+		if err == nil {
+			err = f.Sync()
+		}
+		f.Close()
+		if err == nil {
+			err = os.Rename(s.partPath(rec.ID), final)
+		}
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+	} else if _, serr := os.Stat(final); serr != nil { // renamed by an earlier, interrupted complete?
+		serverErr(w, err)
+		return
+	}
+	if err := s.st.CompleteRecording(r.Context(), m.Workspace.ID, rec.ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
+// putRecording needs the rev the client last saw; a stale rev gets 409 + current.
+func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var q recReq
+	if !readJSON(w, r, &q) {
+		return
+	}
+	if q.Rev <= 0 {
+		writeErr(w, http.StatusBadRequest, "rev required")
+		return
+	}
+	m := member(r)
+	songs, err := s.st.SongIDs(r.Context(), m.Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	rec, msg := q.edit(songs)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	rec.ID = id
+	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, q.Rev, rec)
+	switch {
+	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
+		writeErr(w, http.StatusConflict, "upload not complete")
+	case errors.Is(err, store.ErrStale):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": cur})
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found (or unknown event or setlist)")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, cur)
+	}
+}
+
+func (s *server) deleteRecording(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	unlock := s.recLocks.lock(id)
+	defer unlock()
+	if _, ok := s.recording(w, r); !ok {
+		return
+	}
+	rec, err := s.st.DeleteRecording(r.Context(), member(r).Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	os.Remove(s.partPath(rec.ID))
+	if rec.Ext != "" {
+		os.Remove(s.audioPath(rec.ID, rec.Ext))
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// recordingAudio streams the file with Range support. Never cached by
+// proxies (private), and not stored by the browser beyond the request.
+func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	if rec.State == "uploading" {
+		writeErr(w, http.StatusNotFound, "upload not complete")
+		return
+	}
+	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "file missing")
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", rec.Mime)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
+}

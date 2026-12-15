@@ -1,6 +1,6 @@
 // Command akkoord serves the Akkoord web app.
 //
-//	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db]          serve
+//	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-recordings dir] [-max-recording-mb 2048]   serve
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 package main
 
@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -29,8 +30,13 @@ func main() {
 	} else {
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
+		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
+		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		flag.Parse()
-		err = serve(*addr, *dataPath)
+		if *recDir == "" {
+			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
+		}
+		err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20))
 	}
 	if err != nil {
 		slog.Error("fatal", "err", err)
@@ -38,7 +44,7 @@ func main() {
 	}
 }
 
-func serve(addr, dataPath string) error {
+func serve(addr, dataPath string, opts ...server.Option) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -50,7 +56,7 @@ func serve(addr, dataPath string) error {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.New(conn),
+		Handler:           server.New(conn, opts...),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

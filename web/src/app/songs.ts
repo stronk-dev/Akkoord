@@ -21,6 +21,7 @@ import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, highlight, closeEditorPop } from './editor.ts';
 import { initFollow, playButton } from './follow.ts';
+import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
 import { shareScat } from './scat.ts';
 import { practiceSong } from './practice.ts';
@@ -805,8 +806,9 @@ function infoPanel() {
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
-    <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
+    ${isBand ? '<div id="sRecs"></div>' : ''}<h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
   if (cur?.kind === 'band') playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id);
+  if (isBand) songRecordings($('sRecs'), (cur as { id: number }).id);
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);

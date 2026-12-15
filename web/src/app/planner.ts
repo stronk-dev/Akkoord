@@ -9,6 +9,7 @@ import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, close
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { markPlayed, goStats } from './played.ts';
+import { dayRecordings } from './recordings.ts';
 import {
   type Answer, type Part, type QMember, PARTS, SUGGESTED_ROLES,
   nextAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
@@ -232,7 +233,8 @@ function drawDay() {
   b.innerHTML = `<div class="plday">
     <div class="row"><span class="small" data-tip="Zet middag en avond in één keer">Hele dag</span>
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
-    ${PARTS.map(p => partHtml(d, p)).join('')}</div>`;
+    ${PARTS.map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
+  dayRecordings($('plRecs'), d);
   if (editing) b.querySelector<HTMLElement>('#plForm [name=place]')?.focus();
 }
 function openDayPanel(d: string) {
