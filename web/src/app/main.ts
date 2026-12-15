@@ -11,11 +11,12 @@ import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
 import { initPlanner, showPlanner } from './planner.ts';
+import { initRecordings, showRecordings } from './recordings.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'grepen' | 'band';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', grepen: 'vGrepen', band: 'vBand' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'opnames' | 'grepen' | 'band';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', opnames: 'vRec', grepen: 'vGrepen', band: 'vBand' };
 
 async function route() {
   const p = location.pathname;
@@ -23,6 +24,7 @@ async function route() {
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
+  else if ((m = /^\/opnames(?:\/(\d+))?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if (/^\/band\/?$/.test(p)) v = 'band';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
@@ -32,6 +34,7 @@ async function route() {
   if (v === 'liedjes') await showSongs(id);
   if (v === 'setlijsten') await showSets(id);
   if (v === 'planner') await showPlanner(month);
+  if (v === 'opnames') await showRecordings(id);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') { showBand(); document.title = 'Band · Akkoord' }
 }
@@ -167,12 +170,13 @@ fillIcons();
 initSongs();
 initSets();
 initPlanner();
+initRecordings();
 initGrepen();
 initBand();
 on('me', drawWho);
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"]');
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/opnames"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   if (location.pathname !== a.getAttribute('href')) history.pushState(null, '', a.getAttribute('href')!);

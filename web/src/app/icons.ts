@@ -41,6 +41,14 @@ const P: Record<string, string> = {
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><circle cx="10.5" cy="16" r="2"/><path d="M12.5 16v-6l3 1"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
   auto: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8M13 9l3 3-3 3"/>',
+  wave: '<path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/>',
+  prev: '<path d="M6 5v14"/><path d="M18 5L9 12l9 7z"/>',
+  next: '<path d="M18 5v14"/><path d="M6 5l9 7-9 7z"/>',
+  scissors: '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 17M8 15.5L20 7"/>',
+  merge: '<path d="M4 6h5l3 6-3 6H4"/><path d="M20 6h-5l-3 6 3 6h5"/>',
+  hop: '<path d="M3 17c3-8 9-8 12 0"/><path d="M12 14l3 3 3-3"/><path d="M19 6v12"/>',
+  start: '<path d="M7 4v16"/><path d="M11 12h9M16 8l4 4-4 4"/>',
+  end: '<path d="M17 4v16"/><path d="M4 12h9M9 8l4 4-4 4"/>',
 };
 export type IconName = keyof typeof P;
 export const icon = (n: string, label = '') =>
