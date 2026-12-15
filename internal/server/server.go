@@ -60,7 +60,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -147,6 +147,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/practice/drills", s.auth(s.postDrill))
 	mux.Handle("DELETE /api/practice/log/{id}", s.auth(s.deletePractice))
 	s.recordingRoutes(mux)
+	s.overlegRoutes(mux)
 
 	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub}
 }
