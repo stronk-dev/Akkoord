@@ -187,10 +187,16 @@ type publishResult struct {
 // publishTakes publishes the saved selection of a recording at rev.
 func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Rev int64 `json:"rev"`
+		Rev  int64   `json:"rev"`
+		Text *string `json:"text"` // the uploader's line for the band (the batch's digest)
+		Post *bool   `json:"post"` // post the digest card in Algemeen (on by default in the app)
 	}
 	if !readJSON(w, r, &q) {
 		return
+	}
+	if q.Text != nil {
+		t, _ := cleanText(*q.Text, 500)
+		q.Text = &t
 	}
 	id, ok := pathID(w, r)
 	if !ok {
@@ -208,6 +214,12 @@ func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recAudience(w, r, src)
 	ctx := r.Context()
+	// The batch ("sessie") the takes join: one per source, so one notice and
+	// one digest for the band, also when more songs are published later.
+	if _, err := s.st.EnsureBatch(ctx, m.Workspace.ID, src.ID, m.ID, q.Text, q.Post); err != nil {
+		serverErr(w, err)
+		return
+	}
 	takes, err := s.st.SourceTakes(ctx, m.Workspace.ID, src.ID)
 	if err != nil {
 		serverErr(w, err)
@@ -313,6 +325,44 @@ func (s *server) takeShared(ws, id, by int64, name string, derive bool) {
 		s.derive(ws, id)
 	}
 	s.hub.publishTo(ws, liveEvent{Type: "changed", Topic: "recordings", Path: "/api/recordings/" + strconv.FormatInt(id, 10) + "/share", Member: by, By: name}, nil)
+	s.announceBatch(ws, id)
+}
+
+// announceBatch: the first shared take of a batch tells the band once: a
+// notice for everyone but the uploader and, when the uploader chose so, a
+// digest card in Algemeen. Later takes of the batch, updates and re-shares
+// say nothing more (the card and notice show them live).
+func (s *server) announceBatch(ws, take int64) {
+	ctx := context.Background()
+	a, first, err := s.st.AnnounceTake(ctx, ws, take)
+	if err != nil || !first {
+		return
+	}
+	if ids := s.st.NotifyBatch(ctx, ws, a.Uploader, a.Batch); len(ids) > 0 {
+		s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "notices"})
+	}
+	if !a.Post || a.Uploader == 0 {
+		return
+	}
+	up, err := s.st.MemberByID(ctx, ws, a.Uploader)
+	if err != nil {
+		return
+	}
+	conv, err := s.st.BandChannel(ctx, up, "Algemeen")
+	if err != nil {
+		return
+	}
+	msg, err := s.st.AddMessage(ctx, up, store.Message{Conv: conv.ID, Body: a.Text, Card: jsonRaw(storedCard{Kind: "sessie", ID: a.Batch})})
+	if err != nil {
+		return
+	}
+	s.st.SetBatchMessage(ctx, a.Batch, msg.ID)
+	people, _ := s.st.People(ctx, up, conv)
+	ids := make([]int64, len(people))
+	for i, p := range people {
+		ids[i] = p.ID
+	}
+	s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(conv.ID, 10), By: up.DisplayName, Member: up.ID})
 }
 
 // takesJob renders the chapters that need new audio: ffmpeg decodes the

@@ -1,0 +1,93 @@
+// Browser test of the global search (UX §4g): Ctrl/⌘ K opens it, typing finds
+// a song (also by its text), a published take by its marker, an Overleg
+// message; Enter opens the result in the app; the magnifier in the top bar
+// opens it on a phone; a private round (its name, marker, comment) is never
+// listed, not even for its uploader.
+// usage: node test/e2e/search.mjs <baseURL> <invite>
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
+const [BASE, INV] = process.argv.slice(2);
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+
+// A 12 s WAV uploaded through the API; the edit gives it one chapter with a marker.
+const upload = (name, day, chapter, mark, share) => `const rate=8000,n=rate*12,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.sin(i/5)*9000,true);
+  const h={'Content-Type':'application/json','X-Akkoord':'1'};
+  const r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:${JSON.stringify(name)},day:'${day}',size:b.length})})).json();
+  await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+  const done=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:h})).json();
+  const ed=await (await fetch('/api/recordings/'+r.id,{method:'PUT',headers:h,body:JSON.stringify({name:${JSON.stringify(name)},day:'${day}',state:'draft',duration:12,rev:done.rev,
+    chapters:[{start:1,end:11,title:${JSON.stringify(chapter)},marks:[{t:4,label:${JSON.stringify(mark)}}]}]})})).json();
+  ${share ? `await fetch('/api/recordings/'+r.id+'/share',{method:'POST',headers:h,body:JSON.stringify({band:true})});` : ''}
+  return {id:r.id,rev:ed.rev}`;
+
+const optTitles = `return [...document.querySelectorAll('#srch .sropt b')].map(b=>b.textContent)`;
+const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
+const key = (k, mod = {}) => `document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true,${Object.entries(mod).map(([a, b]) => `${a}:${b}`).join(',')}}))`;
+
+try {
+  const A = await newPage(BASE);
+  await A.size(1400, 900);
+  await A.join(INV, 'Anna');
+  await A.go('/liedjes');
+  const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Havenlicht\nArtist: De Wolven\n\n[Couplet]\nG Em\nhet zoutwater komt binnen\n' })).j;
+  // A session shared with the band (a marker), and a private round with secrets of its own.
+  const shared = await A.ev(upload('Repetitie dinsdag', '2026-12-08', 'Havenlicht', 'gitaarsolo', true));
+  const priv = await A.ev(upload('Geheimsessie', '2026-12-09', 'Geheimnummer', 'geheimsolo', false));
+  await call(A, 'POST', `/api/recordings/${priv.id}/comments`, { at: 3, body: 'geheimopmerking' });
+  // Publish the private round's chapter: the band gets a take with the marker; the round stays private.
+  const pub = (await call(A, 'POST', `/api/recordings/${priv.id}/publish`, { rev: priv.rev })).j;
+  const take = pub?.state === 'browser' ? null : await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take)?.id`, 30000);
+  const alg = (await call(A, 'GET', '/api/convs?kind=channel')).j.find(c => c.title === 'Algemeen').id;
+  const msg = (await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'wie neemt de capodaster mee?' })).j;
+  check(song?.id && shared?.id && priv?.id && msg?.id, 'seed: song, recordings, message', { song, shared, priv, pub, take });
+
+  // Ctrl+K opens the dialog with the cursor in it.
+  await A.go('/planner');
+  await A.ev(`document.body.focus();${key('k', { ctrlKey: true })}`);
+  check(await A.until(`return !document.getElementById('srch').hidden&&document.activeElement===document.querySelector('#srch input')`), 'Ctrl+K opens the search, ready to type');
+  // A song by its title, and by a word of its text.
+  await A.ev(typeQ('haven'));
+  check(await A.until(`return document.querySelector('#srch h3')?.textContent==='Liedjes'&&[...document.querySelectorAll('#srch .sropt b')].some(b=>b.textContent==='Havenlicht')`), 'typing finds the song');
+  await A.ev(typeQ('zoutwater'));
+  check(await A.until(`return [...document.querySelectorAll('#srch .sropt')].some(o=>o.textContent.includes('Havenlicht')&&o.textContent.includes('in de tekst'))`), 'a word of the lyrics finds the song ("in de tekst")');
+  // The marker finds the band's recording, with the time to jump to.
+  await A.ev(typeQ('gitaarsolo'));
+  check(await A.until(`const o=document.querySelector('#srch .sropt');return o&&o.getAttribute('href')==='/opnames/${shared.id}?t=4'&&o.textContent.includes('markering gitaarsolo op 0:04')`), 'a marker finds the recording at its time');
+  if (take) {
+    await A.ev(typeQ('geheimsolo'));
+    check(await A.until(`const o=[...document.querySelectorAll('#srch .sropt')];return o.length===1&&o[0].getAttribute('href').startsWith('/opnames/${take}?t=')&&o[0].textContent.includes('take')`),
+      'the published take is found by its marker; the private round is not', await A.ev(`return [...document.querySelectorAll('#srch .sropt')].map(o=>o.getAttribute('href'))`));
+  }
+  // The private round: not by name, comment or day, not even for its uploader.
+  for (const q of ['Geheimsessie', 'geheimopmerking', '2026-12-09']) {
+    await A.ev(typeQ(q));
+    await A.until(`return document.querySelector('#srch .srnote')||document.querySelector('#srch .sropt')`);
+    await sleep(400);
+    check(!(await A.ev(`return [...document.querySelectorAll('#srch .sropt')].some(o=>o.getAttribute('href').startsWith('/opnames/${priv.id}'))`)), `the private round is not listed for "${q}"`);
+  }
+  // A conversation message; ↓ and Enter open it in the app.
+  await A.ev(typeQ('capodaster'));
+  check(await A.until(`return document.querySelector('#srch h3')?.textContent==='Overleg'&&document.querySelector('#srch .sropt').textContent.includes('Algemeen')`), 'an Overleg message is found');
+  await A.ev(typeQ('haven'));
+  await A.until(`return document.querySelectorAll('#srch .sropt').length>0&&document.querySelector('#srch .sropt b').textContent==='Havenlicht'`);
+  await A.ev(key('Enter'));
+  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname==='/liedjes/${song.id}'&&document.getElementById('vSongs').classList.contains('active')`), 'Enter opens the result in the app');
+  // Esc closes.
+  await A.ev(key('k', { metaKey: true }));
+  await A.until(`return !document.getElementById('srch').hidden`);
+  await A.ev(key('Escape'));
+  check(await A.until(`return document.getElementById('srch').hidden`), 'Esc closes it');
+
+  // Phone: the magnifier in the top bar opens it, the dialog fits the screen.
+  await A.size(390, 844);
+  await A.go('/liedjes');
+  check(await A.until(`const b=document.getElementById('srchBtn');return b&&!b.hidden&&b.getBoundingClientRect().width>0&&b.getBoundingClientRect().right<=390`), 'phone: a search button in the top bar');
+  await A.click('#srchBtn');
+  await A.ev(typeQ('capodaster'));
+  check(await A.until(`const b=document.querySelector('#srch .srbox').getBoundingClientRect();return !document.getElementById('srch').hidden&&document.querySelector('#srch .sropt')&&b.left>=0&&b.right<=390`), 'phone: it opens and fits the screen');
+  await A.shot?.(process.env.SHOT_DIR ? process.env.SHOT_DIR + '/search-phone.png' : '/dev/null');
+  await A.ev(`document.querySelector('#srch .sropt').click()`);
+  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname==='/overleg/${alg}'`), 'phone: tapping a result opens it');
+  finish();
+} catch (e) { finish(e) }

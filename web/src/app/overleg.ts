@@ -7,7 +7,7 @@
 // from its "Overleg" button. Details, forms and replies live in the inspector.
 // Pure logic lives in threads.ts.
 
-import { $, esc, api, app, toast, arm, inspector, closeInspector, on } from './core.ts';
+import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
@@ -52,7 +52,7 @@ let picks: { songs: SongInfo[]; setlists: SetInfo[]; events: Ev[] } | null = nul
 
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 const typing = (root: HTMLElement) => { const f = document.activeElement as HTMLInputElement | null; return !!f && root.contains(f) && f.matches('input,textarea,select') && !!f.value };
-const kindIcon = (k: Kind) => k === 'topic' ? 'chat' : k === 'add' ? 'plus' : 'x';
+const kindIcon = (k: Kind, rec = false) => rec ? 'wave' : k === 'topic' ? 'chat' : k === 'add' ? 'plus' : 'x';
 const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
 // ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
@@ -101,7 +101,7 @@ function rowHtml(t: Thread, withSong: boolean) {
   const where = anchors(t, withSong).map(a => esc(a.label));
   const tally = st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
   return `<li><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
-    <span class="tki">${icon(kindIcon(t.kind))}</span>
+    <span class="tki">${icon(kindIcon(t.kind, !!t.recording))}</span>
     <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
@@ -433,6 +433,9 @@ export async function bandTalk(el: HTMLElement) {
     el.onclick = e => {
       const t = e.target as HTMLElement;
       const open = t.closest<HTMLElement>('[data-open]');
+      // A take's comments live with the take: open it there (its timed comments next to the waveform).
+      const rt = open && bandThreads.find(x => x.id === +open.dataset.open!);
+      if (rt?.recording) { nav(`/opnames/${rt.recording}`); return }
       if (open) { openThread(+open.dataset.open!); return }
       const nw = t.closest<HTMLElement>('[data-new]');
       if (nw) { openNew(nw.dataset.new as Kind, null, null); return }

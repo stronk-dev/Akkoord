@@ -14,25 +14,31 @@ import (
 
 // Notice is one entry of the notice list.
 type Notice struct {
-	ID         int64  `json:"id"`
-	Kind       string `json:"kind"` // mention | reply | share | connect | space
-	At         int64  `json:"at"`
-	Read       bool   `json:"read"`
-	By         string `json:"by,omitempty"`
-	Band       string `json:"band,omitempty"` // the other band (connect, space, share)
-	Conv       int64  `json:"conv,omitempty"`
-	ConvTitle  string `json:"conv_title,omitempty"`
-	Space      int64  `json:"space,omitempty"`
-	SpaceName  string `json:"space_name,omitempty"`
-	Message    int64  `json:"message,omitempty"`
-	Excerpt    string `json:"excerpt,omitempty"`
-	Connection int64  `json:"connection,omitempty"`
-	State      string `json:"state,omitempty"` // a connection's state
+	ID         int64    `json:"id"`
+	Kind       string   `json:"kind"` // mention | reply | share | connect | space | takes | comment
+	At         int64    `json:"at"`
+	Read       bool     `json:"read"`
+	By         string   `json:"by,omitempty"`
+	Band       string   `json:"band,omitempty"` // the other band (connect, space, share)
+	Conv       int64    `json:"conv,omitempty"`
+	ConvTitle  string   `json:"conv_title,omitempty"`
+	Space      int64    `json:"space,omitempty"`
+	SpaceName  string   `json:"space_name,omitempty"`
+	Message    int64    `json:"message,omitempty"`
+	Excerpt    string   `json:"excerpt,omitempty"`
+	Connection int64    `json:"connection,omitempty"`
+	State      string   `json:"state,omitempty"`     // a connection's state
+	Batch      int64    `json:"batch,omitempty"`     // takes: the publish batch
+	Count      int      `json:"count,omitempty"`     // takes: how many takes the viewer sees in it
+	Recording  int64    `json:"recording,omitempty"` // comment: the take; takes: its first take
+	RecName    string   `json:"rec_name,omitempty"`  // comment: the take's name; takes: what the batch was (setlist, event or day)
+	Day        string   `json:"day,omitempty"`       // takes: the day played
+	At2        *float64 `json:"t,omitempty"`         // comment: its time in the take
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
 	cols, ph, args := []string{"member_id", "kind", "by_member", "created_at"}, []string{"?", "?", "?", "?"}, []any{member, kind, nullable(by), nowMS()}
-	for _, k := range []string{"conversation_id", "message_id", "connection_id", "space_id"} {
+	for _, k := range []string{"conversation_id", "message_id", "connection_id", "space_id", "batch_id", "recording_id"} {
 		if v := refs[k]; v != 0 {
 			cols, ph, args = append(cols, k), append(ph, "?"), append(args, v)
 		}
@@ -101,6 +107,23 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 			}
 		}
 	}
+	// A comment on a recording reaches its followers: the uploader, whoever
+	// wrote in its conversation before, and whoever made it their favourite
+	// take; only those who can read the conversation (people).
+	if c.Recording != 0 && c.Space == 0 {
+		can := map[int64]bool{}
+		for _, p := range people {
+			can[p.ID] = true
+		}
+		cr := map[string]int64{"conversation_id": c.ID, "message_id": msg.ID, "recording_id": c.Recording}
+		for _, id := range s.recFollowers(ctx, c.Recording, c.ID) {
+			if can[id] && !done[id] {
+				done[id] = true
+				s.addNotice(ctx, id, "comment", m.ID, cr)
+				out = append(out, id)
+			}
+		}
+	}
 	if c.Space != 0 && len(msg.Card) > 0 {
 		for _, p := range people {
 			if !done[p.ID] && p.Band != "" {
@@ -122,7 +145,7 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0),
-		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, '')
+		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.batch_id, 0), coalesce(n.recording_id, 0), msg.at
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id
 		LEFT JOIN band_connections bc ON bc.id = n.connection_id LEFT JOIN workspaces fw ON fw.id = bc.from_ws
@@ -135,8 +158,9 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		var n Notice
 		var del bool
 		var from string
+		var atMS sql.NullFloat64
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.By, &n.Band, &n.Conv, &n.Space, &n.SpaceName, &n.Message, &n.Excerpt, &del,
-			&n.Connection, &n.State, &from); err != nil {
+			&n.Connection, &n.State, &from, &n.Batch, &n.Recording, &atMS); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -148,6 +172,10 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		}
 		if n.Kind == "connect" {
 			n.Band = from
+		}
+		if atMS.Valid && n.Kind == "comment" {
+			t := atMS.Float64
+			n.At2 = &t
 		}
 		all = append(all, n)
 	}
@@ -168,6 +196,24 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 			if ok, _ := s.InSpace(ctx, m.Workspace.ID, n.Space); !ok {
 				continue
 			}
+		}
+		if n.Kind == "takes" {
+			b, err := s.BatchOf(ctx, m.Workspace.ID, m.ID, n.Batch)
+			if err != nil {
+				continue // no take of it left that m may see
+			}
+			n.Count, n.Recording = len(b.Takes), b.Takes[0]
+			if r, err := s.Recording(ctx, m.Workspace.ID, b.Takes[0]); err == nil {
+				n.Day = r.Day
+				n.RecName = r.SetName
+			}
+		}
+		if n.Kind == "comment" {
+			r, err := s.Recording(ctx, m.Workspace.ID, n.Recording)
+			if err != nil || !r.VisibleTo(m.ID) {
+				continue
+			}
+			n.RecName = r.Name
 		}
 		if n.Kind != "connect" && n.Band == m.Workspace.Name {
 			n.Band = ""
@@ -195,4 +241,29 @@ func (s *Store) SeenNotices(ctx context.Context, m Member, ids []int64) error {
 func (s *Store) SeenConvNotices(ctx context.Context, m Member, conv int64) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE member_id = ? AND conversation_id = ? AND read_at IS NULL`, nowMS(), m.ID, conv)
 	return err
+}
+
+// NotifyBatch tells every member of band ws but the uploader that a batch of
+// takes was published (one notice per batch). Returns who got one.
+func (s *Store) NotifyBatch(ctx context.Context, ws, uploader, batch int64) []int64 {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND id != ?`, ws, uploader)
+	if err != nil {
+		return nil
+	}
+	var ids []int64
+	for rows.Next() {
+		var v int64
+		rows.Scan(&v)
+		ids = append(ids, v)
+	}
+	rows.Close()
+	for _, id := range ids {
+		s.addNotice(ctx, id, "takes", uploader, map[string]int64{"batch_id": batch})
+	}
+	return ids
+}
+
+// SeenBatchNotices marks m's notices about a batch read (opening it reads them).
+func (s *Store) SeenBatchNotices(ctx context.Context, m Member, batch int64) {
+	s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE member_id = ? AND batch_id = ? AND read_at IS NULL`, nowMS(), m.ID, batch)
 }

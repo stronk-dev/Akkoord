@@ -4,7 +4,7 @@
 const CSS = `
 #vReh{overflow:auto;width:100%}
 .rwrap{padding:14px 18px 60px;max-width:900px;width:100%;display:grid;gap:10px;align-content:start}
-.rhead{display:flex;gap:10px;align-items:center}.rhead h2{margin:0}
+#vReh .rhead{display:flex;gap:10px;align-items:center}#vReh .rhead h2{margin:0}
 .rnowbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--sup);color:#fff;border-radius:12px;padding:8px 12px;position:sticky;top:0;z-index:5}
 .rnowbar.idle{background:var(--card);color:inherit;position:static}
 .rnowbar .ic{width:16px;height:16px;vertical-align:-3px}
@@ -36,11 +36,11 @@ const CSS = `
 .ragslot{display:grid;gap:4px}.ragmini{margin:0;padding-left:20px;font-size:13px}.ragmini .done{text-decoration:line-through;color:var(--mut)}.ragmini .cur{font-weight:700;color:var(--sup)}
 .rbtn{justify-self:start;display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 9px;font-size:13px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:inherit;text-decoration:none;font-weight:500}
 .rbtn .ic{width:15px;height:15px}
-#sTalk{display:inline-flex;align-items:center;gap:4px;position:relative}#sTalk .ic{width:18px;height:18px}
-#sTalk .tkn{font-size:12px;font-weight:700;background:var(--line);border-radius:9px;padding:0 6px}
+#sRecBtn[hidden]{display:none}#sTalk,#sRecBtn{display:inline-flex;align-items:center;gap:4px;position:relative}#sTalk .ic,#sRecBtn .ic{width:18px;height:18px}
+#sTalk .tkn,#sRecBtn .tkn{font-size:12px;font-weight:700;background:var(--line);border-radius:9px;padding:0 6px}
 #sTalk.unread::after,.udot{content:"";position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
 .udot{top:50%;right:8px;left:auto;margin-top:-4px}
-@media (max-width:1100px){#sTalk .tkl{display:none}}
+@media (max-width:1100px){#sTalk .tkl,#sRecBtn .tkl{display:none}}
 .tk{display:grid;gap:8px}.tk h3{margin:8px 0 0}
 [data-nav="overleg"].tkunread::after{content:"";position:absolute;top:6px;left:8px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
 .tknewrow{flex-wrap:wrap;gap:6px}

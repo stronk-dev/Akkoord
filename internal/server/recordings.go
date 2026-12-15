@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -447,8 +448,9 @@ type recView struct {
 	store.Recording
 	Jobs      []jobView    `json:"jobs,omitempty"`
 	Published []chapterPub `json:"published,omitempty"`
-	Editions  []takeRef    `json:"editions,omitempty"` // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
-	SourceRef *takeRef     `json:"source,omitempty"`   // a take's source, for its uploader only (the editor's "Editie van")
+	Editions  []takeRef    `json:"editions,omitempty"`  // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
+	SourceRef *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
+	ReadOnly  bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
 	Disk      int64        `json:"disk,omitempty"`
 }
 
@@ -474,12 +476,44 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		}
 	}
 	v.Disk = s.diskUse(rec)
+	v.ReadOnly = !s.mayEditTake(r.Context(), rec, m.ID)
 	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {
 		if src, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.Source); err == nil && src.Uploader == m.ID && src.Parent == 0 {
 			v.SourceRef = &takeRef{src.ID, src.Name}
 		}
 	}
 	return v
+}
+
+// mayEditTake: a take is edited by its uploader and the helpers of its
+// source (TAKES Q8); the rest of the band adds markers and comments. Any
+// other recording: whoever sees it (as before).
+func (s *server) mayEditTake(ctx context.Context, rec store.Recording, m int64) bool {
+	if !rec.Take || rec.Uploader == m {
+		return true
+	}
+	return rec.Source != 0 && s.st.IsHelper(ctx, rec.Source, m)
+}
+
+// marksOnly keeps old as it is but for the markers of its chapters, taken
+// from rec by chapter id: what a bandmate may change on someone's take.
+func marksOnly(old, rec store.Recording) store.Recording {
+	var oc, nc []recChapter
+	json.Unmarshal(old.Chapters, &oc)
+	json.Unmarshal(rec.Chapters, &nc)
+	byID := map[string][]recMark{}
+	for _, c := range nc {
+		byID[c.ID] = c.Marks
+	}
+	for i := range oc {
+		if mk, ok := byID[oc[i].ID]; ok {
+			oc[i].Marks = mk
+		}
+	}
+	out := old
+	out.Chapters, _ = json.Marshal(oc)
+	out.Peaks = nil
+	return out
 }
 
 func (s *server) view(rec store.Recording) recView {
@@ -789,6 +823,12 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.ID = id
+	if !s.mayEditTake(r.Context(), old, m.ID) {
+		// Someone else's take: only its markers change; everything else stays
+		// as its uploader left it (levels included).
+		rec = marksOnly(old, rec)
+		lv = store.Levels{}
+	}
 	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, q.Rev, rec, lv)
 	switch {
 	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
@@ -800,7 +840,7 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverErr(w, err)
 	default:
-		writeJSON(w, http.StatusOK, s.view(cur))
+		writeJSON(w, http.StatusOK, s.fullView(r, cur))
 	}
 }
 

@@ -106,7 +106,11 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
 interface Opt { ref: CardRef; card: Card; label: string; search: string }
 type Filter = '' | CardRef['kind'];
 
-async function shareOptions(): Promise<Opt[]> {
+// What may be shared mirrors the server (cards.go shareableRec): never a
+// private round (a session source), not even by its uploader; a published take
+// as itself (its only chapter is the take, so no second row); into a space
+// only takes.
+async function shareOptions(space: boolean): Promise<Opt[]> {
   const from = isoLocal(new Date(Date.now() - 7 * 864e5)), to = isoLocal(new Date(Date.now() + 180 * 864e5));
   const [s, l, p, rc] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true), api<any[]>('GET', '/api/setlists', undefined, true),
     api<{ events: any[] }>('GET', `/api/planner?from=${from}&to=${to}`, undefined, true), api<any[]>('GET', '/api/recordings', undefined, true)]);
@@ -120,9 +124,9 @@ async function shareOptions(): Promise<Opt[]> {
   for (const x of (p.ok ? p.j.events ?? [] : []).sort((a: any, b: any) => a.day.localeCompare(b.day)))
     add({ kind: 'event', id: x.id }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part, place: x.place });
   for (const x of rc.ok ? rc.j : []) {
-    if (x.state === 'uploading') continue;
-    add({ kind: 'recording', id: x.id }, { kind: 'recording', title: x.name || 'Opname', day: x.day, duration: x.duration });
-    for (const ch of x.chapters ?? []) add({ kind: 'recording', id: x.id, chapter: ch.id }, { kind: 'recording', title: `${x.name || 'Opname'}: ${ch.title || clock(ch.start)}`, day: x.day, chapter: ch });
+    if (x.state === 'uploading' || x.visibility !== 'band' || (space && !x.take)) continue;
+    add({ kind: 'recording', id: x.id }, { kind: 'recording', title: x.name || 'Opname', day: x.day, duration: x.duration, take: !!x.take });
+    if (!x.take) for (const ch of x.chapters ?? []) add({ kind: 'recording', id: x.id, chapter: ch.id }, { kind: 'recording', title: `${x.name || 'Opname'}: ${ch.title || clock(ch.start)}`, day: x.day, chapter: ch });
   }
   return out;
 }
@@ -132,11 +136,11 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
   const { el, close, place } = panel(anchor, 'cvshare', 'Delen in dit gesprek');
   el.innerHTML = '<p class="small">Laden…</p>';
   place();
-  const opts = await shareOptions();
+  const opts = await shareOptions(space);
   if (!el.isConnected) return;
   let filter: Filter = '';
   const tabs: [Filter, string][] = [['', 'Alles'], ['song', 'Liedjes'], ['setlist', 'Setlijsten'], ['event', 'Afspraken'], ['recording', 'Opnames']];
-  el.innerHTML = `<div class="shhead"><b>Delen</b><span class="small">${space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
+  el.innerHTML = `<div class="shhead"><b>Delen</b><span class="small">${space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst, van opnames alleen gepubliceerde takes.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
     <input type="search" placeholder="Zoek een liedje, setlijst, afspraak of opname" aria-label="Zoek iets om te delen" autocomplete="off">
     <div class="seg shtabs" role="tablist" aria-label="Soort">${tabs.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="plist shlist" role="listbox" aria-label="Resultaten"></div>`;
