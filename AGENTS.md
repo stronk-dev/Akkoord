@@ -24,6 +24,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 - Music logic (voicing generation, fingering, embellishments, parsing, transpose, scat) lives in pure, framework-free TS modules with unit tests and golden files under `testdata/`.
 - Test songs in `testdata/` must be original or public domain. Never commit copyrighted lyrics.
 - Small PRs, one roadmap item each.
+- Tests: `make test` (Go) and `make e2e` (headless Chromium over CDP, no npm deps). Mutating API calls need the `X-Akkoord: 1` header (CSRF guard).
 
 ## Prior art in this repo's orbit
 - `~/repos/chordTabsToPrintables` (github.com/stronk-dev/Guitar-Sheet-Parser): Python. Port its line classifier (`isTablatureData`), section/metadata splitting and the fit-to-page layout algorithm (`sectionsToPages`, `canFillWhitespace`, `increaseToMinPages`). Its `transpose.py` and `chordFinder.py` are unimplemented TODOs — Akkoord implements both.

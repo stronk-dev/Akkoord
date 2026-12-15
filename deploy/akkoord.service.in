@@ -6,7 +6,8 @@ After=network.target
 [Service]
 ExecStart=@DEPLOY_DIR@/akkoord -addr @ADDR@ -data /var/lib/akkoord/akkoord.db
 Restart=on-failure
-DynamicUser=yes
+User=akkoord
+Group=akkoord
 StateDirectory=akkoord
 StateDirectoryMode=0700
 NoNewPrivileges=yes

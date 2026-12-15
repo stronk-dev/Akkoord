@@ -9,22 +9,15 @@
 #   AKKOORD_ADDR  listen address for the service  (default 127.0.0.1:8080)
 #   GOARCH        target architecture             (default amd64)
 #
-# Installs/updates the systemd unit "akkoord" (data in /var/lib/akkoord) and
-# restarts it. The reverse proxy and TLS are set up separately.
+# Creates the system user "akkoord" if missing, installs/updates the systemd
+# unit "akkoord" (data in /var/lib/akkoord) and restarts it. The reverse proxy and TLS are set up separately.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ -f deploy/deploy.env ]]; then
-  # Only fill variables that are not already set in the environment.
-  while IFS='=' read -r k v; do
-    [[ -z "$k" || "$k" == \#* ]] && continue
-    [[ -z "${!k:-}" ]] && export "$k=$v"
-  done < deploy/deploy.env
-fi
+source deploy/env.sh
 
 DEPLOY_HOST="${1:-${DEPLOY_HOST:-}}"
-DEPLOY_DIR="${2:-${DEPLOY_DIR:-/var/www/akkoord}}"
-AKKOORD_ADDR="${AKKOORD_ADDR:-127.0.0.1:8080}"
+DEPLOY_DIR="${2:-$DEPLOY_DIR}"
 GOARCH="${GOARCH:-amd64}"
 
 if [[ -z "$DEPLOY_HOST" ]]; then
@@ -49,6 +42,7 @@ rsync -az "$out/akkoord.service" "$DEPLOY_HOST:$DEPLOY_DIR/akkoord.service"
 echo "==> installing and restarting"
 ssh "$DEPLOY_HOST" "set -e
   cd '$DEPLOY_DIR'
+  id akkoord >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /var/lib/akkoord --shell /usr/sbin/nologin akkoord
   mv -f akkoord.new akkoord
   if ! cmp -s akkoord.service /etc/systemd/system/akkoord.service; then
     install -m 0644 akkoord.service /etc/systemd/system/akkoord.service
