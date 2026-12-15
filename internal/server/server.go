@@ -60,7 +60,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -105,6 +105,13 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
 	mux.Handle("POST /api/live", s.auth(s.livePost))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
+	mux.Handle("GET /api/me/settings", s.auth(s.getSettings))
+	mux.Handle("PUT /api/me/settings", s.auth(s.putSettings))
+	mux.Handle("GET /api/band", s.auth(s.getBand))
+	mux.Handle("PATCH /api/band", s.auth(s.patchBand))
+	mux.Handle("GET /api/band/logo", s.auth(s.getBandLogo))
+	mux.Handle("PUT /api/band/logo", s.auth(s.putBandLogo))
+	mux.Handle("DELETE /api/band/logo", s.auth(s.deleteBandLogo))
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))

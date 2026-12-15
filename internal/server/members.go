@@ -218,14 +218,8 @@ func (s *server) putAvatar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAvatar))
-	if err != nil {
-		writeErr(w, http.StatusRequestEntityTooLarge, "image too large (max 2 MB)")
-		return
-	}
-	mime := http.DetectContentType(b)
-	if len(b) == 0 || !avatarTypes[mime] {
-		writeErr(w, http.StatusUnsupportedMediaType, "PNG, JPEG or WebP only")
+	b, mime, ok := readImage(w, r)
+	if !ok {
 		return
 	}
 	v, err := s.st.SetAvatar(r.Context(), id, mime, b)
@@ -262,6 +256,28 @@ func (s *server) getAvatar(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	serveImage(w, r, mime, b, v)
+}
+
+// readImage reads an uploaded picture (avatar, band logo): at most 2 MB,
+// PNG/JPEG/WebP by its bytes. On failure it has answered the request.
+func readImage(w http.ResponseWriter, r *http.Request) ([]byte, string, bool) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAvatar))
+	if err != nil {
+		writeErr(w, http.StatusRequestEntityTooLarge, "image too large (max 2 MB)")
+		return nil, "", false
+	}
+	mime := http.DetectContentType(b)
+	if len(b) == 0 || !avatarTypes[mime] {
+		writeErr(w, http.StatusUnsupportedMediaType, "PNG, JPEG or WebP only")
+		return nil, "", false
+	}
+	return b, mime, true
+}
+
+// serveImage answers with a stored picture: immutable when asked for by its
+// version (?v=), else revalidated by ETag. Private: it needs the session.
+func serveImage(w http.ResponseWriter, r *http.Request, mime string, b []byte, v int64) {
 	ver := strconv.FormatInt(v, 10)
 	h := w.Header()
 	h.Set("ETag", `"`+ver+`"`)
