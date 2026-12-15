@@ -91,7 +91,7 @@ try {
   check(await B.ev(`return (await fetch('/api/recordings/${id}')).status`) === 404, 'own round: another member gets 404 for the recording');
   check(await B.ev(`return (await fetch('/api/recordings/${id}/audio')).status`) === 404, 'own round: and for its audio');
   check(await B.ev(`return (await (await fetch('/api/recordings')).json()).length`) === 0, 'own round: not in the band\'s list');
-  check(await A.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.own')&&document.querySelector('[data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees "Eigen ronde" and "Delen met band"');
+  check(await A.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.own')&&!document.querySelector('[data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round without an exposed full-source action');
   await B.go('/planner/' + DAY.slice(0, 7));
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   await B.until(`return document.querySelector('#plRecs a.add')`);
@@ -152,7 +152,14 @@ try {
   check(await B.until(`return document.getElementById('recBadge').hidden`), 'opening it clears the badge');
 
   // ----- "Delen met band": everyone sees it, with a notice -----
-  await A.click('[data-a=share]');
+  await A.click('#rMain [data-a=more]');
+  await A.click('#rMain [data-a=share]');
+  check(await A.until(`return document.querySelector('.rec-decision')?.open`), 'a full source needs explicit confirmation');
+  await A.click('.rec-decision [value=cancel]');
+  check(await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).visibility==='private'`), 'cancelling keeps original private');
+  await A.click('#rMain [data-a=share]');
+  await A.until(`return document.querySelector('.rec-decision')?.open`);
+  await A.click('.rec-decision [value=share]');
   const shared = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.visibility==='band'&&r.state==='published'&&r`);
   check(shared, 'shared with the band (and published)');
   check(await B.until(`return !document.getElementById('recBadge').hidden&&document.getElementById('recBadge').textContent==='1'`, 8000), 'the band gets the unread badge at once');
@@ -373,6 +380,10 @@ try {
   check(await A.until(`return document.getElementById('rResume')&&document.getElementById('rMain').textContent.includes('onderbroken')`), 'an interrupted upload asks for the file again', r2);
   await A.ev(MAKE_WAV);
   await A.ev(`window.__chunks=[];const f0=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('/chunk'))window.__chunks.push(String(u));return f0(u,o)}`);
+  await A.ev(`window.original=window.__wav;window.__wav=new File(['X',original.slice(1)],original.name,{type:original.type,lastModified:original.lastModified})`);
+  await A.ev(pick('#rResume'));
+  check(await A.until(`return /inhoud verschilt/.test(document.getElementById('toast').textContent) && !window.__chunks.length`), 'a different file of identical size cannot resume');
+  await A.ev(`window.__wav=window.original`);
   await A.ev(pick('#rResume'));
   check(await A.until(`const r=await (await fetch('/api/recordings/${r2.id}')).json();return r.state==='draft'&&r.received===r.size`, 60000), 'resumed upload completes');
   check((await A.ev(`return window.__chunks[0]`))?.endsWith(`offset=${half}`), 'resumed from the server offset', await A.ev(`return window.__chunks`));

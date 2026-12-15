@@ -50,10 +50,13 @@ try {
   // ---------- B from Grepen ----------
   const openFind = async () => {
     await A.go('/grepen');
+    await A.click('[data-gtab=lib]');
+    await A.click('#gQ');
+    check(await A.ev("return document.getElementById('insp').hidden"),'chord search is independent of collection matching');
     await A.click('[data-gtab=coll]');
     await A.until(`return [...document.getElementById('gSets').options].some(o=>o.textContent.startsWith('Vier'))`);
     await A.ev(`const s=document.getElementById('gSets');s.value=[...s.options].find(o=>o.textContent.startsWith('Vier')).value;s.dispatchEvent(new Event('change'))`);
-    await A.click('#gFind');
+    await A.click('#gFindSequence');
     return A.until(`return document.querySelectorAll('#rkList .rkm').length>=3 && 1`, 10000);
   };
   check(await openFind(), 'Waar zit deze reeks: matches listed');

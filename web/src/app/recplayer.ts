@@ -369,13 +369,13 @@ function drawMiniTime() {
 }
 
 const CSS = `
-#recMini{position:fixed;right:12px;bottom:12px;z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(100vw - 24px));
+#recMini{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(var(--safe-w) - 24px));
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
 #recMini .rmt:hover b{text-decoration:underline}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
-body:has(#dock) #recMini{bottom:auto;top:64px}
-@media (max-width:700px){#recMini{bottom:calc(70px + env(safe-area-inset-bottom));right:8px;width:calc(100vw - 16px)}}
+body:has(#dock) #recMini{bottom:auto;top:calc(64px + var(--safe-y))}
+@media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}}
 @media print{#recMini{display:none!important}}`;
 
 export function initPlayer() {

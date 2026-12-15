@@ -464,3 +464,36 @@ func TestEditionsUpgradeRejectsPartial(t *testing.T) {
 		t.Fatalf("partial editions layout accepted: %v", err)
 	}
 }
+
+// A server and several invite commands can start against the same empty file.
+func TestConcurrentStartup(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "t.db")
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	const clients = 4
+	done := make(chan error, clients)
+	for range clients {
+		go func() {
+			<-start
+			db, err := Open(context.Background(), file)
+			if err == nil {
+				var version int
+				err = db.QueryRow("PRAGMA user_version").Scan(&version)
+				if err == nil && version != len(ms) {
+					err = fmt.Errorf("schema version %d", version)
+				}
+				db.Close()
+			}
+			done <- err
+		}()
+	}
+	close(start)
+	for range clients {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+}

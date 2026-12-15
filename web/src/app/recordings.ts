@@ -21,7 +21,7 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, toast, arm, clientId, load, store, on } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, clientId, load, store, on } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -63,7 +63,7 @@ interface Member { id: number; name: string }
 interface SongInfo { id: number; title: string; artist: string }
 interface SetInfo { id: number; name: string; date: string; items: { song?: number; break?: boolean }[] }
 interface EvInfo { id: number; day: string; part: string; kind: string; start: string; place: string; setlist?: number; setlist_name?: string }
-interface Up { id: number; file: File; url: string; sent: number; err: string; done: boolean; failed: boolean }
+interface Up { who: string; id: number; file: File; url: string; sent: number; err: string; done: boolean; failed: boolean }
 interface An { frac: number; state: 'run' | 'done' | 'err'; msg: string; replace: boolean; result?: { chapters: Chapter[]; skips: Span[]; peaks: number[]; duration: number; regions: Region[]; ref: number | null } }
 
 const CHUNK = 16 << 20; // well under Cloudflare's request cap and the server's 32 MB
@@ -124,8 +124,8 @@ const audioUrl = (id: number) => `/api/recordings/${id}/audio`;
 const mine = () => !!cur && P.playing()?.id === cur.id;
 const now = () => mine() ? P.pos() : idleT;
 const dur = () => cur ? (cur.duration || (mine() ? P.duration() : 0)) : 0;
-const pend = (): { id: number; name: string; size: number; modified: number }[] => load(PEND, []);
-const setPend = (p: ReturnType<typeof pend>) => store(PEND, p);
+const pend = (): { id: number; name: string; size: number; modified: number }[] => load(PEND + '.' + owner(), []);
+const setPend = (p: ReturnType<typeof pend>) => store(PEND + '.' + owner(), p);
 export const recTitle = (r: { name: string; day: string }) => r.name || `Opname ${fmtDay(r.day, { day: 'numeric', month: 'short' })}`;
 const shortOf = (r: Rec) => r.short && r.short.state !== 'uploading' ? { id: r.short.id, duration: r.short.duration, cuts: r.short.cuts ?? [], baked: !!r.short.probed } : null;
 // While editing, the whole recording plays (the condensed version is what you are changing).
@@ -246,6 +246,51 @@ function bodyOf(r: Rec, withPeaks: boolean) {
     gain: r.gain ?? 0, norm: r.norm !== false, ...(r.peak_ref != null ? { peak_ref: r.peak_ref } : {}),
   };
 }
+// No stale base is retried implicitly. Escape always cancels.
+function reviewSource(c: Rec, other?: Rec): Promise<string> {
+  const d = document.createElement('dialog');
+  d.className = 'rec-decision'; d.setAttribute('aria-labelledby', 'recDecision');
+  const differences = (left: Rec, right: Rec) => {
+    const names = new Set<string>();
+    const length = Math.max(left.chapters.length, right.chapters.length);
+    for (let i=0; i<length; i++) {
+      const a=left.chapters[i], b=right.chapters[i];
+      if (JSON.stringify(a)===JSON.stringify(b)) continue;
+      const label = (ch?: RChapter) => ch ? (ch.title || 'Zonder naam')+' ('+clock(ch.start)+'–'+clock(ch.end)+')' : 'ontbreekt';
+      names.add('Hoofdstuk '+(i+1)+' · '+label(a)+' / '+label(b));
+    }
+    if (JSON.stringify(left.skips)!==JSON.stringify(right.skips)) names.add('Overgeslagen stukken');
+    if (left.gain!==right.gain || left.norm!==right.norm) names.add('Volume of normalisatie');
+    if (left.event!==right.event || left.setlist!==right.setlist || left.part!==right.part) names.add('Afspraak, setlijst of dagdeel');
+    return names.size ? '<ul>'+[...names].map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>' : '';
+  };
+  const summary = (r: Rec) => `${esc(recTitle(r))} · ${esc(r.day)} · ${clock(r.duration)} · ${r.chapters.length} hoofdstukken`;
+  d.innerHTML = `<form method="dialog">
+    <header><h2 id="recDecision">${other ? 'Twee versies van de opname' : 'Hele bron delen?'}</h2>
+    <button autofocus value="cancel" aria-label="Annuleren">${icon('x')}</button></header>
+    <p>${other ? 'Jouw bewerking · ' : ''}${summary(c)}</p>
+    ${other ? `<p>Nieuwste versie · ${summary(other)}</p>${differences(c, other)}
+      <p>Opnieuw opslaan vervangt de andere bewerkingen. Je kunt eerst je eigen wijzigingen als bestand bewaren.</p>
+      <button type="button" data-export>Bewerkingen downloaden</button>` :
+      `<p>Iedereen in ${esc(app.me?.workspace.name)} krijgt toegang tot het volledige bestand, inclusief gesprekken, pauzes en overgeslagen stukken.</p>
+      <p>Ook inbegrepen · ${c.chapters.filter(ch=>ch.omit).length} niet-geselecteerde hoofdstukken en ${c.skips.length} overgeslagen stukken.</p>
+      <p>Wil je alleen de gekozen nummers delen? Gebruik dan ‘Selectie publiceren’.</p>`}
+    <div class="row"><button value="cancel">Annuleren</button>
+    ${other ? '<button value="theirs">Nieuwste versie laden</button><button value="mine">Mijn versie opnieuw opslaan</button>' :
+    '<button value="share" class="pri">Hele bron delen met de band</button>'}</div></form>`;
+  const download = d.querySelector<HTMLButtonElement>('[data-export]');
+  if (download) download.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(bodyOf(c, false), null, 2)], { type: 'application/json' }));
+    a.download = `bewerking-${c.id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  document.body.append(d);
+  return new Promise(resolve => {
+    d.onclose = () => { d.remove(); resolve(d.returnValue) };
+    d.showModal();
+  });
+}
+let unresolved: Rec | null = null, replaced = 0;
 async function saveRec(r: Rec, withPeaks: boolean): Promise<boolean> {
   const res = await api<any>('PUT', `/api/recordings/${r.id}`, bodyOf(r, withPeaks));
   if (res.ok) {
@@ -264,12 +309,23 @@ async function saveRec(r: Rec, withPeaks: boolean): Promise<boolean> {
     P.sync(toP(r));
     return true;
   }
-  if (res.status === 409 && res.j?.current) {
-    Object.assign(r, res.j.current);
-    if (r === cur) { resetHistory(); studioChanged() }
-    P.sync(toP(r));
-    toast('Iemand anders paste deze opname intussen aan; je ziet nu de nieuwste versie.', 6000);
-    return true;
+  if (res.status === 409 && res.j?.current && r === cur) {
+    const other: Rec = res.j.current;
+    const choice = await reviewSource(r, other);
+    if (r !== cur) return false;
+    if (choice === 'theirs') {
+      Object.assign(r, { event: undefined, setlist: undefined, own_setlist: undefined }, other);
+      unresolved = null; dirty = false; clearTimeout(saveT);
+      replaced++; resetHistory(); redraw();
+      return true;
+    }
+    if (choice === 'mine') {
+      r.rev = other.rev; unresolved = null;
+      return saveRec(r, withPeaks);
+    }
+    unresolved = r; dirty = true; clearTimeout(saveT);
+    toast('Je versie staat nog open. Bewerk verder of probeer opnieuw op te slaan.', 7000);
+    studioState();
   }
   return false;
 }
@@ -285,6 +341,7 @@ async function save() {
   if (saving) { dirty = true; clearTimeout(saveT); saveT = window.setTimeout(save, 300); return }
   clearTimeout(saveT);
   const c = cur;
+  unresolved = null;
   dirty = false;
   const request = saveRec(c, peaksDirty);
   saving = request;
@@ -315,8 +372,9 @@ interface PubRes { state: 'done' | 'queued' | 'browser'; render?: string[]; upda
 async function publishSelection(c: Rec, review = true, pick?: string[]) {
   if (publishing.has(c.id)) return;
   if (saving || analyses.get(c.id)?.state === 'run') { toast('Wacht tot de analyse en het opslaan klaar zijn.'); return }
+  const version = replaced;
   if (dirty) await save();
-  if (dirty || saving || cur !== c) return;
+  if (version !== replaced || dirty || saving || cur !== c) return;
   if (review) {
     const shown = pick ? { ...c, chapters: c.chapters.map(ch => ({ ...ch, omit: !pick.includes(ch.id ?? '') })) } : c;
     const sel = await reviewEdition(shown, c.published ?? [], clock);
@@ -329,7 +387,7 @@ async function publishSelection(c: Rec, review = true, pick?: string[]) {
       const ok = await request;
       saving = null;
       // Someone else saved meanwhile (409): their document won; look again before publishing.
-      if (!ok || c.chapters.some((ch, i) => !!ch.omit !== sel.omit[i])) { toast('Selectie niet opgeslagen. Kijk de hoofdstukken na en probeer het opnieuw.', 6000); redraw(); return }
+      if (version !== replaced || !ok || c.chapters.some((ch, i) => !!ch.omit !== sel.omit[i])) { toast('Selectie niet opgeslagen. Kijk de hoofdstukken na en probeer het opnieuw.', 6000); redraw(); return }
       lastDoc = docOf(c); drawMain();
     }
     if (!sel.publish) { toast('Selectie bewaard.', 3000, 'nod'); return }
@@ -409,7 +467,7 @@ async function startUpload(file: File, meta: { name: string; day: string; part: 
 }
 
 function begin(rec: Rec, file: File) {
-  const u: Up = { id: rec.id, file, url: URL.createObjectURL(file), sent: rec.received, err: '', done: false, failed: false };
+  const u: Up = { who: owner(), id: rec.id, file, url: URL.createObjectURL(file), sent: rec.received, err: '', done: false, failed: false };
   ups.set(rec.id, u);
   pump(u);
   analyse(rec.id, fileBytes(file), u.url, false);
@@ -417,17 +475,17 @@ function begin(rec: Rec, file: File) {
 
 async function pump(u: Up) {
   let wait = 2000, stuck = 0;
-  while (!u.failed && u.sent < u.file.size) {
+  while (!u.failed && u.who === owner() && u.sent < u.file.size) {
     const from = u.sent, end = Math.min(u.file.size, from + CHUNK);
     let res: Response | null = null, j: any = null;
     try {
       res = await fetch(`/api/recordings/${u.id}/chunk?offset=${from}`, {
         method: 'PUT', credentials: 'same-origin', body: u.file.slice(from, end),
-        headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' },
+        headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'X-Akkoord-Owner': u.who, 'Content-Type': 'application/octet-stream' },
       });
       j = await res.json().catch(() => null);
     } catch { res = null }
-    if (u.failed) return; // thrown away meanwhile
+    if (u.failed || u.who !== owner()) return; // thrown away meanwhile
     if (res && typeof j?.received === 'number' && (res.ok || res.status === 409 || res.status === 413)) {
       if (res.status === 409 && j.error === 'complete') { u.sent = u.file.size; break }
       stuck = j.received > from ? 0 : stuck + 1;
@@ -436,6 +494,7 @@ async function pump(u: Up) {
       upProgress(u);
       continue;
     }
+    if (res?.status === 422) { fail(u, 'Bestand verschilt van de opgeslagen opname. Start een nieuwe upload.'); return }
     if (res && res.status === 415) { fail(u, 'Dit is geen geluidsbestand dat Akkoord kent (mp3, m4a, wav, flac, ogg of webm).'); return }
     if (res && res.status === 507) { fail(u, 'Er is niet genoeg ruimte op de server.'); return }
     if (res && (res.status === 404 || res.status === 403 || res.status === 401)) { fail(u, 'Deze upload bestaat niet meer.'); return }
@@ -443,9 +502,9 @@ async function pump(u: Up) {
     await sleep(wait); wait = Math.min(30000, wait * 2);
   }
   for (let wait2 = 2000; ; wait2 = Math.min(30000, wait2 * 2)) {
-    if (u.failed) return;
+    if (u.failed || u.who !== owner()) return;
     const r = await api<Rec>('POST', `/api/recordings/${u.id}/complete`, undefined, true);
-    if (u.failed) return;
+    if (u.failed || u.who !== owner()) return;
     if (r.ok) {
       u.done = true; u.err = '';
       setPend(pend().filter(p => p.id !== u.id));
@@ -601,7 +660,7 @@ function formHtml() {
   const f = newForm!, p = pend().filter(x => list.some(r => r.id === x.id && r.state === 'uploading' && !ups.has(r.id)));
   return `<form class="rform" id="rForm">
     <h2>Opname toevoegen</h2>
-    <p class="small">Een opname van een repetitie of optreden (mp3, m4a, wav, flac, ogg, webm). Eerst ziet alleen jij hem (je kunt bandleden laten meekijken); met <b>Delen met band</b> ziet iedereen hem. Na het uploaden stelt Akkoord hoofdstukken voor: de nummers, en wat er overgeslagen kan worden (praten, stilte).</p>
+    <p class="small">Je opname begint privé. Controleer de voorgestelde hoofdstukken en publiceer alleen de nummers die de band mag horen.</p>
     ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}"><span>${icon('upload')} ${f.file ? esc(f.file.name) + ' · ' + fmtBytes(f.file.size) : 'Kies een bestand'}</span></label>
     <input name="name" maxlength="120" placeholder="Naam, bv. Repetitie oefenruimte" aria-label="Naam" value="${esc(f.file ? f.file.name.replace(/\.[^.]+$/, '') : '')}">
@@ -699,15 +758,15 @@ function playerHtml(r: Rec) {
         ${canPublishSel(r) && changedPubs(r) && !publishing.has(r.id) ? `<button data-a="pubupd" data-tip="Wat je na het publiceren veranderde (randen, knippen, volume, titel) naar de band; gesprek en favorieten blijven">${icon('upload')} Bijwerken (${changedPubs(r)})</button>` : ''}
         ${r.take && isMine(r) && r.visibility === 'band' ? `<button data-a="unshare" data-tip="De band ziet deze take niet meer; hij blijft bewaard met zijn gesprek en komt terug als je hem opnieuw publiceert">Uit de band halen</button>` : ''}
         <button${canPublishSel(r) && r.visibility === 'private' ? '' : ' class="pri"'} data-a="edit" data-tip="De editor: segmenten (liedjes en pauzes), wat de band overslaat, het volume en de voorstellen van de analyse">${icon('pencil')} Bewerken</button>
-        ${r.visibility === 'private' && isMine(r) ? `<button data-a="share" data-tip="De hele band ziet en hoort de opname (en krijgt een melding)">${icon('users')} Delen met band</button>
-          <button data-a="helpers" aria-pressed="${helpersOpen}" data-tip="Bandleden uitnodigen om mee te kijken en te helpen bewerken, voordat de band hem ziet">${icon('eye')} Meekijken${r.helpers.length ? ` (${r.helpers.length})` : ''}</button>` : ''}
+        ${r.visibility === 'private' && isMine(r) ? `<button data-a="helpers" aria-pressed="${helpersOpen}" data-tip="Bandleden uitnodigen om mee te kijken en te helpen bewerken, voordat de band hem ziet">${icon('eye')} Meekijken${r.helpers.length ? ` (${r.helpers.length})` : ''}</button>` : ''}
         ${r.visibility === 'band' && r.state === 'draft' ? `<button data-a="publish" data-tip="Iedereen in de band ziet de opname zonder concept-label">${icon('check')} Publiceren</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze opname gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>
-        <button class="sm" data-a="more" aria-pressed="${moreOpen}" aria-label="Meer" data-tip="Terug naar concept, terug naar eigen ronde, verwijderen">${icon('dots')}</button>
+        <button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opnameopties" data-tip="Meer opnameopties">${icon('dots')}</button>
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
       ${moreOpen ? `<div class="row rmore">
+        ${r.visibility === 'private' && isMine(r) ? `<button data-a="share">${icon('users')} Hele bron delen, inclusief pauzes…</button>` : ''}
         ${r.visibility === 'band' && r.state === 'published' ? '<button class="sm" data-a="unpublish">Terug naar concept</button>' : ''}
         ${r.visibility === 'band' && isMine(r) && !r.take ? '<button class="sm" data-a="unshare" data-tip="Alleen jij (en wie meekijkt) ziet hem dan weer; de band niet meer">Terug naar eigen ronde</button>' : ''}
         ${r.visibility === 'band' || isMine(r) ? '<button class="sm" data-a="del">Verwijderen</button>' : ''}</div>` : ''}
@@ -730,7 +789,7 @@ function playerHtml(r: Rec) {
       <label class="small" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">Snelheid <select id="rSpeed">${SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label>
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>
-      <button class="sm" data-a="cmnew" data-tip="Opmerking bij de afspeelpositie (C)">${icon('chat')}</button>
+      <button class="sm" data-a="cmnew" aria-label="Opmerking bij de afspeelpositie" data-tip="Opmerking bij de afspeelpositie (C)">${icon('chat')}</button>
       <label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>
       <span class="seg" role="group" aria-label="Volume">
         <button class="sm" data-a="norm" data-v="1" aria-pressed="${P.normOn()}" data-tip="Het niveau dat in Bewerken is ingesteld${r.proxy ? ' (de lichte versie van de server: gelijkmatig volume, snel geladen)' : ''}">${icon('gain')} Genormaliseerd</button>
@@ -765,7 +824,7 @@ function publishedHtml(r: Rec) {
 function roundHtml(r: Rec) {
   if (r.visibility !== 'private') return '';
   const others = r.helpers.filter(h => h !== app.me?.id).map(memberName);
-  if (isMine(r)) return `<p class="rnote small">${icon('eye')} Eigen ronde: ${others.length ? `jij en ${esc(others.join(', '))} zien deze opname` : 'alleen jij ziet deze opname'}. De band ziet hem pas als je hem deelt.</p>`;
+  if (isMine(r)) return `<p class="rnote small">${icon('eye')} Eigen ronde: ${others.length ? `jij en ${esc(others.join(', '))} zien deze opname` : 'alleen jij ziet deze opname'}. Publiceer losse nummers voor de band.</p>`;
   return `<p class="rnote small">${icon('eye')} Eigen ronde van ${esc(r.uploaded_by || 'een bandlid')}: jij kijkt mee${others.length ? ` (met ${esc(others.join(', '))})` : ''}. Alleen ${esc(r.uploaded_by || 'de uploader')} kan hem met de band delen.</p>`;
 }
 function helpersHtml(r: Rec) {
@@ -806,11 +865,11 @@ function redraw() { if (cur) P.sync(toP(cur)); drawMain(); studioChanged() }
 
 // Do not let a queued correction follow the user into a different recording.
 async function flushRecording() {
-  const c = cur;
+  const c = cur, version = replaced;
   if (saving) await saving;
   if (cur !== c) return false;
   if (dirty) await save();
-  return cur === c && !dirty && !saving;
+  return version === replaced && cur === c && !dirty && !saving;
 }
 
 export async function openRec(id: number | null, push = true, t?: number, edit = false) {
@@ -1138,12 +1197,35 @@ function bind() {
   });
 }
 
-function resume(r: Rec, f: File) {
-  if (f.size !== r.size) { toast(`Dit is een ander bestand (${fmtBytes(f.size)}; de upload is ${fmtBytes(r.size)}).`, 6000, 'shake'); return }
-  api<Rec>('GET', `/api/recordings/${r.id}`).then(g => {
-    if (!g.ok) { toast('Deze upload bestaat niet meer.'); return }
+const verifying = new Set<number>();
+async function resume(r: Rec, f: File) {
+  if (verifying.has(r.id) || ups.has(r.id)) return;
+  if (f.size !== r.size) { toast('Dit is een ander bestand. Kies het oorspronkelijke bestand.', 6000, 'shake'); return }
+  verifying.add(r.id);
+  const who = owner();
+  try {
+    const g = await api<Rec>('GET', `/api/recordings/${r.id}`);
+    if (!g.ok || g.j.state !== 'uploading') { toast('Deze upload is niet meer beschikbaar.'); return }
+    const received = g.j.received;
+    if (received) {
+      toast('Bestand controleren voor het hervatten…');
+      const hashes: string[] = [];
+      for (let i = 0; i < received; i += CHUNK) {
+        if (who !== owner()) return;
+        const hash = await crypto.subtle.digest('SHA-256', await f.slice(i, Math.min(i + CHUNK, received)).arrayBuffer());
+        hashes.push([...new Uint8Array(hash)].map(n => n.toString(16).padStart(2, '0')).join(''));
+      }
+      const ok = await api('POST', `/api/recordings/${r.id}/verify`, { received, hashes });
+      if (!ok.ok) {
+        toast(ok.status === 422 ? 'De inhoud verschilt. Kies het oorspronkelijke bestand of start een nieuwe upload.' :
+          'Controleren mislukt. Kies het bestand opnieuw.', 8000, 'shake');
+        return;
+      }
+    }
+    if (who !== owner()) return;
     newForm = null; begin(g.j, f); openRec(r.id);
-  });
+  } catch { toast('Dit bestand kon niet worden gecontroleerd. De upload is niet veranderd.', 7000, 'shake') }
+  finally { verifying.delete(r.id) }
 }
 
 async function action(b: HTMLElement, a: string, i: number) {
@@ -1175,17 +1257,25 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'export': exportOpen = !exportOpen; drawMain(); break;
     case 'cplay': seek(ch.start); if (!P.isPlaying()) P.play(); break;
     case 'edit': enterEditor(); break;
-    case 'more': moreOpen = !moreOpen; drawMain(); break;
-    case 'publish': c.state = 'published'; await save(); toast('Gepubliceerd: de band kan luisteren.', 5000, 'nod'); drawMain(); break;
+    case 'more': moreOpen = !moreOpen; drawMain(); document.querySelector<HTMLElement>('#rMain [data-a=more]')?.focus({preventScroll:true}); break;
+    case 'publish':
+      c.state = 'published'; await save();
+      if (c === cur && !dirty && !saving && c.state === 'published') toast('Gepubliceerd: de band kan luisteren.', 5000, 'nod');
+      drawMain(); break;
     case 'share': {
-      if (dirty) await save();
-      const r = await api<Rec>('POST', `/api/recordings/${c.id}/share`, { band: true });
-      if (!r.ok) { toast('Delen lukte niet.'); return }
-      Object.assign(c, { visibility: r.j.visibility, shared_at: r.j.shared_at });
-      if (c.state === 'draft') { c.state = 'published'; await save() }
+      if (!await flushRecording() || cur !== c) return;
+      const rev = c.rev;
+      if (await reviewSource(c) !== 'share' || cur !== c || c.rev !== rev || dirty || saving) return;
+      const r = await api<Rec>('POST', `/api/recordings/${c.id}/share`, { band: true, rev });
+      if (!r.ok) {
+        toast(r.status === 409 ? 'De opname is gewijzigd. Bekijk de nieuwste versie voordat je deelt.' :
+          'Delen niet bevestigd. Controleer de zichtbaarheid na het vernieuwen.', 7000, 'shake');
+        return;
+      }
+      Object.assign(c, { visibility: r.j.visibility, shared_at: r.j.shared_at, state: r.j.state, rev: r.j.rev });
       const l = list.find(x => x.id === c.id); if (l) Object.assign(l, { visibility: c.visibility, state: c.state });
       helpersOpen = false;
-      toast('Gedeeld: de band ziet en hoort de opname nu.', 5000, 'nod');
+      toast('De hele bron is gedeeld met de band.', 5000, 'nod');
       drawList(); drawMain(); break;
     }
     case 'unshare': arm(b, 'Echt? De band ziet hem dan niet meer.', async () => {
@@ -1363,7 +1453,10 @@ const CSS = `${EDITION_CSS}
 h2 .rbadge{font-size:12px}
 .recm{overflow:auto;min-height:0;padding:16px 20px 60px}#rBack{display:none}
 body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
-.rhead{display:grid;gap:6px;max-width:1100px}.rhead p{margin:0}.rhead a{color:var(--sup)}
+.rec-decision{width:min(92vw,480px);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:0 16px 16px;overflow-wrap:anywhere}
+.rec-decision header{display:grid;grid-template-columns:1fr auto;align-items:center;position:sticky;top:0;background:var(--bg);padding-block:12px;gap:8px}
+.rec-decision::backdrop{background:#0009}.rec-decision .row{margin-top:14px}.rec-decision button{white-space:normal}
+#vRec .rhead{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-width:1100px;overflow-wrap:anywhere}.rhead p{margin:0}.rhead a{color:var(--sup)}
 .rwave{margin:12px 0 0;color:var(--mut);max-width:1400px}
 .rwave canvas{display:block;width:100%;height:150px;color:var(--ink);background:var(--card);border-radius:10px;touch-action:none;cursor:pointer}
 .rtrans{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:1400px}
@@ -1389,7 +1482,7 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .rform{display:grid;gap:10px;max-width:640px}.rform p{margin:0}
 .rpick{display:block;border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer;font-weight:600}
 .rpick:hover{border-color:var(--mut)}.rpick input{position:absolute;opacity:0;width:1px;height:1px}
-.rnote{background:color-mix(in srgb,#d9a400 16%,var(--card));border-radius:10px;padding:8px 10px}
+#vRec .rnote{background:color-mix(in srgb,#d9a400 16%,var(--card));border-radius:10px;padding:8px 10px}
 .rprog{height:10px;border-radius:6px;background:var(--card);overflow:hidden;border:1px solid var(--line)}
 .rprog i{display:block;height:100%;background:var(--acc);transition:width .3s}.rprog.an i{background:#2f9e44}
 .rday{display:grid;gap:1px;padding:6px 10px;border-radius:8px;background:var(--card);color:inherit;text-decoration:none;margin-top:4px}
@@ -1405,6 +1498,23 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--acc)}
 .redit .seg button[disabled]{opacity:.4}
 @media (max-width:900px){#vRec.active{grid-template-columns:minmax(0,1fr)}#vRec.has-rec .slist{display:none}#vRec:not(.has-rec) .recm{display:none}#rBack{display:inline-block}}
+@media(max-width:700px),(max-height:500px){
+  #vRec .recm{padding:8px 10px 24px}
+  #rBack{margin-bottom:6px;min-height:36px}
+  .rbar button,.rmore button,#rForm button,.rchaps button{white-space:normal;overflow-wrap:anywhere;min-height:38px;padding:6px 9px;font-size:14px}
+  .rbar:has([data-a=more][aria-expanded=false]) :is([data-a=helpers],[data-a=keep],[data-a=export]):not([aria-pressed=true]:is([data-a=export],[data-a=helpers])){display:none}
+  .rbar [data-a=more]{order:0;min-width:38px}
+  #vRec .rhead p a{display:inline-block;min-height:24px;line-height:24px}
+  .rbar [data-a=helpers],.rbar [data-a=keep],.rbar [data-a=export]{order:1}
+  .rbar #rState:empty,.rhead p:empty,.rtrans .sp,.rtrans #rNow:empty{display:none}
+  .rwave canvas{height:clamp(92px,17dvh,140px)}
+  .rtrans button,.rtrans select{min-height:38px;padding-inline:8px}
+  .rtrans .seg button{min-height:34px}
+  .rtrans #rNow:not(:empty){flex-basis:100%}
+  #rForm select{max-width:100%;text-overflow:ellipsis}
+  .rpick span,.rchaps .rt{overflow-wrap:anywhere}
+}
+@media(max-width:365px){.rbar button{padding-inline:6px;font-size:13px}}
 @media print{#vRec{display:none!important}}`;
 
 /**
@@ -1440,7 +1550,7 @@ const studioHost = {
   undo: (redo: boolean) => undoRedo(redo),
   canUndo: () => hist.canUndo || (!!cur && docOf(cur) !== lastDoc),
   canRedo: () => hist.canRedo,
-  saveState: () => saving ? 'Opslaan…' : dirty ? 'Niet opgeslagen…' : saveMsg,
+  saveState: () => unresolved && unresolved === cur ? 'Conflict · niet opgeslagen' : saving ? 'Opslaan…' : dirty ? 'Niet opgeslagen…' : saveMsg,
   quietNear: (t: number, on: boolean) => quietNear(t, on),
   snapOn: () => snapOn,
   setSnap: (on: boolean) => { snapOn = on; store('akkoord.rec.snap', on) },
@@ -1488,7 +1598,7 @@ export function initRecordings() {
   bind();
   addEventListener('resize', () => drawWave());
   addEventListener('keydown', e => {
-    if (!active() || !cur || cur.state === 'uploading' || !$('stage').hidden || studioOpen()) return;
+    if (document.querySelector('dialog[open]') || !active() || !cur || cur.state === 'uploading' || !$('stage').hidden || studioOpen()) return;
     const t = e.target as HTMLElement;
     if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return;
     if ((e.key === ' ' && t.closest('button,a')) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1506,7 +1616,17 @@ export function initRecordings() {
   });
   addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || saving || recorderBusy()) e.preventDefault() });
   onPeaks(() => { if (active()) drawWave() });
-  on('me', () => refreshRecBadge());
+  let identity = '';
+  on('me', () => {
+    if (identity && identity !== owner()) {
+      clearTimeout(saveT); dirty = false; unresolved = null;
+      for (const u of ups.values()) { u.failed = true; URL.revokeObjectURL(u.url) }
+      ups.clear(); list = []; cur = null; P.closePlayer(); closeStudio();
+      document.querySelectorAll<HTMLDialogElement>('.rec-decision').forEach(d => d.close());
+      if (active()) { drawMain(); drawList() }
+    }
+    identity = owner(); refreshRecBadge();
+  });
   onLive(async e => {
     if (e.type === 'job' && e.topic === 'recordings' && e.data) {
       // ffmpeg progress on the server, for a recording this member may see
@@ -1537,6 +1657,7 @@ export function initRecordings() {
     if (r.ok) { list = r.j; listAt = Date.now(); drawList() }
     if (cur && !dirty && !saving && !markFor && e.path?.startsWith(`/api/recordings/${cur.id}`)) {
       const g = await api<Rec>('GET', `/api/recordings/${cur.id}`);
+      if (!cur || dirty || saving || (g.ok && g.j.id !== cur.id)) return;
       // Saved by someone else, or the server measured, derived or rendered something, or the round changed.
       const derived = (r: Rec) => [r.duration, r.probed, r.proxy, r.peak_rate, r.visibility, r.helpers.join(), JSON.stringify(r.chapters)].join('|');
       if (g.ok && (g.j.rev !== cur.rev || g.j.short?.id !== cur.short?.id || derived(g.j) !== derived(cur)) && !dirty) {

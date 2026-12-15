@@ -18,7 +18,7 @@
 // Bodies are plain text: convtext.ts escapes them. Who may read what is
 // decided on the server (Store.CanSeeConversation).
 
-import { esc, api, app, toast, copy, onCtx, ctxMenu, nav, type CtxItem } from './core.ts';
+import { esc, api, app, owner, toast, copy, onCtx, ctxMenu, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
@@ -50,6 +50,7 @@ export interface ConvOpts {
   action?: (a: string, m: Msg | undefined, btn: HTMLElement) => Promise<boolean> | boolean;
   /** Something changed that lists elsewhere show (post, delete). */
   changed?: () => void;
+  seen?: () => void;
   placeholder?: string;
   empty?: string;
 }
@@ -59,7 +60,7 @@ export interface ConvView { el: HTMLElement; conv(): ConvInfo | null; messages()
 const views = new Set<View>();
 let liveHooked = false;
 const touch = () => matchMedia('(pointer:coarse)').matches && !matchMedia('(pointer:fine)').matches;
-const DRAFT = (id: number) => `akkoord.draft.${id}`;
+
 const reactKey = (k: string) => LEGACY_REACTIONS[k] ?? k;
 const FMT: [key: string, label: string, html: string, keys: string][] = [
   ['b', 'Vet', '<b>B</b>', 'Ctrl+B'], ['i', 'Cursief', '<i>I</i>', 'Ctrl+I'], ['s', 'Doorhalen', '<s>S</s>', 'Ctrl+Shift+X'],
@@ -89,7 +90,27 @@ class View implements ConvView {
   io: IntersectionObserver | null = null;
   ac: Ac | null = null;
   scroller: HTMLElement | null = null;
-  onScroll = () => this.drawJump();
+  readonly who = owner();
+  get draftKey() { return `akkoord.draft.${this.who}.${this.id}` }
+  private needsSeen = false;
+  private sendingSeen = false;
+  onScroll = () => { this.drawJump(); this.markVisible() };
+
+  markVisible() {
+    if (!this.needsSeen || this.sendingSeen || document.hidden || !this.nearEnd()) return;
+    this.sendingSeen = true;
+    requestAnimationFrame(async () => {
+      this.sendingSeen = false;
+      if (!views.has(this) || document.hidden || owner() !== this.who || !this.nearEnd() ||
+          !this.el.getClientRects().length || this.el.closest('[inert]') || !this.el.querySelector('.cvl')) return;
+      this.needsSeen = false;
+      this.sendingSeen = true;
+      const r = await api('POST', `/api/convs/${this.id}/seen`, undefined, true);
+      this.sendingSeen = false;
+      if (!r.ok) { this.needsSeen = true; return }
+      if (views.has(this) && this.who === owner()) { this.o.seen?.(); this.markVisible() }
+    });
+  }
 
   constructor(el: HTMLElement, id: number, o: ConvOpts) { this.el = el; this.id = id; this.o = o }
 
@@ -98,8 +119,8 @@ class View implements ConvView {
   ta() { return this.el.querySelector<HTMLTextAreaElement>('.cvf textarea') }
 
   async reload() {
-    const r = await api<{ conv: ConvInfo; messages: Msg[]; more: boolean; read_at?: number }>('GET', `/api/convs/${this.id}?seen=1`, undefined, true);
-    if (!this.el.isConnected) return;
+    const r = await api<{ conv: ConvInfo; messages: Msg[]; more: boolean; read_at?: number }>('GET', `/api/convs/${this.id}`, undefined, true);
+    if (!this.el.isConnected || !views.has(this) || this.who !== owner()) return;
     if (!r.ok) { this.el.innerHTML = `<p class="small">${r.status === 404 ? 'Dit gesprek bestaat niet (meer) of is niet voor jou.' : 'Laden lukte niet.'}</p>`; return }
     this.info = r.j.conv; this.list = r.j.messages; this.more = r.j.more; this.readAt = r.j.read_at ?? 0;
     this.track(this.list);
@@ -113,6 +134,8 @@ class View implements ConvView {
     if (hash && this.el.querySelector(`li[data-c="${hash[1]}"]`)) this.jump(+hash[1]);
     else if (nu) nu.scrollIntoView({ block: 'center' });
     else this.scrollEnd();
+    this.needsSeen = true;
+    this.markVisible();
   }
 
   track(ms: Msg[]) {
@@ -121,7 +144,7 @@ class View implements ConvView {
 
   shell() {
     const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang';
-    const draft = (() => { try { return localStorage.getItem(DRAFT(this.id)) ?? '' } catch { return '' } })();
+    const draft = (() => { try { return localStorage.getItem(this.draftKey) ?? '' } catch { return '' } })();
     this.el.innerHTML = `<div class="cv" data-conv="${c.id}">
       <div class="cvtop"></div>
       <ol class="cvl" role="log" aria-label="Berichten" tabindex="0"></ol>
@@ -160,7 +183,7 @@ class View implements ConvView {
   }
 
   saveDraft(ta: HTMLTextAreaElement) {
-    try { ta.value.trim() ? localStorage.setItem(DRAFT(this.id), ta.value) : localStorage.removeItem(DRAFT(this.id)) } catch { /* full */ }
+    try { ta.value.trim() ? localStorage.setItem(this.draftKey, ta.value) : localStorage.removeItem(this.draftKey) } catch { /* full */ }
   }
 
   redraw(force = false) {
@@ -278,8 +301,9 @@ class View implements ConvView {
   }
 
   async sync() {
-    if (!this.info) return;
+    if (!this.info || this.who !== owner()) return;
     const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${this.id}/messages?changed=${this.synced}`, undefined, true);
+    if (!views.has(this) || !this.el.isConnected || this.who !== owner()) return;
     if (!r.ok) { if (r.status === 404) this.reload(); return }
     if (!r.j.messages.length) return;
     const atEnd = this.nearEnd();
@@ -289,7 +313,7 @@ class View implements ConvView {
     this.redraw();
     if (atEnd) this.scrollEnd();
     else { this.unseen += fresh; this.drawJump() }
-    if (fresh && !document.hidden && this.el.offsetParent) api('POST', `/api/convs/${this.id}/seen`, undefined, true); // only while it is on screen
+    if (fresh) { this.needsSeen = true; this.markVisible() }
   }
 
   nearEnd() {
@@ -569,7 +593,7 @@ class View implements ConvView {
       return;
     }
     ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
-    try { localStorage.removeItem(DRAFT(this.id)) } catch { /* ok */ }
+    try { localStorage.removeItem(this.draftKey) } catch { /* ok */ }
     this.put(r.j);
     this.scrollEnd();
     ta.focus();
@@ -653,6 +677,15 @@ export function mountConv(el: HTMLElement, id: number, o: ConvOpts = {}): ConvVi
   if (!el.dataset.ctx) { el.dataset.ctx = '1'; onCtx(el, t => [...views].find(x => x.el === el)?.menu(t) ?? null) }
   if (!liveHooked) {
     liveHooked = true;
+    const reconnect = async () => {
+      if (document.hidden) return;
+      for (const x of [...views]) {
+        if (!x.el.isConnected) { x.destroy(); continue }
+        if (x.el.getClientRects().length) { await x.sync(); x.markVisible() }
+      }
+    };
+    document.addEventListener('visibilitychange', reconnect);
+    addEventListener('online', reconnect);
     // A link to a message (#m123) in a conversation that is already open.
     addEventListener('hashchange', () => {
       const m = /^#m(\d+)$/.exec(location.hash);

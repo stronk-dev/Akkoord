@@ -231,7 +231,17 @@ const CSS = `
 .pfitems li{display:flex;align-items:center;gap:4px;padding:3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card)}
 .pfitems li.off label span{text-decoration:line-through;color:var(--mut)}
 .pfitems label{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}.pfitems label>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pfitems button{min-height:28px;padding:0 6px}
+.pfitems button{min-height:32px;padding:0 6px;flex:none}
+.pfitems input[type=checkbox]{flex:none;width:18px;height:18px}
+.pfitems label{flex:1}
+.pfitems .sp{display:none}
+@media(max-width:700px){
+  .pfitems button{min-height:36px;min-width:36px}
+  .pfitems label>span:first-of-type{overflow-wrap:anywhere;white-space:normal}
+  .pfitems li{flex-wrap:wrap;justify-content:flex-end;gap:6px;padding-block:6px}
+  .pfitems label{flex-basis:100%}
+  .pform .row select{max-width:100%}
+}
 .pfcount{margin:0}.pfocc ul{margin:6px 0;padding-left:18px}.pfocc li{margin:2px 0}
 .litems>li.lhint{background:none;border:0;padding:0 8px 0 44px;font-size:12px;color:var(--mut);gap:10px}
 .litems>li.lhint .ic{width:14px;height:14px;color:var(--acc)}

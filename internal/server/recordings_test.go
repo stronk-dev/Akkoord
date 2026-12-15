@@ -3,7 +3,9 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/rand"
 	"net/http"
@@ -119,6 +121,17 @@ func TestRecordingUploadPlayDelete(t *testing.T) {
 	if code, got := chunk(a, rec.ID, 0, data[:40_000]); code != 200 || got != 40_000 {
 		t.Fatalf("chunk 0 = %d %d", code, got)
 	}
+	verify := func(c *client, prefix []byte) int {
+		return c.do("POST", path+"/verify", map[string]any{
+			"received": 40_000, "hashes": []string{fmt.Sprintf("%x", sha256.Sum256(prefix))},
+		}, nil)
+	}
+	if verify(a, data[:40_000]) != 204 || verify(a, data[1:40_001]) != 422 || verify(b, data[:40_000]) != 404 {
+		t.Fatal("resume must check the actual prefix and uploader")
+	}
+	if code, _ := chunk(a, rec.ID, 0, []byte("xyz")); code != 422 {
+		t.Fatalf("mismatched retry = %d", code)
+	}
 	// Out of order: refused with the offset to continue from.
 	if code, got := chunk(a, rec.ID, 80_000, data[80_000:]); code != 409 || got != 40_000 {
 		t.Fatalf("gap chunk = %d %d", code, got)
@@ -149,6 +162,10 @@ func TestRecordingUploadPlayDelete(t *testing.T) {
 	}
 	if code, _ := chunk(a, rec.ID, 0, data[:10]); code != 409 {
 		t.Fatalf("chunk after complete = %d", code)
+	}
+
+	if code := a.do("POST", path+"/share", map[string]any{"band": true, "rev": 999}, nil); code != 409 || b.do("GET", path, nil, nil) != 404 {
+		t.Fatalf("stale publication = %d, must stay private", code)
 	}
 
 	// Shared with the band, the band sees the draft; another band sees nothing.

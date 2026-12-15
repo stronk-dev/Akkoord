@@ -5,7 +5,7 @@
 // button that opened them, close on Escape or a click outside, and are fully
 // keyboard driven.
 
-import { esc, api } from './core.ts';
+import { esc, api, placePopup } from './core.ts';
 import { icon } from './icons.ts';
 import { emojis, searchEmoji, categories, recent, useEmoji, QUICK, type Emoji } from './emoji.ts';
 import { clock, type CardRef } from './convtext.ts';
@@ -26,17 +26,24 @@ function panel(anchor: HTMLElement, cls: string, label: string): { el: HTMLEleme
   const place = () => {
     const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
     const phone = innerWidth < 520;
-    el.style.left = (phone ? Math.max(6, (innerWidth - w) / 2) : Math.max(6, Math.min(innerWidth - w - 6, r.left))) + 'px';
     const above = r.top - h - 6, below = r.bottom + 6;
-    el.style.top = Math.max(6, above >= 6 || below + h > innerHeight ? above : below) + 'px';
+    placePopup(el, phone ? (innerWidth - w) / 2 : r.left, above >= 6 || below + h > innerHeight ? above : below);
   };
   const out = (e: Event) => { if (!el.contains(e.target as Node) && !anchor.contains(e.target as Node)) close() };
   const close = () => {
     el.remove(); document.removeEventListener('pointerdown', out, true); removeEventListener('resize', place);
+    window.visualViewport?.removeEventListener('resize', place);
+    window.visualViewport?.removeEventListener('scroll', place);
     if (closeOpen === close) closeOpen = null;
     if (document.activeElement === document.body || !document.activeElement) back?.focus({ preventScroll: true });
   };
-  setTimeout(() => { document.addEventListener('pointerdown', out, true); addEventListener('resize', place) });
+  document.addEventListener('pointerdown', out, true);
+  addEventListener('resize', place);
+  window.visualViewport?.addEventListener('resize', place);
+  window.visualViewport?.addEventListener('scroll', place);
+  el.addEventListener('click', e => {
+    if ((e.target as Element).closest('.cvpopclose')) { close(); anchor.focus({ preventScroll: true }) }
+  });
   closeOpen = close;
   return { el, close, place };
 }
@@ -54,6 +61,8 @@ function arrows(e: KeyboardEvent, items: HTMLElement[], cols: number): boolean {
   return true;
 }
 
+const dismiss = `<button type="button" class="cvpopclose" aria-label="Sluiten">${icon('x')}</button>`;
+
 /** The emoji picker. pick gets the emoji; it closes unless keepOpen. */
 export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, title = 'Emoji kiezen') {
   const { el, close, place } = panel(anchor, 'cvemoji', title);
@@ -62,7 +71,7 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
     const e = typeof x === 'string' ? x : x.e, code = typeof x === 'string' ? emojis().find(y => y.e === x)?.code ?? '' : x.code;
     return `<button type="button" class="em" data-emoji="${esc(e)}" data-code="${esc(code)}" aria-label="${esc(code.replace(/_/g, ' ') || e)}">${e}</button>`;
   };
-  el.innerHTML = `<input type="search" class="emq" placeholder="Zoek emoji (bv. gitaar, duim, feest)" aria-label="Zoek emoji" autocomplete="off">
+  el.innerHTML = `<div class="cvpopline"><input type="search" class="emq" placeholder="Zoek emoji…" aria-label="Zoek emoji" autocomplete="off">${dismiss}</div>
     <div class="emtabs" role="tablist" aria-label="Groepen">${[['recent', 'Recent'], ...cats.map(c => [c.id, c.label])].map(([id, l]) =>
       `<button type="button" role="tab" data-cat="${id}" aria-label="${esc(l)}" data-tip="${esc(l)}">${id === 'recent' ? icon('repeat') : emojis().find(x => x.cat === id)?.e ?? ''}</button>`).join('')}</div>
     <div class="emgrid" tabindex="-1"></div>
@@ -77,7 +86,7 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
   };
   draw();
   place();
-  q.focus();
+  if (!matchMedia('(pointer:coarse)').matches) q.focus({ preventScroll: true });
   q.oninput = () => { draw(); grid.scrollTop = 0 };
   const choose = (e: string) => { useEmoji(e); close(); pick(e) };
   el.onclick = ev => {
@@ -130,14 +139,14 @@ async function shareOptions(): Promise<Opt[]> {
 /** "Delen…": pick a song, setlist, event or recording to share as a card. */
 export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, label: string) => void, space = false) {
   const { el, close, place } = panel(anchor, 'cvshare', 'Delen in dit gesprek');
-  el.innerHTML = '<p class="small">Laden…</p>';
+  el.innerHTML = `<div class="cvpopline"><span>Laden…</span>${dismiss}</div>`;
   place();
   const opts = await shareOptions();
   if (!el.isConnected) return;
   let filter: Filter = '';
   const tabs: [Filter, string][] = [['', 'Alles'], ['song', 'Liedjes'], ['setlist', 'Setlijsten'], ['event', 'Afspraken'], ['recording', 'Opnames']];
-  el.innerHTML = `<div class="shhead"><b>Delen</b><span class="small">${space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
-    <input type="search" placeholder="Zoek een liedje, setlijst, afspraak of opname" aria-label="Zoek iets om te delen" autocomplete="off">
+  el.innerHTML = `<div class="shhead"><div class="cvpopline"><b>Delen</b>${dismiss}</div><span class="small">${space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
+    <input type="search" placeholder="Zoeken…" aria-label="Zoek iets om te delen" autocomplete="off">
     <div class="seg shtabs" role="tablist" aria-label="Soort">${tabs.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="plist shlist" role="listbox" aria-label="Resultaten"></div>`;
   const inp = el.querySelector('input')!, list = el.querySelector<HTMLElement>('.shlist')!;
@@ -151,12 +160,12 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
   };
   draw();
   place();
-  inp.focus();
+  if (!matchMedia('(pointer:coarse)').matches) inp.focus({ preventScroll: true });
   inp.oninput = draw;
   el.onclick = e => {
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLElement>('[data-f]');
-    if (f) { filter = f.dataset.f as Filter; draw(); inp.focus(); return }
+    if (f) { filter = f.dataset.f as Filter; draw(); if (!matchMedia('(pointer:coarse)').matches) inp.focus({ preventScroll: true }); return }
     const o = t.closest<HTMLElement>('[data-i]');
     if (o) { const x = opts[+o.dataset.i!]; close(); pick(x.ref, x.label) }
   };

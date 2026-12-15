@@ -148,7 +148,7 @@ function itemHtml(it: Item, i: number, n: number) {
         <button class="sm" data-a="del" aria-label="Van de agenda halen" data-tip="Van de agenda halen">${icon('x')}</button>
       </div>
       ${notesHtml(it)}
-      <form class="rnote" data-id="${esc(it.id)}"><input name="t" maxlength="2000" placeholder="Notitie, bv. bridge te snel" aria-label="Notitie bij ${esc(title(it))}" autocomplete="off"><button class="sm">Toevoegen</button></form>
+      <form class="rnote" data-id="${esc(it.id)}"><input name="t" maxlength="2000" placeholder="Notitie…" aria-label="Notitie bij ${esc(title(it))}" autocomplete="off"><button class="sm">Toevoegen</button></form>
     </div></li>`;
 }
 
@@ -198,8 +198,8 @@ function draw(force = true) {
     <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || '<li class="small pad">Nog niets op de agenda. Voeg hieronder liedjes of onderwerpen toe.</li>'}</ol>
     <p class="small">${a.items.length ? `${a.items.reduce((t, i) => t + (i.minutes ?? 0), 0)} min gepland · ` : ''}${a.rev ? `bijgewerkt door ${esc(a.updated_by || '?')}` : 'nog niet opgeslagen'}</p>
     <div class="radd">
-      <div class="lsearch"><input id="rAdd" placeholder="Liedje toevoegen… (typ een titel)" autocomplete="off" aria-label="Liedje toevoegen" value="${esc(keepAdd)}"><div id="rAddRes" class="lres" hidden></div></div>
-      <form id="rTopicF" class="row"><input id="rTopic" maxlength="200" placeholder="Onderwerp, bv. setlijst zaterdag" aria-label="Onderwerp" value="${esc(keepTopic)}"><button>${icon('plus')} Onderwerp</button></form>
+      <div class="lsearch"><input id="rAdd" placeholder="Zoek een liedje…" autocomplete="off" aria-label="Liedje toevoegen" value="${esc(keepAdd)}"><div id="rAddRes" class="lres" hidden></div></div>
+      <form id="rTopicF" class="row"><input id="rTopic" maxlength="200" placeholder="Onderwerp…" aria-label="Onderwerp" value="${esc(keepTopic)}"><button>${icon('plus')} Onderwerp</button></form>
     </div>
     ${summaryHtml()}
   </div>`;
@@ -309,7 +309,12 @@ export function initRehearsal() {
     const t = e.target as HTMLElement;
     if (t.id !== 'rAdd') return;
     const btns = [...document.querySelectorAll<HTMLElement>('#rAddRes [data-add]')], i = btns.findIndex(b => b.classList.contains('on'));
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = (i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length; btns.forEach((b, k) => b.classList.toggle('on', k === j)) }
+    if (btns.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const j = (i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length;
+      btns.forEach((b, k) => b.classList.toggle('on', k === j));
+      btns[j].scrollIntoView({ block: 'nearest' });
+    }
     if (e.key === 'Enter' && btns[i]) { e.preventDefault(); addSong(+btns[i].dataset.add!) }
   });
   // The countdown of the current item.

@@ -31,7 +31,8 @@ export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) =
   dialog.id = 'rReview';
   dialog.setAttribute('aria-labelledby', 'rReviewTitle');
   dialog.innerHTML = `<div class="rReviewBody">
-    <h2 id="rReviewTitle">${icon('share')} Selectie publiceren</h2>
+    <header><h2 id="rReviewTitle">${icon('share')} Selectie publiceren</h2>
+      <button autofocus data-pick="cancel" aria-label="Annuleren">${icon('x')}</button></header>
     <p class="small">Elk aangevinkt hoofdstuk wordt een eigen opname voor de band: een take van dat nummer, zonder wat je overslaat. ${r.visibility === 'private' ? 'Dit origineel blijft in je eigen ronde.' : 'Dit origineel blijft zoals het is.'} Al gepubliceerd en daarna gewijzigd? Dan krijgt die take het nieuwe geluid; gesprek en favorieten blijven. Ongewijzigde takes blijven zoals ze zijn.</p>
     <div class="row"><button class="sm" data-pick="all">Alles kiezen</button><button class="sm" data-pick="none">Niets kiezen</button></div>
     <div class="rReviewList">${r.chapters.map((c, i) => `<label>
@@ -41,7 +42,7 @@ export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) =
     </label>`).join('')}</div>
     <strong id="rSummary" aria-live="polite"></strong>
     <div class="row"><button class="pri" data-pick="publish">${icon('share')} Publiceren voor de band</button>
-    <button data-pick="save">Selectie bewaren</button><button data-pick="cancel">Annuleren</button></div>
+    <button data-pick="save">Selectie bewaren</button></div>
   </div>`;
   document.body.append(dialog);
   const boxes = Array.from(dialog.querySelectorAll('input'));
@@ -139,7 +140,11 @@ export function onEditionRequest(run: (d: { recording: number; chapters: string[
 export const EDITION_CSS = `
 #rReview{width:min(580px,94vw);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
 #rReview::backdrop{background:#12141d88}
-.rReviewBody{display:grid;grid-template-rows:auto auto auto minmax(70px,1fr) auto auto;gap:12px;padding:18px;max-height:88dvh}
+.rReviewBody{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 16px 16px}
+.rReviewBody header{position:sticky;top:0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding-block:10px;background:var(--card);z-index:1}
+.rReviewBody button{white-space:normal}
+.rReviewList{max-height:min(42dvh,350px)}
+@media(max-height:500px){.rReviewList{max-height:none}}
 .rReviewBody h2,.rReviewBody p{margin:0}.rReviewBody h2 .ic{vertical-align:-3px}
 .rReviewList{overflow:auto;border-block:1px solid var(--line);overscroll-behavior:contain}
 .rReviewList label{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:8px 4px;cursor:pointer;overflow-wrap:anywhere}

@@ -327,7 +327,7 @@ export function initGrepen() {
   });
   $('gTrain').onclick = () => nav(`/oefenen?bron=coll:${cur().id}`);
   $('gSongs').onclick = () => coveragePanel(cur());
-  $('gFind').onclick = () => findPanel(cur());
+  $('gFindSequence').onclick = () => findPanel(cur());
   $('gSeed').onclick = () => seedPanel(cur());
   $('gCards').addEventListener('click', e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-e],[data-m],[data-x]');

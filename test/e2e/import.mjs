@@ -30,8 +30,13 @@ try {
   check(await a.ev(`return !document.querySelector('#imLookup').hidden && document.querySelector('#imLookup [name=title]').value==='Fietspad' && !calls.length`),'lookup: prefilled, no automatic requests');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
+  check(await a.ev(`return document.querySelector('#imHits button').textContent.includes('Titel en artiest gelijk')`),'lookup explains rank in the result itself');
   await a.click('#imHits button:last-child');
   check(await a.until(`const t=document.querySelector('#imBody').value;return t.includes('[Spel]') && t.includes('Duration: 0:20') && !t.includes('[Zang') && document.querySelector('#imMode').value==='new' && !document.querySelector('#imExtra').hidden && calls.length===1`),'instrumental: recording metadata without a lyric request');
+  check(await a.ev(`return document.getElementById('imLoop').open && document.querySelector('#imCollection option')!=null`),'no chart offers saved collections for an instrumental');
+  await a.click('#imUseVerse');
+  await a.click('#imLoopApply');
+  check(await a.ev(`return document.getElementById('imMode').value==='loop' && document.getElementById('imChanges').textContent.includes('Volgorde') && document.getElementById('imBody').value.includes(document.getElementById('imVerse').value.split(' ')[0])`),'collection progression creates an editable preview with section order');
   await a.type('#imMode','duration');
   check(await a.ev(`const t=document.querySelector('#imBody');return t.readOnly && t.value==='Duration: 0:20\\n'+${JSON.stringify(chart)}`),'instrumental: existing chart and tab preserved in duration preview');
   await a.click('#imBack');
