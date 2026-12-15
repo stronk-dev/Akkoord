@@ -56,7 +56,9 @@ const KV = /^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$/;
 const GRIP = /^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$/;
 // Section headers without brackets ("Verse 1:", "Chorus"), only used when a file has no [headers].
 const BARE_HEADER = /^\s*((?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|end(?:ing)?)(?:\s+\d+)?)\s*:?\s*$/i;
-const TAB = /^\s*[a-gA-G][#b]?\s*\|[-\dhpbrsx\/\\~|().=*^ ]{3,}$/;
+const TAB = /^\s*[a-gA-G][#b]?\s*\|[-\dhpbrsx\/\\~|().=*^<> ]{3,}$/;
+/** A tablature staff line ("e|--3--0--|"). */
+export const isTabLine = (l: string) => TAB.test(l);
 // Performance notes, the things a band pencils in: "> ..." or ChordPro {c: ...} / {comment: ...}.
 const NOTE = /^\s*(?:>\s?(.*)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*(.*?)\s*\})\s*$/i;
 const RULE = /^[\s\-=_*~#.]+$/;
