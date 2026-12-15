@@ -61,10 +61,10 @@ function sendWhere() {
 function drawPresence() {
   const el = document.getElementById('here');
   if (!el) return;
-  // One dot per member (several devices count once), excluding this page.
+  // One dot per other member (several devices count once); never yourself.
   const others = new Map<number, { id: number; name: string; where: Set<string> }>();
   for (const h of here) {
-    if (h.client === clientId) continue;
+    if (h.client === clientId || h.member === app.me?.id) continue; // yourself on another tab/device is not company
     const o = others.get(h.member) ?? { id: h.member, name: h.name, where: new Set() };
     if (h.where) o.where.add(h.where);
     others.set(h.member, o);
