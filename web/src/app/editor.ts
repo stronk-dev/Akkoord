@@ -4,6 +4,8 @@
 
 import { lineKinds, sectionAt, FIELDS, type LineKind } from '../song/parse.ts';
 import { tokenize, transposeLine } from '../song/chord.ts';
+import { transposeTabLines } from '../song/tabs.ts';
+import { tabOptions } from '../song/edit.ts';
 import { $, esc } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -204,7 +206,8 @@ function transposeSel(d: number) {
   const from = ta.value.lastIndexOf('\n', a - 1) + 1;
   let to = ta.value.indexOf('\n', b - (b > a && ta.value[b - 1] === '\n' ? 1 : 0)); if (to < 0) to = ta.value.length;
   const r0 = rowColOf(from).row;
-  const out = ta.value.slice(from, to).split('\n').map((l, i) => kinds[r0 + i]?.kind === 'chord' ? transposeLine(l, d).replace(/\s+$/, '') : l).join('\n');
+  const sel = ta.value.slice(from, to).split('\n').map((l, i) => kinds[r0 + i]?.kind === 'chord' ? transposeLine(l, d).replace(/\s+$/, '') : l);
+  const out = transposeTabLines(sel, d, tabOptions(ta.value)).lines.join('\n');
   replaceRange(from, to, out); ta.setSelectionRange(from, from + out.length);
 }
 
