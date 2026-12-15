@@ -4,3 +4,4 @@
 *.db-wal
 /deploy/deploy.env
 /akkoord-seed.zip
+/akkoord-brand.zip

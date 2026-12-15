@@ -40,10 +40,12 @@ export async function page(BASE) {
   const p = {
     send: (method, params = {}) => send(method, params, sessionId),
     async go(path) {
+      await send('Page.bringToFront', {}, sessionId); // background tabs get no animation frames
       await send('Page.navigate', { url: BASE + path }, sessionId);
       await sleep(300);
       await p.until(`return document.readyState === 'complete'`);
-      await sleep(700);
+      await p.until(`return document.body.dataset.ready === '1'`, 8000); // app finished booting
+      await sleep(150);
     },
     // Poll an async expression until it is truthy (or time out); returns its last value.
     async until(expr, ms = 6000) {
@@ -60,7 +62,10 @@ export async function page(BASE) {
     text: sel => p.ev(`return document.querySelector(${JSON.stringify(sel)}).textContent`),
     async type(sel, v) { await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`) },
     sheets: () => p.ev(`return (await fetch('/api/sheets')).json()`),
-    setNames: () => p.ev(`return [...document.querySelectorAll('#sets option')].map(o=>o.textContent)`),
+    setNames: () => p.ev(`return [...document.querySelectorAll('#gSets option')].map(o=>o.textContent)`),
+    async join(inv, name) { await p.go(inv.replace(BASE, '')); if (name) await p.type('#inbName', name); await p.ev(`document.querySelector('#inbA .pri').click()`); await p.until(`return !!(await fetch('/api/me')).ok`) },
+    async size(width, height) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 }, sessionId) },
+    async shot(file) { const r = await send('Page.captureScreenshot', { format: 'png' }, sessionId); (await import('node:fs')).writeFileSync(file, Buffer.from(r.data, 'base64')) },
     pull: () => p.ev(`document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))`),
   };
   return p;

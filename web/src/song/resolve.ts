@@ -78,3 +78,29 @@ export function pick(sheet: Grip[], sym: string, grip: Grip | null, section: str
   }
   return out;
 }
+
+/**
+ * Carry picked grips along when the song text is transposed. oldSyms/newSyms
+ * are Song.chords before and after (same order). Grips move by `semis` frets;
+ * one that would leave the neck is dropped (the library suggests a new one).
+ */
+export function transposeSheet(sheet: Grip[], oldSyms: string[], newSyms: string[], semis: number): Grip[] {
+  const map = new Map<string, string>();
+  if (oldSyms.length === newSyms.length) oldSyms.forEach((s, i) => map.set(s, newSyms[i]));
+  const out: Grip[] = [];
+  for (const g of sheet) {
+    const n = map.get(g.n);
+    if (!n) continue;
+    let d = ((semis % 12) + 12) % 12;
+    const fr = g.f.filter(f => f >= 0);
+    if (fr.length && Math.max(...fr) + d > 15) d -= 12; // prefer moving down than off the neck
+    if (fr.some(f => f + d < 0) || fr.some(f => f + d > 20)) continue;
+    const f = g.f.map(x => (x < 0 ? x : x + d));
+    // Open strings can't move with the hand: only keep shapes without open strings unless d = 0.
+    if (d !== 0 && g.f.some(x => x === 0)) continue;
+    const e: Grip = { n, b: 1, f, g: g.g.slice() };
+    if (g.s) e.s = g.s;
+    out.push(norm(e));
+  }
+  return out;
+}

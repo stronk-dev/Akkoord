@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Akkoord</title>
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2a1d16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Akkoord">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--sup:light-dark(#1f45c7,#7f9cff);--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+body.insp-open{grid-template-columns:88px minmax(0,1fr) 400px}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.15;margin:0}
+h2{font-size:22px;font-weight:800}
+h3{font-size:14px;margin:18px 0 8px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500;white-space:nowrap}
+button:hover{border-color:var(--mut)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+button.sm{min-height:32px;padding:0 9px;font-size:13px}
+select,input{min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px}
+:focus-visible{outline:3px solid var(--sup);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.small{font-size:13px;color:var(--mut)}
+.sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;background:var(--card)}
+.seg button{border:0;min-height:32px;background:none;font-size:14px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button{min-height:34px;padding:0 10px}
+
+/* ---- rail ---- */
+.top{grid-column:1/-1;background:var(--wood);color:#f4ece4;display:flex;align-items:center;gap:14px;padding:8px 14px;min-height:50px}
+.top h1{font-size:24px;font-weight:800}.top h1 span{color:var(--acc)}
+#logo{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+#logo akkoord-mascot{width:40px;margin:-6px 0 -8px}
+akkoord-mascot{display:inline-block;width:64px}
+.emptyl{display:grid;justify-items:center;gap:6px;padding:24px 8px;text-align:center;color:var(--mut);font-size:14px}
+.emptyl akkoord-mascot,.empty akkoord-mascot{width:76px}
+.empty p{margin:6px 0 0}
+#bBand>akkoord-mascot{justify-self:start}
+#stageMascot{width:30px}
+#who{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-size:13px;color:#cbbdb0}
+#who b{color:#f4ece4;font-weight:600}
+nav.rail{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 8px;grid-row:2}
+nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border-radius:12px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600}
+nav.rail a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav.rail a:hover{color:var(--ink)}
+nav.rail a.on{background:var(--bg);color:var(--acc);box-shadow:inset 0 0 0 1px var(--line)}
+main{grid-row:2;min-height:0;overflow:hidden;position:relative}
+.view{display:none;height:100%}
+.view.active{display:flex}
+
+/* ---- inspector ---- */
+#insp{grid-row:2;border-left:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;min-height:0}
+#insp header{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
+#inspT{font-size:22px;font-weight:800;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#inspB{overflow:auto;padding:12px 16px 40px;flex:1}
+#inspB>h3:first-child{margin-top:0}
+.acts{margin:10px 0}
+.detail .bigdia svg{display:block;width:100%;max-width:220px;margin:0 auto;height:auto}
+.nts{display:flex;justify-content:center;gap:4px;flex-wrap:wrap;margin:8px 0}
+.nts span{display:grid;text-align:center;background:var(--card);border-radius:8px;padding:3px 6px;min-width:38px;cursor:help}
+.nts b{font-size:15px}.nts i{font-style:normal;font-size:12px;color:var(--mut);border-top:1px solid var(--line);margin-top:2px}
+details{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:14px;padding:4px 0}
+.ornl{display:grid;gap:4px;margin-top:6px}
+.oi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;background:var(--card);border-radius:10px;padding:4px 4px 4px 10px;border:2px solid transparent;cursor:pointer}
+.oi.pin{border-color:var(--sup)}.oi .small{display:block;line-height:1.3}
+.big{width:min(240px,100%);margin:6px auto;touch-action:none;user-select:none}.big svg{display:block;width:100%;height:auto}
+.nm{width:100%;font-family:Archivo,sans-serif;font-weight:700;font-size:18px;margin-top:2px}
+.fing{margin:6px 0}
+.rootT.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.vgrid .grp{font-size:13px;font-weight:600;color:var(--mut);margin-top:10px;padding-bottom:4px}
+.hs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}
+.gb{flex:0 0 96px;height:auto;padding:4px;display:grid;gap:2px;border:2px solid transparent;background:var(--card)}
+.gb.cur{border-color:var(--acc)}
+.gb svg{display:block;width:100%;height:auto}
+.cap{font-size:11.5px;color:var(--mut);line-height:1.25;white-space:normal}
+.fams{margin:4px 0 4px}
+.fams button{min-height:32px;font-size:13px}
+.hist{list-style:none;padding:0;margin:0;display:grid;gap:2px}
+.hist button{width:100%;display:flex;justify-content:space-between;border:0;background:none;text-align:left}
+.hist button:hover,.hist button.cur{background:var(--card)}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0}
+.imgout img{max-width:100%;border-radius:8px;background:#fff;margin-top:8px}
+textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:8px;font:12px ui-monospace,monospace}
+
+/* ---- banner + toast ---- */
+#inbox{grid-column:1/-1;background:var(--acc);color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px}
+#inbox button{background:#fff;color:#141210;border-color:#fff}#inbox button+button{background:transparent;color:#fff}
+#inbox input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
+body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
+body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body:has(#inbox:not([hidden])) #insp{grid-row:3}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,92vw);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
+
+/* ---- liedjes ---- */
+#vSongs{display:none}
+#vSongs.active{display:grid;grid-template-columns:270px minmax(0,1fr);width:100%}
+.slist{border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px;padding:12px;overflow:auto}
+.slist ul{list-style:none;margin:0;padding:0;display:grid;gap:1px}
+.slist li button{width:100%;text-align:left;border:0;background:none;min-height:0;padding:7px 9px 7px 22px;border-radius:8px;display:block;white-space:normal;position:relative}
+.slist li button:hover{background:var(--card)}
+.slist li button.cur{background:var(--card);box-shadow:inset 3px 0 0 var(--acc)}
+.slist li b{display:block;font-weight:600}
+.slist h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:10px 0 2px}
+.slist .pad{padding:6px 9px}
+#sFilter button{min-height:28px;padding:0 8px;font-size:12.5px}
+.dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
+.st-suggestie{background:#d9a400}.st-oefenen{background:var(--sup)}.st-klaar{background:#2f9e44}.st-uitzoeken{background:var(--mut)}
+.song{display:flex;flex-direction:column;min-height:0}
+.sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.stitle{display:flex;flex-direction:column;margin-right:8px;max-width:340px}
+#sTitle{font-size:19px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssub{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sBack{display:none}
+#sStatus.warn{color:var(--acc)}
+#sStatus{font-style:italic}#sStatus:not(:empty)::before{content:"· "}
+#strip{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:none;scrollbar-width:thin}
+#strip .sc{flex:0 0 auto;width:86px;height:auto;padding:3px 3px 5px;display:grid;gap:1px;background:var(--card);border:2px solid transparent}
+#strip .sc:hover{border-color:var(--line)}
+#strip .sc svg{display:block;width:100%;height:auto}
+#strip .src-library,#strip .src-text{opacity:.82}
+#strip .src-library .cap{color:var(--acc)}
+#strip .src-song .cap,#strip .src-section .cap{color:var(--ink);font-weight:600}
+#strip .nog{display:grid;place-items:center;height:96px;font-weight:700}
+.sbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+#vSongs[data-mode=edit] .sbody{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#vSongs[data-mode=read] #src{display:none}
+textarea#src{width:100%;height:100%;border:0;border-right:1px solid var(--line);resize:none;padding:12px 14px;background:var(--bg);font:13.5px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;tab-size:4;white-space:pre;overflow:auto}
+textarea#src:focus-visible{outline:none}
+.prev{display:flex;flex-direction:column;min-height:0;background:var(--desk)}
+.pinfo{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mut);padding:6px 12px}#pInfo b{color:var(--acc);font-weight:500}
+#pages{flex:1;overflow:auto;padding:4px 12px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.pw{flex:none;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.pw .ak-page{transform-origin:top left}
+.ak-c[data-c]:hover{text-decoration:underline}
+.banner{background:var(--acc);color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.banner button{background:#fff;color:#141210;border-color:#fff}.banner button+button{background:transparent;color:#fff}
+.note{background:var(--card);padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+
+/* ---- grepen ---- */
+#vGrepen{flex-direction:column;overflow:auto;width:100%}
+.gwrap{padding:14px 18px 40px;max-width:1100px}
+.ghead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+#gFind{display:flex;gap:6px}#gQ{width:min(260px,60vw)}
+.quals{display:grid;gap:6px;margin:10px 0}
+.qcat{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.qcat>.small{width:80px;flex:none}
+.qcat button{min-height:34px;padding:0 9px}
+#gGrid .gb{flex-basis:108px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
+.cd{background:var(--card);border-radius:14px;padding:6px}
+.cdb{display:block;width:100%;height:auto;padding:0;border:0;background:none}
+.cd svg{display:block;width:100%;height:auto}
+.cd .row{justify-content:center;gap:4px}
+.empty{grid-column:1/-1;padding:30px;text-align:center;color:var(--mut);background:var(--card);border-radius:14px}
+#gName{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;width:min(300px,100%)}
+
+/* ---- band ---- */
+#vBand{overflow:auto;width:100%}
+.bwrap{padding:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;max-width:1000px;align-content:start}
+.bwrap>section{background:var(--card);border-radius:16px;padding:18px;display:grid;gap:8px;align-content:start}
+.members{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.members li{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border-radius:10px;padding:4px 4px 4px 12px;min-height:40px}
+.field{display:grid;gap:4px;margin-top:6px}.field>span{font-size:13px;color:var(--mut)}
+.field .seg{justify-self:start;flex-wrap:wrap}
+
+/* ---- stage + print ---- */
+#stage{position:fixed;inset:0;background:#fff;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer}
+#stageNav{position:fixed;right:12px;bottom:10px;z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}
+#stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8}
+#print{display:none}
+@page{size:A4;margin:0}
+@media print{body>*:not(#print){display:none!important}body{display:block;overflow:visible;background:#fff}#print{display:block}
+  #print .ak-page{break-after:page;page-break-after:always}#print .ak-page:last-child{break-after:auto;page-break-after:auto}}
+
+/* ---- narrow: bottom tabs, sheet inspector, one pane at a time ---- */
+@media (max-width:1100px){body.insp-open{grid-template-columns:88px minmax(0,1fr)}
+  #insp{position:fixed;right:0;top:50px;bottom:0;width:min(400px,100vw);z-index:40;box-shadow:-8px 0 30px rgba(0,0,0,.2)}
+  #vSongs[data-mode=edit] .sbody{grid-template-columns:minmax(0,1fr)}
+  #vSongs[data-mode=edit] .prev{display:none}}
+@media (max-width:900px){#vSongs.active{grid-template-columns:minmax(0,1fr)}
+  #vSongs.has-song .slist{display:none}#vSongs:not(.has-song) .song{display:none}#sBack{display:inline-block}}
+@media (max-width:700px){body,body.insp-open{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+  nav.rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  nav.rail a{flex:1;padding:6px 2px}
+  body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
+  body:has(#inbox:not([hidden])) nav.rail{grid-row:4}
+  #insp{top:auto;left:0;width:100%;height:82vh;border-radius:16px 16px 0 0;border-left:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+  .stitle{max-width:calc(100vw - 80px)}.sbar .stitle{flex:1 1 100%}#sPrint{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<style id="pagecss"></style>
+</head>
+<body>
+<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><div id="who"></div></header>
+<div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><span class="row" id="inbA"></span></div></div>
+
+<nav class="rail" aria-label="Hoofdmenu">
+  <a href="/liedjes" data-nav="liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
+  <a href="/grepen" data-nav="grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
+  <a href="/band" data-nav="band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band</a>
+</nav>
+
+<main>
+  <div class="view" id="vSongs" data-mode="read">
+    <aside class="slist" aria-label="Liedjes">
+      <button class="pri" id="sNew">Nieuw liedje</button>
+      <input id="sFind" placeholder="Zoeken…" aria-label="Zoek liedje" autocomplete="off">
+      <div class="row" id="sFilter"></div>
+      <div id="sList"></div>
+      <p class="small" id="sAnon" hidden>Je bent niet aangemeld bij een band. Liedjes blijven op dit apparaat.</p>
+    </aside>
+    <section class="song" aria-label="Liedje">
+      <div class="sbar">
+        <button id="sBack" aria-label="Terug naar de lijst">←</button>
+        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
+        <div class="seg" role="group" aria-label="Modus"><button data-mode="read">Lezen</button><button data-mode="edit">Bewerken</button></div>
+        <select id="sState" aria-label="Status"><option value="uitzoeken">Uitzoeken</option><option value="suggestie">Suggestie</option><option value="oefenen">Oefenen</option><option value="klaar">Klaar</option></select>
+        <button id="sDn" class="sm" title="Halve toon omlaag" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" title="Halve toon omhoog" aria-label="Transponeer halve toon omhoog">+½</button>
+        <span class="sp"></span>
+        <button id="sStage">Podium</button>
+        <button id="sPrint" class="pri">Afdrukken</button>
+        <button id="sInfo" aria-label="Meer: geschiedenis, blad, delen, verwijderen" title="Geschiedenis, blad, delen, verwijderen">⋯</button>
+      </div>
+      <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>
+      <div class="note" id="histNote" hidden></div>
+      <div id="strip" aria-label="Grepen in dit liedje"></div>
+      <div class="sbody">
+        <textarea id="src" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Liedtekst met akkoorden"></textarea>
+        <div class="prev"><div class="pinfo"><span id="pInfo"></span></div><div id="pages"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="view" id="vGrepen">
+    <div class="gwrap">
+      <div class="ghead"><h2>Grepen</h2><div class="seg"><button data-gtab="lib">Bibliotheek</button><button data-gtab="coll">Collecties</button></div></div>
+      <section id="gLib">
+        <div class="row"><form id="gFind"><input id="gQ" placeholder="Typ een akkoord, bv. F#m7" aria-label="Zoek akkoord" autocomplete="off" spellcheck="false"><button>Zoek</button></form><button id="gBlank">Zelf tekenen</button></div>
+        <div id="gChooser" style="margin-top:12px"></div>
+        <div class="vgrid" id="gGrid"></div>
+      </section>
+      <section id="gColl" hidden>
+        <div class="row"><select id="gSets" aria-label="Kies een collectie"></select><input id="gName" aria-label="Naam van de collectie">
+          <button id="gNew">Nieuw</button><button id="gUndo" disabled>Ongedaan maken</button><button id="gShare">Delen</button><button id="gDel">Verwijderen</button></div>
+        <p class="small" id="gLocal" hidden>Deze collectie staat alleen op dit apparaat. <button class="sm" id="gUp">Naar de band</button></p>
+        <div class="cards" id="gCards"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="view" id="vBand"><div class="bwrap"><section id="bBand"></section><section id="bSettings"></section></div></div>
+</main>
+
+<aside id="insp" hidden aria-label="Details"><header><h2 id="inspT"></h2><button id="inspX" aria-label="Sluiten">✕</button></header><div id="inspB"></div></aside>
+
+<div id="toast" role="status" hidden></div>
+<div id="stage" hidden></div>
+<div id="stageNav" hidden><akkoord-mascot id="stageMascot"></akkoord-mascot><span id="stageP"></span><button id="stageX">Sluiten (Esc)</button></div>
+<div id="print"></div>
+<script src="/assets/app.js"></script>
+</body>
+</html>

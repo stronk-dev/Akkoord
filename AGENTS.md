@@ -10,11 +10,12 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 3. **Song source of truth is plain text** in the chords-over-lyrics `[Section]` format (see DESIGN.md §4). Parsed structures are derived and may be cached, never edited directly.
 4. **Every save is a revision** (full snapshot + base revision id). Saving on a stale base must not silently overwrite.
 5. **No external network calls at runtime** (no lyric APIs, no CDNs required for core function). Fonts may come from Google Fonts but the app must work without them.
-6. Keep the share-code format of `web/akkoordkaart.html` (`ak2-` / `ak2z-` / `AK1:`) importable forever.
+6. Keep the share-code format (`ak2-` / `ak2z-` / `AK1:`, `web/src/music/share.ts`) importable forever.
 
 ## Stack
 - Go (stdlib `net/http`), `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`), frontend embedded with `embed`.
-- Frontend: TypeScript, no framework. Bundled by esbuild's Go API (`make web` → `web/dist`, committed; a Go test fails if stale). Tests run on Node's built-in TS stripping (`make test-web`). No npm dependencies. Existing app is a single vanilla JS file (`web/akkoordkaart.html`) — port it, don't rewrite its music logic from scratch.
+- Frontend: TypeScript, no framework. Bundled by esbuild's Go API (`make web` → `web/dist`, committed; a Go test fails if stale). Tests run on Node's built-in TS stripping (`make test-web`). No npm dependencies. The music logic came verbatim from the original single-file app (`git show 94a2388:web/akkoordkaart.html`) into `web/src/music/`; golden tests pin it — refactor only with them green.
+- One app shell (`web/app.html` + `web/src/app/`), see `docs/UX.md`. Brand (logo, favicons, mascot web component) lives in `web/brand/`; the mascot reacts via `mascot()`/`toast(…, mood)` in `core.ts`.
 - Backups: Litestream (ops concern, not in the binary).
 - Deploy: `make deploy` / `deploy/deploy.sh [user@]host [dir]`. Never commit hostnames; local defaults go in the gitignored `deploy/deploy.env`. Reverse proxy and TLS are not managed by this repo.
 - License: Unlicense (public domain).

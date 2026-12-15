@@ -8,11 +8,8 @@ import "embed"
 
 // Files contains the static frontend.
 //
-//go:embed akkoordkaart.html songs.html dist
+//go:embed app.html dist brand/*.svg brand/*.png brand/*.ico
 var Files embed.FS
 
-// Index is the file served at "/".
-const Index = "akkoordkaart.html"
-
-// Songs is the songs page.
-const Songs = "songs.html"
+// App is the single-page app shell, served for every app route.
+const App = "app.html"

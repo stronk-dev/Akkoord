@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"path"
 	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -19,32 +21,34 @@ const sessionCookie = "ak_s"
 
 type server struct {
 	st     *store.Store
-	index  []byte
-	songs  []byte
+	app    []byte
 	assets *assets
 }
 
 // New returns the root handler.
 func New(db *sql.DB) http.Handler {
-	index, err := fs.ReadFile(web.Files, web.Index)
+	page, err := fs.ReadFile(web.Files, web.App)
 	if err != nil {
-		panic("embedded index missing: " + err.Error())
-	}
-	songs, err := fs.ReadFile(web.Files, web.Songs)
-	if err != nil {
-		panic("embedded songs page missing: " + err.Error())
+		panic("embedded app missing: " + err.Error())
 	}
 	a := loadAssets()
-	s := &server{st: &store.Store{DB: db}, index: index, songs: a.rewrite(songs), assets: a}
+	s := &server{st: &store.Store{DB: db}, app: a.rewrite(page), assets: a}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /songs", s.page(s.songs))
-	mux.HandleFunc("GET /songs/{id}", s.page(s.songs))
 	mux.HandleFunc("GET /assets/{file}", a.serve)
+	mux.HandleFunc("GET /brand/{file}", serveBrand)
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("file", "favicon.ico"); serveBrand(w, r) })
+	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
 
-	// App shell. /i/<token> (invite) and /s/<token> (share) are handled client-side.
-	mux.HandleFunc("GET /{$}", s.serveIndex)
-	mux.HandleFunc("GET /i/{token}", s.serveIndex)
-	mux.HandleFunc("GET /s/{token}", s.serveIndex)
+	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
+	// (share) are handled by the app too.
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/i/{token}", "/s/{token}"} {
+		mux.HandleFunc("GET "+p, s.page(s.app))
+	}
+	// Old songs page URLs.
+	mux.HandleFunc("GET /songs", redirect("/liedjes"))
+	mux.HandleFunc("GET /songs/{id}", func(w http.ResponseWriter, r *http.Request) {
+		redirect("/liedjes/"+url.PathEscape(r.PathValue("id")))(w, r)
+	})
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.PingContext(r.Context()); err != nil {
@@ -87,7 +91,39 @@ func New(db *sql.DB) http.Handler {
 	return securityHeaders(csrf(mux))
 }
 
-func (s *server) serveIndex(w http.ResponseWriter, r *http.Request) { s.page(s.index)(w, r) }
+// serveBrand serves logo, favicons and app icons. Names are stable, so cache
+// for a week rather than forever.
+func serveBrand(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("file")
+	b, err := fs.ReadFile(web.Files, "brand/"+name)
+	if err != nil || strings.Contains(name, "/") {
+		http.NotFound(w, r)
+		return
+	}
+	ct := map[string]string{".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}[path.Ext(name)]
+	if ct == "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "public, max-age=604800")
+	w.Write(b)
+}
+
+const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/liedjes","scope":"/","display":"standalone",
+"background_color":"#fff7ec","theme_color":"#2a1d16","lang":"nl",
+"icons":[{"src":"/brand/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/brand/icon-512.png","sizes":"512x512","type":"image/png"},
+{"src":"/brand/favicon.svg","sizes":"any","type":"image/svg+xml"}]}`
+
+func serveManifest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write([]byte(manifest))
+}
+
+func redirect(to string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, to, http.StatusMovedPermanently) }
+}
 
 func (s *server) page(b []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
