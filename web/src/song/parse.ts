@@ -12,7 +12,12 @@ export type Line =
   | { kind: 'note'; text: string } // performance note: "> allemaal stil", "{c: phaser aan}" (band-only, like lyrics)
   | { kind: 'blank' };
 
-export interface Section { name: string; lines: Line[] }
+/**
+ * A section. `at` is its start time in a recording ("[Refrein @1:02]"), in
+ * seconds; `reps` are the start times of later plays of the same section
+ * ("[Refrein @1:02 @2:30]", for an Order: that repeats it).
+ */
+export interface Section { name: string; lines: Line[]; at?: number; reps?: number[] }
 
 /** A grip from the metadata table, e.g. "C#m  x46654". Frets low E..high e, -1 = muted. */
 export interface GripDef { name: string; frets: number[] }
@@ -52,6 +57,29 @@ export const FIELDS: Field[] = [
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f] as const)));
 
 const HEADER = /^\s*\[([^\]]{1,60})\]\s*$/;
+// Start times on a header: "Refrein @1:02", "Solo @62s", "Intro @0:00.5 @2:10".
+const TIMES = /^(.*?)\s*((?:@\s*\d{1,4}(?::\d{1,2}){0,2}(?:\.\d+)?s?\s*)+)$/;
+
+/** "1:02" / "1:02.5" / "62s" / "62" / "1:02:03" -> seconds, or null. */
+export function parseClock(s: string): number | null {
+  const m = /^\s*(\d{1,4}(?::\d{1,2}){0,2}(?:\.\d+)?)s?\s*$/.exec(s);
+  if (!m) return null;
+  const parts = m[1].split(':'), last = parseFloat(parts.pop()!);
+  if (parts.length && last >= 60) return null;
+  return parts.reduce((a, p) => (a + +p) * 60, 0) + last;
+}
+/** Seconds -> "1:02" (tenths only when they matter: "1:02.5"). */
+export function fmtClock(t: number): string {
+  const d = Math.round(Math.max(0, t) * 10), m = Math.floor(d / 600), s = (d % 600) / 10;
+  return `${m}:${s < 10 ? '0' : ''}${s % 1 ? s.toFixed(1) : s}`;
+}
+/** Header text -> section name and start times: "Refrein @1:02" -> ["Refrein", [62]]. */
+export function headerName(raw: string): { name: string; times: number[] } {
+  const m = TIMES.exec(raw);
+  if (!m || !m[1].trim()) return { name: raw.trim(), times: [] };
+  const times = m[2].split('@').slice(1).map(x => parseClock(x));
+  return times.every(t => t !== null) ? { name: m[1].trim(), times: times as number[] } : { name: raw.trim(), times: [] };
+}
 const KV = /^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$/;
 const GRIP = /^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$/;
 // Section headers without brackets ("Verse 1:", "Chorus"), only used when a file has no [headers].
@@ -121,7 +149,12 @@ export function parseSong(src: string): Song {
   for (let i = 0; i < body.length; i++) {
     const l = body[i];
     const h = isHeader(l);
-    if (h) { cur = { name: h[1].trim(), lines: [] }; song.sections.push(cur); continue }
+    if (h) {
+      const { name, times } = headerName(h[1]);
+      cur = { name, lines: [] };
+      if (times.length) { cur.at = times[0]; if (times.length > 1) cur.reps = times.slice(1) }
+      song.sections.push(cur); continue;
+    }
     if (!cur) { cur = { name: '', lines: [] }; song.sections.push(cur) }
     if (!l.trim()) { cur.lines.push({ kind: 'blank' }); continue }
     const nt = NOTE.exec(l);
@@ -207,6 +240,6 @@ export function lineKinds(src: string): LineKind[] {
 /** Name of the section a line belongs to ("" before the first header). */
 export function sectionAt(src: string, line: number): string {
   const lines = src.split('\n');
-  for (let i = Math.min(line, lines.length - 1); i >= 0; i--) { const h = HEADER.exec(lines[i]); if (h) return h[1].trim() }
+  for (let i = Math.min(line, lines.length - 1); i >= 0; i--) { const h = HEADER.exec(lines[i]); if (h) return headerName(h[1]).name }
   return '';
 }
