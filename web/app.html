@@ -296,8 +296,10 @@ textarea#src:focus-visible{outline:none}
 .prev{display:flex;flex-direction:column;min-height:0;background:var(--desk)}
 .pinfo{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mut);padding:6px 12px}#pInfo b{color:var(--acc);font-weight:500}
 #pages{flex:1;overflow:auto;padding:4px 12px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}
-#pages.screen{gap:8px}
-#pages.screen.scroll{gap:0}
+#pages.screen{gap:8px;overflow:hidden;padding:4px;justify-content:center;position:relative}
+#pages.screen .pw[hidden]{display:none}
+#pages.screen.scroll{gap:0;overflow-y:auto;scrollbar-gutter:stable;justify-content:flex-start}
+.pnav{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut);flex:none}.pnav button{min-height:26px;padding:0 8px}
 #pages.screen.scroll .ak-pn{display:none}
 #pages.across{flex-direction:row;align-items:flex-start;justify-content:safe center}
 .pw{flex:none;box-shadow:0 2px 12px rgba(0,0,0,.18)}
