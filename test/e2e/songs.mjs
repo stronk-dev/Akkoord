@@ -166,6 +166,17 @@ try {
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
+  // Papier: Pagina shows one whole page (arrows flip), Alles every page, Breedte scrolls.
+  if (/2 pagina/.test(await A.text('#pInfo'))) {
+    await A.click('.pctl [data-pf=page]'); await sleep(300);
+    const vis = () => A.ev(`return [...document.querySelectorAll('#pages .pw')].filter(x=>!x.hidden).length`);
+    check(await vis() === 1 && !!(await A.ev(`return document.querySelector('#pages .pnav')`)), 'papier: one page in view with arrows');
+    await A.click('#pages .pnav [data-pg="1"]'); await sleep(300);
+    check((await A.text('#pages .pnav span')).startsWith('2'), 'papier: arrow flips to page 2');
+    await A.click('.pctl [data-pf=all]'); await sleep(300);
+    check(await vis() === 2, 'papier: alles shows every page');
+    await A.click('.pctl [data-pf=page]'); await sleep(200);
+  }
   // Podium view: the stage layout for this screen, scaled into the pane.
   await A.click('.pctl [data-sv=screen]'); await sleep(400);
   check((await A.text('#pInfo')).startsWith('Podium'), 'podium view in the sheet pane', await A.text('#pInfo'));
