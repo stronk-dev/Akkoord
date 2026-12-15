@@ -47,7 +47,7 @@ try {
       let run=0,longest=0,jump=0,gapAt=0,jumpAt=0;const a0=Math.round(rate*0.1),a1=n-Math.round(rate*0.1);
       for(let i=a0;i<a1;i++){if(Math.abs(x[i])<30){run++;if(run>longest){longest=run;gapAt=i/rate}}else run=0;const j=Math.abs(x[i]-x[i-1]);if(j>jump){jump=j;jumpAt=i/rate}}
       return {seconds:n/rate,gap:longest/rate,gapAt,jump,jumpAt}`, 20000);
-    check(w && Math.abs(w.seconds - rec.duration) < 0.05 && w.gap < 0.003 && w.jump < 5000, `${name}: exported WAV is continuous`, w ?? await A.ev(`return [location.pathname, document.getElementById('rExport')?.textContent.replace(/\\s+/g,' ').slice(0,300)]`));
+    check(w && Math.abs(w.seconds - rec.duration) < 0.05 && w.gap < 0.003 && w.jump < 5000, `${name}: exported WAV is continuous`, w ?? await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rExport')?.textContent.replace(/\\s+/g,' ').slice(0,300)]`));
     await A.click('[data-a=export]');
   }
 
@@ -73,7 +73,7 @@ try {
         await A.send('DOM.setFileInputFiles', { nodeId, files: [join(dir, name)] });
         await A.until(`return !document.querySelector('#rForm [type=submit]').disabled`);
         await A.click('#rForm [type=submit]');
-        const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname);return m&&+m[1]`, 8000);
+        const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]`, 8000);
         const r = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.probed&&r.peak_rate&&r.chapters.length===2&&r`, 90000);
         const segs = r ? toSegments(r, r.duration) : [];
         const first = segs[0], last = segs[segs.length - 1];
@@ -86,8 +86,9 @@ try {
         const fixed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();const k=r.skips;return k.length===3&&k[0].start===0&&k[2].end===r.duration&&r`, 10000);
         check(fixed && JSON.stringify(fixed.chapters.map(c => [c.start, c.end])) === JSON.stringify(r.chapters.map(c => [c.start, c.end])), `${name}: a played tail and lead-in are skipped on open, the chapters untouched`, fixed?.skips ?? await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).skips`));
         // Every song is selectable in the publish dialog, with its length.
-        await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`, 10000);
-        await A.click('#rMain [data-a=edpub]');
+        await A.go('/opnames/' + id + '/bewerken');
+        await A.until(`return document.querySelector('#rePub:not([disabled])')`, 10000);
+        await A.click('#rePub');
         await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
         const dlg = await A.ev(`return [...document.querySelectorAll('#rReview .rReviewList label')].map(l=>({on:!l.querySelector('input').disabled,len:l.querySelector('.rtime').textContent}))`);
         check(dlg.length === 2 && dlg.every(x => x.on && /^0:[45]\d$/.test(x.len)), `${name}: every song is selectable in the publish dialog, with its length`, dlg);

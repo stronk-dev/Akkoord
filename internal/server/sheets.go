@@ -101,7 +101,7 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 
 func (s *server) listSheets(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	shs, err := s.st.Sheets(r.Context(), m.Workspace.ID, m.ID)
+	shs, err := s.st.Sheets(r.Context(), m.Workspace.ID, m.Account)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -119,7 +119,7 @@ func (s *server) getSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	sh, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.ID, id)
+	sh, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.Account, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
@@ -144,7 +144,7 @@ func (s *server) createSheet(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	var owner int64
 	if req.Personal != nil && *req.Personal {
-		owner = m.ID
+		owner = m.Account
 	}
 	source := ""
 	if q := req.Source; q != nil {
@@ -184,8 +184,7 @@ func (s *server) putSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	share := req.Personal != nil && !*req.Personal
-	sh, err := s.st.UpdateSheet(r.Context(), m.Workspace.ID, m.ID, id, req.Rev, name, body, share)
+	sh, err := s.st.UpdateSheet(r.Context(), m.Workspace.ID, m.Account, id, req.Rev, name, body)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": sheetOut(sh)})
@@ -213,7 +212,7 @@ func (s *server) deleteSheet(w http.ResponseWriter, r *http.Request) {
 		rev = n
 	}
 	m := member(r)
-	err := s.st.DeleteSheet(r.Context(), m.Workspace.ID, m.ID, id, rev)
+	err := s.st.DeleteSheet(r.Context(), m.Workspace.ID, m.Account, id, rev)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeErr(w, http.StatusConflict, "stale")
@@ -226,13 +225,34 @@ func (s *server) deleteSheet(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// sheetToBand: "Deel met de band" puts a copy of a personal collectie in the
+// band of this request; the personal one stays the person's (docs/BANDS.md Q5).
+func (s *server) sheetToBand(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	sh, err := s.st.CopySheetToBand(r.Context(), m.Workspace.ID, m.Account, id)
+	switch {
+	case errors.Is(err, store.ErrExists):
+		writeErr(w, http.StatusConflict, "already the band's")
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusCreated, sheetOut(sh))
+	}
+}
+
 func (s *server) shareSheet(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	m := member(r)
-	if _, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.ID, id); err != nil {
+	if _, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.Account, id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return

@@ -19,7 +19,7 @@ import (
 const maxSettings = 16 << 10
 
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request) {
-	doc, err := s.st.MemberSettings(r.Context(), member(r).ID)
+	doc, err := s.st.MemberSettings(r.Context(), member(r).Account)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -41,7 +41,7 @@ func (s *server) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, _ := json.Marshal(obj) // compact, keys sorted
-	doc, err := s.st.PutMemberSettings(r.Context(), member(r).ID, req.Rev, body)
+	doc, err := s.st.PutMemberSettings(r.Context(), member(r).Account, req.Rev, body)
 	if errors.Is(err, store.ErrStale) {
 		writeJSON(w, http.StatusConflict, doc)
 		return

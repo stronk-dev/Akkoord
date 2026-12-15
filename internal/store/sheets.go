@@ -17,13 +17,15 @@ type Sheet struct {
 	Rev       int64           `json:"rev"`
 	Body      json.RawMessage `json:"body"`
 	UpdatedAt int64           `json:"updated_at"`
-	Owner     int64           `json:"-"` // 0: the band's; else the member whose personal collectie it is
+	Owner     int64           `json:"-"` // 0: the band's; else the account whose personal collectie it is
 }
 
-// visible: a loose sheet (collectie) is the band's, or the member's own.
-const visibleSheet = `(owner_id IS NULL OR owner_id = ?)`
+// visible: a sheet of the band (not personal), or a personal collectie of the
+// account, whichever band it was made in (personal collecties follow the
+// person, docs/BANDS.md). Args: ws, acct.
+const visibleSheet = `((workspace_id = ? AND owner_account IS NULL) OR owner_account = ?)`
 
-const sheetCols = `id, name, rev, body_json, updated_at, coalesce(owner_id, 0)`
+const sheetCols = `id, name, rev, body_json, updated_at, coalesce(owner_account, 0)`
 
 func scanSheet(sc interface{ Scan(...any) error }) (Sheet, error) {
 	var sh Sheet
@@ -33,10 +35,10 @@ func scanSheet(sc interface{ Scan(...any) error }) (Sheet, error) {
 	return sh, err
 }
 
-// Sheets lists the band's collecties and the member's own personal ones.
-func (s *Store) Sheets(ctx context.Context, workspaceID, memberID int64) ([]Sheet, error) {
+// Sheets lists the band's collecties and the account's own personal ones.
+func (s *Store) Sheets(ctx context.Context, workspaceID, acct int64) ([]Sheet, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT `+sheetCols+` FROM voicing_sheets WHERE workspace_id = ? AND song_id IS NULL AND `+visibleSheet+` ORDER BY id`, workspaceID, memberID)
+		`SELECT `+sheetCols+` FROM voicing_sheets WHERE song_id IS NULL AND `+visibleSheet+` ORDER BY id`, workspaceID, acct)
 	if err != nil {
 		return nil, err
 	}
@@ -53,35 +55,51 @@ func (s *Store) Sheets(ctx context.Context, workspaceID, memberID int64) ([]Shee
 }
 
 // Sheet reads any sheet of the band, personal or not (song sheets, share
-// links). Member-facing handlers use SheetFor.
+// links: a personal collectie may be linked from any band its owner is in).
+// Member-facing handlers use SheetFor.
 func (s *Store) Sheet(ctx context.Context, workspaceID, id int64) (Sheet, error) {
 	sh, err := scanSheet(s.DB.QueryRowContext(ctx,
-		`SELECT `+sheetCols+` FROM voicing_sheets WHERE workspace_id = ? AND id = ?`, workspaceID, id))
+		`SELECT `+sheetCols+` FROM voicing_sheets WHERE id = ? AND (workspace_id = ? OR owner_account IS NOT NULL)`, id, workspaceID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return sh, ErrNotFound
 	}
 	return sh, err
 }
 
-// SheetFor reads a sheet the member may see: ErrNotFound for another
-// member's personal collectie, so its existence does not leak.
-func (s *Store) SheetFor(ctx context.Context, workspaceID, memberID, id int64) (Sheet, error) {
-	sh, err := s.Sheet(ctx, workspaceID, id)
-	if err == nil && sh.Owner != 0 && sh.Owner != memberID {
-		return Sheet{}, ErrNotFound
+// SheetFor reads a sheet the account may see in band workspaceID:
+// ErrNotFound for someone else's personal collectie or another band's, so
+// its existence does not leak.
+func (s *Store) SheetFor(ctx context.Context, workspaceID, acct, id int64) (Sheet, error) {
+	sh, err := scanSheet(s.DB.QueryRowContext(ctx,
+		`SELECT `+sheetCols+` FROM voicing_sheets WHERE id = ? AND `+visibleSheet, id, workspaceID, acct))
+	if errors.Is(err, sql.ErrNoRows) {
+		return sh, ErrNotFound
 	}
 	return sh, err
 }
 
-// CreateSheet makes a collectie: personal (owner = member) or the band's
-// (owner 0). source is where a snapshot came from, as JSON ('' = none).
+// CopySheetToBand puts a copy of a personal collectie into band workspaceID
+// ("Deel met de band": the personal one stays the person's).
+func (s *Store) CopySheetToBand(ctx context.Context, workspaceID, acct, id int64) (Sheet, error) {
+	sh, err := s.SheetFor(ctx, workspaceID, acct, id)
+	if err != nil {
+		return Sheet{}, err
+	}
+	if sh.Owner == 0 {
+		return sh, ErrExists // already the band's
+	}
+	return s.CreateSheet(ctx, workspaceID, 0, sh.Name, sh.Body, "")
+}
+
+// CreateSheet makes a collectie: personal (owner = account) or the band's
+// (owner 0). source is where a snapshot came from, as JSON (” = none).
 func (s *Store) CreateSheet(ctx context.Context, workspaceID, owner int64, name string, body []byte, source string) (Sheet, error) {
 	t := time.Now().Unix()
 	if source == "" {
 		source = "{}"
 	}
 	res, err := s.DB.ExecContext(ctx,
-		`INSERT INTO voicing_sheets(workspace_id, owner_id, name, body_json, source_json, created_at, updated_at) VALUES (?,nullif(?,0),?,?,?,?,?)`,
+		`INSERT INTO voicing_sheets(workspace_id, owner_account, name, body_json, source_json, created_at, updated_at) VALUES (?,nullif(?,0),?,?,?,?,?)`,
 		workspaceID, owner, name, string(body), source, t, t)
 	if err != nil {
 		return Sheet{}, err
@@ -92,26 +110,23 @@ func (s *Store) CreateSheet(ctx context.Context, workspaceID, owner int64, name 
 
 // UpdateSheet saves only if baseRev is still current; otherwise ErrStale and
 // the current sheet are returned. Only sheets the member may see are found;
-// share = true moves the member's personal collectie to the band (one way).
-func (s *Store) UpdateSheet(ctx context.Context, workspaceID, memberID, id, baseRev int64, name string, body []byte, share bool) (Sheet, error) {
-	cur, err := s.SheetFor(ctx, workspaceID, memberID, id)
+// A personal collectie stays personal (sharing makes a copy: CopySheetToBand).
+func (s *Store) UpdateSheet(ctx context.Context, workspaceID, acct, id, baseRev int64, name string, body []byte) (Sheet, error) {
+	cur, err := s.SheetFor(ctx, workspaceID, acct, id)
 	if err != nil {
 		return Sheet{}, err
 	}
 	owner := cur.Owner
-	if share {
-		owner = 0
-	}
 	t := time.Now().Unix()
 	res, err := s.DB.ExecContext(ctx, `
-		UPDATE voicing_sheets SET name = ?, body_json = ?, owner_id = nullif(?,0), rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND rev = ? AND `+visibleSheet,
-		name, string(body), owner, t, workspaceID, id, baseRev, memberID)
+		UPDATE voicing_sheets SET name = ?, body_json = ?, rev = rev + 1, updated_at = ?
+		WHERE id = ? AND rev = ? AND `+visibleSheet,
+		name, string(body), t, id, baseRev, workspaceID, acct)
 	if err != nil {
 		return Sheet{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		cur, err := s.SheetFor(ctx, workspaceID, memberID, id)
+		cur, err := s.SheetFor(ctx, workspaceID, acct, id)
 		if err != nil {
 			return Sheet{}, err
 		}
@@ -121,8 +136,8 @@ func (s *Store) UpdateSheet(ctx context.Context, workspaceID, memberID, id, base
 }
 
 // DeleteSheet deletes a sheet and its share links. baseRev < 0 skips the check.
-func (s *Store) DeleteSheet(ctx context.Context, workspaceID, memberID, id, baseRev int64) error {
-	if _, err := s.SheetFor(ctx, workspaceID, memberID, id); err != nil {
+func (s *Store) DeleteSheet(ctx context.Context, workspaceID, acct, id, baseRev int64) error {
+	if _, err := s.SheetFor(ctx, workspaceID, acct, id); err != nil {
 		return err
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -131,19 +146,19 @@ func (s *Store) DeleteSheet(ctx context.Context, workspaceID, memberID, id, base
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx,
-		`DELETE FROM voicing_sheets WHERE workspace_id = ? AND id = ? AND (? < 0 OR rev = ?)`,
-		workspaceID, id, baseRev, baseRev)
+		`DELETE FROM voicing_sheets WHERE id = ? AND (? < 0 OR rev = ?) AND `+visibleSheet,
+		id, baseRev, baseRev, workspaceID, acct)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := s.SheetFor(ctx, workspaceID, memberID, id); err != nil {
+		if _, err := s.SheetFor(ctx, workspaceID, acct, id); err != nil {
 			return err
 		}
 		return ErrStale
 	}
 	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM share_links WHERE workspace_id = ? AND kind = 'voicing_sheet' AND target_id = ?`, workspaceID, id); err != nil {
+		`DELETE FROM share_links WHERE kind = 'voicing_sheet' AND target_id = ?`, id); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -504,11 +504,26 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 	}
 	defer tx.Rollback()
 	// Take the write lock and verify both sessions before touching either identity.
-	err = affected(tx.ExecContext(ctx, `UPDATE sessions SET merge_hash=NULL WHERE member_id=? AND merge_hash=? AND merge_into=? AND merge_until>unixepoch()
- AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND member_id=?)
+	err = affected(tx.ExecContext(ctx, `UPDATE sessions SET merge_hash=NULL WHERE account_id=(SELECT account_id FROM members WHERE id=?)
+ AND merge_hash=? AND merge_into=? AND merge_until>unixepoch()
+ AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND account_id=(SELECT account_id FROM members WHERE id=?))
  AND (SELECT count(*) FROM members WHERE id IN (?,?) AND workspace_id=? AND removed_at IS NULL)=2`,
 		from, HashToken(proof), into, HashToken(targetSession), into, from, into, ws))
 	if err != nil {
+		return err
+	}
+	if err := mergeMemberTx(ctx, tx, from, into); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// mergeMemberTx moves everything of member from (same band) to member into
+// and deletes from. When from's account is left without a band, it goes too
+// (with its devices); its personal collecties move to into's account.
+func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
+	var fromAcct, intoAcct sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT account_id FROM members WHERE id = ?), (SELECT account_id FROM members WHERE id = ?)`, from, into).Scan(&fromAcct, &intoAcct); err != nil {
 		return err
 	}
 	for _, q := range []string{
@@ -526,7 +541,7 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		// Practice: drill scores and the work list move over; an open item
 		// the remaining member already has open is dropped.
 		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
-		// Personal collecties stay personal, now the remaining member's.
+		// Personal collecties belong to the account (moved below when it goes).
 		`UPDATE voicing_sheets SET owner_id = ?2 WHERE owner_id = ?1`,
 		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
 			WHERE o.member_id = ?2 AND o.done_at IS NULL AND o.song_id = work_items.song_id AND o.section = work_items.section)`,
@@ -574,5 +589,19 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 			return err
 		}
 	}
-	return tx.Commit()
+	if fromAcct.Valid && fromAcct.Int64 != intoAcct.Int64 {
+		var left bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, fromAcct.Int64).Scan(&left); err != nil {
+			return err
+		}
+		if !left {
+			if _, err := tx.ExecContext(ctx, `UPDATE voicing_sheets SET owner_account = ? WHERE owner_account = ?`, intoAcct.Int64, fromAcct.Int64); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, fromAcct.Int64); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

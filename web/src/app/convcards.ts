@@ -3,7 +3,7 @@
 // the way chat apps unfurl a link. What a card holds is resolved per viewer
 // on the server (cards.go): never lyrics, nothing the viewer may not see.
 
-import { esc, api, toast } from './core.ts';
+import { esc, api, toast, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { clock } from './convtext.ts';
 import { loadRec, seek, play, setUntil, playQueue, type PRec } from './recplayer.ts';
@@ -96,7 +96,7 @@ export async function playCard(c: Card, from = 0) {
     return;
   }
   let r: PRec, src = '';
-  if (c.audio) { r = { id: -(c.item ?? 0), name: c.title ?? 'Opname', day: c.day ?? '', duration: c.duration ?? 0, chapters: [], skips: [] }; src = c.audio }
+  if (c.audio) { r = { id: -(c.item ?? 0), name: c.title ?? 'Opname', day: c.day ?? '', duration: c.duration ?? 0, chapters: [], skips: [] }; src = bp(c.audio) }
   else {
     const g = await api<PRec>('GET', `/api/recordings/${c.id}`);
     if (!g.ok) { toast('Deze opname kun je niet (meer) afspelen.'); return }

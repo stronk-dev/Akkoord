@@ -30,3 +30,36 @@ func TestDictionary(t *testing.T) {
 		t.Fatal("slug")
 	}
 }
+
+func TestPairCodes(t *testing.T) {
+	if len(PairAlphabet) != 29 {
+		t.Fatal(len(PairAlphabet))
+	}
+	seen := map[string]bool{}
+	for range 2000 {
+		c := Pair()
+		if ok, _ := regexp.MatchString("^["+PairAlphabet+"]{8}$", c); !ok || seen[c] {
+			t.Fatalf("bad or repeated code %q", c)
+		}
+		seen[c] = true
+		if got, ok := Canon(Group(c)); !ok || got != c {
+			t.Fatalf("round trip %q -> %q", c, got)
+		}
+	}
+	for in, want := range map[string]string{
+		"k7qm-3xpa": "K7QM3XPA", " K7QM 3XPA ": "K7QM3XPA", "k7qm–3xpa": "K7QM3XPA",
+		"https://example.org/koppel/K7QM-3XPA": "K7QM3XPA", "/d/k7qm3xpa": "K7QM3XPA",
+	} {
+		if got, ok := Canon(in); !ok || got != want {
+			t.Fatalf("Canon(%q) = %q %v", in, got, ok)
+		}
+	}
+	for _, in := range []string{"K7QM-3XP", "K7QM-3XPAB", "K0QM-3XPA", "KIQM-3XPA", "gitaar-12-sok", "", "K7QM_3XPA"} {
+		if got, ok := Canon(in); ok || got != in {
+			t.Fatalf("Canon(%q) accepted: %q", in, got)
+		}
+	}
+	if Group("K7QM3XPA") != "K7QM-3XPA" {
+		t.Fatal("group")
+	}
+}

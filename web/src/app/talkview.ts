@@ -4,7 +4,8 @@ import { batch } from './batch.ts';
 // with connection requests and blocks, and the notice list in the top bar.
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band } from './core.ts';
+import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
@@ -15,10 +16,10 @@ import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './over
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[] }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
-interface SpaceItem extends Card { shared_by: string; created_at: number }
+interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
 interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { id: number; kind: string; at: number; read: boolean; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number }
+interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number }
 
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'home' };
 
@@ -36,7 +37,7 @@ const AUD_TIP: Record<string, string> = {
   aanhang: 'De aanhang (partners, crew, fans) leest hier mee. Liedteksten en kaarten kunnen hier niet.',
   space: 'De andere band ziet alles wat je hier plaatst. Liedjes gaan zonder tekst, afspraken alleen met datum, tijd en plek.',
 };
-const go = (path: string) => { if (location.pathname !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
+const go = (path: string) => { if (here() !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 function parse(p: string): Route {
   let m: RegExpExecArray | null;
@@ -93,7 +94,7 @@ function drawSide() {
 export async function showTalk() {
   convCss();
   const v = $('vTalk');
-  route = parse(location.pathname);
+  route = parse(here());
   document.title = 'Overleg · Akkoord';
   if (!app.me) { v.innerHTML = '<div class="tkmain"><p>Overleg is er voor bandleden. Vraag een bandlid om een uitnodigingslink.</p></div>'; return }
   if (!v.querySelector('.tkside')) {
@@ -183,7 +184,9 @@ async function showSpace(main: HTMLElement, id: number) {
       <ul class="tkcards">${ch.map(c => `<li><a href="/overleg/${c.id}" class="grow">${icon('hash')} ${esc(c.title)}</a></li>`).join('')}</ul>
       <h3>Gedeeld (${items.length})</h3>
       <ul class="tkcards" id="tItems">${items.map(it => `<li data-item="${it.item}">${cardHtml(it, { scope: 'space' })}<span class="acts"><span class="small">${esc(it.shared_by)}, ${esc(ago(Date.now() - it.created_at))}</span>
-        ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} Bespreken</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">Niet meer delen</button>` : ''}</span></li>`).join('') || '<li class="small"><span class="grow">Nog niets gedeeld. Deel iets met <b>Delen…</b> in een kanaal hierboven.</span></li>'}</ul>
+        ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} Bespreken</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">Niet meer delen</button>` : ''}${it.kind === 'song' && !it.gone ? (it.mine
+          ? `<label class="small"><input type="checkbox" data-a="copyable" data-item="${it.item}"${it.copyable ? ' checked' : ''}> Mag gekopieerd worden (met tekst, alleen voor leden van de andere bands)</label>`
+          : it.copyable ? `<button class="sm" data-a="takecopy" data-item="${it.item}">${icon('copy')} Kopie nemen</button>` : '') : ''}</span></li>`).join('') || '<li class="small"><span class="grow">Nog niets gedeeld. Deel iets met <b>Delen…</b> in een kanaal hierboven.</span></li>'}</ul>
     </div>`;
 }
 
@@ -293,6 +296,21 @@ async function click(e: MouseEvent) {
       go(`/overleg/${r.j.id}`);
       return;
     }
+    case 'copyable': {
+      const sp = route.kind === 'space' ? route.id : 0, on = (b as HTMLInputElement).checked;
+      if (on && !(await rightsOnce())) { (b as HTMLInputElement).checked = false; return }
+      const r = await api('PUT', `/api/spaces/${sp}/items/${b.dataset.item}/copyable`, { copyable: on });
+      if (!r.ok) { toast('Lukte niet.'); (b as HTMLInputElement).checked = !on } else toast(on ? 'De andere bands kunnen nu een kopie nemen.' : 'Kopiëren staat weer uit.');
+      return;
+    }
+    case 'takecopy': {
+      const sp = route.kind === 'space' ? route.id : 0;
+      if (!(await rightsOnce())) return;
+      const r = await api<{ song: { id: number; title: string } }>('POST', `/api/spaces/${sp}/items/${b.dataset.item}/copy`);
+      if (!r.ok) { toast('Kopie nemen lukte niet.', 5000, 'shake'); return }
+      toast(`“${r.j.song.title || 'Liedje'}” staat nu bij jullie liedjes.`, 6000, 'nod');
+      return;
+    }
     case 'unshare': arm(b, 'Echt niet meer delen?', async () => {
       const sp = route.kind === 'space' ? route.id : 0;
       const r = await api('DELETE', `/api/spaces/${sp}/items/${b.dataset.item}`);
@@ -379,7 +397,7 @@ async function openNotices() {
   notices = r.j;
   b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? '<button class="sm" data-a="allread">Alles gelezen</button>' : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n)}</span>
-      <span class="small">${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button></li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, iets deelt, takes publiceert, op een take reageert die je volgt of contact vraagt.</li>'}</ul>`;
+      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button></li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, iets deelt, takes publiceert, op een take reageert die je volgt of contact vraagt.</li>'}</ul>`;
   b.onclick = async e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-a=allread]')) { await api('POST', '/api/notices/seen'); refreshTalk(); openNotices(); return }
@@ -388,6 +406,11 @@ async function openNotices() {
     await api('POST', '/api/notices/seen', { ids: [n.id] }, true);
     refreshTalk();
     closeInspector();
+    // A notice from another band of mine opens in that band (a fresh page).
+    if (n.home_slug && n.home_slug !== band()) {
+      switchTo(n.home_slug, n.kind === 'connect' ? '/overleg/banden' : n.kind === 'space' && n.space ? `/overleg/ruimte/${n.space}` : n.conv ? `/overleg/${n.conv}` : '/overleg');
+      return;
+    }
     if (n.kind === 'connect') go('/overleg/banden');
     else if (n.kind === 'space' && n.space) go(`/overleg/ruimte/${n.space}`);
     else if (n.kind === 'takes' && n.batch) go(`/opnames/sessie/${n.batch}`);
@@ -422,13 +445,19 @@ export async function spaceInvite(token: string, banner: (html: string, buttons:
   const r = await api<{ space: number; name: string; bands: string[]; by: string; expires: number; member?: boolean }>('GET', `/api/space-invites/${token}`);
   if (!app.me) { banner('Log eerst in bij je eigen band; daarna kun je deze uitnodiging accepteren.', [['Sluiten', leave]]); return }
   if (!r.ok) { banner('Deze uitnodiging is verlopen, al gebruikt of ongeldig.', [['Sluiten', leave]]); return }
-  if (r.j.member) { banner(`Je band zit al in “${esc(r.j.name)}”.`, [['Openen', () => { leave(); go(`/overleg/ruimte/${r.j.space}`) }]]); return }
-  banner(`<b>${esc(r.j.by)}</b> (${esc(r.j.bands.join(', '))}) nodigt <b>${esc(app.me.workspace.name)}</b> uit voor de ruimte “${esc(r.j.name)}”. Je accepteert namens je band; alleen wat iemand er plaatst wordt gedeeld.`, [
-    ['Accepteren', async () => {
-      const a = await api<Space>('POST', `/api/space-invites/${token}`);
-      if (!a.ok) { banner('Accepteren lukte niet: de uitnodiging is verlopen of al gebruikt.', [['Sluiten', leave]]); return }
-      toast(`Welkom in ${a.j.name}.`, 4000, 'nod');
-      leave(); go(`/overleg/ruimte/${a.j.id}`);
-    }],
+  const mine = (app.me.bands ?? []).filter(b => !r.j.bands.includes(b.name));
+  if (r.j.member && (!app.me.bands || !mine.length)) { banner(`Je band zit al in “${esc(r.j.name)}”.`, [['Openen', () => { leave(); go(`/overleg/ruimte/${r.j.space}`) }]]); return }
+  const accept = async (slug: string, name: string) => {
+    const a = await api<Space>('POST', `/api/b/${slug}/space-invites/${token}`);
+    if (!a.ok) { banner('Accepteren lukte niet: de uitnodiging is verlopen of al gebruikt.', [['Sluiten', leave]]); return }
+    sessionStorage.setItem('akkoord.hello', `${name} is nu welkom in ${a.j.name}.`);
+    switchTo(slug, `/overleg/ruimte/${a.j.id}`);
+  };
+  // In several bands: say which one accepts (one of yours may even have sent it; both get a notice).
+  const choices: [string, () => void][] = mine.length > 1
+    ? mine.slice(0, 4).map(b => [`Namens ${b.name}`, () => accept(b.slug, b.name)] as [string, () => void])
+    : [['Accepteren', () => mine[0] ? accept(mine[0].slug, mine[0].name) : accept(band() || app.me!.workspace.slug || '', app.me!.workspace.name)]];
+  banner(`<b>${esc(r.j.by)}</b> (${esc(r.j.bands.join(', '))}) nodigt ${mine.length > 1 ? 'een van je bands' : `<b>${esc(mine[0]?.name ?? app.me.workspace.name)}</b>`} uit voor de ruimte “${esc(r.j.name)}”. Je accepteert namens je band; alleen wat iemand er plaatst wordt gedeeld.`, [
+    ...choices,
     ['Niet nu', leave]]);
 }

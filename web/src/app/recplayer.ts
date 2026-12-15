@@ -22,7 +22,7 @@
 // The editor plays everything (skips included: you are editing them) unless
 // it asks for the band's playback ("Speel zoals de band hoort").
 
-import { $, esc, toast, load, store } from './core.ts';
+import { $, esc, toast, load, store, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
 import { toShort, toLong } from '../music/export.ts';
@@ -78,7 +78,7 @@ export const normOn = () => norm;
 export const source = () => src;
 export const auditioning = () => !!plan;
 export const audioEl = () => au;
-const audioUrl = (id: number) => `/api/recordings/${id}/audio`;
+const audioUrl = (id: number) => bp(`/api/recordings/${id}/audio`);
 const dur = () => rec ? (rec.duration || (Number.isFinite(au.duration) ? (shortOn ? toLong(au.duration, rec.short!.cuts) : au.duration) : 0)) : 0;
 export const duration = dur;
 

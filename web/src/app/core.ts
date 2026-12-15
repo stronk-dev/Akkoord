@@ -8,7 +8,42 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export interface Me { id: number; name: string; workspace: { id: number; name: string }; avatar?: number; roles?: string[] }
+export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number }
+export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
+  account?: number; bands?: MyBand[]; instrument?: string }
+
+// ---------- the band of this tab (docs/BANDS.md) ----------
+// A person can be in several bands. Each tab is in one, named by its URL:
+// /b/{slug}/liedjes/12. Code keeps using bare paths ('/liedjes/12',
+// '/api/songs'): history and fetch add the band here, and here() gives the
+// path without it.
+const BAND_RE = /^\/b\/([a-z0-9-]{1,64})(?=\/|$)/;
+let bandSlug = BAND_RE.exec(location.pathname)?.[1] ?? '';
+/** The band this tab is in ('' before sign-in or on public pages). */
+export const band = () => bandSlug;
+export function setBand(slug: string) { bandSlug = slug }
+/** location.pathname without the /b/{slug} prefix. */
+export const here = () => location.pathname.replace(BAND_RE, '') || '/';
+/** Paths that are the person's, not a band's: never prefixed. */
+const ACCOUNT_API = /^\/api\/(b\/|account|devices|recover|logout|bands(?:\/|$|\?)|me\/settings|me\/agenda|join|claim|invites\/|s\/|pair)/;
+/** An /api path for this tab's band: /api/b/{slug}/… */
+export function bp(path: string): string {
+  if (!bandSlug || !path.startsWith('/api/') || ACCOUNT_API.test(path)) return path;
+  return '/api/b/' + bandSlug + path.slice(4);
+}
+/** An app path for this tab's band: /b/{slug}/… (public link pages stay as they are). */
+export function pagePath(path: string): string {
+  if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|ruimte|koppel)\//.test(path)) return path;
+  return '/b/' + bandSlug + (path === '/' ? '' : path);
+}
+for (const k of ['pushState', 'replaceState'] as const) {
+  const orig = history[k].bind(history);
+  history[k] = (data: unknown, unused: string, url?: string | URL | null) => orig(data, unused, typeof url === 'string' ? pagePath(url) : url);
+}
+{
+  const orig = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => orig(typeof input === 'string' ? bp(input) : input, init);
+}
 export interface ApiRes<T = any> { ok: boolean; status: number; j: T }
 
 // ---------- mascot: the header pick reacts to what happens ----------
@@ -33,6 +68,7 @@ export const clientId = Math.random().toString(36).slice(2, 12);
 let netHook: (fromNetwork: boolean) => void = () => {};
 export const setNetHook = (f: typeof netHook) => { netHook = f };
 
+const otherBand = (path: string) => { const m = /^\/api\/b\/([a-z0-9-]+)\//.exec(path); return !!m && m[1] !== (bandSlug || app.me?.workspace.slug) };
 export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false): Promise<ApiRes<T>> {
   const identity = owner();
   const mut = !quiet && method !== 'GET';
@@ -41,13 +77,16 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     const r = await fetch(path, {
       method, credentials: 'same-origin',
       headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), 'X-Akkoord': '1', 'X-Akkoord-Client': clientId,
-        ...(app.me ? { 'X-Akkoord-Owner': owner() } : {}) },
+        // The owner names this tab's member; a call into another of my bands
+        // (/api/b/{other}/…) is another member of mine, so it goes without.
+        ...(app.me && !otherBand(path) ? { 'X-Akkoord-Owner': owner() } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     let j: any = null;
     try { j = await r.json() } catch { /* empty */ }
     if (identity && identity !== owner()) return { ok:false, status:401, j:null as T };
     if (r.status === 401 && app.me) { app.me = null; emit('me') }
+    if (r.status === 404 && j?.band === false && bandSlug && app.me) bandLost(bandSlug);
     netHook(!r.headers.get('X-Akkoord-Offline'));
     return { ok: r.ok, status: r.status, j };
   } catch { netHook(false); return { ok: false, status: 0, j: null as T } }
@@ -110,19 +149,34 @@ function loadAccount(): Doc {
 export const account: Doc = loadAccount();
 /** This device's overrides; a key present here is "alleen op dit apparaat". */
 export const device: Doc = load<Doc>(LS_DEV, {});
-export const settings: Settings = effective(DEFAULTS, account, device);
+/** Settings this band sets for the person (only the instrument, docs/BANDS.md Q4). */
+const bandOver: Doc = {};
+const layered = () => effective(DEFAULTS, account, { ...bandOver, ...device });
+export const settings: Settings = layered();
 useInstrument(settings.instrument);
 /** Set by prefs.ts: the account document changed here and should be saved. */
 let pushHook: () => void = () => {};
 export const setPushHook = (f: () => void) => { pushHook = f };
 function applied(prevInstrument: string) {
-  Object.assign(settings, effective(DEFAULTS, account, device));
+  Object.assign(settings, layered());
   applyTheme();
   if (settings.instrument !== prevInstrument) useInstrument(settings.instrument);
   emit('settings');
 }
+/** The instrument of this tab's band ('' = the account's). */
+export function setBandInstrument(v: string) {
+  const prev = settings.instrument;
+  if (v) bandOver.instrument = v; else delete bandOver.instrument;
+  applied(prev);
+}
+let bandInstHook: (v: string) => void = () => {};
+/** Set by prefs.ts: the instrument was changed for this band. */
+export const setBandInstHook = (f: typeof bandInstHook) => { bandInstHook = f };
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
   const prev = settings.instrument;
+  if (k === 'instrument' && app.me && !(k in device)) { // per band (Q4): the account's stays the default for other bands
+    bandOver.instrument = v; bandInstHook(v as string); applied(prev); return;
+  }
   if (k in device) { device[k] = v; store(LS_DEV, device) }
   else { account[k] = v; store(LS_SET, account); pushHook() }
   applied(prev);
@@ -140,7 +194,7 @@ export function adoptAccount(doc: Doc) {
   for (const k of Object.keys(account)) delete account[k];
   Object.assign(account, doc);
   store(LS_SET, account);
-  Object.assign(settings, effective(DEFAULTS, account, device));
+  Object.assign(settings, layered());
   if (JSON.stringify(settings) !== before) applied(prev);
 }
 const CHORD_COLORS = { red: '#c33620', blue: '#1f45c7', ink: '#141210' };
@@ -158,6 +212,10 @@ export const look = () => ({ lefty: settings.lefty, lab: settings.lab, ink: 'var
 
 // ---------- app state + events ----------
 export const app: { me: Me | null } = { me: null };
+let lostHook: (slug: string) => void = () => {};
+/** Set by main.ts: this tab's band is no longer one of mine (removed, or a wrong link). */
+export const onBandLost = (f: typeof lostHook) => { lostHook = f };
+function bandLost(slug: string) { lostHook(slug) }
 /** me: logged in/out or renamed; profile: my avatar or roles changed; band: the band's profile changed. */
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 export function removeStored(key: string) { try { localStorage.removeItem(key) } catch { /* storage disabled */ } }
@@ -342,7 +400,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
 
 /** Go to an in-app path (main.ts routes on popstate). */
 export function nav(path: string) {
-  if (location.pathname !== path) history.pushState(null, '', path);
+  if (here() !== path) history.pushState(null, '', path);
   dispatchEvent(new PopStateEvent('popstate'));
 }
 

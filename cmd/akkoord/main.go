@@ -3,6 +3,7 @@
 //	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-recordings dir] [-max-recording-mb 2048] [-ffmpeg path|none] [-ffprobe path|none]   serve
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
+//	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 package main
 
 import (
@@ -28,6 +29,8 @@ func main() {
 	var err error
 	if len(os.Args) > 1 && os.Args[1] == "invite" {
 		err = invite(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "link-accounts" {
+		err = linkAccounts(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
@@ -158,5 +161,71 @@ func invite(args []string) error {
 		return err
 	}
 	fmt.Printf("%s/i/%s\n", strings.TrimRight(*baseURL, "/"), tok)
+	return nil
+}
+
+// linkAccounts is the admin path for one person who ended up with two
+// accounts (joined two bands from two devices before accounts existed). It
+// takes member ids (as the band pages show them), prints what it would do,
+// and only changes anything with -yes. Members of both accounts in the same
+// band are merged into one.
+func linkAccounts(args []string) error {
+	fs := flag.NewFlagSet("link-accounts", flag.ExitOnError)
+	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
+	into := fs.Int64("into", 0, "a member of the account that stays")
+	from := fs.Int64("from", 0, "a member of the account that is folded in")
+	yes := fs.Bool("yes", false, "really do it")
+	fs.Parse(args)
+	if *into == 0 || *from == 0 {
+		return errors.New("pass -into MEMBER and -from MEMBER")
+	}
+	ctx := context.Background()
+	conn, err := db.Open(ctx, *dataPath)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	st := &store.Store{DB: conn}
+	acct := func(member int64) (int64, error) {
+		var a int64
+		err := conn.QueryRowContext(ctx, `SELECT account_id FROM members WHERE id = ? AND account_id IS NOT NULL`, member).Scan(&a)
+		if err != nil {
+			return 0, fmt.Errorf("member %d: no such member", member)
+		}
+		return a, nil
+	}
+	ai, err := acct(*into)
+	if err != nil {
+		return err
+	}
+	af, err := acct(*from)
+	if err != nil {
+		return err
+	}
+	if ai == af {
+		return errors.New("already one account")
+	}
+	for _, a := range []struct {
+		label string
+		id    int64
+	}{{"stays", ai}, {"folded in", af}} {
+		ms, err := st.AccountMembers(ctx, a.id)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("account %d (%s):\n", a.id, a.label)
+		for _, m := range ms {
+			fmt.Printf("  member %d  %q in %s\n", m.ID, m.DisplayName, m.Workspace.Name)
+		}
+	}
+	if !*yes {
+		fmt.Println("dry run: pass -yes to link")
+		return nil
+	}
+	merged, err := st.LinkAccounts(ctx, ai, af)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("linked; %d member(s) in shared bands merged\n", len(merged))
 	return nil
 }

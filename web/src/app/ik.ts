@@ -13,10 +13,12 @@ import { showProfile, initProfile } from './profile.ts';
 import { showAccount, initAccount, logout } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
 import { warm, clearOffline } from './offline.ts';
+import { showAgenda } from './bands.ts';
+import { openLogin } from './login.ts';
 
-export type IkTab = 'profiel' | 'instellingen' | 'account';
-const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount' };
-const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account' };
+export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda';
+const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda' };
+const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Agenda' };
 let tab: IkTab = 'profiel';
 
 export function showIk(t: IkTab) {
@@ -27,6 +29,7 @@ export function showIk(t: IkTab) {
   if (t === 'profiel') showProfile();
   if (t === 'instellingen') drawSettings();
   if (t === 'account') showAccount();
+  if (t === 'agenda') showAgenda($('ikAgenda'));
 }
 const active = () => $('vIk').classList.contains('active');
 
@@ -36,16 +39,18 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
   const x = at?.x ?? r.right - 220, y = at?.y ?? r.bottom + 6;
   const me = app.me;
   ctxMenu(x, y, me ? [
-    { label: `${me.name} · ${me.workspace.name}` },
+    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
     { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
-    { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, samenvoegen', run: () => nav('/ik/account') },
+    { label: 'Agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat', run: () => nav('/ik/agenda') },
+    { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },
     '-',
     { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
   ] : [
     { label: 'Niet aangemeld' },
+    { label: 'Inloggen', icon: 'key', hint: 'Met een code van je andere apparaat', run: () => { nav('/liedjes'); openLogin() } },
     { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
-    { label: 'Account herstellen', icon: 'key', run: () => nav('/ik/account') },
+    { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
     { label: 'Bij een band aansluiten', icon: 'users', run: () => nav('/band') },
   ]);
 }
@@ -56,7 +61,7 @@ const YN: [boolean, string][] = [[true, 'Ja'], [false, 'Nee']];
 const SETTINGS: [string, Field[]][] = [
   ['Grepen', [
     ['instrument', 'Instrument', INSTRUMENTS.map(x => [x.id, x.name] as [string, string]),
-      'Bibliotheek, bladen en podium tonen grepen voor dit instrument. Bas: grondtoon en grondtoon–kwint–octaaf in plaats van akkoorden.'],
+      'Per band: in elke band kies je je eigen instrument. Bibliotheek, bladen en podium tonen grepen voor dit instrument. Bas: grondtoon en grondtoon–kwint–octaaf in plaats van akkoorden.'],
     ['lefty', 'Hand', [[false, 'Rechtshandig'], [true, 'Linkshandig']]],
     ['lab', 'In de stippen', [['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']]],
     ['diaSize', 'Grootte van de diagrammen', 'range:0.5:3:0.05', 'Geldt overal: blad, podium, lijsten. Ook te schuiven boven het blad.'],

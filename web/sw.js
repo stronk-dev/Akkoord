@@ -2,8 +2,13 @@
 //
 // - App shell and content-hashed assets: cached at install, served cache-first.
 // - Page navigations: network first, the cached shell when offline.
-// - Band data (GET /api/...): network first with a short timeout, else the last
-//   copy we saw (marked with X-Akkoord-Offline: 1 so the app can say so).
+// - Band data (GET /api/b/{band}/...): network first with a short timeout, else
+//   the last copy we saw (marked with X-Akkoord-Offline: 1 so the app can say
+//   so). Only after an explicit download, and only the offline reader's inputs.
+//   Each band has its own identity entry (/api/b/{band}/me) and its own bucket
+//   (keyed by that band's member), so one band's lyrics never answer another
+//   band's page and a band you leave is wiped on its own. Bare /api/... (the
+//   person's own things, or old pages) is not cached.
 // - Writes are never cached or replayed here; the app keeps drafts itself.
 // The server fills in VERSION and ASSETS when serving this file.
 
@@ -18,17 +23,27 @@ const TIMEOUT = 4000;
 // recordings and new endpoints must never implicitly opt into storage.
 const READABLE = /^\/api\/(?:songs(?:\/\d+)?|sheets|setlists(?:\/\d+)?|members|me\/settings)$/;
 const IDENTITY = '/api/me';
+const BAND_API = /^\/api\/b\/([a-z0-9-]{1,64})\//;
+const FORMAT = '/owner-format-v3'; // v3: identities per band
 const prefix = DATA + '-member-';
 let epoch = 0;
 async function clearData() {
   epoch++;
   for (const key of await caches.keys()) if (key === DATA || key.startsWith(prefix)) await caches.delete(key);
 }
-async function account() {
-  const response = await (await caches.open(DATA)).match(IDENTITY);
+const idURL = slug => '/api/b/' + slug + '/me';
+async function account(slug) {
+  const response = await (await caches.open(DATA)).match(idURL(slug));
   if (!response) return '';
   const me = await response.json();
   return me?.workspace?.id && me.id ? me.workspace.id + '.' + me.id : '';
+}
+/** Left (or removed from) one band: drop its identity and its bucket. */
+async function clearBand(slug) {
+  epoch++;
+  const who = await account(slug).catch(() => '');
+  if (who) await caches.delete(prefix + who);
+  await (await caches.open(DATA)).delete(idURL(slug));
 }
 
 self.addEventListener('install', e => {
@@ -42,14 +57,17 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('akkoord-shell-') && k !== SHELL) await caches.delete(k);
-    // Drop the pre-allowlist, shared cache on the first upgrade.
-    if (!(await (await caches.open(DATA)).match('/owner-format-v2'))) await clearData();
+    // Drop older formats (the shared pre-allowlist cache, one identity for all
+    // bands) on the first upgrade; the app downloads again if you had opted in.
+    if (!(await (await caches.open(DATA)).match(FORMAT))) await clearData();
     await self.clients.claim();
   })());
 });
 
 self.addEventListener('message', e => {
-  if (e.data === 'clear') e.waitUntil(clearData()); // logout: drop the band's data
+  const d = e.data;
+  if (d === 'clear') e.waitUntil(clearData()); // logout: drop every band's data
+  else if (d && d.clear) e.waitUntil(clearBand(d.clear)); // left (or removed from) one band
 });
 
 function withTimeout(p, ms) {
@@ -86,31 +104,35 @@ self.addEventListener('fetch', e => {
   }
 
   if (p.startsWith('/api/')) {
-    if (url.search || (p !== IDENTITY && !READABLE.test(p))) return;
+    const band = BAND_API.exec(p);
+    if (!band) return;
+    const slug = band[1], rest = '/api/' + p.slice(band[0].length);
+    if (url.search || (rest !== IDENTITY && !READABLE.test(rest))) return;
     const generation = epoch;
     e.respondWith((async () => {
       const expected = req.headers.get('X-Akkoord-Owner');
       let res;
       try { res = await withTimeout(fetch(req), TIMEOUT) }
       catch {
-        const who = await account().catch(() => '');
-        if (!who || generation !== epoch || (expected && expected !== who) || (!expected && p !== IDENTITY)) return offlineCopy(req, null);
-        return offlineCopy(req, await caches.open(p === IDENTITY ? DATA : prefix + who));
+        const who = await account(slug).catch(() => '');
+        if (!who || generation !== epoch || (expected && expected !== who) || (!expected && rest !== IDENTITY)) return offlineCopy(req, null);
+        return offlineCopy(req, await caches.open(rest === IDENTITY ? DATA : prefix + who));
       }
       try {
         if (generation !== epoch) return res;
         if (res.status === 401) { await clearData(); return res }
-        const who = await account();
-        if (p === IDENTITY && res.ok) {
+        if (res.status === 404 && res.headers.get('X-Akkoord-Band') === 'gone') { await clearBand(slug); return res }
+        const who = await account(slug);
+        if (rest === IDENTITY && res.ok) {
           const me = await res.clone().json();
           if (generation !== epoch) return res;
           const next = me.workspace.id + '.' + me.id;
-          if (who && who !== next) await clearData();
+          if (who && who !== next) await clearBand(slug);
           // Only a signed-in member's explicit download enables private storage.
           if (who !== next && !(expected === next && req.headers.get('X-Akkoord-Download') === '1')) return res;
           const c = await caches.open(DATA);
-          await c.put('/owner-format-v2', new Response('1'));
-          await c.put(IDENTITY, res.clone());
+          await c.put(FORMAT, new Response('1'));
+          await c.put(idURL(slug), res.clone());
         } else if (who && who === expected && generation === epoch) {
           const c = await caches.open(prefix + who);
           if (res.ok) await c.put(req, res.clone());

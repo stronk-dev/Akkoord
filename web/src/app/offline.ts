@@ -2,7 +2,7 @@
 // data when the network is gone; this module registers it, shows when you are
 // looking at an offline copy, and keeps the cache warm while online.
 
-import { $, app, on, owner, removeStored } from './core.ts';
+import { $, app, on, owner, removeStored, band } from './core.ts';
 
 let offline = false;
 /** Called by api(): did this response come from the network? */
@@ -14,16 +14,20 @@ export function noteNet(fromNetwork: boolean) {
   el.hidden = !offline;
 }
 
+// The opt-in is kept per band: akkoord.offline.warm.{band}.{owner}.
 const WARM_KEY = 'akkoord.offline.warm', WARM_EVERY = 6 * 3600 * 1000;
 /** Fetch everything the band has, so the service worker has a copy for the studio. */
 let generation = 0;
 export async function warm(force = false): Promise<number> {
-  if (!app.me || !navigator.serviceWorker?.controller) return 0;
-  const ticket = generation, who = owner(), key = WARM_KEY + '.' + who;
+  if (!app.me || !band() || !navigator.serviceWorker?.controller) return 0;
+  const ticket = generation, who = owner(), key = WARM_KEY + '.' + band() + '.' + who;
+  const old = WARM_KEY + '.' + who; // before bands: adopt that opt-in
+  if (!localStorage.getItem(key) && localStorage.getItem(old)) { localStorage.setItem(key, localStorage.getItem(old)!); removeStored(old) }
   const last = +(localStorage.getItem(key) ?? 0);
   if (!force && !last) return 0;
   if (!force && Date.now() - last < WARM_EVERY) return 0;
-  const get = async (p: string) => { try { const r = await fetch(p, { headers: { 'X-Akkoord': '1', 'X-Akkoord-Owner': who, ...(p === '/api/me' && force ? { 'X-Akkoord-Download': '1' } : {}) }, credentials: 'same-origin' }); return r.ok && !r.headers.get('X-Akkoord-Cache-Failed') && !r.headers.get('X-Akkoord-Offline') ? r.json() : null } catch { return null } };
+  // Opted in on this device (now or before): the identity may be stored again.
+  const get = async (p: string) => { try { const r = await fetch(p, { headers: { 'X-Akkoord': '1', 'X-Akkoord-Owner': who, ...(p === '/api/me' ? { 'X-Akkoord-Download': '1' } : {}) }, credentials: 'same-origin' }); return r.ok && !r.headers.get('X-Akkoord-Cache-Failed') && !r.headers.get('X-Akkoord-Offline') ? r.json() : null } catch { return null } };
   const me = await get('/api/me');
   if (!me || ticket !== generation || who !== owner()) return -1;
   const [songs, sets, sheets, members] = await Promise.all(['/api/songs','/api/setlists','/api/sheets','/api/members'].map(get));
@@ -39,14 +43,15 @@ export async function warm(force = false): Promise<number> {
   return n;
 }
 
-/** Logout: drop the band's cached data from this device. */
-export function clearOffline() {
+/** Drop cached band data from this device: one band (left it), or all (logout). */
+export function clearOffline(slug?: string) {
   ++generation;
   removeStored(WARM_KEY);
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith(WARM_KEY + '.')) removeStored(key);
+    for (const key of Object.keys(localStorage)) if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : ''))) removeStored(key);
   } catch { /* unavailable */ }
-  navigator.serviceWorker?.controller?.postMessage('clear');
+  if (!slug) removeStored('akkoord.band');
+  navigator.serviceWorker?.controller?.postMessage(slug ? { clear: slug } : 'clear');
 }
 
 export function initOffline() {
