@@ -52,7 +52,7 @@ const CSS = `
 .tkmain{overflow:auto;padding:12px 18px 0;display:grid;align-content:start;gap:10px;min-width:0}
 .tkmain>header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tkmain>header h2{margin:0;font-size:20px}
 .tkmain>header .sp{flex:1}.tkmain>header>.ic{width:20px;height:20px;color:var(--mut)}
-.tkback{display:none}@media (max-width:760px){.tkback{display:inline-flex}}
+.tkback{display:none}@media (max-width:700px){.tkback{display:inline-flex}}
 .tkask{max-width:560px}.tkask .grow{flex:1;display:grid}
 .tkpanel{max-width:820px;display:grid;gap:10px}
 .tkpanel form{display:grid;gap:6px;max-width:520px}
@@ -67,7 +67,7 @@ const CSS = `
 .ntl button{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;width:100%;min-height:0;padding:7px 9px;background:none;border:1px solid transparent;border-radius:10px;align-items:center}
 .ntl button.unread{background:var(--card);border-color:var(--line)}
 .ntl button .ic{width:18px;height:18px;grid-row:span 2;color:var(--sup)}
-@media (max-width:760px){#vTalk{grid-template-columns:1fr}#vTalk.open .tkside{display:none}#vTalk:not(.open) .tkmain{display:none}}
+@media (max-width:700px){#vTalk{grid-template-columns:1fr}#vTalk.open .tkside{display:none}#vTalk:not(.open) .tkmain{display:none}}
 `;
 
 export function convCss() {

@@ -44,11 +44,11 @@ function parse(p: string): Route {
 
 async function loadSide() {
   const [c, s] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), api<Space[]>('GET', '/api/spaces', undefined, true)]);
-  if (c.ok) chans = c.j;
+  if (c.ok) chans = c.j.sort((a, b) => a.id - b.id); // a stable order: as made
   if (s.ok) spaces = s.j;
   const per = await Promise.all(spaces.map(sp => api<Chan[]>('GET', `/api/convs?space=${sp.id}&kind=channel`, undefined, true)));
   spaceChans = {};
-  spaces.forEach((sp, i) => { spaceChans[sp.id] = per[i].ok ? per[i].j : [] });
+  spaces.forEach((sp, i) => { spaceChans[sp.id] = per[i].ok ? per[i].j.sort((a, b) => a.id - b.id) : [] });
 }
 
 function chanLink(c: Chan, on: boolean) {
@@ -91,7 +91,7 @@ export async function showTalk() {
   await loadSide();
   if (route.kind === 'home') {
     const first = chans.find(c => !c.archived_at);
-    if (first && matchMedia('(min-width:761px)').matches) { history.replaceState(null, '', `/overleg/${first.id}`); route = { kind: 'conv', id: first.id } }
+    if (first && matchMedia('(min-width:701px)').matches) { history.replaceState(null, '', `/overleg/${first.id}`); route = { kind: 'conv', id: first.id } }
   }
   v.classList.toggle('open', route.kind !== 'home');
   drawSide();
