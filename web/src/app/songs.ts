@@ -121,7 +121,8 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const c = capoOf(base), sounding = settings.capoView === 'sounding' && g > 0;
   const semis = sounding ? t + c : t + c - g;
   if (!semis && g === c) return { song: base, chords, grips: settings.grips, semis: 0, note: '' };
-  let txt = semis ? transposeSource(src, semis) : src;
+  const tabWarn: string[] = [];
+  let txt = semis ? transposeSource(src, semis, tabWarn) : src;
   const capoLine = /^(\s*capo\s*:\s*)\d+/im, show = sounding ? 0 : g;
   const hasLine = capoLine.test(txt);
   if (hasLine) txt = txt.replace(capoLine, '$1' + show);
@@ -130,6 +131,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   if (sounding) notes.push(`klinkend (capo ${g} niet nodig)`);
   if (t) notes.push(`${t > 0 ? '+' : ''}${t} getransponeerd`);
   if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? `capo ${g}` : 'zonder capo');
+  if (tabWarn.length) notes.push('tab deels een octaaf verschoven');
   return {
     song: vs, semis, note: notes.join(' · '),
     // Grips are guitar shapes: with the capo gone they no longer apply.
@@ -616,9 +618,11 @@ export async function poll() {
 function transpose(d: number) {
   if (viewing || !cur) return;
   const before = parseSong(src().value).chords;
-  src().value = transposeSource(src().value, d);
+  const tabWarn: string[] = [];
+  src().value = transposeSource(src().value, d, tabWarn);
   const after = parseSong(src().value).chords;
   src().dispatchEvent(new Event('input'));
+  if (tabWarn.length) toast(tabWarn.join(' · '), 8000);
   if (sheet.chords.length) saveSheet(chords => transposeSheet(chords, before, after, d));
 }
 
