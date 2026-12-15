@@ -1,0 +1,190 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+// Published takes (DESIGN §9): each selected chapter of a recording becomes
+// its own small recording with its own file. The take is an ordinary
+// recording row; source_id and source_chapter only let the source's own
+// viewers find it again and let publishing the chapter again replace it.
+
+// SourceTakes lists the complete takes published from source (all of them:
+// the caller filters what a viewer may see).
+func (s *Store) SourceTakes(ctx context.Context, ws, source int64) ([]Recording, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+`
+		WHERE r.workspace_id = ? AND r.source_id = ? AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, ws, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Recording
+	for rows.Next() {
+		r, err := scanRecording(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// sourceAt fails with ErrNotFound when the source is gone and ErrStale when
+// it is no longer at rev (rev 0: any revision).
+func sourceAt(ctx context.Context, tx *sql.Tx, ws, source, rev int64) error {
+	var cur int64
+	err := tx.QueryRowContext(ctx, `SELECT rev FROM recordings WHERE workspace_id = ? AND id = ?`, ws, source).Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if rev != 0 && cur != rev {
+		return ErrStale
+	}
+	return nil
+}
+
+// CreateTake inserts a rendered take of a chapter of source (at revision rev,
+// by its uploader by) shared with the band, and lets install move the file
+// into place inside the same transaction: the row exists only with its file.
+func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Recording, install func(id int64) error) (int64, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if err := sourceAt(ctx, tx, ws, source, rev); err != nil {
+		return 0, err
+	}
+	n := now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, ext, mime, size, received,
+		state, duration, chapters_json, skips_json, visibility, shared_at, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at)
+		SELECT workspace_id, ?, day, part, event_id, setlist_id, uploaded_by, ?, ?, ?, ?, 'published', ?, ?, '[]', 'band', ?, id, ?, rev, ?, ?, ?, ?, ?
+		FROM recordings WHERE workspace_id = ? AND id = ? AND uploaded_by = ? AND parent_id IS NULL AND state != 'uploading'`,
+		t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), n, t.SourceChapter, t.SourceSpec, t.Gain, t.Norm, n, n, ws, source, by)
+	if err != nil {
+		return 0, err
+	}
+	if k, _ := res.RowsAffected(); k != 1 {
+		return 0, ErrNotFound
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := install(id); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// ReplaceTake gives take new audio in place: same id, new file and chapter,
+// rev + 1, the server derivations reset. Its conversation, favourites and
+// keeper flag stay; timed messages move by -shift (the change in the
+// chapter's start) and those that fall outside the new length lose their
+// time (they join the general discussion). rev: the source revision it was
+// cut from (checked when checkRev). install moves the file in, inside the
+// transaction. drop: an upload row whose file this was, removed with it.
+func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, t Recording, shift float64, drop int64, install func() error) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rev := t.SourceRev
+	if !checkRev {
+		rev = 0
+	}
+	if t.Source != 0 {
+		if err := sourceAt(ctx, tx, ws, t.Source, rev); err != nil && !(errors.Is(err, ErrNotFound) && !checkRev) {
+			return err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',
+		peaks_json = ?, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading'`,
+		t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take)
+	if err != nil {
+		return err
+	}
+	if k, _ := res.RowsAffected(); k != 1 {
+		return ErrNotFound
+	}
+	if err := shiftMessages(ctx, tx, take, shift, t.Duration); err != nil {
+		return err
+	}
+	if drop != 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM recordings WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'published'`, ws, drop); err != nil {
+			return err
+		}
+	}
+	if err := install(); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func peaksOr(t Recording) string {
+	if t.Peaks != nil {
+		return string(t.Peaks)
+	}
+	return "[]"
+}
+
+// shiftMessages moves the timed messages of recording rec by -shift; those
+// outside [0, length] become untimed.
+func shiftMessages(ctx context.Context, tx *sql.Tx, rec int64, shift, length float64) error {
+	const conv = `conversation_id IN (SELECT id FROM conversations WHERE recording_id = ?3)`
+	if shift != 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE messages SET at = at - ?1, at_end = CASE WHEN at_end IS NULL THEN NULL ELSE at_end - ?1 END, updated_at = ?2
+			WHERE at IS NOT NULL AND `+conv, shift, nowMS(), rec); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE messages SET at = NULL, at_end = NULL, updated_at = ?1
+		WHERE at IS NOT NULL AND (at < 0 OR at > ?2) AND `+conv, nowMS(), length+0.001, rec); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE messages SET at_end = ?1, updated_at = ?2 WHERE at_end > ?1 AND `+conv, length, nowMS(), rec)
+	return err
+}
+
+// UpdateTakeMeta saves a take's new name and chapter (title, song, markers)
+// when only those changed at the source: no new audio, rev + 1.
+func (s *Store) UpdateTakeMeta(ctx context.Context, ws, take int64, t Recording) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, chapters_json = ?, source_rev = ?, source_spec = ?, rev = rev + 1, updated_at = ?
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0`, t.Name, string(t.Chapters), t.SourceRev, t.SourceSpec, now(), ws, take)
+	return err
+}
+
+// PublishTake shares a take uploaded from the browser with the band once it
+// is complete (a take is published the moment it exists).
+func (s *Store) PublishTake(ctx context.Context, ws, id int64) error {
+	t := now()
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET state = 'published', visibility = 'band', shared_at = ?, updated_at = ?
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state = 'draft'`, t, t, ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// SetKept marks a recording "Bewaard" (or not). Not part of the edit
+// document: no rev bump.
+func (s *Store) SetKept(ctx context.Context, ws, id int64, kept bool) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET kept = ? WHERE workspace_id = ? AND id = ? AND parent_id IS NULL`, kept, ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

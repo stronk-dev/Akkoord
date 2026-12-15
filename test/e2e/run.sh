@@ -24,6 +24,7 @@ noff_inv="$("$tmp/akkoord" invite -data "$tmp/noff/db" -base-url "http://127.0.0
 for _ in $(seq 50); do curl -fs "http://127.0.0.1:$noff/healthz" >/dev/null && break; sleep 0.1; done
 node test/e2e/recnoff.mjs "http://127.0.0.1:$noff" "$noff_inv"
 kill $noff_pid 2>/dev/null || true
+node test/e2e/recordingdates.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -workspace-id 3 -direct)"
 inv4="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Oefenband)"
 inv5="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 4)"
 node test/e2e/practice.mjs "$base" "$inv4" "$inv5"
@@ -37,7 +38,7 @@ inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace A
 node test/e2e/anchor.mjs "$base" "$inv1"
 node test/e2e/recformats.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Formaatband)"
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Sociaalband)"
-inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 9)"
+inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 10)"  # Sociaalband: the tenth band created above
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Buurband)"
 node test/e2e/social.mjs "$base" "$inv1" "$inv2" "$inv3"
 node test/e2e/align.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Uitlijnband)"

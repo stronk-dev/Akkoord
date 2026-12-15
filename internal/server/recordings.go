@@ -103,6 +103,8 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/{id}/peaks", s.auth(s.recEnabled(s.recordingPeaks)))
 	mux.Handle("POST /api/recordings/{id}/render", s.auth(s.recEnabled(s.renderRecording)))
 	mux.Handle("GET /api/recordings/{id}/render/{chapter}", s.auth(s.recEnabled(s.renderedChapter)))
+	mux.Handle("POST /api/recordings/{id}/publish", s.auth(s.recEnabled(s.publishTakes)))
+	mux.Handle("PUT /api/recordings/{id}/keep", s.auth(s.recEnabled(s.keepRecording)))
 }
 
 func (s *server) recEnabled(h http.HandlerFunc) http.HandlerFunc {
@@ -160,6 +162,8 @@ type recChapter struct {
 	Item  *int      `json:"item,omitempty"` // setlist item index
 	Marks []recMark `json:"marks,omitempty"`
 	Gain  float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
+	Omit  bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
+	Keep  bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
 }
 
 // recMark is a named point inside a chapter ("solo begint", "fout").
@@ -215,6 +219,8 @@ type recReq struct {
 	PeakRef  *float64     `json:"peak_ref"` // dBFS of 127 in the peaks; nil keeps it
 	Parent   int64        `json:"parent"`   // create: a condensed version of this recording
 	Cuts     []recSpan    `json:"cuts"`     // create with parent: what was cut out
+	TakeOf   int64        `json:"take_of"`  // create: a take of this recording's chapter at rev, rendered in the browser
+	Chapter  string       `json:"chapter"`  // create with take_of
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -354,7 +360,7 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 		}
 		slices.SortStableFunc(marks, func(a, b recMark) int { return cmp.Compare(a.T, b.T) })
 		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Marks: marks,
-			Gain: math.Round(c.Gain*10) / 10}
+			Gain: math.Round(c.Gain*10) / 10, Omit: c.Omit, Keep: c.Keep}
 	}
 	sks := make([]recSpan, len(q.Skips))
 	for i, k := range q.Skips {
@@ -362,19 +368,25 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 	}
 	r.Chapters, _ = json.Marshal(chs)
 	r.Skips, _ = json.Marshal(sks)
-	if q.Peaks != nil {
-		p := *q.Peaks
-		if len(p) > maxPeaks || len(p)%2 != 0 {
-			return r, "peaks: at most 16384 values, min/max pairs"
-		}
-		for _, v := range p {
-			if v < -128 || v > 127 {
-				return r, "peaks must be int8"
-			}
-		}
-		r.Peaks, _ = json.Marshal(p)
+	r.Peaks, msg = peaksOf(q.Peaks)
+	return r, msg
+}
+
+// peaksOf validates browser peaks (nil: none sent).
+func peaksOf(p *[]int) (json.RawMessage, string) {
+	if p == nil {
+		return nil, ""
 	}
-	return r, ""
+	if len(*p) > maxPeaks || len(*p)%2 != 0 {
+		return nil, "peaks: at most 16384 values, min/max pairs"
+	}
+	for _, v := range *p {
+		if v < -128 || v > 127 {
+			return nil, "peaks must be int8"
+		}
+	}
+	b, _ := json.Marshal(*p)
+	return b, ""
 }
 
 // ---------- handlers ----------
@@ -424,14 +436,50 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 
 func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
 	if rec, ok := s.recording(w, r); ok {
-		writeJSON(w, http.StatusOK, s.view(rec))
+		writeJSON(w, http.StatusOK, s.fullView(r, rec))
 	}
 }
 
-// recView is a recording with the server jobs that run or wait for it.
+// recView is a recording with the server jobs that run or wait for it and,
+// for one recording opened by someone who may see it, the publication state
+// of its chapters (takes) and the disk space deleting it would free.
 type recView struct {
 	store.Recording
-	Jobs []jobView `json:"jobs,omitempty"`
+	Jobs      []jobView    `json:"jobs,omitempty"`
+	Published []chapterPub `json:"published,omitempty"`
+	Editions  []takeRef    `json:"editions,omitempty"` // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
+	SourceRef *takeRef     `json:"source,omitempty"`   // a take's source, for its uploader only (the editor's "Editie van")
+	Disk      int64        `json:"disk,omitempty"`
+}
+
+// takeRef names a take or a take's source.
+type takeRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// fullView is view plus the publication and disk use (rec was checked
+// visible). A take names its source only to its uploader (the source's
+// uploader too), and only while the source exists: never to the band.
+func (s *server) fullView(r *http.Request, rec store.Recording) recView {
+	v := s.view(rec)
+	if rec.Parent != 0 || rec.State == "uploading" {
+		return v
+	}
+	m := member(r)
+	v.Published = s.publication(r.Context(), m.Workspace.ID, rec, m.ID)
+	for _, p := range v.Published {
+		if p.Take != 0 {
+			v.Editions = append(v.Editions, takeRef{p.Take, p.Name})
+		}
+	}
+	v.Disk = s.diskUse(rec)
+	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {
+		if src, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.Source); err == nil && src.Uploader == m.ID && src.Parent == 0 {
+			v.SourceRef = &takeRef{src.ID, src.Name}
+		}
+	}
+	return v
 }
 
 func (s *server) view(rec store.Recording) recView {
@@ -445,7 +493,7 @@ func (s *server) writeRecording(w http.ResponseWriter, r *http.Request, id int64
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.view(rec))
+	writeJSON(w, http.StatusOK, s.fullView(r, rec))
 }
 
 func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
@@ -459,6 +507,10 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		rec, msg = s.shortMeta(w, r, &q)
 		if rec.Parent == 0 {
 			return // shortMeta wrote the error
+		}
+	} else if q.TakeOf != 0 {
+		if rec = s.takeUpload(w, r, &q); rec.SourceRev == 0 {
+			return // takeUpload wrote the error
 		}
 	} else {
 		rec, msg = q.meta()
@@ -664,6 +716,22 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.Parent != 0 {
 		s.dropShorts(r.Context(), m.Workspace.ID, rec.Parent, rec.ID)
+	} else if rec.Take {
+		// A browser-rendered take: new audio for the chapter's take, or a new
+		// take; either way the band's the moment it is complete.
+		id, err := s.completeTake(r.Context(), m, rec)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		take, err := s.st.Recording(r.Context(), m.Workspace.ID, id)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		s.recAudience(w, r, take)
+		writeJSON(w, http.StatusOK, s.view(take))
+		return
 	} else {
 		s.derive(m.Workspace.ID, rec.ID)
 	}
