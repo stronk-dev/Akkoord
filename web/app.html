@@ -452,7 +452,13 @@ textarea#src:focus-visible{outline:none}
 .cdb svg{display:block;width:100%;height:auto}
 .cd .row{justify-content:center;gap:4px}
 .empty{grid-column:1/-1;padding:30px;text-align:center;color:var(--mut);background:var(--card);border-radius:14px}
-#gColl .gacts{margin-top:4px}.gown{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0}
+#gColl .gacts{margin-top:4px}
+.rkm{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0}.rkh{font-size:13.5px;margin-bottom:6px}
+.rkc{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.rkx{display:flex;flex-direction:column;align-items:center;min-width:54px;padding:3px 4px;border-radius:8px;border:1px solid var(--line);font-size:12.5px}
+.rkx svg{width:50px;height:auto}.rkx small{color:var(--mut);text-decoration:line-through}.rkx.no,.rkx.open{border-style:dashed;opacity:.75}.rkx.ok{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.rknote{font-size:13px;color:var(--acc);margin:4px 0}.rkdone{font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}.rkdone svg{width:15px;height:15px}
+.rkform{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.rkform label,.rkt{display:flex;flex-direction:column;gap:2px;font-size:12.5px}.rkt{margin:8px 0}.rkform input{width:9em}
+.rkpre{background:color-mix(in srgb,var(--ink) 5%,var(--bg));border-radius:8px;padding:8px;font-size:12.5px;overflow:auto;white-space:pre}.rkseed{margin-top:14px}.gown{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0}
 #gName{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;width:min(300px,100%)}
 
 /* ---- band ---- */
@@ -692,7 +698,9 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
           <button id="gNew">Nieuw</button><button id="gUndo" disabled>Ongedaan maken</button><button id="gShare">Delen</button><button id="gDel">Verwijderen</button></div>
         <p class="small gown" id="gOwn"></p>
         <div class="row gacts"><button class="pri" id="gTrain" data-tip="De grepen van deze collectie oefenen: als reeks in deze volgorde, per wissel of door elkaar">Oefenen</button>
-          <button id="gSongs" data-tip="Welke liedjes je met deze grepen kunt spelen, en wat er nog ontbreekt">Liedjes</button></div>
+          <button id="gSongs" data-tip="Welke liedjes je met deze grepen kunt spelen, en wat er nog ontbreekt">Liedjes</button>
+          <button id="gFind" data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen van deze collectie gebruiken">Waar zit deze reeks?</button>
+          <button id="gSeed" data-tip="Een nieuw liedje met alleen de akkoorden van deze collectie, en de grepen erbij">Nieuw liedje</button></div>
         <div class="cards" id="gCards"></div>
       </section>
     </div>
