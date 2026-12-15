@@ -1,0 +1,261 @@
+// ChordPro <-> Akkoord text. Pure, no DOM.
+//
+// Import turns directives into the Akkoord header and [Section] headers and
+// inline [C]hords into a chord line above the lyric. Export reads the parsed
+// song (parseSong) and writes environments, inline chords and {define}s.
+// Fields ChordPro has no directive for (notes, order, tuning, ...) travel as
+// {meta: name value}, so a round trip keeps them.
+
+import { FIELDS, parseSong, type Line, type Section } from './parse.ts';
+import { isChordLine, parseChord, tokenize } from './chord.ts';
+
+const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f.key] as const)));
+// Akkoord header name for each field key, in the order they are written.
+const OUT: [string, string][] = [
+  ['title', 'Title'], ['artist', 'Artist'], ['key', 'Key'], ['capo', 'Capo'], ['tuning', 'Tuning'], ['tempo', 'Tempo'],
+  ['time', 'Time'], ['duration', 'Duration'], ['order', 'Order'], ['credits', 'Credits'], ['status', 'Status'],
+];
+const MULTI: [string, string][] = [['notes', 'Notes'], ['link', 'Link']];
+// ChordPro directive -> field key.
+const DIRECTIVE: Record<string, string> = {
+  title: 'title', t: 'title', subtitle: 'artist', st: 'artist', artist: 'artist',
+  key: 'key', capo: 'capo', tempo: 'tempo', time: 'time', duration: 'duration',
+  composer: 'credits', lyricist: 'credits',
+};
+const COMMENT = new Set(['comment', 'c', 'comment_italic', 'ci', 'comment_box', 'cb', 'highlight']);
+const ENV: Record<string, string> = {
+  soc: 'chorus', sov: 'verse', sob: 'bridge', sot: 'tab', sog: 'grid',
+  eoc: 'chorus', eov: 'verse', eob: 'bridge', eot: 'tab', eog: 'grid',
+};
+const DEFAULT_NAME: Record<string, string> = { chorus: 'Refrein', bridge: 'Brug', tab: 'Tab', grid: 'Grid' };
+// A comment that names a section ("{c: Chorus}") outside any environment starts one.
+const SECTION_WORD = /^(?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|tussenspel)(?:\s+\d+)?:?$/i;
+const DIR = /^\s*\{\s*([A-Za-z_]+)(?:-[A-Za-z0-9_]+)?\s*(?:[:\s]\s*(.*?))?\s*\}\s*$/;
+const INLINE = /\[([^\]\n]{1,24})\]/g;
+
+/** Duration as m:ss; ChordPro also allows plain seconds. */
+function duration(v: string): string {
+  return /^\d+$/.test(v) ? `${Math.floor(+v / 60)}:${String(+v % 60).padStart(2, '0')}` : v;
+}
+
+/** "{define: Am base-fret 1 frets x 0 2 2 1 0}" -> "Am  x02210" (absolute frets), or null. */
+function defineToGrip(v: string): string | null {
+  const m = /^(\S+)\s+(?:base-fret\s+(\d+)\s+)?frets\s+((?:\S+\s*){6})/i.exec(v) ?? /^(\S+)\s+(\d+)\s+((?:\S+\s*){6})$/.exec(v);
+  if (!m || !parseChord(m[1])) return null;
+  const base = m[2] ? +m[2] : 1;
+  const parts = m[3].trim().split(/\s+/).slice(0, 6);
+  const frets = parts.map(p => (/^(?:x|n|-1)$/i.test(p) ? -1 : /^\d+$/.test(p) ? (+p === 0 ? 0 : +p + base - 1) : NaN));
+  if (frets.some(f => Number.isNaN(f) || f > 24)) return null;
+  const cells = frets.map(f => (f < 0 ? 'x' : String(f)));
+  return `${m[1]}  ${frets.every(f => f < 10) ? cells.join('') : cells.join(' ')}`;
+}
+
+/**
+ * One ChordPro lyric line with inline chords -> Akkoord lines. Chords sit at the
+ * column of the lyric character they precede; a chord that would touch the one
+ * before it moves right to leave one space.
+ */
+export function splitInline(line: string): string[] {
+  let lyric = '', last = 0;
+  const marks: { col: number; sym: string }[] = [];
+  for (const m of line.matchAll(INLINE)) {
+    lyric += line.slice(last, m.index);
+    last = m.index! + m[0].length;
+    const sym = m[1].trim().replace(/^\*/, '');
+    if (sym) marks.push({ col: lyric.length, sym });
+  }
+  lyric += line.slice(last);
+  if (!marks.length) return [line];
+  // Only bar marks and the like besides the chords ("[C] / / / [G] / / /"): one
+  // chord line. Each chord goes over its own column, made room for if it would
+  // touch the marks.
+  if (lyric.trim() && !/[^\s|/%.\-:x×\d()]/i.test(lyric)) {
+    let flat = lyric, shift = 0;
+    for (const k of marks) {
+      const at = k.col + shift, room = flat.slice(at, at + k.sym.length + 1);
+      if (room.trim() || (at > 0 && flat[at - 1] && flat[at - 1] !== ' ')) {
+        const pad = (at > 0 && flat[at - 1] && flat[at - 1] !== ' ' ? 1 : 0);
+        flat = flat.slice(0, at) + ' '.repeat(pad + k.sym.length + 1) + flat.slice(at);
+        shift += pad + k.sym.length + 1;
+        flat = flat.slice(0, at + pad) + k.sym + flat.slice(at + pad + k.sym.length);
+        continue;
+      }
+      if (flat.length < at) flat += ' '.repeat(at - flat.length);
+      flat = flat.slice(0, at) + k.sym + flat.slice(at + k.sym.length);
+    }
+    flat = flat.replace(/\s+$/, '');
+    if (isChordLine(flat)) return [flat];
+  }
+  let chords = '';
+  for (const k of marks) {
+    const at = chords.length ? Math.max(k.col, chords.length + 1) : k.col;
+    chords += ' '.repeat(at - chords.length) + k.sym;
+  }
+  return lyric.trim() ? [chords, lyric.replace(/\s+$/, '')] : [chords];
+}
+
+interface Out { name: string; lines: string[] }
+
+/** ChordPro text -> Akkoord plain text. */
+export function fromChordPro(text: string): string {
+  const meta: Record<string, string[]> = {};
+  const add = (k: string, v: string) => { if (v) (meta[k] ??= []).push(v) };
+  const grips: string[] = [];
+  const sections: Out[] = [];
+  let cur: Out | null = null; // section receiving lines
+  let env = ''; // open environment kind ('' = none)
+  let verses = 0, lastChorus = '';
+  const open = (name: string) => { cur = { name, lines: [] }; sections.push(cur); return cur };
+  const verse = () => `Couplet ${++verses}`;
+
+  for (const raw of text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')) {
+    const line = raw.replace(/\s+$/, '');
+    const verbatim = env === 'tab' || env === 'grid';
+    if (/^\s*#/.test(line) && !verbatim) continue; // ChordPro comment line
+    const d = DIR.exec(line);
+    if (d && (!verbatim || /^(?:eot|eog|end_of_(?:tab|grid))$/i.test(d[1]))) {
+      const name = d[1].toLowerCase(), v = (d[2] ?? '').trim();
+      const field = DIRECTIVE[name];
+      if (field) { add(field, field === 'duration' ? duration(v) : v); continue }
+      if (name === 'meta') {
+        const m = /^(\S+)\s+(.*)$/.exec(v), k = m && ALIAS.get(m[1].toLowerCase().replace(/_/g, ' '));
+        if (m && k) add(k, k === 'duration' ? duration(m[2].trim()) : m[2].trim());
+        continue;
+      }
+      if (name === 'define') { const g = defineToGrip(v); if (g) grips.push(g); continue }
+      if (COMMENT.has(name)) {
+        if (!env && !cur && SECTION_WORD.test(v)) { open(v.replace(/:$/, '')); continue }
+        (cur ?? open(verse())).lines.push(`> ${v}`);
+        continue;
+      }
+      if (name === 'chorus') { open(lastChorus || DEFAULT_NAME.chorus); cur = null; continue }
+      const start = /^start_of_([a-z_]+)$/.exec(name), end = /^end_of_([a-z_]+)$/.exec(name);
+      const kind = start?.[1] ?? end?.[1] ?? ENV[name];
+      if (kind) {
+        if (start || /^so/.test(name)) {
+          const label = v.replace(/^label\s*=\s*"?(.*?)"?$/i, '$1');
+          const sec = open(label || (kind === 'verse' ? verse() : DEFAULT_NAME[kind] ?? kind[0].toUpperCase() + kind.slice(1)));
+          if (kind === 'chorus') lastChorus = sec.name;
+          env = kind;
+        } else { env = ''; cur = null }
+        continue;
+      }
+      continue; // unknown directive: dropped
+    }
+    if (verbatim) { cur!.lines.push(line); continue }
+    if (!line.trim()) {
+      if (cur) cur.lines.push('');
+      if (!env) cur = null; // outside environments a blank line ends the stanza
+      continue;
+    }
+    (cur ?? open(verse())).lines.push(...splitInline(line));
+  }
+
+  const head: string[] = [];
+  for (const [k, label] of OUT) if (meta[k]) head.push(`${label}: ${k === 'credits' ? meta[k].join(', ') : meta[k][meta[k].length - 1]}`);
+  for (const [k, label] of MULTI) for (const v of meta[k] ?? []) head.push(`${label}: ${v}`);
+  head.push(...grips);
+  const body = sections.map(s => {
+    const lines: string[] = [];
+    for (const l of s.lines) if (l.trim() || (lines.length && lines[lines.length - 1] !== '')) lines.push(l);
+    while (lines.length && lines[lines.length - 1] === '') lines.pop();
+    return [`[${s.name}]`, ...lines].join('\n');
+  });
+  return [head.join('\n'), ...body].filter(Boolean).join('\n\n') + '\n';
+}
+
+/** Akkoord chord line + lyric -> one ChordPro line with inline chords at the same columns. */
+function inline(chords: string, lyric: string): string {
+  const toks = tokenize(chords);
+  let out = lyric;
+  const end = toks.length ? toks[toks.length - 1].col : 0;
+  if (out.length < end) out += ' '.repeat(end - out.length);
+  for (let i = toks.length - 1; i >= 0; i--) out = out.slice(0, toks[i].col) + `[${toks[i].text}]` + out.slice(toks[i].col);
+  return out.replace(/\s+$/, '');
+}
+
+/**
+ * A chord-only line. With bar marks or repeats on it ("| Am  | G  |  x2"), the
+ * marks stay plain text and each chord name is replaced by [name] plus as many
+ * spaces, so every column survives the trip back.
+ */
+function chordsOnly(line: string): string {
+  const toks = tokenize(line);
+  if (toks.every(t => t.chord && t.text === t.text.trim())) return inline(line, '');
+  let out = line;
+  for (let i = toks.length - 1; i >= 0; i--) {
+    const t = toks[i];
+    if (t.chord) out = out.slice(0, t.col) + `[${t.text}]` + ' '.repeat(t.text.length) + out.slice(t.col + t.text.length);
+  }
+  return out.replace(/\s+$/, '');
+}
+
+function envOf(s: Section): string {
+  if (s.lines.length && s.lines.every(l => l.kind === 'tab' || l.kind === 'blank')) return 'tab';
+  if (/^(?:chorus|refrein|ref)\b/i.test(s.name)) return 'chorus';
+  if (/^(?:bridge|brug)\b/i.test(s.name)) return 'bridge';
+  return 'verse';
+}
+
+function lineOut(l: Line): string {
+  switch (l.kind) {
+    case 'pair': return inline(l.chords, l.lyric);
+    case 'chords': return chordsOnly(l.chords);
+    case 'lyric': return l.lyric;
+    case 'label': case 'tab': return l.text;
+    case 'note': return `{comment: ${l.text}}`;
+    default: return '';
+  }
+}
+
+/** Akkoord text -> ChordPro, from the parsed song. */
+export function toChordPro(text: string): string {
+  const song = parseSong(text);
+  const out: string[] = [];
+  if (song.title) out.push(`{title: ${song.title}}`);
+  if (song.artist) out.push(`{artist: ${song.artist}}`);
+  for (const k of ['key', 'capo', 'tempo', 'time', 'duration']) if (song.meta[k]) out.push(`{${k}: ${song.meta[k]}}`);
+  if (song.meta.credits) out.push(`{composer: ${song.meta.credits}}`);
+  const skip = new Set(['title', 'artist', 'key', 'capo', 'tempo', 'time', 'duration', 'credits']);
+  for (const [k, v] of Object.entries(song.meta))
+    if (!skip.has(k) && ALIAS.has(k)) for (const one of v.split('\n')) if (one.trim()) out.push(`{meta: ${k} ${one.trim()}}`);
+  for (const g of song.grips) {
+    const fretted = g.frets.filter(f => f > 0), lo = fretted.length ? Math.min(...fretted) : 1, hi = Math.max(0, ...fretted);
+    const base = hi > 5 ? lo : 1;
+    out.push(`{define: ${g.name} base-fret ${base} frets ${g.frets.map(f => (f < 0 ? 'x' : f === 0 ? '0' : String(f - base + 1))).join(' ')}}`);
+  }
+  const seen = new Set<string>();
+  for (const s of song.sections) {
+    const kind = envOf(s);
+    out.push('');
+    if (!s.lines.length && kind === 'chorus' && seen.has(s.name.toLowerCase())) { out.push(`{chorus: ${s.name}}`); continue }
+    seen.add(s.name.toLowerCase());
+    out.push(s.name ? `{start_of_${kind}: ${s.name}}` : `{start_of_${kind}}`);
+    for (const l of s.lines) out.push(lineOut(l));
+    out.push(`{end_of_${kind}}`);
+  }
+  return out.join('\n').replace(/^\n+/, '') + '\n';
+}
+
+/**
+ * Whether pasted text is ChordPro rather than Akkoord text: a ChordPro
+ * directive other than a comment (Akkoord reads {c: ...} itself), or at least
+ * two lines with inline [C]hords between words.
+ */
+export function looksLikeChordPro(text: string): boolean {
+  let inl = 0;
+  for (const l of text.split(/\r?\n/)) {
+    const d = DIR.exec(l);
+    if (d) {
+      const n = d[1].toLowerCase();
+      if (DIRECTIVE[n] || ENV[n] || /^(?:start|end)_of_/.test(n) || n === 'chorus' || n === 'define' || n === 'meta') return true;
+      continue;
+    }
+    if (/^\s*\[[^\]]+\]\s*$/.test(l)) continue; // an Akkoord [Section] header
+    let chord = false;
+    for (const m of l.matchAll(INLINE)) if (parseChord(m[1].trim())) chord = true;
+    if (chord && /[A-Za-z]{2}/.test(l.replace(INLINE, ''))) inl++;
+    if (inl >= 2) return true;
+  }
+  return false;
+}

@@ -1,0 +1,37 @@
+{title: Zomerregen}
+{artist: De Testband}
+{key: Am}
+{capo: 0}
+{tempo: 92}
+{meta: order Intro, Couplet 1, Refrein, Couplet 2, Refrein, Outro}
+{define: Am7 base-fret 1 frets x 0 2 0 1 0}
+{define: Dmaj7 base-fret 1 frets x x 0 2 2 2}
+{define: E7sus4 base-fret 1 frets 0 2 0 2 0 0}
+
+{start_of_verse: Intro}
+| [Am7]     | [Dmaj7]      | [Am7]    | [E7sus4]       |  x2
+{end_of_verse}
+
+{start_of_verse: Couplet 1}
+[Am7]De stoep is warm,[Dmaj7] de lucht is grijs
+[Am7]ik tel de druppels [E7sus4]op de ruit
+
+[Am7]we zingen zac[Dmaj7]ht, we zingen vals
+[E7sus4]en niemand zet de radio uit
+{end_of_verse}
+
+{start_of_chorus: Refrein}
+[C]Zomerrege[G/B]n, zomerr[Am7]egen
+[F]spoel de dag maar[E7sus4] van ons [E]af
+{end_of_chorus}
+
+{start_of_verse: Couplet 2}
+de fietsen staan te glimmen
+de goot zingt met ons mee
+Solo
+[Am7]    [Dmaj7]      / [Am7]    [E7sus4]
+{end_of_verse}
+
+{start_of_verse: Outro}
+[Am7]N.C.  [Dmaj7]        [Am7]
+{end_of_verse}
