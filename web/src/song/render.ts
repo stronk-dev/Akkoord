@@ -3,8 +3,9 @@
 
 import { tokenize, bareToken } from './chord.ts';
 import { fmtClock, rowOf, type Song, type Section } from './parse.ts';
-import { spread, fillRuns, retext } from './anchor.ts';
-import { ROWS, noteRows, type Fit, type Frame, type FitOptions, type Block } from './layout.ts';
+import { spread, fillRuns, retext, sourceCol } from './anchor.ts';
+import { ROWS, noteRows, type Fit, type FitOptions, type Block } from './layout.ts';
+import { stageHeader, stageNoteRows, type StageFrame, type Flow, type Slice } from './stage.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -31,48 +32,57 @@ export function chordLineHtml(line: string, n: Notation = PLAIN): string {
  * between words, a light "-" run inside a word) instead of overlapping. Chords
  * carry their token index (data-t) so the sheet can move them in the text.
  */
-export function pairHtml(chords: string, lyric: string, n: Notation = PLAIN): { chords: string; lyric: string } {
+export function pairHtml(chords: string, lyric: string, n: Notation = PLAIN, slice?:Slice): { chords: string; lyric: string; offset?: number } {
   const sp = spread(chords, lyric, t => retext(t, b => showChord(b, n)));
   const toks = tokenize(chords);
-  let c = '', w = 0;
+  let c = '', w = slice?.start??0;
   for (const x of sp.chords) {
+    if (slice && (x.col<slice.start || x.col>=slice.end)) continue;
     c += ' '.repeat(Math.max(0, x.col - w)); w = x.col + x.text.length;
     if (x.chord) {
       const bare = bareToken(toks[x.tok].text);
       c += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}" data-t="${x.tok}">${esc(x.text)}</b>`;
     } else c += `<span class="ak-m">${esc(x.text)}</span>`;
   }
+  const offset = slice?.start ? sourceCol(sp.lyric, slice.start) : 0;
+  if (slice) sp.lyric = sp.lyric.slice(slice.start, slice.end);
   let l = '', at = 0;
   for (const [a, b, inside] of fillRuns(sp.lyric)) {
     l += esc(sp.lyric.slice(at, a)) + `<span class="ak-f">${(inside ? '-' : ' ').repeat(b - a)}</span>`;
     at = b;
   }
   l += esc(sp.lyric.slice(at));
-  return { chords: c, lyric: l };
+  return { chords: c, lyric: l, ...(offset ? { offset } : {}) };
 }
 
-function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (len: number) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = []): string {
+function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (text: string) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = [], flow?:Flow): string {
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   // A start time ("[Refrein @1:02]") shows as a small badge on screen, never in print.
   const badge = at !== undefined ? ` <span class="ak-at">${fmtClock(at)}</span>` : '';
   let h = s.name ? `<div class="ak-sh" style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${badge}</div>` : '';
   if (strip?.height) h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`;
   s.lines.forEach((l, i) => {
-    const k = keys[i] ? ` data-k="${esc(keys[i])}"` : '';
-    const ln = (cls: string, html: string) => `<div class="${cls}"${k} style="height:${r(1)};line-height:${r(1)}">${html}</div>`;
-    switch (l.kind) {
-      // Ink anchors on the words: the lyric row carries the key, its chord row data-k2.
-      case 'pair': {
-        const p = pairHtml(l.chords, l.lyric, n), row = rowOf.get(l);
-        h += ln('ak-cl', p.chords).replace(` data-k=`, ` data-k2=`).replace('<div ', row !== undefined ? `<div data-ln="${row}" ` : '<div ') + ln('ak-ly', p.lyric || '&nbsp;');
-        break;
+    const slices=flow?.get(l);
+    for (const slice of slices??[undefined]) {
+      const k = keys[i] && !slice?.start ? ` data-k="${esc(keys[i])}"` : '';
+      const scale=slice && slice.scale<1?'font-size:'+(slice.scale*100).toFixed(3)+'%;':'';
+      const ln = (cls: string, html: string) => `<div class="${cls}"${k} style="${scale}height:${r(1)};line-height:${r(1)}">${html}</div>`;
+      switch (l.kind) {
+        // Ink anchors on the words: the lyric row carries the key, its chord row data-k2.
+        case 'pair': {
+          const p = pairHtml(l.chords, l.lyric, n, slice), row = rowOf.get(l);
+          const offset=p.offset?'data-offset="'+p.offset+'" ':'';
+          if (!p.chords && slice) { h+=ln('ak-ly',p.lyric); break }
+          h += ln('ak-cl', p.chords).replace(` data-k=`, ` data-k2=`).replace('<div ', row !== undefined ? `<div ${offset}data-ln="${row}" ` : '<div ') + ln('ak-ly', p.lyric || '&nbsp;');
+          break;
+        }
+        case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
+        case 'lyric': h += ln('ak-ly', esc(l.lyric.slice(slice?.start,slice?.end))); break;
+        case 'label': h += ln('ak-lb', esc(l.text)); break;
+        case 'note': h += `<div class="ak-nt"${k} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}">` + `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span></div>`; break;
+        case 'tab': h += ln('ak-tb', esc(l.text)); break;
+        case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
       }
-      case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
-      case 'lyric': h += ln('ak-ly', esc(l.lyric)); break;
-      case 'label': h += ln('ak-lb', esc(l.text)); break;
-      case 'note': h += `<div class="ak-nt"${k} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text.length))}">` + `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span></div>`; break;
-      case 'tab': h += ln('ak-tb', esc(l.text)); break;
-      case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
     }
   });
   return h;
@@ -99,6 +109,7 @@ export function notesSection(song: Song): Section | null {
 
 /** Render all pages. unit is 'pt' for print or 'px' for screen. */
 export interface RenderOpts {
+  flow?:Flow;
   head?: HeadInfo;
   strip?: string; // grip strip HTML under the title (frame.headExtra high)
   notation?: Notation;
@@ -106,27 +117,29 @@ export interface RenderOpts {
   seqBase?: number; // added to a block's seq for data-seq (e.g. -1 when a notes block leads)
 }
 
-export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, unit: 'pt' | 'px', ro: RenderOpts = {}): string {
+export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions, unit: 'pt' | 'px', ro: RenderOpts = {}): string {
   const head = ro.head ?? headInfo(song), strip = ro.strip ?? '', n = ro.notation ?? PLAIN;
   const row = o.lineHeight * f.font;
   const colW = (frame.width - 2 * frame.margin - (f.columns - 1) * frame.gutter) / f.columns;
   const u = (n: number) => `${n.toFixed(2)}${unit}`;
+  const stripW = frame.stripWidth ?? 0;
+  const titleW = frame.width - 2 * frame.margin - stripW;
   const pages: string[] = Array.from({ length: f.pages }, () => '');
   if (frame.headRows > 0 && pages.length) {
     const hh = frame.headRows * row;
-    pages[0] += `<header class="ak-head" style="left:${u(frame.margin)};top:${u(frame.margin)};width:${u(frame.width - 2 * frame.margin)};height:${u(hh)}">` +
+    pages[0] += `<header class="ak-head" style="left:${u(frame.margin)};top:${u(frame.margin)};width:${u(titleW)};height:${u(hh)}">` +
       `<div class="ak-t" style="font-size:${u(f.font * 1.7)};line-height:${u(row * 1.7)}">${esc(head.title || 'Naamloos')}</div>` +
       `<div class="ak-s" style="font-size:${u(f.font)};line-height:${u(row)}">${esc(head.sub)}</div>` +
       (head.notes ?? []).map(t => `<div class="ak-n" style="font-size:${u(f.font * 0.95)};line-height:${u(row)}">${esc(t)}</div>`).join('') + `</header>`;
   }
   if (strip && frame.headExtra && pages.length)
-    pages[0] += `<div class="ak-grips" style="left:${u(frame.margin)};top:${u(frame.margin + frame.headRows * row)};width:${u(frame.width - 2 * frame.margin)};height:${u(frame.headExtra)}">${strip}</div>`;
+    pages[0] += `<div class="ak-grips" style="left:${u(frame.margin + (stripW ? titleW : 0))};top:${u(frame.margin + (stripW ? 0 : frame.headRows * row))};width:${u(stripW || titleW)};height:${u(frame.headExtra)}">${strip}</div>`;
   for (const p of f.placed) {
     const b = f.blocks[p.block];
-    const top = frame.margin + (p.page === 0 ? frame.headRows * row + (frame.headExtra ?? 0) : 0) + p.y * row;
+    const top = frame.margin + (p.page === 0 ? stageHeader(frame, row) : 0) + p.y * row;
     const left = frame.margin + p.col * (colW + frame.gutter);
     const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
-    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, len => noteRows(len, f.font, colW, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys)}</section>`;
+    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, text => ro.flow ? stageNoteRows(text, f.font, colW, o.charWidth) : noteRows(text.length, f.font, colW, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys, ro.flow)}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}">${h}` +
@@ -148,7 +161,7 @@ export const PAGE_CSS = `
 .ak-sg{display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}.ak-sg svg{display:block;height:auto}.ak-m{color:#6b645c;font-weight:400}
 .ak-lb{font-style:italic;color:#6b645c}
 .ak-dg{display:inline-block;cursor:pointer}
-.ak-page .ak-b .ak-nt,.ak-page .ak-b .ak-nt span{white-space:normal;overflow-wrap:anywhere}.ak-nt{overflow:hidden}.ak-nt span{-webkit-box-decoration-break:clone;box-decoration-break:clone;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
+.ak-page .ak-b .ak-nt,.ak-page .ak-b .ak-nt span{white-space:normal;overflow-wrap:anywhere}.ak-nt{overflow:hidden}.ak-nt span{display:block;width:fit-content;max-width:100%;line-height:inherit;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
 .ak-tb{color:#6b645c}
 .ak-f{color:#a29a90}
 .ak-cl .ak-c[data-t]{touch-action:pan-y}
