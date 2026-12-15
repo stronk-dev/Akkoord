@@ -22,6 +22,11 @@ try {
   check(await A.until(`return location.pathname.startsWith('/overleg/')&&document.querySelector('#vTalk .tkh')?.textContent==='Algemeen'`), 'overleg: opens on Algemeen', await A.ev(`return [location.pathname, innerWidth, matchMedia('(min-width:761px)').matches, document.querySelector('#vTalk .tkside')?.textContent.slice(0,80)]`));
   check(await A.ev(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent);return ['Algemeen','Kroeg','Aanhang'].every(n=>t.some(x=>x.includes(n)))`), 'channels: Algemeen, Kroeg and Aanhang');
   const alg = +(await A.ev(`return location.pathname.split('/')[2]`));
+  // A hidden Overleg takes no room above the views after it (Grepen sat 850px down).
+  await A.go('/grepen');
+  check(await A.until(`const v=document.getElementById('vTalk');return v&&v.offsetHeight===0&&document.querySelector('#vGrepen, .view.active')?.getBoundingClientRect().top<200`), 'hidden Overleg takes no space above Grepen', await A.ev(`return [document.getElementById('vTalk')?.offsetHeight, document.querySelector('.view.active')?.id, document.querySelector('.view.active')?.getBoundingClientRect().top]`));
+  await A.go('/overleg/' + alg);
+  await A.until(`return document.querySelector('#vTalk .tkh')?.textContent==='Algemeen'`);
 
   // A mention through the autocomplete, with a link.
   await A.until(`return !!document.querySelector('#tConv .cvf textarea')`);
