@@ -207,7 +207,8 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 #imError{color:var(--acc)}
 #imError:empty,#imHint:empty,#imLookup [role=status]:empty,#imHits:empty{display:none}
 #imTabs{display:flex;gap:4px;padding:4px;background:var(--card);border-radius:12px}
-#imTabs button{flex:1;padding:6px;border-color:transparent;background:none}
+#imTabs button{flex:1;min-width:0;padding:6px;white-space:normal;overflow-wrap:anywhere;border-color:transparent;background:none}
+#imTabs button[data-tab=Audio]{flex:2}
 #imTabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #imText,#imLookup fieldset,#imAudio,#imExtra{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:none;padding:0;margin:0;min-width:0}
 #imLookup label{display:grid;gap:4px;flex:1 1 165px;min-width:0}

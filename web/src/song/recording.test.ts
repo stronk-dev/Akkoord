@@ -33,3 +33,27 @@ test('audio drafts honour enhanced word anchors, line repeats and instrumental g
   assert.throws(()=>recordingDraft([],10,'name'),/Geen akkoorden/);
 });
 
+
+test('instrumental metadata can start a sheet and local audio supplies the actual duration',()=>{
+  const data=readImport(JSON.stringify({trackName:'Dijk\n[Extra]',artistName:'Voorbeeld',instrumental:true,
+    duration:125,syncedLyrics:null,plainLyrics:'[Instrumental]'}));
+  assert.equal(data.metadataOnly,true);
+  assert.deepEqual(data.cues,[]);
+  assert.equal(data.duration,'2:05');
+  assert.equal(parseSong(data.body).title,'Dijk [Extra]');
+  assert.doesNotMatch(data.body,/^\[Extra\]|Line times|Instrumental/m);
+  const draft=recordingDraft([{at:0,chord:'Am'},{at:2,chord:'G'}],8,'take.wav',data);
+  const parsed=parseSong(draft);
+  assert.equal(parsed.artist,'Voorbeeld');
+  assert.equal(parsed.meta.duration,'0:08');
+  assert.deepEqual(parsed.chords,['Am','G']);
+  assert.ok(parsed.sections.every(s=>s.lines.every(l=>l.kind!=='lyric' && l.kind!=='pair')));
+});
+
+test('missing vocals need explicit recording metadata, not arbitrary JSON',()=>{
+  assert.equal(readImport('{"trackName":"Wals","plainLyrics":null}').metadataOnly,true);
+  assert.throws(()=>readImport('{"trackName":"Wals","plainLyrics":42}'));
+  assert.throws(()=>readImport('{"trackName":"Wals"}'));
+  assert.throws(()=>readImport('{"instrumental":true}'));
+  assert.equal(readImport('{"syncedLyrics":" ","plainLyrics":"Onze oude fiets"}').cues.length,1);
+});
