@@ -30,6 +30,7 @@ let until: number | null = null;
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows (no mini player for it there)
 let raf = 0;
+let pending: number | null = null; // element time to go to once the metadata is there
 const subs: Array<(e: Ev) => void> = [];
 const emit = (e: Ev) => { for (const f of subs) f(e) };
 
@@ -48,7 +49,7 @@ export const duration = dur;
 /** Position on the recording's timeline. */
 export function pos(): number {
   if (!rec) return 0;
-  const t = au.currentTime || 0;
+  const t = pending ?? (au.currentTime || 0);
   return shortOn ? toLong(t, rec.short!.cuts) : t;
 }
 
@@ -60,6 +61,7 @@ function setSrc(t: number) {
   const url = srcOverride || audioUrl(shortOn ? rec.short!.id : rec.id), was = !au.paused;
   if (au.dataset.src !== url) {
     au.pause();
+    pending = null;
     au.src = url; au.dataset.src = url;
     au.load();
   }
@@ -90,9 +92,8 @@ export function seek(t: number) {
   const d = dur();
   t = Math.max(0, d ? Math.min(t, d) : t);
   const x = shortOn ? toShort(t, rec.short!.cuts) : t;
-  if (au.readyState >= 1) au.currentTime = x;
-  else au.addEventListener('loadedmetadata', () => { au.currentTime = x }, { once: true });
-  tick();
+  if (au.readyState >= 1) { au.currentTime = x; pending = null } else pending = x;
+  emit('tick'); drawMiniTime();
 }
 
 export function play() {
@@ -268,7 +269,7 @@ export function initPlayer() {
   au.addEventListener('timeupdate', tick);
   au.addEventListener('seeked', mediaPosition);
   au.addEventListener('ratechange', mediaPosition);
-  au.addEventListener('loadedmetadata', () => { emit('tick'); mediaPosition() });
+  au.addEventListener('loadedmetadata', () => { if (pending !== null) { au.currentTime = pending; pending = null } emit('tick'); mediaPosition() });
   mediaActions();
   // Views change by class: show or hide the mini player when the Opnames view comes and goes.
   new MutationObserver(() => drawMini()).observe($('vRec'), { attributes: true, attributeFilter: ['class'] });

@@ -14,7 +14,7 @@
 // (to analyse again later, or export, from any device).
 
 import { SR, Analyzer, parseWav, wavToMono, Resampler, type Analysis } from '../music/segment.ts';
-import { pieces, type ByteSource, type Piece } from '../music/containers.ts';
+import { pieces, setPieceSize, type ByteSource, type Piece } from '../music/containers.ts';
 import { mixTo } from '../music/export.ts';
 export type { ByteSource };
 
@@ -35,6 +35,8 @@ export const urlBytes = (url: string, size: number): ByteSource => ({
 });
 
 const WAV_BLOCK = 4 << 20;
+// The browser test cuts its small files into many pieces.
+try { const n = +(localStorage.getItem('akkoord.test.piece') ?? 0); if (n > 0) setPieceSize(n) } catch { /* no storage */ }
 /** Containers we can only decode whole; beyond this size we do not try (memory). */
 export const WHOLE_LIMIT = 400 << 20;
 const breathe = () => new Promise(r => setTimeout(r, 0));
@@ -52,7 +54,7 @@ export async function decodePiece(p: Piece, rate: number): Promise<Float32Array[
   const buf = await decodeAll(p.bytes, rate), L = buf.length;
   let a: number, z: number;
   if (Number.isFinite(p.t1)) { const n = Math.round((p.t1 - p.t0) * rate); z = Math.max(0, L - Math.round(p.post * rate)); a = Math.max(0, z - n) }
-  else { a = Math.min(L, Math.round(p.pre * rate)); z = L }
+  else { a = Math.max(0, Math.min(L, Math.round((p.pre - (p.pre > 0 ? p.delay ?? 0 : 0)) * rate))); z = L }
   return channelsOf(buf).map(c => c.subarray(a, z));
 }
 
@@ -96,7 +98,7 @@ export async function* pcm(src: ByteSource, rate: number, channels: number, from
 }
 
 /** The analysis and, when it took a detour, a note for the user. */
-export interface Analysed { analysis: Analysis; note: string }
+export interface Analysed { analysis: Analysis; note: string; length?: number }
 
 /** Decode and analyse; progress gets 0..1. mediaUrl allows the slow route for big files we cannot cut. */
 export async function analyzeBytes(src: ByteSource, progress: (f: number) => void, cancelled: () => boolean = () => false, mediaUrl = ''): Promise<Analysed> {
@@ -115,17 +117,18 @@ export async function analyzeBytes(src: ByteSource, progress: (f: number) => voi
       progress((o - wav.dataOffset) / (end - wav.dataOffset));
       stop(); await breathe();
     }
-    return { analysis: an.finish(), note: '' };
+    return { analysis: an.finish(), note: '', length: (end - wav.dataOffset) / frame / wav.rate };
   }
-  let got = false;
+  let got = false, length = 0;
   try {
     for await (const b of pcm(src, SR, 1, 0, Infinity)) {
       an.push(b.chs[0]); got = true;
+      length = Math.max(length, b.t0 + b.chs[0].length / SR);
       // pieces do not know the duration up front: bytes are a good measure
       progress(Math.min(0.99, (b.t0 + b.chs[0].length / SR) / Math.max(1, estDuration)));
       stop();
     }
-    return { analysis: an.finish(), note: '' };
+    return { analysis: an.finish(), note: '', length };
   } catch (e) {
     if (got || (e as Error).message === 'cancelled' || !mediaUrl || (e as Error).message !== 'too large') throw e;
   }

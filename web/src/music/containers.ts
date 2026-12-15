@@ -23,6 +23,7 @@ export interface Piece {
   t1: number; // end; NaN when only decoding tells (the last piece of some files)
   pre: number; // seconds of warm-up audio in front of t0
   post: number; // seconds of audio after t1
+  delay?: number; // seconds the decoder drops at the start of every piece (Opus pre-skip), for a piece without t1
 }
 export type Kind = 'wav' | 'mpeg' | 'mp4' | 'flac' | 'ogg' | 'webm' | 'other';
 
@@ -103,16 +104,29 @@ export function syncFrames(b: Uint8Array, from: number): number {
   return -1;
 }
 
-/** Frame-based pieces (MP3, ADTS): ~PIECE bytes each, with two frames of warm-up before and one after. */
+/**
+ * Warm-up frames before each MP3/ADTS piece. The MP3 bit reservoir reaches
+ * back up to 511 bytes (5 frames at 32 kbit/s), and Chrome's decoder gives
+ * ~0.2 s of silence at the start of a raw MP3 stream: 12 frames (~0.3 s).
+ */
+const MPEG_WARM = 12;
+/** An MP3 frame that holds a Xing/Info/VBRI header instead of audio (the gapless info would be applied to every piece). */
+function infoFrame(b: Uint8Array, o: number, len: number): boolean {
+  const s = new TextDecoder('latin1').decode(b.subarray(o + 4, o + Math.min(len, 64)));
+  return /Xing|Info|VBRI/.test(s);
+}
+
+/** Frame-based pieces (MP3, ADTS): ~PIECE bytes each, with warm-up frames before and one after. */
 async function* mpegPieces(src: ByteSource, from: number): AsyncGenerator<Piece> {
   const w = new Win(src);
   const head = await w.get(0, 1 << 20);
-  let o = kindStart(head), samples = 0, rate = 0;
+  let o = kindStart(head), samples = 0, rate = 0, first = true;
+  { const f = frameInfo(head, o); if (f && (f.sig & 0xa000) !== 0xa000 && infoFrame(head, o, f.len)) o += f.len }
   // frames: [offset, length, samples] of the current run (plus the warm-up frames)
   let run: { o: number; len: number; t: number; d: number }[] = [];
   let runBytes = 0;
   const flush = (last: boolean, next?: { o: number; len: number; t: number; d: number }) => {
-    const warm = Math.min(2, run.length - 1), body = run.slice(warm);
+    const warm = first ? 0 : Math.min(MPEG_WARM, run.length - 1), body = run.slice(warm);
     if (!body.length) return null;
     const a = run[0].o, z = (next ?? body[body.length - 1]);
     const end = next ? next.o + next.len : z.o + z.len;
@@ -129,7 +143,7 @@ async function* mpegPieces(src: ByteSource, from: number): AsyncGenerator<Piece>
     rate ||= f.rate;
     const fr = { o, len: f.len, t: samples / rate, d: f.spf / rate };
     samples += f.spf; o += f.len;
-    if (fr.t + fr.d < from) { run = [...run.slice(-2), fr]; runBytes = 0; continue }
+    if (fr.t + fr.d < from) { run = [...run.slice(-MPEG_WARM), fr]; runBytes = 0; first = false; continue }
     run.push(fr); runBytes += fr.len;
     if (runBytes >= PIECE) {
       // one frame of post-roll: the next frame (read now)
@@ -137,7 +151,7 @@ async function* mpegPieces(src: ByteSource, from: number): AsyncGenerator<Piece>
       const next = nf ? { o, len: nf.len, t: samples / rate, d: nf.spf / rate } : undefined;
       const p = flush(false, next)!;
       yield { bytes: await src.read(p.a, Math.min(src.size, p.end)), t0: p.t0, t1: p.t1, pre: p.pre, post: p.post };
-      run = run.slice(-2); runBytes = 0;
+      run = run.slice(-MPEG_WARM); runBytes = 0; first = false;
     }
   }
   if (runBytes > 0) {
@@ -486,7 +500,10 @@ async function* oggPieces(src: ByteSource, info: OggInfo, from: number): AsyncGe
 }
 
 // ---------- WebM / Matroska ----------
-const ID = { EBML: 0x1a45dfa3, Segment: 0x18538067, Cluster: 0x1f43b675, Timecode: 0xe7, Info: 0x1549a966, Tracks: 0x1654ae6b, TimecodeScale: 0x2ad7b1, Cues: 0x1c53bb6b, Tags: 0x1254c367 };
+const ID = {
+  EBML: 0x1a45dfa3, Segment: 0x18538067, Cluster: 0x1f43b675, Timecode: 0xe7, Info: 0x1549a966, Tracks: 0x1654ae6b, TimecodeScale: 0x2ad7b1, Cues: 0x1c53bb6b, Tags: 0x1254c367,
+  TrackEntry: 0xae, CodecID: 0x86, CodecPrivate: 0x63a2, CodecDelay: 0x56aa,
+};
 /** An EBML element header at o: id (with marker bits), data size (-1: unknown) and header length. */
 export function ebmlAt(b: Uint8Array, o: number): { id: number; size: number; hl: number } | null {
   if (o >= b.length) return null;
@@ -505,7 +522,30 @@ export function ebmlAt(b: Uint8Array, o: number): { id: number; size: number; hl
   return { id, size: all ? -1 : size, hl: l + sl };
 }
 const uint = (b: Uint8Array, o: number, n: number) => { let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[o + i]; return v };
-export interface WebmInfo { head: Uint8Array; scale: number; firstCluster: number }
+export interface WebmInfo { head: Uint8Array; scale: number; firstCluster: number; delay: number }
+/** The Opus pre-skip (from OpusHead) or the CodecDelay of the first track, in seconds. */
+function webmDelay(b: Uint8Array, o: number, end: number): number {
+  for (let p = o; p < end;) {
+    const t = ebmlAt(b, p);
+    if (!t || t.size < 0) break;
+    if (t.id === ID.TrackEntry) {
+      let codec = '', delay = 0, priv: Uint8Array | null = null;
+      for (let q = p + t.hl; q < p + t.hl + t.size;) {
+        const x = ebmlAt(b, q);
+        if (!x || x.size < 0) break;
+        const d = b.subarray(q + x.hl, q + x.hl + x.size);
+        if (x.id === ID.CodecID) codec = new TextDecoder().decode(d);
+        if (x.id === ID.CodecDelay) delay = uint(b, q + x.hl, x.size) / 1e9;
+        if (x.id === ID.CodecPrivate) priv = d;
+        q += x.hl + x.size;
+      }
+      if (codec === 'A_OPUS' && priv && priv.length >= 12 && new TextDecoder().decode(priv.subarray(0, 8)) === 'OpusHead') return (priv[10] | (priv[11] << 8)) / 48000;
+      return delay;
+    }
+    p += t.hl + t.size;
+  }
+  return 0;
+}
 /** EBML header + a Segment of unknown size holding Info and Tracks only (no SeekHead or Cues that point outside a piece). */
 export async function webmInfo(src: ByteSource): Promise<WebmInfo | null> {
   const b = await src.read(0, Math.min(src.size, 1 << 20));
@@ -513,17 +553,18 @@ export async function webmInfo(src: ByteSource): Promise<WebmInfo | null> {
   if (!e || e.id !== ID.EBML) return null;
   const segO = e.hl + e.size, seg = ebmlAt(b, segO);
   if (!seg || seg.id !== ID.Segment) return null;
-  let o = segO + seg.hl, scale = 1e6;
+  let o = segO + seg.hl, scale = 1e6, delay = 0;
   const keep: Uint8Array[] = [];
   while (o < b.length) {
     const c = ebmlAt(b, o);
     if (!c) return null;
     if (c.id === ID.Cluster) {
       const segHead = new Uint8Array([0x18, 0x53, 0x80, 0x67, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
-      return { head: cat(b.subarray(0, segO), segHead, ...keep), scale: scale / 1e9, firstCluster: o };
+      return { head: cat(b.subarray(0, segO), segHead, ...keep), scale: scale / 1e9, firstCluster: o, delay };
     }
     if (c.size < 0) return null;
     if (c.id === ID.Info || c.id === ID.Tracks) keep.push(b.subarray(o, o + c.hl + c.size));
+    if (c.id === ID.Tracks) delay = webmDelay(b, o + c.hl, o + c.hl + c.size);
     if (c.id === ID.Info) {
       for (let p = o + c.hl; p < o + c.hl + c.size;) { const x = ebmlAt(b, p); if (!x || x.size < 0) break; if (x.id === ID.TimecodeScale) scale = uint(b, p + x.hl, x.size); p += x.hl + x.size }
     }
@@ -562,7 +603,9 @@ async function* webmPieces(src: ByteSource, info: WebmInfo, from: number): Async
     const after = nx && nx.end < src.size ? await cluster(nx.end) : null;
     const post = nx && after ? after.t - nx.t : 0;
     const a = (warm ?? first).o, z = post > 0 ? nx!.end : last.end;
-    yield { bytes: cat(info.head, await src.read(a, z)), t0: first.t, t1: nx ? nx.t : NaN, pre: warm ? first.t - warm.t : 0, post };
+    // Block times count the codec delay the decoder drops: the file's own clock is that much earlier.
+    const d = info.delay;
+    yield { bytes: cat(info.head, await src.read(a, z)), t0: Math.max(0, first.t - d), t1: nx ? nx.t - d : NaN, pre: warm ? first.t - warm.t : 0, post, delay: d };
     warm = last; cl = nx;
   }
 }

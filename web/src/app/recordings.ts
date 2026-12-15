@@ -278,7 +278,9 @@ async function analyse(id: number, src: ByteSource, mediaUrl: string, replace: b
   anProgress(id);
   try {
     setEstimate(known);
-    const [real, res] = await Promise.all([(known ? Promise.resolve(known) : mediaDuration(mediaUrl)).then(d => { setEstimate(d); return d }), analyzeBytes(src, f => { a.frac = f; anProgress(id) }, () => false, mediaUrl)]);
+    let [real, res] = await Promise.all([(known ? Promise.resolve(known) : mediaDuration(mediaUrl)).then(d => { setEstimate(d); return d }), analyzeBytes(src, f => { a.frac = f; anProgress(id) }, () => false, mediaUrl)]);
+    // Decoding tells the exact length; a browser guesses it for some formats (ADTS, MP3 without a header).
+    if (res.length && (!real || Math.abs(real - res.length) > Math.max(0.1, res.length * 0.002))) real = res.length;
     lastAn = { id, a: res.analysis, real };
     a.result = { ...proposal(res.analysis, real), peaks: toPeaks(res.analysis, 4000) };
     a.state = 'done';
@@ -1071,7 +1073,11 @@ export function initRecordings() {
       lastAn = { id, a, real: duration };
       analyses.set(id, { frac: 1, state: 'done', msg: '', replace: false, result: { ...proposal(a, duration), peaks: toPeaks(a, 4000) } });
     },
-    complete: async (id: number) => { await applyAnalysis(id); await refresh(); if (cur?.id === id) await openRec(id, false); else drawList() },
+    complete: async (id: number) => {
+      if (cur?.id === id) { const g = await api<Rec>('GET', `/api/recordings/${id}`); if (g.ok) cur = g.j }
+      await applyAnalysis(id); await refresh();
+      if (cur?.id === id) await openRec(id, false); else drawList();
+    },
     redraw: () => { drawList(); drawMain() },
   });
   bind();

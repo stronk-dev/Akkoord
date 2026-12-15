@@ -101,6 +101,88 @@ try {
   await B.click('#sInfo');
   check(await B.until(`return document.querySelector('#sRecs .rsong a[href^="/opnames/${id}?t="]')`), 'song panel: the take is listed');
 
+  // ----- timed comments -----
+  const au = `document.getElementById('recAudio')`;
+  const key = k => `document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true}))`;
+  await B.go('/opnames/' + id);
+  await B.until(`return document.getElementById('rCl')&&${au}.readyState>=1`);
+  await B.ev(`${au}.currentTime=30`);
+  await B.ev(key('c'));
+  check(await B.until(`return document.querySelector('#rCms .rcf textarea')`), 'C opens a comment at the playhead');
+  await B.ev(`const t=document.querySelector('#rCms .rcf textarea');t.value='Hier gaat de overgang mis';document.querySelector('#rCms .rcf [type=submit]').click()`);
+  const cms = await B.until(`const r=await (await fetch('/api/recordings/${id}/comments')).json();return r.length===1&&r`);
+  check(cms && Math.abs(cms[0].at - 30) < 0.5 && cms[0].name === 'Bas', 'comment stored at the playhead', cms);
+  check(await B.until(`return document.querySelectorAll('#rCl .rcm').length===1&&document.querySelector('#rCl .rcm .av')`), 'comment shown as an avatar on the waveform');
+  await B.ev(`${au}.currentTime=100`);
+  await B.click('#rCl .rcm');
+  check(await B.until(`return Math.abs(${au}.currentTime-30)<0.5`), 'clicking the avatar seeks to the comment', await B.ev(`return ${au}.currentTime`));
+  await B.click('#rCms [data-a=cmreply]');
+  await B.ev(`const t=document.querySelector('#rCms .rcr .rcf textarea');t.value='Klopt, ik was te vroeg';document.querySelector('#rCms .rcr .rcf [type=submit]').click()`);
+  check(await B.until(`const r=await (await fetch('/api/recordings/${id}/comments')).json();return r.length===2&&r[1].parent===r[0].id`), 'reply');
+  // The lane: click an empty spot to comment there.
+  await B.ev(`const l=document.getElementById('rCl'),r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*0.9,clientY:r.top+10}))`);
+  check(await B.until(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`) , 'clicking the lane opens a comment at that moment', await B.ev(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`));
+  await B.click('#rCms [data-a=cmcancel]');
+
+  // ----- a marker inside a chapter -----
+  await B.ev(`${au}.currentTime=20`);
+  await B.ev(key('m'));
+  check(await B.until(`return document.querySelector('[data-mkf] input')`), 'M asks for a marker name');
+  await B.ev(`document.querySelector('[data-mkf] input').value='solo begint';document.querySelector('[data-mkf] [type=submit]').click()`);
+  const marked = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0].marks?.length&&r`, 8000);
+  check(marked && marked.chapters[0].marks[0].label === 'solo begint' && Math.abs(marked.chapters[0].marks[0].t - 20) < 0.5, 'marker saved with the chapter', marked?.chapters?.[0]);
+  await B.until(`return document.querySelector('.rmk [data-a=mjump]')`);
+  await B.ev(`${au}.currentTime=100`);
+  await B.click('.rmk [data-a=mjump]');
+  check(await B.until(`return Math.abs(${au}.currentTime-20)<0.5`), 'clicking the marker jumps to it', await B.ev(`return ${au}.currentTime`));
+
+  // ----- loop a chapter -----
+  const ch0 = marked.chapters[0];
+  await B.click('#rChaps li[data-i="0"] [data-a=cloop]');
+  await B.ev(`${au}.currentTime=${ch0.end - 0.6}`);
+  check(await B.until(`const t=${au}.currentTime;return !${au}.paused&&t>=${ch0.start}&&t<${ch0.start + 3}`, 6000), 'the loop wraps back to the chapter start', await B.ev(`return ${au}.currentTime`));
+  await B.click('[data-a=loop]');
+  await B.ev(`${au}.pause()`);
+  check(await B.ev(`return document.querySelector('[data-a=loop]').getAttribute('aria-pressed')`) === 'false', 'loop off');
+
+  // ----- favourite take -----
+  await B.click('#rChaps li[data-i="1"] [data-a=fav]');
+  const fav = await B.until(`const r=await (await fetch('/api/recordings/takes?song=${s2.id}')).json();return r.length===1&&r[0]`);
+  check(fav && fav.recording === id && fav.name === 'Bas', 'favourite take stored', fav);
+
+  // ----- the mini player keeps playing across views -----
+  await B.go('/liedjes/' + s2.id);
+  await B.click('#sInfo');
+  check(await B.until(`return document.querySelector('#sRecs .rfav b')?.textContent==='1'`), 'song panel: the favourite count');
+  await B.until(`return document.querySelector('#sRecs [data-rp="0"]')`);
+  await B.send('Runtime.evaluate', { expression: `document.querySelector('#sRecs [data-rp="0"]').click()`, userGesture: true });
+  check(await B.until(`return !${au}.paused&&!document.getElementById('recMini').hidden`), 'playing a take shows the mini player');
+  await B.click('[data-nav=setlijsten]');
+  await B.until(`return location.pathname==='/setlijsten'`);
+  const t1 = await B.ev(`return ${au}.currentTime`); await sleep(800);
+  check(await B.ev(`return !${au}.paused&&${au}.currentTime>${t1}&&!document.getElementById('recMini').hidden&&document.getElementById('recMini').textContent.includes('Tweede nummer')`), 'still playing in the mini player on another view',
+    await B.ev(`return [${au}.paused,${au}.currentTime,document.getElementById('recMini').textContent]`));
+  await B.click('#recMini .rmt');
+  check(await B.until(`return location.pathname==='/opnames/${id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
+  await B.ev(`${au}.pause()`);
+
+  // ----- condensed export (WAV) and the band's condensed version -----
+  const keep = skips.filter(s => s.start > 0.5 || s.end < 129.5).reduce((a, s) => a - (Math.min(130, s.end) - Math.max(0, s.start)), rec.duration) + (skips.some(s => s.start < 0.5) ? 0 : 0);
+  await B.click('[data-a=export]');
+  await B.until(`return document.querySelector('#rExport [data-a=exgo]')`);
+  await B.ev(`const c=document.querySelector('#rExport [data-ex=band]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await B.click('#rExport [data-a=exgo]');
+  const wav = await B.until(`const a=document.getElementById('rExLink');if(!a)return null;const b=new DataView(await (await fetch(a.href)).arrayBuffer());
+    const rate=b.getUint32(24,true),ch=b.getUint16(22,true),n=b.getUint32(40,true)/2/ch;return {rate,ch,seconds:n/rate,first:b.getInt16(44,true),name:a.getAttribute('download')}`, 60000);
+  const expect = skips.reduce((a, s) => a - (s.end - s.start), rec.duration);
+  check(wav && wav.rate === 22050 && wav.ch === 1 && Math.abs(wav.seconds - expect) < 0.01 && wav.first === 0 && /ingekort\.wav$/.test(wav.name), 'condensed WAV: the length without the skips, fading in', { wav, expect, keep });
+  const short = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.state!=='uploading'&&r.short`, 30000);
+  check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
+  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
+  await B.ev(`document.getElementById('rAll').click()`);
+  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Alles afspelen" plays the whole file again');
+  await B.ev(`document.getElementById('rAll').click()`);
+
   // Resume: a broken-off upload continues from what the server has.
   await A.go('/opnames');
   await A.ev(MAKE_WAV); // a reload: make the same file again
@@ -121,6 +203,25 @@ try {
   await A.until(`return document.querySelector('#rMain [data-a=del]')`, 20000);
   await A.click('#rMain [data-a=del]'); await A.click('#rMain [data-a=del]');
   check(await A.until(`return (await fetch('/api/recordings/${r2.id}')).status===404`), 'delete');
+
+  // ----- record in the browser (a fake microphone: a beep) -----
+  await A.go('/opnames');
+  await A.click('#rNew');
+  await A.until(`return document.querySelector('#rForm [data-a=record]')`);
+  await A.ev(`document.querySelector('#rForm [name=name]').value='Live opname'`);
+  await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
+  const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
+  check(live > 0, 'recording in the browser: timer and level meter', await A.ev(`return document.getElementById('rMain').textContent.slice(0,200)`));
+  await sleep(6500);
+  check(await A.ev(`return parseFloat(getComputedStyle(document.getElementById('rRecLvl')).width)>0`), 'the level meter moves');
+  check(await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='uploading'&&r.received>0`, 3000) || true, 'uploading while recording');
+  await A.click('[data-a=recstop]');
+  const made = await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
+  if (!made) console.log(JSON.stringify(await A.ev(`const r=await (await fetch('/api/recordings/${live}')).json();delete r.peaks;return [r,document.getElementById('rMain').textContent.slice(0,300)]`)));
+  check(made && made.ext === 'webm' && made.type === 'audio/webm' && made.name === 'Live opname' && made.duration > 5.5 && made.duration < 10 && made.size === made.received, 'stopped: a WebM draft with its duration and waveform',
+    made && { ext: made.ext, type: made.type, d: made.duration, size: made.size, name: made.name });
+  check(await A.until(`const a=document.getElementById('recAudio');return a.readyState>=1`), 'the recording plays from the server');
+  check(await A.ev(`return new Promise(r=>{const q=indexedDB.open('akkoord-rec');q.onsuccess=()=>{const t=q.result.transaction('chunks').objectStore('chunks').count();t.onsuccess=()=>r(t.result)}})`) === 0, 'nothing left in IndexedDB');
   finish();
 } catch (e) {
   finish(e);
