@@ -45,10 +45,10 @@ try {
   await A.ev(`const dt=new DataTransfer();dt.items.add(window.__wav);const i=document.getElementById('rFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   await A.until(`return !document.querySelector('#rForm [type=submit]').disabled`);
   await A.click('#rForm [type=submit]');
-  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)/.exec(location.pathname);return m&&+m[1]`, 8000);
+  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]`, 8000);
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length===2&&r`, 60000);
   check(rec && rec.chapters.length === 2, 'upload analysed: two songs', rec?.chapters);
-  check(await A.until(`return location.pathname==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&document.getElementById('reMain')`, 10000), 'after the upload the editor opens (its own full-window shell, own route)');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&document.getElementById('reMain')`, 10000), 'after the upload the editor opens (its own full-window shell, own route)');
   check(rec && rec.peak_ref < -15 && rec.peak_ref > -40, 'levels: the analysis measured how quiet the file is (peak_ref)', rec?.peak_ref);
 
   const au = `document.getElementById('recAudio')`;
@@ -261,15 +261,24 @@ try {
 
   // ----- Klaar: back to listening, which skips again -----
   await A.click('[data-e=done]');
-  check(await A.until(`return location.pathname==='/opnames/${id}'&&document.getElementById('recEd').hidden&&document.querySelector('#rMain [data-a=edit]')`), 'Klaar: back to the simple listening view');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}'&&document.getElementById('recEd').hidden&&document.querySelector('#rMain [data-a=edit]')`), 'Klaar: back to the simple listening view');
   await A.ev(`${au}.currentTime=3`);
   await A.send('Runtime.evaluate', { expression: `document.getElementById('rPlay').click()`, userGesture: true });
   check(await A.until(`return ${au}.currentTime>14`, 4000), 'listening skips the talk again', await A.ev(`return ${au}.currentTime`));
   await A.ev(`${au}.pause()`);
   await A.click('#rMain [data-a=edit]');
-  check(await A.until(`return location.pathname==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden`), 'Bewerken opens the editor again');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden`), 'Bewerken opens the editor again');
   await A.ev(`history.back()`);
-  check(await A.until(`return location.pathname==='/opnames/${id}'&&document.getElementById('recEd').hidden`), 'the browser\'s back button leaves the editor');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}'&&document.getElementById('recEd').hidden`), 'the browser\'s back button leaves the editor');
+  // The session's workspace: from the library (Mijn bronnen) a private source opens straight in the editor,
+  // whose toolbar holds the publishing; its listening view has no list of buttons per song.
+  check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.reds')&&!m.querySelector('#rChaps,[data-a=cplay],[data-a=ckeep],[data-a=fav]')`), 'the source\'s listening view: a summary, no per-song buttons');
+  await A.go('/opnames');
+  await A.click('#rLib [data-mode=bronnen]');
+  await A.until(`return document.querySelector('#rList [data-id="${id}"]')`);
+  await A.click(`#rList [data-id="${id}"]`);
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&document.querySelector('#rePub')&&document.querySelector('#reSide .re-segs .re-chip.none')`),
+    'Mijn bronnen: the session opens in the editor, with "Selectie publiceren" and a chip per song');
   finish();
 } catch (e) {
   finish(e);

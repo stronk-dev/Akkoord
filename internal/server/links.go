@@ -41,13 +41,22 @@ func (s *server) claim(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	tok, err := s.st.Claim(r.Context(), req.Ticket)
+	acct := s.signedInAccount(r)
+	tok, id, err := s.st.Claim(r.Context(), req.Ticket, acct)
 	if errors.Is(err, store.ErrWaiting) {
 		w.WriteHeader(202)
 		return
 	}
+	if errors.Is(err, store.ErrAlreadyMember) {
+		writeErr(w, http.StatusConflict, "already a member")
+		return
+	}
 	if err != nil {
 		linkError(w, err)
+		return
+	}
+	if tok == "" {
+		s.joinedBand(w, r, acct, id)
 		return
 	}
 	s.signedIn(w, r, tok)
@@ -169,4 +178,15 @@ func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
 			a.mu.Unlock()
 		}
 	}
+}
+
+// every is limit for calls that cost something even when they succeed
+// (opening a pairing request): each one counts against the minute's budget.
+func (a *attempts) every(next http.HandlerFunc) http.HandlerFunc {
+	return a.limit(func(w http.ResponseWriter, r *http.Request) {
+		next(w, r)
+		if lr, ok := w.(*linkResponse); ok {
+			lr.failed = true
+		}
+	})
 }

@@ -20,8 +20,8 @@ try {
   check(!(await A.ev(`return document.getElementById('inbox').hidden`)), 'invite: banner shown');
   check((await A.text('#inbT')).includes('Testband'), 'invite: names the band');
   await A.type('#inbName', 'Anna'); await A.ev(`document.querySelector('#inbA .pri').click()`);
-  check(await A.until(`return document.getElementById('who').textContent.includes('Testband')`), 'joined: shell shows band');
-  check(await A.ev(`return location.pathname`) === '/liedjes', 'joined: lands on Liedjes');
+  check(await A.until(`return document.getElementById('bandBtn')?.textContent.includes('Testband')`), 'joined: shell shows band');
+  check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === '/liedjes', 'joined: lands on Liedjes');
   check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.rev===1&&r.settings.chordBold===false`), 'settings: old device settings seed the account',
     await A.ev(`return (await fetch('/api/me/settings')).json()`));
 
@@ -32,13 +32,13 @@ try {
   check(['Mijn profiel', 'Instellingen', 'Account', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))), 'ik-menu: profile, settings, account, sign out', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
-  check(await A.until(`return location.pathname==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings [data-set=instrument]')`), 'ik-menu: Instellingen is its own page');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings [data-set=instrument]')`), 'ik-menu: Instellingen is its own page');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
   check((items||[]).some(t => t.startsWith('Account')), 'ik-menu: right click opens it too', items);
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account')).click()`);
-  check(await A.until(`return location.pathname==='/ik/account'&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account page (recovery, devices)');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/account'&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account page (recovery, devices)');
   await A.go('/ik');
   check(await A.until(`return !!document.querySelector('#ikProfile #prName')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='profiel'`), 'ik: /ik is Mijn profiel');
   await A.go('/grepen');
@@ -87,7 +87,7 @@ try {
   check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: survives reload');
   await A.send('Page.bringToFront');
   await A.pull();
-  check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname, document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));
+  check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));
   await A.click('[data-allow]');
   await B.send('Page.bringToFront');
   check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');
@@ -139,7 +139,7 @@ try {
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
   await A.click('#whoBtn');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Mijn profiel')).click()`);
-  await A.until(`return location.pathname==='/ik'&&!!document.querySelector('#ikProfile [data-prole="zang"]')`);
+  await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik'&&!!document.querySelector('#ikProfile [data-prole="zang"]')`);
   await A.click('[data-prole="zang"]');
   await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')`);
   await A.go('/planner/' + day.slice(0, 7));
@@ -242,7 +242,7 @@ try {
   await C.go(link.replace(BASE, ''));
   check((await C.text('#inbT')).includes('collectie met je gedeeld'), 'share: anonymous visitor offered the collectie');
   await C.ev(`document.querySelector('#inbA .pri').click()`); await sleep(400);
-  check(await C.ev(`return location.pathname`) === '/grepen' && (await C.setNames()).some(n => /^Versie [AB]$/.test(n)), 'share: imported for anonymous visitor', await C.setNames());
+  check(await C.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === '/grepen' && (await C.setNames()).some(n => /^Versie [AB]$/.test(n)), 'share: imported for anonymous visitor', await C.setNames());
   check(await C.ev(`return (await fetch('/api/sheets')).status`) === 401, 'share: anonymous has no API access');
 
   // Legacy code links still import.
@@ -266,17 +266,12 @@ try {
   await A.go('/ik/account'); await A.until(`return document.querySelector('[data-b=dev]')`);
   await A.click('[data-b=dev]');
   const dev = await A.until(`return document.querySelector('#devMsg a')?.pathname`);
-  check(/^\/d\/[a-z]+-\d\d-[a-z]+$/.test(dev), 'device link: readable code');
+  check(/^\/d\/[2-9A-Z]{8}$/.test(dev), 'device link: short typeable code', dev);
   const D = await page();
   await D.go(dev);
-  check((await D.text('#inbT')).includes('koppelen'), 'device link: offers pairing');
+  check((await D.text('#inbT')).includes('inloggen'), 'device link: offers to sign in', await D.text('#inbT'));
   check(await D.ev(`return document.getElementById('inbName').hidden`), 'device link: no name asked');
   await D.click('#inbA .pri');
-  const devicePin = await D.until(`return document.querySelector('#inbT .plate')?.textContent`);
-  await A.send('Page.bringToFront'); await A.pull();
-  check(await A.until(`return document.querySelector('#devRequests .plate')?.textContent===${JSON.stringify(devicePin)}`), 'pairing: owner sees matching number (Account)');
-  await A.click('[data-allow]');
-  await D.send('Page.bringToFront');
   const dme = await D.until(`const r=await fetch('/api/me');return r.ok&&(await r.json())`);
   check(dme && dme.name === 'Anna', 'device link: second device is Anna');
   check((await A.ev(`return (await (await fetch('/api/members')).json()).length`)) === 2, 'device link: no new member');
@@ -292,7 +287,7 @@ try {
   // (Headless background pages are hidden, so their live channel is closed: open the page again.)
   await D.go('/liedjes');
   check(await D.until(`return getComputedStyle(document.documentElement).getPropertyValue('--ak-chord').trim()==='#1f45c7'`, 9000), 'settings: second device of the same member follows',
-    await D.ev(`return [getComputedStyle(document.documentElement).getPropertyValue('--ak-chord'), localStorage.getItem('akkoord.settings'), localStorage.getItem('akkoord.settings.sync'), document.hidden, location.pathname, await (await fetch('/api/me/settings')).text(), await (await fetch('/api/me')).text()]`));
+    await D.ev(`return [getComputedStyle(document.documentElement).getPropertyValue('--ak-chord'), localStorage.getItem('akkoord.settings'), localStorage.getItem('akkoord.settings.sync'), document.hidden, location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), await (await fetch('/api/me/settings')).text(), await (await fetch('/api/me')).text()]`));
   check(await B.ev(`return (await (await fetch('/api/me/settings')).json()).settings.chordColor===undefined`), 'settings: another member is not affected');
   // Device override: stage letters only on this device; the account value elsewhere is untouched.
   await D.go('/ik/instellingen');
@@ -325,7 +320,7 @@ try {
     await A.ev(`return document.querySelector('.bhead')?.textContent`));
   await A.go('/band/instellingen');
   await A.type('#bNameIn', 'Testband Plus');
-  check(await A.until(`return document.getElementById('who').textContent.includes('Testband Plus')&&document.getElementById('bName').textContent==='Testband Plus'`), 'band settings: rename shows in the header');
+  check(await A.until(`return document.getElementById('bandBtn').textContent.includes('Testband Plus')&&document.getElementById('bName').textContent==='Testband Plus'`), 'band settings: rename shows in the header');
   await B.send('Page.bringToFront'); await B.go('/band');
   check(await B.until(`return document.getElementById('bName')?.textContent==='Testband Plus'&&document.querySelector('.bhead .bbio')?.textContent.startsWith('Wij spelen')&&!!document.querySelector('.bhead img.blogo')`), 'band profile: B sees name, bio and logo');
   await A.send('Page.bringToFront');

@@ -129,7 +129,7 @@ try {
   check((await picks('Refrein')).length === 3, 'section panel: Refrein picks written', await picks('Refrein'));
 
   // ---------- B from the trainer on the collectie ----------
-  const lid = await A.ev(`return JSON.parse(localStorage['akkoordkaart.v1']).sets.find(s=>s.name==='Vier')?.id`);
+  const lid = await A.ev(`return JSON.parse(localStorage['akkoordkaart.v1.'+location['pathname'].split('/')[2]]).sets.find(s=>s.name==='Vier')?.id`);
   await A.go(`/oefenen?bron=coll:${lid}`);
   check(await A.until(`const b=document.getElementById('prFind');return b&&!b.hidden`, 10000), 'trainer on a collectie: Waar zit deze reeks?');
   await A.click('#prFind');
@@ -145,7 +145,7 @@ try {
   await A.type('#rkTitle', 'Vier rond');
   check(await A.until(`return document.getElementById('rkPre').textContent.includes('| G . . . | % | D . . . | % |')`), 'seed: bars per chord editable');
   await A.click('#rkMake');
-  const nid = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname);return m&&+m[1]!==${song.id}&&+m[1]`, 10000);
+  const nid = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]!==${song.id}&&+m[1]`, 10000);
   check(nid > 0, 'seed: song created and opened', nid);
   const nd = await A.ev(`return (await fetch('/api/songs/${nid}')).json()`);
   check(/^Titel: Vier rond\n\n\[Couplet\]\n\| G \. \. \. \| % \| D \. \. \. \| % \|\n\| Em/.test(nd.body), 'seed: chord-only text', nd.body);

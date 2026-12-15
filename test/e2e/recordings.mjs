@@ -56,7 +56,7 @@ try {
   await A.click(`.pday[data-day="${DAY}"] .dn`);
   check(await A.until(`return !!document.querySelector('#plRecs a[href="/opnames?dag=${DAY}"]')`), 'planner day: recordings section with an add link');
   await A.click(`#plRecs a[href="/opnames?dag=${DAY}"]`);
-  check(await A.until(`return location.pathname==='/opnames'&&document.getElementById('vRec').classList.contains('active')&&document.querySelector('#rForm [name=day]')?.value==='${DAY}'`), 'add link opens the upload form for that day');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.getElementById('vRec').classList.contains('active')&&document.querySelector('#rForm [name=day]')?.value==='${DAY}'`), 'add link opens the upload form for that day');
   check(await A.ev(`return document.querySelector('[data-nav=opnames]').classList.contains('on')`), 'rail: Opnames is on');
 
   // Pick the file; the form keeps the planner's day and picks its only event.
@@ -66,7 +66,7 @@ try {
     await A.ev(`const f=document.getElementById('rForm');return f&&[f.querySelector('[name=event]').value,f.querySelector('[name=day]').value,f.querySelector('[name=name]').value]`));
   await A.ev(`window.__chunks=[];const f0=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('/chunk'))window.__chunks.push(String(u));return f0(u,o)}`);
   await A.click('#rForm [type=submit]');
-  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname);return m&&+m[1]`, 8000);
+  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]`, 8000);
   check(id > 0, 'upload starts: URL points at the recording', id);
 
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length&&r.peaks.length&&r`, 60000);
@@ -78,7 +78,7 @@ try {
   check(chs.length === 2 && Math.abs(chs[0].start - 15) < 3 && Math.abs(chs[0].end - 65) < 3 && Math.abs(chs[1].start - 80) < 3 && chs[1].end > 127, 'analysis: two songs as chapters', chs);
   check(skips.length >= 2 && skips.some(s => s.start < 1 && Math.abs(s.end - 15) < 3) && skips.some(s => Math.abs(s.start - 65) < 3 && Math.abs(s.end - 80) < 3), 'analysis: the talk and silence as skips', skips);
   check(rec && rec.peaks.length > 100 && rec.peaks.length <= 8000, 'waveform peaks stored', rec?.peaks.length);
-  check(await A.until(`return location.pathname==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&[...document.querySelectorAll('#reSide .re-segs [data-si]')].filter(b=>b.textContent.startsWith('Nummer')).length===2`), 'after the upload the editor opens with the songs');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&[...document.querySelectorAll('#reSide .re-segs [data-si]')].filter(b=>b.textContent.startsWith('Nummer')).length===2`), 'after the upload the editor opens with the songs');
 
   // Chapters get the setlist's songs, in order, breaks skipped.
   await A.click('[data-e=assign]');
@@ -93,18 +93,33 @@ try {
   check(await B.ev(`return (await fetch('/api/recordings/${id}')).status`) === 404, 'own round: another member gets 404 for the recording');
   check(await B.ev(`return (await fetch('/api/recordings/${id}/audio')).status`) === 404, 'own round: and for its audio');
   check(await B.ev(`return (await (await fetch('/api/recordings')).json()).length`) === 0, 'own round: not in the band\'s list');
-  check(await A.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.own')&&!document.querySelector('[data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round without an exposed full-source action');
+  for (const k of ['band', 'takes', 'bronnen', 'alles'])
+    check((await B.ev(`return (await (await fetch('/api/recordings/library?kind=${k}&archived=all')).json()).total`)) === 0, `own round: not in the band's library (${k})`);
+  check(await B.until(`return document.querySelector('#rLib .rl-headrow')&&!document.querySelector('#rList [data-id="${id}"]')`), 'own round: not in the library of others');
+  // The library: the band's things first; the uploader's own source under "Mijn bronnen".
+  check(await A.until(`return document.querySelector('#rLib [data-mode=sessies][aria-pressed=true]')&&!document.querySelector('#rList [data-id="${id}"]')`), 'the library opens on Sessies: no private source among the band\'s things');
+  await A.click('#rLib [data-mode=bronnen]');
+  check(await A.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.own')&&!document.querySelector('#rMain [data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Mijn bronnen, without an exposed full-source action');
+  // Opening a source from the library lands in its editor (the session's workspace).
+  await A.click(`#rList [data-id="${id}"]`);
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden`), 'opening a session from the library lands in the editor for its uploader');
+  await A.click('[data-e=done]');
+  await A.until(`return document.getElementById('recEd').hidden`);
+  check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.rbar .pri')?.dataset.a==='edit'&&!m.querySelector('#rChaps')&&!m.querySelector('[data-a=cplay],[data-a=fav],[data-a=ckeep],[data-a=cloop]')&&m.querySelector('.reds')`),
+    'the source\'s listening view is minimal: Bewerken first, a summary, no list of per-song buttons');
   await B.go('/planner/' + DAY.slice(0, 7));
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   await B.until(`return document.querySelector('#plRecs a.add')`);
   check(!(await B.ev(`return !!document.querySelector('#plRecs a[href="/opnames/${id}"]')`)), 'own round: not on the planner day of others');
 
   // ----- "Selectie publiceren": the second song as its own recording (a take) for the band -----
-  await A.go('/opnames/' + id);
-  await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`);
-  check(await A.ev(`return document.querySelector('#rMain .rhead .row .pri')?.dataset.a`) === 'edpub', 'publishing a selection is the own round\'s primary action');
-  check(await A.ev(`return [...document.querySelectorAll('#rChaps .rpub')].map(e=>e.textContent).join('|')`) === 'niet gepubliceerd|niet gepubliceerd', 'each chapter shows it is not published yet');
-  await A.click('#rMain [data-a=edpub]');
+  // Publishing lives in the editor: a chip per song and one action in the toolbar.
+  await A.go('/opnames/' + id + '/bewerken');
+  await A.until(`return document.querySelector('#rePub:not([disabled])')`);
+  check(await A.ev(`return document.getElementById('rePubL').textContent`) === 'Selectie publiceren', 'the editor\'s toolbar: Selectie publiceren');
+  check(await A.until(`return [...document.querySelectorAll('#reSide .re-segs .re-chip')].map(e=>e.textContent).join('|')==='niet gepubliceerd|niet gepubliceerd'`), 'editor: each song has a chip "niet gepubliceerd"',
+    await A.ev(`return [...document.querySelectorAll('#reSide .re-segs .re-chip')].map(e=>e.textContent)`));
+  await A.click('#rePub');
   await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
   await A.click('#rReview [data-pick=none]');
   check(await A.ev(`return document.querySelector('#rReview [data-pick=publish]').disabled`), 'an empty selection cannot be published');
@@ -117,25 +132,31 @@ try {
     'the band gets a separate recording: only the chosen song, from 0', take && { chapters: take.chapters, keep2 });
   check(take && !('source' in take) && !('source_id' in take) && !('source_chapter' in take) && !named.chapters.some(c => JSON.stringify(take).includes(c.id)), 'nothing in it points back at the source', take);
   check(await B.ev(`return (await fetch('/api/recordings/${id}')).status`) === 404 && await B.ev(`return (await fetch('/api/recordings/${id}/audio')).status`) === 404, 'the source stays private');
-  check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')&&document.querySelector('#rMain [data-a=srcdel]')`, 20000), 'the source shows what was published and offers to free its space');
-  check(await A.until(`return [...document.querySelectorAll('#rChaps .rpub')].map(e=>e.textContent).join('|')==='gepubliceerd'&&document.querySelector('#rChaps .rpub a')?.getAttribute('href')==='/opnames/${take.id}'`), 'the published chapter says so and links to its take');
+  check(await A.until(`return [...document.querySelectorAll('#reSide .re-segs .re-chip')].map(e=>e.textContent).join('|')==='niet gepubliceerd|gepubliceerd →'&&document.querySelector('#reSide .re-segs a.re-chip.published')?.getAttribute('href')==='/opnames/${take.id}'`, 20000), 'editor: the published song\'s chip says so and links to its take',
+    await A.ev(`return [...document.querySelectorAll('#reSide .re-segs .re-chip')].map(e=>e.outerHTML)`));
+  await A.go('/opnames/' + id);
+  check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')`, 20000), 'the source\'s summary: what was published');
+  await A.click('#rMain [data-a=more]');
+  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Bron verwijderen)');
   // The editor links source and take, for the uploader; the band never learns the source.
   await A.go('/opnames/' + id + '/bewerken');
   check(await A.until(`return document.querySelector('#reSrc .re-eds a[href="/opnames/${take.id}"]')`), 'the editor of the source: "Gepubliceerd als" links to the take');
   await A.go('/opnames/' + take.id + '/bewerken');
   check(await A.until(`return document.querySelector('#reSrc .re-ed[href="/opnames/${id}"]')?.textContent.includes('Editie van')`), 'the uploader\'s editor of the take: "Editie van" the source');
   check(!('source' in await B.ev(`return await (await fetch('/api/recordings/${take.id}')).json()`)), 'the band gets no source link');
-  await A.go('/opnames/' + id);
-  await A.until(`return document.querySelector('#rMain [data-a=edpub]')`);
+  await A.go('/opnames/' + id + '/bewerken');
+  await A.until(`return document.querySelector('#rePub:not([disabled])')`);
   // Publishing again without changes does nothing.
   await A.ev(`document.getElementById('toast').hidden=true`);
-  await A.click('#rMain [data-a=edpub]');
+  await A.click('#rePub');
   await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
   await A.click('#rReview [data-pick=publish]');
   check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&/al gepubliceerd, ongewijzigd/i.test(t.textContent)`), 'publishing again unchanged: "al gepubliceerd, ongewijzigd"');
   check(await B.ev(`return (await (await fetch('/api/recordings')).json()).length`) === 1, 'no second take');
   await B.go('/opnames/' + take.id);
-  check(await B.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===1&&document.querySelector('#rList [data-id="${take.id}"] .rbadge.sel')`), 'the band opens it: one chapter, marked as a take');
+  check(await B.until(`return document.querySelector('#rList [data-id="${take.id}"].cur')&&document.querySelector('#rMain .rhead h2 .tname')?.textContent==='Tweede nummer'`), 'the band opens it from the library: the take, highlighted in the list');
+  check(await B.until(`const m=document.getElementById('rMain');return m.querySelector('[data-a=fav]')&&m.querySelector('[data-a=ref]')&&m.querySelector('[data-a=keep]')&&m.querySelector('[data-a=ab]')&&m.querySelector('.rpills .tpill')&&m.querySelector('#rCms')
+    &&!m.querySelector('[data-a=edit],[data-a=edpub],[data-a=pubupd],#rChaps,[data-a=cplay],[data-a=ckeep]')`), 'a bandmate\'s take page is a clean listening page: favourite, reference, Bewaard, A/B, pills, conversation; no editor buttons');
   check(await B.until(`const a=document.getElementById('recAudio');return a.readyState>=1&&a.duration<${keep2 + 1}&&a.duration>${keep2 - 1}`, 20000), 'its audio is just that song', await B.ev(`return document.getElementById('recAudio').duration`));
   // ----- the take and its private source, seen by the band and by the uploader (TAKES.md §9 step 1) -----
   // The header stacks: no part overlaps another, nothing sticks out sideways (a class clash once made it four columns).
@@ -150,11 +171,11 @@ try {
     await B.go('/opnames/' + take.id);
     check(await B.until(headOk), `take header at ${w}px: title, facts and buttons do not overlap`, await B.ev(headWhy));
     await A.go('/opnames/' + id);
-    check(await A.until(`return document.querySelector('#rMain .reds [data-a=srcdel]')&&(()=>{${headOk}})()`), `source header at ${w}px: the "Bron verwijderen" note does not run under the buttons`, await A.ev(headWhy));
+    check(await A.until(`return document.querySelector('#rMain .reds')&&(()=>{${headOk}})()`), `source header at ${w}px: the summary does not run under the buttons`, await A.ev(headWhy));
   }
   await B.size(1400, 900); await A.size(1400, 900);
   await B.go('/opnames/' + take.id);
-  check(await B.until(`const l=document.querySelector('#rList [data-id="${take.id}"] .small');return l&&!/nrs|nummer/.test(l.textContent)`), 'the list: a take shows no "1 nrs"');
+  check(await B.until(`const l=document.querySelector('#rList [data-id="${take.id}"]');return l&&!l.querySelector('.rl-nrs')&&!/\\d+ (nrs|nummers?)/.test(l.querySelector('.c-name').textContent)`), 'the list: a take shows no "1 nrs"');
   check(!(await B.ev(`return !!document.querySelector('#rMain .rsrc')`)) && !(await B.ev(`return document.getElementById('rMain').textContent.includes('Editie van')`)), 'the band sees no "Editie van" on the take');
   await A.go('/opnames/' + take.id);
   check(await A.until(`return document.querySelector('#rMain .rsrc a[href="/opnames/${id}"]')?.closest('p').textContent.includes('Editie van')`), 'the uploader, listening to the take: "Editie van" links to the source');
@@ -183,7 +204,7 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>/publiceerde 1 take/.test(l.textContent))`), 'the bell: "Anna publiceerde 1 take"');
   await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>/publiceerde/.test(b.textContent)).click()`);
-  check(await B.until(`return location.pathname==='/opnames/sessie/${batch}'&&document.querySelector('#rMain .rbtakes a[href="/opnames/${take.id}"]')`), 'the notice opens the sessie with its take');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/${batch}'&&document.querySelector('#rMain .rbtakes a[href="/opnames/${take.id}"]')`), 'the notice opens the sessie with its take');
   check(!(await B.ev(`return document.getElementById('rMain').textContent.includes('Eerste nummer')`)), 'the sessie shows nothing of the source (its other song)');
   await B.click('#rMain [data-a=ball]');
   check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&!document.getElementById('recMini').hidden`, 8000), 'Alles afspelen: the takes play in the mini player');
@@ -192,12 +213,15 @@ try {
   check(await B.until(`const c=document.querySelector('#tConv .cvcard.k-sessie');return c&&c.textContent.includes(${JSON.stringify(take.name)})&&c.textContent.includes('1 take')`), 'Algemeen: the sessie as a card with its take');
   // J2/Q7: the list by sessie, a "Per liedje" toggle, the source under "Mijn bronnen".
   await B.go('/opnames');
-  check(await B.until(`return document.querySelector('#rList .rbatch a[href="/opnames/sessie/${batch}"]')&&document.querySelector('#rList .rbatch [data-id="${take.id}"]')`), 'Opnames: the take sits under its sessie');
-  await B.click('#rList [data-mode=liedjes]');
-  check(await B.until(`const g=[...document.querySelectorAll('#rList .rsg')].find(g=>g.textContent.includes('Tweede nummer'));return g&&g.querySelector('[data-id="${take.id}"]')`), 'Per liedje: the take under its song');
-  await B.click('#rList [data-mode=sessies]');
+  check(await B.until(`const g=document.querySelector('#rList .rbatch a[href="/opnames/sessie/${batch}"]')?.closest('.rl-grouprow');return g&&g.nextElementSibling?.dataset.id==='${take.id}'`), 'Opnames: the take sits under its sessie');
+  await B.click('#rLib [data-mode=liedjes]');
+  check(await B.until(`const g=[...document.querySelectorAll('#rList .rsg')].find(g=>g.textContent.includes('Tweede nummer'));return g&&g.nextElementSibling?.dataset.id==='${take.id}'`), 'Per liedje: the take under its song');
+  await B.click('#rLib [data-mode=sessies]');
   await A.go('/opnames');
-  check(await A.until(`return document.querySelector('#rList .rown [data-id="${id}"]')&&!document.querySelector('#rList .rmain [data-id="${id}"]')`), 'the uploader: her private source under "Mijn bronnen"');
+  await A.click('#rLib [data-mode=bronnen]');
+  check(await A.until(`return document.querySelector('#rList [data-id="${id}"]')&&!document.querySelector('#rList [data-id="${take.id}"]')`), 'the uploader: her private source under "Mijn bronnen"');
+  await A.click('#rLib [data-mode=sessies]');
+  check(await A.until(`return document.querySelector('#rList [data-id="${take.id}"]')&&!document.querySelector('#rList [data-id="${id}"]')`), '… and not among the band\'s sessies');
   // J3/Q4: Bas picks the take as the band's reference; who and when show.
   await B.go('/opnames/' + take.id);
   await B.until(`return document.querySelector('#rMain [data-a=ref]')`);
@@ -241,7 +265,7 @@ try {
   await A.ev(`document.querySelector('#sLinks [data-play]').click()`);
   check(await A.until(`return document.querySelector('#dkSrc [data-src=ref]')?.textContent.includes('Referentie-take')`), 'Meespelen offers the reference take');
   await A.click('#dkSrc [data-src=ref]');
-  check(await A.until(`return document.getElementById('plAudio')?.src.includes('/api/recordings/${take.id}/audio')`), 'Meespelen plays the reference take');
+  check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${take.id}/audio')`), 'Meespelen plays the reference take');
   await A.ev(`document.querySelector('#dock [data-a=close]')?.click()`);
   // J6/Q9: "Luisteren" on the setlist plays the songs' takes in order (the reference; the newest otherwise).
   await B.go('/setlijsten/' + set.id);
@@ -280,23 +304,25 @@ try {
     const pillTexts = (P, sel) => P.ev(`return [...document.querySelectorAll(${JSON.stringify(sel)} + ' .tpill')].map(p=>p.textContent.trim())`);
     // The list, Per liedje: song, sessie, event and setlist pills.
     await B.go('/opnames');
-    await B.click('#rList [data-mode=liedjes]');
-    const row = `#rList .rsg [data-id="${warm.id}"]`;
+    await B.click('#rLib [data-mode=liedjes]');
+    await B.until(`return document.querySelector('#rList .rsg')`);
+    const row = `#rList .rl-item[data-id="${warm.id}"]`;
     check(await B.until(`const b=document.querySelector('${row}');return b&&b.querySelector('.tname')?.textContent==='Eerste nummer'&&b.querySelector('.tsub')?.textContent==='warmup'`), 'list: "Eerste nummer" with subtitle "warmup"');
-    const lp = await pillTexts(B, `#rList .rsg li:has(> [data-id="${warm.id}"])`);
-    check(lp.includes('Eerste nummer') && lp.some(t => t.startsWith('Sessie ')) && lp.some(t => t.startsWith('Repetitie ')) && lp.includes('Repetitieset'), 'list: pills for the song, sessie, event and setlist', lp);
-    await B.click('#rList [data-mode=sessies]');
+    const lp = await pillTexts(B, row);
+    const gh = await B.ev(`let g=document.querySelector('${row}');while(g&&!g.classList.contains('rsg'))g=g.previousElementSibling;return g?.textContent??''`);
+    check(gh.includes('Eerste nummer') && lp.some(t => t.startsWith('Sessie ')) && lp.some(t => t.startsWith('Repetitie ')) && lp.includes('Repetitieset'), 'list: under its song, with pills for the sessie, event and setlist', { gh, lp });
+    await B.click('#rLib [data-mode=sessies]');
     // The take page header.
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead h2');return h?.querySelector('.tname')?.textContent==='Eerste nummer'&&h.querySelector('.tsub')?.textContent==='warmup'`), 'take page: song title with subtitle "warmup"');
     const hp = await pillTexts(B, '#rMain .rpills');
-    check(hp.includes('Eerste nummer') && hp.some(t => t.startsWith('Sessie ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
+    check((hp.includes('Eerste nummer') || hp.includes('Referentie')) && hp.some(t => t.startsWith('Sessie ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
     // No pill reveals the source: none points at it, none names it.
     const hrefs = await B.ev(`return [...document.querySelectorAll('.tpill[data-href]')].map(p=>p.dataset.href)`);
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
     // The sessie page and the card.
     await B.go('/opnames/sessie/' + batch);
-    check(await B.until(`const a=document.querySelector('#rMain .rbtakes a[href="/opnames/${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.closest('li').querySelector('.tpill')`), 'sessie page: the take with its subtitle and pills', await B.ev(`return [location.pathname, document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
+    check(await B.until(`const a=document.querySelector('#rMain .rbtakes a[href="/opnames/${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.closest('li').querySelector('.tpill')`), 'sessie page: the take with its subtitle and pills', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
     await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
     await B.go('/overleg/' + alg);
     check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Sessie ')))`), 'Overleg card: name, subtitle and pills');
@@ -306,11 +332,11 @@ try {
     check(await B.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.getAttribute('href').startsWith('/opnames/${warm.id}'));return o&&o.querySelector('b').textContent==='Eerste nummer'&&o.querySelector('.tsub')?.textContent==='warmup'&&o.querySelector('.tpill')`), 'search: the take by its song, subtitle and pills');
     // A pill navigates (and closes the search).
     await B.ev(`[...document.querySelectorAll('#srch .tpill[data-href^="/setlijsten/"]')][0].click()`);
-    check(await B.until(`return location.pathname==='/setlijsten/${set.id}'&&document.getElementById('srch').hidden`), 'clicking the setlist pill opens the setlist');
+    check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten/${set.id}'&&document.getElementById('srch').hidden`), 'clicking the setlist pill opens the setlist');
     await B.go('/opnames/' + warm.id);
     await B.until(`return document.querySelector('#rMain .rpills .tpill[data-href^="/liedjes/"]')`);
     await B.ev(`document.querySelector('#rMain .rpills .tpill[data-href^="/liedjes/"]').click()`);
-    check(await B.until(`return location.pathname==='/liedjes/${s1.id}'`), 'clicking the song pill opens the song');
+    check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/liedjes/${s1.id}'`), 'clicking the song pill opens the song');
     // The mini player carries the name and the pills.
     await B.go('/opnames/' + warm.id);
     await B.until(`return document.getElementById('rPlay')`);
@@ -324,7 +350,7 @@ try {
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
     await B.go('/opnames');
-    check(await B.until(`const l=document.getElementById('rList');return l&&l.querySelector('.tpill')&&l.scrollWidth<=l.clientWidth+1`), 'phone: the list with pills does not overflow');
+    check(await B.until(`const l=document.getElementById('rList');return l&&l.querySelector('.tpill')&&l.scrollWidth<=l.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the list with pills does not overflow');
     await B.size(1400, 900);
   }
   await B.go('/opnames/' + take.id);
@@ -333,21 +359,25 @@ try {
   await B.click('#rMain [data-a=keep]');
   check(await B.until(`return (await (await fetch('/api/recordings/${take.id}')).json()).kept===true`), 'a band member marks it "Bewaard"');
   await A.go('/opnames/' + id);
-  await A.until(`return document.querySelector('#rMain [data-a=edpub]')`);
+  await A.until(`return document.querySelector('#rMain [data-a=edit]')`);
 
-  // ----- "Meekijken": Bas is invited to help -----
-  await A.click('[data-a=helpers]');
+  // ----- "Meekijken": Bas is invited to help (under Meer) -----
+  if (await A.ev(`return document.querySelector('#rMain [data-a=more]').getAttribute('aria-expanded')!=='true'`)) await A.click('#rMain [data-a=more]');
+  await A.until(`return document.querySelector('#rMain [data-a=helpers]')`);
+  await A.click('#rMain [data-a=helpers]');
   await A.until(`return document.querySelector('[data-helpers] input')`);
   await A.ev(`document.querySelector('[data-helpers] input').checked=true;document.querySelector('[data-helpers] [type=submit]').click()`);
   check(await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.helpers.length===1`), 'a helper invited');
   await B.go('/opnames');
-  check(await B.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.new')&&!document.getElementById('recBadge').hidden`), 'the helper sees it, marked new, with a rail badge');
+  await B.click('#rLib [data-mode=bronnen]');
+  check(await B.until(`return document.querySelector('#rList [data-id="${id}"] .rbadge.new')&&!document.getElementById('recBadge').hidden`), 'the helper sees it under Mijn bronnen, marked new, with a rail badge');
+  await B.click('#rLib [data-mode=sessies]');
   await B.go('/opnames/' + id);
   check(await B.until(`return document.getElementById('rMain').textContent.includes('jij kijkt mee')&&!document.querySelector('[data-a=share]')`), 'the helper: a note on whose round it is, no share button');
   check(await B.until(`return document.getElementById('recBadge').hidden`), 'opening it clears the badge');
 
   // ----- "Delen met band": everyone sees it, with a notice -----
-  await A.click('#rMain [data-a=more]');
+  if (await A.ev(`return document.querySelector('#rMain [data-a=more]').getAttribute('aria-expanded')!=='true'`)) await A.click('#rMain [data-a=more]');
   await A.click('#rMain [data-a=share]');
   check(await A.until(`return document.querySelector('.rec-decision')?.open`), 'a full source needs explicit confirmation');
   await A.click('.rec-decision [value=cancel]');
@@ -440,12 +470,12 @@ try {
   await B.send('Runtime.evaluate', { expression: `document.querySelector('#sRecs [data-rp="0"]').click()`, userGesture: true });
   check(await B.until(`return !${au}.paused&&!document.getElementById('recMini').hidden`), 'playing a take shows the mini player');
   await B.click('[data-nav=setlijsten]');
-  await B.until(`return location.pathname==='/setlijsten'`);
+  await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten'`);
   const t1 = await B.ev(`return ${au}.currentTime`); await sleep(800);
   check(await B.ev(`return !${au}.paused&&${au}.currentTime>${t1}&&!document.getElementById('recMini').hidden&&document.getElementById('recMini').textContent.includes('Tweede nummer')`), 'still playing in the mini player on another view',
     await B.ev(`return [${au}.paused,${au}.currentTime,document.getElementById('recMini').textContent]`));
   await B.click('#recMini .rmt');
-  check(await B.until(`return location.pathname==='/opnames/${take.id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${take.id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
   await B.ev(`${au}.pause()`);
   await B.go('/opnames/' + id);
   await B.until(`return document.querySelector('[data-a=export]')`);
@@ -462,9 +492,9 @@ try {
   check(wav && wav.rate === 22050 && wav.ch === 1 && Math.abs(wav.seconds - expect) < 0.01 && wav.first === 0 && /ingekort\.wav$/.test(wav.name), 'condensed WAV: the length without the skips, fading in', { wav, expect, keep });
   const short = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.state!=='uploading'&&r.short`, 30000);
   check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
+  check(await B.until(`return ${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')||${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
+  check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')||${au}.src.endsWith('/recordings/${id}/audio?v=proxy')`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
 
   // ----- the server's ffmpeg jobs (only when the server has ffmpeg) -----
@@ -476,11 +506,11 @@ try {
     const lv = await B.ev(`return (await fetch('/api/recordings/${id}/peaks')).json()`);
     check(lv.rate === 16000 && lv.levels.length === 3 && lv.levels[0].count === Math.ceil(130 * 16000 / 256), 'ffmpeg: three peak levels', lv);
     await B.go('/opnames/' + id);
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
     await B.ev(`document.getElementById('rAll').click()`);
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
     await B.click('[data-a=norm][data-v="0"]');
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
     await B.click('[data-a=norm][data-v="1"]');
     await B.ev(`document.getElementById('rAll').click()`);
     // zoomed in, the waveform asks for a finer level
@@ -500,8 +530,8 @@ try {
     await B.click('#rExport [data-a=exsrv]');
     const sshort = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.probed&&r.short.id!==${short?.id}&&r.short`, 60000);
     check(sshort && sshort.type === 'audio/webm' && Math.abs(sshort.duration - expect) < 0.01 && sshort.cuts.length === skips.length, 'server render: the band\'s condensed version', sshort && { d: sshort.duration, expect });
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${sshort?.id}/audio')`, 8000), 'the player switches to the server\'s condensed version', await B.ev(`return ${au}.src`));
-    check(await B.until(`return document.getElementById('rExShort')?.getAttribute('href')==='/api/recordings/${sshort?.id}/audio'`), 'the condensed version can be downloaded');
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${sshort?.id}/audio')`, 8000), 'the player switches to the server\'s condensed version', await B.ev(`return ${au}.src`));
+    check(await B.until(`return document.getElementById('rExShort')?.getAttribute('href')?.endsWith('/recordings/${sshort?.id}/audio')`), 'the condensed version can be downloaded');
     await B.click('[data-a=export]');
   } else console.log('note: no ffmpeg on the server; its jobs are not tested here');
 
@@ -596,6 +626,85 @@ try {
   await A.click('#rMain [data-a=del]'); await A.click('#rMain [data-a=del]');
   check(await A.until(`return (await fetch('/api/recordings/${r2.id}')).status===404`), 'delete');
 
+  // ----- the library over many recordings: columns, filters, grouping, paging, keys, phone -----
+  {
+    const N = 130;
+    const made = await B.ev(`const rate=8000,n=800,b=new Uint8Array(44+n*2),w=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+      tag(0,'RIFF');w.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');w.setUint32(16,16,true);w.setUint16(20,1,true);w.setUint16(22,1,true);
+      w.setUint32(24,rate,true);w.setUint32(28,rate*2,true);w.setUint16(32,2,true);w.setUint16(34,16,true);tag(36,'data');w.setUint32(40,n*2,true);
+      for(let i=0;i<n;i++)w.setInt16(44+i*2,Math.round(8000*Math.sin(i/3)),true);
+      const H={'Content-Type':'application/json','X-Akkoord':'1'},ids=[];
+      for(let i=0;i<${N};i++){
+        const r=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({name:'Stapel '+String(i).padStart(3,'0'),day:'2026-10-'+String(1+i%28).padStart(2,'0'),size:b.length,type:'audio/wav'})})).json();
+        await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+        await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:H});
+        await fetch('/api/recordings/'+r.id+'/share',{method:'POST',headers:H,body:JSON.stringify({band:true})});
+        ids.push(r.id)}
+      return ids`);
+    check(made.length === N, `${N} band recordings by Bas`);
+    const lib = await A.ev(`return (await fetch('/api/recordings/library?group=flat&limit=50')).json()`);
+    check(lib.rows.length === 50 && lib.next === 50 && lib.total >= N, 'the library endpoint pages (50 of the whole)', { n: lib.rows.length, next: lib.next, total: lib.total });
+    await A.size(1400, 900);
+    await A.go('/opnames');
+    if (await A.ev(`return document.querySelector('#rLib [data-mode=sessies]').getAttribute('aria-pressed')!=='true'`)) await A.click('#rLib [data-mode=sessies]');
+    const total = await A.until(`const c=document.getElementById('rlCount')?.textContent??'';const m=/^(\\d+) opnames/.exec(c);return m&&+m[1]`);
+    check(total >= N, 'the library counts every recording of the band', total);
+    check(await A.ev(`return [...document.querySelectorAll('#rList .rl-headrow > *')].map(e=>e.textContent.trim().split(' ')[0]).join('|')`) === 'Naam|Context|Datum|Lengte|Door|Kenmerken', 'columns: Naam, Context, Datum, Lengte, Door, Kenmerken');
+    check(await A.ev(`const r=document.getElementById('rLib').getBoundingClientRect();return r.width>1200`), 'full width without a recording open');
+    const first = await A.ev(`return document.querySelectorAll('#rList .rl-item').length`);
+    check(first === 100 && await A.ev(`return !!document.querySelector('#rList .rl-more')`), 'the first page: 100 rows and a "Meer laden" sentinel', first);
+    await A.ev(`const l=document.getElementById('rList');l.scrollTop=l.scrollHeight`);
+    check(await A.until(`return document.querySelectorAll('#rList .rl-item').length===${total}&&!document.querySelector('#rList .rl-more')`, 10000), 'scrolling down loads the rest', await A.ev(`return document.querySelectorAll('#rList .rl-item').length`));
+    // Sorting by name: ascending, the header says so.
+    await A.click('#rList .rl-sort[data-sort=name]');
+    check(await A.until(`const h=document.querySelector('#rList .rl-sort[data-sort=name]');const n=[...document.querySelectorAll('#rList .rl-item .tname')].map(e=>e.textContent);
+      return h.getAttribute('aria-sort')==='ascending'&&n.length>10&&n.every((x,i)=>i===0||n[i-1].localeCompare(x,'nl',{sensitivity:'base'})<=0)`), 'Naam sorts A to Z, flagged in the header');
+    await A.click('#rList .rl-sort[data-sort=day]');
+    // Group: none, then per song.
+    await A.ev(`const s=document.getElementById('rlGroup');s.value='flat';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await A.until(`return document.querySelector('#rList .rl-item')&&!document.querySelector('#rList .rl-grouprow')`), 'Groeperen: niet (a flat list)');
+    await A.ev(`const s=document.getElementById('rlGroup');s.value='sessie';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await A.until(`return document.querySelector('#rList .rl-grouprow.rbatch')`), 'Groeperen: per sessie again');
+    // Filters: who, period, then cleared.
+    await A.click('#rlFiltBtn');
+    const bas = await A.ev(`return [...document.querySelectorAll('#rlWho option')].find(o=>o.textContent==='Bas').value`);
+    await A.ev(`const s=document.getElementById('rlWho');s.value='${bas}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await A.until(`const c=document.getElementById('rlCount').textContent;return /gevonden/.test(c)&&[...document.querySelectorAll('#rList .rl-item .c-who')].every(e=>e.textContent==='Bas')`), 'Filter Door: only Bas\'s recordings');
+    await A.ev(`const s=document.getElementById('rlPeriod');s.value='custom';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await A.until(`return document.getElementById('rlFrom')`);
+    await A.ev(`for(const [i,v] of [['rlFrom','2026-10-01'],['rlTo','2026-10-01']]){const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}`);
+    check(await A.until(`const r=[...document.querySelectorAll('#rList .rl-item')];return r.length===${Math.ceil(N / 28)}&&/^${Math.ceil(N / 28)} opnames gevonden/.test(document.getElementById('rlCount').textContent)`), 'Filter Periode van … tot …: one day', await A.ev(`return document.getElementById('rlCount').textContent`));
+    // Search in the library (the server's ⌘K search).
+    await A.ev(`const i=document.getElementById('rlQ');i.value='Stapel 007';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+    check(await A.until(`const r=[...document.querySelectorAll('#rList .rl-item')];return r.length===0`), 'search within the filters: nothing outside that day');
+    await A.click('#rLib [data-lf=clear]');
+    await A.ev(`const i=document.getElementById('rlQ');i.value='Stapel 007';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+    check(await A.until(`const r=[...document.querySelectorAll('#rList .rl-item')];return r.length===1&&r[0].querySelector('.tname').textContent==='Stapel 007'`), 'search: "Stapel 007" finds that one');
+    await A.ev(`const i=document.getElementById('rlQ');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+    await A.until(`return document.querySelectorAll('#rList .rl-item').length>50`);
+    // Keys: down, down, Enter opens the second row; the list narrows beside the detail.
+    await A.ev(`document.querySelector('#rList .rl-item').focus()`);
+    await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
+    const want = await A.ev(`return document.activeElement.dataset.id`);
+    check(want && want === await A.ev(`return document.querySelectorAll('#rList .rl-item')[1].dataset.id`), 'ArrowDown moves to the next row');
+    await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+    check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/'+${JSON.stringify(want)}`), 'Enter opens it');
+    check(await A.until(`const l=document.getElementById('rLib').getBoundingClientRect(),m=document.getElementById('rMain').getBoundingClientRect();return l.width>300&&l.width<600&&m.left>=l.right-1&&m.width>700`), 'desktop: the detail on the right, wide; the list beside it');
+    // Phone: one column, filters in a sheet, nothing sideways.
+    await A.size(390, 844);
+    await A.go('/opnames');
+    check(await A.until(`const l=document.getElementById('rList');return l&&l.querySelector('.rl-item')&&document.documentElement.scrollWidth<=innerWidth+1&&l.scrollWidth<=l.clientWidth+1`), 'phone: the library fits');
+    check(await A.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#rLib .rl-top > *')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)`), 'phone: no overflow in the library top bar');
+    await A.click('#rlFiltBtn');
+    check(await A.until(`const f=document.getElementById('rlFilters').getBoundingClientRect();return f.height>100&&f.bottom>=innerHeight-90&&f.left>=-1&&f.right<=innerWidth+1`), 'phone: the filters open as a sheet');
+    await A.click('#rLib [data-lf=close]');
+    await A.click('#rList .rl-item');
+    check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.getElementById('rBack').offsetParent&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the detail is a full page with a way back');
+    await A.click('#rBack');
+    check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.querySelector('#rList .rl-item')`), 'phone: back to the library');
+    await A.size(1400, 900);
+  }
+
   // ----- record in the browser (a fake microphone: a beep) -----
   await A.go('/opnames');
   await A.click('#rNew');
@@ -604,7 +713,7 @@ try {
   await A.send('Page.bringToFront');
   await A.ev(`document.querySelector('#rForm [name=name]').value='Live opname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
-  const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
+  const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
   check(live > 0, 'recording in the browser: timer and level meter', await A.ev(`return document.getElementById('rMain').textContent.slice(0,200)`));
   // The fake microphone beeps intermittently. Observe the bar over the
   // recording window instead of sampling one potentially silent frame.

@@ -4,7 +4,7 @@
 // they are made; offline they wait (dirty) and go out when the connection is
 // back, merged key by key with whatever another device saved meanwhile.
 
-import { api, app, on, load, store, account, adoptAccount, setPushHook } from './core.ts';
+import { api, app, on, load, store, account, adoptAccount, setPushHook, setBandInstHook, setBandInstrument } from './core.ts';
 import { onLive } from './live.ts';
 import { receive, saved, fresh, type Doc, type Remote, type SyncState } from './prefsync.ts';
 
@@ -25,7 +25,8 @@ export const onSync = (f: () => void) => { listeners.push(f) };
 
 function mine(): boolean {
   if (!app.me) return false;
-  if (state.member !== app.me.id) keep(fresh(app.me.id)); // another login: start over
+  const who = app.me.account ?? app.me.id; // settings follow the account (same id as the member before bands)
+  if (state.member !== who) keep(fresh(who)); // another login: start over
   return true;
 }
 
@@ -63,8 +64,11 @@ function changed() {
 
 export function initPrefs() {
   setPushHook(changed);
+  // The instrument is per band (docs/BANDS.md Q4): this band's, else the account's.
+  setBandInstHook(v => { if (app.me) { app.me.instrument = v; api('PATCH', '/api/me', { instrument: v }, true) } });
+  on('me', () => setBandInstrument(app.me?.instrument ?? ''));
   on('me', () => { if (app.me) pull(); else for (const f of listeners) f() });
-  onLive(e => { if (e.type === 'changed' && e.topic === 'settings' && e.member === app.me?.id) pull() });
+  onLive(e => { if (e.type === 'changed' && e.topic === 'settings') pull() }); // only ever sent to the person's own pages
   addEventListener('online', () => pull());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull() });
 }

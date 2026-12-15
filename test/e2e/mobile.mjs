@@ -43,7 +43,7 @@ await A.go('/opnames?dag='+DAY);
 await A.ev(src.split('const MAKE_WAV = `')[1].split('`;')[0].replace('${DAY}',DAY));
 await A.ev("const dt=new DataTransfer();dt.items.add(window.__wav);const i=document.querySelector('#rFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))");
 await A.click('#rForm [type=submit]');
-let rec=await A.until("return location.pathname.includes('bewerken')&&location.pathname.split('/')[2]",20000);
+let rec=await A.until("return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').includes('bewerken')&&location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').split('/')[2]",20000);
 let routes={songs:'/liedjes',song,editor:[song,'#pEdit'],paper:[song,'[data-sv=paper]'],stage:[song,'#sStage'],import:['/liedjes','#sImport'],grips:'/grepen',sets:'/setlijsten',set:'/setlijsten/'+sl.id,planner:'/planner/2026-12',day:['/planner/2026-12','.pday[data-day="2026-12-12"] .dn'],agenda:'/repetitie/'+ev.id,practice:'/oefenen',trainer:'/oefenen?bron=song:'+songs[0],talk:'/overleg',recs:'/opnames',upload:'/opnames?dag='+DAY,listen:'/opnames/'+rec,studio:'/opnames/'+rec+'/bewerken',band:'/band',members:'/band/leden',settings:'/band/instellingen',stats:'/band/statistiek',me:'/ik',prefs:'/ik/instellingen',account:'/ik/account'};
 
 const listen=routes.listen, studio=routes.studio, set=routes.set;
@@ -58,8 +58,8 @@ Object.assign(routes,{
   fullSource:[listen,'#rMain [data-a=more]','#rMain [data-a=share]'],
   helpers:[listen,'#rMain [data-a=more]','#rMain [data-a=helpers]','@.rmore'],
   exportAudio:[listen,'#rMain [data-a=more]','#rMain [data-a=export]','@#rExport'],
-  publish:[listen,'#rMain [data-a=edpub]'],
-  chapters:[listen,'@#rChaps'], comments:[listen,'@#rCms','#rCms [data-a=cmnew]','@#rCms'],
+  publish:[studio,'#rePub'], library:['/opnames','@#rList'], libraryFilters:['/opnames','#rlFiltBtn'],
+  chapters:[studio,'@#reSide .re-segs'], comments:[listen,'@#rCms','#rCms [data-a=cmnew]','@#rCms'],
   studioMore:[studio,'.re-more'], studioHelp:[studio,'[data-e=help]'],
   studioTimeline:[studio,'@#reMain'], studioSide:[studio,'@#reSide'],
   studioLevel:[studio,'@#reLevel'],studioMeta:[studio,'#reMeta summary','@#reMeta']

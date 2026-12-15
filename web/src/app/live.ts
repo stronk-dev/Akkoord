@@ -3,7 +3,7 @@
 // pages refresh at once instead of on their next poll; it also carries presence
 // and relayed ephemeral events (the ink pointer). Polling stays as the fallback.
 
-import { $, app, esc, on, api, clientId } from './core.ts';
+import { $, app, esc, on, api, clientId, here as path, bp } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 
 export interface LiveEvent {
@@ -35,7 +35,7 @@ function open() {
   close();
   if (!app.me || document.hidden || typeof EventSource === 'undefined') return;
   loadMembers();
-  es = new EventSource(`/api/live?client=${clientId}&where=${encodeURIComponent(location.pathname)}`);
+  es = new EventSource(bp(`/api/live?client=${clientId}&where=${encodeURIComponent(path())}`));
   es.onmessage = m => {
     let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
     if (e.type === 'presence') { here = e.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
@@ -57,7 +57,7 @@ function sendWhere() {
   clearTimeout(whereT);
   whereT = window.setTimeout(() => {
     if (!es || !app.me) return;
-    fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: JSON.stringify({ where: location.pathname }) }).catch(() => {});
+    fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: JSON.stringify({ where: path() }) }).catch(() => {});
   }, 400);
 }
 
@@ -74,7 +74,7 @@ function drawPresence() {
   }
   el.hidden = !others.size;
   el.innerHTML = [...others.values()].map(o => {
-    const same = o.where.has(location.pathname);
+    const same = o.where.has(path());
     return `<span class="hdot${same ? ' same' : ''}" data-tip="${esc(o.name)}${same ? ' kijkt mee op deze pagina' : ' heeft Akkoord open'}">${avatar(o, 24)}</span>`;
   }).join('');
 }
@@ -85,7 +85,7 @@ export function initLive() {
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {
     const orig = history[k].bind(history);
-    history[k] = (...a: Parameters<History['pushState']>) => { const p = location.pathname; orig(...a); if (location.pathname !== p) { sendWhere(); drawPresence() } };
+    history[k] = (...a: Parameters<History['pushState']>) => { const p = path(); orig(...a); if (path() !== p) { sendWhere(); drawPresence() } };
   }
   addEventListener('popstate', () => { sendWhere(); drawPresence() });
   document.addEventListener('visibilitychange', () => { if (document.hidden) close(); else open() });

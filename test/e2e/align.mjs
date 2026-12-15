@@ -210,7 +210,7 @@ try {
   check(await A.until(`return document.getElementById('imBody').value.split('\\n')[3]==='Am                F'`), 'import: ← moves F onto "trap" in the draft', await A.ev(`return document.getElementById('imBody').value.split('\\n')[3]`));
   await A.click('#alignDlg [data-a=close]');
   await A.click('#imSave');
-  check(await A.until(`return location.pathname.startsWith('/liedjes/') && document.getElementById('src').value.includes('Am                F\\nTegen de wind')`), 'import: the corrected draft is saved as the new song');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/liedjes/') && document.getElementById('src').value.includes('Am                F\\nTegen de wind')`), 'import: the corrected draft is saved as the new song');
 
   finish();
 } catch (e) {

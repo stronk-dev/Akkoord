@@ -3,7 +3,7 @@
 // metronome alone). While it runs, the section being played is highlighted on
 // the sheet and on stage, and the stage turns its pages to follow it.
 
-import { $, esc, load, store, toast } from './core.ts';
+import { $, esc, load, store, toast, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/timeline.ts';
@@ -173,8 +173,8 @@ async function choose(id: string) {
     if (!ref || mediaId === 'ref') return;
     stopAll(); mediaId = 'ref';
     const r = ref, c = r.chapter;
-    media = r.rec.take ? urlSource(`/api/recordings/${r.rec.id}/audio`, r.reference ? 'Referentie-take' : 'Nieuwste take', $('dkMedia'))
-      : urlSource(`/api/recordings/${r.rec.id}/audio`, 'Opname', $('dkMedia'), c.start, c.end);
+    media = r.rec.take ? urlSource(bp(`/api/recordings/${r.rec.id}/audio`), r.reference ? 'Referentie-take' : 'Nieuwste take', $('dkMedia'))
+      : urlSource(bp(`/api/recordings/${r.rec.id}/audio`), 'Opname', $('dkMedia'), c.start, c.end);
     mode = 'media';
     $('plAudio').addEventListener('seeked', tick);
     draw(); return;

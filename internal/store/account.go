@@ -21,17 +21,22 @@ type Account struct {
 	Devices  []Device `json:"devices"`
 }
 
-func (s *Store) Account(ctx context.Context, id int64, token string) (Account, error) {
-	var a Account
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.recovery_hash IS NOT NULL,s.ref,s.device,s.created_at,coalesce(s.seen,s.last_seen_at),s.token_hash=?
- FROM sessions s JOIN members m ON m.id=s.member_id WHERE s.member_id=? ORDER BY 6 DESC,5 DESC`, HashToken(token), id)
+// Account lists the devices of account acct (token marks this one) and
+// whether it has a recovery phrase.
+func (s *Store) Account(ctx context.Context, acct int64, token string) (Account, error) {
+	a := Account{Devices: []Device{}}
+	if err := s.DB.QueryRowContext(ctx, `SELECT recovery_hash IS NOT NULL FROM accounts WHERE id = ?`, acct).Scan(&a.Recovery); err != nil {
+		return a, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.ref,s.device,s.created_at,coalesce(s.seen,s.last_seen_at),s.token_hash=?
+ FROM sessions s WHERE s.account_id=? ORDER BY 5 DESC,4 DESC`, HashToken(token), acct)
 	if err != nil {
 		return a, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&a.Recovery, &d.Ref, &d.Label, &d.Created, &d.Seen, &d.Current); err != nil {
+		if err := rows.Scan(&d.Ref, &d.Label, &d.Created, &d.Seen, &d.Current); err != nil {
 			return a, err
 		}
 		a.Devices = append(a.Devices, d)
@@ -50,9 +55,9 @@ func affected(res sql.Result, err error) error {
 	return err
 }
 
-func (s *Store) RevokeDevice(ctx context.Context, id int64, token, ref string) error {
-	return affected(s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE member_id=? AND ref=? AND token_hash<>?
- AND EXISTS(SELECT 1 FROM sessions WHERE member_id=? AND token_hash=?)`, id, ref, HashToken(token), id, HashToken(token)))
+func (s *Store) RevokeDevice(ctx context.Context, acct int64, token, ref string) error {
+	return affected(s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE account_id=? AND ref=? AND token_hash<>?
+ AND EXISTS(SELECT 1 FROM sessions WHERE account_id=? AND token_hash=?)`, acct, ref, HashToken(token), acct, HashToken(token)))
 }
 
 func recoveryHash(phrase string) []byte {
@@ -62,32 +67,33 @@ func recoveryHash(phrase string) []byte {
 
 // A preview is scoped to the generating session. Closing the preview or
 // losing the HTTP response never destroys the previous working credential.
-func (s *Store) DraftRecovery(ctx context.Context, id int64, token string) (string, error) {
+func (s *Store) DraftRecovery(ctx context.Context, acct int64, token string) (string, error) {
 	phrase := invite.Recovery()
-	err := affected(s.DB.ExecContext(ctx, `UPDATE sessions SET draft_hash=?,draft_until=unixepoch()+900 WHERE member_id=? AND token_hash=?`, recoveryHash(phrase), id, HashToken(token)))
+	err := affected(s.DB.ExecContext(ctx, `UPDATE sessions SET draft_hash=?,draft_until=unixepoch()+900 WHERE account_id=? AND token_hash=?`, recoveryHash(phrase), acct, HashToken(token)))
 	return phrase, err
 }
 
-func (s *Store) ActivateRecovery(ctx context.Context, id int64, token, phrase string) error {
+func (s *Store) ActivateRecovery(ctx context.Context, acct int64, token, phrase string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	h := recoveryHash(phrase)
-	err = affected(tx.ExecContext(ctx, `UPDATE members SET recovery_hash=? WHERE id=? AND removed_at IS NULL AND EXISTS(
- SELECT 1 FROM sessions WHERE member_id=? AND token_hash=? AND draft_hash=? AND draft_until>unixepoch())`, h, id, id, HashToken(token), h))
+	err = affected(tx.ExecContext(ctx, `UPDATE accounts SET recovery_hash=? WHERE id=? AND EXISTS(
+ SELECT 1 FROM sessions WHERE account_id=? AND token_hash=? AND draft_hash=? AND draft_until>unixepoch())`, h, acct, acct, HashToken(token), h))
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE sessions SET draft_hash=NULL,draft_until=NULL WHERE member_id=?", id); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE sessions SET draft_hash=NULL,draft_until=NULL WHERE account_id=?", acct); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 // Recover consumes a phrase, revokes previous devices and pairing grants,
-// and creates exactly one new session for the same member in one transaction.
+// and creates exactly one new session for the same account (every band) in
+// one transaction. It returns the session and the account.
 func (s *Store) Recover(ctx context.Context, phrase string) (string, int64, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -95,28 +101,33 @@ func (s *Store) Recover(ctx context.Context, phrase string) (string, int64, erro
 	}
 	defer tx.Rollback()
 	var id int64
-	err = tx.QueryRowContext(ctx, `UPDATE members SET recovery_hash=NULL WHERE recovery_hash=? AND removed_at IS NULL RETURNING id`, recoveryHash(phrase)).Scan(&id)
+	err = tx.QueryRowContext(ctx, `UPDATE accounts SET recovery_hash=NULL WHERE recovery_hash=?
+ AND EXISTS(SELECT 1 FROM members WHERE account_id = accounts.id AND removed_at IS NULL) RETURNING id`, recoveryHash(phrase)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
 	if err != nil {
 		return "", 0, err
 	}
-	for _, q := range []string{"DELETE FROM sessions WHERE member_id=?", "DELETE FROM invites WHERE member_id=?", "DELETE FROM join_requests WHERE approved_by=?"} {
+	for _, q := range []string{"DELETE FROM sessions WHERE account_id=?",
+		"DELETE FROM invites WHERE member_id IN (SELECT id FROM members WHERE account_id=?)",
+		"DELETE FROM join_requests WHERE approved_by IN (SELECT id FROM members WHERE account_id=?)"} {
 		if _, err = tx.ExecContext(ctx, q, id); err != nil {
 			return "", 0, err
 		}
 	}
-	token, err := newSession(ctx, tx, id)
+	token, err := newSession(ctx, tx, id, 0)
 	if err != nil {
 		return "", 0, err
 	}
 	return token, id, tx.Commit()
 }
 
-func newSession(ctx context.Context, tx *sql.Tx, id int64) (string, error) {
+// newSession signs a device in as account acct; ws (0: none yet) is the band
+// a bare /api request means.
+func newSession(ctx context.Context, tx *sql.Tx, acct, ws int64) (string, error) {
 	tok, h := NewToken()
-	_, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,member_id,ref) VALUES(?,?,lower(hex(randomblob(12))))", h, id)
+	_, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,last_ws,ref) VALUES(?,?,nullif(?,0),lower(hex(randomblob(12))))", h, acct, ws)
 	return tok, err
 }
 
@@ -125,7 +136,7 @@ func newSession(ctx context.Context, tx *sql.Tx, id int64) (string, error) {
 func (s *Store) MergeProof(ctx context.Context, m Member, token string, into int64) (string, error) {
 	code, h := NewToken()
 	err := affected(s.DB.ExecContext(ctx, `UPDATE sessions SET merge_hash=?,merge_into=?,merge_until=unixepoch()+300
- WHERE token_hash=? AND member_id=? AND member_id<>? AND EXISTS(
- SELECT 1 FROM members WHERE id=? AND workspace_id=? AND removed_at IS NULL)`, h, into, HashToken(token), m.ID, into, into, m.Workspace.ID))
+ WHERE token_hash=? AND account_id=? AND ?<>? AND EXISTS(
+ SELECT 1 FROM members WHERE id=? AND workspace_id=? AND removed_at IS NULL)`, h, into, HashToken(token), m.Account, m.ID, into, into, m.Workspace.ID))
 	return code, err
 }

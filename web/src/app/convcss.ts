@@ -168,6 +168,7 @@ button.cvctitle{color:inherit;font-size:15px}
 #noticeBtn{position:relative;background:none;border:0;color:#f4ece4;min-height:0;padding:4px;margin-right:4px}
 #noticeBtn .ic{width:22px;height:22px}
 #noticeBtn .nb{position:absolute;top:-2px;right:-4px;border-radius:10px;min-width:17px;line-height:17px;font-size:11px;background:var(--acc);color:#fff;text-align:center;padding:0 3px}
+.ntband{font-weight:600;color:var(--ink)}
 .ntl{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .ntl button{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;width:100%;min-height:0;padding:7px 9px;background:none;border:1px solid transparent;border-radius:10px;align-items:center;white-space:normal}
 .ntl button.unread{background:var(--card);border-color:var(--line)}

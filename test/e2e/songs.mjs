@@ -26,7 +26,7 @@ try {
   const list0 = await A.until(`const l=await (await fetch('/api/songs')).json();return l.length===1&&l[0].title==='Zomerregen'&&l`);
   check(list0 && list0[0].key === 'Am' && list0[0].status === 'uitzoeken', 'typing creates a band song with metadata', list0);
   const id = list0[0].id;
-  check(await A.ev(`return location.pathname`) === `/liedjes/${id}`, 'URL points at the song');
+  check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === `/liedjes/${id}`, 'URL points at the song');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(song.replace(/\r\n/g, '\n'))}`), 'autosave stored the exact text (LF)');
 
   // The autosave response can arrive before the first preview frame.
@@ -162,7 +162,7 @@ try {
 
   // Old URL redirects into the app.
   await A.go(`/songs/${id}`);
-  check(await A.ev(`return location.pathname`) === `/liedjes/${id}` && await A.until(`return document.getElementById('sTitle').textContent==='Zomerregen'`), 'old /songs/<id> URL opens the song');
+  check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === `/liedjes/${id}` && await A.until(`return document.getElementById('sTitle').textContent==='Zomerregen'`), 'old /songs/<id> URL opens the song');
 
   // Settings are global: left-handed mirrors every diagram.
   const before = await A.ev(`return document.querySelector('#strip svg').outerHTML`);
@@ -468,7 +468,7 @@ try {
   const cho = readFileSync(new URL('../../testdata/chordpro/fietsbel.cho', import.meta.url), 'utf8');
   await A.go('/liedjes');
   await A.click('#sNew');
-  const cpId = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname);return m&&+m[1]!==${id}&&document.getElementById('src').value.startsWith('Title: Nieuw liedje')&&+m[1]`);
+  const cpId = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]!==${id}&&document.getElementById('src').value.startsWith('Title: Nieuw liedje')&&+m[1]`);
   await A.ev(`const t=document.getElementById('src'),d=new DataTransfer();d.setData('text/plain',${JSON.stringify(cho)});
     t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));
     t.value=${JSON.stringify(cho)};t.dispatchEvent(new Event('input'))`);
@@ -505,7 +505,7 @@ try {
   // Delete (two clicks) from the "meer" panel.
   await A.go(`/liedjes/${id}`);
   await A.click('#sInfo'); await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
-  check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list', await A.ev(`return [location.pathname, !!document.querySelector('#inspB [data-a=del]'), document.getElementById('inspT').textContent, (await (await fetch('/api/songs')).json()).length]`));
+  check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), !!document.querySelector('#inspB [data-a=del]'), document.getElementById('inspT').textContent, (await (await fetch('/api/songs')).json()).length]`));
   finish();
 } catch (e) {
   finish(e);

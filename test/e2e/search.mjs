@@ -72,7 +72,7 @@ try {
   await A.ev(typeQ('haven'));
   await A.until(`return document.querySelectorAll('#srch .sropt').length>0&&document.querySelector('#srch .sropt b').textContent==='Havenlicht'`);
   await A.ev(key('Enter'));
-  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname==='/liedjes/${song.id}'&&document.getElementById('vSongs').classList.contains('active')`), 'Enter opens the result in the app');
+  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/liedjes/${song.id}'&&document.getElementById('vSongs').classList.contains('active')`), 'Enter opens the result in the app');
   // Esc closes.
   await A.ev(key('k', { metaKey: true }));
   await A.until(`return !document.getElementById('srch').hidden`);
@@ -88,6 +88,6 @@ try {
   check(await A.until(`const b=document.querySelector('#srch .srbox').getBoundingClientRect();return !document.getElementById('srch').hidden&&document.querySelector('#srch .sropt')&&b.left>=0&&b.right<=390`), 'phone: it opens and fits the screen');
   await A.shot?.(process.env.SHOT_DIR ? process.env.SHOT_DIR + '/search-phone.png' : '/dev/null');
   await A.ev(`document.querySelector('#srch .sropt').click()`);
-  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname==='/overleg/${alg}'`), 'phone: tapping a result opens it');
+  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/${alg}'`), 'phone: tapping a result opens it');
   finish();
 } catch (e) { finish(e) }
