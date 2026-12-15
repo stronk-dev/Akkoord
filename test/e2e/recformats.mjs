@@ -21,14 +21,16 @@ try {
       await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
       await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});
       return r.id`);
-    await A.go('/opnames/' + id);
-    await A.until(`return document.querySelector('[data-a=reanalyse]')`);
-    await A.click('[data-a=reanalyse]'); await A.click('[data-a=reanalyse]');
+    await A.go(`/opnames/${id}/bewerken`);
+    await A.until(`return document.querySelector('#reSugg [data-e=propose]')`);
+    await A.ev(`document.getElementById('reSugg').open=true;document.querySelector('#reSugg [data-e=propose]').click()`);
     const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.peaks?.length&&r.duration>0&&r`, 20000);
     check(rec && Math.abs(rec.duration - 4) < 0.15 && rec.peaks.length >= 8, `${name}: analysed in pieces`, rec && { d: rec.duration, peaks: rec.peaks.length });
     // Keep everything (a tone is no song: the proposal skips it all), then export.
-    await A.until(`return !document.querySelector('.rskips [data-a=sdel]')&&true||(document.querySelector('.rskips [data-a=sdel]').click(),false)`, 8000);
+    await A.until(`const b=document.querySelector('#reSide .re-segs button.skip');if(!b)return true;b.click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'o',bubbles:true}));return false`, 8000);
     await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.skips.length===0`, 8000);
+    await A.click('[data-e=done]');
+    await A.until(`return document.querySelector('#rMain [data-a=export]')`);
     await A.click('[data-a=export]');
     await A.until(`return document.querySelector('#rExport [data-a=exgo]:not([disabled])')`);
     await A.click('#rExport [data-a=exgo]');
