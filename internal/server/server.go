@@ -112,6 +112,7 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("PUT /api/songs/{id}", s.auth(s.putSong))
 	mux.Handle("PATCH /api/songs/{id}", s.auth(s.patchSong))
 	mux.Handle("POST /api/songs/{id}/sheet", s.auth(s.createSongSheet))
+	mux.Handle("POST /api/songs/{id}/share", s.auth(s.shareSong))
 	mux.Handle("DELETE /api/songs/{id}", s.auth(s.deleteSong))
 	mux.Handle("GET /api/songs/{id}/revisions", s.auth(s.listRevisions))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))

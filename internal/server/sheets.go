@@ -229,6 +229,8 @@ func (s *server) getShared(w http.ResponseWriter, r *http.Request) {
 		out := sheetOut(sh)
 		writeJSON(w, http.StatusOK, map[string]any{"kind": "voicing_sheet", "rights": l.Rights,
 			"sheet": map[string]any{"name": out["name"], "chords": out["chords"]}})
+	case "song":
+		s.sharedScat(w, r, l)
 	default:
 		// Songs/setlists come later; never leak anything we don't know how to filter.
 		writeErr(w, http.StatusNotFound, "link invalid or expired")

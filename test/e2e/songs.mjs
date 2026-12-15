@@ -253,6 +253,26 @@ try {
   check(typeof choOut === 'string' && choOut.startsWith('{title: Fietsbel}') && choOut.includes('{start_of_chorus: Refrein}'), 'chordpro: download as .cho', choOut);
   await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
   await A.until(`return (await (await fetch('/api/songs')).json()).length===1`);
+  // Share without lyrics: a public scat link from the song, opened logged out.
+  await A.go(`/liedjes/${id}`);
+  await setSrc(A, 'Title: Geheimpje\nKey: Am\nNotes: fluistertoon\n\n[Couplet]\nAm          F\nZonnebloemen dansen traag\n> stilletjes\nC       G\nboven het kanaal\n');
+  await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Zonnebloemen')`);
+  await A.click('#sInfo'); await A.click('#inspB [data-a=scat]');
+  const scatPath = await A.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
+  check(/^\/s\/[\w-]+$/.test(scatPath || ''), 'scat: "Delen zonder tekst" makes a link', scatPath);
+  const D = await page();
+  await D.go(scatPath);
+  check(await D.until(`return !!document.querySelector('#scatView .ak-page')`), 'scat: logged-out visitor sees a sheet');
+  const html = await D.ev(`return document.documentElement.outerHTML`);
+  check(!/zonnebloemen|dansen|traag|kanaal|stilletjes|fluistertoon/i.test(html), 'scat: no lyric or note word anywhere in the page');
+  check(await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent).join(' ')`) === 'Am F C G', 'scat: chords on the sheet',
+    await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent)`));
+  check((await D.text('#scatView .bar')).includes('Gedeelde versie zonder songtekst') && await D.ev(`return !document.getElementById('src').value.includes('Zonnebloemen')`), 'scat: banner, no editor content');
+  await A.go('/band');
+  const revoke = await A.until(`return [...document.querySelectorAll('#activeLinks .grant')].find(g=>g.textContent.includes('Zonder tekst'))?.querySelector('[data-revoke]')?.dataset.revoke`);
+  check(!!revoke, 'scat: listed under Actieve links');
+  await A.click(`[data-revoke="${revoke}"]`); await A.click(`[data-revoke="${revoke}"]`);
+  check(await D.until(`return (await fetch('/api/s/${scatPath.slice(3)}')).status===404`), 'scat: revoked link is gone');
 
   // Delete (two clicks) from the "meer" panel.
   await A.go(`/liedjes/${id}`);

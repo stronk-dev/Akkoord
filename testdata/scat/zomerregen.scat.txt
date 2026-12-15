@@ -1,0 +1,39 @@
+Title: Zomerregen
+Artist: De Testband
+Key: Am
+Capo: 0
+Tempo: 92
+Order: Intro, Couplet 1, Refrein, Couplet 2, Refrein, Outro
+Am7  x02010
+Dmaj7  xx0222
+E7sus4  0 2 0 2 0 0
+
+[Intro]
+| Am7  | Dmaj7 | Am7 | E7sus4 |  x2
+
+[Couplet 1]
+Am7         Dmaj7
+dap la ya ya shoo doo la waa
+Am7               E7sus4
+di da shoo bop-da bee ba waa
+
+Am7             Dmaj7
+bam bee-shoo bop da da-bop baa
+E7sus4
+dum bee-dum dee doo doo-di-da waa
+
+[Refrein]
+C            G/B      Am7
+dum-da-doo-da bam-ba-du-yaa
+F             E7sus4 E
+da shoo bop da la da yaa
+
+[Couplet 2]
+bee dee-ba bop shoo wa-yaa
+dee bop ba bop bee ooh
+Solo
+Am7 Dmaj7 / Am7 E7sus4
+
+[Outro]
+Am7   Dmaj7   Am7
+N.C.
