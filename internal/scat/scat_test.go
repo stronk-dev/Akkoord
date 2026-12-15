@@ -1,0 +1,254 @@
+package scat
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"unicode"
+)
+
+var update = flag.Bool("update", false, "rewrite testdata/scat golden files")
+
+const dir = "../../testdata/scat"
+
+// songs: the scat test songs plus the parser's, all original or public domain
+// (see testdata/songs/README.md).
+func songs() []string {
+	a, _ := filepath.Glob(filepath.Join(dir, "*.txt"))
+	b, _ := filepath.Glob(filepath.Join(dir, "../songs/*.txt"))
+	var out []string
+	for _, f := range append(a, b...) {
+		if !strings.HasSuffix(f, ".scat.txt") {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func TestGolden(t *testing.T) {
+	n := 0
+	for _, f := range songs() {
+		n++
+		src, _ := os.ReadFile(f)
+		got := Render(string(src), 42)
+		gold := filepath.Join(dir, strings.TrimSuffix(filepath.Base(f), ".txt")+".scat.txt")
+		if *update {
+			os.WriteFile(gold, []byte(got), 0o644)
+			continue
+		}
+		want, err := os.ReadFile(gold)
+		if err != nil {
+			t.Fatalf("%s: %v (run go test ./internal/scat -update)", gold, err)
+		}
+		if got != string(want) {
+			t.Errorf("%s differs from golden:\n%s", f, got)
+		}
+	}
+	if n < 6 {
+		t.Fatalf("only %d golden songs", n)
+	}
+}
+
+// sungWords: every word of three or more letters on the lyric lines and notes
+// of a song (headers, metadata, chord, tab and label lines excluded).
+func sungWords(src string) map[string]bool {
+	words := map[string]bool{}
+	lines := strings.Split(src, "\n")
+	inBody := false
+	for _, l := range lines {
+		if reHeader.MatchString(l) {
+			inBody = true
+			continue
+		}
+		if !inBody || isChordLine(l) || reTab.MatchString(l) || reLabel.MatchString(l) {
+			continue
+		}
+		for _, w := range strings.FieldsFunc(strings.ToLower(l), func(r rune) bool { return !unicode.IsLetter(r) }) {
+			if len([]rune(w)) >= 3 {
+				words[w] = true
+			}
+		}
+	}
+	return words
+}
+
+func outWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) })
+}
+
+func TestNoLyricWordSurvives(t *testing.T) {
+	for _, f := range songs() {
+		b, _ := os.ReadFile(f)
+		src := string(b)
+		sung := sungWords(src)
+		for seed := uint64(0); seed < 50; seed++ {
+			out := Render(src, seed)
+			// The body: everything from the first section on (the title may be a lyric hook and is public).
+			body := out
+			if i := strings.Index(out, "\n["); i >= 0 {
+				body = out[i:]
+			}
+			for _, w := range outWords(body) {
+				if sung[w] {
+					t.Fatalf("%s seed %d: lyric word %q in scat:\n%s", f, seed, w, out)
+				}
+			}
+		}
+	}
+}
+
+func TestDropsNotesAndPrivateMeta(t *testing.T) {
+	src, _ := os.ReadFile(filepath.Join(dir, "nachtbus.txt"))
+	out := Render(string(src), 7)
+	for _, bad := range []string{"zachter", "spelen", "iedereen", "gitaar", "drums", "Joris", "Merel", "example.invalid", "Oefenen", "stil", ">", "{c"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("scat contains %q:\n%s", bad, out)
+		}
+	}
+	for _, ok := range []string{"Title: Nachtbus naar huis", "Artist: De Testband", "Key: Em", "Tempo: 104", "Capo: 2", "Order: Couplet, Refrein, Brug, Refrein", "Em  022000", "[Brug]", "| Em | C | G | D |  x2", "e|-----0---------|", "Solo"} {
+		if !strings.Contains(out, ok) {
+			t.Errorf("scat lacks %q:\n%s", ok, out)
+		}
+	}
+}
+
+// Same syllable/word profile, same structure, same seed: same scat, whatever the words.
+func TestDependsOnlyOnProfile(t *testing.T) {
+	a := "Title: X\n[Verse]\nAm      F\nlantern window marble\nC\nquiet oak\nlantern window marble\n"
+	b := "Title: X\n[Verse]\nAm      F\nmonkeys pillow butter\nC\nbrief ash\nmonkeys pillow butter\n"
+	if Render(a, 3) != Render(b, 3) {
+		t.Fatalf("different scat for equal profiles:\n%s\n---\n%s", Render(a, 3), Render(b, 3))
+	}
+	if Render(a, 3) == Render(a, 4) {
+		t.Fatal("seed has no effect")
+	}
+}
+
+func TestRepetition(t *testing.T) {
+	src := "[Chorus]\nC     G\nhold the line, hold on\nAm    F\nanother line here now\n[Verse]\nsomething different\n[Chorus]\nC        G\nHold the line,  hold on!\nAm    F\nanother line here now\n"
+	out := Render(src, 9)
+	secs := strings.Split(out, "\n[")
+	if len(secs) != 3 {
+		t.Fatalf("sections: %q", out)
+	}
+	lyr := func(s string) []string {
+		var l []string
+		for _, x := range strings.Split(s, "\n")[1:] {
+			if x != "" && !isChordLine(x) {
+				l = append(l, strings.Join(strings.Fields(x), " "))
+			}
+		}
+		return l
+	}
+	c1, c2 := lyr(secs[0]), lyr(secs[2])
+	if strings.Join(c1, "|") != strings.Join(c2, "|") {
+		t.Fatalf("repeated chorus scats differently:\n%s", out)
+	}
+	if c1[0] == c1[1] {
+		t.Fatalf("different lines got the same scat:\n%s", out)
+	}
+}
+
+// Chords stay over the same syllable index, and never collide.
+func TestChordAlignment(t *testing.T) {
+	chords := "C        Am          Fmaj7       G7sus4"
+	lyric := "Wandelen langs het water, de zon gaat"
+	c, s := pair(chords, lyric, false, 1)
+	// Syllable columns in the scat line.
+	var cols []int
+	r := []rune(s)
+	for i := range r {
+		if r[i] != ' ' && r[i] != '-' && (i == 0 || r[i-1] == ' ' || r[i-1] == '-') {
+			cols = append(cols, i)
+		}
+	}
+	src := lyricWords(lyric, false)
+	var scols []int
+	for _, w := range src {
+		scols = append(scols, w.cols...)
+	}
+	if len(cols) != len(scols) {
+		t.Fatalf("syllables: scat %d, lyric %d (%q)", len(cols), len(scols), s)
+	}
+	idx := func(cs []int, col int) int {
+		for i, x := range cs {
+			if x == col {
+				return i
+			}
+		}
+		return -1
+	}
+	toks, orig := tokenize(c), tokenize(chords)
+	if len(toks) != len(orig) {
+		t.Fatalf("chords lost: %q", c)
+	}
+	for i := range toks {
+		if toks[i].text != orig[i].text {
+			t.Fatalf("chord %d changed: %q", i, c)
+		}
+		if a, b := idx(scols, orig[i].col), idx(cols, toks[i].col); a != b || a < 0 {
+			t.Errorf("chord %s on syllable %d, scat puts it on %d\n%s\n%s", toks[i].text, a, b, c, s)
+		}
+		if i > 0 && toks[i].col <= toks[i-1].col+len(toks[i-1].text) {
+			t.Errorf("chords collide: %q", c)
+		}
+	}
+
+	// Narrow syllables under wide chords: the scat line is padded, alignment holds.
+	c, s = pair("Cmaj7#11 Dm7b5 G13", "a        b     c", false, 1)
+	for i, tk := range tokenize(c) {
+		if got := []rune(s)[tk.col]; got == ' ' || got == '-' || (i > 0 && []rune(s)[tk.col-1] != ' ' && []rune(s)[tk.col-1] != '-') {
+			t.Errorf("chord %s not at a syllable start:\n%s\n%s", tk.text, c, s)
+		}
+	}
+	// Chords before and after the text keep their place.
+	c, _ = pair("D     G         A", "      hey there", false, 1)
+	if tokenize(c)[0].col != 0 || len(tokenize(c)) != 3 {
+		t.Errorf("lead/trail chords: %q", c)
+	}
+}
+
+func TestSyllables(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		en   bool
+		n    int
+	}{
+		{"zomerregen", false, 4},
+		{"de stoep is warm", false, 4},
+		{"lijn tuin goed oud ouder", false, 6},
+		{"piano radio", false, 6},
+		{"beëindigen ruïne", false, 7},
+		{"make love time", true, 3},
+		{"table little", true, 4},
+		{"makes places loved wanted", true, 6},
+		{"you yeah nation", true, 4},
+		{"hmm 1999 & -", false, 2},
+		{"lange zoete", false, 4},
+	} {
+		if got := Syllables(tc.line, tc.en); got != tc.n {
+			t.Errorf("%q: %d syllables, want %d", tc.line, got, tc.n)
+		}
+	}
+	if !english([]string{"the water and you"}) || english([]string{"de stoep is warm en ik"}) {
+		t.Error("language guess")
+	}
+}
+
+func TestParserParity(t *testing.T) {
+	for _, s := range []string{"Am", "C#m7b5", "Bb/D", "(G)", "Cmaj7", "Ddim", "Co7", "E7sus4"} {
+		if !isChord(s) {
+			t.Errorf("%s should be a chord", s)
+		}
+	}
+	for _, s := range []string{"Go", "Do", "As", "Bee", "da", "Am7x"} {
+		if isChord(s) {
+			t.Errorf("%s should not be a chord", s)
+		}
+	}
+	if !isChordLine("| Am7  | Dmaj7 | Am7 | E7sus4 |  x2") || isChordLine("A day in the life") || !isChordLine("G   D   (mute)  C") {
+		t.Error("chord lines")
+	}
+}

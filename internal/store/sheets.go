@@ -118,23 +118,25 @@ type ShareLink struct {
 	Kind        string
 	TargetID    int64
 	Rights      string
+	Expires     int64  // unix seconds; 0 = until revoked
+	Ref         string // set by ResolveShareLink; secret from link holders, random per link
 }
 
 func (s *Store) CreateShareLink(ctx context.Context, l ShareLink, createdBy int64) (Issued, error) {
 	var ref string
 	tok := invite.Share()
 	err := s.DB.QueryRowContext(ctx, `
-		INSERT INTO share_links(token_hash, workspace_id, kind, target_id, rights, created_by, ref)
-		VALUES (?,?,?,?,?,?,lower(hex(randomblob(12)))) RETURNING ref`, HashToken(tok), l.WorkspaceID, l.Kind, l.TargetID, l.Rights, createdBy).Scan(&ref)
+		INSERT INTO share_links(token_hash, workspace_id, kind, target_id, rights, created_by, expires_at, ref)
+		VALUES (?,?,?,?,?,?,nullif(?,0),lower(hex(randomblob(12)))) RETURNING ref`, HashToken(tok), l.WorkspaceID, l.Kind, l.TargetID, l.Rights, createdBy, l.Expires).Scan(&ref)
 	return Issued{tok, ref}, err
 }
 
 func (s *Store) ResolveShareLink(ctx context.Context, token string) (ShareLink, error) {
 	var l ShareLink
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT workspace_id, kind, target_id, rights FROM share_links
+		SELECT workspace_id, kind, target_id, rights, coalesce(expires_at,0), ref FROM share_links
 		WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)`,
-		HashToken(token), now()).Scan(&l.WorkspaceID, &l.Kind, &l.TargetID, &l.Rights)
+		HashToken(token), now()).Scan(&l.WorkspaceID, &l.Kind, &l.TargetID, &l.Rights, &l.Expires, &l.Ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}

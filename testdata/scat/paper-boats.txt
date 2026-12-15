@@ -1,0 +1,27 @@
+Title: Paper Boats
+Artist: The Test Band
+Key: G
+Notes: start soft
+Order: Verse 1, Chorus, Verse 2, Chorus
+
+[Verse 1]
+G                 Cadd9
+We folded the morning into paper boats
+Em7              D/F#
+and sent them racing down the gutter lines
+   G           Cadd9
+The water made places for wanted notes
+Em7        D       G
+until the streetlights came alive
+
+[Chorus]
+C            G
+Float away, float away
+Am7                       D
+nothing heavy ever stays
+C            G
+Float away, float away
+
+[Verse 2]
+the radio played a melody
+our bicycles loved the rain

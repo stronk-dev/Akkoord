@@ -2,8 +2,8 @@
 import { $, api, app, arm, copy, esc, on, toast } from './core.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number }
-interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share'; name: string; creator: string; created: number; expires: number; uses: number }
-const types = { device: 'Apparaat', invite: 'Uitnodiging', direct: 'Directe toegang', share: 'Collectie' };
+interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
+const types = { device: 'Apparaat', invite: 'Uitnodiging', direct: 'Directe toegang', share: 'Collectie', scat: 'Zonder tekst' };
 const time = (sec: number) => new Date(sec * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export const enterCode = `<form id="codeForm">

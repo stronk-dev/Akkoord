@@ -1,0 +1,32 @@
+Title: Nachtbus naar huis
+Artist: De Testband
+Key: Em
+Capo: 2
+Tempo: 104
+Order: Couplet, Refrein, Brug, Refrein
+Em  022000
+
+[Couplet]
+Em        C
+dap la-ya ya shoo doo la-waa
+G                D
+di da-shoo bop-da-bee ba la-wa doo-yaa
+Em      C          G/B D
+bam-bee shoo bop da da-laa
+
+[Refrein]
+C       D          Em
+dum-bee dum dee doo waa
+C       D          Em
+dum-bee dum dee doo waa
+Am7
+...
+
+[Brug]
+| Em | C | G | D |  x2
+e|-----0---------|
+B|---0---0-------|
+Solo
+Am
+
+da shoo-bop-da-la da-doo-yaa

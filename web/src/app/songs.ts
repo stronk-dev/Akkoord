@@ -19,6 +19,7 @@ import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, highlight, closeEditorPop } from './editor.ts';
 import { icon } from './icons.ts';
+import { shareScat } from './scat.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
@@ -632,6 +633,8 @@ function infoPanel() {
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
     ${chordProButtons()}
+    ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
+    <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
@@ -643,6 +646,7 @@ function infoPanel() {
     if (!t || !cur) return;
     if (t.dataset.a === 'hist') { historyPanel(); return }
     if (chordProAction(t.dataset.a, src().value, create)) return;
+    if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value); return }
     if (t.dataset.a === 'toband' && cur.kind === 'local') {
       const lid = cur.lid, ls = local.find(x => x.lid === lid);
       const r = await api<Doc>('POST', '/api/songs', { body: src().value });

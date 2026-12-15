@@ -1,0 +1,38 @@
+Nachtbus naar huis
+Artiest: De Testband
+Toonsoort: Em
+Tempo: 104
+Capo: 2
+Notities: refrein laatste keer zonder drums
+Credits: Joris en Merel
+Link: https://example.invalid/oefenopname
+Status: Oefenen
+Volgorde: Couplet, Refrein, Brug, Refrein
+Em    022000
+
+[Couplet]
+Em           C
+De chauffeur knikt, het licht flikkert
+> zachter spelen
+G              D     (stil)
+wij zitten achterin met koude handen
+Em     C            G/B   D
+Buiten glijdt de stad voorbij
+
+[Refrein]
+C         D            Em
+Nachtbus, breng ons naar huis
+C         D            Em
+Nachtbus, breng ons naar huis
+{c: iedereen zingt mee}
+Am7
+...
+
+[Brug]
+| Em | C | G | D |  x2
+e|-----0---------|
+B|---0---0-------|
+Solo
+Am
+> gitaar neemt over
+oeh, beëindigen ruïne
