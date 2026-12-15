@@ -51,7 +51,7 @@ try {
   check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: survives reload');
   await A.send('Page.bringToFront');
   await A.pull();
-  check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match');
+  check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname, document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));
   await A.click('[data-allow]');
   await B.send('Page.bringToFront');
   check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');
