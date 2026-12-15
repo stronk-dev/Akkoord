@@ -68,10 +68,17 @@ try {
   await sleep(100);
   check(await row(CH) === '  C   G', 'editor drag: C moves to "l", G stays on "w"', await row(CH));
   check(!(await A.ev(`return !!document.querySelector('.pop')`)), 'editor drag: no chord popover after a drag');
-  // A click on a chord (no move) still opens its popover.
+  const hover = p => A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, button: 'none', buttons: 0 });
+  // Hovering a chord shows a pointer; a click (no move) opens the grip panel directly, no popover.
+  await hover(at(CH, 2)); await sleep(50);
+  check(await A.ev(`return getComputedStyle(document.getElementById('src')).cursor`) === 'pointer', 'editor: the cursor shows a chord is clickable');
+  await hover(at(CH + 1, 0)); await sleep(50);
+  await hover(at(CH, 2)); await sleep(400);
+  check(await A.ev(`return document.querySelector('.pop b')?.textContent.startsWith('C')`), 'editor: hovering a chord previews its grip');
   await mouse('mousePressed', at(CH, 2)); await mouse('mouseReleased', at(CH, 2), 0);
-  check(await A.until(`return document.querySelector('.pop b')?.textContent.startsWith('C')`), 'editor: a plain click still opens the chord');
-  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));document.getElementById('src').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+  check(await A.until(`return !document.getElementById('insp').hidden && document.getElementById('inspT').textContent.startsWith('C')`), 'editor: a plain click opens the chord panel', await A.ev(`return [document.getElementById('insp').hidden, document.getElementById('inspT').textContent, !!document.querySelector('.pop')]`));
+  check(!(await A.ev(`return !!document.querySelector('.pop')`)), 'editor: the click does not turn the preview into a popup');
+  await A.ev(`document.getElementById('inspX').click()`); await sleep(150);
 
   // Drift protection: typing "big " before "world" keeps G on "world".
   check(await A.ev(`return document.getElementById('edFollow').getAttribute('aria-pressed')`) === 'true', 'Volgen is on by default');
