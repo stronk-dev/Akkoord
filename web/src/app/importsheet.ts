@@ -64,5 +64,5 @@ export const IMPORT_SHEET_CSS = `
 #imSheet .imPair{display:block;text-align:left;white-space:pre;font:13px/1.3 ui-monospace,Menlo,Consolas,"Courier New",monospace;min-height:0;padding:3px 6px;border-color:transparent;background:transparent;overflow:hidden}
 #imSheet .imPair:hover{border-color:var(--line);background:var(--bg)}
 #imSheet .imPair b{color:var(--acc)}
-#imSheet .imPair.doubt{background:repeating-linear-gradient(135deg,#f5b4001f 0 6px,transparent 6px 12px);box-shadow:inset 3px 0 0 #f5b400}
+#imSheet .imPair.doubt{background:repeating-linear-gradient(135deg,#f5b40014 0 6px,transparent 6px 12px);box-shadow:inset 3px 0 0 #f5b400}
 `;
