@@ -98,6 +98,20 @@ export function pick(sheet: Grip[], sym: string, grip: Grip | null, section: str
 }
 
 /**
+ * A grip moved up by semis frets (mod 12, down an octave rather than off the
+ * neck). null when it can't move: open strings don't move with the hand, and
+ * a shape can't leave the neck.
+ */
+export function moveGrip(g: Grip, semis: number): Grip | null {
+  let d = ((semis % 12) + 12) % 12;
+  const fr = g.f.filter(f => f >= 0);
+  if (fr.length && Math.max(...fr) + d > 15) d -= 12; // prefer moving down than off the neck
+  if (fr.some(f => f + d < 0) || fr.some(f => f + d > 20)) return null;
+  if (d !== 0 && g.f.some(x => x === 0)) return null;
+  return norm({ ...g, b: 1, f: g.f.map(x => (x < 0 ? x : x + d)), g: g.g.slice() });
+}
+
+/**
  * Carry picked grips along when the song text is transposed. oldSyms/newSyms
  * are Song.chords before and after (same order). Grips move by `semis` frets;
  * one that would leave the neck is dropped (the library suggests a new one).
@@ -107,19 +121,12 @@ export function transposeSheet(sheet: Grip[], oldSyms: string[], newSyms: string
   if (oldSyms.length === newSyms.length) oldSyms.forEach((s, i) => map.set(s, newSyms[i]));
   const out: Grip[] = [];
   for (const g of sheet) {
-    const n = map.get(g.n);
-    if (!n) continue;
-    let d = ((semis % 12) + 12) % 12;
-    const fr = g.f.filter(f => f >= 0);
-    if (fr.length && Math.max(...fr) + d > 15) d -= 12; // prefer moving down than off the neck
-    if (fr.some(f => f + d < 0) || fr.some(f => f + d > 20)) continue;
-    const f = g.f.map(x => (x < 0 ? x : x + d));
-    // Open strings can't move with the hand: only keep shapes without open strings unless d = 0.
-    if (d !== 0 && g.f.some(x => x === 0)) continue;
-    const e: Grip = { n, b: 1, f, g: g.g.slice() };
+    const n = map.get(g.n), m = n ? moveGrip(g, semis) : null;
+    if (!n || !m) continue;
+    const e: Grip = { n, b: m.b, f: m.f, g: m.g };
     if (g.s) e.s = g.s;
     if (g.i) e.i = g.i;
-    out.push(norm(e));
+    out.push(e);
   }
   return out;
 }

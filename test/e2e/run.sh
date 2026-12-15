@@ -44,6 +44,7 @@ node test/e2e/social.mjs "$base" "$inv1" "$inv2" "$inv3"
 node test/e2e/align.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Uitlijnband)"
 # The recording editor (its own band, after every test that counts workspace ids).
 node test/e2e/recedit.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Montageband)"
+node test/e2e/reeks.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Reeksband)"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"
