@@ -60,13 +60,6 @@ export function kindOf(head: Uint8Array, size: number): Kind {
 /** Decode and analyse; progress gets 0..1. Throws when the browser cannot decode it. */
 export async function analyzeBytes(src: ByteSource, progress: (f: number) => void, cancelled: () => boolean = () => false): Promise<Analysis> {
   const an = new Analyzer();
-  await decodeInto(src,an,progress,cancelled);
-  return an.finish();
-}
-
-/** Stream mono samples into a local consumer without uploading the file. */
-export async function decodeInto(src: ByteSource, an: {push(x: Float32Array): void},
-  progress: (f: number) => void, cancelled: () => boolean): Promise<void> {
   const head = await src.read(0, Math.min(src.size, 1 << 20));
   const kind = kindOf(head, src.size);
   const stop = () => { if (cancelled()) throw new Error('cancelled') };
@@ -82,7 +75,7 @@ export async function decodeInto(src: ByteSource, an: {push(x: Float32Array): vo
       progress((o - f.dataOffset) / (end - f.dataOffset));
       stop(); await breathe();
     }
-    return;
+    return an.finish();
   }
 
   if (kind === 'mpeg') {
@@ -98,7 +91,7 @@ export async function decodeInto(src: ByteSource, an: {push(x: Float32Array): vo
       progress(start / src.size);
       stop(); await breathe();
     }
-    return;
+    return an.finish();
   }
 
   if (src.size > WHOLE_LIMIT) throw new Error('too large');
@@ -110,5 +103,5 @@ export async function decodeInto(src: ByteSource, an: {push(x: Float32Array): vo
     progress(0.3 + 0.7 * Math.min(1, (i + SR * 60) / x.length));
     stop(); await breathe();
   }
-  return;
+  return an.finish();
 }

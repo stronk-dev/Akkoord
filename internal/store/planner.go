@@ -523,10 +523,12 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at)
 			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at FROM availability WHERE member_id = ?1`,
 		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
-		// Practice: history moves over; for scheduling state the remaining member's wins.
+		// Practice: drill scores and the work list move over; an open item
+		// the remaining member already has open is dropped.
 		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
-		`INSERT OR IGNORE INTO practice_items(member_id, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating)
-			SELECT ?2, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating FROM practice_items WHERE member_id = ?1`,
+		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
+			WHERE o.member_id = ?2 AND o.done_at IS NULL AND o.song_id = work_items.song_id AND o.section = work_items.section)`,
+		`UPDATE work_items SET member_id = ?2 WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO member_roles(member_id, role) SELECT ?2, role FROM member_roles WHERE member_id = ?1`,
 		// A fresh version, so no cached URL of into's earlier avatar shows this one.
 		`INSERT OR IGNORE INTO member_avatars(member_id, mime, bytes, updated_at)

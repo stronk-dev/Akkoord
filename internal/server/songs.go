@@ -71,15 +71,14 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Body       string `json:"body"`
-		Base       int64  `json:"base"`
-		Checkpoint bool   `json:"checkpoint"`
+		Body string `json:"body"`
+		Base int64  `json:"base"`
 	}
 	if !readJSON(w, r, &req) || !validSongBody(w, req.Body) {
 		return
 	}
 	m := member(r)
-	d, err := s.st.SaveSong(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body, req.Checkpoint)
+	d, err := s.st.SaveSong(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": songOut(d)})

@@ -5,54 +5,33 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"math"
 )
 
-// Practice: per member, per song and optionally per section ("" = the whole
-// song). A rating updates the item's schedule (SM-2 style, see Schedule) and
-// is kept in the log together with chord-change drill scores. All of it is
-// private to the member: every query here is keyed by the member's own id.
+// Practice (docs/UX.md §4d): a personal work list ("werklijst") of songs and
+// sections that need work, and chord-change drill scores. No scheduling: the
+// member decides what to practise. All of it is private to the member: every
+// query here is keyed by the member's own id.
 
-// Ratings.
-const (
-	Again = 1 // opnieuw
-	Hard  = 2 // moeilijk
-	Good  = 3 // goed
-	Easy  = 4 // makkelijk
-)
-
-const (
-	startEase   = 2.5
-	minEase     = 1.3
-	maxEase     = 3.0
-	maxInterval = 180.0 // days
-	secsPerDay  = 86400
-)
-
-// PracticeItem is the scheduling state of one song or section for a member.
-type PracticeItem struct {
-	Song       int64   `json:"song"`
-	Section    string  `json:"section"`
-	Due        int64   `json:"due"`      // unix seconds
-	Interval   float64 `json:"interval"` // days
-	Ease       float64 `json:"ease"`
-	Reps       int     `json:"reps"`
-	Lapses     int     `json:"lapses"`
-	LastAt     int64   `json:"last_at"`
-	LastRating int     `json:"last_rating"`
+// WorkItem is one thing on a member's work list. Section "" is the whole song.
+type WorkItem struct {
+	ID      int64  `json:"id"`
+	Song    int64  `json:"song"`
+	Section string `json:"section"`
+	Note    string `json:"note"`
+	Pos     int    `json:"pos"`
+	Created int64  `json:"created"`        // unix seconds
+	Done    int64  `json:"done,omitempty"` // unix seconds; 0 = open
 }
 
-// PracticeEntry is one line of the practice log: a rating or a drill score.
+// PracticeEntry is one drill score in the practice log.
 type PracticeEntry struct {
 	ID      int64  `json:"id"`
 	Song    int64  `json:"song"`
 	Section string `json:"section"`
-	Kind    string `json:"kind"` // rating | drill
-	Rating  int    `json:"rating,omitempty"`
-	Change  string `json:"change,omitempty"`
+	Change  string `json:"change"`
 	BPM     int    `json:"bpm,omitempty"`
-	Count   int    `json:"count,omitempty"`
-	Seconds int    `json:"seconds,omitempty"`
+	Count   int    `json:"count"`
+	Seconds int    `json:"seconds"`
 	At      int64  `json:"at"`
 }
 
@@ -68,65 +47,9 @@ type Gig struct {
 
 // Practice is what the practice view needs.
 type Practice struct {
-	Items []PracticeItem  `json:"items"`
-	Log   []PracticeEntry `json:"log"`
-	Gig   *Gig            `json:"gig"`
-	Now   int64           `json:"now"` // server time, unix seconds
-}
-
-func round2(x float64) float64 { return math.Round(x*100) / 100 }
-
-// Schedule is the item after a rating at time at (unix seconds). prev is nil
-// for a first rating. Intervals grow with the ease on good ratings, from the
-// time that really passed when practising early; "opnieuw" brings the item
-// back tomorrow and lowers its ease.
-func Schedule(prev *PracticeItem, rating int, at int64) PracticeItem {
-	it := PracticeItem{Ease: startEase}
-	if prev != nil {
-		it = *prev
-	}
-	prevIv := it.Interval
-	elapsed := 0.0
-	if prev != nil {
-		elapsed = math.Max(0, float64(at-prev.LastAt)/secsPerDay)
-	}
-	// The interval that was really tested: practising early proves less.
-	base := math.Max(1, elapsed)
-	if elapsed >= prevIv {
-		base = math.Max(1, (prevIv+elapsed)/2)
-	}
-	var iv float64
-	switch rating {
-	case Again:
-		it.Lapses++
-		it.Reps = 0
-		it.Ease -= 0.2
-		iv = 1
-	case Hard:
-		it.Ease -= 0.15
-		iv = math.Max(1, math.Min(prevIv, base)*1.2)
-	case Good:
-		if it.Reps == 0 {
-			iv = 2
-		} else {
-			iv = math.Max(prevIv, base*it.Ease)
-		}
-		it.Reps++
-	default: // Easy
-		if it.Reps == 0 {
-			iv = 4
-		} else {
-			iv = math.Max(prevIv, base*it.Ease*1.3)
-		}
-		it.Ease += 0.15
-		it.Reps++
-	}
-	it.Ease = round2(math.Max(minEase, math.Min(maxEase, it.Ease)))
-	it.Interval = round2(math.Min(maxInterval, iv))
-	it.Due = at + int64(it.Interval*secsPerDay)
-	it.LastAt = at
-	it.LastRating = rating
-	return it
+	Work   []WorkItem      `json:"work"` // open items in the member's order, then done ones, latest first
+	Drills []PracticeEntry `json:"drills"`
+	Gig    *Gig            `json:"gig"`
 }
 
 // PracticeSong reports whether a song belongs to the band and is not deleted.
@@ -141,91 +64,96 @@ func (s *Store) PracticeSong(ctx context.Context, ws, song int64) error {
 	return nil
 }
 
-func getItem(ctx context.Context, q interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, member, song int64, section string) (*PracticeItem, error) {
-	it := PracticeItem{Song: song, Section: section}
-	err := q.QueryRowContext(ctx, `SELECT due, interval, ease, reps, lapses, last_at, last_rating FROM practice_items
-		WHERE member_id = ? AND song_id = ? AND section = ?`, member, song, section).
-		Scan(&it.Due, &it.Interval, &it.Ease, &it.Reps, &it.Lapses, &it.LastAt, &it.LastRating)
+const workCols = `w.id, w.song_id, w.section, w.note, w.pos, w.created_at, coalesce(w.done_at, 0)`
+
+func scanWork(sc interface{ Scan(...any) error }) (WorkItem, error) {
+	var it WorkItem
+	err := sc.Scan(&it.ID, &it.Song, &it.Section, &it.Note, &it.Pos, &it.Created, &it.Done)
+	return it, err
+}
+
+func (s *Store) workItem(ctx context.Context, m Member, id int64) (WorkItem, error) {
+	it, err := scanWork(s.DB.QueryRowContext(ctx, `SELECT `+workCols+` FROM work_items w WHERE w.id = ? AND w.member_id = ?`, id, m.ID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return it, ErrNotFound
 	}
+	return it, err
+}
+
+// AddWork puts a song or section on the member's work list, at the end. If it
+// is already open there, that item is returned (with the note replaced when a
+// new one is given); created reports whether a new item was made.
+func (s *Store) AddWork(ctx context.Context, m Member, song int64, section, note string) (it WorkItem, created bool, err error) {
+	var id int64
+	err = s.DB.QueryRowContext(ctx, `SELECT id FROM work_items WHERE member_id = ? AND song_id = ? AND section = ? AND done_at IS NULL`,
+		m.ID, song, section).Scan(&id)
+	switch {
+	case err == nil:
+		if note != "" {
+			if _, err := s.DB.ExecContext(ctx, `UPDATE work_items SET note = ? WHERE id = ?`, note, id); err != nil {
+				return it, false, err
+			}
+		}
+		it, err = s.workItem(ctx, m, id)
+		return it, false, err
+	case !errors.Is(err, sql.ErrNoRows):
+		return it, false, err
+	}
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO work_items(workspace_id, member_id, song_id, section, note, pos, created_at)
+		VALUES (?, ?, ?, ?, ?, (SELECT coalesce(max(pos), 0) + 1 FROM work_items WHERE member_id = ? AND done_at IS NULL), ?)`,
+		m.Workspace.ID, m.ID, song, section, note, m.ID, now())
 	if err != nil {
-		return nil, err
+		return it, false, err
 	}
-	return &it, nil
+	id, _ = res.LastInsertId()
+	it, err = s.workItem(ctx, m, id)
+	return it, true, err
 }
 
-func putItem(ctx context.Context, tx *sql.Tx, m Member, it PracticeItem) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO practice_items(member_id, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(member_id, song_id, section) DO UPDATE SET due = excluded.due, interval = excluded.interval, ease = excluded.ease,
-			reps = excluded.reps, lapses = excluded.lapses, last_at = excluded.last_at, last_rating = excluded.last_rating`,
-		m.ID, it.Song, it.Section, m.Workspace.ID, it.Due, it.Interval, it.Ease, it.Reps, it.Lapses, it.LastAt, it.LastRating)
-	return err
+// UpdateWork changes the note (when note is not nil) and ticks an item off or
+// reopens it (when done is not nil). A reopened item goes to the end of the list.
+func (s *Store) UpdateWork(ctx context.Context, m Member, id int64, note *string, done *bool) (WorkItem, error) {
+	if _, err := s.workItem(ctx, m, id); err != nil {
+		return WorkItem{}, err
+	}
+	if note != nil {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE work_items SET note = ? WHERE id = ? AND member_id = ?`, *note, id, m.ID); err != nil {
+			return WorkItem{}, err
+		}
+	}
+	if done != nil && *done {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE work_items SET done_at = ? WHERE id = ? AND member_id = ? AND done_at IS NULL`, now(), id, m.ID); err != nil {
+			return WorkItem{}, err
+		}
+	} else if done != nil {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE work_items SET done_at = NULL,
+			pos = (SELECT coalesce(max(pos), 0) + 1 FROM work_items WHERE member_id = ?2 AND done_at IS NULL)
+			WHERE id = ?1 AND member_id = ?2 AND done_at IS NOT NULL`, id, m.ID); err != nil {
+			return WorkItem{}, err
+		}
+	}
+	return s.workItem(ctx, m, id)
 }
 
-// RatePractice logs a rating and reschedules the item. A rating older than
-// the item's last one (an offline tap arriving late) is replayed in order.
-func (s *Store) RatePractice(ctx context.Context, m Member, song int64, section string, rating, seconds int, at int64) (PracticeItem, int64, error) {
+// DeleteWork removes one of the member's own items.
+func (s *Store) DeleteWork(ctx context.Context, m Member, id int64) error {
+	return affected(s.DB.ExecContext(ctx, `DELETE FROM work_items WHERE id = ? AND member_id = ?`, id, m.ID))
+}
+
+// OrderWork sets the order of the member's open items: ids first, in that
+// order; ids that are not the member's are ignored.
+func (s *Store) OrderWork(ctx context.Context, m Member, ids []int64) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return PracticeItem{}, 0, err
+		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO practice_log(workspace_id, member_id, song_id, section, kind, rating, seconds, at) VALUES (?,?,?,?,'rating',?,?,?)`,
-		m.Workspace.ID, m.ID, song, section, rating, seconds, at)
-	if err != nil {
-		return PracticeItem{}, 0, err
-	}
-	id, _ := res.LastInsertId()
-	prev, err := getItem(ctx, tx, m.ID, song, section)
-	if err != nil {
-		return PracticeItem{}, 0, err
-	}
-	var it PracticeItem
-	if prev == nil || prev.LastAt <= at {
-		it = Schedule(prev, rating, at)
-		it.Song, it.Section = song, section
-		if err := putItem(ctx, tx, m, it); err != nil {
-			return it, 0, err
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE work_items SET pos = ? WHERE id = ? AND member_id = ?`, i+1, id, m.ID); err != nil {
+			return err
 		}
-	} else if it, err = replay(ctx, tx, m, song, section); err != nil {
-		return it, 0, err
 	}
-	return it, id, tx.Commit()
-}
-
-// replay rebuilds an item from its ratings in the log (after an undo or a
-// late rating); without ratings the item is removed.
-func replay(ctx context.Context, tx *sql.Tx, m Member, song int64, section string) (PracticeItem, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT rating, at FROM practice_log WHERE member_id = ? AND song_id = ? AND section = ? AND kind = 'rating' ORDER BY at, id`,
-		m.ID, song, section)
-	if err != nil {
-		return PracticeItem{}, err
-	}
-	var cur *PracticeItem
-	for rows.Next() {
-		var r int
-		var at int64
-		if err := rows.Scan(&r, &at); err != nil {
-			rows.Close()
-			return PracticeItem{}, err
-		}
-		it := Schedule(cur, r, at)
-		it.Song, it.Section = song, section
-		cur = &it
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return PracticeItem{}, err
-	}
-	if cur == nil {
-		_, err := tx.ExecContext(ctx, `DELETE FROM practice_items WHERE member_id = ? AND song_id = ? AND section = ?`, m.ID, song, section)
-		return PracticeItem{Song: song, Section: section}, err
-	}
-	return *cur, putItem(ctx, tx, m, *cur)
+	return tx.Commit()
 }
 
 // LogDrill stores a chord-change drill score.
@@ -238,69 +166,47 @@ func (s *Store) LogDrill(ctx context.Context, m Member, song int64, section, cha
 	return res.LastInsertId()
 }
 
-// UndoPractice removes one of the member's own log entries; a rating's item is
-// rebuilt from the ratings that are left.
-func (s *Store) UndoPractice(ctx context.Context, m Member, id int64) error {
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var song int64
-	var section, kind string
-	err = tx.QueryRowContext(ctx, `SELECT song_id, section, kind FROM practice_log WHERE id = ? AND member_id = ?`, id, m.ID).Scan(&song, &section, &kind)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM practice_log WHERE id = ?`, id); err != nil {
-		return err
-	}
-	if kind == "rating" {
-		if _, err := replay(ctx, tx, m, song, section); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-// Practice returns the member's own items and log since `since` (unix
-// seconds), and the band's next gig from `today` (YYYY-MM-DD) on.
+// Practice returns the member's own work list (open items, then the latest
+// 200 done ones), drill scores since `since` (unix seconds), and the band's
+// next gig from `today` (YYYY-MM-DD) on.
 func (s *Store) Practice(ctx context.Context, m Member, today string, since int64) (Practice, error) {
-	p := Practice{Items: []PracticeItem{}, Log: []PracticeEntry{}, Now: now()}
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.song_id, i.section, i.due, i.interval, i.ease, i.reps, i.lapses, i.last_at, i.last_rating
-		FROM practice_items i JOIN songs s ON s.id = i.song_id
-		WHERE i.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL ORDER BY i.due`, m.ID, m.Workspace.ID)
-	if err != nil {
-		return p, err
-	}
-	for rows.Next() {
-		var it PracticeItem
-		if err := rows.Scan(&it.Song, &it.Section, &it.Due, &it.Interval, &it.Ease, &it.Reps, &it.Lapses, &it.LastAt, &it.LastRating); err != nil {
-			rows.Close()
+	p := Practice{Work: []WorkItem{}, Drills: []PracticeEntry{}}
+	for _, q := range []string{
+		`SELECT ` + workCols + ` FROM work_items w JOIN songs s ON s.id = w.song_id
+			WHERE w.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND w.done_at IS NULL ORDER BY w.pos, w.id`,
+		`SELECT ` + workCols + ` FROM work_items w JOIN songs s ON s.id = w.song_id
+			WHERE w.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND w.done_at IS NOT NULL ORDER BY w.done_at DESC, w.id DESC LIMIT 200`,
+	} {
+		rows, err := s.DB.QueryContext(ctx, q, m.ID, m.Workspace.ID)
+		if err != nil {
 			return p, err
 		}
-		p.Items = append(p.Items, it)
+		for rows.Next() {
+			it, err := scanWork(rows)
+			if err != nil {
+				rows.Close()
+				return p, err
+			}
+			p.Work = append(p.Work, it)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return p, err
+		}
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return p, err
-	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT l.id, l.song_id, l.section, l.kind, coalesce(l.rating, 0), l.change, l.bpm, l.count, l.seconds, l.at
+	rows, err := s.DB.QueryContext(ctx, `SELECT l.id, l.song_id, l.section, l.change, l.bpm, l.count, l.seconds, l.at
 		FROM practice_log l JOIN songs s ON s.id = l.song_id
-		WHERE l.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND l.at >= ? ORDER BY l.at, l.id LIMIT 5000`, m.ID, m.Workspace.ID, since)
+		WHERE l.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND l.kind = 'drill' AND l.at >= ? ORDER BY l.at, l.id LIMIT 5000`, m.ID, m.Workspace.ID, since)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		var e PracticeEntry
-		if err := rows.Scan(&e.ID, &e.Song, &e.Section, &e.Kind, &e.Rating, &e.Change, &e.BPM, &e.Count, &e.Seconds, &e.At); err != nil {
+		if err := rows.Scan(&e.ID, &e.Song, &e.Section, &e.Change, &e.BPM, &e.Count, &e.Seconds, &e.At); err != nil {
 			rows.Close()
 			return p, err
 		}
-		p.Log = append(p.Log, e)
+		p.Drills = append(p.Drills, e)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
