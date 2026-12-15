@@ -37,7 +37,7 @@ inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace A
 node test/e2e/anchor.mjs "$base" "$inv1"
 node test/e2e/recformats.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Formaatband)"
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Sociaalband)"
-inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 9)"
+inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 10)"  # Sociaalband: the tenth band created above
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Buurband)"
 node test/e2e/social.mjs "$base" "$inv1" "$inv2" "$inv3"
 node test/e2e/align.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Uitlijnband)"
