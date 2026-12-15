@@ -16,7 +16,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 - Go (stdlib `net/http`), `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`), frontend embedded with `embed`.
 - Frontend: TypeScript, no framework. Bundled by esbuild's Go API (`make web` → `web/dist`, committed; a Go test fails if stale). Tests run on Node's built-in TS stripping (`make test-web`). No npm dependencies. The music logic came verbatim from the original single-file app (`git show 94a2388:web/akkoordkaart.html`) into `web/src/music/`; golden tests pin it — refactor only with them green.
 - One app shell (`web/app.html` + `web/src/app/`), see `docs/UX.md`. Brand (logo, favicons, mascot web component) lives in `web/brand/`; the mascot reacts via `mascot()`/`toast(…, mood)` in `core.ts`.
-- Backups: Litestream (ops concern, not in the binary).
+- Backups: Litestream (ops concern, not in the binary). It does not cover session recordings (audio files in `recordings/` next to the database): back those up with rsync (DESIGN §9).
 - Deploy: `make deploy` / `deploy/deploy.sh [user@]host [dir]`. Never commit hostnames; local defaults go in the gitignored `deploy/deploy.env`. Reverse proxy and TLS are not managed by this repo.
 - License: Unlicense (public domain).
 
