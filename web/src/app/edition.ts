@@ -1,13 +1,14 @@
-// "Publiceer selectie als eigen opname" (DESIGN §9): pick the chapters of a
-// recording and publish exactly those as a new, independent recording for
-// the band. The source stays where it is (usually the uploader's own round).
+// "Selectie publiceren" (DESIGN §9): pick the chapters of a recording and
+// publish them for the band, one recording per song: every selected chapter
+// becomes its own take with its own file. The source stays where it is
+// (usually the uploader's own round). Publishing again adds new chapters and
+// replaces the audio of changed ones in place; unchanged ones stay as they are.
 //
 // The choice is saved with the edit document (chapter flag `omit`, rev-checked
-// like any edit); the server plans the edition's chapters from that saved
-// revision itself. With ffmpeg the server renders the audio; without it the
-// browser renders the same spans (music/edition.ts) to WAV and uploads that.
-// Either way the published file holds only the selected audio: no skipped
-// parts, gaps between chapters or unselected chapters.
+// like any edit); the server plans each take from that saved revision itself.
+// With ffmpeg the server renders the audio; without it the browser renders the
+// same spans of one chapter (music/edition.ts) to WAV and uploads that. Either
+// way a take holds only its chapter's audio: no skipped parts, nothing else.
 
 import { esc, api, clientId } from './core.ts';
 import { icon } from './icons.ts';
@@ -16,22 +17,26 @@ import { Condenser, toPCM16, wavHeader } from '../music/export.ts';
 import { selection, chapterLengths, PeakBins, type SelChapter } from '../music/edition.ts';
 import type { Span } from '../music/export.ts';
 
-export interface EdRec { id: number; rev: number; duration: number; size: number; visibility: string; chapters: (SelChapter & { title: string })[]; skips: Span[] }
+export interface EdRec { id: number; rev: number; duration: number; size: number; visibility: string; chapters: (SelChapter & { title: string; id?: string })[]; skips: Span[] }
+/** A chapter's publication state at the source (no entry: not published). */
+export interface ChapterPub { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number }
+export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = { none: 'niet gepubliceerd', published: 'gepubliceerd', changed: 'gewijzigd sinds publicatie', withdrawn: 'uit de band gehaald' };
 export interface Selection { omit: boolean[]; publish: boolean }
 
 /** The review dialog: which chapters go in. Resolves null when cancelled. */
-export function reviewEdition(r: EdRec, clock: (t: number) => string): Promise<Selection | null> {
+export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) => string): Promise<Selection | null> {
+  const pubOf = (id?: string) => pubs.find(p => p.chapter === id)?.state ?? 'none';
   const lengths = chapterLengths(r.chapters, r.skips, r.duration);
   const dialog = document.createElement('dialog');
   dialog.id = 'rReview';
   dialog.setAttribute('aria-labelledby', 'rReviewTitle');
   dialog.innerHTML = `<div class="rReviewBody">
     <h2 id="rReviewTitle">${icon('share')} Selectie publiceren</h2>
-    <p class="small">De band krijgt één nieuwe, eigen opname met alleen de aangevinkte hoofdstukken, achter elkaar. Pauzes tussen hoofdstukken en wat je overslaat gaan er niet in. ${r.visibility === 'private' ? 'Dit origineel blijft in je eigen ronde.' : 'Dit origineel blijft zoals het is.'} Opmerkingen en favorieten blijven bij het origineel; de nieuwe opname begint met een eigen gesprek.</p>
+    <p class="small">Elk aangevinkt hoofdstuk wordt een eigen opname voor de band: een take van dat nummer, zonder wat je overslaat. ${r.visibility === 'private' ? 'Dit origineel blijft in je eigen ronde.' : 'Dit origineel blijft zoals het is.'} Al gepubliceerd en daarna gewijzigd? Dan krijgt die take het nieuwe geluid; gesprek en favorieten blijven. Ongewijzigde takes blijven zoals ze zijn.</p>
     <div class="row"><button class="sm" data-pick="all">Alles kiezen</button><button class="sm" data-pick="none">Niets kiezen</button></div>
     <div class="rReviewList">${r.chapters.map((c, i) => `<label>
       <input type="checkbox" ${lengths[i] ? (c.omit ? '' : 'checked') : 'disabled'}>
-      <span>${i + 1}. ${esc(c.title || 'Naamloos')}<small>${clock(c.start)}–${clock(c.end)}</small></span>
+      <span>${i + 1}. ${esc(c.title || 'Naamloos')}<small>${clock(c.start)}–${clock(c.end)} · ${PUB_NL[pubOf(c.id)]}</small></span>
       <span class="rtime">${lengths[i] ? clock(lengths[i]) : 'Overgeslagen'}</span>
     </label>`).join('')}</div>
     <strong id="rSummary" aria-live="polite"></strong>
@@ -69,24 +74,25 @@ export function reviewEdition(r: EdRec, clock: (t: number) => string): Promise<S
 const RATE = 44100, CH = 2, CHUNK = 16 << 20;
 
 /**
- * Without ffmpeg on the server: render the saved selection in this browser
- * (44.1 kHz stereo WAV, 20 ms fades at every cut) and upload it as the
- * edition. Returns the new recording's id, or throws with a Dutch message.
+ * Without ffmpeg on the server: render chapter i of the saved selection in
+ * this browser (44.1 kHz stereo WAV, 20 ms fades at every cut) and upload it
+ * as that chapter's take. Returns the take's id (a new one, or the chapter's
+ * existing take that got the new audio), or throws with a Dutch message.
  */
-export async function browserEdition(r: EdRec, file: File | undefined, progress: (frac: number, msg: string) => void, cancelled: () => boolean): Promise<number> {
-  const sel = selection(r.chapters, r.skips, r.duration);
-  if (!sel.all.length) throw new Error('Geen hoofdstukken gekozen.');
+export async function browserTake(r: EdRec, i: number, file: File | undefined, progress: (frac: number, msg: string) => void): Promise<number> {
+  const c = r.chapters[i];
+  const keeps = selection([{ ...c, omit: false }], r.skips, r.duration).all;
+  if (!keeps.length) throw new Error('Niets te horen in dit hoofdstuk.');
   const src = file ? fileBytes(file) : urlBytes(`/api/recordings/${r.id}/audio`, r.size);
-  const cond = new Condenser(sel.all, RATE, CH, r.duration);
+  const cond = new Condenser(keeps, RATE, CH, r.duration);
   const peaks = new PeakBins(cond.total);
   const parts: BlobPart[] = [];
   let pend: Uint8Array[] = [], pendBytes = 0;
   const take = (p: Float32Array[]) => { peaks.add(p); const b = toPCM16(p); pend.push(b); pendBytes += b.length };
   for await (const blk of pcm(src, RATE, CH, cond.from, cond.to)) {
-    if (cancelled()) throw new Error('Gestopt.');
     for (const p of cond.push(blk.chs, blk.t0)) take(p);
     if (pendBytes > 16 << 20) { parts.push(new Blob(pend as BlobPart[])); pend = []; pendBytes = 0 } // big blobs may go to disk
-    progress(0.6 * cond.emitted / cond.total, 'Selectie maken in deze browser…');
+    progress(0.6 * cond.emitted / cond.total, 'maken in deze browser');
     if (cond.done) break;
   }
   const pad = cond.finish();
@@ -95,25 +101,24 @@ export async function browserEdition(r: EdRec, file: File | undefined, progress:
   parts.push(new Blob(pend as BlobPart[]));
   const blob = new Blob([wavHeader(cond.emitted, RATE, CH) as BlobPart, ...parts], { type: 'audio/wav' });
 
-  const c = await api<{ id: number; result?: number }>('POST', '/api/recordings', { edition: r.id, rev: r.rev, size: blob.size, type: 'audio/wav', peaks: peaks.pairs() });
-  if (c.status === 409 && c.j?.result) return c.j.result;
-  if (!c.ok) throw new Error(c.status === 409 ? 'De opname is intussen gewijzigd. Kijk de selectie na en probeer het opnieuw.' : c.status === 413 ? 'Te groot voor de server.' : c.status === 507 ? 'Niet genoeg ruimte op de server.' : 'Publiceren lukte niet.');
+  const u = await api<{ id: number; take?: number }>('POST', '/api/recordings', { take_of: r.id, chapter: c.id, rev: r.rev, size: blob.size, type: 'audio/wav', peaks: peaks.pairs() });
+  if (u.status === 409 && u.j?.take) return u.j.take; // unchanged meanwhile
+  if (!u.ok) throw new Error(u.status === 409 ? 'De opname is intussen gewijzigd. Kijk de selectie na en probeer het opnieuw.' : u.status === 413 ? 'Te groot voor de server.' : u.status === 507 ? 'Niet genoeg ruimte op de server.' : 'Publiceren lukte niet.');
   let sent = 0, tries = 0;
   while (sent < blob.size) {
-    if (cancelled()) { await api('DELETE', `/api/recordings/${c.j.id}`, undefined, true); throw new Error('Gestopt.') }
     let res: Response | null = null, j: any = null;
     try {
-      res = await fetch(`/api/recordings/${c.j.id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: blob.slice(sent, Math.min(blob.size, sent + CHUNK)), headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
+      res = await fetch(`/api/recordings/${u.j.id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: blob.slice(sent, Math.min(blob.size, sent + CHUNK)), headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
       j = await res.json().catch(() => null);
     } catch { res = null }
-    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(0.6 + 0.4 * sent / blob.size, 'Uploaden voor de band…'); continue }
+    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(0.6 + 0.4 * sent / blob.size, 'uploaden'); continue }
     if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) throw new Error('Uploaden lukte niet.');
     await new Promise(ok => setTimeout(ok, 2000 * tries));
   }
-  const done = await api('POST', `/api/recordings/${c.j.id}/complete`, undefined, true);
+  const done = await api<{ id: number }>('POST', `/api/recordings/${u.j.id}/complete`, undefined, true);
   if (!done.ok) throw new Error('Afronden lukte niet.');
-  progress(1, 'Gepubliceerd.');
-  return c.j.id;
+  progress(1, 'klaar');
+  return done.j.id;
 }
 
 export const EDITION_CSS = `
@@ -128,6 +133,7 @@ export const EDITION_CSS = `
 .rReviewList input{width:18px;height:18px;accent-color:var(--acc)}
 .rReviewList label:has(input:not(:checked)){color:var(--mut)}
 .reds{display:grid;gap:4px}.reds a{color:var(--sup)}
+.rpub{font-size:12px;color:var(--mut);white-space:nowrap}.rpub a{color:var(--sup)}.rpub.changed{color:#b35c00}
 .rchaps .romit{color:var(--mut);font-size:12px}
 .rchaps>li.omit .rt,.rchaps>li.omit input[data-f=title]{opacity:.55}
 .rarch{margin-top:8px}.rarch summary{cursor:pointer;font-size:13px;color:var(--mut);padding:4px 10px}
