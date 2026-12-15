@@ -23,6 +23,7 @@ import { initEditor, highlight, closeEditorPop } from './editor.ts';
 import { initFollow, playButton } from './follow.ts';
 import { icon } from './icons.ts';
 import { shareScat } from './scat.ts';
+import { practiceSong } from './practice.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
@@ -372,6 +373,7 @@ export async function openBand(id: number, push = true) {
     else showConflict(r.j);
   } else { localStorage.removeItem(LS_DRAFT + id); status(`Bewaard door ${r.j.updated_by || 'onbekend'}`) }
   closeInspector(); showSong(true); drawList();
+  practiceSong(id, () => song.sections.map(s => s.name));
 }
 
 function openLocal(lid: string) {
@@ -1256,6 +1258,7 @@ export async function showSongs(id: number | null) {
   else if (!cur) await openFirst();
   else showSong(false);
   rerender();
+  if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
 }
 
 /** For other views ("toevoegen aan liedje"): band songs list. */

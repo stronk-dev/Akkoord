@@ -13,6 +13,8 @@ inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace S
 inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 2)"
 node test/e2e/songs.mjs "$base" "$inv1" "$inv2"
 node test/e2e/play.mjs "$base"
+inv4="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Oefenband)"
+node test/e2e/practice.mjs "$base" "$inv4"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"
