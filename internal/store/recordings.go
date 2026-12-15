@@ -50,7 +50,7 @@ type Recording struct {
 	Meta     json.RawMessage `json:"meta,omitempty"`      // ffprobe: format, codec, rate, channels, bitrate
 	Proxy    string          `json:"proxy,omitempty"`     // extension of the listening proxy, "" = none
 	PeakRate int             `json:"peak_rate,omitempty"` // sample rate of the multi-resolution peaks, 0 = none
-	// Published takes and keepers (migration 0020).
+	// Published takes and keepers (migration 0021).
 	Take          bool   `json:"take,omitempty"`     // a published chapter of another recording
 	Source        int64  `json:"-"`                  // that recording: never sent (it may be a private round)
 	SourceChapter string `json:"-"`                  // and its chapter
