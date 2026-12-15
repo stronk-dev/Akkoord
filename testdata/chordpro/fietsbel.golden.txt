@@ -1,0 +1,38 @@
+Title: Fietsbel
+Artist: De Testband
+Key: G
+Capo: 2
+Tempo: 104
+Time: 3/4
+Duration: 3:05
+Credits: Anna, Bas
+G  320003
+Bm7  x79787
+
+[Couplet 1]
+G             Em     C
+Ring ring, de bel is stuk
+   D       D7        G
+de ketting piept, de zadel draait
+> zacht beginnen
+Am C
+Kort na elkaar
+
+[Refrein]
+C         G               D
+Trap maar door, trap maar door
+C  / / / D  / / /
+
+[Couplet 2]
+G               Em       Bm7
+Wind van voren, wind van achter
+> iedereen stil
+
+[Refrein]
+
+[Riff]
+e|-----3-----|
+B|---0---0---|
+
+[Outro]
+G C G
