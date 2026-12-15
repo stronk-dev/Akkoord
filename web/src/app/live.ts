@@ -72,7 +72,7 @@ function drawPresence() {
   el.hidden = !others.size;
   el.innerHTML = [...others.values()].map(o => {
     const same = o.where.has(location.pathname);
-    return `<span class="dot${same ? ' same' : ''}" data-tip="${esc(o.name)}${same ? ' kijkt mee op deze pagina' : ' heeft Akkoord open'}">${avatar(o, 24)}</span>`;
+    return `<span class="hdot${same ? ' same' : ''}" data-tip="${esc(o.name)}${same ? ' kijkt mee op deze pagina' : ' heeft Akkoord open'}">${avatar(o, 24)}</span>`;
   }).join('');
 }
 

@@ -57,8 +57,10 @@ akkoord-mascot{display:inline-block;width:64px}
 #here{margin-left:auto;display:flex;gap:4px;margin-right:6px}
 #here[hidden]{display:none}
 #here:not([hidden])~#who,#net:not([hidden])~#here{margin-left:0}
-#here .dot{display:inline-flex;border-radius:50%;border:2px solid transparent}
-#here .dot.same{border-color:var(--acc)}
+#here .hdot{display:inline-flex;border-radius:50%;border:2px solid transparent}
+#here .hdot.same{border-color:var(--acc)}
+#logo{flex:none}#who{min-width:0}#whoBtn{min-width:0}.whot{min-width:0}.whot>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:520px){#here .hdot:nth-child(n+4){display:none}#here{gap:0}#here .hdot+.hdot{margin-left:-9px}.top{gap:8px}.top h1{display:none}}
 #who b{color:#f4ece4;font-weight:600}
 #whoBtn{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;padding:2px 2px 2px 8px;min-height:0;border-radius:22px;font-weight:400;line-height:1.2}
 #whoBtn:hover{background:#ffffff18}
