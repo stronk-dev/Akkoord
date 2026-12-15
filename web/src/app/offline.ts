@@ -36,6 +36,7 @@ export async function warm(force = false): Promise<number> {
 export function clearOffline(slug?: string) {
   for (const k of Object.keys(localStorage)) if (k.startsWith(WARM_KEY) && (!slug || k === WARM_KEY + slug)) localStorage.removeItem(k);
   localStorage.removeItem('akkoord.offline.warm'); // before bands
+  if (!slug) localStorage.removeItem('akkoord.band');
   navigator.serviceWorker?.controller?.postMessage(slug ? { clear: slug } : 'clear');
 }
 

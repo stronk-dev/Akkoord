@@ -126,7 +126,7 @@ try {
   check((await picks('Refrein')).length === 3, 'section panel: Refrein picks written', await picks('Refrein'));
 
   // ---------- B from the trainer on the collectie ----------
-  const lid = await A.ev(`return JSON.parse(localStorage['akkoordkaart.v1']).sets.find(s=>s.name==='Vier')?.id`);
+  const lid = await A.ev(`return JSON.parse(localStorage['akkoordkaart.v1.'+location.pathname.split('/')[2]]).sets.find(s=>s.name==='Vier')?.id`);
   await A.go(`/oefenen?bron=coll:${lid}`);
   check(await A.until(`const b=document.getElementById('prFind');return b&&!b.hidden`, 10000), 'trainer on a collectie: Waar zit deze reeks?');
   await A.click('#prFind');

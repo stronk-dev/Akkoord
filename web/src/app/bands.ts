@@ -119,6 +119,7 @@ async function newBand() {
 
 /** This tab's band is not mine (any more): wipe what this device kept of it, go to another. */
 export function bandGone(slug: string) {
+  if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
   clearOffline(slug);
   dropDrafts(slug);
   dropBandCollecties(slug);
