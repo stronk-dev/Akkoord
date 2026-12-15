@@ -350,12 +350,20 @@ export function addSpan(spans: Span[], add: Span): Span[] {
 
 // ---------- chapters <-> setlist ----------
 export interface SetItemRef { song?: number; break?: boolean }
-/** Give the chapters the setlist's songs in order (breaks skipped); extra chapters keep theirs. */
+/**
+ * Give the chapters the setlist's songs in order (breaks skipped); extra
+ * chapters keep theirs. A linked chapter's title is its subtitle (takename.ts):
+ * an automatic name ("Nummer N", empty, the old song's title) becomes empty,
+ * one given by hand ("eerste poging") stays.
+ */
 export function assignSetlist(chs: Chapter[], items: SetItemRef[], titleOf: (song: number) => string): Chapter[] {
   const songs = items.map((it, i) => ({ it, i })).filter(x => x.it.song && !x.it.break);
+  const auto = (c: Chapter) => !c.title.trim() || /^Nummer( \d+)?$/.test(c.title) || (!!c.song && c.title === titleOf(c.song));
   return chs.map((c, k) => {
     const s = songs[k];
-    return s ? { ...c, song: s.it.song, item: s.i, title: titleOf(s.it.song!) || c.title } : c;
+    if (!s) return c;
+    const st = titleOf(s.it.song!);
+    return { ...c, song: s.it.song, item: s.i, title: auto(c) || (!!st && c.title.trim().toLocaleLowerCase('nl') === st.toLocaleLowerCase('nl')) ? '' : c.title };
   });
 }
 

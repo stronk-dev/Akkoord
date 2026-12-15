@@ -305,10 +305,11 @@ func TestTakeEditRights(t *testing.T) {
 	if a.do("GET", path, nil, &g); g.Gain != 0 {
 		t.Fatalf("a bandmate changed the level: %v", g.Gain)
 	}
-	if code, out = edit(c, "Cor zijn naam", "cor"); code != 200 || out.Name != "Cor zijn naam" {
+	// A take linked to a song is named by the song; the chapter's title is its subtitle (takename.go).
+	if code, out = edit(c, "Cor zijn naam", "cor"); code != 200 || out.Name != "Een" || out.Chapters[0].Title != "Cor zijn naam" {
 		t.Fatalf("helper edit = %d %+v", code, out)
 	}
-	if code, out = edit(a, "Anna haar naam", "anna"); code != 200 || out.Name != "Anna haar naam" {
+	if code, out = edit(a, "Anna haar naam", "anna"); code != 200 || out.Name != "Een" || out.Chapters[0].Title != "Anna haar naam" {
 		t.Fatalf("uploader edit = %d %+v", code, out)
 	}
 }

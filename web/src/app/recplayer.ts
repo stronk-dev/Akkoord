@@ -37,6 +37,7 @@ export interface PRec {
   gain?: number; // the whole recording's volume, dB
   recNorm?: boolean; // the recording is normalised (default on)
   normDb?: number; // the browser's normalising gain for the original file, dB
+  pills?: string; // the take's context pills (takepills.ts), drawn under the title in the mini player
 }
 export type Source = 'short' | 'proxy' | 'orig';
 type Ev = 'tick' | 'state';
@@ -380,7 +381,7 @@ function drawMini() {
   el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="Vorige" data-tip="Vorige in de rij"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>`}
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
     ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
-    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.id > 0 ? '</a>' : '</span>'}
+    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>`;
   drawMiniTime();
 }
@@ -400,7 +401,8 @@ const CSS = `
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
-#recMini .rmt:hover b{text-decoration:underline}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
+#recMini .rmt:hover b{text-decoration:underline}
+#recMini .rmp{display:block;white-space:nowrap;overflow:hidden}#recMini .rmp .tpills{flex-wrap:nowrap;margin-top:1px}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
 body:has(#dock) #recMini{bottom:auto;top:calc(64px + var(--safe-y))}
 @media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}}
 @media print{#recMini{display:none!important}}`;

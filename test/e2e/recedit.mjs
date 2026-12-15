@@ -86,12 +86,39 @@ try {
   check(await A.until(`return ${R}.skips.some(s=>s.start>60&&s.start<70)`, 8000), 'O again: skipped');
   // link the second song to a band song
   await A.ev(`document.querySelector('#reSide [data-si="${pause + 1}"]').click()`);
+  const label = () => A.ev(`const l=document.getElementById('reTitleL');return l&&[l.firstChild.textContent.trim(),l.querySelector('input').placeholder,l.querySelector('input').value]`);
+  const l0 = await label();
+  check(l0 && l0[0] === 'Titel van het nummer', 'an unlinked segment: the field is the song\'s title', l0);
   await A.ev(`const s=document.getElementById('reSong');s.value='${song.id}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await A.until(`const r=${R};return r.chapters[1].song===${song.id}&&r.chapters[1].title==='Zachte ballade'`, 8000), 'Koppelen: the song is linked and named after the band song');
+  check(await A.until(`const r=${R};return r.chapters[1].song===${song.id}&&r.chapters[1].title===''`, 8000), 'Koppelen: the song is linked; it names the segment, no subtitle');
+  const l1 = await A.until(`const l=document.getElementById('reTitleL');return l&&l.firstChild.textContent.trim()==='Ondertitel'&&[l.querySelector('input').placeholder,l.querySelector('input').value,document.querySelector('#reSide .re-songh b')?.textContent]`);
+  check(l1 && l1[0].includes('eerste poging') && l1[1] === '' && l1[2] === 'Zachte ballade', 'linked: the song is the heading and the field becomes "Ondertitel (bv. eerste poging, warming-up)"', l1);
   await key('Delete');
   check(await A.until(`return ${R}.chapters.length===1`, 8000), 'Delete: the song becomes a pause (the audio stays)');
   await key('z', { ctrlKey: true });
   check(await A.until(`return ${R}.chapters.length===2`, 8000), 'and back with undo');
+  // Naming (takename.ts): a subtitle on the linked song, a title on the unlinked one.
+  {
+    const pick = (start) => A.ev(`[...document.querySelectorAll('#reSide .re-segs [data-si]')].find(b=>b.textContent.startsWith(${JSON.stringify(start)})).click()`);
+    const type = (v) => A.ev(`const i=document.getElementById('reTitle');i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}))`);
+    await pick('Zachte ballade');
+    await type('warmup');
+    check(await A.until(`return ${R}.chapters[1].title==='warmup'`, 8000), 'the subtitle is saved as the segment\'s own title');
+    await pick('Nummer');
+    check((await label())?.[0] === 'Titel van het nummer', 'back on the unlinked segment: "Titel van het nummer"');
+    await type('Superstition');
+    check(await A.until(`return ${R}.chapters[0].title==='Superstition'`, 8000), 'an unlinked segment keeps its own title');
+    await pick('Zachte ballade');
+    const names = await seg();
+    check(names.some(t => t.startsWith('Zachte ballade · warmup')) && names.some(t => t.startsWith('Superstition')), 'segments: "Zachte ballade · warmup" and "Superstition"', names);
+    // the title equal to the song's name shows no subtitle
+    await type('zachte ballade');
+    await A.until(`return ${R}.chapters[1].title==='zachte ballade'`, 8000);
+    await pick('Superstition'); await pick('Zachte ballade');
+    check((await label())?.[2] === '' && (await seg()).some(t => t.startsWith('Zachte ballade') && !t.includes('·')), 'a title equal to the song: kept, shown as no subtitle', await label());
+    await type('warmup');
+    await A.until(`return ${R}.chapters[1].title==='warmup'`, 8000);
+  }
 
   // ----- navigation when zoomed -----
   const box = await A.ev(`const r=document.getElementById('reMain').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}`);

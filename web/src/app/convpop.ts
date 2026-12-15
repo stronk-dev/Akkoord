@@ -11,6 +11,8 @@ import { emojis, searchEmoji, categories, recent, useEmoji, QUICK, type Emoji } 
 import { clock, type CardRef } from './convtext.ts';
 import { KIND_ICON, KIND_LABEL, EVENT_KIND, cardFacts, shortDay, type Card } from './convcards.ts';
 import { isoLocal } from './quorum.ts';
+import { takePills } from './takepills.ts';
+import { takeName, takeLine } from '../music/takename.ts';
 
 let closeOpen: (() => void) | null = null;
 
@@ -112,7 +114,7 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
 }
 
 // ---------- Delen… ----------
-interface Opt { ref: CardRef; card: Card; label: string; search: string }
+interface Opt { ref: CardRef; card: Card; label: string; search: string; pills?: string }
 type Filter = '' | CardRef['kind'];
 
 // What may be shared mirrors the server (cards.go shareableRec): never a
@@ -124,18 +126,21 @@ async function shareOptions(space: boolean): Promise<Opt[]> {
   const [s, l, p, rc] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true), api<any[]>('GET', '/api/setlists', undefined, true),
     api<{ events: any[] }>('GET', `/api/planner?from=${from}&to=${to}`, undefined, true), api<any[]>('GET', '/api/recordings', undefined, true)]);
   const out: Opt[] = [];
-  const add = (ref: CardRef, card: Card) => {
+  const add = (ref: CardRef, card: Card, pills = '') => {
     const label = card.kind === 'event' ? `${EVENT_KIND[card.event_kind ?? ''] ?? 'Afspraak'} ${card.day ? shortDay(card.day) : ''}` : card.title || KIND_LABEL[card.kind];
-    out.push({ ref, card, label, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
+    out.push({ ref, card, label, pills, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
   };
+  const songTitle = (id: number) => (s.ok ? s.j : []).find((x: any) => x.id === id)?.title ?? '';
   for (const x of s.ok ? s.j : []) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key, status: x.status });
   for (const x of l.ok ? l.j : []) add({ kind: 'setlist', id: x.id }, { kind: 'setlist', title: x.name || 'Setlijst', songs: (x.items ?? x.body?.items ?? []).filter((i: any) => i.song).length || x.songs });
   for (const x of (p.ok ? p.j.events ?? [] : []).sort((a: any, b: any) => a.day.localeCompare(b.day)))
     add({ kind: 'event', id: x.id }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part, place: x.place });
   for (const x of rc.ok ? rc.j : []) {
     if (x.state === 'uploading' || x.visibility !== 'band' || (space && !x.take)) continue;
-    add({ kind: 'recording', id: x.id }, { kind: 'recording', title: x.name || 'Opname', day: x.day, duration: x.duration, take: !!x.take });
-    if (!x.take) for (const ch of x.chapters ?? []) add({ kind: 'recording', id: x.id, chapter: ch.id }, { kind: 'recording', title: `${x.name || 'Opname'}: ${ch.title || clock(ch.start)}`, day: x.day, chapter: ch });
+    // A take by its song (live) and subtitle, with its context pills (takename.ts, takepills.ts).
+    const n = x.take && x.chapters?.[0] ? takeName(x.chapters[0], id => songTitle(id) || (id === x.song ? x.song_title : ''), x.name || 'Opname') : { title: x.name || 'Opname', subtitle: '' };
+    add({ kind: 'recording', id: x.id }, { kind: 'recording', title: takeLine(n), day: x.day, duration: x.duration, take: !!x.take }, takePills({ ...x, song: x.take ? x.chapters?.[0]?.song : undefined, song_title: x.take ? n.title : undefined }, ['uploader']));
+    if (!x.take) for (const ch of x.chapters ?? []) add({ kind: 'recording', id: x.id, chapter: ch.id }, { kind: 'recording', title: `${x.name || 'Opname'}: ${takeLine(takeName(ch, songTitle, clock(ch.start)))}`, day: x.day, chapter: ch });
   }
   return out;
 }
@@ -158,7 +163,7 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
     const q = inp.value.trim().toLowerCase();
     const shown = opts.filter(o => (!filter || o.ref.kind === filter) && (!q || q.split(/\s+/).every(w => o.search.includes(w)))).slice(0, 80);
     list.innerHTML = shown.map((o, i) => `<button type="button" role="option" class="shopt" data-i="${opts.indexOf(o)}" aria-selected="${i === 0}">
-      <span class="cvci">${icon(KIND_ICON[o.ref.kind])}</span><span class="grow"><b>${esc(o.label)}</b><span class="small">${esc([KIND_LABEL[o.ref.kind], ...cardFacts(o.card)].join(' · '))}</span></span></button>`).join('')
+      <span class="cvci">${icon(KIND_ICON[o.ref.kind])}</span><span class="grow"><b>${esc(o.label)}</b><span class="small">${esc([KIND_LABEL[o.ref.kind], ...cardFacts(o.card)].join(' · '))}</span>${o.pills ?? ''}</span></button>`).join('')
       || `<p class="small">${opts.length ? 'Niets gevonden.' : 'Nog niets om te delen: maak eerst een liedje, setlijst, afspraak of opname.'}</p>`;
     el.querySelectorAll<HTMLElement>('.shtabs button').forEach(b => { const on = b.dataset.f === filter; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)) });
   };
