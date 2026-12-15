@@ -17,6 +17,8 @@ const pickIn = (p, re) => p.ev(`const b=[...document.querySelectorAll('#inspB .g
 try {
   const A = await page(), B = await page(), C = await page();
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
+  // Most sheet checks below are about paper pages (print preview).
+  for (const P of [A, B]) await P.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper'}))`);
 
   await A.go('/liedjes');
   check((await srcVal(A)).startsWith('Title: Nieuw liedje'), 'empty band: editor holds a template');
@@ -164,6 +166,12 @@ try {
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
+  // Screen view: the sheet fills the panel; a tall panel scrolls one column.
+  await A.click('.pctl [data-sv=screen]'); await sleep(400);
+  check((await A.text('#pInfo')).startsWith('Scherm'), 'screen view: laid out for the panel', await A.text('#pInfo'));
+  await A.click('.pctl [data-sl=scroll]'); await sleep(400);
+  check(/scrollen/.test(await A.text('#pInfo')) && await A.ev(`return document.getElementById('pages').classList.contains('scroll')`), 'screen view: scroll layout');
+  await A.click('.pctl [data-sl=auto]'); await A.click('.pctl [data-sv=paper]'); await sleep(400);
 
   // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.
   await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nC      G\nla la la\n[R]\n> allemaal stil\nC\nlo lo\n'); await sleep(400);
