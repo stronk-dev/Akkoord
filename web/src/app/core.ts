@@ -22,6 +22,10 @@ function busy(d: number) {
   if (busyN === 0 && strumming) { strumming = false; mascot('idle', 0) }
 }
 
+/** Set by offline.ts: tells whether a response came from the network (kept here to avoid an import cycle). */
+let netHook: (fromNetwork: boolean) => void = () => {};
+export const setNetHook = (f: typeof netHook) => { netHook = f };
+
 export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false): Promise<ApiRes<T>> {
   const mut = !quiet && method !== 'GET';
   if (mut) busy(1);
@@ -34,8 +38,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     let j: any = null;
     try { j = await r.json() } catch { /* empty */ }
     if (r.status === 401 && app.me) { app.me = null; emit('me') }
+    netHook(!r.headers.get('X-Akkoord-Offline'));
     return { ok: r.ok, status: r.status, j };
-  } catch { return { ok: false, status: 0, j: null as T } }
+  } catch { netHook(false); return { ok: false, status: 0, j: null as T } }
   finally { if (mut) busy(-1) }
 }
 

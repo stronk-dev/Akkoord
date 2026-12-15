@@ -40,6 +40,7 @@ func New(db *sql.DB) http.Handler {
 	mux.HandleFunc("GET /brand/{file}", serveBrand)
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("file", "favicon.ico"); serveBrand(w, r) })
 	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
+	mux.HandleFunc("GET /sw.js", serveSW(a.serviceWorker()))
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.

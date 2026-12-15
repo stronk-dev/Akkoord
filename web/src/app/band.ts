@@ -2,6 +2,7 @@
 
 import { $, esc, api, app, emit, settings, setSetting, toast, on, arm } from './core.ts';
 import { initAccess, enterCode, refreshAccess } from './links.ts';
+import { clearOffline, warm } from './offline.ts';
 import { flushCollections } from './grepen.ts';
 
 interface Member { id: number; name: string }
@@ -34,7 +35,7 @@ function draw() {
       <div id="requests" aria-live="polite" hidden></div>
       <label class="small" for="bMe">Jouw naam</label><input id="bMe" maxlength="40" value="${esc(me.name)}">
       <h3>Leden</h3><ul class="members">${memberList(me.id)}</ul>
-      <div class="row"><button class="pri" data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat inloggen</button><button data-b="out">Uitloggen</button></div>
+      <div class="row"><button class="pri" data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat inloggen</button><button data-b="out">Uitloggen</button><button data-b="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Dit gebeurt ook vanzelf op de achtergrond.">Offline bewaren</button></div>
       <div id="bMsg" role="status" hidden></div>
       <h3>Actieve links</h3>
       <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
@@ -120,10 +121,19 @@ export function initBand() {
       return;
     }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
+    if (a === 'offline') {
+      if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
+      (t as HTMLButtonElement).disabled = true;
+      const n = await warm(true);
+      (t as HTMLButtonElement).disabled = false;
+      toast(`${n} liedjes en je setlijsten staan klaar voor offline gebruik.`, 5000, 'nod');
+      return;
+    }
     if (a === 'out') {
       (t as HTMLButtonElement).disabled = true;
       await flushCollections();
       await api('POST', '/api/logout');
+      clearOffline();
       app.me = null; emit('me'); draw();
       toast('Uitgelogd. De bandcollecties staan niet meer op dit apparaat; je eigen spullen wel.');
     }
