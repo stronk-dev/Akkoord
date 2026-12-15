@@ -549,6 +549,16 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		`INSERT OR IGNORE INTO thread_votes(thread_id, member_id, choice, at) SELECT thread_id, ?2, choice, at FROM thread_votes WHERE member_id = ?1`,
 		`INSERT INTO thread_reads(member_id, thread_id, seen_at) SELECT ?2, thread_id, seen_at FROM thread_reads WHERE member_id = ?1
 			ON CONFLICT(member_id, thread_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
+		// Recordings: uploads (and so private rounds), comments, takes, rounds and what was seen.
+		`UPDATE recordings SET uploaded_by = ?2 WHERE uploaded_by = ?1`,
+		`UPDATE recording_comments SET member_id = ?2 WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO recording_takes(member_id, song_id, workspace_id, recording_id, chapter, updated_at)
+			SELECT ?2, song_id, workspace_id, recording_id, chapter, updated_at FROM recording_takes WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO recording_helpers(recording_id, member_id, added_at)
+			SELECT recording_id, ?2, added_at FROM recording_helpers h WHERE member_id = ?1
+			AND NOT EXISTS (SELECT 1 FROM recordings r WHERE r.id = h.recording_id AND r.uploaded_by = ?2)`,
+		`DELETE FROM recording_helpers WHERE member_id = ?2 AND recording_id IN (SELECT id FROM recordings WHERE uploaded_by = ?2)`,
+		`INSERT OR IGNORE INTO recording_seen(member_id, recording_id, seen_at) SELECT ?2, recording_id, seen_at FROM recording_seen WHERE member_id = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

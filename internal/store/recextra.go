@@ -114,11 +114,13 @@ type Take struct {
 	Chapter   string `json:"chapter"`
 }
 
-// Takes lists the band's favourite takes, of one song when song != 0.
-func (s *Store) Takes(ctx context.Context, ws, song int64) ([]Take, error) {
+// Takes lists the band's favourite takes, of one song when song != 0, on
+// recordings the viewer may see (a take on someone's private round stays
+// hidden until it is shared).
+func (s *Store) Takes(ctx context.Context, ws, song, viewer int64) ([]Take, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT t.member_id, coalesce(m.display_name, ''), t.song_id, t.recording_id, t.chapter
-		FROM recording_takes t LEFT JOIN members m ON m.id = t.member_id
-		WHERE t.workspace_id = ? AND (? = 0 OR t.song_id = ?) ORDER BY t.song_id, t.updated_at`, ws, song, song)
+		FROM recording_takes t LEFT JOIN members m ON m.id = t.member_id JOIN recordings r ON r.id = t.recording_id
+		WHERE t.workspace_id = ?1 AND (?3 = 0 OR t.song_id = ?3) AND `+visibleSQL("?2")+` ORDER BY t.song_id, t.updated_at`, ws, viewer, song)
 	if err != nil {
 		return nil, err
 	}

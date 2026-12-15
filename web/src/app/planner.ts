@@ -9,7 +9,7 @@ import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, close
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { markPlayed, goStats } from './played.ts';
-import { dayRecordings } from './recordings.ts';
+import { dayRecordings, markRecordingDays } from './recordings.ts';
 import { agendaSlot, fillAgendaSlots } from './repetitie.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
@@ -186,6 +186,7 @@ function drawGrid() {
   $('plGrid').innerHTML = heads + days.map(d => `<div class="pday${d.slice(0, 7) !== month ? ' out' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
     <button class="dn" data-a="day" aria-label="${esc(fmtDay(d))}: details en plannen" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen. Rechtsklik of Esc sluit de dag weer.">${+d.slice(8)}</button>
     ${PARTS.map(p => partCell(d, p)).join('')}</div>`).join('');
+  markRecordingDays($('plGrid'));
 }
 
 // ---------- inspector: one day ----------

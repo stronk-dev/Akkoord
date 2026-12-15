@@ -7,7 +7,7 @@ import { $, app, esc, on, api, clientId } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 
 export interface LiveEvent {
-  type: 'changed' | 'presence' | 'relay';
+  type: 'changed' | 'presence' | 'relay' | 'job';
   topic?: string; path?: string; by?: string; member?: number; client?: string;
   data?: any; here?: { client: string; member: number; name: string; where?: string }[];
 }
