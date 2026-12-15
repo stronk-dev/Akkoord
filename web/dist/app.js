@@ -1053,7 +1053,7 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .cvrsvp{gap:4px}.cvrsvp .on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--bg))}
 .cvclosed{display:flex;gap:6px;align-items:center}
 .lnk{border:0;background:none;padding:0;min-height:0;color:var(--sup);font-size:13px;cursor:pointer}
-#vTalk{overflow:hidden;width:100%;display:grid;grid-template-columns:minmax(200px,var(--tw,260px)) minmax(0,1fr)}
+#vTalk{overflow:hidden;width:100%;}#vTalk.active{display:grid;grid-template-columns:minmax(200px,var(--tw,260px)) minmax(0,1fr)}
 .tkside{border-right:1px solid var(--line);overflow:auto;padding:10px 8px 40px;display:grid;gap:4px;align-content:start;background:var(--card)}
 .tkside h4{margin:12px 6px 2px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);display:flex;align-items:center;gap:6px}
 .tkside h4 .sp{flex:1}.tkside h4 button{min-height:0;padding:1px 6px}
