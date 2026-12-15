@@ -266,6 +266,17 @@ const PUBLIC = /^\/(i|d|s|ruimte|koppel)\//;
 onBandLost(slug => bandGone(slug));
 
 (async () => {
+  // A bare URL (the home-screen icon opens /liedjes): the band this device used
+  // last, without asking the server first, so it also works offline.
+  const last = localStorage.getItem('akkoord.band');
+  if (!band() && last && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {
+    let to = last;
+    for (const [re, kind] of OLD_OBJ) { // an object link opens in the band that has it (online)
+      const m = re.exec(here());
+      if (m) { const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${kind}=${m[1]}`, undefined, true); if (x.ok) to = x.j.slug }
+    }
+    location.replace('/b/' + to + (here() === '/' ? '/liedjes' : here()).replace(/^\/songs/, '/liedjes') + location.search + location.hash); return;
+  }
   const r = await api<Me>('GET', '/api/me');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
   if (r.ok) app.me = r.j;
@@ -278,6 +289,8 @@ onBandLost(slug => bandGone(slug));
     if (to) { location.replace('/b/' + to + (here() === '/' ? '/liedjes' : here()).replace(/^\/songs/, '/liedjes') + location.search + location.hash); return }
   }
   if (band()) setAvatarBase('/api/b/' + band());
+  if (band() && app.me) localStorage.setItem('akkoord.band', band());
+  if (!app.me && r.status === 401) localStorage.removeItem('akkoord.band');
   drawWho();
   hello();
   emit('me');
