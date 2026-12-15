@@ -234,7 +234,8 @@ try {
   await B.until(`return document.querySelector('#lMain [data-a=listen]')`);
   await B.click('#lMain [data-a=listen]');
   check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&a.src.includes('/${take.id}/')&&!document.getElementById('recMini').hidden`, 8000), 'Luisteren: the setlist\'s reference take plays in the mini player');
-  check(await B.until(`return /1 take in de rij/.test(document.getElementById('toast').textContent)&&/nog geen opname/.test(document.getElementById('toast').textContent)`), 'Luisteren says what plays and what has no recording yet', await B.ev(`return document.getElementById('toast').textContent`));
+  check(await B.until(`return /1 take van de band in de rij/.test(document.getElementById('toast').textContent)&&/nog geen opname/.test(document.getElementById('toast').textContent)`), 'Luisteren says what plays and what has no recording yet', await B.ev(`return document.getElementById('toast').textContent`));
+  check(await B.ev(`return document.querySelector('#recMini .rmvia')?.textContent==='Referentie-take van de band'&&/band-takes/.test(document.querySelector('#lMain [data-a=listen]').textContent)`), 'Luisteren and the mini player say it is the band\'s reference take, not YouTube/Spotify', await B.ev(`return document.querySelector('#recMini')?.textContent`));
   await B.ev(`document.getElementById('recAudio').pause()`);
   // J4/Q5/Q6: a comment on the take reaches its uploader; the take's talk is a topic; its card counts comments.
   const tc = await B.ev(`return (await fetch('/api/recordings/${take.id}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({at:1,body:'Mooie overgang'})})).status`);

@@ -1,6 +1,13 @@
-// Local files and a manual clock for playback outside Akkoord.
+// Things that play along, behind one small interface: a local file, a band
+// recording, a manual clock (playback outside Akkoord), and the embedded
+// YouTube and Spotify players (AGENTS rule 5: iframe players only, for signed-in
+// members, loaded when a song with such a link is played along, unless
+// switched off in Instellingen; follow.ts decides, this file only plays).
+
+import { youtubeEmbed, spotifyUri, type Media } from '../song/media.ts';
+
 export interface Source {
-  kind: 'audio' | 'manual';
+  kind: 'audio' | 'manual' | 'youtube' | 'spotify';
   label: string;
   /** False when the position is only our own guess (manual sync). */
   synced: boolean;
@@ -66,4 +73,129 @@ export function manualClock(label: string): Source {
     seek(t) { base = Math.max(0, t); since = now() },
     destroy() { on = false },
   };
+}
+
+// ---------- embedded players (YouTube IFrame API, Spotify iFrame API) ----------
+/** Why an embed cannot play here: shown to the user with "Openen in nieuw tabblad". */
+export type EmbedProblem = { fatal: boolean; msg: string };
+
+const loading = new Map<string, Promise<void>>();
+/** Load a provider's API script once; rejects on a load error or after ms (offline, blocked). */
+function script(src: string, ready: (done: () => void) => void, ms = 10000): Promise<void> {
+  if (!loading.has(src)) {
+    loading.set(src, new Promise<void>((res, rej) => {
+      const fail = (e: Error) => { clearTimeout(t); loading.delete(src); s.remove(); rej(e) };
+      const t = setTimeout(() => fail(new Error('timeout')), ms);
+      ready(() => { clearTimeout(t); res() });
+      const s = document.createElement('script');
+      s.src = src; s.async = true; s.onerror = () => fail(new Error('load'));
+      document.head.append(s);
+    }));
+  }
+  return loading.get(src)!;
+}
+const timeout = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+/** YouTube's onError codes (IFrame API reference), in plain Dutch. */
+export function youtubeProblem(code: number): string {
+  switch (code) {
+    case 101: case 150: return 'De eigenaar van deze video staat afspelen buiten YouTube niet toe.';
+    case 100: return 'Deze video bestaat niet meer of is privé.';
+    case 2: return 'Deze link wijst niet naar een geldige video.';
+    case 5: return 'Deze video speelt niet in de browserspeler.';
+    case 153: return 'YouTube weigert de speler hier (geen herkomst meegestuurd).';
+    default: return `YouTube kan deze video hier niet spelen (fout ${code}).`;
+  }
+}
+
+/**
+ * YouTube via the privacy-enhanced embed (youtube-nocookie.com) and the IFrame
+ * API on that iframe. The request carries the video id, the start time and
+ * this page's origin (the API's `origin` parameter; the referrer is the origin
+ * only). Rejects when the API or player does not load.
+ */
+export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, label: string, box: HTMLElement, problem: (p: EmbedProblem) => void): Promise<Source> {
+  const w = window as any;
+  const f = document.createElement('iframe');
+  f.src = youtubeEmbed(m.id, location.origin, m.start);
+  f.allow = 'autoplay; encrypted-media; picture-in-picture';
+  // The app sends no referrer (Referrer-Policy: no-referrer); YouTube refuses an embed without one (error 153).
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  f.title = label; f.className = 'pl-yt';
+  box.replaceChildren(f);
+  try {
+    await script('https://www.youtube.com/iframe_api', done => {
+      if (w.YT?.Player) { done(); return }
+      const prev = w.onYouTubeIframeAPIReady;
+      w.onYouTubeIframeAPIReady = () => { prev?.(); done() };
+    });
+    let p: any, state = -1;
+    await timeout(new Promise<void>(res => {
+      p = new w.YT.Player(f, { events: {
+        onReady: () => res(),
+        onStateChange: (e: any) => { state = e.data },
+        onError: (e: any) => problem({ fatal: true, msg: youtubeProblem(+e.data) }),
+        onAutoplayBlocked: () => problem({ fatal: false, msg: 'De browser hield het starten tegen: druk in de speler zelf op afspelen.' }),
+      } });
+    }), 12000);
+    return {
+      kind: 'youtube', label, synced: true,
+      time: () => p.getCurrentTime?.() ?? 0,
+      duration: () => p.getDuration?.() || null,
+      playing: () => (p.getPlayerState?.() ?? state) === 1,
+      play() { p.playVideo() },
+      pause() { p.pauseVideo() },
+      seek(t) { p.seekTo(Math.max(0, t), true) },
+      destroy() { try { p.destroy() } catch { /* gone */ } f.remove() },
+    };
+  } catch (e) { f.remove(); throw e }
+}
+
+/**
+ * Spotify via its iFrame API: createController(element, {uri, width, height}),
+ * the controller's play/resume/pause/seek(seconds)/destroy, and playback_update
+ * ({isPaused, isBuffering, position, duration} in ms) for the clock. Without a
+ * Spotify login in this browser the embed plays a 30 s preview: reported.
+ */
+export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, label: string, box: HTMLElement, problem: (p: EmbedProblem) => void): Promise<Source> {
+  const w = window as any, el = document.createElement('div');
+  box.replaceChildren(el);
+  let api: any;
+  try {
+    await script('https://open.spotify.com/embed/iframe-api/v1', done => {
+      if (w.akSpotifyApi) { done(); return }
+      const prev = w.onSpotifyIframeApiReady;
+      w.onSpotifyIframeApiReady = (a: any) => { w.akSpotifyApi = a; prev?.(a); done() };
+    });
+    api = w.akSpotifyApi;
+    if (!api) throw new Error('no api');
+    let ctl: any, pos = 0, dur: number | null = null, paused = true, at = performance.now(), started = false, warned = false;
+    await timeout(new Promise<void>(res => api.createController(el, { uri: spotifyUri(m), width: '100%', height: 80 }, (c: any) => {
+      ctl = c;
+      c.addListener('ready', () => res());
+      setTimeout(res, 4000); // the controller exists; some embeds report 'ready' late or not at all
+      c.addListener('playback_update', (e: any) => {
+        const d = e?.data ?? {};
+        pos = (d.position ?? 0) / 1000; at = performance.now();
+        if (d.duration) dur = d.duration / 1000;
+        paused = !!d.isPaused || !!d.isBuffering;
+        if (!paused) started = true;
+        // A logged-out embed plays 30 s previews (a track's real length is longer).
+        if (!warned && m.type === 'track' && dur && dur > 28 && dur <= 31) {
+          warned = true;
+          problem({ fatal: false, msg: 'Spotify speelt alleen een fragment van 30 seconden: je bent in deze browser niet aangemeld bij Spotify. Meld je aan in de speler, of open het nummer in een nieuw tabblad.' });
+        }
+      });
+    })), 12000);
+    return {
+      kind: 'spotify', label, synced: true,
+      time: () => (paused ? pos : pos + (performance.now() - at) / 1000),
+      duration: () => dur,
+      playing: () => !paused,
+      play() { started ? ctl.resume() : ctl.play(); started = true },
+      pause() { ctl.pause() },
+      seek(t) { const s = Math.max(0, Math.round(t)); ctl.seek(s); pos = s; at = performance.now() },
+      destroy() { try { ctl.destroy() } catch { /* gone */ } },
+    };
+  } catch (e) { box.replaceChildren(); throw e }
 }

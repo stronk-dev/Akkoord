@@ -1578,7 +1578,8 @@ export async function listenSongs(songIds: number[]): Promise<{ n: number; missi
     if (!f) continue;
     const g = await api<Rec>('GET', `/api/recordings/${f.rec.id}`, undefined, true);
     const r = g.ok ? g.j : f.rec;
-    items.push(r.take ? toP(r) : { ...toP(r), qs: f.chapter.start, qe: f.chapter.end });
+    const via = f.reference ? 'Referentie-take van de band' : 'Nieuwste take van de band';
+    items.push(r.take ? { ...toP(r), via } : { ...toP(r), qs: f.chapter.start, qe: f.chapter.end, via });
   }
   if (items.length) P.playQueue(items);
   return { n: items.length, missing: found.filter(f => !f).length, fallback: found.filter(f => f && !f.reference).length };

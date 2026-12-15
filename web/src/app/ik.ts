@@ -85,6 +85,10 @@ const SETTINGS: [string, Field[]][] = [
     ['stageScale', 'Letters op het podium', [[0.8, 'Klein'], [1, 'Normaal'], [1.25, 'Groot'], [1.5, 'Extra groot']]],
     ['theme', 'Thema', [['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']]],
   ]],
+  ['Luisteren', [
+    ['embeds', 'Spelers van YouTube/Spotify insluiten', YN,
+      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Nee: links openen in een nieuw tabblad en je start de klok zelf.'],
+  ]],
 ];
 
 function syncLine() {
