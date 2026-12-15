@@ -65,11 +65,12 @@ export interface Settings {
   // app
   theme: 'auto' | 'light' | 'dark';
   stageScale: number; // stage text size factor
+  stageLayout: 'auto' | 'pages' | 'scroll'; // auto: scroll when portrait, pages when landscape
 }
 const LS_SET = 'akkoord.settings';
 function initialSettings(): Settings {
   const d: Settings = { lefty: false, lab: 'g', diaSize: 'm', grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
-    paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1 };
+    paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto' };
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
   if (old) { d.lefty = !!old.lefty; if (['g', 'i', 'n', '-'].includes(old.lab)) d.lab = old.lab }
   const sv = load<any>('akkoord.songs.view', null); // the old songs page's print options
@@ -144,4 +145,39 @@ export function arm(btn: HTMLElement, label: string, run: () => void) {
 
 export async function copy(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true } catch { return false }
+}
+
+// ---------- tooltips ----------
+// Any element with data-tip explains itself on hover (short delay), on keyboard
+// focus, and on touch by pressing a moment. One floating bubble for the app.
+let tipEl: HTMLElement | null = null, tipFor: HTMLElement | null = null, tipT = 0;
+function tipShow(el: HTMLElement) {
+  const t = el.dataset.tip; if (!t) return;
+  tipEl ||= Object.assign(document.createElement('div'), { id: 'tip', role: 'tooltip' });
+  if (!tipEl.isConnected) document.body.append(tipEl);
+  tipEl.textContent = t; tipEl.hidden = false; tipFor = el;
+  const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  const below = r.bottom + 8 + h < innerHeight;
+  tipEl.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+  tipEl.style.top = (below ? r.bottom + 8 : Math.max(6, r.top - h - 8)) + 'px';
+}
+export function tipHide() { clearTimeout(tipT); if (tipEl) tipEl.hidden = true; tipFor = null }
+export function initTips() {
+  const target = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>('[data-tip]') ?? null;
+  document.addEventListener('mouseover', e => {
+    const el = target(e);
+    if (el === tipFor) return;
+    tipHide();
+    if (el) tipT = window.setTimeout(() => tipShow(el), 450);
+  });
+  document.addEventListener('focusin', e => { const el = target(e); if (el && el.matches(':focus-visible')) tipShow(el) });
+  document.addEventListener('focusout', tipHide);
+  document.addEventListener('pointerdown', e => {
+    tipHide();
+    if ((e as PointerEvent).pointerType !== 'touch') return;
+    const el = target(e); if (el) tipT = window.setTimeout(() => tipShow(el), 550);
+  });
+  document.addEventListener('pointerup', () => clearTimeout(tipT));
+  addEventListener('scroll', tipHide, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape') tipHide() });
 }

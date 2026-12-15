@@ -1,0 +1,307 @@
+// The song text editor: still a plain textarea (the text is the source of
+// truth), with a highlighted copy behind it, chord/section popovers on hover
+// and click, chord autocomplete, and a small toolbar of helpers.
+
+import { lineKinds, sectionAt, FIELDS, type LineKind } from '../song/parse.ts';
+import { tokenize, transposeLine } from '../song/chord.ts';
+import { $, esc } from './core.ts';
+import { icon } from './icons.ts';
+
+export interface EditorHooks {
+  /** Diagram SVG and a short label for a chord as resolved in a section. */
+  grip(sym: string, section: string | null): { svg: string; label: string } | null;
+  /** Open the grip picker for a chord; force = only this section. */
+  pick(sym: string, section: string | null, force: boolean): void;
+  /** Show the grips of one section (switches to the Grepen view). */
+  sectionGrips(section: string): void;
+  /** Chord symbols used in the song, for autocomplete. */
+  chords(): string[];
+  /** Song warnings to show under the editor. */
+  warnings(): string[];
+}
+
+const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
+const SECTIONS = ['Intro', 'Couplet', 'Pre-refrein', 'Refrein', 'Brug', 'Solo', 'Tussenspel', 'Outro'];
+
+let ta: HTMLTextAreaElement, hl: HTMLElement, hooks: EditorHooks;
+let kinds: LineKind[] = [];
+let active = ''; // chord highlighted everywhere (hovered or clicked)
+let pop: HTMLElement | null = null, popKind: '' | 'hover' | 'click' | 'ac' = '';
+let ac: { items: string[]; i: number; moved: boolean; from: number; to: number } | null = null;
+let hoverT = 0;
+
+// ---------- highlight ----------
+export function highlight() {
+  if (!ta) return;
+  const lines = ta.value.split('\n');
+  kinds = lineKinds(ta.value);
+  hl.innerHTML = lines.map((l, i) => lineHtml(l, kinds[i] ?? { kind: 'text' })).join('\n') + '\n ';
+  hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
+  const w = hooks.warnings();
+  $('edWarn').hidden = !w.length;
+  $('edWarn').innerHTML = w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">Welke velden?</button>` : '');
+}
+function lineHtml(l: string, k: LineKind): string {
+  switch (k.kind) {
+    case 'header': return `<span class="h-s">${esc(l)}</span>`;
+    case 'tab': return `<span class="h-t">${esc(l)}</span>`;
+    case 'note': return `<span class="h-n">${esc(l)}</span>`;
+    case 'grip': return `<span class="h-g">${esc(l)}</span>`;
+    case 'link': return `<span class="h-k">${esc(l)}</span>`;
+    case 'kv': {
+      const c = l.indexOf(':') + 1;
+      return `<span class="h-k${k.known ? '' : ' h-x'}">${esc(l.slice(0, c))}</span><span class="h-v">${esc(l.slice(c))}</span>`;
+    }
+    case 'chord': {
+      let out = '', at = 0;
+      for (const t of tokenize(l)) {
+        out += esc(l.slice(at, t.col));
+        out += t.chord ? `<span class="h-c${t.text.replace(/^\|+|\|+$/g, '') === active ? ' h-on' : ''}">${esc(t.text)}</span>` : esc(t.text);
+        at = t.col + t.text.length;
+      }
+      return out + esc(l.slice(at));
+    }
+    default: return esc(l);
+  }
+}
+
+// ---------- geometry ----------
+let cw = 8, lh = 19, padL = 14, padT = 12;
+function measure() {
+  const cs = getComputedStyle(ta);
+  lh = parseFloat(cs.lineHeight) || 19; padL = parseFloat(cs.paddingLeft); padT = parseFloat(cs.paddingTop);
+  const s = document.createElement('span'); s.textContent = 'M'.repeat(100); s.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + cs.font;
+  document.body.append(s); cw = s.getBoundingClientRect().width / 100 || 8; s.remove();
+}
+function cellAt(x: number, y: number) {
+  const r = ta.getBoundingClientRect();
+  return { row: Math.floor((y - r.top - padT + ta.scrollTop) / lh), col: Math.floor((x - r.left - padL + ta.scrollLeft) / cw) };
+}
+function pointOf(row: number, col: number) {
+  const r = ta.getBoundingClientRect();
+  return { x: r.left + padL + col * cw - ta.scrollLeft, y: r.top + padT + row * lh - ta.scrollTop };
+}
+function rowColOf(pos: number) {
+  const before = ta.value.slice(0, pos), row = before.split('\n').length - 1;
+  return { row, col: pos - before.lastIndexOf('\n') - 1 };
+}
+const lineAt = (row: number) => ta.value.split('\n')[row] ?? '';
+function chordAt(row: number, col: number) {
+  if (kinds[row]?.kind !== 'chord') return null;
+  const t = tokenize(lineAt(row)).find(t => t.chord && col >= t.col && col < t.col + t.text.length);
+  return t ? { sym: t.text.replace(/^\|+|\|+$/g, '').replace(/\*+$/, ''), col: t.col } : null;
+}
+const secOf = (row: number) => sectionAt(ta.value, row) || null;
+
+// ---------- popovers ----------
+function closePop() { pop?.remove(); pop = null; popKind = ''; ac = null; if (active) { active = ''; highlight() } }
+function openPop(html: string, x: number, y: number, kind: typeof popKind) {
+  pop?.remove();
+  pop = document.createElement('div'); pop.className = 'pop'; pop.innerHTML = html; popKind = kind;
+  document.body.append(pop);
+  place(x, y);
+  pop.addEventListener('mousedown', e => e.preventDefault()); // keep the caret in the text
+  pop.addEventListener('click', onPopClick);
+  return pop;
+}
+function place(x: number, y: number) {
+  if (!pop) return;
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px';
+  pop.style.top = Math.max(6, y + h + 8 < innerHeight ? y : Math.min(innerHeight - h - 6, y - h - lh - 8)) + 'px';
+}
+function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click') {
+  const sec = secOf(row), g = hooks.grip(sym, sec);
+  const p = pointOf(row + 1, col);
+  active = sym; highlight();
+  openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : '<span class="small">Onbekend akkoord</span>') +
+    (kind === 'click' ? `<div class="row"><button data-a="pick" data-sym="${esc(sym)}">Andere greep…</button>${sec ? `<button data-a="pickSec" data-sym="${esc(sym)}" data-sec="${esc(sec)}">Alleen in ${esc(sec)}…</button>` : ''}</div>` : '<span class="small">Klik voor andere grepen</span>'),
+    p.x, p.y + 4, kind);
+}
+function headerPop(row: number) {
+  const name = (/\[([^\]]+)\]/.exec(lineAt(row)) ?? [])[1]?.trim() ?? '';
+  const p = pointOf(row + 1, 0);
+  openPop(`<b>[${esc(name)}]</b><div class="row">
+    <button data-a="secGrips" data-sec="${esc(name)}" data-tip="Welke grepen deze sectie gebruikt, en waar ze afwijken">Grepen van deze sectie</button>
+    <button data-a="dup" data-row="${row}" data-tip="Kopie van de hele sectie eronder">Dupliceren</button>
+    <button data-a="up" data-row="${row}" data-tip="Wissel met de sectie erboven" aria-label="Omhoog">${icon('up')}</button><button data-a="down" data-row="${row}" data-tip="Wissel met de sectie eronder" aria-label="Omlaag">${icon('down')}</button></div>`, p.x, p.y + 4, 'click');
+}
+function onPopClick(e: MouseEvent) {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-ac]');
+  if (!b) return;
+  if (b.dataset.ac !== undefined) { acceptAc(+b.dataset.ac); return }
+  const a = b.dataset.a;
+  if (a === 'pick') { closePop(); hooks.pick(b.dataset.sym!, null, false) }
+  if (a === 'pickSec') { closePop(); hooks.pick(b.dataset.sym!, b.dataset.sec!, true) }
+  if (a === 'secGrips') { closePop(); hooks.sectionGrips(b.dataset.sec!) }
+  if (a === 'dup' || a === 'up' || a === 'down') { moveSection(+b.dataset.row!, a); closePop() }
+  if (a === 'field') { insertField(b.dataset.k!); closePop() }
+}
+
+// ---------- edits (through the undo stack where possible) ----------
+function replaceRange(from: number, to: number, text: string, caret = from + text.length) {
+  ta.focus(); ta.setSelectionRange(from, to);
+  if (!document.execCommand?.('insertText', false, text)) { // fallback: no native undo
+    ta.setRangeText(text, from, to, 'end');
+    ta.dispatchEvent(new Event('input'));
+  }
+  ta.setSelectionRange(caret, caret);
+}
+function sectionSpan(row: number) {
+  const lines = ta.value.split('\n');
+  let end = row + 1;
+  while (end < lines.length && kinds[end]?.kind !== 'header') end++;
+  return { lines, start: row, end };
+}
+function moveSection(row: number, how: 'dup' | 'up' | 'down') {
+  const { lines, start, end } = sectionSpan(row);
+  const off = (r: number) => lines.slice(0, r).join('\n').length + (r ? 1 : 0);
+  const block = lines.slice(start, end);
+  const body = (b: string[]) => { const c = b.slice(); while (c.length && !c[c.length - 1].trim()) c.pop(); return c };
+  if (how === 'dup') {
+    const at = off(end), ins = body(block).join('\n') + '\n\n';
+    replaceRange(at, at, end < lines.length ? ins : '\n' + ins.trimEnd() + '\n', at);
+    return;
+  }
+  if (how === 'up') {
+    let prev = start - 1; while (prev >= 0 && kinds[prev]?.kind !== 'header') prev--;
+    if (prev < 0) return;
+    const a = lines.slice(prev, start), from = off(prev), to = off(end) - (end < lines.length ? 1 : 0);
+    const mine = body(block), theirs = body(a);
+    replaceRange(from, to, [...mine, '', ...theirs, ...(end < lines.length ? [''] : [])].join('\n'), from);
+  } else {
+    if (end >= lines.length) return;
+    const { end: end2 } = sectionSpan(end);
+    const from = off(start), to = off(end2) - (end2 < lines.length ? 1 : 0);
+    const mine = body(block), theirs = body(lines.slice(end, end2));
+    replaceRange(from, to, [...theirs, '', ...mine, ...(end2 < lines.length ? [''] : [])].join('\n'), from + theirs.join('\n').length + 2);
+  }
+}
+function metaEnd(): number {
+  const lines = ta.value.split('\n');
+  let h = kinds.findIndex(k => k.kind === 'header'); if (h < 0) h = lines.length;
+  let last = -1;
+  for (let i = 0; i < h; i++) if (kinds[i].kind !== 'blank') last = i;
+  return lines.slice(0, last + 1).join('\n').length;
+}
+function insertField(key: string) {
+  const f = FIELDS.find(f => f.key === key)!;
+  const at = metaEnd(), name = f.names[0][0].toUpperCase() + f.names[0].slice(1);
+  const ins = (at ? '\n' : '') + `${name}: `;
+  replaceRange(at, at, ins);
+}
+function insertSection(name: string) {
+  const used = kinds.map((k, i) => k.kind === 'header' ? (/\[([^\]]+)\]/.exec(lineAt(i)) ?? [])[1] : '').filter(Boolean) as string[];
+  let label = name;
+  if (name === 'Couplet') { let n = 1; while (used.includes(`Couplet ${n}`)) n++; label = `Couplet ${n}` }
+  const pos = ta.selectionStart, ls = ta.value.lastIndexOf('\n', pos - 1) + 1;
+  const before = ta.value.slice(0, ls), prefix = before && !before.endsWith('\n\n') ? '\n' : '';
+  replaceRange(ls, ls, `${prefix}[${label}]\n\n`, ls + prefix.length + label.length + 3);
+}
+function transposeSel(d: number) {
+  let { selectionStart: a, selectionEnd: b } = ta;
+  if (a === b) { a = 0; b = ta.value.length }
+  const from = ta.value.lastIndexOf('\n', a - 1) + 1;
+  let to = ta.value.indexOf('\n', b - (b > a && ta.value[b - 1] === '\n' ? 1 : 0)); if (to < 0) to = ta.value.length;
+  const r0 = rowColOf(from).row;
+  const out = ta.value.slice(from, to).split('\n').map((l, i) => kinds[r0 + i]?.kind === 'chord' ? transposeLine(l, d).replace(/\s+$/, '') : l).join('\n');
+  replaceRange(from, to, out); ta.setSelectionRange(from, from + out.length);
+}
+
+function insertNote() {
+  const pos = ta.selectionStart, ls = ta.value.lastIndexOf('\n', pos - 1) + 1;
+  // A note goes above the cursor's line (above its chord line, if the cursor is on the lyric).
+  const row = rowColOf(ls).row, at = row > 0 && kinds[row - 1]?.kind === 'chord' && kinds[row]?.kind === 'text' ? ta.value.lastIndexOf('\n', ls - 2) + 1 : ls;
+  replaceRange(at, at, '> \n', at + 2);
+}
+
+// ---------- autocomplete ----------
+function suggest() {
+  const pos = ta.selectionStart;
+  if (pos !== ta.selectionEnd) return closeAc();
+  const { row, col } = rowColOf(pos), line = lineAt(row);
+  const ls = pos - col, left = line.slice(0, col), m = /(\S+)$/.exec(left);
+  const k = lineKinds(line)[0];
+  if (!m || !/^[A-G][#b]?/.test(m[1]) || (k.kind !== 'chord' && !/^\s*[A-G][#b]?\S*$/.test(line)) || /[^\s]/.test(line[col] ?? '')) return closeAc();
+  if (kinds[row]?.kind === 'header' || kinds.slice(0, row).every(k => k.kind !== 'header')) return closeAc();
+  const tok = m[1], root = /^[A-G][#b]?/.exec(tok)![0];
+  const pool = [...new Set([...hooks.chords(), ...QUALS.map(q => root + q)])];
+  const items = pool.filter(c => c.startsWith(tok) && c !== tok).slice(0, 8);
+  if (!items.length) return closeAc();
+  ac = { items, i: 0, moved: false, from: ls + col - tok.length, to: pos };
+  const p = pointOf(row + 1, col - tok.length);
+  openPop(`<div class="acl">${items.map((c, i) => `<button data-ac="${i}" class="${i === 0 ? 'on' : ''}">${esc(c)}</button>`).join('')}</div><span class="small">Tab = invullen</span>`, p.x, p.y + 2, 'ac');
+  ac.items = items;
+}
+function closeAc() { if (popKind === 'ac') { pop?.remove(); pop = null; popKind = '' } ac = null }
+function acceptAc(i: number) {
+  if (!ac) return;
+  const { from, to, items } = ac; closeAc();
+  replaceRange(from, to, items[i]);
+}
+
+// ---------- help ----------
+export function fieldsHelp(x: number, y: number) {
+  // (a wide list; place() keeps it on screen)
+  const have = new Set(kinds.filter(k => k.kind === 'kv').map(k => k.key!.trim().toLowerCase()));
+  openPop(`<b>Velden bovenaan</b><span class="small">Klik om toe te voegen. Nederlandse en Engelse namen werken allebei.</span><div class="plist">` +
+    FIELDS.map(f => `<button data-a="field" data-k="${f.key}"><b>${esc(f.label)}${f.names.some(n => have.has(n)) ? ' ' + icon('check', 'staat er al') : ''}</b><span class="small">${esc(f.hint)} Bv. <code>${esc(f.example)}</code></span></button>`).join('') + `</div>`,
+    x, y, 'click').classList.add('wide');
+}
+
+// ---------- wiring ----------
+export function initEditor(h: EditorHooks) {
+  hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
+  measure(); document.fonts?.ready.then(measure);
+  $('edTools').innerHTML =
+    `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}</select>` +
+    `<button id="edNote" data-tip="Een potloodnotitie op de regel van de cursor: ‘allemaal stil’, ‘phaser aan’, ‘opbouwen’… Staat op het blad, nooit openbaar.">${icon('pencil')} Notitie</button>` +
+    `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
+    `<span class="sp"></span><button id="edDn" data-tip="Selecteer regels en zet de akkoorden een halve toon lager (zonder selectie: alles)">−½</button><button id="edUp" data-tip="Selecteer regels en zet de akkoorden een halve toon hoger (zonder selectie: alles)">+½</button>` +
+    `<button id="edHelp" data-tip="Hoe schrijf je een liedje?">?</button>`;
+  $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value) insertSection(s.value); s.value = '' };
+  $('edNote').onmousedown = e => e.preventDefault();
+  $('edNote').onclick = () => insertNote();
+  $('edField').onclick = e => { const r = (e.target as HTMLElement).getBoundingClientRect(); fieldsHelp(r.left, r.bottom + 4) };
+  $('edDn').onmousedown = $('edUp').onmousedown = e => e.preventDefault();
+  $('edDn').onclick = () => transposeSel(-1);
+  $('edUp').onclick = () => transposeSel(1);
+  $('edHelp').onclick = e => {
+    const r = (e.target as HTMLElement).getBoundingClientRect();
+    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>.</span><span class="small">Klik op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span>`, r.left - 180, r.bottom + 4, 'click');
+  };
+  $('edWarn').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) } });
+
+  ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; if (popKind === 'hover') closePop() });
+  ta.addEventListener('input', () => { if (popKind !== 'ac') closePop(); highlight(); suggest() });
+  ta.addEventListener('keydown', e => {
+    if (ac && pop && popKind === 'ac') {
+      const n = ac.items.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ac.i = (ac.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; ac.moved = true; pop.querySelectorAll('.acl button').forEach((b, i) => b.classList.toggle('on', i === ac!.i)); return }
+      if (e.key === 'Tab' || (e.key === 'Enter' && ac.moved)) { e.preventDefault(); acceptAc(ac.i); return }
+      if (e.key === 'Escape') { e.preventDefault(); closeAc(); return }
+    }
+    if (e.key === 'Escape' && pop) { e.preventDefault(); closePop() }
+  });
+  ta.addEventListener('mousemove', e => {
+    if (popKind === 'click' || popKind === 'ac' || e.buttons) return;
+    clearTimeout(hoverT);
+    const { row, col } = cellAt(e.clientX, e.clientY), c = chordAt(row, col);
+    if (!c) { if (popKind === 'hover') closePop(); return }
+    if (popKind === 'hover' && active === c.sym) return;
+    hoverT = window.setTimeout(() => chordPop(c.sym, row, c.col, 'hover'), 280);
+  });
+  ta.addEventListener('mouseleave', () => { clearTimeout(hoverT); if (popKind === 'hover') closePop() });
+  ta.addEventListener('click', e => {
+    if (ta.selectionStart !== ta.selectionEnd) return;
+    const { row, col } = cellAt(e.clientX, e.clientY);
+    const c = chordAt(row, col);
+    if (c) { chordPop(c.sym, row, c.col, 'click'); return }
+    if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { headerPop(row); return }
+    if (popKind) closePop();
+  });
+  ta.addEventListener('blur', () => setTimeout(() => { if (popKind === 'ac' || popKind === 'hover') closePop() }, 150));
+  document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target as Node) && e.target !== ta) closePop() });
+  addEventListener('resize', measure);
+}
+export const closeEditorPop = closePop;

@@ -9,6 +9,7 @@ export type Line =
   | { kind: 'lyric'; lyric: string } // lyric without chords
   | { kind: 'label'; text: string } // "Solo", "Riff x2" inside a section
   | { kind: 'tab'; text: string } // tablature staff line, kept verbatim
+  | { kind: 'note'; text: string } // performance note: "> allemaal stil", "{c: phaser aan}" (band-only, like lyrics)
   | { kind: 'blank' };
 
 export interface Section { name: string; lines: Line[] }
@@ -45,6 +46,7 @@ export const FIELDS: Field[] = [
   { key: 'order', names: ['order', 'volgorde'], label: 'Volgorde', hint: 'Secties in speelvolgorde, met komma’s.', example: 'Intro, Couplet 1, Refrein, Couplet 2, Refrein' },
   { key: 'notes', names: ['notes', 'note', 'notities', 'notitie', 'opmerking', 'opmerkingen', 'let op'], label: 'Notities', hint: 'Op het blad onder de titel. Meerdere regels mag.', example: 'Refrein laatste keer a capella', multi: true },
   { key: 'credits', names: ['credits', 'writer', 'writers', 'composer', 'componist', 'tekst', 'muziek', 'auteur', 'schrijver'], label: 'Credits', hint: 'Tekst/muziek; klein onder de titel.', example: 'Anna & Bas' },
+  { key: 'status', names: ['status', 'stand'], label: 'Status', hint: 'Uitzoeken, Suggestie, Oefenen of Klaar; gelijk aan de status bovenaan (niet op het blad).', example: 'Oefenen' },
   { key: 'link', names: ['link', 'links', 'url', 'youtube', 'spotify', 'luister', 'listen'], label: 'Link', hint: 'Opname om mee te spelen (alleen in de app, niet op papier).', example: 'https://music.youtube.com/watch?v=…', multi: true },
 ];
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f] as const)));
@@ -55,6 +57,8 @@ const GRIP = /^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\
 // Section headers without brackets ("Verse 1:", "Chorus"), only used when a file has no [headers].
 const BARE_HEADER = /^\s*((?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|end(?:ing)?)(?:\s+\d+)?)\s*:?\s*$/i;
 const TAB = /^\s*[a-gA-G][#b]?\s*\|[-\dhpbrsx\/\\~|().=*^ ]{3,}$/;
+// Performance notes, the things a band pencils in: "> ..." or ChordPro {c: ...} / {comment: ...}.
+const NOTE = /^\s*(?:>\s?(.*)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*(.*?)\s*\})\s*$/i;
 const RULE = /^[\s\-=_*~#.]+$/;
 const LABEL = /^\s*(?:solo|intro|outro|riff|bridge|instrumental|interlude|break|coda|fill|tag|ending|refrein|couplet|tussenspel|herhaal|repeat)\b[^a-z]*$/i;
 
@@ -120,10 +124,12 @@ export function parseSong(src: string): Song {
     if (h) { cur = { name: h[1].trim(), lines: [] }; song.sections.push(cur); continue }
     if (!cur) { cur = { name: '', lines: [] }; song.sections.push(cur) }
     if (!l.trim()) { cur.lines.push({ kind: 'blank' }); continue }
+    const nt = NOTE.exec(l);
+    if (nt) { cur.lines.push({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
     if (TAB.test(l)) { cur.lines.push({ kind: 'tab', text: l }); continue }
     if (isChordLine(l)) {
       const next = body[i + 1];
-      if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !TAB.test(next)) {
+      if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !TAB.test(next) && !NOTE.test(next)) {
         cur.lines.push({ kind: 'pair', chords: l, lyric: next });
         i++;
       } else cur.lines.push({ kind: 'chords', chords: l });
@@ -171,4 +177,36 @@ export function arranged(song: Song): Section[] {
   if (!song.order.length) return song.sections;
   const byName = new Map(song.sections.map(s => [s.name.toLowerCase(), s]));
   return song.order.map(n => byName.get(n.toLowerCase())).filter((s): s is Section => !!s);
+}
+
+/** What each source line is, for editor highlighting. Mirrors parseSong's rules. */
+export type LineKind = { kind: 'kv'; key: string; known: boolean } | { kind: 'grip' | 'header' | 'chord' | 'tab' | 'text' | 'blank' | 'link' | 'note'; key?: undefined; known?: undefined };
+export function lineKinds(src: string): LineKind[] {
+  const lines = src.replace(/\r\n?/g, '\n').split('\n');
+  const bracketed = lines.some(l => HEADER.test(l));
+  const isHeader = (l: string) => (bracketed ? HEADER : BARE_HEADER).test(l);
+  let first = lines.findIndex(isHeader);
+  if (first < 0) { first = 0; while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++ }
+  return lines.map((l, i): LineKind => {
+    if (!l.trim()) return { kind: 'blank' };
+    if (i < first) {
+      const g = GRIP.exec(l);
+      if (g && parseChord(g[1]) && gripFrets(g[2])) return { kind: 'grip' };
+      if (/^\s*https?:\/\/\S+\s*$/.test(l)) return { kind: 'link' };
+      const kv = KV.exec(l);
+      if (kv && !/^https?$/i.test(kv[1])) { const k = kv[1].trim().toLowerCase().replace(/\s+/g, ' '); return { kind: 'kv', key: kv[1], known: ALIAS.has(k) } }
+      return { kind: 'text' };
+    }
+    if (isHeader(l)) return { kind: 'header' };
+    if (NOTE.test(l)) return { kind: 'note' };
+    if (TAB.test(l)) return { kind: 'tab' };
+    if (isChordLine(l)) return { kind: 'chord' };
+    return { kind: 'text' };
+  });
+}
+/** Name of the section a line belongs to ("" before the first header). */
+export function sectionAt(src: string, line: number): string {
+  const lines = src.split('\n');
+  for (let i = Math.min(line, lines.length - 1); i >= 0; i--) { const h = HEADER.exec(lines[i]); if (h) return h[1].trim() }
+  return '';
 }

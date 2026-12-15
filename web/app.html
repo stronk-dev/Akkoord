@@ -138,13 +138,69 @@ body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body
 #strip .src-song .cap,#strip .src-section .cap{color:var(--ink);font-weight:600}
 #strip .nog{display:grid;place-items:center;height:96px;font-weight:700}
 .sbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
-#vSongs[data-mode=edit] .sbody{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-#vSongs[data-mode=read] #src{display:none}
-textarea#src{width:100%;height:100%;border:0;border-right:1px solid var(--line);resize:none;padding:12px 14px;background:var(--bg);font:13.5px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;tab-size:4;white-space:pre;overflow:auto}
+#vSongs[data-mode=edit] .sbody,#vSongs[data-mode=grips] .sbody{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.left{display:none;min-height:0;min-width:0;flex-direction:column;border-right:1px solid var(--line);background:var(--bg)}
+#vSongs[data-mode=edit] .left,#vSongs[data-mode=grips] .left{display:flex}
+#vSongs[data-mode=edit] .gm,#vSongs[data-mode=grips] .edpane,#vSongs[data-mode=grips] #strip{display:none}
+.edpane{flex:1;min-height:0;display:flex;flex-direction:column}
+.edtools{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.edtools button,.edtools select{padding:3px 9px;font-size:13px}
+.edwrap{position:relative;flex:1;min-height:0}
+textarea#src,#srcHl{position:absolute;inset:0;margin:0;width:100%;height:100%;border:0;padding:12px 14px;font:13.5px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;tab-size:4;white-space:pre;overflow:auto;letter-spacing:0}
+textarea#src{resize:none;background:transparent;color:transparent;caret-color:var(--ink);z-index:1}
+textarea#src::selection{background:color-mix(in srgb,var(--acc) 30%,transparent);color:transparent}
+textarea#src[readonly]{caret-color:transparent}
+#srcHl{overflow:hidden;background:var(--bg);color:var(--ink);pointer-events:none}
+#srcHl .h-c{color:var(--ak-chord,var(--acc));font-weight:var(--ak-chord-w,700)}
+#srcHl .h-s{color:var(--sup,#7a5cff);font-weight:700}
+#srcHl .h-k{color:var(--mut)}#srcHl .h-v{color:var(--ink);font-weight:600}
+#srcHl .h-n{color:#2f5fa7;background:#2f5fa714}#srcHl .h-t{color:var(--mut)}#srcHl .h-g{color:var(--mut)}#srcHl .h-x{text-decoration:wavy underline var(--acc)}
+#srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
+.edwarn{border-top:1px solid var(--line);padding:6px 12px;font-size:12.5px;color:var(--acc);max-height:5.5em;overflow:auto}
+.edwarn button{font-size:12px;padding:1px 6px;margin-left:4px}
+.pop{position:fixed;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);padding:8px;display:grid;gap:6px;max-width:260px;font-size:13px}
+.pop svg{width:96px;height:auto;justify-self:center}
+.pop .row{gap:4px}.pop button{font-size:12.5px;padding:3px 8px}
+.pop.wide{max-width:min(380px,calc(100vw - 12px));width:380px}
+.pop .plist{display:grid;gap:3px;max-height:min(60vh,420px);overflow:auto;padding-right:2px}
+.pop .plist button{display:grid;gap:1px;text-align:left;white-space:normal;padding:5px 8px;width:100%;line-height:1.3}
+.pop .plist .small{font-size:11.5px;overflow-wrap:anywhere;white-space:normal;display:block}
+.pop .acl{display:grid;gap:2px;max-height:220px;overflow:auto}.pop .acl button{text-align:left;font:13px ui-monospace,monospace}.pop .acl button.on{background:var(--acc);color:#fff}
+#tip{position:fixed;z-index:70;max-width:300px;background:#1d1a17;color:#f6f3ef;font-size:12.5px;line-height:1.4;padding:6px 9px;border-radius:8px;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.ic{width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
+button .ic:only-child{display:block;margin:auto}
+.stat{display:inline-flex;align-items:center;gap:6px}
+.stat .k{font-size:11.5px;color:var(--mut)}.stat .ic.st{color:var(--sti)}
+.stat[data-v=uitzoeken],.smenu [data-status=uitzoeken]{--sti:var(--mut)}.stat[data-v=suggestie],.smenu [data-status=suggestie]{--sti:#d9a400}
+.stat[data-v=oefenen],.smenu [data-status=oefenen]{--sti:var(--sup)}.stat[data-v=klaar],.smenu [data-status=klaar]{--sti:#2f9e44}
+.smenu button{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;text-align:left;white-space:normal;padding:6px 9px;width:100%}
+.smenu button .ic{grid-row:span 2;color:var(--sti);width:20px;height:20px;align-self:center}
+.smenu button.on{outline:2px solid var(--acc)}
+.smenu .small{font-size:11.5px}
+.edwarn .ic{color:var(--acc)}
+.gm{flex:1;min-height:0;overflow:auto;padding:10px 12px}
+.gm p{margin:0 0 8px;font-size:13px;color:var(--mut)}
+.gm table{border-collapse:separate;border-spacing:4px}
+.gm th{font-size:12.5px;font-weight:600;text-align:center;padding:2px 4px;white-space:nowrap;position:sticky;top:0;background:var(--bg);z-index:1}
+.gm th.focus,.gm td.focus{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.gm td{vertical-align:top;text-align:center;border-radius:8px}
+.gm td.sym,.gm th.sym{position:sticky;left:0;background:var(--bg);z-index:2;text-align:left;font-weight:700;color:var(--ak-chord,var(--acc));padding-right:8px}
+.gm .cell{display:grid;gap:1px;width:calc(var(--dia-w,86px) * .72);padding:2px;border:2px solid transparent;background:var(--card);border-radius:8px;position:relative}
+.gm .cell svg{width:100%;height:auto;display:block}
+.gm .cell:hover{border-color:var(--line)}
+.gm .cell .cap{font-size:10.5px;color:var(--mut)}
+.gm .src-song,.gm .src-section{border-color:var(--ink)}
+.gm .src-section{border-color:var(--acc)}
+.gm .src-library .cap{color:var(--acc)}
+.gm .inh{width:calc(var(--dia-w,86px) * .72);min-height:40px;border:1px dashed var(--line);background:none;color:var(--mut);border-radius:8px;font-size:12px}
+.gm .inh:hover{border-color:var(--acc);color:var(--acc)}
+.gm .na{color:var(--line)}
+.gm .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:3px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;border:0}
 textarea#src:focus-visible{outline:none}
 .prev{display:flex;flex-direction:column;min-height:0;background:var(--desk)}
 .pinfo{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mut);padding:6px 12px}#pInfo b{color:var(--acc);font-weight:500}
 #pages{flex:1;overflow:auto;padding:4px 12px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#pages.across{flex-direction:row;align-items:flex-start;justify-content:safe center}
 .pw{flex:none;box-shadow:0 2px 12px rgba(0,0,0,.18)}
 .pw .ak-page{transform-origin:top left}
 .ak-c[data-c]:hover{text-decoration:underline}
@@ -197,6 +253,7 @@ textarea#src:focus-visible{outline:none}
 
 /* ---- stage + print ---- */
 #stage{position:fixed;inset:0;background:#fff;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer}
+#stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto;border-bottom:1px dashed #e4dfd8}
 #stageNav{position:fixed;right:12px;bottom:10px;z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}
 #stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8;min-width:38px}
 #stageNav .grp{display:inline-flex;align-items:center;gap:4px;background:#f6f3efcc;border-radius:12px;padding:3px}
@@ -210,8 +267,8 @@ textarea#src:focus-visible{outline:none}
 /* ---- narrow: bottom tabs, sheet inspector, one pane at a time ---- */
 @media (max-width:1100px){body.insp-open{grid-template-columns:88px minmax(0,1fr)}
   #insp{position:fixed;right:0;top:50px;bottom:0;width:min(400px,100vw);z-index:40;box-shadow:-8px 0 30px rgba(0,0,0,.2)}
-  #vSongs[data-mode=edit] .sbody{grid-template-columns:minmax(0,1fr)}
-  #vSongs[data-mode=edit] .prev{display:none}}
+  #vSongs[data-mode=edit] .sbody,#vSongs[data-mode=grips] .sbody{grid-template-columns:minmax(0,1fr)}
+  #vSongs[data-mode=edit] .prev,#vSongs[data-mode=grips] .prev{display:none}}
 @media (max-width:900px){#vSongs.active{grid-template-columns:minmax(0,1fr)}
   #vSongs.has-song .slist{display:none}#vSongs:not(.has-song) .song{display:none}#sBack{display:inline-block}}
 @media (max-width:700px){body,body.insp-open{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
@@ -246,21 +303,28 @@ textarea#src:focus-visible{outline:none}
     </aside>
     <section class="song" aria-label="Liedje">
       <div class="sbar">
-        <button id="sBack" aria-label="Terug naar de lijst">←</button>
+        <button id="sBack" aria-label="Terug naar de lijst"><span data-ic="back"></span></button>
         <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sLinks"></span> <span id="sStatus" role="status"></span></span></div>
-        <div class="seg" role="group" aria-label="Modus"><button data-mode="read">Lezen</button><button data-mode="edit">Bewerken</button></div>
-        <select id="sState" aria-label="Status"><option value="uitzoeken">Uitzoeken</option><option value="suggestie">Suggestie</option><option value="oefenen">Oefenen</option><option value="klaar">Klaar</option></select>
-        <button id="sDn" class="sm" title="Halve toon omlaag" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" title="Halve toon omhoog" aria-label="Transponeer halve toon omhoog">+½</button>
+        <div class="seg" role="group" aria-label="Wat staat er links"><button data-mode="edit" data-tip="Tekst en akkoorden bewerken, met het blad ernaast">Tekst</button><button data-mode="grips" data-tip="Grepen kiezen: voor het hele liedje en per sectie">Grepen</button><button data-mode="read" data-tip="Alleen het blad, zo groot mogelijk">Blad</button></div>
+        <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Uitzoeken, dan Suggestie, Oefenen en Klaar. Iedereen ziet het in de lijst."></button>
+        <button id="sDn" class="sm" data-tip="Transponeer het liedje een halve toon omlaag (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" data-tip="Transponeer het liedje een halve toon omhoog (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omhoog">+½</button>
         <span class="sp"></span>
-        <button id="sStage">Podium</button>
-        <button id="sPrint" class="pri">Afdrukken</button>
-        <button id="sInfo" aria-label="Meer: geschiedenis, blad, delen, verwijderen" title="Geschiedenis, blad, delen, verwijderen">⋯</button>
+        <button id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch">Podium</button>
+        <button id="sPrint" class="pri" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier">Afdrukken</button>
+        <button id="sInfo" aria-label="Meer: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen"><span data-ic="dots"></span></button>
       </div>
       <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>
       <div class="note" id="histNote" hidden></div>
-      <div id="strip" aria-label="Grepen in dit liedje"></div>
+      <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Klik er een om een andere te kiezen; in de modus Grepen zie je ook de afwijkingen per sectie."></div>
       <div class="sbody">
-        <textarea id="src" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Liedtekst met akkoorden"></textarea>
+        <div class="left">
+          <div class="edpane">
+            <div class="edtools" id="edTools"></div>
+            <div class="edwrap"><pre id="srcHl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Liedtekst met akkoorden"></textarea></div>
+            <div class="edwarn" id="edWarn" hidden></div>
+          </div>
+          <div class="gm" id="gm" aria-label="Grepen per sectie"></div>
+        </div>
         <div class="prev"><div class="pinfo"><span id="pInfo"></span></div><div id="pages"></div></div>
       </div>
     </section>
@@ -286,14 +350,15 @@ textarea#src:focus-visible{outline:none}
   <div class="view" id="vBand"><div class="bwrap"><section id="bBand"></section><section id="bSettings"></section></div></div>
 </main>
 
-<aside id="insp" hidden aria-label="Details"><header><h2 id="inspT"></h2><button id="inspX" aria-label="Sluiten">✕</button></header><div id="inspB"></div></aside>
+<aside id="insp" hidden aria-label="Details"><header><h2 id="inspT"></h2><button id="inspX" aria-label="Sluiten"><span data-ic="x"></span></button></header><div id="inspB"></div></aside>
 
 <div id="toast" role="status" hidden></div>
 <div id="stage" hidden></div>
 <div id="stageBar" hidden><i></i></div>
 <div id="stageNav" hidden><akkoord-mascot id="stageMascot"></akkoord-mascot>
   <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
-  <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren">▶</button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
+  <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
+  <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
   <span id="stageP"></span><button id="stageX">Sluiten (Esc)</button></div>
 <div id="print"></div>
 <script src="/assets/app.js"></script>

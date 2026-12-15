@@ -14,6 +14,8 @@ import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
+import { initEditor, highlight, closeEditorPop } from './editor.ts';
+import { icon } from './icons.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
@@ -23,12 +25,44 @@ interface Draft { body: string; base: number; t: number }
 type Cur = { kind: 'band'; id: number; rev: number } | { kind: 'local'; lid: string };
 
 export const STATUSES: [string, string][] = [['uitzoeken', 'Uitzoeken'], ['suggestie', 'Suggestie'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
+/** A Status: value from the text, as a funnel status (Dutch or English). */
+export function statusFromText(v = ''): string | null {
+  const t = v.trim().toLowerCase();
+  if (!t) return null;
+  if (/^(uitzoeken|todo|to do|nieuw|new|idee|idea)/.test(t)) return 'uitzoeken';
+  if (/^(suggestie|voorstel|suggestion|draft|concept)/.test(t)) return 'suggestie';
+  if (/^(oefenen|repeteren|practi[cs]e|rehears)/.test(t)) return 'oefenen';
+  if (/^(klaar|af|speelklaar|done|ready|gig ?ready)/.test(t)) return 'klaar';
+  return null;
+}
+const STATUS_IC: Record<string, string> = { uitzoeken: 'search', suggestie: 'bulb', oefenen: 'repeat', klaar: 'check' };
+const STATUS_HINT: Record<string, string> = {
+  uitzoeken: 'Nog uitzoeken: akkoorden en tekst kloppen misschien niet.',
+  suggestie: 'Iemand heeft een versie klaargezet; kijk mee en reageer.',
+  oefenen: 'We kennen de vorm, nu samen oefenen.',
+  klaar: 'Speelklaar: kan op de setlist.',
+};
+let setStatus: (v: string) => void = () => {};
+function statusMenu() {
+  const b = $('sState'), r = b.getBoundingClientRect();
+  document.querySelector('.smenu')?.remove();
+  const m = document.createElement('div');
+  m.className = 'pop smenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = STATUSES.map(([k, l]) => `<button role="menuitemradio" aria-checked="${b.dataset.v === k}" class="${b.dataset.v === k ? 'on' : ''}" data-status="${k}">${icon(STATUS_IC[k])}<b>${l}</b><span class="small">${STATUS_HINT[k]}</span></button>`).join('');
+  document.body.append(m);
+  m.style.left = Math.max(6, Math.min(innerWidth - m.offsetWidth - 6, r.left)) + 'px'; m.style.top = r.bottom + 6 + 'px';
+  const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('mousedown', close) };
+  setTimeout(() => document.addEventListener('mousedown', close));
+  m.onclick = e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-status]')?.dataset.status; if (k) { close(); setStatus(k) } };
+  (m.querySelector('.on') as HTMLElement ?? m.querySelector('button'))?.focus();
+  m.onkeydown = e => { if (e.key === 'Escape') { close(); b.focus() } };
+}
 const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
 const LS_LOCAL = 'akkoord.songs.v1', LS_DRAFT = 'akkoord.songs.draft.', LS_VIEW = 'akkoord.songs.view';
 let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
-const view = { mode: 'read' as 'read' | 'edit', filter: '', ...load<any>(LS_VIEW, {}) };
+const view = { mode: 'read' as 'read' | 'edit' | 'grips', filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
 const saveView = () => store(LS_VIEW, view);
 
 let band: Info[] = [];
@@ -155,7 +189,14 @@ function render() {
   $('vSongs').classList.toggle('transformed', v.semis !== 0);
   const pageW = frame.width * 4 / 3, pageH = frame.height * 4 / 3;
   const box = $('pages');
-  const s = Math.min(view.mode === 'read' ? 1.25 : 1, (box.clientWidth - 24) / pageW);
+  // Wide box: pages side by side, each fitted to the height. Tall box: stacked, fitted to the width.
+  const bw = box.clientWidth - 24, bh = box.clientHeight - 28, cap = view.mode === 'read' ? 1.25 : 1;
+  // Side by side only when the pages stay nearly as large as stacked ones (big landscape screens).
+  const n = f.pages, stacked = Math.min(cap, bw / pageW);
+  const side = Math.min(cap, bh / pageH, Math.max((bw - 14 * (n - 1)) / (n * pageW), bw / (1.6 * pageW)));
+  const across = bh > 200 && side >= stacked * 0.72 && side < stacked;
+  const s = across ? side : stacked;
+  box.classList.toggle('across', across);
   const tmp = document.createElement('div');
   tmp.innerHTML = html;
   box.replaceChildren(...[...tmp.children].map(p => {
@@ -172,6 +213,8 @@ function render() {
   else if (f.font < PRINT.readable) w.push('kleine letters door lange regels');
   for (const x of song.warnings) w.push(`<b>${esc(x)}</b>`);
   $('pInfo').innerHTML = w.join(' · ');
+  highlight();
+  drawMatrix();
   if (!$('stage').hidden) stageRender();
 }
 // Next frame, or soon anyway: background tabs get no frames but must stay current.
@@ -184,12 +227,16 @@ function drawHead() {
   $('sTitle').textContent = t;
   $('sSub').textContent = headInfo(song).sub;
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
-  $('sLinks').innerHTML = links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad">▶ ${esc(linkName(l))}</a>`).join(' ');
+  $('sLinks').innerHTML = links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ');
   document.title = `${t} · Akkoord`;
-  const st = $<HTMLSelectElement>('sState');
+  const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
   st.hidden = !info;
-  if (info) st.value = info.status;
+  if (info && st.dataset.v !== info.status) {
+    st.dataset.v = info.status;
+    st.innerHTML = `<span class="k">Status</span>${icon(STATUS_IC[info.status], '')}<span>${statusLabel(info.status)}</span>${icon('down')}`;
+    st.querySelector('.ic')!.classList.add('st');
+  }
   for (const b of document.querySelectorAll<HTMLElement>('button[data-mode]')) b.classList.toggle('on', b.dataset.mode === view.mode);
   $('vSongs').dataset.mode = view.mode;
 }
@@ -308,6 +355,12 @@ async function save() {
     if (!dirty) localStorage.removeItem(LS_DRAFT + c.id);
     const i = band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
     status('Opgeslagen.'); drawList();
+    // "Status: Oefenen" in the text moves the song in the funnel too.
+    const want = statusFromText(parseSong(body).meta.status);
+    if (want && i >= 0 && band[i].status !== want) {
+      const p = await api<Doc>('PATCH', `/api/songs/${c.id}`, { status: want });
+      if (p.ok) { band[i] = p.j; drawList(); drawHead() }
+    }
     if (dirty) queueSave();
   } else if (r.status === 409) showConflict(r.j.current);
   else if (r.status === 401) status('Niet meer aangemeld; je tekst staat veilig op dit apparaat.', true);
@@ -353,9 +406,69 @@ async function saveSheet(change: (chords: Grip[]) => Grip[]) {
   }
 }
 
+// ---------- grips matrix: chords x (whole song, each section) ----------
+function drawMatrix() {
+  if (view.mode !== 'grips') return;
+  const n = notation(), lk = look();
+  const secs: { name: string; chords: Set<string> }[] = [];
+  for (const sec of arranged(song)) {
+    if (!sec.name || secs.some(x => x.name === sec.name)) continue;
+    secs.push({ name: sec.name, chords: new Set(sectionChords(sec)) });
+  }
+  const syms = [...new Set(chordStrip(song, sheet.chords).map(i => i.sym))];
+  if (!syms.length) { $('gm').innerHTML = '<p>Nog geen akkoorden in dit liedje. Schrijf ze in de Tekst.</p>'; return }
+  const cell = (sym: string, sec: string | null) => {
+    const r = resolve(sym, sec, sheet.chords, song);
+    const label = r.source === 'section' ? 'alleen hier' : SRC_LABEL[r.source];
+    const tip = r.source === 'section' ? `${sym} wordt in ${sec} anders gespeeld. Klik om te wijzigen; het kruisje zet hem terug naar de greep van het hele liedje.`
+      : r.source === 'library' ? `${sym}: voorstel uit de bibliotheek, nog niet gekozen. Klik om een greep te kiezen.`
+      : r.source === 'text' ? `${sym}: uit de greeptabel in de tekst. Klik om een andere te kiezen.` : `${sym}: gekozen voor het hele liedje. Klik om te wijzigen.`;
+    const g = r.grip ? dia({ ...r.grip, n: '' }, { ...lk }) : `<b>${esc(sym)}</b><span class="small">geen greep</span>`;
+    return `<button class="cell src-${r.source}" data-sym="${esc(sym)}" data-sec="${esc(sec ?? '')}" data-force="${sec ? 1 : ''}" data-tip="${esc(tip)}">${g}<span class="cap">${esc(label)}</span>` +
+      (r.source === 'section' ? `<span class="x" role="button" data-reset aria-label="Terug naar hele liedje">${icon('x')}</span>` : '') + `</button>`;
+  };
+  const sugg = syms.filter(s => resolve(s, null, sheet.chords, song).source === 'library').length;
+  $('gm').innerHTML = `<p>Links de greep voor het <b>hele liedje</b>. Speel je een akkoord in een sectie anders (bv. hoger in het refrein)? Klik dan op <b>=</b> in die kolom. Klik op een kolomkop om die sectie in het blad te zien.</p>` +
+    (sugg ? `<p><button id="gmFix" data-tip="Zet alle voorstellen vast als gekozen greep, zodat iedereen dezelfde speelt">${sugg} voorstel${sugg > 1 ? 'len' : ''} vastzetten</button></p>` : '') +
+    `<table><thead><tr><th class="sym">Akkoord</th><th data-tip="Greep die overal geldt, tenzij een sectie afwijkt">Hele liedje</th>` +
+    secs.map(x => `<th class="${view.focus === x.name ? 'focus' : ''}" data-col="${esc(x.name)}" data-tip="Grepen die in ${esc(x.name)} anders zijn">${esc(x.name)}</th>`).join('') + `</tr></thead><tbody>` +
+    syms.map(sym => `<tr><td class="sym">${esc(showChord(sym, n))}</td><td>${cell(sym, null)}</td>` + secs.map(x => {
+      const f = view.focus === x.name ? ' class="focus"' : '';
+      if (!x.chords.has(sym)) return `<td${f}><span class="na" data-tip="${esc(sym)} komt niet voor in ${esc(x.name)}">·</span></td>`;
+      if (sheet.chords.some(g => g.n === sym && g.s === x.name)) return `<td${f}>${cell(sym, x.name)}</td>`;
+      return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in het hele liedje. Klik om in ${esc(x.name)} een andere te kiezen.">=</button></td>`;
+    }).join('') + `</tr>`).join('') + `</tbody></table>`;
+}
+function bindMatrix() {
+  $('gm').addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('#gmFix')) {
+      const fix = [...new Set(chordStrip(song, sheet.chords).map(i => i.sym))].map(s => [s, resolve(s, null, sheet.chords, song)] as const).filter(([, r]) => r.source === 'library' && r.grip);
+      saveSheet(chords => fix.reduce((c, [s, r]) => pick(c, s, r.grip!, null), chords));
+      toast(`${fix.length} grepen vastgezet voor dit liedje.`, 4000, 'nod'); return;
+    }
+    const col = t.closest<HTMLElement>('th[data-col]');
+    if (col) { view.focus = view.focus === col.dataset.col ? '' : col.dataset.col!; saveView(); drawMatrix(); scrollToSection(view.focus); return }
+    const b = t.closest<HTMLElement>('[data-sym]'); if (!b) return;
+    const sym = b.dataset.sym!, sec = b.dataset.sec || null;
+    if (t.closest('[data-reset]') && sec) { saveSheet(chords => pick(chords, sym, null, sec)); toast(`${sym} in ${sec}: weer zoals in het hele liedje.`); return }
+    chordPanel(sym, sec, !!b.dataset.force);
+  });
+}
+function scrollToSection(name: string) {
+  if (!name) return;
+  const el = [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === name);
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
+}
+function setMode(m: typeof view.mode) {
+  view.mode = m; saveView(); closeEditorPop(); rerender();
+  if (m === 'edit') src().focus();
+}
+
 // ---------- chord inspector ----------
-function chordPanel(sym: string, section: string | null) {
-  let scope: string | null = section && sheet.chords.some(g => g.n === sym && g.s === section) ? section : null;
+function chordPanel(sym: string, section: string | null, force = false) {
+  let scope: string | null = section && (force || sheet.chords.some(g => g.n === sym && g.s === section)) ? section : null;
   let editing: FretEditor | null = null, draft: Grip | null = null;
   const fc = findChord(sym.replace(/\/[A-G][#b♯♭]?$/, ''));
   const lib = fc ? library(fc.r, fc.k) : [];
@@ -523,13 +636,21 @@ function stageRender() {
   const v = makeView(viewSemis);
   const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: headRows(v.song) };
   const k = settings.stageScale;
-  const o: FitOptions = { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
+  scrolling = stageMode() === 'scroll';
+  // Pages: fill each screen (columns as needed). Scroll: one column at a steady size, read top to bottom.
+  const o: FitOptions = scrolling
+    ? { minFont: 10 * k, readable: 24 * k, maxFont: 24 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
+    : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
   const { f, html } = layout(v, frame, o, 'px', Math.max(56, Math.min(90, innerWidth / 14)));
   $('stageT').textContent = viewSemis ? `${viewSemis > 0 ? '+' : ''}${viewSemis}` : '±0';
+  $('stageLay').textContent = { auto: 'Auto', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
-  $('stage').innerHTML = html;
-  [...$('stage').children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
-  $('stageP').textContent = f.pages > 1 ? `${stagePage + 1}/${f.pages}` : '';
+  const st = $('stage'), top = st.scrollTop;
+  st.classList.toggle('scroll', scrolling);
+  st.innerHTML = html;
+  if (scrolling) st.scrollTop = top;
+  else [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
+  $('stageP').textContent = !scrolling && f.pages > 1 ? `${stagePage + 1}/${f.pages}` : '';
   stagePages = f.pages;
   return f.pages;
 }
@@ -544,13 +665,24 @@ function songSeconds(): number {
   return m ? +m[1] * 60 + +m[2] : 210;
 }
 function drawAuto() {
-  $('stagePlay').textContent = auto ? '❚❚' : '▶';
+  $('stagePlay').innerHTML = icon(auto ? 'pause' : 'play'); $('stagePlay').setAttribute('aria-label', auto ? 'Pauze' : 'Automatisch doorbladeren');
   $('stageSpd').textContent = Math.round(speed() * 100) + '%';
   $('stageBar').hidden = !auto;
   ($('stageBar').firstElementChild as HTMLElement).style.width = (autoP * 100).toFixed(1) + '%';
 }
+let scrolling = false, scrollAcc = 0;
+const stageMode = () => settings.stageLayout === 'auto' ? (innerHeight > innerWidth * 1.1 ? 'scroll' : 'pages') : settings.stageLayout;
 function autoTick() {
   const now = performance.now(), dt = (now - autoLast) / 1000; autoLast = now;
+  if (scrolling) { // glide: the whole text over the song's length
+    const st = $('stage'), max = st.scrollHeight - st.clientHeight;
+    if (max <= 0) { autoStop(); return }
+    scrollAcc += dt * speed() * max / songSeconds();
+    if (scrollAcc >= 1) { const px = Math.floor(scrollAcc); scrollAcc -= px; st.scrollTop += px }
+    autoP = st.scrollTop / max;
+    if (st.scrollTop >= max - 1) { autoP = 1; drawAuto(); autoStop(); return }
+    drawAuto(); return;
+  }
   autoP += dt * speed() / (songSeconds() / stagePages);
   if (autoP >= 1) {
     if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
@@ -558,7 +690,7 @@ function autoTick() {
   }
   drawAuto();
 }
-function autoStart() { autoStop(); autoLast = performance.now(); auto = window.setInterval(autoTick, 200); drawAuto() }
+function autoStart() { autoStop(); autoLast = performance.now(); auto = window.setInterval(autoTick, scrolling ? 50 : 200); drawAuto() }
 function autoStop() { clearInterval(auto); auto = 0; drawAuto() }
 function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds); drawAuto() }
 
@@ -574,7 +706,10 @@ function stageClose() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
 }
-function stageGo(d: number) { const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); autoP = 0; stageRender(); drawAuto() }
+function stageGo(d: number) {
+  if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'smooth' }); return }
+  const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); autoP = 0; stageRender(); drawAuto()
+}
 
 // ---------- wiring ----------
 function chordFromEvent(e: Event): { sym: string; sec: string | null } | null {
@@ -601,11 +736,30 @@ function bind() {
   $('sNew').onclick = () => create(NEW_SONG);
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   for (const b of document.querySelectorAll<HTMLElement>('button[data-mode]'))
-    b.onclick = () => { view.mode = b.dataset.mode as any; saveView(); rerender(); if (view.mode === 'edit') src().focus() };
-  $('sState').onchange = async () => {
+    b.onclick = () => setMode(b.dataset.mode as any);
+  bindMatrix();
+  initEditor({
+    grip(sym, sec) {
+      const r = resolve(sym, sec, sheet.chords, song);
+      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look() }), label: r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source] } : null;
+    },
+    pick: (sym, sec, force) => chordPanel(sym, sec, force),
+    sectionGrips(sec) { view.focus = sec; setMode('grips') },
+    chords: () => song.chords,
+    warnings: () => song.warnings,
+  });
+  $('sState').onclick = () => statusMenu();
+  setStatus = async (value: string) => {
     if (cur?.kind !== 'band') return;
-    const id = cur.id, r = await api<Doc>('PATCH', `/api/songs/${id}`, { status: $<HTMLSelectElement>('sState').value });
-    if (r.ok) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; drawList(); toast(`Status: ${statusLabel(r.j.status)}.`, 5000, 'nod') }
+    const id = cur.id, r = await api<Doc>('PATCH', `/api/songs/${id}`, { status: value });
+    // Keep a Status: line in the text in step (a normal edit, so it is a revision too).
+    const m = /^(\s*(?:status|stand)\s*:\s*)(.*)$/im.exec(src().value);
+    if (r.ok && m && statusFromText(m[2]) !== r.j.status && !viewing) {
+      const t = src().value, at = m.index + m[1].length;
+      src().value = t.slice(0, at) + statusLabel(r.j.status) + t.slice(at + m[2].length);
+      src().dispatchEvent(new Event('input'));
+    }
+    if (r.ok) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; drawList(); drawHead(); toast(`Status: ${statusLabel(r.j.status)}.`, 5000, 'nod') }
     else toast('Status opslaan lukte niet.', 5000, 'shake');
   };
   $('sDn').onclick = () => transpose(-1);
@@ -651,6 +805,12 @@ function bind() {
   $('stageX').onclick = stageClose;
   $('stageDn').onclick = () => { viewSemis = Math.max(-11, viewSemis - 1); stageRender() };
   $('stageUp').onclick = () => { viewSemis = Math.min(11, viewSemis + 1); stageRender() };
+  $('stageLay').onclick = () => {
+    const order = ['auto', 'pages', 'scroll'] as const;
+    setSetting('stageLayout', order[(order.indexOf(settings.stageLayout) + 1) % 3]);
+    const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); if (was) autoStart();
+    toast({ auto: 'Automatisch: scrollen als het scherm staand is, bladeren als het liggend is.', pages: 'Pagina’s: het scherm vol, bladeren met pijltjes of tikken.', scroll: 'Scrollen: één kolom, van boven naar beneden.' }[settings.stageLayout], 3500);
+  };
   $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
