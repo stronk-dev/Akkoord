@@ -20,7 +20,8 @@ import { $, esc, api, app, load, store, uid, settings, setSetting, look, notatio
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, moveChordAt } from './editor.ts';
+import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton } from './follow.ts';
 import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
@@ -1171,6 +1172,11 @@ function bind() {
     const c = chordFromEvent(e); if (!c) return;
     if ($('vSongs').classList.contains('transformed')) { toast('Je ziet de klinkende akkoorden. Kies grepen in de strook hierboven.'); return }
     chordPanel(c.sym, c.sec);
+  });
+  // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
+  bindSheetDrag($('pages'), {
+    can: () => !!cur && !viewing && !src().readOnly && !$('vSongs').classList.contains('transformed'),
+    move: (row, tok, to) => { moveChordAt(row, tok, to) },
   });
   bindChordProPaste(src());
   src().addEventListener('input', () => {
