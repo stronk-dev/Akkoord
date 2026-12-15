@@ -653,7 +653,6 @@ function drawMain() {
   anProgress(cur.id);
   setupCanvas();
   tickUI();
-  if (editing && !dayEvents.has(cur.day)) eventsOn(cur.day).then(() => { if (editing && !dirty && cur) { const s = document.getElementById('rEvent'); if (s) s.innerHTML = eventOptions(dayEvents.get(cur.day) ?? [], cur.event) } });
   const mf = m.querySelector<HTMLInputElement>('[data-mkf] input'); if (mf) mf.focus();
 }
 /** Redraw after the open recording's data changed elsewhere (save result, live). */
