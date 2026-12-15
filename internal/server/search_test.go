@@ -1,0 +1,140 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+type searchRes struct {
+	Groups []struct {
+		Kind string
+		Hits []struct {
+			Kind, Title, Sub, Hit, Href string
+			ID                          int64
+			T                           *float64
+			Take                        bool
+		}
+	}
+}
+
+func searchFor(t *testing.T, c *client, q string) (searchRes, string) {
+	t.Helper()
+	var res searchRes
+	code, body, _ := c.raw("GET", "/api/search?q="+strings.ReplaceAll(q, " ", "+"), nil, nil)
+	if code != 200 {
+		t.Fatalf("search %q = %d %s", q, code, body)
+	}
+	var groups struct{ Groups json.RawMessage }
+	json.Unmarshal(body, &res)
+	json.Unmarshal(body, &groups) // the results only (the answer also echoes q)
+	return res, string(groups.Groups)
+}
+
+func (r searchRes) kinds(kind string) int {
+	for _, g := range r.Groups {
+		if g.Kind == kind {
+			return len(g.Hits)
+		}
+	}
+	return 0
+}
+
+// Global search finds what the member may see and nothing else: never a
+// private round (its name, chapters, markers or comments), not even for its
+// uploader; never another band's items; never a conversation the member
+// cannot read. Song text is found for members.
+func TestSearchPrivacy(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws1, _ := st.CreateWorkspace(ctx, "Een")
+	ws2, _ := st.CreateWorkspace(ctx, "Twee")
+	a := joined(t, ts, st, ws1, "Anna")
+	b := joined(t, ts, st, ws1, "Bas")
+	cor := joined(t, ts, st, ws1, "Cor")
+	x := joined(t, ts, st, ws2, "Xander")
+
+	mkSong(t, a, "Title: Havenlicht\nArtist: Wij\n\n[Couplet]\nG Em\nhet zoutwater komt binnen\n")
+	mkSong(t, x, "Title: Vreemdlied\n\n[Intro]\nC\nzoutwater van hen\n")
+
+	// A recording shared with the band, with a marker and a timed comment.
+	rec, _ := recWithSong(t, a)
+	edit := map[string]any{"name": "Repetitie", "day": "2026-12-12", "state": "draft", "duration": 600.0, "rev": rec.Rev,
+		"chapters": []any{map[string]any{"id": rec.Chapters[0].ID, "start": 30, "end": 200, "title": "Een", "marks": []any{map[string]any{"t": 92, "label": "gitaarsolo"}}},
+			map[string]any{"id": rec.Chapters[1].ID, "start": 250, "end": 400, "title": "Twee"}}}
+	if code := a.do("PUT", "/api/recordings/"+itoa(rec.ID), edit, &rec); code != 200 {
+		t.Fatalf("marker = %d", code)
+	}
+	if code := b.do("POST", "/api/recordings/"+itoa(rec.ID)+"/comments", map[string]any{"at": 120.0, "body": "wat een basloopje"}, nil); code != 201 {
+		t.Fatalf("comment = %d", code)
+	}
+
+	// Anna's private round: a name, a chapter, a marker and a comment of its own.
+	data := fakeMP3(1000)
+	var src recDoc
+	a.do("POST", "/api/recordings", map[string]any{"name": "Geheimsessie", "day": "2026-12-13", "size": len(data)}, &src)
+	chunk(a, src.ID, 0, data)
+	a.do("POST", "/api/recordings/"+itoa(src.ID)+"/complete", nil, &src)
+	pe := map[string]any{"name": "Geheimsessie", "day": "2026-12-13", "state": "draft", "duration": 600.0, "rev": src.Rev,
+		"chapters": []any{map[string]any{"start": 10, "end": 100, "title": "Geheimnummer", "marks": []any{map[string]any{"t": 50, "label": "geheimsolo"}}}}}
+	if code := a.do("PUT", "/api/recordings/"+itoa(src.ID), pe, &src); code != 200 {
+		t.Fatalf("private edit = %d", code)
+	}
+	if code := a.do("POST", "/api/recordings/"+itoa(src.ID)+"/comments", map[string]any{"at": 20.0, "body": "geheimopmerking"}, nil); code != 201 {
+		t.Fatalf("private comment = %d", code)
+	}
+
+	// A private channel of Anna and Cor (not Bas), and a band channel message.
+	var priv struct{ ID int64 }
+	if code := a.do("POST", "/api/convs", map[string]any{"kind": "channel", "title": "Annas hoek", "people": []int64{meID(cor)}}, &priv); code != 201 && code != 200 {
+		t.Fatalf("private channel = %d", code)
+	}
+	post(t, a, priv.ID, map[string]any{"text": "verborgenwoord hier"})
+	post(t, a, channel(t, a, "Algemeen").ID, map[string]any{"text": "wie neemt de capodaster mee"})
+
+	// Lyrics are found for members, as "in de tekst"; never another band's song.
+	res, raw := searchFor(t, b, "zoutwater")
+	if res.kinds("song") != 1 || !strings.Contains(raw, "Havenlicht") || !strings.Contains(raw, "in de tekst") || strings.Contains(raw, "Vreemdlied") {
+		t.Fatalf("lyrics search = %s", raw)
+	}
+	if _, raw := searchFor(t, x, "Havenlicht"); strings.Contains(raw, "Havenlicht") {
+		t.Fatalf("another band finds our song: %s", raw)
+	}
+	// The band recording by marker (with its time) and by comment.
+	res, raw = searchFor(t, b, "gitaarsolo")
+	if res.kinds("recording") != 1 || !strings.Contains(raw, "?t=92") || !strings.Contains(raw, "markering gitaarsolo op 1:32") {
+		t.Fatalf("marker search = %s", raw)
+	}
+	if res, raw = searchFor(t, a, "basloopje"); res.kinds("recording") != 1 || !strings.Contains(raw, "opmerking op 2:00") {
+		t.Fatalf("comment search = %s", raw)
+	}
+	// The private round: not by name, chapter, marker or comment; not for its uploader either.
+	for _, who := range []*client{a, b} {
+		for _, q := range []string{"Geheimsessie", "Geheimnummer", "geheimsolo", "geheimopmerking", "2026-12-13"} {
+			if _, raw := searchFor(t, who, q); strings.Contains(raw, `"kind":"recording"`) || strings.Contains(raw, "Geheim") || strings.Contains(raw, "/opnames/"+itoa(src.ID)) {
+				t.Fatalf("private round found by %q: %s", q, raw)
+			}
+		}
+	}
+	// Conversations: Bas finds the band channel, not Anna's private one.
+	if res, raw = searchFor(t, b, "capodaster"); res.kinds("conv") != 1 || !strings.Contains(raw, "Algemeen") {
+		t.Fatalf("message search = %s", raw)
+	}
+	if _, raw = searchFor(t, b, "verborgenwoord"); strings.Contains(raw, "Annas hoek") || strings.Contains(raw, "verborgen") {
+		t.Fatalf("private channel leaked: %s", raw)
+	}
+	if res, _ = searchFor(t, a, "verborgenwoord"); res.kinds("conv") != 1 {
+		t.Fatal("Anna does not find her own channel")
+	}
+	// LIKE wildcards are literal; one letter searches nothing.
+	if res, _ = searchFor(t, b, "%%"); len(res.Groups) != 0 {
+		t.Fatalf("%%%% matched: %+v", res)
+	}
+	if res, _ = searchFor(t, b, "e"); len(res.Groups) != 0 {
+		t.Fatalf("one letter searched: %+v", res)
+	}
+	if code := b.do("GET", "/api/search?q=een&kind=nope", nil, nil); code != 400 {
+		t.Fatalf("unknown kind = %d", code)
+	}
+}
