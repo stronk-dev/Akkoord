@@ -146,6 +146,14 @@ export function vocalNames(song:Song) {
   return selected?.length && selected.every(n=>names.includes(n)) ? selected : names.filter(sung);
 }
 
+export function lineTimes(song:Song,count:number) {
+  const value=song.meta['line times'];
+  if (!value) return;
+  const times=value.split(/\s+/).map(Number);
+  if (times.length===count && times.every((t,i)=>Number.isFinite(t)&&t>=0&&t<=86400&&(!i||t>=times[i-1])))
+    return times;
+}
+
 export function savedVocals(body:string):Imported {
   const song=parseSong(body);
   const cues:Cue[]=[];
@@ -153,10 +161,41 @@ export function savedVocals(body:string):Imported {
   for (const s of arranged(song)) if (names.includes(s.name))
     for (const l of s.lines) if (l.kind==='pair'||l.kind==='lyric') cues.push({text:l.lyric.trim().replace(/ +/g,' ')});
   if (!cues.length || cues.length>2000) fail('Geen bruikbare zangregels gevonden.');
-  const times=(song.meta['line times']||'').split(/\s+/).map(Number);
-  if (song.meta['line times'] && times.length===cues.length && times.every((t,i)=>Number.isFinite(t)&&t>=0&&t<=86400&&(!i||t>=times[i-1])))
-    cues.forEach((c,i)=>c.at=times[i]);
+  const times=lineTimes(song,cues.length);
+  if (times) cues.forEach((c,i)=>c.at=times[i]);
   return {body,title:song.title,artist:song.artist,duration:song.meta.duration||'',format:'Eigen tekst',cues};
+}
+
+// Transfer only verified line starts. Never guess which occurrence to use
+// when a version has extra lines or a different repeat order.
+export function timingDraft(body:string, data:Imported):string | undefined {
+  const field=cueField(data.cues);
+  if (!field) return;
+  const song=parseSong(body);
+  const duration=parseClock(song.meta.duration||''), source=parseClock(data.duration);
+  if (duration && (data.cues.at(-1)!.at!>=duration || (source && Math.abs(source-duration)>Math.max(5,duration*.03)))) return;
+  const lines=body.split('\n');
+  const first=lines.findIndex(l=>/^\s*\[[^\]]{1,60}\]\s*$/.test(l));
+  if (first<0 || song.warnings.some(w=>w.startsWith('Order:')) ||
+      new Set(song.sections.map(s=>s.name.toLowerCase())).size!==song.sections.length) return;
+  const norm=(s:string)=>s.normalize('NFC').toLowerCase().replace(/\p{P}/gu,'').trim().replace(/\s+/g,' ');
+  const names=vocalNames(song);
+  let index=0;
+  for (const part of arranged(song)) {
+    if (!names.includes(part.name)) continue;
+    for (const l of part.lines) if (l.kind==='pair'||l.kind==='lyric') {
+      const expected=norm(l.lyric);
+      if (!expected || index>=data.cues.length || norm(data.cues[index++].text)!==expected) return;
+    }
+  }
+  if (index!==data.cues.length) return;
+  const meta=lines.slice(0,first);
+  const keys=meta.flatMap((l,i)=>/^\s*line +times\s*:/i.test(l)?[i]:[]);
+  if (keys.length>1) return;
+  if (keys.length) meta[keys[0]]=field;
+  else meta.splice(meta.findLastIndex(l=>!!l.trim())+1,0,field);
+  const draft=[...meta,...lines.slice(first)].join('\n');
+  return draft!==body && length(draft)<=204800 ? draft : undefined;
 }
 
 export interface MergeOptions {
@@ -170,7 +209,7 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
   if (!data.cues.length) fail('Dit is al een blad met akkoorden of secties. Open het als nieuw liedje.');
   const lines=original.replace(/\r\n?/g,'\n').split('\n');
   const indices=lines.flatMap((l,i)=>/^\s*\[[^\]]{1,60}\]\s*$/.test(l)?[i]:[]);
-  if (!indices.length || song.warnings.some(w=>w.includes('Order')) ||
+  if (!indices.length || song.warnings.some(w=>w.startsWith('Order:')) ||
       lines.slice(0,indices[0]).filter(l=>/^\s*(order|volgorde)\s*:/i.test(l)).length>1)
     fail('Controleer eerst de secties en speelvolgorde van je blad.');
   const selected=opts.voices??vocalNames(song);
@@ -244,6 +283,9 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
     if (i<0) fail('Controleer de speelvolgorde.');
     meta[i]='Order: '+play.map(x=>x.name).join(', ');
   }
+  // Unplayed alternatives still belong to the source. Keep their headers,
+  // notes, tabs and lyrics without adding them to the play order.
+  for (const p of parts) if (!p.count) sections.push(lines[p.pos],...p.raw);
   const body=[...meta,...sections].join('\n').replace(/\n{3,}/g,'\n\n').trimEnd();
   checkSize(body);
   return {body,mapping,replacing,order:play.map(p=>p.name)};

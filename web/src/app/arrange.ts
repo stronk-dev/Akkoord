@@ -1,5 +1,5 @@
 import { esc } from './core.ts';
-import { fmtClock, parseSong } from '../song/parse.ts';
+import { arranged, fmtClock, headerName, parseSong } from '../song/parse.ts';
 import { vocalNames, planImport, type Imported, type MergeOptions } from '../song/import.ts';
 
 type Plan = ReturnType<typeof planImport>;
@@ -9,9 +9,9 @@ type Plan = ReturnType<typeof planImport>;
 export function arrange(root:HTMLElement, original:string, data:Imported, output:HTMLTextAreaElement,
                         changed:(body:string)=>void, local=false) {
   const song=parseSong(original);
-  const names=song.sections.map(s=>s.name).filter(Boolean);
+  const names=[...new Set(arranged(song).map(s=>s.name).filter(Boolean))];
   const voices=vocalNames(song);
-  const existing=song.sections.some(s=>s.lines.some(l=>l.kind==='lyric'||l.kind==='pair'));
+  const existing=arranged(song).some(s=>s.lines.some(l=>l.kind==='lyric'||l.kind==='pair'));
   const opts:MergeOptions={replace:true,voices,starts:{},useTimes:!existing || !!song.meta['line times']};
   const timed=data.cues.some(c=>c.at!==undefined);
   const savedTimes=song.sections.some(s=>s.at!==undefined);
@@ -56,7 +56,9 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
       row.innerHTML=`<button type="button" class="imJump"><b>${esc(part.name)} · ${part.start+1}–${part.end}${time}</b>
         <span class="small">${part.reason} · ${esc(cue.text.slice(0,100))}</span></button>`;
       row.querySelector('button')!.onclick=()=>{
-        const pos=output.value.indexOf('['+part.name);
+        const header=Array.from(output.value.matchAll(/^\s*\[([^\]\n]+)\]\s*$/gm))
+          .find(m=>headerName(m[1]).name===part.name);
+        const pos=header ? header.index!+header[0].indexOf('[') : -1;
         if (pos>=0) {
           output.focus(); output.setSelectionRange(pos,pos);
           output.scrollTop=(output.value.slice(0,pos).split('\n').length-1)*parseFloat(getComputedStyle(output).lineHeight);

@@ -199,6 +199,8 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 #imDrop input{padding:6px}
 #imRaw,#imBody{padding:12px;background:var(--card);border-radius:10px;color:inherit;border:1px solid var(--line);resize:vertical;font:14px/1.5 var(--mono,monospace);height:18dvh}
 #imBody{height:36dvh;tab-size:4;white-space:pre;font-variant-ligatures:none}
+#imTimes{display:grid;grid-template-columns:max-content minmax(0,1fr);align-content:start;gap:8px 12px;max-height:36dvh;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;background:var(--card);border-radius:10px;padding:12px;line-height:1.45}
+#imTimes .small{font-variant-numeric:tabular-nums;padding-top:2px}
 #imError,#imStats{overflow-wrap:anywhere}
 #imError{color:var(--acc)}
 #imError:empty,#imHint:empty,#imLookup [role=status]:empty,#imHits:empty{display:none}
@@ -223,7 +225,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .imChoices label{overflow-wrap:anywhere}
 .imParts{max-height:32dvh;overflow:auto;overscroll-behavior:contain}
 .imParts>div{display:grid;align-items:center;gap:5px;grid-template-columns:minmax(0,1fr) 44px 44px;border-bottom:1px solid var(--line);padding:4px 0}
-.imParts .imJump{display:grid;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:4px;border:none;gap:2px;min-width:0}
+.imParts .imJump{display:grid;grid-template-columns:minmax(0,1fr);text-align:left;white-space:normal;overflow-wrap:anywhere;padding:4px;border:none;gap:2px;min-width:0}
 .imParts .imJump span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #imHits button:disabled{opacity:.6}
 #imExtra{padding:10px;border:1px solid var(--line);border-radius:10px}

@@ -6,8 +6,8 @@ import { SR } from '../music/segment.ts';
 import { recordingDraft } from '../song/recording.ts';
 import { editDraft } from '../song/draft.ts';
 import { arrange } from './arrange.ts';
-import { checkSize, readImport, savedVocals, vocalNames } from '../song/import.ts';
-import { fmtClock, parseClock, parseSong } from '../song/parse.ts';
+import { checkSize, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
+import { arranged, fmtClock, parseClock, parseSong } from '../song/parse.ts';
 
 interface Target {
   body: string;
@@ -79,7 +79,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <audio id="imPlayer" controls preload="metadata"></audio>
         <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button><span id="imWeak" class="small"></span></div>
       </div>
-      <label for="imBody">Voorbeeld · pas gerust aan</label>
+      <label id="imBodyLabel" for="imBody">Voorbeeld · pas gerust aan</label>
+      <div id="imTimes" role="region" aria-label="Nieuwe regeltijden" tabindex="0" hidden></div>
       <details id="imTools"><summary>Akkoorden verschuiven en secties aanpassen</summary>
         <span class="small">Zet de cursor op een akkoord (Alt + ← of →) of kies een regel om de sectie daar te splitsen. Samenvoegen verwijdert de huidige sectiekop en starttijd.</span>
         <div class="row"><button class="sm" data-edit="left" aria-label="Akkoord naar links">←</button><button class="sm" data-edit="right" aria-label="Akkoord naar rechts">→</button>
@@ -100,24 +101,31 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const mode = el<HTMLSelectElement>('Mode'), save = el<HTMLButtonElement>('Save');
   const message = (e: unknown) => { el('Error').textContent = e instanceof Error ? e.message : 'Importeren lukte niet.' };
   const undo=el<HTMLButtonElement>('Undo');
-  let last:{body:string; caret:number}|undefined;
-  const clearUndo=()=>{ last=undefined; undo.disabled=true };
+  const history:{body:string; caret:number}[]=[];
+  const clearUndo=()=>{ history.length=0; undo.disabled=true };
   function setDraft(body:string,caret:number) {
     output.value=body; output.focus(); output.setSelectionRange(caret,caret);
     el('Error').textContent='';
   }
   function edit(op:Parameters<typeof editDraft>[2]) {
+    if (output.readOnly) return;
     try {
       const result=editDraft(output.value,output.selectionStart,op,el<HTMLInputElement>('Repeat').checked);
-      last={body:output.value,caret:output.selectionStart}; undo.disabled=false;
+      history.push({body:output.value,caret:output.selectionStart});
+      if (history.length>30) history.shift();
+      undo.disabled=false;
       setDraft(result.body,result.caret);
       if (result.count>1) el('Error').textContent=result.count+' regels aangepast.';
     } catch (e) { message(e) }
   }
-  undo.onclick=()=>{ if (last) setDraft(last.body,last.caret); clearUndo() };
+  undo.onclick=()=>{
+    const last=history.pop();
+    if (last) setDraft(last.body,last.caret);
+    undo.disabled=!history.length;
+  };
   output.oninput=clearUndo;
   output.onkeydown=e=>{
-    if (e.altKey && (e.key==='ArrowLeft'||e.key==='ArrowRight')) {
+    if (!output.readOnly && e.altKey && (e.key==='ArrowLeft'||e.key==='ArrowRight')) {
       e.preventDefault(); e.stopPropagation(); edit(e.key==='ArrowLeft'?'left':'right');
     }
   };
@@ -127,7 +135,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const lookup = el<HTMLFormElement>('Lookup');
   const stop = who ? bindLookup(lookup,who,source=>preview(source),current?.meta.duration) : undefined;
   const savedParts=current?vocalNames(current):[];
-  if (current?.sections.some(s=>savedParts.includes(s.name) && s.lines.some(l=>l.kind==='pair'||l.kind==='lyric'))) {
+  if (current && arranged(current).some(s=>savedParts.includes(s.name) && s.lines.some(l=>l.kind==='pair'||l.kind==='lyric'))) {
     el('Reflow').hidden=false;
     el('Reflow').onclick=()=>preview('','',false,true);
   }
@@ -169,8 +177,24 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       stop?.();
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
+      output.readOnly=false;
+      el('Tools').hidden=false;
       mode.querySelector('[value=audio]')?.remove();
-      const drafts = { merge:'', new:data.body, audio:'' };
+      mode.querySelector('[value=timing]')?.remove();
+      const timing=opts.current && !local && !audio ? timingDraft(opts.current.body,data) : undefined;
+      if (timing) mode.add(new Option('Alleen regeltijden overnemen','timing'));
+      const drafts = { merge:'', new:data.body, audio:'', timing:timing||'' };
+      const times=el('Times');
+      times.replaceChildren();
+      if (timing) {
+        for (const cue of savedVocals(timing).cues) {
+          const time=document.createElement('span'), words=document.createElement('span');
+          time.className='small';
+          time.textContent=fmtClock(cue.at!);
+          words.textContent=cue.text;
+          times.append(time,words);
+        }
+      }
       const canMerge=!!opts.current && !audio && data.cues.length>0;
       let why=opts.current && !canMerge?'Een volledig blad wordt als nieuw liedje geopend.':'';
       el('Layout').replaceChildren();
@@ -199,17 +223,24 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         const merge = mode.value === 'merge';
         el('Layout').hidden=!merge;
         save.disabled=merge && !planner?.valid();
-        const destination = merge ? opts.current!.destination : opts.destination;
+        const timingOnly=mode.value==='timing';
+        const destination = merge || timingOnly ? opts.current!.destination : opts.destination;
         output.value = drafts[mode.value as keyof typeof drafts];
         el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
         el('Hint').textContent = merge ? (planner?.existing?'De gekozen zangregels worden vervangen. De vorige versie blijft in de bandgeschiedenis. ':'')+'Controleer de geschatte indeling en akkoordposities.' : why;
+        if (timingOnly) el('Hint').textContent='Alle '+data.cues.length+' zangregels komen overeen. Alleen de regeltijden veranderen. De indeling, sectietijden en akkoorden blijven staan.';
+        else if (timing && mode.value==='new') el('Hint').textContent+=' Je kunt ook alleen de regeltijden overnemen.';
+        times.hidden=!timingOnly;
+        output.hidden=el('BodyLabel').hidden=timingOnly;
+        output.readOnly=timingOnly;
+        el('Tools').hidden=timingOnly;
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) player.pause();
         if (estimated) el('Hint').textContent='Akkoorden, toonsoort en tempo zijn schattingen. Zet de cursor in een sectie en luister mee.';
-        el('Extra').hidden=merge || estimated || !!drafts.audio || data.cues[0]?.at===undefined;
+        el('Extra').hidden=merge || timingOnly || estimated || !!drafts.audio || !data.cues.length || data.cues.some(c=>c.at===undefined);
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
-        save.textContent = merge ? 'Nieuwe versie bewaren' : 'Nieuw liedje bewaren';
+        save.textContent = merge || timingOnly ? 'Nieuwe versie bewaren' : 'Nieuw liedje bewaren';
         output.scrollTop = 0;
       };
       mode.onchange = () => {
@@ -274,7 +305,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     try {
       checkSize(output.value);
       save.disabled = true; mode.disabled = true; el<HTMLButtonElement>('Back').disabled = true;
-      await opts.apply(output.value,mode.value==='merge');
+      await opts.apply(output.value,mode.value==='merge' || mode.value==='timing');
       dialog.close();
     } catch (e) { message(e) }
     finally { save.disabled = false; mode.disabled = false; el<HTMLButtonElement>('Back').disabled = false }

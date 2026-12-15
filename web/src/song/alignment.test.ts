@@ -80,3 +80,39 @@ test('constant pulse, chord colours and silence',()=>{
   assert.deepEqual(quiet.finish(),[]);
   assert.equal(quiet.hints.bpm,undefined);
 });
+
+test('splitting a custom vocal section uses the time in play order and keeps the cues after joining',()=>{
+  const src='Order: Hook, Break\nVocal parts: Hook, Break\nLine times: 2 4 7.5\n[Break @0:04]\nC\nOp pad\nD\nNaar huis\n[Hook]\nOnze boot';
+  const split=editDraft(src,src.indexOf('Naar huis'),'split');
+  assert.match(split.body,/\[Break 2 @0:07.5\]\nD\nNaar huis/);
+  assert.match(split.body,/Vocal parts: Hook, Break, Break 2\n/);
+  assert.deepEqual(savedVocals(split.body).cues,savedVocals(src).cues);
+  const joined=editDraft(split.body,split.caret,'join');
+  assert.deepEqual(savedVocals(joined.body).cues,savedVocals(src).cues);
+  assert.equal(parseSong(joined.body).meta['vocal parts'],'Hook, Break');
+});
+
+test('pulse distinguishes fast clicks from half tempo and avoids imposing one grid across a tempo change',()=>{
+  function tempo(bpm:number, offbeat=false, later=bpm) {
+    const signal=new Float32Array(30*8192);
+    for(let t=.11;t<30;t+=60/(t<15?bpm:later)) {
+      const i=Math.round(t*8192);
+      signal.fill(.9,i,i+92);
+      if (offbeat) {
+        const j=i+Math.round(40/bpm*8192);
+        signal.fill(.5,j,j+92);
+      }
+    }
+    const p=new PulseDetector();
+    for(let i=0;i<signal.length;i+=739) p.push(signal.subarray(i,i+739));
+    return p.finish()?.bpm;
+  }
+  for(const bpm of [65,92,115,130,140,150,170,180,190]) {
+    assert.equal(tempo(bpm),bpm);
+    assert.equal(tempo(bpm,true),bpm);
+  }
+  assert.equal(tempo(90,false,120),undefined);
+  const held=new PulseDetector();
+  held.push(Float32Array.from({length:8192*12},(_,i)=>Math.sin(2*Math.PI*110*i/8192)*.2));
+  assert.equal(held.finish(),undefined);
+});
