@@ -9,6 +9,7 @@ import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
+import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
 import { useTuning, parseTuning } from '../music/tuning.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
@@ -627,6 +628,7 @@ function infoPanel() {
     <h3>Delen</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
+    ${chordProButtons()}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
@@ -637,6 +639,7 @@ function infoPanel() {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
     if (t.dataset.a === 'hist') { historyPanel(); return }
+    if (chordProAction(t.dataset.a, src().value, create)) return;
     if (t.dataset.a === 'toband' && cur.kind === 'local') {
       const lid = cur.lid, ls = local.find(x => x.lid === lid);
       const r = await api<Doc>('POST', '/api/songs', { body: src().value });
@@ -886,6 +889,7 @@ function bind() {
     if ($('vSongs').classList.contains('transformed')) { toast('Je ziet de klinkende akkoorden. Kies grepen in de strook hierboven.'); return }
     chordPanel(c.sym, c.sec);
   });
+  bindChordProPaste(src());
   src().addEventListener('input', () => {
     if (viewing) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }

@@ -199,6 +199,24 @@ try {
   await B.go('/setlijsten');
   check(await B.until(`return document.getElementById('lList').textContent.includes('Café de Zon')`), 'setlist: member B sees it');
 
+  // ChordPro: pasting it into a new song offers to convert; "meer" downloads it as .cho.
+  const cho = readFileSync(new URL('../../testdata/chordpro/fietsbel.cho', import.meta.url), 'utf8');
+  await A.go('/liedjes');
+  await A.click('#sNew');
+  const cpId = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname);return m&&+m[1]!==${id}&&document.getElementById('src').value.startsWith('Title: Nieuw liedje')&&+m[1]`);
+  await A.ev(`const t=document.getElementById('src'),d=new DataTransfer();d.setData('text/plain',${JSON.stringify(cho)});
+    t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));
+    t.value=${JSON.stringify(cho)};t.dispatchEvent(new Event('input'))`);
+  check(await A.until(`return !document.getElementById('cpOffer')?.hidden`), 'chordpro: paste offers to convert');
+  await A.click('#cpOffer [data-cp=yes]');
+  check(await A.until(`const v=document.getElementById('src').value;return v.startsWith('Title: Fietsbel')&&v.includes('[Refrein]')&&!v.includes('{')`), 'chordpro: converted to Akkoord text', await srcVal(A));
+  check(await A.until(`return (await (await fetch('/api/songs/${cpId}')).json()).title==='Fietsbel'`), 'chordpro: converted song saved');
+  await A.click('#sInfo');
+  const choOut = await A.ev(`const o=URL.createObjectURL;let b;URL.createObjectURL=x=>{b=x;return o(x)};document.querySelector('#inspB [data-a=cpOut]').click();URL.createObjectURL=o;return b&&await b.text()`);
+  check(typeof choOut === 'string' && choOut.startsWith('{title: Fietsbel}') && choOut.includes('{start_of_chorus: Refrein}'), 'chordpro: download as .cho', choOut);
+  await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
+  await A.until(`return (await (await fetch('/api/songs')).json()).length===1`);
+
   // Delete (two clicks) from the "meer" panel.
   await A.go(`/liedjes/${id}`);
   await A.click('#sInfo'); await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
