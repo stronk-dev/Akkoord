@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 
@@ -41,7 +43,7 @@ func (s *server) createSong(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, d)
+	writeJSON(w, http.StatusCreated, songOut(d))
 }
 
 func (s *server) getSong(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +60,7 @@ func (s *server) getSong(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d)
+	writeJSON(w, http.StatusOK, songOut(d))
 }
 
 // putSong saves a new revision on top of base (the head revision the client
@@ -79,13 +81,13 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 	d, err := s.st.SaveSong(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body)
 	switch {
 	case errors.Is(err, store.ErrStale):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": d})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": songOut(d)})
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
 	case err != nil:
 		serverErr(w, err)
 	default:
-		writeJSON(w, http.StatusOK, d)
+		writeJSON(w, http.StatusOK, songOut(d))
 	}
 }
 
@@ -135,4 +137,47 @@ func (s *server) getRevision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": rid, "body": body})
+}
+
+// songOut flattens the embedded sheet like the sheets API does.
+func songOut(d store.SongDoc) map[string]any {
+	b, _ := json.Marshal(d)
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	if d.Sheet != nil {
+		m["sheet"] = sheetOut(*d.Sheet)
+	}
+	return m
+}
+
+func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !slices.Contains(store.Statuses, req.Status) {
+		writeErr(w, http.StatusBadRequest, "unknown status")
+		return
+	}
+	ws := member(r).Workspace.ID
+	if err := s.st.SetSongStatus(r.Context(), ws, id, req.Status); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		serverErr(w, err)
+		return
+	}
+	d, err := s.st.Song(r.Context(), ws, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, songOut(d))
 }

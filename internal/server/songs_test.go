@@ -110,3 +110,67 @@ func TestExtractMeta(t *testing.T) {
 		}
 	}
 }
+
+func TestSongSheetAndStatus(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+
+	var d struct {
+		ID     int64
+		Status string
+		Sheet  *struct {
+			ID     int64
+			Rev    int64
+			Chords []map[string]any
+		}
+	}
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: S\n[Verse]\nF#m\nla\n[Chorus]\nF#m\nla\n"}, &d)
+	if d.Status != "uitzoeken" || d.Sheet != nil {
+		t.Fatalf("new song = %+v", d)
+	}
+	path := "/api/songs/" + itoa(d.ID)
+
+	// First pick creates the song's grepenset: one song-wide grip, one chorus override.
+	open := grip("F#m")
+	barre := grip("F#m")
+	barre["f"] = []int{2, 4, 4, 2, 2, 2}
+	barre["s"] = "Chorus"
+	if code := a.do("POST", path+"/sheet", map[string]any{"chords": []any{open, barre}}, nil); code != 201 {
+		t.Fatalf("create song sheet = %d", code)
+	}
+	// Bas races to create it too: 409 with Anna's sheet.
+	var conflict struct{ Current struct{ ID int64 } }
+	if code := b.do("POST", path+"/sheet", map[string]any{"chords": []any{}}, &conflict); code != 409 || conflict.Current.ID == 0 {
+		t.Fatalf("second create = %+v", conflict)
+	}
+	a.do("GET", path, nil, &d)
+	if d.Sheet == nil || len(d.Sheet.Chords) != 2 || d.Sheet.Chords[1]["s"] != "Chorus" || d.Sheet.Chords[0]["s"] != nil {
+		t.Fatalf("song sheet = %+v", d.Sheet)
+	}
+	// Song sheets are not loose collections.
+	var sheets []any
+	a.do("GET", "/api/sheets", nil, &sheets)
+	if len(sheets) != 0 {
+		t.Fatalf("song sheet leaked into collections: %v", sheets)
+	}
+	// Updating it goes through the normal sheet API with rev checks.
+	if code := b.do("PUT", "/api/sheets/"+itoa(d.Sheet.ID), map[string]any{"name": "", "chords": []any{open}, "rev": d.Sheet.Rev}, nil); code != 200 {
+		t.Fatalf("update song sheet = %d", code)
+	}
+
+	// Status.
+	if code := a.do("PATCH", path, map[string]string{"status": "oefenen"}, &d); code != 200 || d.Status != "oefenen" {
+		t.Fatalf("status = %d %+v", code, d)
+	}
+	if code := a.do("PATCH", path, map[string]string{"status": "nope"}, nil); code != 400 {
+		t.Fatalf("bad status = %d", code)
+	}
+	var list []struct{ Status string }
+	a.do("GET", "/api/songs", nil, &list)
+	if list[0].Status != "oefenen" {
+		t.Fatalf("list status = %+v", list)
+	}
+}
