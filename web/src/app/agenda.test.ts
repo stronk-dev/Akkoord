@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  type AgendaDoc, type Poll, addItem, removeItem, patchItem, moveItem, setCurrent, setDone, nextOpen, carryOver, summary, timeLeft, clock,
-  insertNote, sectionNames, tally, votesNeeded, statusResult, statusPoll, optionsFrom,
+  type AgendaDoc, addItem, removeItem, patchItem, moveItem, setCurrent, setDone, nextOpen, carryOver, summary, timeLeft, clock,
+  insertNote, sectionNames,
 } from './agenda.ts';
 import { parseSong } from '../song/parse.ts';
 
@@ -96,25 +96,4 @@ test('a note goes in as "> note" after the section header', () => {
   assert.equal(insertNote('Title: Leeg\n', '', 'eerst tekst'), 'Title: Leeg\n\n> eerst tekst\n');
   assert.equal(insertNote(SONG, 'Brug', '   '), SONG);
   assert.deepEqual(sectionNames(SONG), ['Couplet 1', 'Refrein', 'Brug']);
-});
-
-const poll = (p: Partial<Poll>): Poll => ({
-  id: 1, question: '?', options: [{ label: 'Ja', status: 'oefenen' }, { label: 'Nee' }], quorum: 'meerderheid', created_by: 1, creator: 'A', created_at: 0,
-  result: null, votes: [], members: 4, song: 3, ...p,
-});
-
-test('poll tallies and what the quorum still needs', () => {
-  const v = (...cs: number[]) => cs.map((choice, i) => ({ member: i + 1, name: 'm' + i, choice }));
-  assert.deepEqual(tally(poll({ votes: v(0, 1, 0) })), [2, 1]);
-  assert.equal(votesNeeded(poll({ votes: [] })), 3); // majority of 4
-  assert.equal(votesNeeded(poll({ votes: v(0, 0) })), 1);
-  assert.equal(votesNeeded(poll({ votes: v(0, 1, 1) })), 1);
-  assert.equal(votesNeeded(poll({ quorum: 'iedereen', votes: v(0, 0) })), 2);
-  assert.equal(statusResult(poll({ closed_at: 1, result: 0 })), 'oefenen');
-  assert.equal(statusResult(poll({ closed_at: 1, result: 1 })), null);
-  assert.equal(statusResult(poll({ result: 0 })), null); // still open
-  const S: [string, string][] = [['uitzoeken', 'Uitzoeken'], ['suggestie', 'Suggestie'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
-  assert.deepEqual(statusPoll('suggestie', S), { question: 'Dit nummer naar Oefenen?', options: [{ label: 'Ja, naar Oefenen', status: 'oefenen' }, { label: 'Nee, nog niet' }] });
-  assert.equal(statusPoll('klaar', S), null);
-  assert.deepEqual(optionsFrom('Take 1\n\n take 1\nTake 2\n'), [{ label: 'Take 1' }, { label: 'Take 2' }]);
 });

@@ -114,7 +114,7 @@ func topicOf(path string) string {
 		return "" // upload progress is nobody else's business
 	}
 	switch t {
-	case "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda", "comments", "polls":
+	case "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda", "comments":
 		return t
 	}
 	return ""

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -13,7 +12,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Overleg: rehearsal agendas (per planner rehearsal), song threads and polls.
+// Overleg: rehearsal agendas (per planner rehearsal) and song threads.
 // All band-only; none of it is song text. A note enters a song only through a
 // normal song save by the client (a revision on a base), never from here.
 
@@ -27,12 +26,6 @@ func (s *server) overlegRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/comments/{id}", s.auth(s.editComment))
 	mux.Handle("DELETE /api/comments/{id}", s.auth(s.deleteComment))
 	mux.Handle("POST /api/comments/{id}/promoted", s.auth(s.promoted))
-	mux.Handle("GET /api/polls", s.auth(s.listPolls))
-	mux.Handle("POST /api/polls", s.auth(s.createPoll))
-	mux.Handle("POST /api/polls/{id}/vote", s.auth(s.vote))
-	mux.Handle("POST /api/polls/{id}/close", s.auth(s.closePoll))
-	mux.Handle("POST /api/polls/{id}/applied", s.auth(s.pollApplied))
-	mux.Handle("DELETE /api/polls/{id}", s.auth(s.deletePoll))
 }
 
 // cleanText trims and drops control characters except newlines; ok=false when
@@ -245,7 +238,7 @@ func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cs)
 }
 
-// talkCounts: per song, unread comments, all comments and open polls.
+// talkCounts: per song, unread comments and all comments.
 func (s *server) talkCounts(w http.ResponseWriter, r *http.Request) {
 	t, err := s.st.TalkCounts(r.Context(), member(r))
 	if err != nil {
@@ -340,138 +333,4 @@ func (s *server) promoted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
-}
-
-// ---------- polls ----------
-
-func (s *server) listPolls(w http.ResponseWriter, r *http.Request) {
-	song, ok := querySong(w, r)
-	if !ok {
-		return
-	}
-	ps, err := s.st.Polls(r.Context(), member(r).Workspace.ID, song, r.URL.Query().Get("open") == "1")
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, ps)
-}
-
-func (s *server) createPoll(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Song     int64              `json:"song"`
-		Question string             `json:"question"`
-		Options  []store.PollOption `json:"options"`
-		Quorum   string             `json:"quorum"`
-		Deadline int64              `json:"deadline"` // unix seconds, 0: none
-	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	q := cleanName(req.Question, 200)
-	if q == "" || req.Song < 0 || req.Deadline < 0 || (req.Quorum != "meerderheid" && req.Quorum != "iedereen") {
-		writeErr(w, http.StatusBadRequest, "question and quorum (meerderheid or iedereen) required")
-		return
-	}
-	if len(req.Options) < 2 || len(req.Options) > 8 {
-		writeErr(w, http.StatusBadRequest, "2 to 8 options")
-		return
-	}
-	for i := range req.Options {
-		o := &req.Options[i]
-		o.Label = cleanName(o.Label, 80)
-		if o.Label == "" {
-			writeErr(w, http.StatusBadRequest, "empty option")
-			return
-		}
-		if o.Status != "" && (req.Song == 0 || !slices.Contains(store.Statuses, o.Status)) {
-			writeErr(w, http.StatusBadRequest, "a status option needs a song and a known status")
-			return
-		}
-	}
-	p, err := s.st.CreatePoll(r.Context(), member(r), store.Poll{Song: req.Song, Question: q, Options: req.Options, Quorum: req.Quorum, Deadline: req.Deadline})
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, p)
-}
-
-// vote: one vote per member (a second vote changes it) while the poll is
-// open. The vote that reaches the quorum closes the poll.
-func (s *server) vote(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var req struct {
-		Choice *int `json:"choice"`
-	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	if req.Choice == nil {
-		writeErr(w, http.StatusBadRequest, "choice required")
-		return
-	}
-	p, err := s.st.Vote(r.Context(), member(r), id, *req.Choice)
-	if errors.Is(err, store.ErrConflict) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "closed", "current": p})
-		return
-	}
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
-}
-
-func (s *server) closePoll(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	p, err := s.st.ClosePoll(r.Context(), member(r), id)
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
-}
-
-// pollApplied: the client changed the song status to the result; first one
-// wins (200), a later one gets 409 (already applied).
-func (s *server) pollApplied(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	ws := member(r).Workspace.ID
-	done, err := s.st.MarkApplied(r.Context(), ws, id)
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	p, err := s.st.Poll(r.Context(), ws, id)
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	code := http.StatusOK
-	if !done {
-		code = http.StatusConflict
-	}
-	writeJSON(w, code, p)
-}
-
-func (s *server) deletePoll(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	if err := s.st.DeletePoll(r.Context(), member(r), id); err != nil {
-		storeErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
