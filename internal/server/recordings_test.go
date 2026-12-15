@@ -31,6 +31,9 @@ type recDoc struct {
 	Chapters []recChapter
 	Skips    []recSpan
 	Peaks    []int
+	Gain     float64
+	Norm     bool
+	PeakRef  *float64 `json:"peak_ref"`
 }
 
 func setupRec(t *testing.T, max int64) (*httptest.Server, *store.Store, string) {
@@ -309,6 +312,9 @@ func TestRecordingEdit(t *testing.T) {
 		"peaks out of range":   {"peaks": []int{-200, 5}},
 		"bad state":            {"state": "uploading"},
 		"duration":             {"duration": 50 * 3600},
+		"gain too high":        {"gain": 30},
+		"gain too low":         {"gain": -25},
+		"peak_ref above 0":     {"peak_ref": 3},
 	} {
 		req := map[string]any{}
 		for k, v := range edit {
@@ -342,6 +348,28 @@ func TestRecordingEdit(t *testing.T) {
 	good["name"] = "Nieuwe naam"
 	if code := b.do("PUT", path, good, &got); code != 200 || got.Name != "Nieuwe naam" || len(got.Peaks) != 4 {
 		t.Fatalf("edit without peaks = %d %+v", code, got)
+	}
+	// Levels: whole-recording volume, normalising and the peaks' reference; kept when an edit leaves them out.
+	if got.Gain != 0 || !got.Norm || got.PeakRef != nil {
+		t.Fatalf("default levels = %v %v %v", got.Gain, got.Norm, got.PeakRef)
+	}
+	good["rev"], good["gain"], good["norm"], good["peak_ref"] = got.Rev, 9.46, false, -27.333
+	if code := a.do("PUT", path, good, &got); code != 200 || got.Gain != 9.5 || got.Norm || got.PeakRef == nil || *got.PeakRef != -27.33 {
+		t.Fatalf("levels = %d %v %v %v", code, got.Gain, got.Norm, got.PeakRef)
+	}
+	delete(good, "gain")
+	delete(good, "norm")
+	delete(good, "peak_ref")
+	good["rev"] = got.Rev
+	if code := a.do("PUT", path, good, &got); code != 200 || got.Gain != 9.5 || got.Norm || got.PeakRef == nil {
+		t.Fatalf("levels kept = %d %v %v %v", code, got.Gain, got.Norm, got.PeakRef)
+	}
+	good["rev"], good["gain"] = got.Rev, 0.0 // then a stale level change is refused like any edit
+	if code := b.do("PUT", path, good, nil); code != 200 {
+		t.Fatalf("gain back to 0 = %d", code)
+	}
+	if code := a.do("PUT", path, good, nil); code != 409 {
+		t.Fatalf("stale level change = %d", code)
 	}
 	var list []recDoc
 	if b.do("GET", "/api/recordings", nil, &list); len(list) != 1 || list[0].Peaks != nil || len(list[0].Chapters) != 2 {

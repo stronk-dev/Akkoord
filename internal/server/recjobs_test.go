@@ -373,6 +373,17 @@ func TestCondenser(t *testing.T) {
 	case math.Abs(at(1970+700)-0.25) > 0.01: // after the chapter: unity gain again (smoothed)
 		t.Fatalf("after the chapter %v", at(2670))
 	}
+	// The whole recording's volume multiplies on top of the chapter gain.
+	c3 := newCondenser([]recSpan{{0, 2}}, []recChapter{{Start: 1, End: 2, Gain: 6.0206}}, 2, rate, 1)
+	c3.setRecGain(-6.0206) // x0.5
+	flat := make([]float32, 2*rate)
+	for i := range flat {
+		flat[i] = 0.5
+	}
+	out3 := c3.push(flat, nil)
+	if math.Abs(float64(out3[400])-0.25) > 0.01 || math.Abs(float64(out3[1500])-0.5) > 0.01 {
+		t.Fatalf("recording gain: %v before the chapter, %v in it", out3[400], out3[1500])
+	}
 	// A stream that ends early is padded, up to a second.
 	c2 := newCondenser([]recSpan{{0, 2}}, nil, 2, rate, 2)
 	out2 := c2.push(make([]float32, 2*1900), nil)
