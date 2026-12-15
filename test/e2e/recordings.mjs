@@ -65,7 +65,7 @@ try {
     await A.ev(`const f=document.getElementById('rForm');return f&&[f.querySelector('[name=event]').value,f.querySelector('[name=day]').value,f.querySelector('[name=name]').value]`));
   await A.ev(`window.__chunks=[];const f0=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('/chunk'))window.__chunks.push(String(u));return f0(u,o)}`);
   await A.click('#rForm [type=submit]');
-  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&+m[1]`, 8000);
+  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname);return m&&+m[1]`, 8000);
   check(id > 0, 'upload starts: URL points at the recording', id);
 
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length&&r.peaks.length&&r`, 60000);
