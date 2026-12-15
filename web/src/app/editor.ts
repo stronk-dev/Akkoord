@@ -9,6 +9,7 @@ import { tokenize } from '../song/chord.ts';
 import { transposeTabLines } from '../song/tabs.ts';
 import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
 import { moveChord, followEdit, editPair } from '../song/anchor.ts';
+import { diffSpan } from '../song/realign.ts';
 import { $, esc } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -23,6 +24,8 @@ export interface EditorHooks {
   chords(): string[];
   /** Song warnings to show under the editor. */
   warnings(): string[];
+  /** Right click on a chord over a lyric (row of its chord line, token index): show a menu. */
+  chordMenu?(row: number, tok: number, x: number, y: number): void;
 }
 
 const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
@@ -472,8 +475,21 @@ export function initEditor(h: EditorHooks) {
     if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { headerPop(row); return }
     if (popKind) closePop();
   });
+  // Right click on a chord over a lyric: move, rename, remove, Uitlijnen (songs.ts builds the menu).
+  ta.addEventListener('contextmenu', e => {
+    const { row, col } = cellAt(e.clientX, e.clientY);
+    const tok = pairs.has(row) ? tokenize(lineAt(row)).findIndex(t => t.chord && col >= t.col && col < t.col + t.text.length) : -1;
+    if (tok < 0 || !hooks.chordMenu) return;
+    e.preventDefault(); closePop(); hooks.chordMenu(row, tok, e.clientX, e.clientY);
+  });
   ta.addEventListener('blur', () => setTimeout(() => { if (popKind === 'ac' || popKind === 'hover') closePop() }, 150));
   document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target as Node) && e.target !== ta) closePop() });
   addEventListener('resize', measure);
 }
 export const closeEditorPop = closePop;
+/** Replace the text with next as one edit (undoable while the editor has focus; saved like typing). */
+export function applySource(next: string) {
+  if (!ta || ta.value === next) return;
+  const d = diffSpan(ta.value, next);
+  replaceRange(d.from, d.to, d.text, d.from + d.text.length);
+}
