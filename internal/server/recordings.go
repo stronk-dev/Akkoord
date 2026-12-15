@@ -230,6 +230,30 @@ type recReq struct {
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
 
+// endTol is how far the browser's analysed length and the length the
+// server measures may differ (decoder priming and padding, estimates).
+func endTol(d float64) float64 { return max(2, d*0.003) }
+
+// anchor moves the document from duration from onto duration to: a chapter
+// or skip that reached the old end reaches the new one when they differ by
+// at most endTol (so trailing silence stays one skip to the true end; the
+// browser's timeline.ts reanchor does the same), then spans past to are clipped.
+func (q *recReq) anchor(from, to float64) {
+	if from > 0 && to > from && to-from <= endTol(to) {
+		for i := range q.Chapters {
+			if q.Chapters[i].End >= from-0.001 {
+				q.Chapters[i].End = to
+			}
+		}
+		for i := range q.Skips {
+			if q.Skips[i].End >= from-0.001 {
+				q.Skips[i].End = to
+			}
+		}
+	}
+	q.clip(to)
+}
+
 // clip drops chapters and skips that start at or after d and ends them at d
 // at the latest (markers past the new end go with them).
 func (q *recReq) clip(d float64) {
@@ -896,8 +920,8 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 	if old.Probed {
 		// The server measured the duration: it stands, and spans the
 		// browser placed past it (its own estimate was longer) are clipped.
+		q.anchor(q.Duration, old.Duration)
 		q.Duration = old.Duration
-		q.clip(old.Duration)
 	}
 	songs, err := s.st.SongIDs(r.Context(), m.Workspace.ID)
 	if err != nil {

@@ -13,6 +13,8 @@
 // Every operation takes the document and returns a new one; the data stays
 // chapters + skips, so listeners, renders and the server are unchanged.
 
+import { takeName, takeLine } from './takename.ts';
+
 export interface Span { start: number; end: number }
 export interface Mark { t: number; label: string }
 export interface TChapter extends Span { title: string; id?: string; song?: number; item?: number; marks?: Mark[]; gain?: number }
@@ -109,9 +111,9 @@ export function findSeg(segs: Seg[], was: Span | null): number {
   return was ? segAt(segs, mid(was)) : -1;
 }
 
-/** A pause or song the user would call it: "Nummer 2", "Pauze". */
-export function segName(doc: Doc, s: Seg): string {
-  return s.kind === 'song' ? doc.chapters[s.ch]?.title || 'Naamloos liedje' : 'Pauze';
+/** A pause or song the user would call it: "Nummer 2", "Mr Magic · warmup", "Pauze" (titleOf: band song titles, takename.ts). */
+export function segName(doc: Doc, s: Seg, titleOf: (song: number) => string | undefined = () => ''): string {
+  return s.kind === 'song' ? takeLine(takeName(doc.chapters[s.ch] ?? {}, titleOf, 'Naamloos liedje')) : 'Pauze';
 }
 
 const apply = <C extends TChapter>(doc: Doc<C>, duration: number, f: (segs: Seg[], chs: C[]) => Seg[] | null): Doc<C> | null => {
@@ -174,15 +176,17 @@ export function setSkip<C extends TChapter>(doc: Doc<C>, duration: number, i: nu
 
 /**
  * Koppelen aan liedje: link segment i to a band song (0: no song). A pause
- * becomes a song segment (a new chapter, played). The name follows the song
- * unless it was given by hand ("Nummer N", empty or the old song's title
- * count as not given).
+ * becomes a song segment (a new chapter, played). A linked chapter is named
+ * by its song (live) and its own title becomes the subtitle (takename.ts):
+ * an automatic title ("Nummer N", empty or the old song's title) becomes
+ * empty, one given by hand ("eerste poging") stays. Unlinking gives an
+ * automatic title back "Nummer".
  */
 export function link<C extends TChapter>(doc: Doc<C>, duration: number, i: number, song: number, titleOf: (song: number) => string): Doc<C> | null {
   return apply(doc, duration, (segs, chs) => {
     const s = segs[i];
     if (!s) return null;
-    const named = (c: TChapter) => fresh(c, titleOf) ? (song ? titleOf(song) || 'Nummer' : 'Nummer') : c.title;
+    const named = (c: TChapter) => fresh(c, titleOf) ? (song && titleOf(song) ? '' : 'Nummer') : c.title;
     if (s.kind === 'song') {
       const c = chs[s.ch], n = { ...c, title: named(c) } as C;
       if (song) n.song = song; else delete n.song;
@@ -190,7 +194,7 @@ export function link<C extends TChapter>(doc: Doc<C>, duration: number, i: numbe
       chs[s.ch] = n;
       return segs;
     }
-    chs.push({ start: s.start, end: s.end, title: song ? titleOf(song) || 'Nummer' : 'Nummer', ...(song ? { song } : {}) } as C);
+    chs.push({ start: s.start, end: s.end, title: song && titleOf(song) ? '' : 'Nummer', ...(song ? { song } : {}) } as C);
     segs[i] = { ...s, kind: 'song', ch: chs.length - 1, skip: false };
     return segs;
   });
@@ -328,3 +332,70 @@ export function adopt<C extends TChapter>(cur: Doc<C>, prop: Doc, duration: numb
 
 /** Total time the band skips. */
 export const skippedTime = (doc: Doc) => doc.skips.reduce((a, s) => a + s.end - s.start, 0);
+
+// ---------- the ends of the recording ----------
+
+/** How far the analysed length and the length the server settles on may differ (decoder priming and padding, estimates). */
+export const endTol = (duration: number) => Math.max(2, duration * 0.003);
+
+/**
+ * The document on a new duration: spans past it are dropped or clipped, and
+ * a chapter or skip that reached the old end (`from`) is stretched to the new
+ * one when the two differ by at most `tol` seconds, so trailing silence stays
+ * one skip reaching the true end (and a song played to the end stays whole).
+ * Null when nothing changes.
+ */
+export function reanchor<C extends TChapter>(doc: Doc<C>, from: number, to: number, tol = endTol(to)): Doc<C> | null {
+  if (!(to > 0) || Math.abs(to - from) < EPS) return null;
+  const near = Math.abs(to - from) <= tol;
+  const move = <S extends Span>(spans: S[]): S[] => spans.filter(s => s.start < to - EPS).map(s => {
+    const end = near && s.end >= from - EPS ? to : Math.min(s.end, to);
+    return end === s.end ? s : { ...s, end: r3(end) };
+  });
+  const chapters = move(doc.chapters).map(c => c.marks?.some(m => m.t > c.end + EPS) ? { ...c, marks: c.marks.filter(m => m.t <= c.end + EPS) } : c);
+  const skips = move(doc.skips);
+  const same = chapters.length === doc.chapters.length && skips.length === doc.skips.length &&
+    chapters.every((c, i) => c === doc.chapters[i]) && skips.every((s, i) => s === doc.skips[i]);
+  return same ? null : { ...doc, chapters, skips };
+}
+
+/**
+ * The silence before the first song and after the last one, skipped. A
+ * played pause at either end becomes skipped when it is
+ * - next to a skipped pause and at most `tol` seconds long (what a duration
+ *   mismatch leaves after the analysis' trailing skip), or
+ * - next to a song, at most `sliver` seconds long (what the analysis left
+ *   played when the gap was shorter than its shortest skip) and `quiet`.
+ * Only skips change; chapters never do. Null when nothing changes.
+ */
+export function closeEdges<C extends TChapter>(doc: Doc<C>, duration: number, quiet: (s: Span) => boolean = () => true, tol = endTol(duration), sliver = 2.5): Doc<C> | null {
+  const segs = toSegments(doc, duration);
+  if (segs.length < 2 || !doc.chapters.length) return null;
+  const add: Span[] = [];
+  for (const [s, n] of [[segs[0], segs[1]], [segs[segs.length - 1], segs[segs.length - 2]]] as const) {
+    if (s.kind !== 'pause' || s.skip) continue;
+    const len = s.end - s.start;
+    if (n.kind === 'pause' && n.skip ? len <= tol : len <= sliver && quiet(s)) add.push({ start: s.start, end: s.end });
+  }
+  if (!add.length) return null;
+  const out: Span[] = [];
+  for (const k of [...doc.skips, ...add].sort((x, y) => x.start - y.start)) {
+    const last = out[out.length - 1];
+    if (last && k.start <= last.end + EPS) last.end = r3(Math.max(last.end, k.end));
+    else out.push({ start: r3(k.start), end: r3(k.end) });
+  }
+  return { ...doc, skips: out };
+}
+
+/**
+ * What each chapter adds to a published selection, from the segments the
+ * editor shows: the played time of its song segments. The duration is at
+ * least the chapters' end, so a stored duration that came out short never
+ * hides a song.
+ */
+export function audible(doc: Doc, duration: number): number[] {
+  const end = Math.max(duration || 0, ...doc.chapters.map(c => c.end));
+  const out = doc.chapters.map(() => 0);
+  for (const s of toSegments({ chapters: doc.chapters, skips: doc.skips }, end)) if (s.kind === 'song' && !s.skip && s.ch >= 0) out[s.ch] += s.end - s.start;
+  return out.map(r3);
+}

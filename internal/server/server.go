@@ -71,7 +71,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -268,6 +268,24 @@ func member(r *http.Request) store.Member { return r.Context().Value(ctxKey{}).(
 
 // bandOf is the band a request names (/api/b/{slug}/…), "" for none: then the
 // band this device used last (or the account's only band).
+// ownMember: on a path without a band, owner ("ws.member") is another
+// member of the same account.
+func (s *server) ownMember(r *http.Request, m store.Member, owner string) bool {
+	if bandOf(r) != "" {
+		return false
+	}
+	ms, err := s.st.AccountMembers(r.Context(), m.Account)
+	if err != nil {
+		return false
+	}
+	for _, x := range ms {
+		if fmt.Sprintf("%d.%d", x.Workspace.ID, x.ID) == owner {
+			return true
+		}
+	}
+	return false
+}
+
 func bandOf(r *http.Request) string { v, _ := r.Context().Value(bandKey{}).(string); return v }
 
 // bandPrefix turns /api/b/{slug}/rest into /api/rest with the band in the
@@ -328,7 +346,9 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		// A tab can outlive the session cookie (shared rehearsal tablets).
 		// Never apply a queued operation to a different logged-in member.
-		if owner := r.Header.Get("X-Akkoord-Owner"); owner != "" && owner != fmt.Sprintf("%d.%d", m.Workspace.ID, m.ID) {
+		// Account-wide paths (no band in the URL) are sent by a tab of any of
+		// the account's bands: any of its members is the same person.
+		if owner := r.Header.Get("X-Akkoord-Owner"); owner != "" && owner != fmt.Sprintf("%d.%d", m.Workspace.ID, m.ID) && !s.ownMember(r, m, owner) {
 			writeErr(w, http.StatusUnauthorized, "account changed")
 			return
 		}

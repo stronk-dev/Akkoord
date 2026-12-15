@@ -24,7 +24,8 @@ export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = { none: 'nie
 export interface Selection { omit: boolean[]; publish: boolean; text?: string; post?: boolean }
 
 /** The review dialog: which chapters go in. Resolves null when cancelled. */
-export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) => string): Promise<Selection | null> {
+export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) => string,
+  name: (c: EdRec['chapters'][number]) => { title: string; subtitle: string } = c => ({ title: c.title || 'Naamloos', subtitle: '' })): Promise<Selection | null> {
   const pubOf = (id?: string) => pubs.find(p => p.chapter === id)?.state ?? 'none';
   const lengths = chapterLengths(r.chapters, r.skips, r.duration);
   const dialog = document.createElement('dialog');
@@ -37,7 +38,7 @@ export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) =
     <div class="row"><button class="sm" data-pick="all">Alles kiezen</button><button class="sm" data-pick="none">Niets kiezen</button></div>
     <div class="rReviewList">${r.chapters.map((c, i) => `<label>
       <input type="checkbox" ${lengths[i] ? (c.omit ? '' : 'checked') : 'disabled'}>
-      <span>${i + 1}. ${esc(c.title || 'Naamloos')}<small>${clock(c.start)}–${clock(c.end)} · ${PUB_NL[pubOf(c.id)]}</small></span>
+      <span>${i + 1}. ${esc(name(c).title)}${name(c).subtitle ? ` <span class="tsub">${esc(name(c).subtitle)}</span>` : ''}<small>${clock(c.start)}–${clock(c.end)} · ${PUB_NL[pubOf(c.id)]}</small></span>
       <span class="rtime">${lengths[i] ? clock(lengths[i]) : 'Overgeslagen'}</span>
     </label>`).join('')}</div>
     <strong id="rSummary" aria-live="polite"></strong>

@@ -279,7 +279,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
 		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), c.item,
-		coalesce(c.recording_id, 0), coalesce(rc.name, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
+		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
 		coalesce(c.archived_at, 0),
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
@@ -687,7 +687,7 @@ func (s *Store) RecordingConv(ctx context.Context, m Member, rec int64) (Conv, e
 		return Conv{}, err
 	}
 	var name string
-	if err := s.DB.QueryRowContext(ctx, `SELECT name FROM recordings WHERE id = ?`, rec).Scan(&name); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT `+takeNameSQL("r")+` FROM recordings r WHERE r.id = ?`, rec).Scan(&name); err != nil {
 		return Conv{}, ErrNotFound
 	}
 	c, err := s.CreateConv(ctx, m, Conv{Kind: KindTopic, Title: name, Recording: rec}, "", nil)
