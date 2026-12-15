@@ -5,9 +5,10 @@
 import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, type LineKind } from '../song/parse.ts';
 import { stampHeader, unstampHeader } from '../song/timeline.ts';
 import { transportTime } from './follow.ts';
-import { tokenize, transposeLine } from '../song/chord.ts';
+import { tokenize } from '../song/chord.ts';
 import { transposeTabLines } from '../song/tabs.ts';
-import { tabOptions } from '../song/edit.ts';
+import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
+import { moveChord, followEdit, editPair } from '../song/anchor.ts';
 import { $, esc } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -29,6 +30,9 @@ const SECTIONS = ['Intro', 'Couplet', 'Pre-refrein', 'Refrein', 'Brug', 'Solo', 
 
 let ta: HTMLTextAreaElement, hl: HTMLElement, hooks: EditorHooks;
 let kinds: LineKind[] = [];
+let pairs = new Set<number>(); // rows of chord lines that sit over a lyric (anchor.ts)
+const LS_FOLLOW = 'akkoord.ed.follow';
+let follow = localStorage.getItem(LS_FOLLOW) !== '0'; // drift protection: chords follow lyric edits
 let active = ''; // chord highlighted everywhere (hovered or clicked)
 let pop: HTMLElement | null = null, popKind: '' | 'hover' | 'click' | 'ac' = '';
 let ac: { items: string[]; i: number; moved: boolean; from: number; to: number } | null = null;
@@ -39,11 +43,22 @@ export function highlight() {
   if (!ta) return;
   const lines = ta.value.split('\n');
   kinds = lineKinds(ta.value);
-  hl.innerHTML = lines.map((l, i) => lineHtml(l, kinds[i] ?? { kind: 'text' })).join('\n') + '\n ';
+  pairs = pairRows(ta.value);
+  hl.innerHTML = lines.map((l, i) => pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' })).join('\n') + '\n ';
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
   $('edWarn').innerHTML = w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">Welke velden?</button>` : '');
+}
+/** A lyric under a chord line, with a tick on the character each chord belongs to. */
+function lyricHtml(l: string, chords: string): string {
+  const at = new Map(tokenize(chords).filter(t => t.chord).map(t => [t.col, t.text.replace(/^\|+|\|+$/g, '').replace(/\*+$/, '')] as const));
+  let out = '';
+  for (let i = 0; i < l.length; i++) {
+    const sym = at.get(i);
+    out += sym === undefined ? esc(l[i]) : `<span class="h-a${sym === active ? ' h-on' : ''}">${esc(l[i])}</span>`;
+  }
+  return out;
 }
 function lineHtml(l: string, k: LineKind): string {
   switch (k.kind) {
@@ -234,10 +249,113 @@ function transposeSel(d: number) {
   if (a === b) { a = 0; b = ta.value.length }
   const from = ta.value.lastIndexOf('\n', a - 1) + 1;
   let to = ta.value.indexOf('\n', b - (b > a && ta.value[b - 1] === '\n' ? 1 : 0)); if (to < 0) to = ta.value.length;
-  const r0 = rowColOf(from).row;
-  const sel = ta.value.slice(from, to).split('\n').map((l, i) => kinds[r0 + i]?.kind === 'chord' ? transposeLine(l, d).replace(/\s+$/, '') : l);
-  const out = transposeTabLines(sel, d, tabOptions(ta.value)).lines.join('\n');
+  const r0 = rowColOf(from).row, all = ta.value.split('\n'), pairs = pairRows(ta.value);
+  let r1 = rowColOf(to).row + 1;
+  if (pairs.has(r1 - 1) && r1 < all.length) { r1++; to = from + all.slice(r0, r1).join('\n').length } // its lyric may widen
+  const lines = all.slice(r0, r1);
+  transposeRows(lines, 0, lines.length, d, null, new Set([...pairs].map(r => r - r0)));
+  const out = transposeTabLines(lines, d, tabOptions(ta.value)).lines.join('\n');
   replaceRange(from, to, out); ta.setSelectionRange(from, from + out.length);
+}
+
+// ---------- moving chords (docs/ANCHORING.md) ----------
+/** The chord at the caret: on a chord line over a lyric, or the lyric character it belongs to. */
+function chordAtCaret(): { row: number; tok: number; onLyric: boolean } | null {
+  const pos = ta.selectionStart;
+  if (pos !== ta.selectionEnd) return null;
+  const { row, col } = rowColOf(pos);
+  if (pairs.has(row)) {
+    const toks = tokenize(lineAt(row)), i = toks.findIndex(t => t.chord && col >= t.col && col <= t.col + t.text.length);
+    return i < 0 ? null : { row, tok: i, onLyric: false };
+  }
+  if (pairs.has(row - 1)) {
+    const i = tokenize(lineAt(row - 1)).findIndex(t => t.chord && t.col === col);
+    return i < 0 ? null : { row: row - 1, tok: i, onLyric: true };
+  }
+  return null;
+}
+/**
+ * Move chord `tok` of the chord line at `row` to lyric column `to`, as one
+ * text edit (undoable; saved as a normal revision). The others keep their
+ * syllables; the lyric widens if needed. Returns where it landed.
+ */
+export function moveChordAt(row: number, tok: number, to: number, caretOnLyric = false): number | null {
+  let col = -1;
+  const e = editPair(ta.value, row, (c, l) => { const m = moveChord(c, l, tok, to); col = m.col; return [m.chords, m.lyric] });
+  if (!e || col < 0 || ta.value.slice(e.from, e.to) === e.text) return null;
+  const nl = e.text.indexOf('\n');
+  replaceRange(e.from, e.to, e.text, e.from + (caretOnLyric ? nl + 1 : 0) + col);
+  return col;
+}
+function nudge(d: number): boolean {
+  const c = chordAtCaret();
+  if (!c) return false;
+  const t = tokenize(lineAt(c.row))[c.tok];
+  moveChordAt(c.row, c.tok, t.col + d, c.onLyric);
+  return true;
+}
+/** Drift protection: an edit inside a lyric line under chords moves the chords along. */
+function followInput(e: InputEvent): void {
+  if (!follow || applying || e.isComposing || ta.readOnly) return;
+  const type = e.inputType;
+  let data = '';
+  if (type === 'insertText' || type === 'insertReplacementText') data = e.data ?? '';
+  else if (type === 'insertFromPaste' || type === 'insertFromDrop') data = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+  else if (type !== 'deleteContentBackward' && type !== 'deleteContentForward') return;
+  if (data.includes('\n')) return;
+  let a = ta.selectionStart, b = ta.selectionEnd;
+  const { row, col } = rowColOf(a), ls = a - col, line = lineAt(row);
+  if (!pairs.has(row - 1) || line.includes('\t') || rowColOf(b).row !== row) return;
+  if (a === b && type === 'deleteContentBackward') { if (!col) return; a--; }
+  else if (a === b && type === 'deleteContentForward') { if (b - ls >= line.length) return; b++ }
+  const p = a - ls, d = b - a, chords = lineAt(row - 1).replace(/\t/g, '    ');
+  const next = followEdit(chords, line.length, p, d, data.length);
+  if (next === chords.replace(/\s+$/, '') || next === lineAt(row - 1)) return;
+  e.preventDefault();
+  const cs = ls - lineAt(row - 1).length - 1, lyric = line.slice(0, p) + data + line.slice(p + d);
+  applying = true;
+  try { replaceRange(cs, ls + line.length, next + '\n' + lyric, cs + next.length + 1 + p + data.length) } finally { applying = false }
+}
+let applying = false;
+
+// Dragging a chord in the editor (mouse): it snaps to columns; a click without moving is a click.
+let drag: { row: number; tok: number; x0: number; col0: number; to: number; ghost: HTMLElement | null } | null = null;
+let dragged = false;
+function dragStart(e: MouseEvent) {
+  if (e.button !== 0 || e.detail > 1 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || ta.readOnly) return;
+  const { row, col } = cellAt(e.clientX, e.clientY);
+  if (!pairs.has(row)) return;
+  const toks = tokenize(lineAt(row)), tok = toks.findIndex(t => t.chord && col >= t.col && col < t.col + t.text.length);
+  if (tok < 0) return;
+  e.preventDefault(); ta.focus();
+  drag = { row, tok, x0: e.clientX, col0: toks[tok].col, to: toks[tok].col, ghost: null };
+  dragged = false;
+}
+function dragMove(e: MouseEvent) {
+  if (!drag) return;
+  const to = Math.max(0, drag.col0 + Math.round((e.clientX - drag.x0) / cw));
+  if (to === drag.to && drag.ghost) return;
+  drag.to = to;
+  if (to === drag.col0 && !drag.ghost) return;
+  if (!drag.ghost) {
+    closePop();
+    drag.ghost = document.createElement('div'); drag.ghost.className = 'ed-ghost';
+    drag.ghost.textContent = tokenize(lineAt(drag.row))[drag.tok].text;
+    drag.ghost.style.font = getComputedStyle(ta).font;
+    document.body.append(drag.ghost); document.body.classList.add('ed-dragging');
+  }
+  const pt = pointOf(drag.row, to);
+  Object.assign(drag.ghost.style, { left: pt.x + 'px', top: pt.y + 'px', height: 2 * lh + 'px', lineHeight: lh + 'px' });
+}
+function dragEnd(e: MouseEvent) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  d.ghost?.remove(); document.body.classList.remove('ed-dragging');
+  if (d.ghost && d.to !== d.col0) { dragged = true; moveChordAt(d.row, d.tok, d.to); return }
+  // A click: put the caret where it was clicked; the click handler opens the chord.
+  const { row, col } = cellAt(e.clientX, e.clientY), lines = ta.value.split('\n');
+  const pos = lines.slice(0, row).reduce((a, l) => a + l.length + 1, 0) + Math.min(col, (lines[row] ?? '').length);
+  ta.setSelectionRange(pos, pos);
 }
 
 /** Set, add or clear the start time(s) on a [Section] header line. */
@@ -298,9 +416,12 @@ export function initEditor(h: EditorHooks) {
     `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}</select>` +
     `<button id="edNote" data-tip="Een potloodnotitie op de regel van de cursor: ‘allemaal stil’, ‘phaser aan’, ‘opbouwen’… Staat op het blad, nooit openbaar.">${icon('pencil')} Notitie</button>` +
     `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
+    `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst: typ of wis je iets in een tekstregel, dan schuiven de akkoorden erboven mee en blijven ze op hun lettergreep. Een akkoord verplaatsen: slepen, of Alt+pijltje.">${icon('link')} Volgen</button>` +
     `<span class="sp"></span><button id="edDn" data-tip="Selecteer regels en zet de akkoorden een halve toon lager (zonder selectie: alles)">−½</button><button id="edUp" data-tip="Selecteer regels en zet de akkoorden een halve toon hoger (zonder selectie: alles)">+½</button>` +
     `<button id="edHelp" data-tip="Hoe schrijf je een liedje?">?</button>`;
   $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value) insertSection(s.value); s.value = '' };
+  $('edFollow').onmousedown = e => e.preventDefault();
+  $('edFollow').onclick = () => { follow = !follow; localStorage.setItem(LS_FOLLOW, follow ? '1' : '0'); $('edFollow').setAttribute('aria-pressed', String(follow)) };
   $('edNote').onmousedown = e => e.preventDefault();
   $('edNote').onclick = () => insertNote();
   $('edField').onclick = e => { const r = (e.target as HTMLElement).getBoundingClientRect(); fieldsHelp(r.left, r.bottom + 4) };
@@ -309,7 +430,7 @@ export function initEditor(h: EditorHooks) {
   $('edUp').onclick = () => transposeSel(1);
   $('edHelp').onclick = e => {
     const r = (e.target as HTMLElement).getBoundingClientRect();
-    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>.</span><span class="small">Klik op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span>`, r.left - 180, r.bottom + 4, 'click');
+    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>.</span><span class="small">Klik op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span>`, r.left - 180, r.bottom + 4, 'click');
   };
   $('edWarn').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) } });
 
@@ -323,7 +444,13 @@ export function initEditor(h: EditorHooks) {
       if (e.key === 'Escape') { e.preventDefault(); closeAc(); return }
     }
     if (e.key === 'Escape' && pop) { e.preventDefault(); closePop() }
+    // Alt+arrow on a chord (or the lyric character it belongs to): one character left or right.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ta.readOnly && nudge(e.key === 'ArrowLeft' ? -1 : 1)) e.preventDefault();
   });
+  ta.addEventListener('beforeinput', e => followInput(e as InputEvent));
+  ta.addEventListener('mousedown', dragStart);
+  addEventListener('mousemove', dragMove);
+  addEventListener('mouseup', dragEnd);
   ta.addEventListener('mousemove', e => {
     if (popKind === 'click' || popKind === 'ac' || e.buttons) return;
     clearTimeout(hoverT);
@@ -334,6 +461,7 @@ export function initEditor(h: EditorHooks) {
   });
   ta.addEventListener('mouseleave', () => { clearTimeout(hoverT); if (popKind === 'hover') closePop() });
   ta.addEventListener('click', e => {
+    if (dragged) { dragged = false; return }
     if (ta.selectionStart !== ta.selectionEnd) return;
     const { row, col } = cellAt(e.clientX, e.clientY);
     const c = chordAt(row, col);

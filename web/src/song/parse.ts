@@ -22,6 +22,13 @@ export interface Section { name: string; lines: Line[]; at?: number; reps?: numb
 /** A grip from the metadata table, e.g. "C#m  x46654". Frets low E..high e, -1 = muted. */
 export interface GripDef { name: string; frets: number[] }
 
+/**
+ * Source row (0-based, in the text split at newlines) of each chord line the
+ * parser made, for edits that go back to the text (moving a chord on the
+ * sheet). Kept out of the Line objects so parsed structures stay comparable.
+ */
+export const rowOf = new WeakMap<Line, number>();
+
 export interface Song {
   title: string;
   artist: string;
@@ -165,9 +172,11 @@ export function parseSong(src: string): Song {
     if (isChordLine(l)) {
       const next = body[i + 1];
       if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !TAB.test(next) && !NOTE.test(next)) {
-        cur.lines.push({ kind: 'pair', chords: l, lyric: next });
+        const ln: Line = { kind: 'pair', chords: l, lyric: next };
+        rowOf.set(ln, first + i);
+        cur.lines.push(ln);
         i++;
-      } else cur.lines.push({ kind: 'chords', chords: l });
+      } else { const ln: Line = { kind: 'chords', chords: l }; rowOf.set(ln, first + i); cur.lines.push(ln) }
       continue;
     }
     cur.lines.push(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l });

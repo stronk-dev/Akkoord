@@ -7,6 +7,7 @@ import { fit, paper, headRows, PRINT, type FitOptions, type Frame, type Fit, typ
 import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
+import { FILL } from '../song/anchor.ts';
 import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
@@ -19,8 +20,9 @@ import { $, esc, api, app, load, store, uid, settings, setSetting, look, notatio
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt } from './editor.ts';
 import { mediaOf } from '../song/media.ts';
+import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink } from './follow.ts';
 import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
@@ -127,7 +129,8 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const semis = sounding ? t + c : t + c - g;
   if (!semis && g === c) return { song: base, chords, grips: settings.grips, semis: 0, note: '' };
   const tabWarn: string[] = [];
-  let txt = semis ? transposeSource(src, semis, tabWarn) : src;
+  // View-only fill keeps every chord on its syllable, even inside a word (never saved).
+  let txt = semis ? transposeSource(src, semis, tabWarn, { fill: FILL }) : src;
   const capoLine = /^(\s*capo\s*:\s*)\d+/im, show = sounding ? 0 : g;
   const hasLine = capoLine.test(txt);
   if (hasLine) txt = txt.replace(capoLine, '$1' + show);
@@ -1229,6 +1232,11 @@ function bind() {
     const c = chordFromEvent(e); if (!c) return;
     if ($('vSongs').classList.contains('transformed')) { toast('Je ziet de klinkende akkoorden. Kies grepen in de strook hierboven.'); return }
     chordPanel(c.sym, c.sec);
+  });
+  // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
+  bindSheetDrag($('pages'), {
+    can: () => !!cur && !viewing && !src().readOnly && !$('vSongs').classList.contains('transformed'),
+    move: (row, tok, to) => { moveChordAt(row, tok, to) },
   });
   bindChordProPaste(src());
   src().addEventListener('input', () => {
