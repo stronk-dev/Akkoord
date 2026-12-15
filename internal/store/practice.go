@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
 )
 
 // Practice (docs/UX.md §4d): a personal work list ("werklijst") of songs and
@@ -26,7 +27,7 @@ type WorkItem struct {
 // PracticeEntry is one drill in the practice log: what was drilled (a
 // wissel, a reeks or door elkaar) at which tempo. Song or Sheet is the bron
 // it came from (0: none, or gone). Shapes are the vorm keys (music/vorm.ts);
-// '' for rows from before migration 0022.
+// ” for rows from before migration 0022.
 type PracticeEntry struct {
 	ID      int64  `json:"id"`
 	Song    int64  `json:"song"`
@@ -39,6 +40,9 @@ type PracticeEntry struct {
 	Count   int    `json:"count,omitempty"`
 	Seconds int    `json:"seconds"`
 	At      int64  `json:"at"`
+	// From another band of the same person: only the shapes and the tempo
+	// (the tempo per grip shape follows the person, docs/BANDS.md).
+	Elsewhere bool `json:"elsewhere,omitempty"`
 }
 
 // Gig is the next performance with a setlist.
@@ -221,6 +225,25 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 	if err := rows.Err(); err != nil {
 		return p, err
 	}
+	rows, err = s.DB.QueryContext(ctx, `SELECT l.id, l.kind, l.shapes, l.bpm, l.seconds, l.at FROM practice_log l
+		JOIN members o ON o.id = l.member_id
+		WHERE o.account_id = ? AND l.workspace_id <> ? AND l.at >= ? AND l.shapes != '' ORDER BY l.at, l.id LIMIT 5000`, m.Account, m.Workspace.ID, since)
+	if err != nil {
+		return p, err
+	}
+	for rows.Next() {
+		e := PracticeEntry{Elsewhere: true}
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Shapes, &e.BPM, &e.Seconds, &e.At); err != nil {
+			rows.Close()
+			return p, err
+		}
+		p.Drills = append(p.Drills, e)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return p, err
+	}
+	sort.SliceStable(p.Drills, func(i, j int) bool { return p.Drills[i].At < p.Drills[j].At })
 	p.Gig, err = s.NextGig(ctx, m.Workspace.ID, today)
 	return p, err
 }

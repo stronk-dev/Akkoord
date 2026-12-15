@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stronk-dev/akkoord/internal/invite"
 	_ "modernc.org/sqlite" // pure-Go driver, registers "sqlite"
 )
 
@@ -148,8 +149,63 @@ func applyMigration(ctx context.Context, tx *sql.Tx, m migration) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, string(body))
+	if _, err = tx.ExecContext(ctx, string(body)); err != nil {
+		return err
+	}
+	if strings.HasSuffix(name, "_accounts.sql") {
+		return backfillSlugs(ctx, tx)
+	}
+	return nil
+}
+
+// backfillSlugs gives every band its URL name (/b/{slug}/…), unique, from
+// its name, then makes the column unique.
+func backfillSlugs(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM workspaces ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	type ws struct {
+		id   int64
+		name string
+	}
+	var all []ws
+	for rows.Next() {
+		var w ws
+		if err := rows.Scan(&w.id, &w.name); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, w)
+	}
+	rows.Close()
+	taken := map[string]bool{}
+	for _, w := range all {
+		slug := UniqueSlug(invite.Slug(w.name), func(s string) bool { return taken[s] })
+		taken[slug] = true
+		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET slug = ? WHERE id = ?`, slug, w.id); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `CREATE UNIQUE INDEX workspace_slug ON workspaces(slug)`)
 	return err
+}
+
+// UniqueSlug returns base, or base-2, base-3… the first that is not taken.
+// Reserved words that are app routes are never used as they are.
+func UniqueSlug(base string, taken func(string) bool) string {
+	if base == "" {
+		base = "band"
+	}
+	for i := 1; ; i++ {
+		s := base
+		if i > 1 {
+			s = fmt.Sprintf("%s-%d", base, i)
+		}
+		if !taken(s) {
+			return s
+		}
+	}
 }
 
 // The editions model shipped as version 17 (0017_recording_editions) before

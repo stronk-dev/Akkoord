@@ -84,6 +84,9 @@ type SongInfo struct {
 	VoicingRef *int64 `json:"voicing_sheet_id"`
 	Status     string `json:"status"`
 	Archived   int64  `json:"archived_at,omitempty"` // unix seconds; out of the repertoire
+	// A copy from another band: its name then and when (display only, no link).
+	Origin   string `json:"origin,omitempty"`
+	OriginAt int64  `json:"origin_at,omitempty"`
 }
 
 type SongDoc struct {
@@ -97,11 +100,11 @@ var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar"}
 
 const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
-	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0)`
+	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0), s.origin_band, coalesce(s.origin_at, 0)`
 
 func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
 	var s SongInfo
-	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived}, extra...)...)
+	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt}, extra...)...)
 	return s, err
 }
 

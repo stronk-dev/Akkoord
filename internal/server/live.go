@@ -44,6 +44,8 @@ type livePresence struct {
 
 type liveConn struct {
 	ws      int64
+	acct    int64          // the person (docs/BANDS.md)
+	mine    map[int64]bool // all the person's members, for their notices in any band
 	pres    livePresence
 	ch      chan []byte
 	revoked chan struct{}
@@ -85,6 +87,7 @@ func (h *hub) publishTo(ws int64, ev liveEvent, allow func(member int64) bool) {
 
 // publishMembers sends ev to the streams of the given members only, whatever
 // their band (a private conversation, a recording's audience, a space).
+// Notices reach the person's pages in any of their bands (the bell is shared).
 func (h *hub) publishMembers(ids []int64, ev liveEvent) {
 	want := make(map[int64]bool, len(ids))
 	for _, id := range ids {
@@ -95,12 +98,52 @@ func (h *hub) publishMembers(ids []int64, ev liveEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for c := range h.conns {
-		if !want[c.pres.Member] {
+		if !want[c.pres.Member] && !(ev.Topic == "notices" && anyOf(c.mine, want)) {
 			continue
 		}
 		select {
 		case c.ch <- msg:
 		default:
+		}
+	}
+}
+
+func anyOf(a, b map[int64]bool) bool {
+	for k := range a {
+		if b[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// publishAccount sends ev to every page of one person, in any band (their
+// settings, their list of bands).
+func (h *hub) publishAccount(acct int64, ev liveEvent) {
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.acct != acct || acct == 0 {
+			continue
+		}
+		select {
+		case c.ch <- msg:
+		default:
+		}
+	}
+}
+
+// disconnectAccount: every page of the person reconnects and authenticates
+// again (sign out, recovery, linking).
+func (h *hub) disconnectAccount(acct int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.acct == acct && c.revoked != nil {
+			close(c.revoked)
+			delete(h.conns, c)
 		}
 	}
 }
@@ -179,7 +222,13 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	if len(where) > 120 {
 		where = where[:120]
 	}
-	c := &liveConn{ws: m.Workspace.ID, ch: make(chan []byte, 64), revoked: make(chan struct{}),
+	mine := map[int64]bool{m.ID: true}
+	if ms, err := s.st.AccountMembers(r.Context(), m.Account); err == nil {
+		for _, o := range ms {
+			mine[o.ID] = true
+		}
+	}
+	c := &liveConn{ws: m.Workspace.ID, acct: m.Account, mine: mine, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.hub.mu.Lock()
 	if len(s.hub.conns) >= liveMaxConns {

@@ -155,7 +155,7 @@ func TestClaimRaceAndCancel(t *testing.T) {
 	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 204)
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { _, err := st.Claim(ctx, p.Ticket); results <- err }()
+		go func() { _, _, err := st.Claim(ctx, p.Ticket, 0); results <- err }()
 	}
 	e1, e2 := <-results, <-results
 	if !((e1 == nil && e2 == store.ErrNotFound) || (e2 == nil && e1 == store.ErrNotFound)) {

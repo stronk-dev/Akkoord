@@ -1,0 +1,393 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"sort"
+	"strings"
+)
+
+// One person, several bands (docs/BANDS.md). An account holds the login,
+// recovery, devices, settings and picture; a member is the account in one band.
+// Nothing here is ever sent to other members: they only see member ids.
+
+// MyBand is one of the account's bands, for the band chip menu.
+type MyBand struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Slug       string `json:"slug"`
+	Logo       int64  `json:"logo,omitempty"`
+	Member     int64  `json:"member"`
+	Instrument string `json:"instrument,omitempty"` // this band's instrument ('' = the account's)
+	Unread     int    `json:"unread"`               // unread notices in this band
+}
+
+// Bands lists the account's bands, oldest membership first.
+func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), coalesce(l.updated_at, 0), m.id, m.instrument,
+		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL)
+		FROM members m JOIN workspaces w ON w.id = m.workspace_id LEFT JOIN workspace_logos l ON l.workspace_id = w.id
+		WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MyBand{}
+	for rows.Next() {
+		var b MyBand
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Logo, &b.Member, &b.Instrument, &b.Unread); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// AccountMembers returns the account's active members, each with its band.
+func (s *Store) AccountMembers(ctx context.Context, acct int64) ([]Member, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, '') FROM members m
+		JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Member
+	for rows.Next() {
+		m := Member{Account: acct}
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// SetInstrument sets the member's instrument in this band (” = the account's).
+func (s *Store) SetInstrument(ctx context.Context, member int64, inst string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE members SET instrument = ? WHERE id = ?`, inst, member)
+	return err
+}
+
+// Instrument is the member's instrument in its band (” = the account's).
+func (s *Store) Instrument(ctx context.Context, member int64) string {
+	var v string
+	s.DB.QueryRowContext(ctx, `SELECT instrument FROM members WHERE id = ?`, member).Scan(&v)
+	return v
+}
+
+// CreateBand starts a new band with the account as its first member.
+func (s *Store) CreateBand(ctx context.Context, acct int64, name, display string) (Member, error) {
+	ws, err := s.CreateWorkspace(ctx, name)
+	if err != nil {
+		return Member{}, err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Member{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO members(workspace_id, display_name, account_id) VALUES (?,?,?)`, ws, display, acct)
+	if err != nil {
+		return Member{}, err
+	}
+	id, _ := res.LastInsertId()
+	if err := copyAvatar(ctx, tx, acct, id); err != nil {
+		return Member{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Member{}, err
+	}
+	m := Member{ID: id, DisplayName: display, Account: acct}
+	err = s.DB.QueryRowContext(ctx, `SELECT id, name, slug FROM workspaces WHERE id = ?`, ws).Scan(&m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
+	return m, err
+}
+
+// ResolveBand tells which of the account's bands holds a song, setlist or
+// planner event (old URLs without /b/{slug}). Another band's object and a
+// missing one are the same ErrNotFound.
+func (s *Store) ResolveBand(ctx context.Context, acct int64, kind string, id int64) (string, error) {
+	table := map[string]string{"song": "songs", "setlist": "setlists", "event": "events"}[kind]
+	if table == "" {
+		return "", ErrNotFound
+	}
+	extra := ""
+	if kind == "song" {
+		extra = " AND x.deleted_at IS NULL"
+	}
+	var slug string
+	err := s.DB.QueryRowContext(ctx, `SELECT w.slug FROM `+table+` x JOIN workspaces w ON w.id = x.workspace_id
+		JOIN members m ON m.workspace_id = x.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
+		WHERE x.id = ?`+extra, acct, id).Scan(&slug)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return slug, err
+}
+
+// MyEvent is a planner event of one of the account's bands, for the
+// person's own combined agenda (never shown to a band).
+type MyEvent struct {
+	ID    int64  `json:"id"`
+	Day   string `json:"day"`
+	Part  string `json:"part"`
+	Kind  string `json:"kind"`
+	Start string `json:"start,omitempty"`
+	Place string `json:"place,omitempty"`
+	Band  string `json:"band"`
+	Slug  string `json:"slug"`
+}
+
+// MyAgenda lists the events of all the account's bands between from and to
+// (YYYY-MM-DD, inclusive), by day.
+func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, '')
+		FROM events e JOIN workspaces w ON w.id = e.workspace_id
+		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
+		WHERE e.day BETWEEN ? AND ? ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MyEvent{}
+	for rows.Next() {
+		var a MyEvent
+		if err := rows.Scan(&a.ID, &a.Day, &a.Part, &a.Kind, &a.Start, &a.Place, &a.Band, &a.Slug); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// BandNotice is a notice of one of the account's bands (the shared bell).
+type BandNotice struct {
+	Notice
+	Home     string `json:"home"`      // the band it belongs to (name)
+	HomeSlug string `json:"home_slug"` // and its URL name
+}
+
+// AccountNotices merges the notices of all the account's members, each
+// checked against that member's own audience rule (Notices), newest first.
+// One message that reached two of the person's members shows once.
+func (s *Store) AccountNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
+	ms, err := s.AccountMembers(ctx, acct)
+	if err != nil {
+		return nil, err
+	}
+	out := []BandNotice{}
+	seenMsg := map[int64]bool{}
+	for _, m := range ms {
+		ns, err := s.Notices(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range ns {
+			if n.Message != 0 {
+				if seenMsg[n.Message] {
+					continue
+				}
+				seenMsg[n.Message] = true
+			}
+			out = append(out, BandNotice{Notice: n, Home: m.Workspace.Name, HomeSlug: m.Workspace.Slug})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
+	if len(out) > 60 {
+		out = out[:60]
+	}
+	return out, nil
+}
+
+// SeenAccountNotices marks notices of any of the account's members read
+// (ids; all when empty).
+func (s *Store) SeenAccountNotices(ctx context.Context, acct int64, ids []int64) error {
+	const mine = `member_id IN (SELECT id FROM members WHERE account_id = ?)`
+	if len(ids) == 0 {
+		_, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE read_at IS NULL AND `+mine, nowMS(), acct)
+		return err
+	}
+	for _, id := range ids {
+		// The same message reached several of my members: read is read everywhere.
+		if _, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE read_at IS NULL AND `+mine+`
+			AND (id = ? OR message_id = (SELECT message_id FROM notices WHERE id = ? AND `+mine+`))`, nowMS(), acct, id, id, acct); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---------- linking two accounts of one person ----------
+
+// LinkCode makes a five-minute code with which another account (the same
+// person, signed in elsewhere) takes this one over (Accounts koppelen).
+func (s *Store) LinkCode(ctx context.Context, acct int64) (string, error) {
+	code, h := NewToken()
+	err := affected(s.DB.ExecContext(ctx, `UPDATE accounts SET link_hash = ?, link_until = unixepoch() + 300 WHERE id = ?`, h, acct))
+	return code, err
+}
+
+// ErrSelf: linking an account with itself.
+var ErrSelf = errors.New("same account")
+
+// LinkWithCode folds the account that issued code into acct.
+func (s *Store) LinkWithCode(ctx context.Context, acct int64, code string) ([]int64, error) {
+	return s.link(ctx, acct, `SELECT id FROM accounts WHERE link_hash = ? AND link_until > unixepoch()`, HashToken(strings.TrimSpace(code)))
+}
+
+// LinkWithPhrase folds the account whose recovery phrase this is into acct.
+// The phrase is used up (the joined account keeps acct's own phrase).
+func (s *Store) LinkWithPhrase(ctx context.Context, acct int64, phrase string) ([]int64, error) {
+	return s.link(ctx, acct, `SELECT id FROM accounts WHERE recovery_hash = ?`, recoveryHash(phrase))
+}
+
+func (s *Store) link(ctx context.Context, into int64, find string, arg []byte) ([]int64, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var from int64
+	if err := tx.QueryRowContext(ctx, find, arg).Scan(&from); errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	if from == into {
+		return nil, ErrSelf
+	}
+	moved, err := linkTx(ctx, tx, into, from)
+	if err != nil {
+		return nil, err
+	}
+	return moved, tx.Commit()
+}
+
+// LinkAccounts is the admin path (akkoord link-accounts): fold account from
+// into account into without proof. Returns the members that were merged away.
+func (s *Store) LinkAccounts(ctx context.Context, into, from int64) ([]int64, error) {
+	if into == from {
+		return nil, ErrSelf
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var n int
+	tx.QueryRowContext(ctx, `SELECT count(*) FROM accounts WHERE id IN (?, ?)`, into, from).Scan(&n)
+	if n != 2 {
+		return nil, ErrNotFound
+	}
+	moved, err := linkTx(ctx, tx, into, from)
+	if err != nil {
+		return nil, err
+	}
+	return moved, tx.Commit()
+}
+
+// linkTx moves account from's members, devices, personal collecties and
+// (when into has none) settings to account into, then deletes from (with
+// its recovery phrase: the joined account keeps into's). Where
+// both are in the same band, from's member is merged into into's
+// (mergeMemberTx). Returns the member ids that were merged away.
+func linkTx(ctx context.Context, tx *sql.Tx, into, from int64) ([]int64, error) {
+	type pair struct{ from, into int64 }
+	var same []pair
+	rows, err := tx.QueryContext(ctx, `SELECT f.id, t.id FROM members f JOIN members t ON t.workspace_id = f.workspace_id
+		AND t.account_id = ? AND t.removed_at IS NULL WHERE f.account_id = ? AND f.removed_at IS NULL`, into, from)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var p pair
+		if err := rows.Scan(&p.from, &p.into); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		same = append(same, p)
+	}
+	rows.Close()
+	for _, q := range []string{
+		`UPDATE sessions SET account_id = ?1 WHERE account_id = ?2`,
+		`UPDATE voicing_sheets SET owner_account = ?1 WHERE owner_account = ?2`,
+		`INSERT OR IGNORE INTO account_settings(account_id, body_json, rev, updated_at) SELECT ?1, body_json, rev, updated_at FROM account_settings WHERE account_id = ?2`,
+		`UPDATE accounts SET recovery_hash = NULL, link_hash = NULL WHERE id = ?2`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, into, from); err != nil {
+			return nil, err
+		}
+	}
+	merged := []int64{}
+	for _, p := range same {
+		if err := mergeMemberTx(ctx, tx, p.from, p.into); err != nil {
+			return nil, err
+		}
+		merged = append(merged, p.from)
+	}
+	// The rest (and removed ones, for history) become into's members.
+	if _, err := tx.ExecContext(ctx, `UPDATE members SET account_id = ? WHERE account_id = ?`, into, from); err != nil {
+		return nil, err
+	}
+	// One picture for all bands: the newest one wins.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO member_avatars(member_id, mime, bytes, updated_at)
+		SELECT m.id, a.mime, a.bytes, a.updated_at FROM members m,
+		(SELECT a.mime, a.bytes, a.updated_at FROM member_avatars a JOIN members o ON o.id = a.member_id WHERE o.account_id = ?1 ORDER BY a.updated_at DESC LIMIT 1) a
+		WHERE m.account_id = ?1 AND m.removed_at IS NULL
+		ON CONFLICT(member_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes, updated_at = excluded.updated_at`, into); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, from); err != nil {
+		return nil, err
+	}
+	return merged, nil
+}
+
+// ---------- songs between bands ----------
+
+// CopySong copies the head of song id (band of m) into band toWS, where the
+// same account must be a member: a new, independent song with its own first
+// revision by that member and its grips. Only the band name and the date are
+// kept as its origin.
+func (s *Store) CopySong(ctx context.Context, m Member, id, toWS int64) (SongDoc, error) {
+	src, err := s.Song(ctx, m.Workspace.ID, id)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	var to int64
+	if err := s.DB.QueryRowContext(ctx, `SELECT id FROM members WHERE account_id = ? AND workspace_id = ? AND removed_at IS NULL`, m.Account, toWS).Scan(&to); err != nil {
+		return SongDoc{}, ErrNotFound
+	}
+	return s.copySongInto(ctx, src, m.Workspace.Name, toWS, to)
+}
+
+func (s *Store) copySongInto(ctx context.Context, src SongDoc, fromBand string, toWS, author int64) (SongDoc, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	defer tx.Rollback()
+	nid, err := createSong(ctx, tx, toWS, author, src.Body)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE songs SET origin_band = ?, origin_at = unixepoch() WHERE id = ?`, fromBand, nid); err != nil {
+		return SongDoc{}, err
+	}
+	if src.Sheet != nil {
+		t := now()
+		res, err := tx.ExecContext(ctx, `INSERT INTO voicing_sheets(workspace_id, song_id, name, body_json, created_at, updated_at) VALUES (?,?,'',?,?,?)`,
+			toWS, nid, string(src.Sheet.Body), t, t)
+		if err != nil {
+			return SongDoc{}, err
+		}
+		sid, _ := res.LastInsertId()
+		if _, err := tx.ExecContext(ctx, `UPDATE songs SET voicing_sheet_id = ? WHERE id = ?`, sid, nid); err != nil {
+			return SongDoc{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return SongDoc{}, err
+	}
+	return s.Song(ctx, toWS, nid)
+}

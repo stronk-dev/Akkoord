@@ -19,17 +19,42 @@ func (s *Store) Profile(ctx context.Context, m Member) (Member, error) {
 }
 
 // SetAvatar stores a member's avatar and returns its new version. Versions only
-// grow, so a URL with ?v=<version> never names two different images.
+// grow, so a URL with ?v=<version> never names two different images. One
+// picture for all bands (docs/BANDS.md): every member of the same account
+// gets it.
 func (s *Store) SetAvatar(ctx context.Context, memberID int64, mime string, b []byte) (int64, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
 	var v int64
-	err := s.DB.QueryRowContext(ctx, `INSERT INTO member_avatars(member_id, mime, bytes, updated_at) VALUES (?1, ?2, ?3, ?4)
+	err = tx.QueryRowContext(ctx, `INSERT INTO member_avatars(member_id, mime, bytes, updated_at) VALUES (?1, ?2, ?3, ?4)
 		ON CONFLICT(member_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes, updated_at = max(excluded.updated_at, updated_at + 1)
 		RETURNING updated_at`, memberID, mime, b, nowMS()).Scan(&v)
-	return v, err
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO member_avatars(member_id, mime, bytes, updated_at)
+		SELECT o.id, ?2, ?3, ?4 FROM members o WHERE o.account_id = (SELECT account_id FROM members WHERE id = ?1) AND o.id <> ?1 AND o.removed_at IS NULL
+		ON CONFLICT(member_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes, updated_at = max(excluded.updated_at, updated_at + 1)`,
+		memberID, mime, b, v); err != nil {
+		return 0, err
+	}
+	return v, tx.Commit()
 }
 
 func (s *Store) DeleteAvatar(ctx context.Context, memberID int64) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM member_avatars WHERE member_id = ?`, memberID)
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM member_avatars WHERE member_id IN (SELECT o.id FROM members o
+		WHERE o.id = ?1 OR o.account_id = (SELECT account_id FROM members WHERE id = ?1))`, memberID)
+	return err
+}
+
+// copyAvatar gives a new member of account acct the picture its other members have.
+func copyAvatar(ctx context.Context, tx *sql.Tx, acct, member int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO member_avatars(member_id, mime, bytes, updated_at)
+		SELECT ?, a.mime, a.bytes, a.updated_at FROM member_avatars a JOIN members o ON o.id = a.member_id
+		WHERE o.account_id = ? AND o.id <> ? ORDER BY a.updated_at DESC LIMIT 1`, member, acct, member)
 	return err
 }
 

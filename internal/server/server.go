@@ -73,6 +73,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
+	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
+	mux.HandleFunc("GET /b/{slug}", s.page(s.app))
+	mux.HandleFunc("GET /b/{slug}/{rest...}", s.page(s.app))
 	// Old songs page URLs.
 	mux.HandleFunc("GET /songs", redirect("/liedjes"))
 	mux.HandleFunc("GET /songs/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +183,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.overlegRoutes(mux)
 	s.talkRoutes(mux, limits)
 
-	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub, jobs: s.jobs}
+	s.bandRoutes(mux, limits)
+
+	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -253,8 +258,47 @@ func csrf(next http.Handler) http.Handler {
 }
 
 type ctxKey struct{}
+type bandKey struct{}
 
 func member(r *http.Request) store.Member { return r.Context().Value(ctxKey{}).(store.Member) }
+
+// bandOf is the band a request names (/api/b/{slug}/…), "" for none: then the
+// band this device used last (or the account's only band).
+func bandOf(r *http.Request) string { v, _ := r.Context().Value(bandKey{}).(string); return v }
+
+// bandPrefix turns /api/b/{slug}/rest into /api/rest with the band in the
+// context, so every handler stays as it is and scopes by member(r). The slug
+// grants nothing: auth checks that the session's account is a member.
+func bandPrefix(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rest, ok := strings.CutPrefix(r.URL.Path, "/api/b/")
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		slug, tail, _ := strings.Cut(rest, "/")
+		if !validSlug(slug) {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		r2 := r.Clone(context.WithValue(r.Context(), bandKey{}, slug))
+		r2.URL.Path = "/api/" + tail
+		r2.URL.RawPath = ""
+		next.ServeHTTP(w, r2)
+	})
+}
+
+func validSlug(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
 
 func (s *server) auth(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +307,11 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			writeErr(w, http.StatusUnauthorized, "not logged in")
 			return
 		}
-		m, refreshed, err := s.st.SessionMemberRefresh(r.Context(), c.Value, deviceLabel(r.UserAgent()))
+		m, refreshed, err := s.st.SessionMemberBand(r.Context(), c.Value, deviceLabel(r.UserAgent()), bandOf(r))
+		if errors.Is(err, store.ErrNoBand) { // signed in, but not in that band: like a missing page
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "not a member of this band", "band": false})
+			return
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			clearSession(w, r)
 			writeErr(w, http.StatusUnauthorized, "not logged in")
@@ -288,7 +336,12 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			if t == "recordings" && !rec.audSet {
 				allow = func(id int64) bool { return id == m.ID } // default deny: a private round stays private
 			}
-			s.hub.publishTo(m.Workspace.ID, liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)}, allow)
+			ev := liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)}
+			if t == "settings" { // the person's own settings: their pages in every band
+				s.hub.publishAccount(m.Account, ev)
+			} else {
+				s.hub.publishTo(m.Workspace.ID, ev, allow)
+			}
 		}
 	})
 }

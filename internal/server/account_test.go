@@ -98,7 +98,7 @@ func TestRecoveryRaceAndRemoval(t *testing.T) {
 	}
 	want(t, a.do("POST", "/api/recover", p, nil), 404)
 	var count int
-	if err := st.DB.QueryRow("SELECT count(*) FROM sessions WHERE member_id=?", id).Scan(&count); err != nil || count != 1 {
+	if err := st.DB.QueryRow("SELECT count(*) FROM sessions WHERE account_id=(SELECT account_id FROM members WHERE id=?)", id).Scan(&count); err != nil || count != 1 {
 		t.Fatal("expected one session")
 	}
 }

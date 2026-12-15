@@ -111,6 +111,10 @@ func (s *server) listRevisions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if _, err := s.st.Song(r.Context(), member(r).Workspace.ID, id); errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found") // another band's song: no empty history either
+		return
+	}
 	out, err := s.st.Revisions(r.Context(), member(r).Workspace.ID, id)
 	if err != nil {
 		serverErr(w, err)

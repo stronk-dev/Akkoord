@@ -15,11 +15,11 @@ type Settings struct {
 	Settings json.RawMessage `json:"settings"`
 }
 
-// MemberSettings returns the member's settings, or {rev: 0, settings: {}}.
+// MemberSettings returns the account's settings (one document for every band), or {rev: 0, settings: {}}.
 func (s *Store) MemberSettings(ctx context.Context, memberID int64) (Settings, error) {
 	var out Settings
 	var body string
-	err := s.DB.QueryRowContext(ctx, `SELECT body_json, rev FROM member_settings WHERE member_id = ?`, memberID).Scan(&body, &out.Rev)
+	err := s.DB.QueryRowContext(ctx, `SELECT body_json, rev FROM account_settings WHERE account_id = ?`, memberID).Scan(&body, &out.Rev)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Settings{Rev: 0, Settings: json.RawMessage(`{}`)}, nil
 	}
@@ -37,7 +37,7 @@ func (s *Store) PutMemberSettings(ctx context.Context, memberID, base int64, bod
 	defer tx.Rollback()
 	var rev int64
 	var cur string
-	err = tx.QueryRowContext(ctx, `SELECT body_json, rev FROM member_settings WHERE member_id = ?`, memberID).Scan(&cur, &rev)
+	err = tx.QueryRowContext(ctx, `SELECT body_json, rev FROM account_settings WHERE account_id = ?`, memberID).Scan(&cur, &rev)
 	if errors.Is(err, sql.ErrNoRows) {
 		cur, err = "{}", nil
 	}
@@ -47,8 +47,8 @@ func (s *Store) PutMemberSettings(ctx context.Context, memberID, base int64, bod
 	if rev != base {
 		return Settings{Rev: rev, Settings: json.RawMessage(cur)}, ErrStale
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO member_settings(member_id, body_json, rev, updated_at) VALUES (?1, ?2, ?3, ?4)
-		ON CONFLICT(member_id) DO UPDATE SET body_json = excluded.body_json, rev = excluded.rev, updated_at = excluded.updated_at`,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO account_settings(account_id, body_json, rev, updated_at) VALUES (?1, ?2, ?3, ?4)
+		ON CONFLICT(account_id) DO UPDATE SET body_json = excluded.body_json, rev = excluded.rev, updated_at = excluded.updated_at`,
 		memberID, string(body), rev+1, nowMS()); err != nil {
 		return Settings{}, err
 	}

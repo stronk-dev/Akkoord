@@ -101,7 +101,7 @@ func (s *server) getSpace(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
 		c := s.spaceCard(r, id, storedCard{Kind: it.Kind, Item: it.ID})
-		c["shared_by"], c["created_at"] = it.SharedBy, it.CreatedAt
+		c["shared_by"], c["created_at"], c["copyable"] = it.SharedBy, it.CreatedAt, it.Copyable
 		out = append(out, c)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"space": sp, "items": out})
@@ -251,7 +251,7 @@ func (s *server) getSpaceItem(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"kind": "scat", "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo,
-			"body": scat.Render(d.Body, scatSeed("space\x00"+it.Seed)), "chords": chords, "band": it.BandName})
+			"body": scat.Render(d.Body, scatSeed("space\x00"+it.Seed)), "chords": chords, "band": it.BandName, "copyable": it.Copyable && !it.Mine})
 	case "setlist":
 		sl, err := s.st.Setlist(ctx, it.Band, it.Ref)
 		if err != nil {

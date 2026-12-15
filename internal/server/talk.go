@@ -789,7 +789,7 @@ func (s *server) closeProposal(w http.ResponseWriter, r *http.Request) {
 // ---------- notices ----------
 
 func (s *server) listNotices(w http.ResponseWriter, r *http.Request) {
-	ns, err := s.st.Notices(r.Context(), member(r))
+	ns, err := s.st.AccountNotices(r.Context(), member(r).Account) // one bell for all the person's bands
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -809,7 +809,7 @@ func (s *server) seenNotices(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "too many")
 		return
 	}
-	if err := s.st.SeenNotices(r.Context(), member(r), req.IDs); err != nil {
+	if err := s.st.SeenAccountNotices(r.Context(), member(r).Account, req.IDs); err != nil {
 		serverErr(w, err)
 		return
 	}

@@ -8,8 +8,11 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/invite"
 )
 
 var (
@@ -45,10 +48,27 @@ func now() int64 { return time.Now().Unix() }
 type Workspace struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	Slug string `json:"slug,omitempty"` // the band's URL name: /b/{slug}/…
+}
+
+// freeSlug finds a URL name for a new band.
+func (s *Store) freeSlug(ctx context.Context, name string) string {
+	base := invite.Slug(name)
+	for i := 1; ; i++ {
+		v := base
+		if i > 1 {
+			v = fmt.Sprintf("%s-%d", base, i)
+		}
+		var n int
+		s.DB.QueryRowContext(ctx, `SELECT count(*) FROM workspaces WHERE slug = ?`, v).Scan(&n)
+		if n == 0 {
+			return v
+		}
+	}
 }
 
 func (s *Store) CreateWorkspace(ctx context.Context, name string) (int64, error) {
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO workspaces(name) VALUES (?)`, name)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO workspaces(name, slug) VALUES (?, ?)`, name, s.freeSlug(ctx, name))
 	if err != nil {
 		return 0, err
 	}
@@ -67,7 +87,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, name string) (int64, error)
 }
 
 func (s *Store) Workspaces(ctx context.Context) ([]Workspace, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, name FROM workspaces ORDER BY id`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, name, coalesce(slug, '') FROM workspaces ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +95,7 @@ func (s *Store) Workspaces(ctx context.Context) ([]Workspace, error) {
 	var out []Workspace
 	for rows.Next() {
 		var w Workspace
-		if err := rows.Scan(&w.ID, &w.Name); err != nil {
+		if err := rows.Scan(&w.ID, &w.Name, &w.Slug); err != nil {
 			return nil, err
 		}
 		out = append(out, w)
@@ -89,32 +109,73 @@ type Member struct {
 	ID          int64     `json:"id"`
 	DisplayName string    `json:"name"`
 	Workspace   Workspace `json:"workspace"`
+	// Account is the person behind the member (docs/BANDS.md). Never sent:
+	// other members must not learn which members are one person.
+	Account int64 `json:"-"`
 	// Profile (filled by Members and Profile, not by session lookups).
 	Avatar int64    `json:"avatar,omitempty"` // avatar version (unix ms), 0 = none
 	Roles  []string `json:"roles,omitempty"`
 	Joined int64    `json:"joined,omitempty"` // unix s; filled by Members (the band page marks new members)
 }
 
-// SessionMember resolves a session token. It refreshes last_seen_at at most
-// daily; Refreshed tells the caller to re-issue the cookie (sliding expiry).
+// ErrNoBand: the session is valid but its account is not a member of the
+// band the request names. Answered like a missing object (404).
+var ErrNoBand = errors.New("not a member of this band")
+
+// SessionMember resolves a session token to its account's member in the
+// band it used last (or its first band).
 func (s *Store) SessionMember(ctx context.Context, token string) (Member, error) {
-	m, _, err := s.SessionMemberRefresh(ctx, token, "")
+	m, _, err := s.SessionMemberBand(ctx, token, "", "")
 	return m, err
 }
 
 func (s *Store) SessionMemberRefresh(ctx context.Context, token, label string) (Member, bool, error) {
+	return s.SessionMemberBand(ctx, token, label, "")
+}
+
+// SessionMemberBand resolves a session token to the account's member in band
+// slug ("" = the band this session used last, else its first). It refreshes
+// last_seen_at at most daily; refreshed tells the caller to re-issue the
+// cookie (sliding expiry). ErrNotFound: no such session, or the account has
+// no band at all. ErrNoBand: the account is not in band slug.
+func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string) (Member, bool, error) {
 	var m Member
 	var lastSeen, seen int64
+	var lastWS sql.NullInt64
 	h := HashToken(token)
-	err := s.DB.QueryRowContext(ctx, `
-		SELECT m.id, m.display_name, w.id, w.name, s.last_seen_at,coalesce(s.seen,0)
-		FROM sessions s JOIN members m ON m.id = s.member_id JOIN workspaces w ON w.id = m.workspace_id
-		WHERE s.token_hash = ? AND m.removed_at IS NULL`, h).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &lastSeen, &seen)
+	err := s.DB.QueryRowContext(ctx, `SELECT account_id, last_ws, last_seen_at, coalesce(seen, 0) FROM sessions WHERE token_hash = ?`, h).
+		Scan(&m.Account, &lastWS, &lastSeen, &seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, false, ErrNotFound
 	}
 	if err != nil {
 		return m, false, err
+	}
+	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, '') FROM members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.account_id = ? AND m.removed_at IS NULL`
+	if slug != "" {
+		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
+		if errors.Is(err, sql.ErrNoRows) {
+			// Still say whether the session itself is alive.
+			var any bool
+			s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, m.Account).Scan(&any)
+			if !any {
+				return m, false, ErrNotFound
+			}
+			return m, false, ErrNoBand
+		}
+	} else {
+		err = s.DB.QueryRowContext(ctx, cols+` ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
+			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
+		if errors.Is(err, sql.ErrNoRows) {
+			return m, false, ErrNotFound
+		}
+	}
+	if err != nil {
+		return m, false, err
+	}
+	if !lastWS.Valid || lastWS.Int64 != m.Workspace.ID {
+		s.DB.ExecContext(ctx, `UPDATE sessions SET last_ws = ? WHERE token_hash = ?`, m.Workspace.ID, h)
 	}
 	if label != "" && now()-seen > 300 {
 		s.DB.ExecContext(ctx, `UPDATE sessions SET seen=unixepoch(),device=? WHERE token_hash=?`, label, h)
@@ -203,14 +264,17 @@ func (s *Store) RemoveMember(ctx context.Context, workspaceID, memberID int64) e
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, now(), memberID, workspaceID)
+	var acct sql.NullInt64
+	err = tx.QueryRowContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL RETURNING account_id`, now(), memberID, workspaceID).Scan(&acct)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE member_id = ?`, memberID); err != nil {
+	// The person keeps their other bands; with none left, their devices are signed out.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND NOT EXISTS (
+		SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, acct.Int64, acct.Int64); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE member_id = ? OR created_by = ?`, memberID, memberID); err != nil {

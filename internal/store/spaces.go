@@ -47,7 +47,8 @@ type SpaceItem struct {
 	Seed      string `json:"-"`
 	SharedBy  string `json:"shared_by"`
 	CreatedAt int64  `json:"created_at"`
-	Mine      bool   `json:"mine,omitempty"` // shared by the viewer's band
+	Mine      bool   `json:"mine,omitempty"`     // shared by the viewer's band
+	Copyable  bool   `json:"copyable,omitempty"` // a song the other bands may take a copy of (with lyrics, into their own band)
 }
 
 func randHex(n int) string {
@@ -298,7 +299,69 @@ func (s *Store) AcceptSpaceInvite(ctx context.Context, m Member, token string) (
 		return Space{}, err
 	}
 	s.notifyBands(ctx, space, m, "space", map[string]int64{"space_id": space})
+	// A space between two of the person's own bands (docs/BANDS.md Q10): the
+	// accepting band hears of it too, since nobody else there said yes.
+	var own bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM space_invites i JOIN members c ON c.id = i.created_by
+		WHERE i.id = ? AND c.account_id = ?)`, id, m.Account).Scan(&own)
+	if own {
+		for _, o := range s.bandMembers(ctx, m.Workspace.ID) {
+			if o != m.ID {
+				s.addNotice(ctx, o, "space", m.ID, map[string]int64{"space_id": space})
+			}
+		}
+	}
 	return s.Space(ctx, m, space)
+}
+
+func (s *Store) bandMembers(ctx context.Context, ws int64) []int64 {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL`, ws)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var v int64
+		rows.Scan(&v)
+		ids = append(ids, v)
+	}
+	return ids
+}
+
+// SetItemCopyable: the band that shared a song lets the other bands take a
+// copy of it (or stops that; copies already taken stay).
+func (s *Store) SetItemCopyable(ctx context.Context, m Member, space, id int64, on bool) (SpaceItem, error) {
+	it, err := s.SpaceItem(ctx, m, space, id)
+	if err != nil {
+		return it, err
+	}
+	if !it.Mine || it.Kind != "song" {
+		return it, ErrForbidden
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE space_items SET copyable = ? WHERE id = ?`, on, id); err != nil {
+		return it, err
+	}
+	it.Copyable = on
+	return it, nil
+}
+
+// CopySpaceSong takes a copy of a song shared into a space into m's own band
+// (when the sharing band allows it). The text goes from band to band on the
+// server; the space itself still only ever shows scat.
+func (s *Store) CopySpaceSong(ctx context.Context, m Member, space, id int64) (SongDoc, error) {
+	it, err := s.SpaceItem(ctx, m, space, id)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	if it.Kind != "song" || it.Mine || !it.Copyable {
+		return SongDoc{}, ErrForbidden
+	}
+	src, err := s.Song(ctx, it.Band, it.Ref)
+	if err != nil {
+		return SongDoc{}, err
+	}
+	return s.copySongInto(ctx, src, it.BandName, m.Workspace.ID, m.ID)
 }
 
 // ---------- shared items ----------
@@ -326,10 +389,10 @@ func (s *Store) SpaceItem(ctx context.Context, m Member, space, id int64) (Space
 		return SpaceItem{}, errors.Join(err, ErrNotFound)
 	}
 	var it SpaceItem
-	err := s.DB.QueryRowContext(ctx, `SELECT i.id, i.space_id, i.workspace_id, w.name, i.kind, i.ref_id, i.chapter, i.seed, coalesce(mm.display_name, ''), i.created_at
+	err := s.DB.QueryRowContext(ctx, `SELECT i.id, i.space_id, i.workspace_id, w.name, i.kind, i.ref_id, i.chapter, i.seed, coalesce(mm.display_name, ''), i.created_at, i.copyable
 		FROM space_items i JOIN workspaces w ON w.id = i.workspace_id JOIN space_bands sb ON sb.space_id = i.space_id AND sb.workspace_id = i.workspace_id
 		LEFT JOIN members mm ON mm.id = i.shared_by WHERE i.id = ? AND i.space_id = ?`, id, space).Scan(
-		&it.ID, &it.Space, &it.Band, &it.BandName, &it.Kind, &it.Ref, &it.Chapter, &it.Seed, &it.SharedBy, &it.CreatedAt)
+		&it.ID, &it.Space, &it.Band, &it.BandName, &it.Kind, &it.Ref, &it.Chapter, &it.Seed, &it.SharedBy, &it.CreatedAt, &it.Copyable)
 	if err != nil {
 		return it, ErrNotFound
 	}
