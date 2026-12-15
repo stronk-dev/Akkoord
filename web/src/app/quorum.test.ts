@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, type Answer, type QMember } from './quorum.ts';
+import { nextAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isStale, effective, ageLabel, ago, type Answer, type QMember } from './quorum.ts';
 
 const band: QMember[] = [
   { id: 1, name: 'Anna', roles: ['zang', 'gitaar'] },
@@ -64,4 +64,30 @@ test('month grid: whole weeks from Monday', () => {
   assert.equal(addMonths('2026-01', -1), '2025-12');
   assert.equal(parseMonth('2026-13'), null);
   assert.equal(parseMonth('2026-07'), '2026-07');
+});
+
+test('stale answers: future only, stale kan counts as misschien', () => {
+  const now = 1_800_000_000, week = 7 * 86400;
+  assert.equal(isStale('2026-12-20', now - 7 * week, '2026-12-15', now, 42), true);
+  assert.equal(isStale('2026-12-20', now - 5 * week, '2026-12-15', now, 42), false);
+  assert.equal(isStale('2026-12-01', now - 9 * week, '2026-12-15', now, 42), false); // past: does not matter
+  assert.equal(effective('kan', true), 'misschien');
+  assert.equal(effective('niet', true), 'niet');
+  assert.equal(effective('kan', false), 'kan');
+  // Quorum with a stale "kan": not green, counted as a maybe.
+  const stale = new Set([1]);
+  const c = coverage(band, id => effective(({ 1: 'kan', 2: 'kan', 3: 'kan' } as Record<number, Answer>)[id], stale.has(id)), ['zang', 'bas', 'drums']);
+  assert.equal(c.green, false);
+  assert.deepEqual(c.maybeCovers, ['zang']);
+  assert.equal(countLabel(c), '2/5 + 1?');
+});
+
+test('age labels', () => {
+  assert.equal(ageLabel(86400), '1 dag');
+  assert.equal(ageLabel(10 * 86400), '10 dagen');
+  assert.equal(ageLabel(45 * 86400), '6 weken');
+  assert.equal(ageLabel(65 * 86400), '2 maanden');
+  assert.equal(ago(20_000), 'net');
+  assert.equal(ago(3 * 3600_000), '3 uur geleden');
+  assert.equal(ago(30 * 3600_000), 'gisteren');
 });

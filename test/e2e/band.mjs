@@ -98,6 +98,16 @@ try {
   check(ics.startsWith('text/calendar') && ics.includes('LOCATION:Café de Zon'), 'planner: calendar feed', ics.slice(0, 200));
   await B.ev(`document.getElementById('inspX').click()`);
 
+  // B's tap after A's visit: A gets a badge, and the cell + list are highlighted on reopening.
+  await A.send('Page.bringToFront');
+  await A.go('/liedjes');
+  check(await A.until(`return document.getElementById('planBadge').textContent==='1'&&!document.getElementById('planBadge').hidden`), 'planner: badge counts B\'s change', await A.ev(`return document.getElementById('planBadge').outerHTML`));
+  await A.click('[data-nav=planner]');
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('new')&&document.querySelector('.plchg')?.textContent.includes('Bas')`), 'planner: change since last visit highlighted', await A.ev(`return document.querySelector('.plchg')?.textContent`));
+  check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: badge cleared on visit');
+  await A.click('[data-a=seen]');
+  check(await A.until(`return !document.querySelector('.plchg')&&!document.querySelector('#plGrid .pp.new')`), 'planner: gezien clears the highlights');
+
   // Joining under an existing name warns first.
   await A.send('Page.bringToFront');
   await A.go('/band'); await A.click('[data-b=inv]');

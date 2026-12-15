@@ -426,6 +426,15 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 	st.DB.Exec(`UPDATE availability SET updated_at = ?, confirmed_at = ? WHERE member_id = ?`, old, old, aid)
 	b.do("POST", "/api/planner/seen", nil, nil)
 	before := unseen(b)
+	var stale struct {
+		MyStale int `json:"my_stale"`
+	}
+	var future0 int
+	st.DB.QueryRow(`SELECT count(*) FROM availability WHERE member_id = ? AND day >= ?`, aid, time.Now().Format("2006-01-02")).Scan(&future0)
+	a.do("GET", dec, nil, &stale)
+	if stale.MyStale != future0 || future0 < 1 {
+		t.Fatalf("my_stale = %d, want %d (the past one doesn't count)", stale.MyStale, future0)
+	}
 	var conf struct{ Confirmed int64 }
 	today := time.Now().Format("2006-01-02")
 	if code := a.do("POST", "/api/planner/confirm", map[string]any{"today": today, "month": future[:7]}, &conf); code != 200 || conf.Confirmed != 1 {
@@ -456,6 +465,11 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 	}
 	if n := unseen(b); n != before {
 		t.Fatalf("confirming showed up as a change: %d -> %d", before, n)
+	}
+	a.do("POST", "/api/planner/confirm", map[string]any{"today": today}, nil)
+	a.do("GET", dec, nil, &stale)
+	if stale.MyStale != 0 {
+		t.Fatalf("my_stale after confirm = %d", stale.MyStale)
 	}
 	// Repeating the same answer also only confirms.
 	set(a, future, "avond", "kan")

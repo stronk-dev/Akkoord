@@ -76,7 +76,8 @@ type Planner struct {
 	LastSeen  int64    `json:"last_seen"`
 	Changes   []Change `json:"changes"`
 	StaleDays int      `json:"stale_days"`
-	Now       int64    `json:"now"` // server time, unix ms
+	MyStale   int      `json:"my_stale"` // my answers from today on that are stale
+	Now       int64    `json:"now"`      // server time, unix ms
 }
 
 func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, error) {
@@ -164,6 +165,10 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	}
 	since := min(p.LastSeen, p.Now-RecentChanges.Milliseconds())
 	if p.Changes, err = s.changes(ctx, m, since, 200); err != nil {
+		return p, err
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM availability WHERE member_id = ? AND day >= date('now', 'localtime') AND confirmed_at < ?`,
+		m.ID, time.Now().Add(-StaleAfter).Unix()).Scan(&p.MyStale); err != nil {
 		return p, err
 	}
 	if markSeen {

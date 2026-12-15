@@ -76,3 +76,28 @@ export function monthGrid(key: string): string[] {
   for (let t = start; t <= end; t += 864e5) out.push(isoUTC(new Date(t)));
   return out;
 }
+
+// ---------- staleness ----------
+/** An answer for today or later that nobody re-confirmed within staleDays. */
+export const isStale = (day: string, confirmedAt: number, today: string, nowSec: number, staleDays: number) =>
+  day >= today && nowSec - confirmedAt > staleDays * 86400;
+/** For the quorum a stale "kan" only counts as "misschien". */
+export const effective = (a: Answer | undefined, stale: boolean): Answer | undefined => stale && a === 'kan' ? 'misschien' : a;
+
+/** "3 dagen", "7 weken", "2 maanden" */
+export function ageLabel(sec: number) {
+  const d = Math.max(0, Math.floor(sec / 86400));
+  if (d < 14) return d === 1 ? '1 dag' : `${d} dagen`;
+  if (d < 63) return `${Math.floor(d / 7)} weken`;
+  const m = Math.floor(d / 30);
+  return m === 1 ? '1 maand' : `${m} maanden`;
+}
+/** "net", "5 min geleden", "3 uur geleden", "gisteren", "4 dagen geleden" */
+export function ago(ms: number) {
+  const s = Math.max(0, ms / 1000);
+  if (s < 60) return 'net';
+  if (s < 3600) return `${Math.floor(s / 60)} min geleden`;
+  if (s < 86400) return `${Math.floor(s / 3600)} uur geleden`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? 'gisteren' : `${d} dagen geleden`;
+}
