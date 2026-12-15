@@ -318,3 +318,156 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 		t.Fatalf("merge gone member = %d", code)
 	}
 }
+
+func TestPlannerChangesSeenAndStale(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws1, _ := st.CreateWorkspace(ctx, "One")
+	ws2, _ := st.CreateWorkspace(ctx, "Two")
+	a := joined(t, ts, st, ws1, "Anna")
+	b := joined(t, ts, st, ws1, "Bas")
+	x := joined(t, ts, st, ws2, "X")
+	aid, bid := meID(a), meID(b)
+	unseen := func(c *client) int {
+		var u struct{ Count int }
+		if code := c.do("GET", "/api/planner/unseen", nil, &u); code != 200 {
+			t.Fatalf("unseen = %d", code)
+		}
+		return u.Count
+	}
+	set := func(c *client, day, part string, ans any) {
+		if code := c.do("PUT", "/api/planner/availability", map[string]any{"day": day, "part": part, "answer": ans}, nil); code != 204 {
+			t.Fatalf("set = %d", code)
+		}
+	}
+	type full struct {
+		plan
+		LastSeen  int64 `json:"last_seen"`
+		Changes   []store.Change
+		StaleDays int `json:"stale_days"`
+	}
+
+	// A opens the planner (marks seen); B changes things afterwards.
+	var p0 full
+	a.do("GET", dec+"&seen=1", nil, &p0)
+	if p0.StaleDays != 42 || len(p0.Changes) != 0 {
+		t.Fatalf("first visit = %+v", p0)
+	}
+	time.Sleep(5 * time.Millisecond)
+	set(b, "2026-12-20", "avond", "kan")
+	set(b, "2026-12-20", "avond", "misschien") // replaces the earlier change
+	set(b, "2026-12-21", "middag", "niet")
+	var e store.Event
+	b.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-22", "part": "avond", "kind": "repetitie"}, &e)
+	b.do("DELETE", "/api/planner/events/"+itoa(e.ID), nil, nil)
+	set(a, "2026-12-20", "middag", "kan") // own changes never count
+
+	if n := unseen(a); n != 4 {
+		t.Fatalf("A unseen = %d, want 4", n)
+	}
+	if n := unseen(b); n != 1 {
+		t.Fatalf("B unseen = %d, want 1 (A's answer)", n)
+	}
+	if n := unseen(x); n != 0 {
+		t.Fatalf("other band unseen = %d", n)
+	}
+
+	// Without seen=1 the visit isn't recorded; last_seen stays put.
+	var p1 full
+	a.do("GET", dec, nil, &p1)
+	if p1.LastSeen < p0.LastSeen || len(p1.Changes) != 4 || unseen(a) != 4 {
+		t.Fatalf("peek = last_seen %d->%d changes %+v", p0.LastSeen, p1.LastSeen, p1.Changes)
+	}
+	newer := 0
+	for _, c := range p1.Changes {
+		if c.Member != bid || c.Name != "Bas" {
+			t.Fatalf("change by %+v", c)
+		}
+		if c.At > p1.LastSeen {
+			newer++
+		}
+	}
+	if newer != 4 || p1.Changes[0].What != "geschrapt" || p1.Changes[0].EventKind != "repetitie" {
+		t.Fatalf("changes = %+v", p1.Changes)
+	}
+	// Opening with seen=1 returns the old last_seen, then the badge is clear.
+	var p2 full
+	a.do("GET", dec+"&seen=1", nil, &p2)
+	if p2.LastSeen != p1.LastSeen || len(p2.Changes) != 4 {
+		t.Fatalf("open = %d %d", p2.LastSeen, len(p2.Changes))
+	}
+	if n := unseen(a); n != 0 {
+		t.Fatalf("after visit unseen = %d", n)
+	}
+	var p3 full
+	a.do("GET", dec+"&seen=1", nil, &p3)
+	if p3.LastSeen <= p2.LastSeen {
+		t.Fatalf("last_seen did not move: %d", p3.LastSeen)
+	}
+	for _, c := range p3.Changes {
+		if c.At > p3.LastSeen {
+			t.Fatalf("still unseen after visit: %+v", c)
+		}
+	}
+	if len(p3.Changes) != 4 {
+		t.Fatalf("recent changes (3 days) should still be listed: %d", len(p3.Changes))
+	}
+	b.do("POST", "/api/planner/seen", nil, nil)
+	if n := unseen(b); n != 0 {
+		t.Fatalf("B after seen = %d", n)
+	}
+
+	// Staleness: an old answer stays old until confirmed; confirming is not a change.
+	future := time.Now().AddDate(0, 1, 0).Format("2006-01-02")
+	past := time.Now().AddDate(0, 0, -3).Format("2006-01-02")
+	set(a, future, "avond", "kan")
+	set(a, past, "avond", "kan")
+	old := time.Now().Add(-60 * 24 * time.Hour).Unix()
+	st.DB.Exec(`UPDATE availability SET updated_at = ?, confirmed_at = ? WHERE member_id = ?`, old, old, aid)
+	b.do("POST", "/api/planner/seen", nil, nil)
+	before := unseen(b)
+	var conf struct{ Confirmed int64 }
+	today := time.Now().Format("2006-01-02")
+	if code := a.do("POST", "/api/planner/confirm", map[string]any{"today": today, "month": future[:7]}, &conf); code != 200 || conf.Confirmed != 1 {
+		t.Fatalf("confirm month = %d %+v", code, conf)
+	}
+	if code := a.do("POST", "/api/planner/confirm", map[string]any{"today": "x"}, nil); code != 400 {
+		t.Fatalf("bad confirm = %d", code)
+	}
+	var p4 full
+	a.do("GET", "/api/planner?from="+past+"&to="+future, nil, &p4)
+	for _, av := range p4.Availability {
+		if av.Member != aid {
+			continue
+		}
+		if av.Updated != old {
+			t.Fatalf("confirm changed updated_at: %+v", av)
+		}
+		switch av.Day {
+		case future:
+			if av.Confirmed <= old {
+				t.Fatalf("future answer not confirmed: %+v", av)
+			}
+		case past:
+			if av.Confirmed != old {
+				t.Fatalf("past answer was confirmed: %+v", av)
+			}
+		}
+	}
+	if n := unseen(b); n != before {
+		t.Fatalf("confirming showed up as a change: %d -> %d", before, n)
+	}
+	// Repeating the same answer also only confirms.
+	set(a, future, "avond", "kan")
+	if n := unseen(b); n != before {
+		t.Fatalf("same answer showed up as a change: %d -> %d", before, n)
+	}
+	// Confirm without a month: all answers from today on (not the past one).
+	set(a, future, "middag", "niet")
+	var want int64
+	st.DB.QueryRow(`SELECT count(*) FROM availability WHERE member_id = ? AND day >= ?`, aid, today).Scan(&want)
+	st.DB.Exec(`UPDATE availability SET confirmed_at = ? WHERE member_id = ?`, old, aid)
+	if a.do("POST", "/api/planner/confirm", map[string]any{"today": today}, &conf); conf.Confirmed != want || want < 2 {
+		t.Fatalf("confirm all = %+v", conf)
+	}
+}

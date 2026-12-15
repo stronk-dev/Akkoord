@@ -4,7 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 )
+
+// StaleAfter: an answer nobody re-confirmed for this long counts as stale
+// (shown faded; a stale "kan" counts as "misschien" for the quorum).
+const StaleAfter = 6 * 7 * 24 * time.Hour
+
+// RecentChanges: changes by others this recent are marked in the grid.
+const RecentChanges = 3 * 24 * time.Hour
+
+const keepChanges = 60 * 24 * time.Hour
+
+func nowMS() int64 { return time.Now().UnixMilli() }
 
 // ErrConflict: the request is valid but refers to things that don't fit
 // together (e.g. merging members of different bands).
@@ -18,10 +30,24 @@ type PlanMember struct {
 }
 
 type Availability struct {
-	Member int64  `json:"member"`
-	Day    string `json:"day"`
-	Part   string `json:"part"`
-	Answer string `json:"answer"`
+	Member    int64  `json:"member"`
+	Day       string `json:"day"`
+	Part      string `json:"part"`
+	Answer    string `json:"answer"`
+	Updated   int64  `json:"updated_at"`
+	Confirmed int64  `json:"confirmed_at"`
+}
+
+// Change is one planner change by a member: an answer (what = the new answer
+// or "gewist") or an event (what = gepland/gewijzigd/geschrapt).
+type Change struct {
+	Member    int64  `json:"member"`
+	Name      string `json:"name"`
+	Day       string `json:"day"`
+	Part      string `json:"part"`
+	What      string `json:"what"`
+	EventKind string `json:"event_kind,omitempty"`
+	At        int64  `json:"at"` // unix ms
 }
 
 type Event struct {
@@ -46,6 +72,11 @@ type Planner struct {
 	Availability []Availability `json:"availability"`
 	Events       []Event        `json:"events"`
 	Feed         bool           `json:"feed"`
+	// LastSeen: when this member opened the planner before (unix ms).
+	LastSeen  int64    `json:"last_seen"`
+	Changes   []Change `json:"changes"`
+	StaleDays int      `json:"stale_days"`
+	Now       int64    `json:"now"` // server time, unix ms
 }
 
 func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, error) {
@@ -65,8 +96,11 @@ func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 	return out, rows.Err()
 }
 
-func (s *Store) Planner(ctx context.Context, ws int64, from, to string) (Planner, error) {
-	p := Planner{Members: []PlanMember{}, Availability: []Availability{}}
+// Planner loads a date range for member m. With markSeen it records this visit;
+// LastSeen is always the visit before.
+func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
+	ws := m.Workspace.ID
+	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL ORDER BY id`, ws)
 	if err != nil {
 		return p, err
@@ -105,14 +139,14 @@ func (s *Store) Planner(ctx context.Context, ws int64, from, to string) (Planner
 	if p.Required, err = column(ctx, s.DB, `SELECT role FROM required_roles WHERE workspace_id = ? ORDER BY role`, ws); err != nil {
 		return p, err
 	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer FROM availability a JOIN members m ON m.id = a.member_id
+	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at FROM availability a JOIN members m ON m.id = a.member_id
 		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		var a Availability
-		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer); err != nil {
+		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed); err != nil {
 			rows.Close()
 			return p, err
 		}
@@ -122,20 +156,144 @@ func (s *Store) Planner(ctx context.Context, ws int64, from, to string) (Planner
 	if p.Events, err = s.events(ctx, `e.workspace_id = ? AND e.day BETWEEN ? AND ?`, ws, from, to); err != nil {
 		return p, err
 	}
-	err = s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed)
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed); err != nil {
+		return p, err
+	}
+	if p.LastSeen, err = s.lastSeen(ctx, m.ID); err != nil {
+		return p, err
+	}
+	since := min(p.LastSeen, p.Now-RecentChanges.Milliseconds())
+	if p.Changes, err = s.changes(ctx, m, since, 200); err != nil {
+		return p, err
+	}
+	if markSeen {
+		err = s.MarkPlannerSeen(ctx, m.ID)
+	}
 	return p, err
 }
 
-// SetAvailability stores a member's answer; answer "" clears it.
-func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer string) error {
-	if answer == "" {
-		_, err := s.DB.ExecContext(ctx, `DELETE FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part)
+// lastSeen: the member's previous planner visit; before the first, when they joined.
+func (s *Store) lastSeen(ctx context.Context, member int64) (int64, error) {
+	var t int64
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(planner_seen_at, created_at * 1000) FROM members WHERE id = ?`, member).Scan(&t)
+	return t, err
+}
+
+func (s *Store) MarkPlannerSeen(ctx context.Context, member int64) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE members SET planner_seen_at = max(coalesce(planner_seen_at, 0), ?) WHERE id = ?`, nowMS(), member)
+	return err
+}
+
+// changes lists what other active members of m's band changed after since, newest first.
+func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) ([]Change, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.member_id, mb.display_name, c.day, c.part, c.what, coalesce(c.event_kind, ''), c.at
+		FROM planner_changes c JOIN members mb ON mb.id = c.member_id
+		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL
+		ORDER BY c.at DESC, c.id DESC LIMIT ?`, m.Workspace.ID, m.ID, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Change{}
+	for rows.Next() {
+		var c Change
+		if err := rows.Scan(&c.Member, &c.Name, &c.Day, &c.Part, &c.What, &c.EventKind, &c.At); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// Unseen counts changes by others since the member last opened the planner.
+func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
+	since, err := s.lastSeen(ctx, m.ID)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
+		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
+	return n, err
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// logChange records a change; for answers only the latest per member/day/part is kept.
+func logChange(ctx context.Context, db execer, m Member, day, part, what, eventKind string) error {
+	if eventKind == "" {
+		if _, err := db.ExecContext(ctx, `DELETE FROM planner_changes WHERE member_id = ? AND day = ? AND part = ? AND event_kind IS NULL`, m.ID, day, part); err != nil {
+			return err
+		}
+	}
+	t := nowMS()
+	if _, err := db.ExecContext(ctx, `INSERT INTO planner_changes(workspace_id, member_id, day, part, what, event_kind, at) VALUES (?,?,?,?,?,?,?)`,
+		m.Workspace.ID, m.ID, day, part, what, nullable(eventKind), t); err != nil {
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at) VALUES (?,?,?,?,?,?)
-		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at`,
-		m.Workspace.ID, m.ID, day, part, answer, now())
+	_, err := db.ExecContext(ctx, `DELETE FROM planner_changes WHERE workspace_id = ? AND at < ?`, m.Workspace.ID, t-keepChanges.Milliseconds())
 	return err
+}
+
+// ConfirmAvailability re-confirms the member's answers from today on (in one
+// month "YYYY-MM" if given) without counting as a change for others.
+func (s *Store) ConfirmAvailability(ctx context.Context, m Member, today, month string) (int64, error) {
+	q := `UPDATE availability SET confirmed_at = ? WHERE member_id = ? AND day >= ?`
+	args := []any{now(), m.ID, today}
+	if month != "" {
+		q += ` AND substr(day, 1, 7) = ?`
+		args = append(args, month)
+	}
+	res, err := s.DB.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// SetAvailability stores a member's answer; answer "" clears it. Giving the
+// same answer again only re-confirms it.
+func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer string) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var old string
+	err = tx.QueryRowContext(ctx, `SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part).Scan(&old)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	t := now()
+	switch {
+	case old == answer && answer != "":
+		_, err = tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ? WHERE member_id = ? AND day = ? AND part = ?`, t, m.ID, day, part)
+		if err != nil {
+			return err
+		}
+		return tx.Commit()
+	case old == answer:
+		return nil // nothing to clear
+	case answer == "":
+		_, err = tx.ExecContext(ctx, `DELETE FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part)
+	default:
+		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at`,
+			m.Workspace.ID, m.ID, day, part, answer, t, t)
+	}
+	if err != nil {
+		return err
+	}
+	what := answer
+	if what == "" {
+		what = "gewist"
+	}
+	if err := logChange(ctx, tx, m, day, part, what, ""); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) replaceRoles(ctx context.Context, del, ins string, key int64, roles []string) error {
@@ -238,6 +396,9 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 		return Event{}, err
 	}
 	id, _ := res.LastInsertId()
+	if err := logChange(ctx, s.DB, m, e.Day, e.Part, "gepland", e.Kind); err != nil {
+		return Event{}, err
+	}
 	return s.Event(ctx, m.Workspace.ID, id)
 }
 
@@ -259,18 +420,19 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if n, _ := res.RowsAffected(); n == 0 {
 		return cur, ErrStale
 	}
-	return cur, nil
+	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
 }
 
-func (s *Store) DeleteEvent(ctx context.Context, ws, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ?`, ws, id)
+func (s *Store) DeleteEvent(ctx context.Context, m Member, id int64) error {
+	var day, part, kind string
+	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? RETURNING day, part, kind`, m.Workspace.ID, id).Scan(&day, &part, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return logChange(ctx, s.DB, m, day, part, "geschrapt", kind)
 }
 
 // ---------- calendar feed ----------
@@ -339,8 +501,9 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64) error {
 		`UPDATE events SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE events SET updated_by = ?2 WHERE updated_by = ?1`,
 		`UPDATE calendar_feeds SET created_by = ?2 WHERE created_by = ?1`,
-		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at)
-			SELECT workspace_id, ?2, day, part, answer, updated_at FROM availability WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at)
+			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at FROM availability WHERE member_id = ?1`,
+		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO member_roles(member_id, role) SELECT ?2, role FROM member_roles WHERE member_id = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {

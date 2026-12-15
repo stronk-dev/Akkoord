@@ -59,7 +59,7 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Sprintf("range must be 0..%d days", maxPlannerDays))
 		return
 	}
-	p, err := s.st.Planner(r.Context(), member(r).Workspace.ID, from, to)
+	p, err := s.st.Planner(r.Context(), member(r), from, to, r.URL.Query().Get("seen") == "1")
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -117,6 +117,49 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"roles": roles})
 	}
+}
+
+// unseen: how many planner changes by others since my last visit (rail badge).
+func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
+	n, err := s.st.Unseen(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
+}
+
+func (s *server) plannerSeen(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.MarkPlannerSeen(r.Context(), member(r).ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// confirmAvailability re-confirms my answers from today on (or in one month).
+// The client sends its own today, so time zones can't shift it.
+func (s *server) confirmAvailability(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Today string `json:"today"`
+		Month string `json:"month"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Today == "" {
+		req.Today = time.Now().Format("2006-01-02")
+	}
+	if !validDay(req.Today) || (req.Month != "" && !validDay(req.Month+"-01")) {
+		writeErr(w, http.StatusBadRequest, "bad today or month")
+		return
+	}
+	n, err := s.st.ConfirmAvailability(r.Context(), member(r), req.Today, req.Month)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"confirmed": n})
 }
 
 // ---------- events ----------
@@ -219,7 +262,7 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.st.DeleteEvent(r.Context(), member(r).Workspace.ID, id); err != nil {
+	if err := s.st.DeleteEvent(r.Context(), member(r), id); err != nil {
 		eventErr(w, err)
 		return
 	}
