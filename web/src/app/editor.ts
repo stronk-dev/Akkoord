@@ -153,7 +153,8 @@ function onPopClick(e: MouseEvent) {
 // ---------- edits (through the undo stack where possible) ----------
 function replaceRange(from: number, to: number, text: string, caret = from + text.length) {
   ta.focus(); ta.setSelectionRange(from, to);
-  if (!document.execCommand?.('insertText', false, text)) { // fallback: no native undo
+  // execCommand types into whatever has focus: only use it when the textarea really has it (it may be hidden).
+  if (document.activeElement !== ta || !document.execCommand?.('insertText', false, text)) { // fallback: no native undo
     ta.setRangeText(text, from, to, 'end');
     ta.dispatchEvent(new Event('input'));
   }
@@ -201,6 +202,24 @@ function insertField(key: string) {
   const at = metaEnd(), name = f.names[0][0].toUpperCase() + f.names[0].slice(1);
   const ins = (at ? '\n' : '') + `${name}: `;
   replaceRange(at, at, ins);
+}
+/** Adds a "Key: value" line at the end of the metadata block (undoable, saves like typing). */
+export function addMeta(name: string, value: string) {
+  // Right after the last "Key: value" line above the first section; else at the end of the head.
+  const lines = ta.value.split('\n');
+  let h = kinds.findIndex(k => k.kind === 'header'); if (h < 0) h = lines.length;
+  let last = -1;
+  for (let i = 0; i < h; i++) if (/^[\p{L}][\p{L} ]*:\s*\S/u.test(lines[i]) && !/^https?:/.test(lines[i])) last = i;
+  const at = last >= 0 ? lines.slice(0, last + 1).join('\n').length : metaEnd();
+  replaceRange(at, at, (at ? '\n' : '') + `${name}: ${value}`);
+}
+/** Removes the first metadata line whose value is exactly value. */
+export function removeMetaValue(value: string) {
+  const lines = ta.value.split('\n'), i = lines.findIndex(l => /^[\p{L} ]+:\s*/u.test(l) && l.replace(/^[^:]+:\s*/, '').trim() === value);
+  if (i < 0) return false;
+  const from = lines.slice(0, i).join('\n').length + (i ? 1 : 0);
+  replaceRange(i ? from - 1 : from, from + lines[i].length + (i ? 0 : 1), '');
+  return true;
 }
 function insertSection(name: string) {
   const used = kinds.map((k, i) => k.kind === 'header' ? (/\[([^\]]+)\]/.exec(lineAt(i)) ?? [])[1] : '').filter(Boolean) as string[];

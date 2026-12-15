@@ -238,6 +238,14 @@ export function openDock() {
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
 }
+/** Plays one of the song's links in the dock right away (opens the dock if needed). */
+export async function playLink(url: string) {
+  if (!dock) openDock();
+  const i = (song.meta.link || '').split('\n').map(l => l.trim()).filter(l => mediaOf(l)).indexOf(url.trim());
+  if (i < 0) return false;
+  await choose('m' + i);
+  return true;
+}
 export function closeDock() {
   if (!dock) return;
   stopAll(); clearInterval(timer); watch.disconnect();

@@ -19,8 +19,9 @@ import { $, esc, api, app, load, store, uid, settings, setSetting, look, notatio
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop } from './editor.ts';
-import { initFollow, playButton } from './follow.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue } from './editor.ts';
+import { mediaOf } from '../song/media.ts';
+import { initFollow, playButton, playLink } from './follow.ts';
 import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
 import { shareScat } from './scat.ts';
@@ -313,7 +314,10 @@ function drawHead() {
   $('sTitle').textContent = t;
   $('sSub').textContent = headInfo(song).sub;
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
-  $('sLinks').innerHTML = links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') + playButton();
+  $('sLinks').innerHTML = links.map(l => mediaOf(l)
+    ? `<a href="${esc(l)}" data-link="${esc(l)}" data-inapp data-tip="Speelt ${esc(linkName(l))} hier in de app af; het blad volgt mee. Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('play')} ${esc(linkName(l))}</a>`
+    : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
+    (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Luisteren: link toevoegen'}</button>`) + playButton();
   document.title = `${t} · Akkoord`;
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
@@ -327,6 +331,39 @@ function drawHead() {
   drawPanes();
 }
 
+/** "Link toevoegen": paste a link, or search the big services (opens a new tab; nothing is fetched). */
+function linkPop(anchor: HTMLElement) {
+  document.querySelector('.linkpop')?.remove();
+  const q = encodeURIComponent([song.title, song.meta.artist].filter(Boolean).join(' '));
+  const m = document.createElement('div');
+  m.className = 'pop linkpop';
+  m.innerHTML = `<form class="row"><input id="lpUrl" placeholder="Plak een link (YouTube, YouTube Music, Spotify, …)" aria-label="Link"><button class="pri">Toevoegen</button></form>
+    <p class="small" id="lpHint">YouTube en Spotify spelen in de app mee (Meespelen); andere links openen in een nieuw tabblad.</p>
+    <div class="small">Nog niet gevonden? Zoek op:</div>
+    <div class="row"><a class="sm" target="_blank" rel="noopener noreferrer" href="https://music.youtube.com/search?q=${q}">YouTube Music</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://open.spotify.com/search/${q}">Spotify</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${q}">YouTube</a></div>
+    <p class="small">Kopieer daar de link (Delen › Link kopiëren) en plak hem hierboven.</p>`;
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(innerWidth - m.offsetWidth - 6, r.left)) + 'px'; m.style.top = r.bottom + 6 + 'px';
+  const inp = m.querySelector<HTMLInputElement>('#lpUrl')!;
+  inp.focus();
+  inp.oninput = () => {
+    const v = inp.value.trim(), md = mediaOf(v);
+    $('lpHint').textContent = !v ? 'YouTube en Spotify spelen in de app mee (Meespelen); andere links openen in een nieuw tabblad.'
+      : md ? `${md.kind === 'youtube' ? (/music\.youtube/.test(v) ? 'YouTube Music' : 'YouTube') : 'Spotify'}: speelt mee in de app.` : /^https?:\/\//.test(v) ? `${linkName(v)}: opent in een nieuw tabblad.` : 'Dat lijkt geen link (begint met https://).';
+  };
+  const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('pointerdown', close, true) };
+  setTimeout(() => document.addEventListener('pointerdown', close, true));
+  m.onkeydown = e => { if (e.key === 'Escape') close() };
+  m.querySelector('form')!.onsubmit = e => {
+    e.preventDefault();
+    const v = inp.value.trim();
+    if (!/^https?:\/\/\S+$/.test(v)) { $('lpHint').textContent = 'Plak een volledige link, beginnend met https://'; return }
+    if ((song.meta.link || '').split('\n').map(s => s.trim()).includes(v)) { toast('Die link staat er al.'); close(); return }
+    addMeta('Link', v); close();
+    toast(`${linkName(v)} toegevoegd.`, 3000, 'nod');
+  };
+}
 function linkName(u: string) {
   const h = (() => { try { return new URL(u).hostname } catch { return '' } })();
   return /spotify/.test(h) ? 'Spotify' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
@@ -1173,6 +1210,20 @@ function bind() {
     return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }] : null;
   });
   onCtx($('gm'), matrixCtx);
+  $('sLinks').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('#sAddLink'); if (b) { linkPop(b); return }
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');
+    if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); playLink(a.dataset.link!) }
+  });
+  onCtx($('sLinks'), t => {
+    const a = t.closest<HTMLAnchorElement>('[data-link]'); if (!a) return null;
+    const url = a.dataset.link!, md = mediaOf(url);
+    const items: CtxItem[] = [{ label: linkName(url) }, { label: 'Openen in nieuw tabblad', icon: 'open', run: () => open(url, '_blank', 'noopener') }];
+    if (md) items.splice(1, 0, { label: 'Hier afspelen', icon: 'play', run: () => playLink(url) });
+    items.push({ label: 'Link kopiëren', icon: 'copy', run: () => navigator.clipboard?.writeText(url).then(() => toast('Link gekopieerd.')) });
+    if (!viewing) items.push('-', { label: 'Link verwijderen', icon: 'x', danger: true, run: () => { if (removeMetaValue(url)) toast('Link verwijderd.') } });
+    return items;
+  });
   onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null });
   $('pages').addEventListener('click', e => {
     const c = chordFromEvent(e); if (!c) return;

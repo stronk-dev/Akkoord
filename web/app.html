@@ -195,6 +195,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .stitle{display:flex;flex-direction:column;margin-right:8px;max-width:340px}
 #sTitle{font-size:19px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sLinks{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:3px;font-size:12.5px}#sLinks:empty{display:none}#sLinks a{white-space:nowrap}
 .ssub{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sBack{display:none}
 #sStatus.warn{color:var(--acc)}
@@ -451,6 +452,7 @@ textarea#src:focus-visible{outline:none}
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
 #stageBar{position:fixed;left:0;right:0;bottom:0;height:4px;z-index:51;background:#0001}#stageBar i{display:block;height:100%;width:0;background:var(--acc)}
 /* ---- play-along dock (follow.ts) ---- */
+#sLinks .lnk+.lnk{margin-left:4px}.linkpop{width:min(420px,calc(100vw - 12px));max-width:none}.linkpop input{flex:1;min-width:0}.linkpop .row a{text-decoration:none}
 #sLinks .lnk{min-height:26px;padding:0 8px;font-size:12.5px;vertical-align:middle}#sLinks .lnk .ic{width:15px;height:15px}
 #dock{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:53;width:min(820px,calc(100vw - 16px));background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:8px 10px;display:grid;gap:6px;font-size:13.5px}
 body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
@@ -516,7 +518,7 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
     <section class="song" aria-label="Liedje">
       <div class="sbar">
         <button id="sBack" aria-label="Terug naar de lijst"><span data-ic="back"></span></button>
-        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sLinks"></span> <span id="sStatus" role="status"></span></span></div>
+        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span><span id="sLinks"></span></div>
         <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Uitzoeken, dan Suggestie, Oefenen en Klaar. Iedereen ziet het in de lijst."></button>
         <button id="sDn" class="sm" data-tip="Transponeer het liedje een halve toon omlaag (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" data-tip="Transponeer het liedje een halve toon omhoog (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omhoog">+½</button>
         <span class="sp"></span>
