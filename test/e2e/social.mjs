@@ -21,6 +21,11 @@ try {
   await A.go('/overleg');
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/overleg/')&&document.querySelector('#vTalk .tkh')?.textContent==='Algemeen'`), 'overleg: opens on Algemeen', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), innerWidth, matchMedia('(min-width:761px)').matches, document.querySelector('#vTalk .tkside')?.textContent.slice(0,80)]`));
   check(await A.ev(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent);return ['Algemeen','Kroeg','Aanhang'].every(n=>t.some(x=>x.includes(n)))`), 'channels: Algemeen, Kroeg and Aanhang');
+  // The Aanhang channel explains its audience on the header label, not with a banner above the chat.
+  await A.ev(`[...document.querySelectorAll('#vTalk .tkside .tch')].find(a=>a.textContent.includes('Aanhang')).click()`);
+  check(await A.until(`const h=document.querySelector('#vTalk .tkh');return h&&h.textContent==='Aanhang'&&!/lezen ook|zodra die er zijn/.test(document.getElementById('vTalk').textContent)&&/aanhang/i.test(h.parentElement.querySelector('[data-tip]')?.dataset.tip||'')`), 'aanhang: no banner, the audience is explained on the header label');
+  await A.ev(`[...document.querySelectorAll('#vTalk .tkside .tch')].find(a=>a.textContent.includes('Algemeen')).click()`);
+  await A.until(`return document.querySelector('#vTalk .tkh')?.textContent==='Algemeen'`);
   const alg = +(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').split('/')[2]`));
   // A hidden Overleg takes no room above the views after it (Grepen sat 850px down).
   await A.go('/grepen');
