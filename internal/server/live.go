@@ -97,7 +97,7 @@ func topicOf(path string) string {
 	}
 	t, _, _ := strings.Cut(rest, "/")
 	switch t {
-	case "songs", "setlists", "sheets", "planner", "members", "ink":
+	case "songs", "setlists", "sheets", "planner", "members", "ink", "agenda", "comments", "polls":
 		return t
 	}
 	return ""

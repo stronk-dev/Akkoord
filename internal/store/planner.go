@@ -517,6 +517,13 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64) error {
 		`UPDATE OR IGNORE ink SET layer = ?2 WHERE layer = ?1`,
 		`DELETE FROM ink WHERE layer = ?1`,
 		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
+		// Overleg: authorship moves; votes too, unless the remaining member voted.
+		`UPDATE comments SET author_id = ?2 WHERE author_id = ?1`,
+		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
+		`UPDATE polls SET created_by = ?2 WHERE created_by = ?1`,
+		`INSERT OR IGNORE INTO poll_votes(poll_id, member_id, choice, at) SELECT poll_id, ?2, choice, at FROM poll_votes WHERE member_id = ?1`,
+		`INSERT INTO comment_reads(member_id, song_id, seen_at) SELECT ?2, song_id, seen_at FROM comment_reads WHERE member_id = ?1
+			ON CONFLICT(member_id, song_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {
