@@ -3,6 +3,7 @@
 // Play goes through the whole set on stage; print makes one bundle.
 
 import { $, esc, api, app, toast, arm, on } from './core.ts';
+import { onLive } from './live.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { transposeKey } from '../song/chord.ts';
@@ -226,9 +227,13 @@ export async function showSets(id: number | null) {
 export function initSets() {
   bind();
   on('me', () => { cur = null; sets = []; docs.clear() });
-  addEventListener('visibilitychange', async () => {
-    if (document.hidden || !app.me || !$('vSets').classList.contains('active') || dirty || saving || !cur) return;
+  const pull = async () => {
+    if (document.hidden || !app.me || !$('vSets').classList.contains('active')) return;
+    await refresh(); drawList();
+    if (dirty || saving || !cur) return;
     const r = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
     if (r.ok && cur && r.j.id === cur.id && r.j.rev !== cur.rev && !dirty) { Object.assign(cur, r.j); drawMain(); drawList() }
-  });
+  };
+  addEventListener('visibilitychange', pull);
+  onLive(e => { if (e.type === 'changed' && (e.topic === 'setlists' || e.topic === 'songs')) pull() });
 }

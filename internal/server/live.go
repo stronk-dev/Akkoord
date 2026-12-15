@@ -1,0 +1,237 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The live channel: one Server-Sent Events stream per open page (GET /api/live),
+// small POSTs upstream (POST /api/live). Everything is per band and in memory;
+// nothing here is stored. Used for "something changed" pings after saves,
+// presence, and relayed ephemeral events (the ink pointer, stage follow).
+//
+// Behind Cloudflare: text/event-stream is passed through unbuffered as long as
+// bytes keep flowing, hence the heartbeat well under its 100 s idle limit.
+
+const (
+	liveHeartbeat = 25 * time.Second
+	liveMaxAge    = 15 * time.Minute // streams end now and then; EventSource reconnects
+	liveMaxConns  = 400
+	liveMaxBody   = 16 << 10
+)
+
+type liveEvent struct {
+	Type   string          `json:"type"`             // changed | presence | relay
+	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | ...
+	Path   string          `json:"path,omitempty"`   // the API path that changed
+	By     string          `json:"by,omitempty"`     // display name
+	Member int64           `json:"member,omitempty"` // member id
+	Client string          `json:"client,omitempty"` // the sending page, so it can skip its own echo
+	Data   json.RawMessage `json:"data,omitempty"`   // relay payload, opaque to the server
+	Here   []livePresence  `json:"here,omitempty"`   // presence list
+}
+
+type livePresence struct {
+	Client string `json:"client"`
+	Member int64  `json:"member"`
+	Name   string `json:"name"`
+	Where  string `json:"where,omitempty"` // e.g. "/liedjes/12"
+}
+
+type liveConn struct {
+	ws    int64
+	pres  livePresence
+	ch    chan []byte
+}
+
+type hub struct {
+	mu      sync.Mutex
+	conns   map[*liveConn]struct{}
+	closing chan struct{}
+	once    sync.Once
+}
+
+func newHub() *hub { return &hub{conns: map[*liveConn]struct{}{}, closing: make(chan struct{})} }
+
+func (h *hub) close() { h.once.Do(func() { close(h.closing) }) }
+
+// publish sends ev to every stream of workspace ws. Slow streams drop events
+// rather than block (the client re-syncs by polling anyway).
+func (h *hub) publish(ws int64, ev liveEvent) {
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.ws != ws {
+			continue
+		}
+		select {
+		case c.ch <- msg:
+		default:
+		}
+	}
+}
+
+func (h *hub) presence(ws int64) {
+	h.mu.Lock()
+	here := []livePresence{}
+	for c := range h.conns {
+		if c.ws == ws {
+			here = append(here, c.pres)
+		}
+	}
+	h.mu.Unlock()
+	h.publish(ws, liveEvent{Type: "presence", Here: here})
+}
+
+// topicOf names what a successful mutating API call changed, or "".
+func topicOf(path string) string {
+	rest, ok := strings.CutPrefix(path, "/api/")
+	if !ok {
+		return ""
+	}
+	t, _, _ := strings.Cut(rest, "/")
+	switch t {
+	case "songs", "setlists", "sheets", "planner", "members", "ink":
+		return t
+	}
+	return ""
+}
+
+// clientID is the page's own random id, sent as X-Akkoord-Client.
+func clientID(r *http.Request) string {
+	c := r.Header.Get("X-Akkoord-Client")
+	if c == "" {
+		c = r.URL.Query().Get("client")
+	}
+	if len(c) > 40 {
+		c = c[:40]
+	}
+	return c
+}
+
+func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		writeErr(w, http.StatusInternalServerError, "streaming unsupported")
+		return
+	}
+	where := r.URL.Query().Get("where")
+	if len(where) > 120 {
+		where = where[:120]
+	}
+	c := &liveConn{ws: m.Workspace.ID, ch: make(chan []byte, 64),
+		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
+	s.hub.mu.Lock()
+	if len(s.hub.conns) >= liveMaxConns {
+		s.hub.mu.Unlock()
+		writeErr(w, http.StatusServiceUnavailable, "too many live connections")
+		return
+	}
+	s.hub.conns[c] = struct{}{}
+	s.hub.mu.Unlock()
+	defer func() {
+		s.hub.mu.Lock()
+		delete(s.hub.conns, c)
+		s.hub.mu.Unlock()
+		s.hub.presence(c.ws)
+	}()
+
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store, no-transform")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprint(w, "retry: 3000\n\n")
+	fl.Flush()
+	s.hub.presence(c.ws)
+
+	beat := time.NewTicker(liveHeartbeat)
+	defer beat.Stop()
+	end := time.After(liveMaxAge)
+	for {
+		select {
+		case msg := <-c.ch:
+			if _, err := w.Write(msg); err != nil {
+				return
+			}
+			fl.Flush()
+		case <-beat.C:
+			if _, err := fmt.Fprint(w, ": hb\n\n"); err != nil {
+				return
+			}
+			fl.Flush()
+		case <-end:
+			return
+		case <-s.hub.closing:
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+// livePost relays an ephemeral event to the rest of the band: {data: any}.
+// The server only adds who sent it.
+func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	var in struct {
+		Data  json.RawMessage `json:"data"`
+		Where *string         `json:"where"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, liveMaxBody)
+	if !readJSON(w, r, &in) {
+		return
+	}
+	client := clientID(r)
+	if in.Where != nil { // presence update: where this page is now
+		where := *in.Where
+		if len(where) > 120 {
+			where = where[:120]
+		}
+		s.hub.mu.Lock()
+		for c := range s.hub.conns {
+			if c.ws == m.Workspace.ID && c.pres.Client == client && client != "" {
+				c.pres.Where = where
+			}
+		}
+		s.hub.mu.Unlock()
+		s.hub.presence(m.Workspace.ID)
+	}
+	if len(in.Data) > 0 {
+		s.hub.publish(m.Workspace.ID, liveEvent{Type: "relay", By: m.DisplayName, Member: m.ID, Client: client, Data: in.Data})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// recorder remembers the status a handler wrote.
+type recorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+func (r *recorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}

@@ -5,6 +5,7 @@ import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, 
 import { initSongs, showSongs } from './songs.ts';
 import { fillIcons } from './icons.ts';
 import { initOffline, noteNet } from './offline.ts';
+import { initLive } from './live.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
@@ -148,6 +149,7 @@ applyTheme();
 initTips();
 setNetHook(noteNet);
 initOffline();
+initLive();
 fillIcons();
 initSongs();
 initSets();
