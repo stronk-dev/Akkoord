@@ -40,6 +40,7 @@ const P: Record<string, string> = {
   metro: '<path d="M9.5 3h5l4 18h-13z"/><path d="M12 15l5-9"/><path d="M8 17h8"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><circle cx="10.5" cy="16" r="2"/><path d="M12.5 16v-6l3 1"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   auto: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8M13 9l3 3-3 3"/>',
   wave: '<path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/>',
   prev: '<path d="M6 5v14"/><path d="M18 5L9 12l9 7z"/>',

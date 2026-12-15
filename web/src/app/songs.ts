@@ -25,6 +25,7 @@ import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
 import { shareScat } from './scat.ts';
 import { practiceSong } from './practice.ts';
+import { talkSong, talkDots } from './overleg.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
@@ -304,6 +305,7 @@ function drawHead() {
     st.innerHTML = `<span class="k">Status</span>${icon(STATUS_IC[info.status], '')}<span>${statusLabel(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
+  talkSong(info?.id ?? null);
   drawPanes();
 }
 
@@ -343,6 +345,7 @@ function drawList() {
     }).join('') || '<li class="small pad">Nog geen liedjes.</li>') + '</ul>';
   }
   $('sList').innerHTML = h;
+  talkDots($('sList'));
   $('sAnon').hidden = !!app.me;
 }
 
