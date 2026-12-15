@@ -55,8 +55,8 @@ async function apply(theirs: Remote, tries = 3) {
 }
 
 function changed() {
+  keep({ ...state, dirty: true }); // also signed out: merged in when this member signs in again
   if (!mine()) return;
-  keep({ ...state, dirty: true });
   clearTimeout(timer);
   timer = window.setTimeout(pull, 700);
 }
