@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { byChoice, state, applyLabel, anchors, filterThreads, cleanLink, turnout, type Thread } from './threads.ts';
+
+const th = (p: Partial<Thread>): Thread => ({ id: 1, kind: 'topic', title: 'x', created_by: 1, creator: 'A', created_at: 0, last_at: 0, messages: 0, unread: 0, ...p });
+
+test('votes grouped per choice', () => {
+  const g = byChoice([{ member: 1, name: 'Anna', choice: 'ja' }, { member: 2, name: 'Bas', choice: 'neutraal' }, { member: 3, name: 'Cor', choice: 'ja' }]);
+  assert.deepEqual(g.ja.map(v => v.name), ['Anna', 'Cor']);
+  assert.deepEqual(g.nee, []);
+  assert.deepEqual(g.neutraal.map(v => v.name), ['Bas']);
+  assert.deepEqual(byChoice(), { ja: [], nee: [], neutraal: [] });
+});
+
+test('proposal state and what applying does', () => {
+  assert.equal(state(th({})), null);
+  assert.equal(applyLabel(th({})), null);
+  const add = th({ kind: 'add', result: 'open', votes: [], members: 3 });
+  assert.equal(state(add), 'open');
+  assert.equal(applyLabel(add), null);
+  assert.equal(turnout({ ...add, votes: [{ member: 1, name: 'A', choice: 'ja' }] }), '1 van 3 gestemd');
+  assert.equal(state({ ...add, result: 'verworpen' }), 'rejected');
+  assert.equal(applyLabel({ ...add, result: 'verworpen' }), null);
+  assert.equal(applyLabel({ ...add, result: 'aangenomen' }), 'Liedje aanmaken');
+  assert.equal(applyLabel({ ...add, result: 'aangenomen', song: 4 }), 'Naar Uitzoeken');
+  assert.equal(applyLabel(th({ kind: 'drop', song: 4, result: 'aangenomen' })), 'Naar het archief');
+  // Closed: applied or not, never applicable again.
+  assert.equal(state({ ...add, result: 'aangenomen', closed_at: 5, outcome: 'applied' }), 'applied');
+  assert.equal(state({ ...add, result: 'aangenomen', closed_at: 5, outcome: 'closed' }), 'closed');
+  assert.equal(applyLabel({ ...add, result: 'aangenomen', closed_at: 5, outcome: 'closed' }), null);
+});
+
+test('anchors become links', () => {
+  const t = th({ song: 3, song_title: 'Zon', section: 'Brug', setlist: 2, setlist_name: 'Zaterdag', event: 9, event_day: '2026-12-20' });
+  assert.deepEqual(anchors(t).map(a => [a.kind, a.label, a.href]), [
+    ['song', 'Zon', '/liedjes/3'], ['section', 'Brug', undefined], ['setlist', 'Zaterdag', '/setlijsten/2'], ['event', 'Repetitie 20 dec', '/repetitie/9']]);
+  assert.deepEqual(anchors(t, false).map(a => a.kind), ['section', 'setlist', 'event']);
+  assert.deepEqual(anchors(th({})), []);
+});
+
+test('list filters', () => {
+  const ts = [th({ id: 1, unread: 2 }), th({ id: 2, kind: 'add', closed_at: 3 }), th({ id: 3, kind: 'drop' }), th({ id: 4 })];
+  assert.deepEqual(filterThreads(ts, '').map(t => t.id), [1, 2, 3, 4]);
+  assert.deepEqual(filterThreads(ts, 'ongelezen').map(t => t.id), [1]);
+  assert.deepEqual(filterThreads(ts, 'voorstellen').map(t => t.id), [3, 2]); // open ones first
+});
+
+test('links: http(s) only', () => {
+  assert.equal(cleanLink('  '), '');
+  assert.equal(cleanLink(' https://example.com/x '), 'https://example.com/x');
+  assert.equal(cleanLink('javascript:alert(1)'), null);
+  assert.equal(cleanLink('geen link'), null);
+});
