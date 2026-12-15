@@ -1,0 +1,80 @@
+// The server's multi-resolution peaks (DESIGN §9), for zooming into long
+// recordings: levels of 256/1024/4096 samples per pair at the peak rate,
+// fetched in blocks as the view needs them and kept for the session. Without
+// server peaks the waveform uses the stored overview (4000 pairs).
+
+import { pickLevel, envelopeOf, type Envelope, type PeakLevel } from '../music/recedit.ts';
+
+const BLOCK = 4096; // pairs per request
+interface Info { rate: number; levels: PeakLevel[] }
+const infos = new Map<number, Promise<Info | null>>();
+const known = new Map<number, Info | null>();
+const blocks = new Map<string, Int8Array | 'loading'>();
+let onLoad: () => void = () => {};
+
+/** Redraw when a block arrives. */
+export function onPeaks(f: () => void) { onLoad = f }
+
+/** The levels of recording id (once per session; null when the server has none). */
+export function levelsOf(id: number): Promise<Info | null> {
+  let p = infos.get(id);
+  if (!p) {
+    p = fetch(`/api/recordings/${id}/peaks`, { credentials: 'same-origin' })
+      .then(r => r.ok ? r.json() as Promise<Info> : null).catch(() => null)
+      .then(i => { known.set(id, i && i.levels.length ? i : null); return known.get(id)! });
+    infos.set(id, p);
+  }
+  return p;
+}
+/** Forget a recording's peaks (they were made or changed). */
+export function forgetPeaks(id: number) {
+  infos.delete(id); known.delete(id);
+  for (const k of [...blocks.keys()]) if (k.startsWith(id + ':')) blocks.delete(k);
+}
+
+function block(id: number, spp: number, b: number): Int8Array | null {
+  const key = `${id}:${spp}:${b}`, have = blocks.get(key);
+  if (have instanceof Int8Array) return have;
+  if (!have) {
+    blocks.set(key, 'loading');
+    fetch(`/api/recordings/${id}/peaks?spp=${spp}&start=${b * BLOCK}&count=${BLOCK}`, { credentials: 'same-origin' })
+      .then(r => r.ok ? r.arrayBuffer() : Promise.reject())
+      .then(buf => { blocks.set(key, new Int8Array(buf)); onLoad() })
+      .catch(() => blocks.delete(key));
+  }
+  return null;
+}
+
+/**
+ * The level to draw `seconds` over `px` pixels with, or null when the stored
+ * overview is enough (or there are no server peaks).
+ */
+export function levelFor(id: number, seconds: number, px: number, overview: number, duration: number): { spp: number; perSec: number } | null {
+  const info = known.get(id);
+  if (!info) { if (!infos.has(id)) levelsOf(id); return null }
+  const spp = pickLevel(info.levels, info.rate, seconds, px, overview, duration);
+  return spp ? { spp, perSec: info.rate / spp } : null;
+}
+
+/** min/max over pairs [i0, i1) of a level, or null while a block is still loading. */
+export function range(id: number, spp: number, i0: number, i1: number): [number, number] | null {
+  let lo = 0, hi = 0;
+  for (let b = Math.floor(i0 / BLOCK); b * BLOCK < i1; b++) {
+    const blk = block(id, spp, b);
+    if (!blk) return null;
+    const a = Math.max(i0, b * BLOCK) - b * BLOCK, z = Math.min(i1, (b + 1) * BLOCK) - b * BLOCK;
+    for (let i = a; i < z && 2 * i + 1 < blk.length; i++) { if (blk[2 * i] < lo) lo = blk[2 * i]; if (blk[2 * i + 1] > hi) hi = blk[2 * i + 1] }
+  }
+  return [lo, hi];
+}
+
+/** The finest envelope around [t0, t1] (for snapping a cut), or null without server peaks. */
+export async function envelope(id: number, t0: number, t1: number): Promise<Envelope | null> {
+  const info = await levelsOf(id);
+  if (!info) return null;
+  const spp = Math.min(...info.levels.map(l => l.spp)), perSec = info.rate / spp;
+  const i0 = Math.max(0, Math.floor(t0 * perSec)), i1 = Math.ceil(t1 * perSec);
+  const r = await fetch(`/api/recordings/${id}/peaks?spp=${spp}&start=${i0}&count=${Math.min(65536, Math.max(1, i1 - i0))}`, { credentials: 'same-origin' }).catch(() => null);
+  if (!r?.ok) return null;
+  return envelopeOf(new Int8Array(await r.arrayBuffer()), i0 / perSec, perSec);
+}

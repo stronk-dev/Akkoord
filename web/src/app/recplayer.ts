@@ -6,17 +6,33 @@
 // Times are always on the recording's own timeline. When the band made a
 // condensed version ("ingekorte versie") and "Alles afspelen" is off, the
 // element plays that smaller file and positions are mapped through its cuts.
-// Skips are jumped over (also skips made after the condensed version), a loop
-// (A–B) wraps around, and "until" stops at the end of a chapter.
+// Otherwise, with "Genormaliseerd" on (the default), it plays the server's
+// light loudness-normalised proxy when there is one; "Origineel" plays the
+// uploaded file. Skips are jumped over (also skips made after the condensed
+// version), a loop (A–B) wraps around, and "until" stops at the end of a
+// chapter. An audition plan plays a few seconds before and after a cut.
+//
+// Levels: a chapter's gain (dB, from the edit document) and, for the original
+// file with normalising on, a gain estimated from the peaks are applied by a
+// Web Audio GainNode. The graph is only built once a recording needs it (the
+// element then plays through Web Audio for good), so plain listening keeps
+// the plain element.
 
 import { $, esc, toast, load, store } from './core.ts';
 import { icon } from './icons.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
 import { toShort, toLong } from '../music/export.ts';
 import { loopTarget, type Range } from '../music/recmarks.ts';
+import { chapterGain, dbToGain } from '../music/recedit.ts';
 
-export interface PShort { id: number; duration: number; cuts: Span[] }
-export interface PRec { id: number; name: string; day: string; duration: number; chapters: Chapter[]; skips: Span[]; short?: PShort | null }
+/** baked: rendered by the server, chapter gains and normalising are in the audio. */
+export interface PShort { id: number; duration: number; cuts: Span[]; baked?: boolean }
+export interface PRec {
+  id: number; name: string; day: string; duration: number; chapters: (Chapter & { gain?: number })[]; skips: Span[]; short?: PShort | null;
+  proxy?: boolean; // the server made a light, normalised listening copy
+  norm?: number; // listening gain for the original file when normalising (from the peaks)
+}
+export type Source = 'short' | 'proxy' | 'orig';
 type Ev = 'tick' | 'state';
 
 let au: HTMLAudioElement;
@@ -25,8 +41,13 @@ let srcOverride = ''; // a local file (the uploader listens while uploading)
 let shortOn = false;
 let all = load('akkoord.rec.all', false);
 let speed = load('akkoord.rec.speed', 1);
+let norm = load('akkoord.rec.norm', true);
 let loop: Range | null = null;
 let until: number | null = null;
+let plan: Span[] | null = null, planIdx = 0; // audition: play these in turn, then stop
+let shuttleRate: number | null = null; // J/K/L: a temporary rate until K or pause
+let src: Source = 'orig';
+let actx: AudioContext | null = null, gainNode: GainNode | null = null;
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows (no mini player for it there)
 let raf = 0;
@@ -41,6 +62,10 @@ export const playAll = () => all;
 export const playSpeed = () => speed;
 export const currentLoop = () => loop;
 export const usesShort = () => shortOn;
+export const normOn = () => norm;
+/** What the element plays: the condensed version, the server's proxy or the original. */
+export const source = () => src;
+export const auditioning = () => !!plan;
 export const audioEl = () => au;
 const audioUrl = (id: number) => `/api/recordings/${id}/audio`;
 const dur = () => rec ? (rec.duration || (Number.isFinite(au.duration) ? (shortOn ? toLong(au.duration, rec.short!.cuts) : au.duration) : 0)) : 0;
@@ -53,26 +78,33 @@ export function pos(): number {
   return shortOn ? toLong(t, rec.short!.cuts) : t;
 }
 
-function wantShort(r: PRec | null) { return !!r?.short && !all && !srcOverride }
+function sourceOf(r: PRec | null): Source {
+  if (!r || srcOverride) return 'orig';
+  if (r.short && !all) return 'short';
+  return r.proxy && norm ? 'proxy' : 'orig';
+}
+function urlOf(r: PRec, k: Source) { return srcOverride || (k === 'short' ? audioUrl(r.short!.id) : k === 'proxy' ? audioUrl(r.id) + '?v=proxy' : audioUrl(r.id)) }
+const wantSrc = (r: PRec) => urlOf(r, sourceOf(r)) !== au.dataset.src;
 
 function setSrc(t: number) {
   if (!rec) return;
-  shortOn = wantShort(rec);
-  const url = srcOverride || audioUrl(shortOn ? rec.short!.id : rec.id), was = !au.paused;
+  src = sourceOf(rec);
+  shortOn = src === 'short';
+  const url = urlOf(rec, src), was = !au.paused;
   if (au.dataset.src !== url) {
     au.pause();
     pending = null;
     au.src = url; au.dataset.src = url;
     au.load();
   }
-  seek(t);
+  seekTo(t);
   if (was) play();
 }
 
 /** Put a recording in the player (paused), keeping it if it is already there. src: play a local file instead. */
 export function loadRec(r: PRec, src = '') {
-  if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantShort(r) !== shortOn) setSrc(pos()); emit('state'); return }
-  rec = r; srcOverride = src; loop = null; until = null;
+  if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantSrc(r)) setSrc(pos()); emit('state'); return }
+  rec = r; srcOverride = src; loop = null; until = null; plan = null;
   setSrc(0);
   media();
   emit('state'); drawMini();
@@ -83,11 +115,14 @@ export function sync(r: PRec) {
   if (rec?.id !== r.id) return;
   const t = pos();
   rec = r;
-  if (wantShort(r) !== shortOn || (shortOn && au.dataset.src !== audioUrl(r.short!.id))) setSrc(t);
+  if (wantSrc(r)) setSrc(t);
+  applyGain();
   media(); drawMini();
 }
 
-export function seek(t: number) {
+/** Go to t (the user's seek: an audition in progress stops). */
+export function seek(t: number) { plan = null; seekTo(t) }
+function seekTo(t: number) {
   if (!rec) return;
   const d = dur();
   t = Math.max(0, d ? Math.min(t, d) : t);
@@ -98,8 +133,9 @@ export function seek(t: number) {
 
 export function play() {
   if (!rec) return;
-  if (!all && !shortOn) { const k = skipTarget(pos(), rec.skips); if (k !== null) seek(k) }
-  au.playbackRate = speed;
+  if (!all && !shortOn && !plan) { const k = skipTarget(pos(), rec.skips); if (k !== null) seekTo(k) }
+  graph();
+  au.playbackRate = shuttleRate ?? speed;
   au.preservesPitch = true;
   (au as any).webkitPreservesPitch = true;
   started = true;
@@ -118,8 +154,55 @@ export function step(dir: 1 | -1): boolean {
 
 export function setAll(v: boolean) {
   all = v; store('akkoord.rec.all', v);
-  if (rec && wantShort(rec) !== shortOn) setSrc(pos());
+  if (rec && wantSrc(rec)) setSrc(pos());
   emit('state');
+}
+/** Normalise for listening: the server's proxy, or a gain on the original. Off: the original as it is. */
+export function setNorm(v: boolean) {
+  norm = v; store('akkoord.rec.norm', v);
+  if (rec && wantSrc(rec)) setSrc(pos());
+  graph(); applyGain();
+  emit('state');
+}
+/** J/K/L: play at rate until K (null) or a pause; does not change the chosen speed. */
+export function shuttleTo(rate: number | null) {
+  shuttleRate = rate && rate !== 1 ? rate : null;
+  au.playbackRate = shuttleRate ?? speed;
+  emit('state');
+}
+export const shuttling = () => shuttleRate;
+/** Audition: play each span in turn (a few seconds before a cut, then after it), then stop. */
+export function playPlan(spans: Span[]) {
+  if (!rec || !spans.length) return;
+  loop = null; until = null;
+  plan = spans; planIdx = 0;
+  seekTo(spans[0].start);
+  play();
+  emit('state');
+}
+
+// ---------- levels (Web Audio, only when needed) ----------
+function needsGraph(): boolean {
+  if (!rec) return false;
+  const baked = src === 'short' && rec.short?.baked;
+  return (!baked && rec.chapters.some(c => (c.gain ?? 0) !== 0)) || (norm && src === 'orig' && !!rec.norm && rec.norm !== 1);
+}
+function graph() {
+  if (gainNode || !needsGraph()) { if (actx?.state === 'suspended') actx.resume().catch(() => {}); return }
+  try {
+    actx = new AudioContext();
+    const node = actx.createMediaElementSource(au);
+    gainNode = actx.createGain();
+    node.connect(gainNode).connect(actx.destination);
+    actx.resume().catch(() => {});
+    applyGain();
+  } catch { actx = null; gainNode = null } // no Web Audio: plain playback, no levels
+}
+function applyGain() {
+  if (!gainNode || !actx || !rec) return;
+  const baked = src === 'short' && rec.short?.baked;
+  const g = (baked ? 1 : dbToGain(chapterGain(pos(), rec.chapters))) * (norm && src === 'orig' ? rec.norm ?? 1 : 1);
+  if (Math.abs(gainNode.gain.value - g) > 1e-3) gainNode.gain.setTargetAtTime(g, actx.currentTime, 0.015);
 }
 export function setSpeed(v: number) {
   speed = v; store('akkoord.rec.speed', v);
@@ -137,7 +220,7 @@ export function setUntil(t: number | null) { until = t }
 
 /** Stop and forget (the mini player's close button). */
 export function closePlayer() {
-  au.pause(); rec = null; loop = null; until = null; started = false; srcOverride = '';
+  au.pause(); rec = null; loop = null; until = null; plan = null; shuttleRate = null; started = false; srcOverride = '';
   au.removeAttribute('src'); delete au.dataset.src; au.load();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
   emit('state'); drawMini();
@@ -150,17 +233,28 @@ export function setViewing(id: number) { viewing = id; drawMini() }
 function tick() {
   if (!rec) return;
   const t = pos(), d = dur();
+  applyGain();
+  if (plan && !au.paused) {
+    const seg = plan[planIdx];
+    if (t >= seg.end - 0.02) {
+      if (++planIdx >= plan.length) { plan = null; au.pause(); emit('state') }
+      else seekTo(plan[planIdx].start);
+      return;
+    }
+    emit('tick'); drawMiniTime();
+    return;
+  }
   if (!au.paused) {
     const lt = loopTarget(t, loop);
-    if (lt !== null) { seek(lt); return }
+    if (lt !== null) { seekTo(lt); return }
     if (until !== null && t >= until - 0.05) { au.pause(); until = null; emit('tick'); return }
     if (!all) {
       const k = skipTarget(t, rec.skips);
       if (k !== null) {
         const back = loop && k >= loop.end ? loop.start : null;
-        if (back !== null) seek(back);
-        else if (k >= d - 0.05) { au.pause(); seek(d) }
-        else seek(k);
+        if (back !== null) seekTo(back);
+        else if (k >= d - 0.05) { au.pause(); seekTo(d) }
+        else seekTo(k);
         return;
       }
     }
@@ -263,6 +357,7 @@ export function initPlayer() {
   });
   for (const ev of ['play', 'pause', 'ended']) au.addEventListener(ev, () => {
     if (ev === 'play') started = true;
+    if (ev !== 'play' && shuttleRate) { shuttleRate = null; au.playbackRate = speed } // a pause ends the shuttle
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
     emit('state'); drawMini(); frame(); mediaPosition();
   });
