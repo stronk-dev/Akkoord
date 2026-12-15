@@ -1,0 +1,72 @@
+{
+ "title": "Amazing Grace",
+ "artist": "John Newton (1779)",
+ "meta": {
+  "title": "Amazing Grace",
+  "artist": "John Newton (1779)",
+  "key": "G",
+  "tempo": "72"
+ },
+ "grips": [],
+ "sections": [
+  {
+   "name": "Verse 1",
+   "lines": [
+    {
+     "kind": "pair",
+     "chords": "G              G7         C        G",
+     "lyric": "Amazing grace! How sweet the sound"
+    },
+    {
+     "kind": "pair",
+     "chords": "G                    Em      D",
+     "lyric": "That saved a wretch like me!"
+    },
+    {
+     "kind": "pair",
+     "chords": "G              G7         C        G",
+     "lyric": "I once was lost, but now am found;"
+    },
+    {
+     "kind": "pair",
+     "chords": "G          Em    D       G",
+     "lyric": "Was blind, but now I see."
+    }
+   ]
+  },
+  {
+   "name": "Verse 2",
+   "lines": [
+    {
+     "kind": "pair",
+     "chords": "G                 G7          C         G",
+     "lyric": "'Twas grace that taught my heart to fear,"
+    },
+    {
+     "kind": "pair",
+     "chords": "G                  Em       D",
+     "lyric": "And grace my fears relieved;"
+    },
+    {
+     "kind": "pair",
+     "chords": "G              G7          C          G",
+     "lyric": "How precious did that grace appear"
+    },
+    {
+     "kind": "pair",
+     "chords": "G           Em      D        G",
+     "lyric": "The hour I first believed."
+    }
+   ]
+  }
+ ],
+ "order": [],
+ "chords": [
+  "G",
+  "G7",
+  "C",
+  "Em",
+  "D"
+ ],
+ "warnings": []
+}

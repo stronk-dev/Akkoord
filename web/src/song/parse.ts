@@ -1,0 +1,141 @@
+// Song source (chords-over-lyrics with [Section] headers) -> structure.
+// The text is the source of truth; this output is derived and disposable.
+
+import { bareToken, isChordLine, parseChord, tokenize } from './chord.ts';
+
+export type Line =
+  | { kind: 'pair'; chords: string; lyric: string } // chord line over lyric line, columns aligned
+  | { kind: 'chords'; chords: string } // instrumental / chord-only line
+  | { kind: 'lyric'; lyric: string } // lyric without chords
+  | { kind: 'label'; text: string } // "Solo", "Riff x2" inside a section
+  | { kind: 'tab'; text: string } // tablature staff line, kept verbatim
+  | { kind: 'blank' };
+
+export interface Section { name: string; lines: Line[] }
+
+/** A grip from the metadata table, e.g. "C#m  x46654". Frets low E..high e, -1 = muted. */
+export interface GripDef { name: string; frets: number[] }
+
+export interface Song {
+  title: string;
+  artist: string;
+  meta: Record<string, string>; // lower-cased keys: key, capo, tempo, tuning, order, ...
+  grips: GripDef[];
+  sections: Section[];
+  order: string[]; // from "Order:", section names in play order
+  chords: string[]; // distinct chord symbols in order of first use
+  warnings: string[];
+}
+
+const HEADER = /^\s*\[([^\]]{1,60})\]\s*$/;
+const KV = /^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$/;
+const GRIP = /^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$/;
+// Section headers without brackets ("Verse 1:", "Chorus"), only used when a file has no [headers].
+const BARE_HEADER = /^\s*((?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|end(?:ing)?)(?:\s+\d+)?)\s*:?\s*$/i;
+const TAB = /^\s*[a-gA-G][#b]?\s*\|[-\dhpbrsx\/\\~|().=*^ ]{3,}$/;
+const RULE = /^[\s\-=_*~#.]+$/;
+const LABEL = /^\s*(?:solo|intro|outro|riff|bridge|instrumental|interlude|break|coda|fill|tag|ending|refrein|couplet|tussenspel|herhaal|repeat)\b[^a-z]*$/i;
+
+function gripFrets(s: string): number[] | null {
+  const parts = /\s|-/.test(s.trim()) ? s.trim().split(/[\s-]+/) : [...s];
+  if (parts.length !== 6) return null;
+  const f = parts.map(p => (/^x$/i.test(p) ? -1 : Number(p)));
+  return f.every(n => n === -1 || (n >= 0 && n <= 24)) ? f : null;
+}
+
+/** "Hotel California chords by Eagles" / "Eagles - Hotel California" -> [title, artist] */
+function splitTitle(line: string): [string, string] {
+  const t = line.trim();
+  let m = /^(.*?)\s+(?:chords|tab|tabs|akkoorden)?\s*(?:by|door|van)\s+(.+)$/i.exec(t);
+  if (m) return [m[1].trim(), m[2].trim()];
+  m = /^(.*?)\s+[-–—]\s+(.+)$/.exec(t); // chord-site exports and our filenames: Artist - Title
+  if (m) return [m[2].trim(), m[1].trim()];
+  return [t, ''];
+}
+
+export function parseSong(src: string): Song {
+  const lines = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map(l => l.replace(/\s+$/, ''));
+  const song: Song = { title: '', artist: '', meta: {}, grips: [], sections: [], order: [], chords: [], warnings: [] };
+
+  // Metadata: everything before the first [Section]. Without headers, only
+  // leading "Key: value" lines are metadata and the rest is one section.
+  const bracketed = lines.some(l => HEADER.test(l));
+  const isHeader = (l: string) => (bracketed ? HEADER : BARE_HEADER).exec(l);
+  let first = lines.findIndex(l => isHeader(l));
+  if (first < 0) {
+    first = 0;
+    while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++;
+  }
+  const free: string[] = [];
+  for (const l of lines.slice(0, first)) {
+    if (!l.trim() || RULE.test(l)) continue;
+    const g = GRIP.exec(l);
+    if (g && parseChord(g[1])) {
+      const frets = gripFrets(g[2]);
+      if (frets) { song.grips.push({ name: g[1], frets }); continue }
+    }
+    const kv = KV.exec(l);
+    if (kv && !/^https?$/i.test(kv[1])) { song.meta[kv[1].trim().toLowerCase()] = kv[2]; continue }
+    free.push(l.trim());
+  }
+  const [t, a] = free.length ? splitTitle(free[0]) : ['', ''];
+  song.title = song.meta.title ?? t;
+  song.artist = song.meta.artist ?? a;
+  if (song.meta.order) song.order = song.meta.order.split(',').map(s => s.trim()).filter(Boolean);
+
+  // Sections.
+  let cur: Section | null = null;
+  const body = lines.slice(first);
+  for (let i = 0; i < body.length; i++) {
+    const l = body[i];
+    const h = isHeader(l);
+    if (h) { cur = { name: h[1].trim(), lines: [] }; song.sections.push(cur); continue }
+    if (!cur) { cur = { name: '', lines: [] }; song.sections.push(cur) }
+    if (!l.trim()) { cur.lines.push({ kind: 'blank' }); continue }
+    if (TAB.test(l)) { cur.lines.push({ kind: 'tab', text: l }); continue }
+    if (isChordLine(l)) {
+      const next = body[i + 1];
+      if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !TAB.test(next)) {
+        cur.lines.push({ kind: 'pair', chords: l, lyric: next });
+        i++;
+      } else cur.lines.push({ kind: 'chords', chords: l });
+      continue;
+    }
+    cur.lines.push(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l });
+  }
+
+  // Tidy blanks: none at section edges, at most one in a row.
+  for (const s of song.sections) {
+    const out: Line[] = [];
+    for (const ln of s.lines) {
+      if (ln.kind === 'blank' && (!out.length || out[out.length - 1].kind === 'blank')) continue;
+      out.push(ln);
+    }
+    while (out.length && out[out.length - 1].kind === 'blank') out.pop();
+    s.lines = out;
+  }
+  song.sections = song.sections.filter(s => s.lines.length || s.name);
+
+  // Distinct chords, in order of first use.
+  const seen = new Set<string>();
+  for (const s of song.sections)
+    for (const ln of s.lines)
+      if (ln.kind === 'pair' || ln.kind === 'chords')
+        for (const tk of tokenize(ln.chords)) {
+          const sym = bareToken(tk.text).replace(/^\((.*)\)$/, '$1');
+          if (tk.chord && !seen.has(sym)) { seen.add(sym); song.chords.push(sym) }
+        }
+
+  for (const name of song.order)
+    if (!song.sections.some(s => s.name.toLowerCase() === name.toLowerCase()))
+      song.warnings.push(`Order: onbekende sectie “${name}”`);
+  if (!song.sections.length) song.warnings.push('Geen secties gevonden');
+  return song;
+}
+
+/** Sections in play order: "Order:" when given, else as written. */
+export function arranged(song: Song): Section[] {
+  if (!song.order.length) return song.sections;
+  const byName = new Map(song.sections.map(s => [s.name.toLowerCase(), s]));
+  return song.order.map(n => byName.get(n.toLowerCase())).filter((s): s is Section => !!s);
+}
