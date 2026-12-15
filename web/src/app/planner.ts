@@ -8,6 +8,7 @@
 import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
+import { markPlayed, goStats } from './played.ts';
 import {
   type Answer, type Part, type QMember, PARTS, SUGGESTED_ROLES,
   nextAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
@@ -124,6 +125,7 @@ function drawHead() {
       <button data-a="prev" aria-label="Vorige maand" data-tip="Vorige maand">${icon('left')}</button>
       <button data-a="today" data-tip="Terug naar deze maand">Vandaag</button>
       <button data-a="next" aria-label="Volgende maand" data-tip="Volgende maand">${icon('right')}</button>
+      <button data-a="stats" data-tip="Wat speelden we waar en hoe vaak; het jaar in het kort">Statistiek</button>
       <button data-a="feed" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
     </div>
     <div class="plroles">
@@ -197,7 +199,7 @@ function partHtml(day: string, part: Part) {
       <div><b>${icon('calendar')} ${KIND_NL[e.kind]}</b>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
       ${e.setlist ? `<div class="small">Setlijst: <a href="/setlijsten/${e.setlist}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
-      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="played" data-id="${e.id}" data-tip="Vastleggen wat jullie hier speelden${e.setlist ? ' (uit de setlijst)' : ''}">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
     <h3>${PART_NL[part]} <span class="small">${countLabel(c)}</span></h3>
@@ -338,6 +340,7 @@ export function initPlanner() {
     if (a === 'next') go(addMonths(month, 1));
     if (a === 'today') go(isoLocal(new Date()).slice(0, 7));
     if (a === 'feed') openFeed();
+    if (a === 'stats') goStats();
     if (a === 'seen') { unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirm' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
@@ -378,6 +381,7 @@ function dayClick(e: MouseEvent) {
     case 'plan': editing = { ev: { kind: 'repetitie', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
     case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;
     case 'cancel': editing = null; drawDay(); break;
+    case 'played': if (ev) markPlayed({ event: ev }); break;
     case 'del': if (ev) arm(b, 'Echt verwijderen?', async () => {
       const r = await api('DELETE', `/api/planner/events/${ev.id}`);
       if (r.ok || r.status === 404) { plan.events = plan.events.filter(x => x.id !== ev.id); drawGrid(); drawDay(); toast('Uit de agenda gehaald.') }
