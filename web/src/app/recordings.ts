@@ -57,10 +57,11 @@ let sets: SetInfo[] = [];
 let takes: TakeVote[] = [];
 const dayEvents = new Map<string, EvInfo[]>();
 let editing = false;
-let newForm: { day: string; file: File | null } | null = null;
+let newForm: { day: string; file: File | null; manualDay?: boolean } | null = null;
 let zoom = 1, viewStart = 0;
 let idleT = 0; // position shown for a recording the player is not playing
-let saveT = 0, saving = false, dirty = false, peaksDirty = false;
+let saveT = 0, dirty = false, peaksDirty = false;
+let saving: Promise<unknown> | null = null;
 let loopMode = false;
 let markFor: { ch: number; t: number } | null = null;
 let exportOpen = false;
@@ -82,6 +83,9 @@ const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', d
   d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
 export const fmtBytes = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / (1 << 20))) + ' MB';
 const isoDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+// Match validDay in the planner API. Native date inputs can emit a change
+// for every digit of a year, including intermediate years such as 0002.
+const validDay = (day: string) => day.length === 10 && day >= '2000-01-01' && day <= '2100-12-31';
 const songTitle = (id?: number) => songs.find(s => s.id === id)?.title ?? '';
 const audioUrl = (id: number) => `/api/recordings/${id}/audio`;
 const mine = () => !!cur && P.playing()?.id === cur.id;
@@ -116,7 +120,7 @@ async function listCached(): Promise<Rec[]> {
   return list;
 }
 async function eventsOn(day: string): Promise<EvInfo[]> {
-  if (!day) return [];
+  if (!validDay(day)) return [];
   if (!dayEvents.has(day)) {
     const r = await api<{ events: EvInfo[] }>('GET', `/api/planner?from=${day}&to=${day}`);
     dayEvents.set(day, r.ok ? r.j.events : []);
@@ -143,8 +147,16 @@ function bodyOf(r: Rec, withPeaks: boolean) {
 async function saveRec(r: Rec, withPeaks: boolean, visibility?: State): Promise<boolean> {
   const res = await api<any>('PUT', `/api/recordings/${r.id}`, { ...bodyOf(r, withPeaks), ...(visibility && { state: visibility }) });
   if (res.ok) {
+    // An edit made while this snapshot was in flight is waiting for its own
+    // save. Advance its base revision without replacing the new input.
+    if (r === cur && dirty) {
+      r.rev = res.j.rev;
+      r.state = res.j.state;
+      return true;
+    }
     const peaks = r.peaks;
-    Object.assign(r, { edition: undefined }, res.j);
+    Object.assign(r, { edition: undefined, event: undefined, event_kind: undefined,
+      setlist: undefined, setlist_name: undefined, own_setlist: undefined }, res.j);
     r.peaks = res.j.peaks?.length ? res.j.peaks : peaks;
     const i = list.findIndex(x => x.id === r.id);
     if (i >= 0) list[i] = { ...r, peaks: undefined };
@@ -168,20 +180,29 @@ async function save(visibility?: State) {
   if (saving) { dirty = true; clearTimeout(saveT); saveT = window.setTimeout(save, 300); return }
   clearTimeout(saveT);
   const c = cur;
-  saving = true; dirty = false;
-  const ok = await saveRec(c, peaksDirty, visibility);
-  saving = false;
+  dirty = false;
+  const request = saveRec(c, peaksDirty, visibility);
+  saving = request;
+  const ok = await request;
+  saving = null;
   if (visibility === 'draft' && ok && c.state === 'draft' && cur === c) {
     editing = true;
     toast('Privé. Alleen jij kunt deze opname openen.', 5000, 'nod');
   } else if (visibility && !ok) {
     toast('Wijzigen van de zichtbaarheid is niet bevestigd. Controleer de opname voor je verdergaat.', 6000);
   }
+  if (cur !== c || dirty) return;
   if (ok) peaksDirty = false;
   else { dirty = true; saveT = window.setTimeout(save, 5000) }
   const s = document.getElementById('rState'); if (s) s.textContent = ok ? 'Opgeslagen.' : 'Offline? Ik probeer het zo opnieuw.';
   drawList();
-  if (ok && cur === c && !dragging && !markFor) drawMain();
+  if (ok && !dragging && !markFor) {
+    // Replacing a focused date field resets its segmented editor and closes
+    // the calendar. The metadata line can be refreshed independently.
+    const meta = document.getElementById('rMeta');
+    if (meta && document.activeElement?.id === 'rDay') meta.innerHTML = recordingMeta(c);
+    else drawMain();
+  }
 }
 
 interface EditionJob { state: 'running' | 'done' | 'failed' | 'stale' | 'idle'; percent: number; id?: number }
@@ -242,9 +263,10 @@ async function publishChapters(c: Rec) {
   if (!selection || cur !== c || c.rev !== revision || dirty || saving) return;
   if (c.chapters.some((ch,i) => !!ch.omit !== selection.omit[i])) {
     const chapters = c.chapters.map((ch,i) => ({ ...ch, omit: selection.omit[i] }));
-    saving = true;
-    const saved = await api<Rec>('PUT', `/api/recordings/${c.id}`, bodyOf({ ...c, chapters }, false));
-    saving = false;
+    const request = api<Rec>('PUT', `/api/recordings/${c.id}`, bodyOf({ ...c, chapters }, false));
+    saving = request;
+    const saved = await request;
+    saving = null;
     if (!saved.ok) { toast('Selectie niet opgeslagen. Open de opname opnieuw en controleer je keuze.', 6000); return }
     if (cur !== c || dirty) return;
     Object.assign(c, saved.j);
@@ -460,7 +482,7 @@ function formHtml() {
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}"><span>${icon('upload')} ${f.file ? esc(f.file.name) + ' · ' + fmtBytes(f.file.size) : 'Kies een bestand'}</span></label>
     <input name="name" maxlength="120" placeholder="Naam, bv. Repetitie oefenruimte" aria-label="Naam" value="${esc(f.file ? f.file.name.replace(/\.[^.]+$/, '') : '')}">
     <div class="row">
-      <input type="date" name="day" value="${esc(f.day)}" aria-label="Datum" required>
+      <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required>
       <select name="part" aria-label="Dagdeel"><option value="">Dagdeel</option><option value="middag">Middag</option><option value="avond">Avond</option></select>
       <select name="event" aria-label="Afspraak in de planner"><option value="0">Geen afspraak</option></select>
       <select name="setlist" aria-label="Setlijst" data-tip="De setlijst die gespeeld werd: de hoofdstukken krijgen de liedjes in deze volgorde">${setOptions(undefined, 'Setlijst (of die van de afspraak)')}</select>
@@ -478,10 +500,34 @@ function formMeta() {
 async function fillFormEvents() {
   const f = document.getElementById('rForm') as HTMLFormElement | null;
   if (!f) return;
-  const day = (f.elements.namedItem('day') as HTMLInputElement).value, evs = await eventsOn(day);
+  const input = f.elements.namedItem('day') as HTMLInputElement;
+  const day = input.value;
   const sel = f.elements.namedItem('event') as HTMLSelectElement;
+  sel.innerHTML = eventOptions([]);
+  const evs = await eventsOn(day);
+  if (!f.isConnected || input.value !== day) return;
   sel.innerHTML = eventOptions(evs, evs.length === 1 ? evs[0].id : undefined);
   if (evs.length === 1 && evs[0].part) (f.elements.namedItem('part') as HTMLSelectElement).value = evs[0].part;
+}
+
+async function fillRecordingEvents(r: Rec) {
+  const day = r.day;
+  const select = document.getElementById('rEvent');
+  const evs = await eventsOn(day);
+  if (select?.isConnected && cur === r && r.day === day) select.innerHTML = eventOptions(evs, r.event);
+}
+
+function changeRecordingDay(input: HTMLInputElement) {
+  if (!editing || !cur || !input.validity.valid || !validDay(input.value) || cur.day === input.value) return;
+  cur.day = input.value;
+  cur.event = 0;
+  cur.event_kind = undefined;
+  if (!cur.own_setlist) { cur.setlist = undefined; cur.setlist_name = undefined }
+  queueSave();
+  $('rMeta').innerHTML = recordingMeta(cur);
+  $('rEvent').innerHTML = eventOptions([]);
+  $('rSet').innerHTML = setOptions(cur.own_setlist);
+  void fillRecordingEvents(cur);
 }
 
 function uploadingHtml(r: Rec) {
@@ -556,12 +602,16 @@ function sensHtml() {
     <div class="row"><button class="sm" data-a="reanalyse" data-tip="Opnieuw voorstellen met deze gevoeligheid (vervangt de hoofdstukken en wat er overgeslagen wordt)">Opnieuw voorstellen</button><button class="sm" data-a="sensreset">Standaard</button></div></details>`;
 }
 
-function playerHtml(r: Rec) {
-  const t = now();
+function recordingMeta(r: Rec) {
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
     r.event_kind ? `<a href="/planner/${r.day.slice(0, 7)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
     r.duration ? clock(r.duration) : '', r.uploaded_by ? `door ${esc(r.uploaded_by)}` : ''].filter(Boolean);
+  return meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ');
+}
+
+function playerHtml(r: Rec) {
+  const t = now();
   const evs = dayEvents.get(r.day) ?? [];
   const playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
   const sh = shortOf(r);
@@ -569,9 +619,9 @@ function playerHtml(r: Rec) {
     <div class="rhead">
       ${editing ? `<input id="rName" class="lname" value="${esc(r.name)}" placeholder="Naam van de opname" aria-label="Naam" maxlength="120">` : `<h2>${esc(recTitle(r))}</h2>`}
       <p class="small">${r.state === 'draft' ? '<strong>Privéconcept</strong> · Alleen jij ziet deze opname. Kies welke hoofdstukken je als aparte bandversie deelt.' : 'Bandversie · Alleen de gekozen hoofdstukken. Het origineel blijft privé.'}</p>
-      <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
+      <p class="small" id="rMeta">${recordingMeta(r)}</p>
       ${editing ? `<div class="row">
-        <input type="date" id="rDay" value="${esc(r.day)}" aria-label="Datum">
+        <input type="date" min="2000-01-01" max="2100-12-31" required id="rDay" value="${esc(r.day)}" aria-label="Datum">
         <select id="rPart" aria-label="Dagdeel"><option value="">Dagdeel</option>${Object.entries(PARTS).map(([k, v]) => `<option value="${k}"${r.part === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <select id="rEvent" aria-label="Afspraak">${eventOptions(evs, r.event)}</select>
         <select id="rSet" aria-label="Setlijst">${setOptions(r.own_setlist, r.event && r.setlist && !r.own_setlist ? 'Setlijst van de afspraak' : 'Geen setlijst')}</select>
@@ -634,14 +684,23 @@ function drawMain() {
   anProgress(cur.id);
   setupCanvas();
   tickUI();
-  if (editing && !dayEvents.has(cur.day)) eventsOn(cur.day).then(() => { if (editing && !dirty && cur) { const s = document.getElementById('rEvent'); if (s) s.innerHTML = eventOptions(dayEvents.get(cur.day) ?? [], cur.event) } });
+  if (editing && !dayEvents.has(cur.day)) void fillRecordingEvents(cur);
   const mf = m.querySelector<HTMLInputElement>('[data-mkf] input'); if (mf) mf.focus();
 }
 /** Redraw after the open recording's data changed elsewhere (save result, live). */
 function redraw() { if (cur) P.sync(toP(cur)); drawMain() }
 
-export async function openRec(id: number | null, push = true, t?: number) {
+// Do not let a queued correction follow the user into a different recording.
+async function flushRecording() {
+  const c = cur;
+  if (saving) await saving;
+  if (cur !== c) return false;
   if (dirty) await save();
+  return cur === c && !dirty && !saving;
+}
+
+export async function openRec(id: number | null, push = true, t?: number) {
+  if (!await flushRecording()) return;
   newForm = null; markFor = null; loopMode = false;
   if (id === null) { cur = null }
   else {
@@ -859,7 +918,7 @@ function drawWave() {
 
 // ---------- events ----------
 function bind() {
-  $('rNew').onclick = () => { if (dirty) save(); cur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames'); drawList(); drawMain() };
+  $('rNew').onclick = async () => { if (!await flushRecording()) return; cur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames'); drawList(); drawMain() };
   $('rList').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (b) openRec(+b.dataset.id!) });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
   const m = $('rMain');
@@ -871,19 +930,20 @@ function bind() {
       if (r) { toast('Ik ga verder waar de upload bleef.', 4000, 'nod'); resume(r, f); return }
       const day = (m.querySelector('[name=day]') as HTMLInputElement)?.value;
       newForm.file = f;
-      if (!new URLSearchParams(location.search).get('dag') && f.lastModified) newForm.day = isoDay(f.lastModified);
+      const stamp = f.lastModified ? isoDay(f.lastModified) : '';
+      if (!newForm.manualDay && !new URLSearchParams(location.search).get('dag') && validDay(stamp)) newForm.day = stamp;
       else newForm.day = day || newForm.day;
       drawMain();
       return;
     }
     if (t.id === 'rResume' && cur && t.files?.[0]) { resume(cur, t.files[0]); return }
-    if (t.name === 'day' && newForm) { newForm.day = t.value; fillFormEvents(); return }
+    if (t.name === 'day' && newForm) { newForm.manualDay = true; newForm.day = t.value; fillFormEvents(); return }
     if (t.id === 'rSpeed') { P.setSpeed(+t.value); return }
     if (t.id === 'rAll') { P.setAll(t.checked); drawMain(); return }
     if (t.closest('#rExport') && cur) { exportChange(t, exRec(cur)); return }
     if (t.dataset.sens) { sens = sensitivity({ ...sens, [t.dataset.sens]: +t.value }); store('akkoord.rec.sens', sens); return }
     if (!cur || !editing) return;
-    if (t.id === 'rDay' && t.value) { cur.day = t.value; cur.event = 0; eventsOn(t.value).then(() => { queueSave(); drawMain() }); return }
+    if (t.id === 'rDay') { changeRecordingDay(t); return }
     if (t.id === 'rPart') { cur.part = t.value; queueSave(); return }
     if (t.id === 'rEvent') { cur.event = +t.value; queueSave(); return }
     if (t.id === 'rSet') { cur.own_setlist = +t.value; queueSave(); return }
@@ -895,8 +955,16 @@ function bind() {
     }
   });
   m.addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.classList?.contains('rsens')) store('akkoord.rec.sensOpen', d.open) }, true);
+  m.addEventListener('focusout', e => {
+    const t = e.target as HTMLInputElement;
+    if (t.id === 'rDay' && cur && !t.validity.valid) {
+      t.value = cur.day;
+      toast('Vul een geldige datum in tussen 2000 en 2100. De vorige datum is behouden.');
+    }
+  });
   m.addEventListener('input', e => {
     const t = e.target as HTMLInputElement;
+    if (t.id === 'rDay') { changeRecordingDay(t); return }
     if (t.dataset.sens) { const k = t.dataset.sens as keyof Sensitivity, v = +t.value, b = m.querySelector(`[data-sv="${k}"]`); if (b) b.textContent = k === 'music' ? (v > 0 ? 'meer muziek' : v < 0 ? 'meer praten' : 'normaal') : k === 'silence' ? `${v} dB` : k === 'minSong' ? clock(v) : `${v} s`; return }
     if (!cur || !editing) return;
     if (t.id === 'rName') { cur.name = t.value; queueSave() }
@@ -1107,7 +1175,8 @@ export async function songRecordings(el: HTMLElement, songId: number) {
 export async function showRecordings(id: number | null) {
   await refresh();
   const q = new URLSearchParams(location.search), t = q.get('t');
-  if (id === null && q.get('dag')) { if (dirty) await save(); cur = null; newForm = { day: q.get('dag')!, file: null } }
+  if (id === null && !await flushRecording()) return;
+  if (id === null && q.get('dag')) { cur = null; newForm = { day: q.get('dag')!, file: null } }
   else if (id !== null && (id !== cur?.id || t !== null)) await openRec(id, false, t !== null ? +t : undefined);
   else if (id === null && !newForm) cur = null;
   P.setViewing(cur?.id ?? 0);
@@ -1198,7 +1267,7 @@ export function initRecordings() {
     else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); toggleLoop() }
     else if (e.key === '[' || e.key === ']') { const k = stepMark(now(), cur.chapters, e.key === ']' ? 1 : -1); if (k !== null) seek(k) }
   });
-  addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || recorderBusy()) e.preventDefault() });
+  addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || saving || recorderBusy()) e.preventDefault() });
   onLive(async e => {
     if (e.type !== 'changed' || e.topic !== 'recordings') return;
     listAt = 0;
