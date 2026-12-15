@@ -2,7 +2,7 @@
 // so what prints is exactly what was measured.
 
 import { tokenize, bareToken } from './chord.ts';
-import type { Song, Section } from './parse.ts';
+import { fmtClock, type Song, type Section } from './parse.ts';
 import { ROWS, noteRows, type Fit, type Frame, type FitOptions, type Block } from './layout.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 
@@ -23,9 +23,11 @@ export function chordLineHtml(line: string, n: Notation = PLAIN): string {
   return out;
 }
 
-function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (len: number) => number, strip?: { html: string; height: number }, keys: string[] = []): string {
+function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (len: number) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = []): string {
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
-  let h = s.name ? `<div class="ak-sh" style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}</div>` : '';
+  // A start time ("[Refrein @1:02]") shows as a small badge on screen, never in print.
+  const badge = at !== undefined ? ` <span class="ak-at">${fmtClock(at)}</span>` : '';
+  let h = s.name ? `<div class="ak-sh" style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${badge}</div>` : '';
   if (strip?.height) h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`;
   s.lines.forEach((l, i) => {
     const k = keys[i] ? ` data-k="${esc(keys[i])}"` : '';
@@ -69,6 +71,7 @@ export interface RenderOpts {
   strip?: string; // grip strip HTML under the title (frame.headExtra high)
   notation?: Notation;
   sectionStrip?: (b: Block, colW: number) => { html: string; height: number };
+  seqBase?: number; // added to a block's seq for data-seq (e.g. -1 when a notes block leads)
 }
 
 export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, unit: 'pt' | 'px', ro: RenderOpts = {}): string {
@@ -90,7 +93,8 @@ export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, uni
     const b = f.blocks[p.block];
     const top = frame.margin + (p.page === 0 ? frame.headRows * row + (frame.headExtra ?? 0) : 0) + p.y * row;
     const left = frame.margin + p.col * (colW + frame.gutter);
-    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}" data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, len => noteRows(len, f.font, colW, o.charWidth), ro.sectionStrip?.(b, colW), b.keys)}</section>`;
+    const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
+    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, len => noteRows(len, f.font, colW, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys)}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}">${h}` +
@@ -117,5 +121,8 @@ export const PAGE_CSS = `
 .ak-grips{position:absolute;display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
 .ak-grips svg{display:block;height:auto}
 .ak-c[data-c]{cursor:pointer}
+.ak-at{font:600 .55em/1 Inter,system-ui,sans-serif;color:#6b645c;background:#6b645c14;border-radius:.6em;padding:.15em .45em;vertical-align:.15em}
+.ak-b.ak-now{outline:.18em solid var(--ak-now,#e2462c55);outline-offset:.25em;border-radius:.2em;background:var(--ak-now-bg,#e2462c0d)}
+@media print{.ak-at{display:none}.ak-b.ak-now{outline:0;background:none}}
 .ak-pn{position:absolute;color:#a29a90;font-size:9pt;font-family:Inter,system-ui,sans-serif}
 `;
