@@ -218,10 +218,18 @@ try {
   const gpt = (r, c) => A.ev(`const td=document.querySelector('#gm td[data-r="${r}"][data-c="${c}"]');if(!td)return null;const b=td.getBoundingClientRect();return {x:b.left+b.width/2,y:b.bottom-4}`);
   const gcols = await A.ev(`return [...document.querySelectorAll('#gm td[data-r="0"]')].map(t=>+t.dataset.c).filter(c=>c>0)`);
   await A.ev(`document.querySelector('#gm td[data-r="0"][data-c="0"]').scrollIntoView({block:'center'})`); await sleep(150);
-  const gm0 = await gpt(0, gcols[0]), gm1 = await gpt(0, gcols[gcols.length - 1]);
-  const gmouse = (type, p) => A.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  let gm0, gm1;
+  const gmouse = (type, p, modifiers = 8) => A.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, modifiers, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  // A plain drag grabs the canvas and scrolls it.
+  await A.ev(`const g=document.getElementById('gm');g.style.maxWidth='260px';g.style.maxHeight='200px';g.scrollLeft=0;g.scrollTop=0`); await sleep(150);
+  const gp = await A.ev(`const b=document.getElementById('gm').getBoundingClientRect();return {x:b.left+200,y:b.top+150}`);
+  await gmouse('mousePressed', gp, 0); for (let i = 1; i <= 6; i++) await gmouse('mouseMoved', { x: gp.x - i * 25, y: gp.y - i * 15 }, 0); await gmouse('mouseReleased', { x: gp.x - 150, y: gp.y - 90 }, 0); await sleep(200);
+  const gsc = await A.ev(`const g=document.getElementById('gm');return [g.scrollLeft,g.scrollTop,document.querySelectorAll('#gm td.sel').length]`);
+  check(gsc[0] > 50 && gsc[1] > 30 && gsc[2] === 0, 'matrix: plain drag pans the canvas, selects nothing', gsc);
+  await A.ev(`const g=document.getElementById('gm');g.style.maxWidth='';g.style.maxHeight='';document.querySelector('#gm td[data-r="0"][data-c="0"]').scrollIntoView({block:'center'})`); await sleep(150);
+  gm0 = await gpt(0, gcols[0]); gm1 = await gpt(0, gcols[gcols.length - 1]);
   await gmouse('mousePressed', gm0); await gmouse('mouseMoved', { x: gm0.x + 20, y: gm0.y }); await gmouse('mouseMoved', gm1); await gmouse('mouseReleased', gm1); await sleep(300);
-  check(await A.ev(`return document.querySelectorAll('#gm td.sel').length`) === gcols.length && !(await A.ev(`return document.getElementById('gmSel').hidden`)), 'matrix: drag selects cells', [gcols, gm0, gm1, await A.ev(`return document.querySelectorAll('#gm td.sel').length`)]);
+  check(await A.ev(`return document.querySelectorAll('#gm td.sel').length`) === gcols.length && !(await A.ev(`return document.getElementById('gmSel').hidden`)), 'matrix: Shift+drag selects cells', [gcols, gm0, gm1, await A.ev(`return document.querySelectorAll('#gm td.sel').length`)]);
   await A.click('#gmSel [data-ga=pick]');
   check(await A.until(`return document.getElementById('insp').classList.contains('dock')`), 'matrix: chord panel takes the sheet pane');
   const gsym = await A.ev(`return document.querySelector('#gm tbody tr td.sym').textContent`);

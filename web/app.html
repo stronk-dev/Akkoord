@@ -306,7 +306,7 @@ body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none}
 .gm td.sel{background:color-mix(in srgb,var(--acc) 22%,transparent);outline:2px solid var(--acc);outline-offset:-1px}
 .gm td.drop{outline:2px dashed var(--acc);outline-offset:-1px;background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .gm td.nodrop{outline:2px dashed #b33;outline-offset:-1px}
-.gm.selecting,.gm.copying{user-select:none;cursor:grabbing}.gm .cell svg{cursor:grab}
+.gm{cursor:grab;touch-action:pan-x pan-y;overscroll-behavior:contain}.gm.panning,.gm.selecting,.gm.copying{user-select:none;cursor:grabbing}.gm.selecting{cursor:crosshair}.gm button,.gm a{cursor:pointer}
 .gm{touch-action:pan-x pan-y}
 #gmSel{position:sticky;top:0;left:0;z-index:4;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--acc);border-radius:10px;padding:6px 8px;margin-bottom:8px}
 #gmSel[hidden]{display:none}
