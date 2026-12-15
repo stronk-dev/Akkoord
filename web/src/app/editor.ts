@@ -134,7 +134,7 @@ function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click'
   const p = pointOf(row + 1, col);
   active = sym; highlight();
   openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : '<span class="small">Onbekend akkoord</span>') +
-    (kind === 'click' ? `<div class="row"><button data-a="pick" data-sym="${esc(sym)}">Andere greep…</button>${sec ? `<button data-a="pickSec" data-sym="${esc(sym)}" data-sec="${esc(sec)}">Alleen in ${esc(sec)}…</button>` : ''}</div>` : '<span class="small">Klik voor andere grepen</span>'),
+    '<span class="small">Klik om de greep te kiezen</span>',
     p.x, p.y + 4, kind);
 }
 function headerPop(row: number) {
@@ -452,20 +452,23 @@ export function initEditor(h: EditorHooks) {
   addEventListener('mousemove', dragMove);
   addEventListener('mouseup', dragEnd);
   ta.addEventListener('mousemove', e => {
-    if (popKind === 'click' || popKind === 'ac' || e.buttons) return;
-    clearTimeout(hoverT);
+    if (e.buttons) return;
     const { row, col } = cellAt(e.clientX, e.clientY), c = chordAt(row, col);
+    // A chord is a control: show it (click opens the grip panel, drag moves it).
+    ta.classList.toggle('on-chord', !!c);
+    if (popKind === 'click' || popKind === 'ac') return;
+    clearTimeout(hoverT);
     if (!c) { if (popKind === 'hover') closePop(); return }
     if (popKind === 'hover' && active === c.sym) return;
     hoverT = window.setTimeout(() => chordPop(c.sym, row, c.col, 'hover'), 280);
   });
-  ta.addEventListener('mouseleave', () => { clearTimeout(hoverT); if (popKind === 'hover') closePop() });
+  ta.addEventListener('mouseleave', () => { clearTimeout(hoverT); ta.classList.remove('on-chord'); if (popKind === 'hover') closePop() });
   ta.addEventListener('click', e => {
     if (dragged) { dragged = false; return }
     if (ta.selectionStart !== ta.selectionEnd) return;
     const { row, col } = cellAt(e.clientX, e.clientY);
     const c = chordAt(row, col);
-    if (c) { chordPop(c.sym, row, c.col, 'click'); return }
+    if (c) { closePop(); hooks.pick(c.sym, secOf(row), false); return } // straight to the grip panel
     if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { headerPop(row); return }
     if (popKind) closePop();
   });

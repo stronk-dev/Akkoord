@@ -277,7 +277,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .edtools button,.edtools select{padding:3px 9px;font-size:13px;min-height:32px;display:inline-flex;align-items:center;gap:5px}
 .edwrap{position:relative;flex:1;min-height:0}
 textarea#src,#srcHl{position:absolute;inset:0;margin:0;width:100%;height:100%;border:0;padding:12px 14px;font:13.5px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;tab-size:4;white-space:pre;overflow:auto;letter-spacing:0}
-textarea#src{resize:none;background:transparent;color:transparent;caret-color:var(--ink);z-index:1}
+textarea#src{resize:none;background:transparent;color:transparent;caret-color:var(--ink);z-index:1}textarea#src.on-chord{cursor:pointer}
 textarea#src::selection{background:color-mix(in srgb,var(--acc) 30%,transparent);color:transparent}
 textarea#src[readonly]{caret-color:transparent}
 #srcHl{overflow:hidden;background:var(--bg);color:var(--ink);pointer-events:none}
