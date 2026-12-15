@@ -93,8 +93,27 @@ try {
   check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='1/2'`), 'planner: B sees that A can', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.textContent`));
   check(!(await B.ev(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`)), 'planner: not everyone can, not green');
   await A.send('Page.bringToFront');
-  await A.click('[data-role="zang"]');
-  await A.until(`return document.querySelector('[data-role="zang"]').classList.contains('on')`);
+  // Roles live in the profile (header name); the planner shows them read-only.
+  check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
+  await A.click('#whoBtn');
+  await A.until(`return document.getElementById('inspT').textContent==='Mijn profiel'&&!!document.querySelector('[data-prole="zang"]')`);
+  await A.click('[data-prole="zang"]');
+  check(await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')&&document.querySelector('.plmyroles')?.textContent.includes('zang')`), 'profile: role edit shows in planner',
+    await A.ev(`return document.querySelector('.plmyroles')?.textContent`));
+  // Avatar: no picture yet = initials; upload one (downscaled in the page) = an <img> everywhere.
+  check(await A.ev(`return document.querySelector('#whoBtn span.av')?.textContent==='A'`), 'avatar: initials before upload');
+  await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#e2462c';g.fillRect(0,0,600,400);
+    const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'me.png',{type:'image/png'}));
+    const i=document.getElementById('prFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`const i=document.querySelector('#whoBtn img.av');return i&&i.complete&&i.naturalWidth===256&&document.querySelector('#inspB img.prav')`), 'avatar: upload shows an <img> (256 px)',
+    await A.ev(`return document.getElementById('who').innerHTML.slice(0,300)`));
+  check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
+    await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
+  await A.ev(`document.getElementById('inspX').click()`);
+  // One button confirms the whole schedule, any time.
+  check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Mijn rooster bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
+  await A.click('#plHead [data-a=confirmAll]');
+  check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
   await A.click('[data-req="zang"]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`), 'planner: required role covered, green');
   await A.click(`.pday[data-day="${day}"] .dn`);
@@ -102,7 +121,23 @@ try {
   await A.click('#inspB .plpart[data-part=avond] [data-a=plan]');
   await A.ev(`const f=document.getElementById('plForm');f.querySelector('[data-kind=optreden]').click();f.start.value='20:30';f.place.value='Café de Zon';f.requestSubmit()`);
   check(await A.until(`return document.querySelector('#inspB .plev')?.textContent.includes('Café de Zon')`), 'planner: gig planned');
-  await A.ev(`document.getElementById('inspX').click()`);
+  // Right mouse button on the selected day closes it; on a day part it steps back.
+  const right = async (P, sel) => {
+    const [x, y] = await P.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.scrollIntoView({block:"center"});await new Promise(r=>setTimeout(r,50));const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
+    for (const type of ['mousePressed', 'mouseReleased']) await P.send('Input.dispatchMouseEvent', { type, x, y, button: 'right', buttons: 2, clickCount: 1 });
+  };
+  await A.size(1280, 900); // room for the grid next to the inspector
+  await right(A, `.pday[data-day="${day}"] .dn`);
+  check(await A.until(`return document.getElementById('insp').hidden&&!document.querySelector('.pday.sel')`), 'planner: right-click deselects the day');
+  const cell2 = `.pday[data-day="${day}"] .pp[data-part=middag]`;
+  await right(A, cell2);
+  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.some(a=>a.part==='middag'&&a.answer==='niet')`), 'planner: right-click on a day part = previous answer');
+  await A.click(cell2);
+  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return !p.availability.some(a=>a.part==='middag')`), 'planner: and a tap undoes it');
+  await A.click(`.pday[data-day="${day}"] .dn`);
+  await A.until(`return !!document.querySelector('.pday.sel')`);
+  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+  check(await A.until(`return document.getElementById('insp').hidden&&!document.querySelector('.pday.sel')`), 'planner: Esc deselects the day');
   await B.send('Page.bringToFront'); await B.pull();
   check(await B.until(`const c=document.querySelector(${JSON.stringify(cell)});return c.classList.contains('ok')&&c.querySelector('.evb')?.textContent.includes('Optreden 20:30')`), 'planner: B sees green and the gig', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.outerHTML.slice(0,300)`));
   await B.click(cell);

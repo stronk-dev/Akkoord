@@ -57,9 +57,20 @@ akkoord-mascot{display:inline-block;width:64px}
 #here{margin-left:auto;display:flex;gap:4px;margin-right:6px}
 #here[hidden]{display:none}
 #here:not([hidden])~#who,#net:not([hidden])~#here{margin-left:0}
-#here .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:#4a3a30;color:#f4ece4;border:2px solid transparent}
+#here .dot{display:inline-flex;border-radius:50%;border:2px solid transparent}
 #here .dot.same{border-color:var(--acc)}
 #who b{color:#f4ece4;font-weight:600}
+#whoBtn{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;padding:2px 2px 2px 8px;min-height:0;border-radius:22px;font-weight:400;line-height:1.2}
+#whoBtn:hover{background:#ffffff18}
+.whot{display:flex;flex-direction:column;align-items:flex-end}
+/* avatars (avatar.ts): picture or initials on a per-member colour */
+.av{--s:24px;width:var(--s);height:var(--s);border-radius:50%;flex:none;display:inline-grid;place-items:center;background:var(--av,#6b645c);color:#fff;font-weight:700;line-height:1;object-fit:cover;vertical-align:middle;user-select:none;letter-spacing:-.02em;font-family:Inter,system-ui,sans-serif}
+.avs{display:inline-flex;align-items:center}
+.avs .av{box-shadow:0 0 0 1.5px var(--card)}.avs .av+.av{margin-left:calc(var(--s) * -.3)}
+.av.more{background:var(--line);color:var(--ink);font-weight:600}
+.prof .prhead{display:grid;justify-items:center;gap:8px;text-align:center;margin-bottom:10px}
+.prof #prName{width:100%;margin-bottom:4px}
+.prof #prRoleAdd{margin-top:8px}
 nav.rail{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 8px;grid-row:2}
 nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border-radius:12px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600}
 nav.rail a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -313,7 +324,7 @@ textarea#src:focus-visible{outline:none}
 .pday.sel{outline:3px solid var(--sup);outline-offset:1px}
 .pday .dn{justify-self:start;min-height:24px;border:0;background:none;padding:0 6px;font-weight:700;font-size:13px;border-radius:6px}
 .pday .dn:hover{background:var(--bg)}.pday.today .dn{color:var(--acc)}
-.pp{--lv:0%;position:relative;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:3px;min-height:30px;padding:2px 5px;border-radius:7px;border:1px solid var(--line);font-size:12px;white-space:nowrap;text-align:left;
+.pp{--lv:0%;position:relative;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:3px;min-height:30px;padding:2px 5px;border-radius:7px;border:1px solid var(--line);font-size:12px;white-space:nowrap;text-align:left;
   background:color-mix(in srgb,#2f9e44 calc(var(--lv) * .45),var(--bg))}
 .pp.ok{background:#2f9e44;border-color:#2f9e44;color:#fff}
 .pp .me{display:inline-flex}.pp .me .ic{width:15px;height:15px}
@@ -347,6 +358,11 @@ textarea#src:focus-visible{outline:none}
 .plwho{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13.5px}
 .plwho dt{display:flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}.plwho dd{margin:0;display:flex;flex-wrap:wrap;gap:2px 10px}
 .pname .small{font-size:11.5px}
+.pname{display:inline-flex;align-items:center;gap:4px}
+.pp .avs{justify-self:end;overflow:hidden;max-width:100%}
+.pp .avs .av{box-shadow:0 0 0 1.5px var(--bg)}.pp.ok .avs .av{box-shadow:0 0 0 1.5px #2f9e44}
+.plchip{display:inline-flex;align-items:center;min-height:26px;padding:0 9px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:13px}
+.plconf #plConfAt{white-space:nowrap}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
 .plev.ev-optreden{border-left-color:var(--acc)}.plev a{color:var(--sup)}
 .plnote{white-space:pre-wrap}
@@ -354,6 +370,7 @@ textarea#src:focus-visible{outline:none}
 .plform label{display:inline-flex;align-items:center;gap:6px}
 .plform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 @media (max-width:700px){.plwrap{padding:10px 6px 30px}.plgrid{gap:2px}.pday{min-height:72px;padding:2px;border-radius:7px}
+  .pp .avs{grid-column:1/-1;grid-row:2;justify-self:start;min-height:11px}.pp .avs .av{width:11px;height:11px;font-size:0!important}.pp .avs .av+.av{margin-left:-3px}.pp .avs .av.more{font-size:7px!important;width:auto;padding:0 2px;border-radius:6px}
   .pp{grid-template-columns:auto 1fr;padding:1px 3px;min-height:26px;font-size:10.5px;gap:1px}.pp .pn,.plhide{display:none}
   .pp .me .ic{width:12px;height:12px}.pp .evb{font-size:0;height:4px;padding:0}.pwd{font-size:11px}.plk{width:auto}
   .plnav{flex-wrap:nowrap;gap:4px}.plnav h2{font-size:18px;white-space:nowrap}.plnav button{padding:0 9px}.plroles .chips button{min-height:28px;padding:0 7px;font-size:13px}#plRoleAdd input{width:110px}}
@@ -399,7 +416,10 @@ textarea#src:focus-visible{outline:none}
 .members{list-style:none;padding:0;margin:0;display:grid;gap:4px}
 .dupl{background:color-mix(in srgb,var(--acc) 14%,var(--bg));border-radius:10px;padding:8px 10px;margin:0;font-size:13.5px}.dupl .ic{color:var(--acc)}
 #bMerge select{max-width:100%}
-.members li{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border-radius:10px;padding:4px 4px 4px 12px;min-height:40px}
+.members li{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border-radius:10px;padding:4px 4px 4px 6px;min-height:40px}
+.members .mem{display:flex;align-items:center;gap:8px}
+.bprof{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0}
+.bprof>span{display:grid;flex:1}
 .field{display:grid;gap:4px;margin-top:6px}.field>span{font-size:13px;color:var(--mut)}
 .field .seg{justify-self:start;flex-wrap:wrap}
 

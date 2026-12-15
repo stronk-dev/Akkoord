@@ -13,6 +13,10 @@ export interface QMember { id: number; name: string; roles: string[] }
 export function nextAnswer(a: Answer | undefined): Answer | undefined {
   return a === undefined ? 'kan' : a === 'kan' ? 'misschien' : a === 'misschien' ? 'niet' : undefined;
 }
+/** Right-clicking a cell goes the other way round. */
+export function prevAnswer(a: Answer | undefined): Answer | undefined {
+  return a === undefined ? 'niet' : a === 'niet' ? 'misschien' : a === 'misschien' ? 'kan' : undefined;
+}
 
 export interface Coverage {
   total: number;
