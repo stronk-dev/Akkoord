@@ -36,16 +36,17 @@ import (
 // Playback is GET .../audio with Range support (http.ServeContent).
 
 const (
-	maxChunk        = 32 << 20
-	diskReserve     = 256 << 20 // keep this much free on the disk besides the upload
-	abandonedAfter  = 7 * 24 * time.Hour
-	maxRecDuration  = 12 * 3600 // seconds
-	maxChapters     = 500
-	maxSkips        = 2000
-	maxPeaks        = 16384
-	maxMarks        = 50  // per chapter
-	durationSlack   = 1.0 // seconds a chapter or skip may run past the reported duration
-	DefaultRecMaxMB = 2048
+	maxChunk         = 32 << 20
+	diskReserve      = 256 << 20 // keep this much free on the disk besides the upload
+	abandonedAfter   = 7 * 24 * time.Hour
+	maxRecDuration   = 12 * 3600 // seconds
+	maxChapters      = 500
+	maxSkips         = 2000
+	maxPeaks         = 16384
+	maxMarks         = 50          // per chapter
+	minGain, maxGain = -24.0, 12.0 // chapter gain, dB
+	durationSlack    = 1.0         // seconds a chapter or skip may run past the reported duration
+	DefaultRecMaxMB  = 2048
 )
 
 // Option configures the handler.
@@ -93,6 +94,14 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/takes", s.auth(s.recEnabled(s.listTakes)))
 	mux.Handle("PUT /api/recordings/takes", s.auth(s.recEnabled(s.setTake)))
 	mux.Handle("DELETE /api/recordings/takes", s.auth(s.recEnabled(s.clearTake)))
+	mux.Handle("POST /api/recordings/{id}/share", s.auth(s.recEnabled(s.shareRecording)))
+	mux.Handle("PUT /api/recordings/{id}/helpers", s.auth(s.recEnabled(s.setHelpers)))
+	mux.Handle("POST /api/recordings/{id}/seen", s.auth(s.recEnabled(s.recordingSeen)))
+	mux.Handle("GET /api/recordings/unread", s.auth(s.recEnabled(s.unreadRecordings)))
+	mux.Handle("GET /api/recordings/caps", s.auth(s.recEnabled(s.recCaps)))
+	mux.Handle("GET /api/recordings/{id}/peaks", s.auth(s.recEnabled(s.recordingPeaks)))
+	mux.Handle("POST /api/recordings/{id}/render", s.auth(s.recEnabled(s.renderRecording)))
+	mux.Handle("GET /api/recordings/{id}/render/{chapter}", s.auth(s.recEnabled(s.renderedChapter)))
 }
 
 func (s *server) recEnabled(h http.HandlerFunc) http.HandlerFunc {
@@ -149,6 +158,7 @@ type recChapter struct {
 	Song  int64     `json:"song,omitempty"`
 	Item  *int      `json:"item,omitempty"` // setlist item index
 	Marks []recMark `json:"marks,omitempty"`
+	Gain  float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
 }
 
 // recMark is a named point inside a chapter ("solo begint", "fout").
@@ -204,6 +214,37 @@ type recReq struct {
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
+
+// clip drops chapters and skips that start at or after d and ends them at d
+// at the latest (markers past the new end go with them).
+func (q *recReq) clip(d float64) {
+	chs := q.Chapters[:0]
+	for _, c := range q.Chapters {
+		if c.Start >= d {
+			continue
+		}
+		if c.End > d {
+			c.End = d
+			marks := c.Marks[:0]
+			for _, mk := range c.Marks {
+				if mk.T <= d {
+					marks = append(marks, mk)
+				}
+			}
+			c.Marks = marks
+		}
+		chs = append(chs, c)
+	}
+	q.Chapters = chs
+	sks := q.Skips[:0]
+	for _, k := range q.Skips {
+		if k.Start < d {
+			k.End = min(k.End, d)
+			sks = append(sks, k)
+		}
+	}
+	q.Skips = sks
+}
 
 // spansOK: each span inside [0, limit], start < end, sorted and not overlapping.
 func spansOK(n int, at func(int) (float64, float64), limit float64) bool {
@@ -271,6 +312,9 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 		if len(c.Marks) > maxMarks {
 			return r, "too many markers in a chapter"
 		}
+		if math.IsNaN(c.Gain) || c.Gain < minGain || c.Gain > maxGain {
+			return r, "chapter gain must be -24..+12 dB"
+		}
 		var marks []recMark
 		for _, mk := range c.Marks {
 			label := cleanName(mk.Label, 60)
@@ -283,7 +327,8 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 			marks = append(marks, recMark{T: roundMS(min(max(mk.T, c.Start), c.End)), Label: label})
 		}
 		slices.SortStableFunc(marks, func(a, b recMark) int { return cmp.Compare(a.T, b.T) })
-		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Marks: marks}
+		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Marks: marks,
+			Gain: math.Round(c.Gain*10) / 10}
 	}
 	sks := make([]recSpan, len(q.Skips))
 	for i, k := range q.Skips {
@@ -315,11 +360,18 @@ func (s *server) listRecordings(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, rs)
+	out := make([]recView, len(rs))
+	for i, rec := range rs {
+		out[i] = s.view(rec)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // recording loads one recording of the member's band, writing 404 if not
-// found. Unfinished uploads exist only for their uploader.
+// found or not theirs to see: unfinished uploads exist only for their
+// uploader, private rounds only for the uploader and their helpers, a
+// condensed version only for those who see its parent. Every recording
+// endpoint goes through here.
 func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Recording, bool) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -327,8 +379,11 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 	}
 	m := member(r)
 	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, id)
-	if err == nil && rec.State == "uploading" && rec.Uploader != m.ID {
-		err = store.ErrNotFound
+	if err == nil {
+		var see bool
+		if see, err = s.st.CanSee(r.Context(), m.Workspace.ID, rec, m.ID); err == nil && !see {
+			err = store.ErrNotFound
+		}
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
@@ -343,8 +398,28 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 
 func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
 	if rec, ok := s.recording(w, r); ok {
-		writeJSON(w, http.StatusOK, rec)
+		writeJSON(w, http.StatusOK, s.view(rec))
 	}
+}
+
+// recView is a recording with the server jobs that run or wait for it.
+type recView struct {
+	store.Recording
+	Jobs []jobView `json:"jobs,omitempty"`
+}
+
+func (s *server) view(rec store.Recording) recView {
+	return recView{Recording: rec, Jobs: s.jobs.of(rec.ID)}
+}
+
+// writeRecording answers with the recording as it is now.
+func (s *server) writeRecording(w http.ResponseWriter, r *http.Request, id int64) {
+	rec, err := s.st.Recording(r.Context(), member(r).Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.view(rec))
 }
 
 func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
@@ -381,6 +456,9 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.Size = q.Size
 	rec, err := s.st.CreateRecording(r.Context(), member(r), rec)
+	if err == nil {
+		s.recAudience(w, r, rec) // an upload in progress: its uploader only
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusBadRequest, "unknown event or setlist")
 		return
@@ -400,8 +478,8 @@ func (s *server) purgeAbandoned(r *http.Request) {
 	}
 	for _, a := range old {
 		unlock := s.recLocks.lock(a.ID)
-		if _, err := s.st.DeleteRecording(r.Context(), a.Workspace, a.ID); err == nil {
-			os.Remove(s.partPath(a.ID))
+		if rec, err := s.st.DeleteRecording(r.Context(), a.Workspace, a.ID); err == nil {
+			s.removeFiles(rec)
 		}
 		unlock()
 	}
@@ -449,7 +527,7 @@ func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 		if ext == "" {
 			// Not audio (an HTML or script file renamed .mp3, say): drop the upload.
 			s.st.DeleteRecording(r.Context(), m.Workspace.ID, rec.ID)
-			os.Remove(s.partPath(rec.ID))
+			s.removeFiles(rec)
 			writeErr(w, http.StatusUnsupportedMediaType, "not a supported audio file")
 			return
 		}
@@ -505,7 +583,8 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	if rec.State != "uploading" { // already done: idempotent
-		writeJSON(w, http.StatusOK, rec)
+		s.recAudience(w, r, rec)
+		writeJSON(w, http.StatusOK, s.view(rec))
 		return
 	}
 	if rec.Uploader != m.ID {
@@ -558,14 +637,17 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rec.Parent != 0 {
-		s.dropShorts(r, rec.Parent, rec.ID)
+		s.dropShorts(r.Context(), m.Workspace.ID, rec.Parent, rec.ID)
+	} else {
+		s.derive(m.Workspace.ID, rec.ID)
 	}
 	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, rec)
+	s.recAudience(w, r, rec)
+	writeJSON(w, http.StatusOK, s.view(rec))
 }
 
 // putRecording needs the rev the client last saw; a stale rev gets 409 + current.
@@ -583,9 +665,20 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if old, err := s.st.Recording(r.Context(), m.Workspace.ID, id); err == nil && old.Parent != 0 {
+	old, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	if old.Parent != 0 {
 		writeErr(w, http.StatusBadRequest, "a condensed version cannot be edited")
 		return
+	}
+	s.recAudience(w, r, old)
+	if old.Probed {
+		// The server measured the duration: it stands, and spans the
+		// browser placed past it (its own estimate was longer) are clipped.
+		q.Duration = old.Duration
+		q.clip(old.Duration)
 	}
 	songs, err := s.st.SongIDs(r.Context(), m.Workspace.ID)
 	if err != nil {
@@ -603,13 +696,13 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
 		writeErr(w, http.StatusConflict, "upload not complete")
 	case errors.Is(err, store.ErrStale):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": cur})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": s.view(cur)})
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found (or unknown event or setlist)")
 	case err != nil:
 		serverErr(w, err)
 	default:
-		writeJSON(w, http.StatusOK, cur)
+		writeJSON(w, http.StatusOK, s.view(cur))
 	}
 }
 
@@ -620,19 +713,30 @@ func (s *server) deleteRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	unlock := s.recLocks.lock(id)
 	defer unlock()
-	if _, ok := s.recording(w, r); !ok {
+	cur, ok := s.recording(w, r)
+	if !ok {
 		return
 	}
-	s.dropShorts(r, id, 0)
-	rec, err := s.st.DeleteRecording(r.Context(), member(r).Workspace.ID, id)
+	m := member(r)
+	root, err := s.rootOf(r.Context(), m.Workspace.ID, cur)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	os.Remove(s.partPath(rec.ID))
-	if rec.Ext != "" {
-		os.Remove(s.audioPath(rec.ID, rec.Ext))
+	// A private round is its uploader's: helpers edit it, only the uploader
+	// throws it (or its condensed version) away. A band recording: anyone.
+	if root.Visibility == "private" && root.Uploader != m.ID && cur.Uploader != m.ID {
+		writeErr(w, http.StatusForbidden, "only the uploader deletes a private recording")
+		return
 	}
+	s.recAudience(w, r, cur)
+	s.dropShorts(r.Context(), m.Workspace.ID, id, 0)
+	rec, err := s.st.DeleteRecording(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.removeFiles(rec)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -647,13 +751,21 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "upload not complete")
 		return
 	}
-	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	path, mime := s.audioPath(rec.ID, rec.Ext), rec.Mime
+	if r.URL.Query().Get("v") == "proxy" { // the light, loudness-normalised listening copy
+		if rec.Proxy == "" {
+			writeErr(w, http.StatusNotFound, "no proxy")
+			return
+		}
+		path, mime = s.derivedPath(rec.ID, "proxy."+rec.Proxy), "audio/webm"
+	}
+	f, err := os.Open(path)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "file missing")
 		return
 	}
 	defer f.Close()
-	w.Header().Set("Content-Type", rec.Mime)
+	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Disposition", "inline")
 	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)

@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
+	"strings"
 )
 
 // Recording is a session recording's metadata. The audio itself is a file
@@ -36,12 +39,61 @@ type Recording struct {
 	Short      *Recording      `json:"short,omitempty"`  // the parent's newest complete condensed version
 	CreatedAt  int64           `json:"created_at"`
 	UpdatedAt  int64           `json:"updated_at"`
+	// Opnames 2: private until shared (migration 0017).
+	Visibility string  `json:"visibility"`          // private (the uploader's own round) | band
+	SharedAt   int64   `json:"shared_at,omitempty"` // when it was shared with the band
+	Helpers    []int64 `json:"helpers"`             // members invited into a private round ("meekijken")
+	Unread     bool    `json:"unread,omitempty"`    // shared with the viewer and not opened yet (lists only)
+	// Server derivations (ffmpeg, optional).
+	Probed   bool            `json:"probed,omitempty"`    // the duration was measured by the server
+	Meta     json.RawMessage `json:"meta,omitempty"`      // ffprobe: format, codec, rate, channels, bitrate
+	Proxy    string          `json:"proxy,omitempty"`     // extension of the listening proxy, "" = none
+	PeakRate int             `json:"peak_rate,omitempty"` // sample rate of the multi-resolution peaks, 0 = none
+}
+
+// VisibleTo reports whether member m may see this recording, ignoring its
+// parent (a condensed version follows its parent: see Store.CanSee).
+func (r Recording) VisibleTo(m int64) bool {
+	if r.State == "uploading" && r.Uploader != m {
+		return false
+	}
+	if r.Visibility != "private" || r.Uploader == m {
+		return true
+	}
+	return slices.Contains(r.Helpers, m)
+}
+
+// visibleSQL is the SQL form of VisibleTo (without the uploading rule) for
+// recordings alias r and the viewer's member id as parameter v (e.g. "?2").
+func visibleSQL(v string) string {
+	return `(r.visibility = 'band' OR r.uploaded_by = ` + v + ` OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ` + v + `))`
+}
+
+// CanSee reports whether member m may see rec; a condensed version is
+// visible exactly when its parent is.
+func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (bool, error) {
+	if rec.State == "uploading" && rec.Uploader != m {
+		return false, nil
+	}
+	if rec.Parent != 0 {
+		p, err := s.Recording(ctx, ws, rec.Parent)
+		if errors.Is(err, ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		rec = p
+	}
+	return rec.VisibleTo(m), nil
 }
 
 const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id, 0), coalesce(e.kind, ''),
 	coalesce(r.setlist_id, e.setlist_id, 0), coalesce(r.setlist_id, 0), coalesce(l.name, ''),
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
-	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at`
+	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
+	r.visibility, coalesce(r.shared_at, 0), coalesce((SELECT group_concat(h.member_id) FROM recording_helpers h WHERE h.recording_id = r.id), ''),
+	r.probed, r.meta_json, r.proxy_ext, r.peak_rate`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -50,25 +102,43 @@ const recFrom = ` FROM recordings r
 
 func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording, error) {
 	var r Recording
-	var ch, sk, cuts string
+	var ch, sk, cuts, helpers, meta string
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
-		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt}, extra...)...)
+		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
+		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
 	r.Chapters, r.Skips = json.RawMessage(ch), json.RawMessage(sk)
+	r.Helpers = []int64{}
+	for _, h := range strings.Split(helpers, ",") {
+		if id, err := strconv.ParseInt(h, 10, 64); err == nil {
+			r.Helpers = append(r.Helpers, id)
+		}
+	}
+	slices.Sort(r.Helpers)
+	if meta != "" && meta != "{}" {
+		r.Meta = json.RawMessage(meta)
+	}
 	if r.Parent != 0 {
 		r.Cuts = json.RawMessage(cuts)
 	}
 	return r, err
 }
 
-// Recordings lists a band's recordings, newest day first, without peaks.
-// Unfinished uploads are only listed for their uploader.
+// unreadSQL: shared with viewer ?2 (with the band since migration 0017, or
+// as a helper), by someone else, and not opened by the viewer yet.
+const unreadSQL = `(r.uploaded_by IS NOT ?2 AND r.state != 'uploading'
+	AND (r.shared_at IS NOT NULL OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ?2))
+	AND NOT EXISTS (SELECT 1 FROM recording_seen s WHERE s.recording_id = r.id AND s.member_id = ?2))`
+
+// Recordings lists the recordings of a band that viewer may see, newest day
+// first, without peaks. Unfinished uploads are only listed for their
+// uploader, private rounds for the uploader and their helpers.
 func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+`
-		WHERE r.workspace_id = ? AND r.parent_id IS NULL AND (r.state != 'uploading' OR r.uploaded_by = ?)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, `+unreadSQL+recFrom+`
+		WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND (r.state != 'uploading' OR r.uploaded_by = ?2) AND `+visibleSQL("?2")+`
 		ORDER BY r.day DESC, r.part = 'avond' DESC, r.id DESC`, ws, viewer)
 	if err != nil {
 		return nil, err
@@ -76,13 +146,71 @@ func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, 
 	defer rows.Close()
 	out := []Recording{}
 	for rows.Next() {
-		r, err := scanRecording(rows)
+		var unread bool
+		r, err := scanRecording(rows, &unread)
 		if err != nil {
 			return nil, err
 		}
+		r.Unread = unread
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// UnreadRecordings counts the recordings shared with viewer that they have not opened.
+func (s *Store) UnreadRecordings(ctx context.Context, ws, viewer int64) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM recordings r WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND `+
+		visibleSQL("?2")+` AND `+unreadSQL, ws, viewer).Scan(&n)
+	return n, err
+}
+
+// MarkRecordingSeen records that the member opened the recording.
+func (s *Store) MarkRecordingSeen(ctx context.Context, m Member, id int64) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO recording_seen(member_id, recording_id, seen_at) VALUES (?,?,?)
+		ON CONFLICT(member_id, recording_id) DO UPDATE SET seen_at = excluded.seen_at`, m.ID, id, now())
+	return err
+}
+
+// ShareRecording makes a private round visible to the band (and marks it
+// unread for everyone again), or takes it back to the uploader's own round.
+func (s *Store) ShareRecording(ctx context.Context, ws, id int64, band bool) error {
+	if band {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'band', shared_at = ?, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), now(), ws, id); err != nil {
+			return err
+		}
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM recording_seen WHERE recording_id = ?`, id)
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'private', shared_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), ws, id)
+	return err
+}
+
+// SetHelpers replaces the members invited into a recording's round. Members
+// must be current members of the band; the uploader is left out.
+func (s *Store) SetHelpers(ctx context.Context, ws, id, uploader int64, members []int64) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recording_helpers WHERE recording_id = ?`, id); err != nil {
+		return err
+	}
+	for _, m := range members {
+		if m == uploader {
+			continue
+		}
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO recording_helpers(recording_id, member_id, added_at)
+			SELECT ?, id, ? FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, id, now(), m, ws)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit()
 }
 
 // Recording loads one recording with its peaks and, for a parent, its newest
@@ -152,8 +280,10 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 	if r.Cuts != nil {
 		cuts = string(r.Cuts)
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+	// A new recording is the uploader's own round until they share it.
+	// (A condensed version follows its parent; its own column is unused.)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
 		nullable(r.Parent), cuts, r.Duration, now(), now())
 	if err != nil {
 		return Recording{}, err
@@ -195,7 +325,7 @@ func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Record
 	}
 	peaks := sql.NullString{String: string(r.Peaks), Valid: r.Peaks != nil}
 	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
-		state = ?, duration = ?, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json), rev = rev + 1, updated_at = ?
+		state = ?, duration = CASE WHEN probed = 1 THEN duration ELSE ? END, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json), rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading' AND parent_id IS NULL`,
 		r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), r.State, r.Duration,
 		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev)

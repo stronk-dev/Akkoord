@@ -1,0 +1,290 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Cards: a message can carry a live reference to a song, setlist, planner
+// event or recording (optionally one chapter). The stored reference is only
+// {kind, id[, chapter]} (band) or {kind, item} (space); what a card shows is
+// built here at read time, for the viewer, from current data. So a card
+// follows edits, and a card never shows more than the viewer may see:
+//
+//   - band / private conversation: the band's own items, a recording only when
+//     RecordingVisible(viewer) — otherwise the card just says it is not there;
+//   - space conversation: the item must still be shared (space_items, owning
+//     band still in the space). A song shows title, artist, key and capo; its
+//     text is only ever served as server-made scat (GET /api/spaces/{id}/items/{item}).
+//     An event shows day, part, time, place and kind; RSVP only for the owning
+//     band. A recording plays through the share-scoped audio endpoint.
+
+type storedCard struct {
+	Kind    string `json:"kind"`
+	ID      int64  `json:"id,omitempty"`
+	Item    int64  `json:"item,omitempty"`
+	Chapter string `json:"chapter,omitempty"`
+}
+
+var errCard = errors.New("unknown or invisible item")
+
+// chapterOf finds a chapter by id in a recording's chapters.
+func chapterOf(rec store.Recording, id string) (recChapter, bool) {
+	var chs []recChapter
+	json.Unmarshal(rec.Chapters, &chs)
+	for _, c := range chs {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return recChapter{}, false
+}
+
+// checkItem: kind/id is an item of m's band that m may see.
+func (s *server) checkItem(ctx context.Context, m store.Member, in cardIn) error {
+	ws := m.Workspace.ID
+	var err error
+	switch in.Kind {
+	case "song":
+		_, err = s.st.Song(ctx, ws, in.ID)
+	case "setlist":
+		_, err = s.st.Setlist(ctx, ws, in.ID)
+	case "event":
+		_, err = s.st.Event(ctx, ws, in.ID)
+	case "recording":
+		ok, e := s.st.RecordingVisible(ctx, in.ID, m)
+		if e != nil || !ok {
+			return errCard
+		}
+		rec, e := s.st.Recording(ctx, ws, in.ID)
+		if e != nil || rec.State == "uploading" {
+			return errCard
+		}
+		if in.Chapter != "" {
+			if _, ok := chapterOf(rec, in.Chapter); !ok {
+				return errCard
+			}
+		}
+	default:
+		return errCard
+	}
+	if err != nil {
+		return errCard
+	}
+	return nil
+}
+
+// cardRef validates a card from the composer and returns what to store. In a
+// space the item is shared into the space first: that is the moment band data
+// crosses to the other bands, and only because a member posted it there.
+func (s *server) cardRef(r *http.Request, c store.Conv, in cardIn) (json.RawMessage, int, error) {
+	m := member(r)
+	if in.ID <= 0 || len(in.Chapter) > 16 || (in.Chapter != "" && in.Kind != "recording") {
+		return nil, http.StatusBadRequest, errCard
+	}
+	if err := s.checkItem(r.Context(), m, in); err != nil {
+		return nil, http.StatusBadRequest, err
+	}
+	if c.Scope == store.ScopeSpace {
+		it, err := s.st.ShareItem(r.Context(), m, c.Space, in.Kind, in.ID, in.Chapter)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		return jsonRaw(storedCard{Kind: in.Kind, Item: it.ID}), 0, nil
+	}
+	if c.Band() != m.Workspace.ID || c.Scope == store.ScopeAanhang {
+		// Aanhang sees no band material through cards (until items can be marked for aanhang).
+		return nil, http.StatusBadRequest, errCard
+	}
+	return jsonRaw(storedCard{Kind: in.Kind, ID: in.ID, Chapter: in.Chapter}), 0, nil
+}
+
+var partLabel = map[string]string{"middag": "middag", "avond": "avond"}
+
+// cards resolves the cards of messages in conversation c for the viewer.
+func (s *server) cards(r *http.Request, c store.Conv, ms []store.Message) {
+	for i := range ms {
+		if len(ms[i].Card) == 0 || ms[i].Deleted {
+			continue
+		}
+		var sc storedCard
+		if json.Unmarshal(ms[i].Card, &sc) != nil {
+			continue
+		}
+		if c.Scope == store.ScopeSpace {
+			ms[i].CardOut = s.spaceCard(r, c.Space, sc)
+		} else {
+			ms[i].CardOut = s.bandCard(r, c, sc)
+		}
+	}
+}
+
+func gone(kind string) map[string]any { return map[string]any{"kind": kind, "gone": true} }
+
+// bandCard: a card in a band or private conversation, for a member of that band.
+func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[string]any {
+	ctx, m := r.Context(), member(r)
+	ws := c.Band()
+	if ws != m.Workspace.ID || c.Scope == store.ScopeAanhang {
+		return gone(sc.Kind)
+	}
+	id := strconv.FormatInt(sc.ID, 10)
+	switch sc.Kind {
+	case "song":
+		d, err := s.st.Song(ctx, ws, sc.ID)
+		if err != nil {
+			return gone(sc.Kind)
+		}
+		return map[string]any{"kind": "song", "id": d.ID, "title": d.Title, "artist": d.Artist, "key": d.Key, "status": d.Status,
+			"archived": d.Archived != 0, "href": "/liedjes/" + id}
+	case "setlist":
+		sl, err := s.st.Setlist(ctx, ws, sc.ID)
+		if err != nil {
+			return gone(sc.Kind)
+		}
+		var b struct {
+			Items []struct {
+				Song  int64 `json:"song"`
+				Break bool  `json:"break"`
+			} `json:"items"`
+		}
+		json.Unmarshal(sl.Body, &b)
+		n := 0
+		for _, it := range b.Items {
+			if it.Song != 0 {
+				n++
+			}
+		}
+		return map[string]any{"kind": "setlist", "id": sl.ID, "title": sl.Name, "songs": n, "href": "/setlijsten/" + id}
+	case "event":
+		ev, err := s.st.Event(ctx, ws, sc.ID)
+		if err != nil {
+			return gone(sc.Kind)
+		}
+		return map[string]any{"kind": "event", "id": ev.ID, "event_kind": ev.Kind, "day": ev.Day, "part": partLabel[ev.Part], "start": ev.Start,
+			"place": ev.Place, "note": ev.Note, "rsvp": true, "answer": s.st.Answer(ctx, m, ev.Day, ev.Part), "answers": s.st.Answers(ctx, ws, ev.Day, ev.Part),
+			"href": "/planner/" + ev.Day[:7]}
+	case "recording":
+		if ok, err := s.st.RecordingVisible(ctx, sc.ID, m); err != nil || !ok {
+			return gone(sc.Kind) // no name, no date: nothing about a recording you may not see
+		}
+		rec, err := s.st.Recording(ctx, ws, sc.ID)
+		if err != nil || rec.State == "uploading" {
+			return gone(sc.Kind)
+		}
+		out := map[string]any{"kind": "recording", "id": rec.ID, "title": rec.Name, "day": rec.Day, "duration": rec.Duration, "href": "/opnames/" + id}
+		if sc.Chapter != "" {
+			ch, ok := chapterOf(rec, sc.Chapter)
+			if !ok {
+				return gone(sc.Kind)
+			}
+			out["chapter"] = map[string]any{"id": ch.ID, "title": ch.Title, "start": ch.Start, "end": ch.End}
+		}
+		return out
+	}
+	return gone(sc.Kind)
+}
+
+// sharedRecording loads a shared recording if its sharer may still see it.
+func (s *server) sharedRecording(ctx context.Context, it store.SpaceItem) (store.Recording, bool) {
+	var sharer store.Member
+	sharer.Workspace.ID = it.Band
+	if err := s.st.DB.QueryRowContext(ctx, `SELECT coalesce(shared_by, 0) FROM space_items WHERE id = ?`, it.ID).Scan(&sharer.ID); err != nil || sharer.ID == 0 {
+		return store.Recording{}, false
+	}
+	if ok, err := s.st.RecordingVisible(ctx, it.Ref, sharer); err != nil || !ok {
+		return store.Recording{}, false
+	}
+	rec, err := s.st.Recording(ctx, it.Band, it.Ref)
+	if err != nil || rec.State == "uploading" {
+		return rec, false
+	}
+	return rec, true
+}
+
+// spaceCard: a card in a space, from the shared item only.
+func (s *server) spaceCard(r *http.Request, space int64, sc storedCard) map[string]any {
+	ctx, m := r.Context(), member(r)
+	it, err := s.st.SpaceItem(ctx, m, space, sc.Item)
+	if err != nil || it.Kind != sc.Kind {
+		return map[string]any{"kind": sc.Kind, "gone": true, "unshared": true}
+	}
+	base := "/api/spaces/" + strconv.FormatInt(space, 10) + "/items/" + strconv.FormatInt(it.ID, 10)
+	out := map[string]any{"kind": it.Kind, "item": it.ID, "space": space, "band": it.BandName, "mine": it.Mine, "view": base}
+	switch it.Kind {
+	case "song":
+		d, err := s.st.Song(ctx, it.Band, it.Ref)
+		if err != nil {
+			return gone(it.Kind)
+		}
+		out["title"], out["artist"], out["key"], out["capo"] = d.Title, d.Artist, d.Key, d.Capo
+		if it.Mine {
+			out["href"] = "/liedjes/" + strconv.FormatInt(d.ID, 10)
+		}
+	case "setlist":
+		sl, err := s.st.Setlist(ctx, it.Band, it.Ref)
+		if err != nil {
+			return gone(it.Kind)
+		}
+		out["title"] = sl.Name
+		out["songs"] = len(s.setlistSongs(ctx, it.Band, sl))
+		if it.Mine {
+			out["href"] = "/setlijsten/" + strconv.FormatInt(sl.ID, 10)
+		}
+	case "event":
+		ev, err := s.st.Event(ctx, it.Band, it.Ref)
+		if err != nil {
+			return gone(it.Kind)
+		}
+		// Date, time, place and what it is. Never the band's notes.
+		out["event_kind"], out["day"], out["part"], out["start"], out["place"] = ev.Kind, ev.Day, partLabel[ev.Part], ev.Start, ev.Place
+		if it.Mine { // RSVP only for the owning band
+			out["rsvp"], out["answer"], out["answers"], out["id"] = true, s.st.Answer(ctx, m, ev.Day, ev.Part), s.st.Answers(ctx, it.Band, ev.Day, ev.Part), ev.ID
+		}
+	case "recording":
+		rec, ok := s.sharedRecording(ctx, it)
+		if !ok {
+			return gone(it.Kind)
+		}
+		out["title"], out["day"], out["duration"], out["audio"] = rec.Name, rec.Day, rec.Duration, base+"/audio"
+		if it.Chapter != "" {
+			ch, ok := chapterOf(rec, it.Chapter)
+			if !ok {
+				return gone(it.Kind)
+			}
+			out["chapter"] = map[string]any{"id": ch.ID, "title": ch.Title, "start": ch.Start, "end": ch.End}
+		}
+	}
+	return out
+}
+
+type setSong struct {
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	Key    string `json:"key"`
+}
+
+// setlistSongs: the titles, artists and keys of a setlist's songs (no text).
+func (s *server) setlistSongs(ctx context.Context, ws int64, sl store.Setlist) []setSong {
+	var b struct {
+		Items []struct {
+			Song int64 `json:"song"`
+		} `json:"items"`
+	}
+	json.Unmarshal(sl.Body, &b)
+	out := []setSong{}
+	for _, it := range b.Items {
+		if it.Song == 0 {
+			continue
+		}
+		if d, err := s.st.Song(ctx, ws, it.Song); err == nil {
+			out = append(out, setSong{d.Title, d.Artist, d.Key})
+		}
+	}
+	return out
+}

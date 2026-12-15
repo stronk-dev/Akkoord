@@ -20,6 +20,7 @@ func recWithSong(t *testing.T, c *client) (rec recDoc, song int64) {
 	c.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-12", "size": len(data)}, &rec)
 	chunk(c, rec.ID, 0, data)
 	c.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, &rec)
+	share(t, c, rec.ID)
 	edit := map[string]any{"name": "Repetitie", "day": "2026-12-12", "state": "draft", "duration": 600.0, "rev": rec.Rev,
 		"chapters": []any{map[string]any{"start": 30, "end": 200, "title": "Een", "song": s.ID}, map[string]any{"start": 250, "end": 400, "title": "Twee"}},
 		"skips":    []any{map[string]any{"start": 0, "end": 30}, map[string]any{"start": 200, "end": 250}}}

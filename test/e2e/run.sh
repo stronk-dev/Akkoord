@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"; port="${PORT:-18091}"; base="http://127.0.0.1:$port"
-trap 'kill $pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
+noff_pid=
+trap 'kill $pid $noff_pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
 go build -o "$tmp/akkoord" ./cmd/akkoord
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Testband)"
 "$tmp/akkoord" -addr "127.0.0.1:$port" -data "$tmp/db" 2>"$tmp/log" & pid=$!
@@ -16,6 +17,13 @@ node test/e2e/play.mjs "$base"
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Opnameband)"
 inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 3)"
 node test/e2e/recordings.mjs "$base" "$inv1" "$inv2"
+# The same app on a server without ffmpeg (its own port and data): the browser-only path.
+noff=$((port + 1)); mkdir -p "$tmp/noff"
+noff_inv="$("$tmp/akkoord" invite -data "$tmp/noff/db" -base-url "http://127.0.0.1:$noff" -new-workspace Zonderband)"
+"$tmp/akkoord" -addr "127.0.0.1:$noff" -data "$tmp/noff/db" -ffmpeg none -ffprobe none 2>"$tmp/noff/log" & noff_pid=$!
+for _ in $(seq 50); do curl -fs "http://127.0.0.1:$noff/healthz" >/dev/null && break; sleep 0.1; done
+node test/e2e/recnoff.mjs "http://127.0.0.1:$noff" "$noff_inv"
+kill $noff_pid 2>/dev/null || true
 inv4="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Oefenband)"
 inv5="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 4)"
 node test/e2e/practice.mjs "$base" "$inv4" "$inv5"
@@ -27,6 +35,10 @@ node test/e2e/import.mjs "$base" "$import_inv"
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Ankerband)"
 node test/e2e/anchor.mjs "$base" "$inv1"
 node test/e2e/recformats.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Formaatband)"
+inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Sociaalband)"
+inv2="$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id 9)"
+inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Buurband)"
+node test/e2e/social.mjs "$base" "$inv1" "$inv2" "$inv3"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"

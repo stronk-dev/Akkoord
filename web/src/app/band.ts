@@ -9,7 +9,6 @@ import { accountHtml, initAccount, refreshAccount, restoreForm } from './account
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
 import { goStats } from './played.ts';
-import { bandTalk } from './overleg.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 
@@ -79,11 +78,10 @@ function draw() {
       ${accountHtml}
       <h3>Actieve links</h3>
       <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
-      <div id="activeLinks"></div>
-      <section id="bTalk"></section>`
+      <div id="activeLinks"></div>`
     : `<akkoord-mascot follow style="width:88px"></akkoord-mascot><h2>Niet aangemeld</h2><p>Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijft alles op dit apparaat.</p>${restoreForm}`;
   $('bBand').insertAdjacentHTML('beforeend', enterCode);
-  if (me && $('vBand').classList.contains('active')) { refreshAccess(); refreshAccount(); bandTalk($('bTalk')) }
+  if (me && $('vBand').classList.contains('active')) { refreshAccess(); refreshAccount() }
   $('bSettings').innerHTML = `<h2>Weergave</h2><p class="small">Geldt op dit apparaat, overal: liedjes, bibliotheek, afdrukken en podium.</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) =>
       `<div class="field"><span>${label}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>

@@ -1,19 +1,26 @@
 // Opnames: session recordings of rehearsals and gigs. Upload a recorder's file
 // for a date (chunked and resumable) or record in the browser, let the browser
 // propose chapters (the songs) and skips (the talking in between), adjust them
-// on the waveform, publish, and the band listens with the talk skipped.
+// on the waveform, share it, and the band listens with the talk skipped.
 // Chapters can be linked to the setlist's songs, carry named markers and the
 // members' favourite takes; members leave timed comments; a condensed version
 // can be exported or uploaded for the band to stream. A song's Meer panel lists
 // its takes, favourite first, with loop and slow-down for practice.
 //
 // Everything stays inside the band: the audio is only served to members, never
-// through share links. Drafts are visible to the whole band with a "Concept"
-// badge (anyone can finish the edit); unfinished uploads only to the uploader.
+// through share links. A new recording is its uploader's own round ("eigen
+// ronde"): only they and the members they invite to help ("meekijken") see
+// it, until "Delen met band" (the server enforces this everywhere). Shared
+// drafts show a "Concept" badge (anyone can finish the edit).
 // Playback goes through the shared player (recplayer.ts), so it keeps playing in
 // the mini player when you go elsewhere.
+//
+// Editing (Opnames 2): undo/redo of the edit document, cuts that snap to the
+// nearest quiet point, auditioning a cut, chapter gain, J/K/L, S to split, and
+// a waveform that zooms into the server's peaks and pans by dragging. With
+// ffmpeg on the server it also renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, toast, arm, clientId, load, store } from './core.ts';
+import { $, esc, api, app, toast, arm, clientId, load, store, on } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -25,17 +32,23 @@ import { addMark, removeMark, keepMarksInside, splitMarks, stepMark, snapPoints,
 import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from './recdecode.ts';
 import * as P from './recplayer.ts';
 import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
-import { exportHtml, exportAction, exportChange, EXPORT_CSS, type ExRec } from './recexport.ts';
+import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
+import { History, snapQuiet, auditionPlan, nearestCut, shuttle, maxZoom, normGain, MIN_GAIN, MAX_GAIN, type Shuttle } from '../music/recedit.ts';
+import { onPeaks, levelFor, range as peakRange, envelope, forgetPeaks } from './recpeaks.ts';
 
 type State = 'uploading' | 'draft' | 'published';
-type RChapter = Chapter & { id?: string; marks?: Mark[] };
-interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State }
+type RChapter = Chapter & { id?: string; marks?: Mark[]; gain?: number };
+interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
+interface Job { id: number; recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter'; chapter?: string; state: 'queued' | 'running' | 'done' | 'failed'; progress: number; error?: string }
 export interface Rec {
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
   uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
   chapters: RChapter[]; skips: Span[]; peaks?: number[]; rev: number; created_at: number; updated_at: number; short?: Short | null;
+  visibility: 'private' | 'band'; helpers: number[]; unread?: boolean; shared_at?: number;
+  probed?: boolean; proxy?: string; peak_rate?: number; meta?: { format?: string; codec?: string; rate?: number; channels?: number; bitrate?: number }; jobs?: Job[];
 }
+interface Member { id: number; name: string }
 interface SongInfo { id: number; title: string; artist: string }
 interface SetInfo { id: number; name: string; date: string; items: { song?: number; break?: boolean }[] }
 interface EvInfo { id: number; day: string; part: string; kind: string; start: string; place: string; setlist?: number; setlist_name?: string }
@@ -68,6 +81,14 @@ const ups = new Map<number, Up>();
 const analyses = new Map<number, An>();
 const regionsOf = new Map<number, Region[]>();
 let lastAn: { id: number; a: Analysis; real: number } | null = null; // the last analysis, to propose again at once
+let caps = { ffmpeg: false };
+let members: Member[] = [];
+let helpersOpen = false;
+const hist = new History();
+let lastDoc = ''; // the edit document as last committed (the undo history's "before")
+let snapOn = load('akkoord.rec.snap', true);
+let shut: Shuttle = { rate: 1, back: 0 };
+const jobsOf = new Map<number, Job[]>(); // live job progress per recording
 
 // ---------- small helpers ----------
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -89,8 +110,11 @@ const dur = () => cur ? (cur.duration || (mine() ? P.duration() : 0)) : 0;
 const pend = (): { id: number; name: string; size: number; modified: number }[] => load(PEND, []);
 const setPend = (p: ReturnType<typeof pend>) => store(PEND, p);
 export const recTitle = (r: { name: string; day: string }) => r.name || `Opname ${fmtDay(r.day, { day: 'numeric', month: 'short' })}`;
-const shortOf = (r: Rec) => r.short && r.short.state !== 'uploading' ? { id: r.short.id, duration: r.short.duration, cuts: r.short.cuts ?? [] } : null;
-const toP = (r: Rec): P.PRec => ({ id: r.id, name: recTitle(r), day: r.day, duration: r.duration, chapters: r.chapters, skips: r.skips, short: shortOf(r) });
+const shortOf = (r: Rec) => r.short && r.short.state !== 'uploading' ? { id: r.short.id, duration: r.short.duration, cuts: r.short.cuts ?? [], baked: !!r.short.probed } : null;
+// While editing, the whole recording plays (the condensed version is what you are changing).
+const toP = (r: Rec): P.PRec => ({ id: r.id, name: recTitle(r), day: r.day, duration: r.duration, chapters: r.chapters, skips: r.skips, short: editing && r === cur ? null : shortOf(r), proxy: !!r.proxy, norm: normGain(r.peaks) });
+const isMine = (r: Rec) => r.uploader === app.me?.id;
+const memberName = (id: number) => members.find(m => m.id === id)?.name ?? 'iemand';
 const playable = (r: Rec) => r.state !== 'uploading' || ups.has(r.id);
 /** Make the open recording the player's (paused where it was shown). */
 function ensure(): boolean {
@@ -104,11 +128,53 @@ function toggle() { if (ensure()) P.toggle() }
 // ---------- data ----------
 async function refresh() {
   if (!app.me) { list = []; return }
-  const [r, s, l, k] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'), api<TakeVote[]>('GET', '/api/recordings/takes')]);
-  if (r.ok) { list = r.j; listAt = Date.now() }
+  const [r, s, l, k, c, m] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
+    api<TakeVote[]>('GET', '/api/recordings/takes'), api<typeof caps>('GET', '/api/recordings/caps'), api<Member[]>('GET', '/api/members')]);
+  if (r.ok) { list = r.j; listAt = Date.now(); setRecBadge() }
   if (s.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
   if (l.ok) sets = l.j;
   if (k.ok) takes = k.j;
+  if (c.ok) caps = c.j;
+  if (m.ok) members = m.j;
+}
+
+// ---------- unread: the rail badge ----------
+function setRecBadge(n = list.filter(r => r.unread).length) {
+  const b = document.getElementById('recBadge');
+  if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) }
+}
+async function refreshRecBadge() {
+  if (!app.me) { setRecBadge(0); return }
+  const r = await api<{ count: number }>('GET', '/api/recordings/unread', undefined, true);
+  if (r.ok) setRecBadge(r.j.count);
+}
+/** Opening a recording shared with you clears its unread marker. */
+function markSeen(r: Rec) {
+  const l = list.find(x => x.id === r.id);
+  if (!(r.unread || l?.unread)) return;
+  r.unread = false; if (l) l.unread = false;
+  api('POST', `/api/recordings/${r.id}/seen`, undefined, true).then(() => refreshRecBadge());
+  setRecBadge();
+}
+
+// ---------- undo / redo of the edit document ----------
+const docOf = (r: Rec) => JSON.stringify({ chapters: r.chapters, skips: r.skips });
+/** The open recording's document came from elsewhere (opened, reloaded): a fresh history. */
+function resetHistory() { hist.reset(); lastDoc = cur ? docOf(cur) : '' }
+/** Record an edit (call after changing chapters/skips); typing with the same key is one step. */
+function commit(key = '') {
+  if (!cur) return;
+  const now = docOf(cur);
+  if (now !== lastDoc) { hist.record(lastDoc, key); lastDoc = now }
+}
+function undoRedo(redo: boolean) {
+  if (!cur || !editing) return;
+  commit();
+  const s = redo ? hist.redo(lastDoc) : hist.undo(lastDoc);
+  if (s === null) { toast(redo ? 'Niets om opnieuw te doen.' : 'Niets om ongedaan te maken.'); return }
+  const d = JSON.parse(s) as { chapters: RChapter[]; skips: Span[] };
+  cur.chapters = d.chapters; cur.skips = d.skips; lastDoc = s;
+  queueSave(true); redraw();
 }
 async function listCached(): Promise<Rec[]> {
   if (Date.now() - listAt > 20000 && app.me) { const r = await api<Rec[]>('GET', '/api/recordings'); if (r.ok) { list = r.j; listAt = Date.now() } }
@@ -152,13 +218,15 @@ async function saveRec(r: Rec, withPeaks: boolean): Promise<boolean> {
   }
   if (res.status === 409 && res.j?.current) {
     Object.assign(r, res.j.current);
+    if (r === cur) resetHistory();
     P.sync(toP(r));
     toast('Iemand anders paste deze opname intussen aan; je ziet nu de nieuwste versie.', 6000);
     return true;
   }
   return false;
 }
-function queueSave() {
+function queueSave(fromHistory = false, key = '') {
+  if (!fromHistory) commit(key);
   dirty = true; clearTimeout(saveT); saveT = window.setTimeout(save, 700);
   const s = document.getElementById('rState'); if (s) s.textContent = 'Niet opgeslagen…';
 }
@@ -171,6 +239,8 @@ async function save() {
   const ok = await saveRec(c, peaksDirty);
   saving = false;
   if (ok) peaksDirty = false;
+  // The server's copy (ids for new chapters, rounding) is the state undo starts from, unless edits came in meanwhile.
+  if (ok && cur === c && !dirty) lastDoc = docOf(c);
   else { dirty = true; saveT = window.setTimeout(save, 5000) }
   const s = document.getElementById('rState'); if (s) s.textContent = ok ? 'Opgeslagen.' : 'Offline? Ik probeer het zo opnieuw.';
   drawList();
@@ -238,7 +308,7 @@ async function pump(u: Up) {
       if (cur?.id === u.id) { cur = { ...r.j, peaks: cur.peaks }; editing = true }
       await applyAnalysis(u.id);
       drawList(); if (cur?.id === u.id) drawMain();
-      toast('Opname geüpload.', 4000, 'nod');
+      toast('Opname geüpload. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
       return;
     }
     if (r.status === 404 || r.status === 403) { fail(u, 'Deze upload bestaat niet meer.'); return }
@@ -340,7 +410,7 @@ function repropose() {
 // ---------- list ----------
 function badge(r: Rec): string {
   if (r.state === 'uploading') { const u = ups.get(r.id); return `<span class="rbadge">${u ? (u.failed ? 'Mislukt' : Math.floor((u.sent / u.file.size) * 100) + '%') : recorderBusy(r.id) ? 'Opnemen' : 'Onderbroken'}</span>` }
-  return r.state === 'draft' ? '<span class="rbadge">Concept</span>' : '';
+  return (r.unread ? '<span class="rbadge new">Nieuw</span>' : '') + (r.visibility === 'private' ? `<span class="rbadge own" data-tip="${isMine(r) ? 'Alleen jij' : `Eigen ronde van ${esc(r.uploaded_by)}; jij kijkt mee`}${r.helpers.length ? ` (met ${esc(r.helpers.map(memberName).join(', '))})` : ''}">Eigen ronde</span>` : r.state === 'draft' ? '<span class="rbadge">Concept</span>' : '');
 }
 function drawList() {
   const el = document.getElementById('rList');
@@ -366,7 +436,7 @@ function formHtml() {
   const f = newForm!, p = pend().filter(x => list.some(r => r.id === x.id && r.state === 'uploading' && !ups.has(r.id)));
   return `<form class="rform" id="rForm">
     <h2>Opname toevoegen</h2>
-    <p class="small">Een opname van een repetitie of optreden (mp3, m4a, wav, flac, ogg, webm). Hij blijft binnen de band. Na het uploaden stelt Akkoord hoofdstukken voor: de nummers, en wat er overgeslagen kan worden (praten, stilte).</p>
+    <p class="small">Een opname van een repetitie of optreden (mp3, m4a, wav, flac, ogg, webm). Eerst ziet alleen jij hem (je kunt bandleden laten meekijken); met <b>Delen met band</b> ziet iedereen hem. Na het uploaden stelt Akkoord hoofdstukken voor: de nummers, en wat er overgeslagen kan worden (praten, stilte).</p>
     ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}"><span>${icon('upload')} ${f.file ? esc(f.file.name) + ' · ' + fmtBytes(f.file.size) : 'Kies een bestand'}</span></label>
     <input name="name" maxlength="120" placeholder="Naam, bv. Repetitie oefenruimte" aria-label="Naam" value="${esc(f.file ? f.file.name.replace(/\.[^.]+$/, '') : '')}">
@@ -377,7 +447,7 @@ function formHtml() {
       <select name="setlist" aria-label="Setlijst" data-tip="De setlijst die gespeeld werd: de hoofdstukken krijgen de liedjes in deze volgorde">${setOptions(undefined, 'Setlijst (of die van de afspraak)')}</select>
     </div>
     <div class="row"><button class="pri" type="submit"${f.file ? '' : ' disabled'}>${icon('upload')} Uploaden</button>
-      <button type="button" data-a="record" data-tip="Neem nu op met de microfoon van dit apparaat; het gaat meteen naar de band, in stukjes, zodat er niets verloren gaat">${icon('mic')} Opnemen in de browser</button>
+      <button type="button" data-a="record" data-tip="Neem nu op met de microfoon van dit apparaat; het gaat meteen naar de server, in stukjes, zodat er niets verloren gaat; alleen jij ziet het tot je het deelt">${icon('mic')} Opnemen in de browser</button>
       <button type="button" data-a="cancel">Annuleren</button></div>
   </form>`;
 }
@@ -436,18 +506,19 @@ function chapterRow(c: RChapter, i: number, t: number) {
   if (!editing) {
     return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
       <span class="n">${i + 1}</span><span class="rt"><b>${esc(c.title || 'Naamloos')}</b>${song ? ` <a href="/liedjes/${song.id}" class="small">liedje</a>` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
-      ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}</li>`;
+      ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}${c.gain ? ` · ${c.gain > 0 ? '+' : ''}${String(c.gain).replace('.', ',')} dB` : ''}</span>${marksHtml(c, i)}</li>`;
   }
   return `<li data-i="${i}" class="ed${playing ? ' now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
     <span class="n">${i + 1}</span>
     <input data-f="title" value="${esc(c.title)}" aria-label="Titel" maxlength="120">
     <select data-f="song" aria-label="Liedje"><option value="0">Geen liedje</option>${songs.map(s => `<option value="${s.id}"${c.song === s.id ? ' selected' : ''}>${esc(s.title || 'Naamloos')}</option>`).join('')}</select>
     <span class="small rtime">${clock(c.start)}–${clock(c.end)}</span>
+    <label class="rgain small" data-tip="Volume van dit hoofdstuk bij afspelen en in de ingekorte versie (dB; 0 = zoals opgenomen)">${icon('gain')}<input type="number" data-f="gain" step="0.5" min="${MIN_GAIN}" max="${MAX_GAIN}" value="${c.gain ?? 0}" aria-label="Volume in dB"> dB</label>
     <span class="rbtns">
       ${favHtml(c)}${loopBtn}
       <button class="sm" data-a="cstart" aria-label="Begin op de afspeelpositie" data-tip="Begin = afspeelpositie">${icon('start')}</button>
       <button class="sm" data-a="cend" aria-label="Eind op de afspeelpositie" data-tip="Eind = afspeelpositie">${icon('end')}</button>
-      <button class="sm" data-a="csplit" aria-label="Splitsen" data-tip="Splitsen op de afspeelpositie">${icon('scissors')}</button>
+      <button class="sm" data-a="csplit" aria-label="Splitsen" data-tip="Splitsen op de afspeelpositie (S)">${icon('scissors')}</button>
       ${i < cur!.chapters.length - 1 ? `<button class="sm" data-a="cmerge" aria-label="Samenvoegen met volgende" data-tip="Samenvoegen met het volgende hoofdstuk">${icon('merge')}</button>` : ''}
       <button class="sm" data-a="cskip" aria-label="Overslaan" data-tip="Geen nummer: dit stuk overslaan bij afspelen">${icon('hop')}</button>
       <button class="sm rm" data-a="cdel" aria-label="Hoofdstuk weghalen" data-tip="Hoofdstuk weghalen (het geluid blijft)">${icon('x')}</button>
@@ -485,14 +556,20 @@ function playerHtml(r: Rec) {
         <select id="rEvent" aria-label="Afspraak">${eventOptions(evs, r.event)}</select>
         <select id="rSet" aria-label="Setlijst">${setOptions(r.own_setlist, r.event && r.setlist && !r.own_setlist ? 'Setlijst van de afspraak' : 'Geen setlijst')}</select>
       </div>` : ''}
+      ${roundHtml(r)}
       <div class="row">
-        ${r.state === 'draft' ? `<button class="pri" data-a="publish" data-tip="Iedereen in de band ziet de opname zonder concept-label">${icon('check')} Publiceren</button>` : ''}
+        ${r.visibility === 'private' && isMine(r) ? `<button class="pri" data-a="share" data-tip="De hele band ziet en hoort de opname (en krijgt een melding)">${icon('users')} Delen met band</button>
+          <button data-a="helpers" aria-pressed="${helpersOpen}" data-tip="Bandleden uitnodigen om mee te kijken en te helpen bewerken, voordat de band hem ziet">${icon('eye')} Meekijken${r.helpers.length ? ` (${r.helpers.length})` : ''}</button>` : ''}
+        ${r.visibility === 'band' && r.state === 'draft' ? `<button class="pri" data-a="publish" data-tip="Iedereen in de band ziet de opname zonder concept-label">${icon('check')} Publiceren</button>` : ''}
         <button data-a="edit" aria-pressed="${editing}">${editing ? 'Klaar met bewerken' : `${icon('pencil')} Bewerken`}</button>
         <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>
-        ${editing ? `${r.state === 'published' ? '<button data-a="unpublish">Terug naar concept</button>' : ''}
-          <button data-a="del">Verwijderen</button>` : ''}
+        ${editing ? `${r.visibility === 'band' && r.state === 'published' ? '<button data-a="unpublish">Terug naar concept</button>' : ''}
+          ${r.visibility === 'band' && isMine(r) ? '<button data-a="unshare" data-tip="Alleen jij (en wie meekijkt) ziet hem dan weer; de band niet meer">Terug naar eigen ronde</button>' : ''}
+          ${r.visibility === 'band' || isMine(r) ? '<button data-a="del">Verwijderen</button>' : ''}` : ''}
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
+      ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
+      <p class="small" id="rJobs">${jobsHtml(r)}</p>
       ${sh ? `<p class="small">${icon('hop')} De band luistert naar de ingekorte versie (${clock(sh.duration)})${P.playAll() ? ', behalve nu: Alles afspelen staat aan' : ''}.</p>` : ''}
       <p class="small" id="rAnTxt"></p>
       ${exportOpen ? `<div id="rExport" class="rexport">${exportHtml(exRec(r))}</div>` : ''}
@@ -508,14 +585,20 @@ function playerHtml(r: Rec) {
       <span id="rNow" class="small"></span>
       <span class="sp"></span>
       <label class="small" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">Snelheid <select id="rSpeed">${SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label>
-      <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (L): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
+      <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>
       <button class="sm" data-a="cmnew" data-tip="Opmerking bij de afspeelpositie (C)">${icon('chat')}</button>
       <label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>
-      <span class="seg"><button data-a="zout" aria-label="Uitzoomen">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie">+</button></span>
+      <span class="seg" role="group" aria-label="Volume">
+        <button class="sm" data-a="norm" data-v="1" aria-pressed="${P.normOn()}" data-tip="${r.proxy ? 'De lichte versie van de server: gelijkmatig volume, snel geladen' : 'Zachte opnames worden luider gezet'}">${icon('gain')} Genormaliseerd</button>
+        <button class="sm" data-a="norm" data-v="0" aria-pressed="${!P.normOn()}" data-tip="Het geüploade bestand, zoals het is">Origineel</button>
+      </span>
+      <span class="seg"><button data-a="zout" aria-label="Uitzoomen" data-tip="Uitzoomen (Ctrl + scrollen zoomt waar de muis staat)">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie; sleep daarna over de golfvorm om te schuiven">+</button></span>
     </div>
     ${loopMode ? `<p class="small rloophint">${icon('repeat')} Sleep over de golfvorm om het stuk te kiezen dat herhaald wordt.</p>` : ''}
     ${editing ? `<div class="row redit">
+      <span class="seg"><button class="sm" data-a="undo" aria-label="Ongedaan maken" data-tip="Ongedaan maken (Ctrl/Cmd + Z)"${hist.canUndo || (cur && docOf(cur) !== lastDoc) ? '' : ' disabled'}>${icon('undo')}</button><button class="sm" data-a="redo" aria-label="Opnieuw" data-tip="Opnieuw (Shift + Ctrl/Cmd + Z)"${hist.canRedo ? '' : ' disabled'}>${icon('redo')}</button></span>
+      <button class="sm" data-a="snap" aria-pressed="${snapOn}" data-tip="Knippen springt naar het stilste punt in de buurt (houd Alt ingedrukt tijdens het slepen om het even uit te zetten)">${icon('magnet')} Naar stilte</button>
       <button class="sm" data-a="addch" data-tip="Een hoofdstuk vanaf de afspeelpositie">${icon('plus')} Hoofdstuk hier</button>
       <button class="sm" data-a="addsk" data-tip="30 seconden overslaan vanaf de afspeelpositie (sleep de randen om aan te passen)">${icon('hop')} Overslaan vanaf hier</button>
       ${r.setlist ? `<button class="sm" data-a="assign" data-tip="De hoofdstukken krijgen de liedjes van de setlijst, in volgorde (pauzes overgeslagen)">${icon('link')} Liedjes uit de setlijst</button>` : ''}
@@ -524,11 +607,37 @@ function playerHtml(r: Rec) {
     <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">${editing ? 'Nog geen hoofdstukken. Speel af en zet ze met “Hoofdstuk hier”, of laat ze opnieuw voorstellen.' : 'Geen hoofdstukken.'}</li>`}</ol>
     ${editing ? `<h3>Overgeslagen <span class="small">${r.skips.length ? clock(r.skips.reduce((a, s) => a + s.end - s.start, 0)) : ''}</span></h3>
       <ul class="rskips">${r.skips.map((s, i) => `<li data-i="${i}"><span class="rtime">${clock(s.start)}–${clock(s.end)}</span><span class="small">${clock(s.end - s.start)}</span>
+        <button class="sm" data-a="saud" data-tip="De knip beluisteren: 3 seconden ervoor, eroverheen springen, 3 seconden erna (A bij de afspeelpositie)">${icon('hop')} Knip beluisteren</button>
         <button class="sm" data-a="splay" data-tip="Dit stuk beluisteren (zet Alles afspelen aan)">${icon('listen')} Luisteren</button>
         <button class="sm" data-a="sdel" data-tip="Niet meer overslaan">Toch afspelen</button></li>`).join('') || '<li class="small">Niets.</li>'}</ul>` : ''}
     <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
 }
-const exRec = (r: Rec): ExRec => ({ id: r.id, name: recTitle(r), day: r.day, size: r.size, type: r.type, duration: dur(), chapters: r.chapters, skips: r.skips, short: r.short ?? null, file: ups.get(r.id)?.file });
+/** Who sees a private round. */
+function roundHtml(r: Rec) {
+  if (r.visibility !== 'private') return '';
+  const others = r.helpers.filter(h => h !== app.me?.id).map(memberName);
+  if (isMine(r)) return `<p class="rnote small">${icon('eye')} Eigen ronde: ${others.length ? `jij en ${esc(others.join(', '))} zien deze opname` : 'alleen jij ziet deze opname'}. De band ziet hem pas als je hem deelt.</p>`;
+  return `<p class="rnote small">${icon('eye')} Eigen ronde van ${esc(r.uploaded_by || 'een bandlid')}: jij kijkt mee${others.length ? ` (met ${esc(others.join(', '))})` : ''}. Alleen ${esc(r.uploaded_by || 'de uploader')} kan hem met de band delen.</p>`;
+}
+function helpersHtml(r: Rec) {
+  const others = members.filter(m => m.id !== r.uploader);
+  return `<form class="rhelp" data-helpers><b class="small">Wie mag meekijken en helpen?</b>
+    ${others.length ? others.map(m => `<label class="chk small"><input type="checkbox" value="${m.id}"${r.helpers.includes(m.id) ? ' checked' : ''}> ${esc(m.name)}</label>`).join('') : '<span class="small">Er zijn nog geen andere bandleden.</span>'}
+    <div class="row"><button class="sm pri" type="submit">Bewaren</button><button class="sm" type="button" data-a="helpers">Sluiten</button></div></form>`;
+}
+const JOB_NL: Record<Job['kind'], string> = { probe: 'gegevens lezen', peaks: 'golfvorm om in te zoomen', proxy: 'lichte versie om te luisteren', short: 'ingekorte versie', chapter: 'hoofdstuk' };
+/** What the server is doing for this recording (ffmpeg). */
+function jobsHtml(r: Rec) {
+  const js = jobsOf.get(r.id) ?? r.jobs ?? [];
+  const busy = js.filter(j => j.state === 'queued' || j.state === 'running');
+  const bad = js.filter(j => j.state === 'failed');
+  const parts = busy.map(j => `${j.state === 'running' ? `${JOB_NL[j.kind]} ${Math.floor(j.progress * 100)}%` : `${JOB_NL[j.kind]} (wacht)`}`);
+  const meta = r.meta?.codec ? [r.meta.codec.toUpperCase(), r.meta.rate ? `${(r.meta.rate / 1000).toString().replace('.', ',')} kHz` : '', r.meta.channels ? (r.meta.channels === 1 ? 'mono' : r.meta.channels === 2 ? 'stereo' : `${r.meta.channels} kanalen`) : '', r.meta.bitrate ? `${Math.round(r.meta.bitrate / 1000)} kb/s` : ''].filter(Boolean).join(' · ') : '';
+  return [parts.length ? `${icon('auto')} De server maakt: ${esc(parts.join(', '))}` : '', bad.length ? `${icon('warn')} Lukte niet op de server: ${esc(bad.map(j => JOB_NL[j.kind]).join(', '))}` : '', meta ? `<span data-tip="Het geüploade bestand (gemeten door de server)">${esc(meta)}</span>` : ''].filter(Boolean).join(' · ');
+}
+function drawJobs() { const el = document.getElementById('rJobs'); if (el && cur) el.innerHTML = jobsHtml(cur) }
+
+const exRec = (r: Rec): ExRec => ({ id: r.id, name: recTitle(r), day: r.day, size: r.size, type: r.type, duration: dur(), chapters: r.chapters, skips: r.skips, short: r.short ?? null, file: ups.get(r.id)?.file, srv: caps.ffmpeg });
 
 function drawMain() {
   const m = document.getElementById('rMain');
@@ -550,6 +659,7 @@ function redraw() { if (cur) P.sync(toP(cur)); drawMain() }
 export async function openRec(id: number | null, push = true, t?: number) {
   if (dirty) await save();
   newForm = null; markFor = null; loopMode = false;
+  if (cur?.id !== id) helpersOpen = false;
   if (id === null) { cur = null }
   else {
     if (cur?.id !== id) exportOpen = false;
@@ -557,13 +667,15 @@ export async function openRec(id: number | null, push = true, t?: number) {
     cur = r.ok ? r.j : null;
     if (cur && !cur.peaks?.length) cur.peaks = undefined;
   }
+  editing = !!cur && cur.state === 'draft';
   if (cur && !mine()) {
     idleT = 0; zoom = 1; viewStart = 0;
     // An idle player takes the recording you open; one that is playing keeps playing until you press play here.
     if (!P.isPlaying() && playable(cur)) P.loadRec(toP(cur), ups.get(cur.id)?.url ?? '');
   } else if (cur) P.sync(toP(cur));
   P.setViewing(cur?.id ?? 0);
-  editing = !!cur && cur.state === 'draft';
+  resetHistory();
+  if (cur) { markSeen(cur); jobsOf.delete(cur.id) }
   if (t !== undefined && Number.isFinite(t)) seek(t);
   if (push) history.pushState(null, '', cur ? `/opnames/${cur.id}` : '/opnames');
   document.title = `${cur ? recTitle(cur) : 'Opnames'} · Akkoord`;
@@ -624,7 +736,9 @@ async function toggleFav(c: RChapter) {
 
 // ---------- waveform ----------
 const LANE = 22; // chapter lane height (CSS px)
-let cv: HTMLCanvasElement | null = null, dragging: { kind: 'ch' | 'sk'; i: number; edge: 'start' | 'end' } | null = null, scrubbing = false;
+let cv: HTMLCanvasElement | null = null, dragging: { kind: 'ch' | 'sk'; i: number; edge: 'start' | 'end'; free?: boolean } | null = null, scrubbing = false;
+// A press on the waveform: a click seeks, a drag pans (when zoomed in) or scrubs (when not).
+let press: { x: number; t: number; view: number; moved: boolean } | null = null;
 let looping: { a: number; x: number } | null = null, loopDraft: { start: number; end: number } | null = null;
 const win = () => { const d = dur(), w = d / zoom; viewStart = Math.max(0, Math.min(viewStart, d - w)); return [viewStart, viewStart + w] as const };
 const xOf = (t: number, W: number) => { const [a, b] = win(); return ((t - a) / (b - a || 1)) * W };
@@ -642,10 +756,13 @@ function setupCanvas() {
   cv.onpointerdown = e => {
     if (!cur || !dur()) return;
     const W = cv!.clientWidth, hit = editing ? edgeAt(e.offsetX, e.offsetY) : null;
-    cv!.setPointerCapture(e.pointerId);
-    if (hit) { dragging = hit; e.preventDefault(); return }
+    try { cv!.setPointerCapture(e.pointerId) } catch { /* not an active pointer */ }
+    if (hit) { dragging = { ...hit, free: e.altKey }; e.preventDefault(); return }
     if (loopMode) { looping = { a: snapT(tOf(e.offsetX, W), W), x: e.offsetX }; return }
-    scrubbing = true; seek(tOf(e.offsetX, W));
+    // On the playhead: scrub it. Anywhere else: click to seek, drag to pan (zoomed in) or scrub.
+    if (Math.abs(xOf(now(), W) - e.offsetX) <= 6 || zoom <= 1) { scrubbing = true; seek(tOf(e.offsetX, W)); return }
+    press = { x: e.offsetX, t: tOf(e.offsetX, W), view: viewStart, moved: false };
+    cv!.style.cursor = 'grabbing';
   };
   cv.onpointermove = e => {
     if (!cur) return;
@@ -653,18 +770,69 @@ function setupCanvas() {
     if (dragging) { moveEdge(dragging, t); drawWave(); return }
     if (looping) { if (Math.abs(e.offsetX - looping.x) > 4) { loopDraft = loopRange(looping.a, snapT(t, W), dur()); drawWave() } return }
     if (scrubbing) { seek(t); return }
-    cv!.style.cursor = editing && edgeAt(e.offsetX, e.offsetY) ? 'ew-resize' : loopMode ? 'col-resize' : 'pointer';
+    if (press) {
+      if (Math.abs(e.offsetX - press.x) > 4) press.moved = true;
+      if (press.moved) { viewStart = press.view - ((e.offsetX - press.x) / W) * (dur() / zoom); drawWave() }
+      return;
+    }
+    cv!.style.cursor = editing && edgeAt(e.offsetX, e.offsetY) ? 'ew-resize' : loopMode ? 'col-resize' : zoom > 1 ? 'grab' : 'pointer';
   };
   cv.onpointerup = cv.onpointercancel = e => {
-    if (dragging) { dragging = null; if (cur) cur.chapters = keepMarksInside(cur.chapters); queueSave(); redraw() }
+    if (dragging) {
+      const h = dragging; dragging = null;
+      if (cur) { cur.chapters = keepMarksInside(cur.chapters); if (snapOn && !h.free && !e.altKey && e.type === 'pointerup') snapEdge(h); else { queueSave(); redraw() } }
+    }
     if (looping) {
       const W = cv!.clientWidth;
       if (loopDraft) { P.setLoop(loopDraft); seek(loopDraft.start) } else seek(tOf(e.offsetX, W));
       looping = null; loopDraft = null; drawMain();
     }
+    if (press) { if (!press.moved && e.type === 'pointerup') seek(press.t); press = null; cv!.style.cursor = 'grab' }
     scrubbing = false;
   };
+  // Ctrl/Cmd + wheel (or a pinch on a trackpad) zooms where the pointer is; a sideways scroll pans.
+  cv.onwheel = e => {
+    if (!cur || !dur()) return;
+    const W = cv!.clientWidth, d = dur();
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const t = tOf(e.offsetX, W), z = Math.max(1, Math.min(maxZoom(d), zoom * Math.exp(-e.deltaY * 0.01)));
+      if (z === zoom) return;
+      zoom = z; viewStart = t - (e.offsetX / W) * (d / zoom); drawWave();
+    } else if (zoom > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      e.preventDefault();
+      viewStart += (e.deltaX / W) * (d / zoom); drawWave();
+    }
+  };
   drawWave();
+}
+
+/** Bounds an edge may move in: the neighbours and the span's other end. */
+function edgeBounds(h: { kind: 'ch' | 'sk'; i: number; edge: 'start' | 'end' }) {
+  const spans: Span[] = h.kind === 'ch' ? cur!.chapters : cur!.skips, s = spans[h.i];
+  return h.edge === 'start' ? [h.i ? spans[h.i - 1].end : 0, s.end - 0.5] : [s.start + 0.5, h.i < spans.length - 1 ? spans[h.i + 1].start : dur()];
+}
+/** The quietest point near t (server peaks if any, else the stored overview), or t. */
+async function quietNear(t: number): Promise<number> {
+  if (!cur || !snapOn) return t;
+  const id = cur.id, env = await envelope(id, t - 1.6, t + 1.6);
+  if (env) return snapQuiet(t, env);
+  const pk = cur.peaks, d = dur();
+  if (!pk?.length || !d) return t;
+  const n = pk.length / 2;
+  return snapQuiet(t, { start: 0, step: d / n, values: Array.from({ length: n }, (_, i) => Math.max(Math.abs(pk[2 * i]), Math.abs(pk[2 * i + 1])) / 128) });
+}
+/** After dragging an edge: move it to the quiet point nearby, then save. */
+async function snapEdge(h: { kind: 'ch' | 'sk'; i: number; edge: 'start' | 'end' }) {
+  const c = cur;
+  if (!c) return;
+  const spans: Span[] = h.kind === 'ch' ? c.chapters : c.skips, s = spans[h.i];
+  if (!s) return;
+  const t = await quietNear(s[h.edge]);
+  if (cur !== c || spans !== (h.kind === 'ch' ? c.chapters : c.skips)) return;
+  const [lo, hi] = edgeBounds(h);
+  if (t >= lo && t <= hi && t !== s[h.edge]) { s[h.edge] = t; c.chapters = keepMarksInside(c.chapters) }
+  queueSave(); redraw();
 }
 /** Snap a loop edge to chapter edges and markers within 8 px. */
 function snapT(t: number, W: number) { const [a, b] = win(); return snap(t, snapPoints(cur!.chapters), (8 / W) * (b - a)) }
@@ -681,8 +849,8 @@ function edgeAt(x: number, y: number): typeof dragging {
 }
 function moveEdge(h: NonNullable<typeof dragging>, t: number) {
   const spans: Span[] = h.kind === 'ch' ? cur!.chapters : cur!.skips, s = spans[h.i], d = dur();
-  if (h.edge === 'start') s.start = Math.round(Math.max(h.i ? spans[h.i - 1].end : 0, Math.min(s.end - 0.5, t)) * 1000) / 1000;
-  else s.end = Math.round(Math.min(h.i < spans.length - 1 ? spans[h.i + 1].start : d, Math.max(s.start + 0.5, t)) * 1000) / 1000;
+  const [lo, hi] = edgeBounds(h);
+  s[h.edge] = Math.round(Math.max(lo, Math.min(hi, t)) * 1000) / 1000;
   const tm = document.getElementById('rTime'); if (tm) tm.textContent = `${clock(t)} / ${clock(d)}`;
 }
 
@@ -713,13 +881,16 @@ function drawWave() {
   // the loop
   const loop = loopDraft ?? (mine() ? P.currentLoop() : null);
   if (loop) { const a = xOf(loop.start, W), b = xOf(loop.end, W); g.fillStyle = 'rgba(47,158,68,.16)'; g.fillRect(a, top, b - a, bottom - top); g.fillStyle = '#2f9e44'; g.fillRect(a - 1, top, 2, bottom - top); g.fillRect(b - 1, top, 2, bottom - top) }
-  // waveform
+  // waveform: the stored overview, or a finer server level when zoomed in
   const pk = cur.peaks, Pn = pk ? pk.length / 2 : 0;
+  const lv = levelFor(cur.id, wb - wa, W, Pn, d);
   const inSkip = (t: number) => cur!.skips.some(s => t >= s.start && t < s.end);
   for (let x = 0; x < W; x++) {
     const t0 = tOf(x, W), t1 = tOf(x + 1, W);
     let lo = 0, hi = 0;
-    if (Pn) {
+    const fine = lv ? peakRange(cur.id, lv.spp, Math.max(0, Math.floor(t0 * lv.perSec)), Math.max(Math.floor(t0 * lv.perSec) + 1, Math.ceil(t1 * lv.perSec))) : null;
+    if (fine) [lo, hi] = fine;
+    else if (Pn) {
       const i0 = Math.max(0, Math.floor((t0 / d) * Pn)), i1 = Math.min(Pn, Math.max(i0 + 1, Math.ceil((t1 / d) * Pn)));
       for (let i = i0; i < i1; i++) { lo = Math.min(lo, pk![2 * i]); hi = Math.max(hi, pk![2 * i + 1]) }
     }
@@ -793,6 +964,12 @@ function bind() {
     if (t.id === 'rPart') { cur.part = t.value; queueSave(); return }
     if (t.id === 'rEvent') { cur.event = +t.value; queueSave(); return }
     if (t.id === 'rSet') { cur.own_setlist = +t.value; queueSave(); return }
+    if (t.dataset.f === 'gain') {
+      const c = cur.chapters[+t.closest<HTMLElement>('[data-i]')!.dataset.i!], v = Math.round(Math.min(MAX_GAIN, Math.max(MIN_GAIN, +t.value || 0)) * 10) / 10;
+      if (v) c.gain = v; else delete c.gain;
+      t.value = String(v);
+      queueSave(); P.sync(toP(cur)); return;
+    }
     if (t.dataset.f === 'song') {
       const c = cur.chapters[+t.closest<HTMLElement>('[data-i]')!.dataset.i!];
       c.song = +t.value || undefined; delete c.item;
@@ -806,12 +983,21 @@ function bind() {
     if (t.dataset.sens) { const k = t.dataset.sens as keyof Sensitivity, v = +t.value, b = m.querySelector(`[data-sv="${k}"]`); if (b) b.textContent = k === 'music' ? (v > 0 ? 'meer muziek' : v < 0 ? 'meer praten' : 'normaal') : k === 'silence' ? `${v} dB` : k === 'minSong' ? clock(v) : `${v} s`; return }
     if (!cur || !editing) return;
     if (t.id === 'rName') { cur.name = t.value; queueSave() }
-    if (t.dataset.f === 'title') { cur.chapters[+t.closest<HTMLElement>('[data-i]')!.dataset.i!].title = t.value; queueSave(); drawWave() }
+    if (t.dataset.f === 'title') { const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!; cur.chapters[i].title = t.value; queueSave(false, 'title:' + i); drawWave() }
   });
   m.addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target as HTMLFormElement;
     if (await commentSubmit(f)) return;
+    if (f.dataset.helpers !== undefined && cur) {
+      const ids = [...f.querySelectorAll<HTMLInputElement>('input:checked')].map(i => +i.value);
+      const r = await api<Rec>('PUT', `/api/recordings/${cur.id}/helpers`, { members: ids });
+      if (!r.ok) { toast('Dat lukte niet.'); return }
+      cur.helpers = r.j.helpers; helpersOpen = false;
+      const l = list.find(x => x.id === cur!.id); if (l) l.helpers = r.j.helpers;
+      toast(ids.length ? `${ids.map(memberName).join(', ')} ${ids.length === 1 ? 'kijkt' : 'kijken'} mee.` : 'Niemand kijkt meer mee.', 4000, 'nod');
+      drawList(); drawMain(); return;
+    }
     if (f.dataset.mkf !== undefined && cur && markFor) {
       const label = f.querySelector('input')!.value, i = markFor.ch, c = cur.chapters[i];
       if (c && label.trim()) { cur.chapters[i] = addMark(c, markFor.t, label); queueSave() }
@@ -847,12 +1033,14 @@ async function action(b: HTMLElement, a: string, i: number) {
   const c = cur, t = now(), d = dur();
   const ch = c.chapters[i];
   const changed = () => { c.chapters = keepMarksInside(tidy(c.chapters, d)); c.skips = tidy(c.skips, d); queueSave(); redraw() };
+  // A cut at the playhead lands on the quietest point nearby (when "Naar stilte" is on).
+  const cutAt = async (lo = 0, hi = d) => { const q = await quietNear(t); return q > lo && q < hi ? q : t };
   switch (a) {
     case 'play': toggle(); break;
     case 'prev': stepCh(-1); break;
     case 'next': stepCh(1); break;
     case 'zin': case 'zout': {
-      const z = Math.max(1, Math.min(64, a === 'zin' ? zoom * 2 : zoom / 2));
+      const z = Math.max(1, Math.min(maxZoom(d), a === 'zin' ? zoom * 2 : zoom / 2));
       if (z !== zoom) { zoom = z; viewStart = t - d / zoom / 2; drawWave() }
       break;
     }
@@ -868,8 +1056,33 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'fav': await toggleFav(ch); break;
     case 'export': exportOpen = !exportOpen; drawMain(); break;
     case 'cplay': seek(ch.start); if (!P.isPlaying()) P.play(); break;
-    case 'edit': editing = !editing; if (!editing && dirty) await save(); drawMain(); break;
+    case 'edit': editing = !editing; if (!editing && dirty) await save(); P.sync(toP(c)); drawMain(); break;
     case 'publish': c.state = 'published'; await save(); toast('Gepubliceerd: de band kan luisteren.', 5000, 'nod'); editing = false; drawMain(); break;
+    case 'share': {
+      if (dirty) await save();
+      const r = await api<Rec>('POST', `/api/recordings/${c.id}/share`, { band: true });
+      if (!r.ok) { toast('Delen lukte niet.'); return }
+      Object.assign(c, { visibility: r.j.visibility, shared_at: r.j.shared_at });
+      if (c.state === 'draft') { c.state = 'published'; await save() }
+      const l = list.find(x => x.id === c.id); if (l) Object.assign(l, { visibility: c.visibility, state: c.state });
+      editing = false; helpersOpen = false;
+      toast('Gedeeld: de band ziet en hoort de opname nu.', 5000, 'nod');
+      drawList(); drawMain(); break;
+    }
+    case 'unshare': arm(b, 'Echt? De band ziet hem dan niet meer.', async () => {
+      const r = await api<Rec>('POST', `/api/recordings/${c.id}/share`, { band: false });
+      if (!r.ok) { toast('Dat lukte niet.'); return }
+      c.visibility = 'private';
+      const l = list.find(x => x.id === c.id); if (l) l.visibility = 'private';
+      toast('Weer je eigen ronde: alleen jij (en wie meekijkt) ziet hem.', 5000);
+      drawList(); drawMain();
+    }); break;
+    case 'helpers': helpersOpen = !helpersOpen; if (helpersOpen && !members.length) { const m = await api<Member[]>('GET', '/api/members'); if (m.ok) members = m.j } drawMain(); break;
+    case 'norm': P.setNorm(b.dataset.v === '1'); drawMain(); break;
+    case 'undo': undoRedo(false); break;
+    case 'redo': undoRedo(true); break;
+    case 'snap': snapOn = !snapOn; store('akkoord.rec.snap', snapOn); drawMain(); break;
+    case 'saud': audition(i); break;
     case 'unpublish': c.state = 'draft'; queueSave(); drawMain(); break;
     case 'del': arm(b, c.state === 'uploading' ? 'Echt weggooien?' : 'Echt verwijderen?', async () => {
       const r = await api('DELETE', `/api/recordings/${c.id}`);
@@ -896,16 +1109,18 @@ async function action(b: HTMLElement, a: string, i: number) {
     }
     case 'addch': {
       if (chapterAt(t, c.chapters) >= 0) { toast('Hier is al een hoofdstuk. Splits het, of zet de afspeelpositie ergens anders.'); return }
-      const next = c.chapters.find(x => x.start > t);
-      c.chapters.push({ start: t, end: Math.min(next ? next.start : d, t + 180, d), title: `Nummer ${c.chapters.filter(x => x.start < t).length + 1}` });
+      const prev = [...c.chapters].reverse().find(x => x.end <= t), next = c.chapters.find(x => x.start > t);
+      const st = await cutAt(prev ? prev.end : 0, next ? next.start : d);
+      c.chapters.push({ start: st, end: Math.min(next ? next.start : d, st + 180, d), title: `Nummer ${c.chapters.filter(x => x.start < st).length + 1}` });
       changed(); break;
     }
-    case 'addsk': c.skips = addSpan(c.skips, { start: t, end: Math.min(d, t + 30) }); changed(); break;
-    case 'cstart': if (t >= ch.end - 0.5) { toast('Het begin moet voor het eind liggen.'); return } ch.start = Math.max(i ? c.chapters[i - 1].end : 0, t); changed(); break;
-    case 'cend': if (t <= ch.start + 0.5) { toast('Het eind moet na het begin liggen.'); return } ch.end = Math.min(i < c.chapters.length - 1 ? c.chapters[i + 1].start : d, t); changed(); break;
+    case 'addsk': { const st = await cutAt(); c.skips = addSpan(c.skips, { start: st, end: Math.min(d, st + 30) }); changed(); break }
+    case 'cstart': { if (t >= ch.end - 0.5) { toast('Het begin moet voor het eind liggen.'); return } const lo = i ? c.chapters[i - 1].end : 0; ch.start = Math.max(lo, await cutAt(lo, ch.end - 0.5)); changed(); break }
+    case 'cend': { if (t <= ch.start + 0.5) { toast('Het eind moet na het begin liggen.'); return } const hi = i < c.chapters.length - 1 ? c.chapters[i + 1].start : d; ch.end = Math.min(hi, await cutAt(ch.start + 0.5, hi)); changed(); break }
     case 'csplit': {
       if (t <= ch.start + 0.1 || t >= ch.end - 0.1) { toast('Zet de afspeelpositie binnen dit hoofdstuk om het te splitsen.'); return }
-      const parts = splitAt(c.chapters, i, t, `Nummer ${i + 2}`);
+      const at = await cutAt(ch.start + 0.1, ch.end - 0.1);
+      const parts = splitAt(c.chapters, i, at, `Nummer ${i + 2}`);
       const [x, y] = splitMarks(parts[i], parts[i + 1]);
       parts[i] = x; parts[i + 1] = y;
       c.chapters = parts; changed(); break;
@@ -923,6 +1138,35 @@ async function action(b: HTMLElement, a: string, i: number) {
   }
 }
 
+/** Hear skip i as a cut: a few seconds before, over it, a few seconds after. */
+function audition(i: number) {
+  if (!cur || !ensure()) return;
+  const k = cur.skips[i];
+  if (!k) return;
+  const plan = auditionPlan(k, dur());
+  if (!plan.length) return;
+  P.playPlan(plan);
+  toast(`Knip ${clock(k.start)}–${clock(k.end)}: 3 seconden ervoor, dan erna.`, 3000);
+}
+/** S: split the chapter at the playhead (editing). */
+function splitHere() {
+  if (!cur || !editing) return;
+  const i = chapterAt(now(), cur.chapters);
+  if (i < 0) { toast('Zet de afspeelpositie in een hoofdstuk om het te splitsen.'); return }
+  action(document.body, 'csplit', i);
+}
+/** J/K/L: back and slower, stop, forward and faster. */
+function shuttleKey(k: 'j' | 'k' | 'l') {
+  if (!cur || !ensure()) return;
+  const st = shuttle(shut, k, P.isPlaying());
+  shut = st.state;
+  if (!st.play) { P.pause(); P.shuttleTo(null); return }
+  if (st.jump) seek(Math.max(0, now() + st.jump));
+  P.shuttleTo(st.rate);
+  if (!P.isPlaying()) P.play();
+  if (st.rate !== 1) toast(`${String(st.rate).replace('.', ',')}× vooruit`, 1200);
+}
+
 // ---------- hooks for other views ----------
 /** Planner day inspector: this day's recordings and a way to add one. */
 export async function dayRecordings(el: HTMLElement, day: string) {
@@ -930,8 +1174,22 @@ export async function dayRecordings(el: HTMLElement, day: string) {
   const l = (await listCached()).filter(r => r.day === day);
   if (!el.isConnected) return;
   el.innerHTML = `<h3>${icon('wave')} Opnames</h3>
-    ${l.map(r => `<a class="rday" href="/opnames/${r.id}"><b>${esc(recTitle(r))}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.chapters.length ? `${r.chapters.length} nummers` : '', r.state === 'draft' ? 'concept' : r.state === 'uploading' ? 'onderbroken' : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
+    ${l.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${esc(recTitle(r))}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.chapters.length ? `${r.chapters.length} nummers` : '', r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `gedeeld door ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
     <a class="rday add" href="/opnames?dag=${day}">${icon('upload')} Opname toevoegen</a>`;
+}
+
+/** Planner grid: a small mark on days with recordings (accented when one is new to you). */
+export async function markRecordingDays(grid: HTMLElement) {
+  if (!app.me) return;
+  const l = await listCached(), days = new Map<string, boolean>();
+  for (const r of l) if (r.state !== 'uploading') days.set(r.day, (days.get(r.day) ?? false) || !!r.unread);
+  grid.querySelectorAll<HTMLElement>('.pday[data-day]').forEach(d => {
+    d.querySelector('.prec')?.remove();
+    const has = days.get(d.dataset.day!);
+    if (has === undefined) return;
+    const b = d.querySelector('.dn');
+    b?.insertAdjacentHTML('afterend', `<span class="prec${has ? ' new' : ''}" data-tip="${has ? 'Nieuwe opname' : 'Opname'}">${icon('wave')}</span>`);
+  });
 }
 
 /**
@@ -1056,6 +1314,13 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .rsong{list-style:none;padding:0;margin:0;display:grid;gap:4px}.rsong li{display:flex;gap:6px;align-items:center}.rsong .sp{flex:1}
 .rsong a{color:inherit;text-decoration:none}.rsong a:hover b{text-decoration:underline}.rsong .rsl{padding-left:40px;gap:10px}
 .rcmsec{margin-top:10px}
+.rbadge.new{background:var(--acc);color:#fff}.rbadge.own{background:color-mix(in srgb,#7a3fd0 22%,var(--card))}
+.rhelp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:820px}.rhelp .row{flex-basis:100%}
+#rJobs:empty{display:none}#rJobs .ic{vertical-align:-3px}
+.rgain{display:inline-flex;align-items:center;gap:3px;color:var(--mut)}.rgain input{width:4.2em;min-height:30px}
+.rday.new{box-shadow:inset 3px 0 0 var(--acc)}
+.pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--acc)}
+.redit .seg button[disabled]{opacity:.4}
 @media (max-width:900px){#vRec.active{grid-template-columns:minmax(0,1fr)}#vRec.has-rec .slist{display:none}#vRec:not(.has-rec) .recm{display:none}#rBack{display:inline-block}}
 @media print{#vRec{display:none!important}}`;
 
@@ -1085,7 +1350,11 @@ export function initRecordings() {
   addEventListener('keydown', e => {
     if (!active() || !cur || cur.state === 'uploading' || !$('stage').hidden) return;
     const t = e.target as HTMLElement;
-    if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]') || (e.key === ' ' && t.closest('button,a')) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return; // text fields keep their own undo
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && editing && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
+      e.preventDefault(); undoRedo(e.key === 'y' || e.shiftKey); return;
+    }
+    if ((e.key === ' ' && t.closest('button,a')) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === ' ') { e.preventDefault(); toggle() }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -1094,14 +1363,33 @@ export function initRecordings() {
     }
     else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); compose(now()) }
     else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); startMark() }
-    else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); toggleLoop() }
+    else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); toggleLoop() }
+    else if (e.key === 'j' || e.key === 'k' || e.key === 'l') { e.preventDefault(); shuttleKey(e.key) }
+    else if (e.key === 's' || e.key === 'S') { e.preventDefault(); splitHere() }
+    else if ((e.key === 'a' || e.key === 'A') && cur.skips.length) { e.preventDefault(); audition(nearestCut(now(), cur.skips)) }
     else if (e.key === '[' || e.key === ']') { const k = stepMark(now(), cur.chapters, e.key === ']' ? 1 : -1); if (k !== null) seek(k) }
   });
   addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || recorderBusy()) e.preventDefault() });
+  onPeaks(() => { if (active()) drawWave() });
+  on('me', () => refreshRecBadge());
   onLive(async e => {
+    if (e.type === 'job' && e.topic === 'recordings' && e.data) {
+      // ffmpeg progress on the server, for a recording this member may see
+      const j = e.data as Job, js = (jobsOf.get(j.recording) ?? (cur?.id === j.recording ? cur.jobs ?? [] : [])).filter(x => x.id !== j.id);
+      jobsOf.set(j.recording, [...js, j].sort((a, b) => a.id - b.id));
+      if (cur?.id === j.recording && active()) drawJobs();
+      if (j.state === 'done' && j.kind === 'chapter' && cur?.id === j.recording) exportJobDone(j.chapter!);
+      return;
+    }
     if (e.type !== 'changed' || e.topic !== 'recordings') return;
     listAt = 0;
     if (!app.me) return;
+    if (e.path && /^\/api\/recordings\/\d+\/share$/.test(e.path) && e.member !== app.me.id) {
+      const r = await api<Rec>('GET', e.path.replace(/\/share$/, ''), undefined, true);
+      if (r.ok && r.j.visibility === 'band') toast(`${e.by || 'Iemand'} deelde een opname met de band: ${recTitle(r.j)}.`, 7000, 'nod');
+      refreshRecBadge();
+    }
+    if (e.path && /^\/api\/recordings\/\d+\/helpers$/.test(e.path)) refreshRecBadge();
     if (e.path?.startsWith('/api/recordings/takes')) { const k = await api<TakeVote[]>('GET', '/api/recordings/takes'); if (k.ok) { takes = k.j; if (active() && cur && !dirty) drawMain() } return }
     const cm = /^\/api\/recordings\/(\d+)\/comments/.exec(e.path ?? '');
     if (cm) { if (active() && cur?.id === +cm[1]) await commentsChanged(+cm[1]); return }
@@ -1110,7 +1398,15 @@ export function initRecordings() {
     if (r.ok) { list = r.j; listAt = Date.now(); drawList() }
     if (cur && !dirty && !saving && !dragging && !markFor && e.path?.startsWith(`/api/recordings/${cur.id}`)) {
       const g = await api<Rec>('GET', `/api/recordings/${cur.id}`);
-      if (g.ok && (g.j.rev !== cur.rev || g.j.short?.id !== cur.short?.id) && !dirty) { cur = { ...g.j, peaks: g.j.peaks?.length ? g.j.peaks : cur.peaks }; redraw() }
+      // Saved by someone else, or the server measured, derived or rendered something, or the round changed.
+      const derived = (r: Rec) => [r.duration, r.probed, r.proxy, r.peak_rate, r.visibility, r.helpers.join(), JSON.stringify(r.chapters)].join('|');
+      if (g.ok && (g.j.rev !== cur.rev || g.j.short?.id !== cur.short?.id || derived(g.j) !== derived(cur)) && !dirty) {
+        if (g.j.peak_rate !== cur.peak_rate) forgetPeaks(cur.id);
+        const remote = g.j.rev !== cur.rev;
+        cur = { ...g.j, peaks: g.j.peaks?.length ? g.j.peaks : cur.peaks }; jobsOf.delete(cur.id);
+        if (remote) resetHistory(); else lastDoc = docOf(cur);
+        redraw();
+      }
       else if (!g.ok && g.status === 404) { cur = null; drawMain() }
     } else if (cur && e.path && /^\/api\/recordings\/\d+\/complete/.test(e.path)) {
       // a condensed version of this recording may have landed

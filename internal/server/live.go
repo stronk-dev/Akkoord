@@ -62,13 +62,40 @@ func (h *hub) close() { h.once.Do(func() { close(h.closing) }) }
 
 // publish sends ev to every stream of workspace ws. Slow streams drop events
 // rather than block (the client re-syncs by polling anyway).
-func (h *hub) publish(ws int64, ev liveEvent) {
+func (h *hub) publish(ws int64, ev liveEvent) { h.publishTo(ws, ev, nil) }
+
+// publishTo sends ev to the streams of workspace ws whose member allow
+// accepts (nil: all of them). Private recordings use it so nobody outside
+// the round learns that one exists.
+func (h *hub) publishTo(ws int64, ev liveEvent, allow func(member int64) bool) {
 	b, _ := json.Marshal(ev)
 	msg := []byte("data: " + string(b) + "\n\n")
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for c := range h.conns {
-		if c.ws != ws {
+		if c.ws != ws || allow != nil && !allow(c.pres.Member) {
+			continue
+		}
+		select {
+		case c.ch <- msg:
+		default:
+		}
+	}
+}
+
+// publishMembers sends ev to the streams of the given members only, whatever
+// their band (a private conversation, a recording's audience, a space).
+func (h *hub) publishMembers(ids []int64, ev liveEvent) {
+	want := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if !want[c.pres.Member] {
 			continue
 		}
 		select {
@@ -114,8 +141,14 @@ func topicOf(path string) string {
 		return "" // upload progress is nobody else's business
 	}
 	switch t {
-	case "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda", "comments", "threads":
+	case "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda":
 		return t
+	}
+	// Conversations, messages, spaces and notices are announced by their
+	// handlers, to their audience only (talk.go), not to the poster's whole band.
+	switch t {
+	case "convs", "messages", "threads", "comments", "spaces", "space-invites", "notices", "directory", "connections", "blocks":
+		return ""
 	}
 	return ""
 }
@@ -234,10 +267,21 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// recorder remembers the status a handler wrote.
+// recorder remembers the status a handler wrote, and who may hear about it.
 type recorder struct {
 	http.ResponseWriter
-	status int
+	status   int
+	audience func(member int64) bool // nil: the whole band (or, for recordings, only the actor)
+	audSet   bool
+}
+
+// liveAudience limits the "changed" event of this request to the members
+// allow accepts (nil: the whole band). Recording handlers must call it: their
+// events go only to the acting member otherwise.
+func liveAudience(w http.ResponseWriter, allow func(member int64) bool) {
+	if rec, ok := w.(*recorder); ok {
+		rec.audience, rec.audSet = allow, true
+	}
 }
 
 func (r *recorder) WriteHeader(code int) {

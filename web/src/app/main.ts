@@ -18,10 +18,11 @@ import { showScat } from './scat.ts';
 import { openProfile } from './profile.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk' };
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
+import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 
 async function route() {
   const p = location.pathname;
@@ -34,6 +35,7 @@ async function route() {
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if (/^\/band(?:\/statistiek)?\/?$/.test(p)) v = 'band';
+  else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v));
@@ -46,6 +48,7 @@ async function route() {
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') { showBand(); document.title = 'Band · Akkoord' }
+  if (v === 'overleg') await showTalk();
 }
 
 function drawWho() {
@@ -153,6 +156,7 @@ async function links(): Promise<boolean> {
     }
     return true;
   }
+  if ((m = /^\/ruimte\/([\w-]+)\/?$/.exec(p))) { await spaceInvite(m[1], banner, leave); return true }
   if ((m = /^\/s\/([\w-]+)$/.exec(p))) {
     const r = await api('GET', '/api/s/' + m[1]);
     if (r.ok && r.j.kind === 'voicing_sheet') offer(clean(r.j.sheet));
@@ -189,6 +193,7 @@ initPractice();
 initRecordings();
 initRehearsal();
 initOverleg();
+initTalk();
 initGrepen();
 initBand();
 on('me', drawWho);
@@ -196,7 +201,7 @@ on('profile', drawWho);
 $('who').addEventListener('click', e => { if ((e.target as HTMLElement).closest('#whoBtn')) openProfile() });
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/repetitie"]');
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-nav],a[href^="/liedjes"],a[href^="/setlijsten"],a[href^="/oefenen"],a[href^="/opnames"],a[href^="/repetitie"],a[href^="/overleg"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   if (location.pathname !== a.getAttribute('href')) history.pushState(null, '', a.getAttribute('href')!);
