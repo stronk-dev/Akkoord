@@ -82,7 +82,8 @@ try {
   // Live: Anna's open page follows Bas's save without polling.
   await setSrc(B, (await srcVal(B)).replace('Tempo: 92', 'Tempo: 94'));
   check(await A.until(`return document.getElementById('src').value.includes('Tempo: 94')`, 5000), 'live: other member sees a save at once');
-  check(await A.until(`return [...document.querySelectorAll('#here .dot')].some(d=>d.dataset.tip.startsWith('Bas'))`), 'live: presence shows Bas');
+  check(await A.until(`return [...document.querySelectorAll('#here .hdot')].some(d=>d.dataset.tip.startsWith('Bas'))`), 'live: presence shows Bas');
+  check(await A.ev(`const a=document.querySelector('#here .hdot').getBoundingClientRect(),l=document.getElementById('logo').getBoundingClientRect();return a.left>=l.right`), 'live: presence avatars sit right of the logo, not over the mascot');
   // Both edit at the same time: Bas saves first, Anna's save is stale.
   await setSrc(A, (await srcVal(A)).replace('Capo: 0', 'Capo: 1'));
   await B.ev(`const d=await (await fetch('/api/songs/${id}')).json();await fetch('/api/songs/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:d.body.replace('Tempo: 94','Tempo: 96'),base:d.rev})})`);
