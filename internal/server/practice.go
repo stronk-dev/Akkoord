@@ -48,11 +48,28 @@ func (s *server) getPractice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
+// shapesOK: vorm keys as music/vorm.ts writes them ("guitar:x.3.2.0.1.0"),
+// joined by | (a pair) or > (a loop).
+func shapesOK(v string) bool {
+	if len(v) > 2000 {
+		return false
+	}
+	for _, c := range v {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune(":.x|>-", c)) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *server) postDrill(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Song    int64  `json:"song"`
+		Sheet   int64  `json:"sheet"`
 		Section string `json:"section"`
+		Kind    string `json:"kind"`
 		Change  string `json:"change"`
+		Shapes  string `json:"shapes"`
 		BPM     int    `json:"bpm"`
 		Count   int    `json:"count"`
 		Seconds int    `json:"seconds"`
@@ -61,19 +78,32 @@ func (s *server) postDrill(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
+	if req.Kind == "" {
+		req.Kind = "drill"
+	}
 	sec, ok := cleanSection(req.Section)
 	ch := strings.TrimSpace(req.Change)
-	if !ok || ch == "" || utf8.RuneCountInString(ch) > 40 || !strings.Contains(ch, ">") ||
-		req.BPM < 0 || req.BPM > 300 || req.Count < 0 || req.Count > 1000 || req.Seconds < 1 || req.Seconds > 600 {
-		writeErr(w, http.StatusBadRequest, "bad section, change, bpm, count or seconds")
+	if !ok || ch == "" || utf8.RuneCountInString(ch) > 200 || strings.ContainsAny(ch, "\n\r") || !shapesOK(req.Shapes) ||
+		(req.Kind != "drill" && req.Kind != "reeks" && req.Kind != "mix") || req.Song < 0 || req.Sheet < 0 ||
+		req.BPM < 0 || req.BPM > 300 || req.Count < 0 || req.Count > 1000 || req.Seconds < 1 || req.Seconds > 1800 {
+		writeErr(w, http.StatusBadRequest, "bad section, kind, change, shapes, bpm, count or seconds")
 		return
 	}
 	m := member(r)
-	if err := s.st.PracticeSong(r.Context(), m.Workspace.ID, req.Song); err != nil {
-		practiceErr(w, err)
-		return
+	if req.Song > 0 {
+		if err := s.st.PracticeSong(r.Context(), m.Workspace.ID, req.Song); err != nil {
+			practiceErr(w, err)
+			return
+		}
 	}
-	id, err := s.st.LogDrill(r.Context(), m, req.Song, sec, ch, req.BPM, req.Count, req.Seconds, practiceAt(req.At))
+	if req.Sheet > 0 {
+		if _, err := s.st.SheetFor(r.Context(), m.Workspace.ID, m.ID, req.Sheet); err != nil {
+			practiceErr(w, err)
+			return
+		}
+	}
+	id, err := s.st.LogDrill(r.Context(), m, store.PracticeEntry{Song: req.Song, Sheet: req.Sheet, Section: sec, Kind: req.Kind,
+		Change: ch, Shapes: req.Shapes, BPM: req.BPM, Count: req.Count, Seconds: req.Seconds, At: practiceAt(req.At)})
 	if err != nil {
 		serverErr(w, err)
 		return

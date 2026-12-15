@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayKey, daysBetween, gigCue, splitWork, moveId, weakDrill, changeNote, type WorkItem } from './practice.ts';
+import { dayKey, daysBetween, gigCue, splitWork, moveId, changeNote, type WorkItem } from './practice.ts';
 
 // Local noon on a December day, so tests do not depend on the time zone.
 const T = (d: number, h = 12) => new Date(2026, 11, d, h).getTime() / 1000;
@@ -38,10 +38,6 @@ test('move up and down, unchanged at the ends', () => {
   assert.deepEqual(moveId([1, 2, 3], 7, 1), [1, 2, 3]);
 });
 
-test('weak drill: well under target, scaled to the drill length', () => {
-  assert.equal(weakDrill({ bpm: 80, count: 20, seconds: 60 }), true); // target 40
-  assert.equal(weakDrill({ bpm: 80, count: 30, seconds: 60 }), false);
-  assert.equal(weakDrill({ count: 15, seconds: 30 }), false); // no click: 40 a minute
-  assert.equal(weakDrill({ count: 10, seconds: 30 }), true);
+test('a change put on the list from the trainer', () => {
   assert.equal(changeNote('G>Bm'), 'wissel G → Bm');
 });

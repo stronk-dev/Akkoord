@@ -23,14 +23,20 @@ type WorkItem struct {
 	Done    int64  `json:"done,omitempty"` // unix seconds; 0 = open
 }
 
-// PracticeEntry is one drill score in the practice log.
+// PracticeEntry is one drill in the practice log: what was drilled (a
+// wissel, a reeks or door elkaar) at which tempo. Song or Sheet is the bron
+// it came from (0: none, or gone). Shapes are the vorm keys (music/vorm.ts);
+// '' for rows from before migration 0022.
 type PracticeEntry struct {
 	ID      int64  `json:"id"`
 	Song    int64  `json:"song"`
+	Sheet   int64  `json:"sheet,omitempty"`
 	Section string `json:"section"`
+	Kind    string `json:"kind"`
 	Change  string `json:"change"`
+	Shapes  string `json:"shapes"`
 	BPM     int    `json:"bpm,omitempty"`
-	Count   int    `json:"count"`
+	Count   int    `json:"count,omitempty"`
 	Seconds int    `json:"seconds"`
 	At      int64  `json:"at"`
 }
@@ -157,9 +163,9 @@ func (s *Store) OrderWork(ctx context.Context, m Member, ids []int64) error {
 }
 
 // LogDrill stores a chord-change drill score.
-func (s *Store) LogDrill(ctx context.Context, m Member, song int64, section, change string, bpm, count, seconds int, at int64) (int64, error) {
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO practice_log(workspace_id, member_id, song_id, section, kind, change, bpm, count, seconds, at)
-		VALUES (?,?,?,?,'drill',?,?,?,?,?)`, m.Workspace.ID, m.ID, song, section, change, bpm, count, seconds, at)
+func (s *Store) LogDrill(ctx context.Context, m Member, e PracticeEntry) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO practice_log(workspace_id, member_id, song_id, sheet_id, section, kind, change, shapes, bpm, count, seconds, at)
+		VALUES (?,?,nullif(?,0),nullif(?,0),?,?,?,?,?,?,?,?)`, m.Workspace.ID, m.ID, e.Song, e.Sheet, e.Section, e.Kind, e.Change, e.Shapes, e.BPM, e.Count, e.Seconds, e.At)
 	if err != nil {
 		return 0, err
 	}
@@ -194,15 +200,18 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 			return p, err
 		}
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT l.id, l.song_id, l.section, l.change, l.bpm, l.count, l.seconds, l.at
-		FROM practice_log l JOIN songs s ON s.id = l.song_id
-		WHERE l.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND l.kind = 'drill' AND l.at >= ? ORDER BY l.at, l.id LIMIT 5000`, m.ID, m.Workspace.ID, since)
+	// A drill of a deleted song stays when it has shapes (they still carry a
+	// tempo); an old row without shapes means nothing without its song.
+	rows, err := s.DB.QueryContext(ctx, `SELECT l.id, coalesce(l.song_id, 0), coalesce(l.sheet_id, 0), l.section, l.kind, l.change, l.shapes, l.bpm, l.count, l.seconds, l.at
+		FROM practice_log l LEFT JOIN songs s ON s.id = l.song_id
+		WHERE l.member_id = ? AND l.workspace_id = ? AND l.at >= ? AND (l.shapes != '' OR s.deleted_at IS NULL AND s.id IS NOT NULL)
+		ORDER BY l.at, l.id LIMIT 5000`, m.ID, m.Workspace.ID, since)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		var e PracticeEntry
-		if err := rows.Scan(&e.ID, &e.Song, &e.Section, &e.Change, &e.BPM, &e.Count, &e.Seconds, &e.At); err != nil {
+		if err := rows.Scan(&e.ID, &e.Song, &e.Sheet, &e.Section, &e.Kind, &e.Change, &e.Shapes, &e.BPM, &e.Count, &e.Seconds, &e.At); err != nil {
 			rows.Close()
 			return p, err
 		}

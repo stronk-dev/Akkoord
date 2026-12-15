@@ -73,8 +73,14 @@ func TestWorkListPrivateAndScoped(t *testing.T) {
 			t.Fatalf("bad %v = %d", bad, code)
 		}
 	}
-	if code := a.do("POST", "/api/practice/drills", map[string]any{"song": song.ID, "change": "AmF", "seconds": 60}, nil); code != 400 {
-		t.Fatalf("bad change = %d", code)
+	for _, bad := range []map[string]any{
+		{"song": song.ID, "change": "", "seconds": 60},
+		{"song": song.ID, "change": "Am>F", "kind": "score", "seconds": 60},
+		{"song": song.ID, "change": "Am>F", "shapes": "<script>", "seconds": 60},
+	} {
+		if code := a.do("POST", "/api/practice/drills", bad, nil); code != 400 {
+			t.Fatalf("bad drill %v = %d", bad, code)
+		}
 	}
 	// Another band's song: not found, nothing stored.
 	if code, _ := add(a, xsong.ID, "", ""); code != 404 {
@@ -158,7 +164,7 @@ func TestWorkListPrivateAndScoped(t *testing.T) {
 	if code := newClient(t, ts.URL).do("GET", "/api/practice", nil, nil); code != 401 {
 		t.Fatalf("anon = %d", code)
 	}
-	// A deleted song drops out.
+	// A deleted song drops out (its old drill has no shapes to keep).
 	a.do("DELETE", "/api/songs/"+itoa(song.ID), nil, nil)
 	pa = practiceRes{}
 	a.do("GET", "/api/practice", nil, &pa)
@@ -246,5 +252,80 @@ func TestMergeMovesPractice(t *testing.T) {
 		if it.Section == "" && it.Note != "mine" {
 			t.Fatalf("the remaining member's open item should win: %+v", it)
 		}
+	}
+}
+
+// Personal collecties (migration 0022): only the owner sees, edits, deletes,
+// shares or drills one; "Deel met de band" (personal:false) moves it to the
+// band for good. Drills carry shapes and may come from a collectie.
+func TestPersonalCollectiesAndShapeDrills(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	type sheet struct {
+		ID       int64
+		Rev      int64
+		Name     string
+		Personal bool
+	}
+	grip := map[string]any{"n": "F", "b": 1, "f": []int{1, 3, 3, 2, 1, 1}, "g": []int{1, 3, 4, 2, 1, 1}}
+	var mine, band sheet
+	if code := a.do("POST", "/api/sheets", map[string]any{"name": "Barré", "chords": []any{grip}, "personal": true,
+		"source": map[string]any{"kind": "song", "id": 3}}, &mine); code != 201 || !mine.Personal {
+		t.Fatalf("personal create = %d %+v", code, mine)
+	}
+	if code := a.do("POST", "/api/sheets", map[string]any{"name": "Jazz", "chords": []any{grip}}, &band); code != 201 || band.Personal {
+		t.Fatalf("band create = %d %+v", code, band)
+	}
+	if code := a.do("POST", "/api/sheets", map[string]any{"name": "X", "chords": []any{}, "source": map[string]any{"kind": "lyrics", "id": 1}}, nil); code != 400 {
+		t.Fatalf("bad source = %d", code)
+	}
+	list := func(c *client) (out []sheet) { c.do("GET", "/api/sheets", nil, &out); return }
+	if l := list(a); len(l) != 2 {
+		t.Fatalf("A lists %+v", l)
+	}
+	if l := list(b); len(l) != 1 || l[0].ID != band.ID {
+		t.Fatalf("B lists %+v", l)
+	}
+	p := "/api/sheets/" + itoa(mine.ID)
+	for _, c := range []struct{ m, path string }{{"GET", p}, {"DELETE", p + "?rev=1"}, {"POST", p + "/share"}} {
+		if code := b.do(c.m, c.path, nil, nil); code != 404 && !(c.m == "DELETE" && code == 204) {
+			t.Fatalf("B %s %s = %d", c.m, c.path, code)
+		}
+	}
+	if code := b.do("PUT", p, map[string]any{"name": "weg", "chords": []any{}, "rev": 1}, nil); code != 404 {
+		t.Fatalf("B saves A's personal = %d", code)
+	}
+	if code := b.do("POST", "/api/practice/drills", map[string]any{"sheet": mine.ID, "kind": "reeks", "change": "F", "seconds": 30}, nil); code != 404 {
+		t.Fatalf("B drills A's personal = %d", code)
+	}
+	if l := list(a); len(l) != 2 || l[0].Name != "Barré" {
+		t.Fatalf("B's delete reached A's collectie: %+v", l)
+	}
+	// A drills it, then shares it with the band.
+	if code := a.do("POST", "/api/practice/drills", map[string]any{"sheet": mine.ID, "kind": "reeks", "change": "F C G",
+		"shapes": "guitar:1.3.3.2.1.1>guitar:x.3.2.0.1.0", "bpm": 72, "seconds": 60}, nil); code != 200 {
+		t.Fatalf("A drills = %d", code)
+	}
+	var shared sheet
+	if code := a.do("PUT", p, map[string]any{"name": "Barré", "chords": []any{grip}, "rev": mine.Rev, "personal": false}, &shared); code != 200 || shared.Personal {
+		t.Fatalf("share = %d %+v", code, shared)
+	}
+	if l := list(b); len(l) != 2 {
+		t.Fatalf("B after share %+v", l)
+	}
+	// Sharing is one way: personal:true on save does not take it back.
+	var again sheet
+	b.do("PUT", p, map[string]any{"name": "Barré", "chords": []any{grip}, "rev": shared.Rev, "personal": true}, &again)
+	if again.Personal || len(list(b)) != 2 {
+		t.Fatalf("taken back: %+v", again)
+	}
+	var pa practiceRes
+	a.do("GET", "/api/practice", nil, &pa)
+	if len(pa.Drills) != 1 || pa.Drills[0].Sheet != mine.ID || pa.Drills[0].Kind != "reeks" || pa.Drills[0].BPM != 72 ||
+		pa.Drills[0].Shapes != "guitar:1.3.3.2.1.1>guitar:x.3.2.0.1.0" || pa.Drills[0].Song != 0 {
+		t.Fatalf("drills %+v", pa.Drills)
 	}
 }

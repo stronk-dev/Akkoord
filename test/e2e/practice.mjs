@@ -102,29 +102,138 @@ try {
   await B.go('/oefenen');
   check(await B.until(`return document.querySelector('#prLijst .empty') && !document.getElementById('prWork')`), 'another member: empty view');
 
-  // Wisseltrainer: the barre change is the hardest.
-  await A.go(`/oefenen?wissel=${song.id}`);
-  const first = await A.until(`const l=document.querySelector('#prChanges li');return l&&[...l.querySelectorAll('.prpair b')].map(b=>b.textContent).join('>')`);
-  check(first === 'G>Bm', 'wisseltrainer: hardest change of the song first', first);
-  check(await A.ev(`return document.querySelector('#prChanges li .lv').textContent==='lastig' && document.querySelectorAll('#prChanges li').length===7`), 'all 7 changes listed with a level');
+  // ---- Trainer (docs/PRACTICE.md) ----
+  const syms = P => P.ev(`return [...document.querySelectorAll('#prChanges li')].map(l=>[...l.querySelectorAll('.prpair b')].map(b=>b.textContent).join('-'))`);
+  // Song → practice: the song bar's button opens the trainer on this song.
+  await A.go(`/liedjes/${song.id}`);
+  check(await A.until(`return !document.getElementById('sTrain').hidden`), 'song bar: Oefen deze grepen');
+  await A.click('#sTrain');
+  check(await A.until(`return location.search==='?bron=song:${song.id}' && document.querySelectorAll('#prChanges li').length===6 && 1`), 'song → trainer: 6 wissels (A⇄B and B⇄A are one)', await A.ev(`return [location.href, document.querySelectorAll('#prChanges li').length]`));
+  const ws = await syms(A);
+  check(ws[0].includes('Bm') && ws.every(x => x.split('-').length === 2), 'wissels: the barre wissel first', ws);
+  check(await A.ev(`return document.getElementById('prBron').value`) === `song:${song.id}`, 'trainer: the song is the chosen bron');
+  // Drill: the song's tempo (bug: it used to start from a stored 60), then slower by hand.
   await A.click('#prChanges [data-drill="0"]');
-  check(await A.until(`return document.querySelectorAll('#prDrill .prbig > svg').length===2`), 'drill: both grips big');
+  check(await A.until(`return document.querySelector('#prDrill .prnow svg')&&document.querySelector('#prDrill .prnext svg')&&1`), 'drill: current and next grip shown');
+  check(await A.text('#prBpm') === '90', 'drill: starts at the song tempo', await A.text('#prBpm'));
+  for (let i = 0; i < 5; i++) await A.click('#prDrill [data-b="-4"]');
   await A.ev(`const c=document.getElementById('prClick');if(c.checked){c.click()}`);
+  await A.ev(`const s=document.getElementById('prBeats');s.value='1';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   await A.click('#prGo');
-  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true}))`);
-  await A.ev(`document.getElementById('prTap').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);
-  check(await A.text('#prCount') === '2', 'space bar and taps count changes', await A.text('#prCount'));
-  await sleep(5200);
+  const seen = new Set();
+  for (let i = 0; i < 14; i++) { seen.add(await A.ev(`return document.querySelector('#prBig .prnow')?.dataset.sym`)); await sleep(400) }
+  check(seen.size === 2, 'drill: the two grips alternate on the beat', [...seen]);
   await A.click('#prStop');
-  check(await A.until(`return !document.getElementById('prRes').hidden && /2/.test(document.getElementById('prRes').textContent)`), 'drill result shown');
-  const drills = await A.ev(`return (await (await fetch('/api/practice')).json()).drills`);
-  check(drills.length === 1 && drills[0].change === 'G>Bm' && drills[0].count === 2 && drills[0].section === 'Refrein', 'drill score logged per change', drills);
-  // Weak: one click puts the change on the list.
-  check(await A.until(`return document.querySelector('#prRes [data-addchange]')`), 'weak drill: Op werklijst offered');
+  check(await A.until(`return !document.getElementById('prRes').hidden && /op 70 BPM/.test(document.getElementById('prRes').textContent)`), 'drill done: no score, only the tempo', await A.text('#prRes'));
+  let drills = await A.ev(`return (await (await fetch('/api/practice')).json()).drills`);
+  const d0 = drills[drills.length - 1];
+  check(d0 && d0.bpm === 70 && d0.kind === 'drill' && /^guitar:[x0-9.]+\|guitar:[x0-9.]+$/.test(d0.shapes) && d0.song === song.id, 'drill logged with its shapes and tempo', d0);
+  check(await A.until(`return document.querySelector('#prRes [data-addchange]')`), 'drill done: Op werklijst offered');
   await A.click('#prRes [data-addchange]');
-  check(await A.until(`return /op je werklijst/.test(document.getElementById('prRes').textContent)`), 'change put on the list');
-  const work = await A.ev(`return (await (await fetch('/api/practice')).json()).work.filter(w=>!w.done)`);
-  check(work.some(w => w.section === 'Refrein' && w.note === 'wissel G → Bm'), 'work item for the change', work);
+  check(await A.until(`return /op je werklijst/.test(document.getElementById('prRes').textContent)`), 'wissel put on the list');
+  check(await A.until(`return document.querySelector('#prChanges li .prtempo')?.textContent.includes('70')`), 'list: the remembered tempo shows');
+
+  // The same shapes in another song: the tempo carries over (Tempo: 120 there).
+  const two = await A.ev(post('/api/songs', { body: 'Title: Tweede\nTempo: 120\n\n[Brug]\nC       Bm      G       Bm\nla la\n' }));
+  await A.go(`/oefenen?bron=song:${two.id}`);
+  const key = d0.shapes;
+  check(await A.until(`const l=[...document.querySelectorAll('#prChanges li')].find(l=>l.dataset.key===${JSON.stringify(key)});return l&&/70 BPM/.test(l.textContent)`), 'tempo carries over to another song with the same shapes',
+    await A.ev(`return [...document.querySelectorAll('#prChanges li')].map(l=>l.dataset.key+' '+l.textContent.replace(/\\s+/g,' ').slice(0,80))`));
+  await A.ev(`[...document.querySelectorAll('#prChanges li')].find(l=>l.dataset.key===${JSON.stringify(key)}).querySelector('[data-drill]').click()`);
+  check(await A.until(`return document.getElementById('prBpm')?.textContent==='70'`), 'drill there starts at 70, not the song\'s 120', await A.ev(`return document.getElementById('prBpm')?.textContent`));
+  await A.click('#prClose');
+
+  // A section from the song's context menu: its reeks.
+  await A.go(`/liedjes/${song.id}`);
+  await A.ev(`const s=document.querySelector('#pages [data-sec="Refrein"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+5,clientY:r.y+5}))`);
+  await A.until(`return [...document.querySelectorAll('.ctx button')].some(b=>/Oefen de reeks/.test(b.textContent))`);
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Oefen de reeks/.test(b.textContent)).click()`);
+  check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
+    await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
+
+  // Setlist with a gig transpose of +2: the trainer practises it as played that night.
+  const sl2 = await A.ev(post('/api/setlists', { name: 'Hoog', items: [{ song: song.id, transpose: 2 }] }));
+  await A.go(`/setlijsten/${sl2.id}`);
+  await A.until(`return document.querySelector('[data-a="train"]')`);
+  await A.click('[data-a="train"]');
+  await A.until(`return document.getElementById('prBron')?.value==='setlist:${sl2.id}' && document.querySelectorAll('#prChanges li').length && 1`);
+  const up = await syms(A);
+  check(up.some(x => x.includes('C#m')) && !up.some(x => /(^|-)Bm(-|$)/.test(x)), 'setlist: chords transposed +2 (Bm → C#m)', up);
+  check(/getransponeerd/.test(await A.text('#prBronNote')), 'setlist: says it follows the gig', await A.text('#prBronNote'));
+  await A.click('[data-mode="reeks"]');
+  check(await A.until(`return [...document.querySelectorAll('#prReeksen li .small')].map(x=>x.textContent).join('|')==='A E F#m D|D A E A C#m D'`), 'setlist reeksen in the gig key',
+    await A.ev(`return [...document.querySelectorAll('#prReeksen li .small')].map(x=>x.textContent)`));
+
+  // Bewaar als collectie: a personal snapshot of the setlist's grips.
+  await A.click('#prSnap');
+  check(await A.until(`return /Bewaard als collectie/.test(document.getElementById('prBronNote').textContent)`), 'snapshot saved');
+  const snap = await A.until(`const s=await (await fetch('/api/sheets')).json();return s.find(x=>x.name==='Grepen uit Hoog')`);
+  check(snap && snap.personal === true && snap.chords.map(c => c.n).join(' ') === 'A E F#m D C#m', 'snapshot: personal, the gig grips in order of first use', snap);
+  check(!(await B.ev(`return (await (await fetch('/api/sheets')).json()).map(s=>s.name)`)).includes('Grepen uit Hoog'), 'snapshot: another member does not see it');
+  check(await B.ev(`return (await fetch('/api/sheets/${snap?.id}')).status`) === 404, 'snapshot: another member gets 404');
+
+  // Grepen: the collectie says it is personal; Oefenen opens the trainer on it.
+  await A.go('/grepen');
+  await A.click('[data-gtab=coll]');
+  await A.ev(`const s=document.getElementById('gSets');const o=[...s.options].find(o=>o.textContent.startsWith('Grepen uit Hoog'));s.value=o.value;s.dispatchEvent(new Event('change'))`);
+  check(await A.until(`return /Alleen jij/.test(document.getElementById('gOwn').textContent) && /van mij/.test(document.querySelector('#gSets option:checked').textContent)`), 'grepen: personal collectie marked');
+  check(await A.ev(`const b=document.querySelector('#gCards .cd .row button svg');return b?b.getBoundingClientRect().height<30:false`), 'grepen: card arrows are icon-sized (bug 13)');
+  await A.click('#gTrain');
+  await A.until(`return document.getElementById('prBron')?.value.startsWith('coll:') && document.querySelectorAll('#prChanges li').length && 1`);
+  // A loop of 5: five neighbour wissels.
+  check(await A.ev(`return document.querySelectorAll('#prChanges li').length`) === 5, 'collectie: its loop gives 5 wissels', await syms(A));
+  check(await A.until(`return document.getElementById('prSnap').hidden`), 'collectie: no snapshot of a collectie');
+  // Reeks drill on the collectie: the steps follow its order.
+  await A.click('[data-mode="reeks"]');
+  check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='A E F#m D C#m'`), 'collectie: one reeks in its order');
+  await A.click('[data-reeks-go="0"]');
+  await A.until(`return document.getElementById('prGo')`);
+  await A.ev(`const c=document.getElementById('prClick');if(c.checked){c.click()}`);
+  for (let i = 0; i < 12; i++) await A.click('#prDrill [data-b="4"]'); // 90+48: faster changes
+  await A.click('#prGo');
+  const order = [];
+  for (let i = 0; i < 30; i++) { const x = await A.ev(`return document.querySelector('#prBig .prnow')?.dataset.sym`); if (order[order.length - 1] !== x) order.push(x); await sleep(200) }
+  const loop = ['A', 'E', 'F#m', 'D', 'C#m'];
+  check(order.length >= 3 && order.every((x, k) => k === 0 || loop[(loop.indexOf(order[k - 1]) + 1) % 5] === x), 'reeks drill: the loop in order on the beat', order);
+  await A.click('#prStop');
+  drills = await A.until(`const d=(await (await fetch('/api/practice')).json()).drills;return d.some(x=>x.kind==='reeks')&&d`);
+  const rk = (drills || []).find(x => x.kind === 'reeks');
+  check(rk && rk.sheet === snap?.id && rk.shapes.split('>').length === 5 && rk.change === 'A E F#m D C#m', 'reeks drill logged against the collectie', rk);
+  // Door elkaar: every change is one of the collectie's wissels.
+  await A.click('[data-mode="mix"]');
+  await A.until(`return document.getElementById('prMixGo')`);
+  await A.click('#prMixGo');
+  await A.until(`return document.getElementById('prGo')`);
+  await A.ev(`const c=document.getElementById('prClick');if(c.checked){c.click()}`);
+  for (let i = 0; i < 12; i++) await A.click('#prDrill [data-b="4"]');
+  await A.click('#prGo');
+  const walk = [];
+  for (let i = 0; i < 30; i++) { const x = await A.ev(`return document.querySelector('#prBig .prnow')?.dataset.sym`); if (walk[walk.length - 1] !== x) walk.push(x); await sleep(200) }
+  const nb = (x, y) => Math.abs(loop.indexOf(x) - loop.indexOf(y)) === 1 || Math.abs(loop.indexOf(x) - loop.indexOf(y)) === 4;
+  check(walk.length >= 3 && walk.every((x, k) => k === 0 || nb(walk[k - 1], x)), 'door elkaar: only the collectie\'s wissels', walk);
+  await A.click('#prStop');
+  check(await A.until(`return (await (await fetch('/api/practice')).json()).drills.some(x=>x.kind==='mix')`), 'door elkaar logged');
+
+  // Phone: the drill fits the width (bug 12).
+  await A.size(390, 844);
+  await A.click('[data-mode="wissels"]');
+  await A.click('#prChanges [data-drill="0"]');
+  check(await A.until(`const d=document.getElementById('prDrill');return d&&d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=391`), 'phone: drill does not overflow',
+    await A.ev(`const d=document.getElementById('prDrill');return [d?.scrollWidth,d?.clientWidth,document.documentElement.scrollWidth]`));
+  await A.size(1280, 900);
+
+  // Deel met de band: the other member sees it now.
+  await A.go('/grepen');
+  await A.click('[data-gtab=coll]');
+  await A.ev(`const s=document.getElementById('gSets');const o=[...s.options].find(o=>o.textContent.startsWith('Grepen uit Hoog'));s.value=o.value;s.dispatchEvent(new Event('change'))`);
+  await A.until(`return document.getElementById('gUp')`);
+  await A.click('#gUp');
+  check(await B.until(`return (await (await fetch('/api/sheets')).json()).some(s=>s.name==='Grepen uit Hoog'&&!s.personal)`), 'shared with the band: B sees it');
+
+  // Collectie → songs: coverage of the band's songs.
+  await A.click('#gSongs');
+  check(await A.until(`return /Speelbaar \\(\\d+\\)/.test(document.getElementById('inspB').textContent) && /Bijna/.test(document.getElementById('inspB').textContent) && 1`), 'coverage panel: Speelbaar and Bijna',
+    await A.ev(`return document.getElementById('inspB').textContent.slice(0,300)`));
   finish();
 } catch (e) {
   finish(e);

@@ -11,13 +11,17 @@ import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
-import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx } from './core.ts';
+import { $, esc, api, app, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav } from './core.ts';
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
+import { coveragePanel } from './practice.ts';
 import type { Grip } from '../song/resolve.ts';
 
-interface Coll { id: string; sid?: number | null; loc?: boolean; name: string; chords: Grip[] }
+// loc: only on this device (signed out, or from before joining). own: a
+// personal collectie, synced to the account but seen by nobody else (docs/
+// PRACTICE.md); otherwise the band's. src: where a snapshot came from.
+export interface Coll { id: string; sid?: number | null; loc?: boolean; own?: boolean; src?: { kind: string; id: number }; name: string; chords: Grip[] }
 interface St { sets: Coll[]; cur: string; revs: Record<string, { rev: number; sv: string }>; ws?: number | null; view?: any }
 
 const LS = 'akkoordkaart.v1';
@@ -54,14 +58,17 @@ function drawLib() {
   $('gGrid').innerHTML = gridHtml(items, lv.fam, sel);
 }
 function drawColl() {
-  $('gSets').innerHTML = st.sets.map(s => `<option value="${s.id}"${s.id === st.cur ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${app.me && s.loc ? ' · alleen hier' : ''}</option>`).join('');
+  $('gSets').innerHTML = st.sets.map(s => `<option value="${s.id}"${s.id === st.cur ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${app.me && s.loc ? ' · alleen hier' : app.me && s.own ? ' · van mij' : ''}</option>`).join('');
   if (document.activeElement !== $('gName')) $<HTMLInputElement>('gName').value = cur().name;
   const cs = cur().chords;
   $('gCards').innerHTML = cs.length ? cs.map((c, i) => `<div class="cd"><button class="cdb" data-e="${i}" aria-label="Open ${esc(c.n)}">${dia(c, look())}${instNote(c)}</button>
     <div class="row"><button class="sm" data-m="${i}" data-d="-1" aria-label="Naar links">${icon('left')}</button><button class="sm" data-m="${i}" data-d="1" aria-label="Naar rechts">${icon('right')}</button><button class="sm" data-x="${i}" aria-label="Verwijder ${esc(c.n)}">×</button></div></div>`).join('')
     : '<div class="empty"><akkoord-mascot follow></akkoord-mascot><p>Deze collectie is nog leeg. Kies een greep in de bibliotheek en voeg hem toe.</p></div>';
   $('gUndo').toggleAttribute('disabled', !undoStack.length);
-  $('gLocal').hidden = !(app.me && cur().loc);
+  const c = cur(), share = `<button class="sm" id="gUp" data-tip="Iedereen in de band ziet en bewerkt hem dan. Dat kan niet terug.">${icon('users')} Deel met de band</button>`;
+  $('gOwn').innerHTML = !app.me ? '' : c.loc
+    ? `Deze collectie staat alleen op dit apparaat. <button class="sm" id="gMine" data-tip="In je account, op al je apparaten; alleen jij ziet hem">Bewaren in mijn account</button> ${share}`
+    : c.own ? `${icon('lock')} Alleen jij ziet deze collectie. ${share}` : `${icon('users')} Van de band: iedereen ziet en bewerkt hem.`;
 }
 function drawAll() { drawTabs(); drawLib(); drawColl() }
 
@@ -112,7 +119,7 @@ let redrawPanel: (() => void) | null = null;
 
 // ---------- sync (protocol unchanged from the original app) ----------
 let syncing = false, again = false, syncT = 0, pollT = 0;
-const sbody = (s: Coll) => JSON.stringify({ name: String(s.name || '').slice(0, 60), chords: clean(s).chords });
+const sbody = (s: Coll) => JSON.stringify({ name: String(s.name || '').slice(0, 60), chords: clean(s).chords, personal: !!s.own });
 function queueSync() { if (!app.me) return; clearTimeout(syncT); syncT = window.setTimeout(() => sync(false), 700) }
 async function sync(withPull: boolean) {
   if (!app.me) return;
@@ -124,9 +131,9 @@ async function sync(withPull: boolean) {
       const srv = new Set(r.j.map(x => x.id));
       for (const x of r.j) {
         const k = st.revs[x.id], s = st.sets.find(s => s.sid === x.id);
-        if (!k) { if (s) continue; const n: Coll = { id: uid(), sid: x.id, name: x.name, chords: x.chords }; st.sets.push(n); st.revs[x.id] = { rev: x.rev, sv: sbody(n) }; ch = redraw = true; continue }
+        if (!k) { if (s) continue; const n: Coll = { id: uid(), sid: x.id, name: x.name, chords: x.chords, own: !!x.personal }; st.sets.push(n); st.revs[x.id] = { rev: x.rev, sv: sbody(n) }; ch = redraw = true; continue }
         if (!s) continue;
-        if (x.rev !== k.rev && sbody(s) === k.sv) { s.name = x.name; s.chords = x.chords; st.revs[x.id] = { rev: x.rev, sv: sbody(s) }; ch = redraw = true }
+        if (x.rev !== k.rev && sbody(s) === k.sv) { s.name = x.name; s.chords = x.chords; s.own = !!x.personal; st.revs[x.id] = { rev: x.rev, sv: sbody(s) }; ch = redraw = true }
       }
       for (const sid of Object.keys(st.revs)) {
         if (srv.has(+sid)) continue;
@@ -150,15 +157,15 @@ async function sync(withPull: boolean) {
       const b = sbody(s);
       if (!s.sid) {
         if (!s.chords.length) continue;
-        const r = await api('POST', '/api/sheets', JSON.parse(b)); if (!r.ok) return;
+        const r = await api('POST', '/api/sheets', { ...JSON.parse(b), ...(s.src ? { source: s.src } : {}) }); if (!r.ok) return;
         s.sid = r.j.id; st.revs[s.sid!] = { rev: r.j.rev, sv: b }; ch = true; continue;
       }
       const k = st.revs[s.sid]; if (b === k.sv) continue;
       const r = await api('PUT', '/api/sheets/' + s.sid, { ...JSON.parse(b), rev: k.rev });
       if (r.ok) st.revs[s.sid] = { rev: r.j.rev, sv: b };
       else if (r.status === 409) {
-        const c = r.j.current, mine: Coll = { id: uid(), name: (s.name || 'Naamloos') + ' (mijn versie)', chords: cp(s.chords) };
-        s.name = c.name; s.chords = c.chords; st.revs[s.sid] = { rev: c.rev, sv: sbody(s) }; st.sets.splice(st.sets.indexOf(s) + 1, 0, mine);
+        const c = r.j.current, mine: Coll = { id: uid(), name: (s.name || 'Naamloos') + ' (mijn versie)', chords: cp(s.chords), own: s.own };
+        s.name = c.name; s.chords = c.chords; s.own = !!c.personal; st.revs[s.sid] = { rev: c.rev, sv: sbody(s) }; st.sets.splice(st.sets.indexOf(s) + 1, 0, mine);
         if (st.cur === s.id) st.cur = mine.id;
         redraw = again = true;
         toast(`“${c.name || 'Naamloos'}” is tegelijk door iemand anders aangepast. Jouw versie staat ernaast als “${mine.name}”.`, 10000, 'shake');
@@ -250,8 +257,21 @@ function sharePanel() {
 
 export function addCollection(s: any) {
   snap();
-  const n: Coll = { id: uid(), ...clean(s), ...(app.me ? {} : { loc: true }) };
+  const n: Coll = { id: uid(), ...clean(s), ...(app.me ? { own: true } : { loc: true }) };
   st.sets.push(n); st.cur = n.id; lv.tab = 'coll'; persist(); drawAll();
+}
+
+/** Every collectie on this device (the band's, the member's own, device-only ones). */
+export const collecties = (): readonly Coll[] => st.sets;
+
+/**
+ * "Bewaar als collectie": a personal snapshot of a song's, setlist's or
+ * gig's grips (chord names and shapes only; never text). Returns its local id.
+ */
+export function saveSnapshot(name: string, chords: Grip[], src: { kind: string; id: number }): string {
+  const n: Coll = { id: uid(), name: name.slice(0, 60), chords: chords.slice(0, 200).map(g => cpGrip(g)), ...(app.me ? { own: true, src } : { loc: true }) };
+  snap(); st.sets.push(n); st.cur = n.id; lv.tab = 'coll'; persist(); drawAll();
+  return n.id;
 }
 
 // ---------- wiring ----------
@@ -286,7 +306,7 @@ export function initGrepen() {
   $('gSets').onchange = () => { st.cur = $<HTMLSelectElement>('gSets').value; saveLS(); drawColl() };
   $('gName').addEventListener('input', () => { cur().name = $<HTMLInputElement>('gName').value; persist() });
   $('gName').addEventListener('change', drawColl);
-  $('gNew').onclick = () => { snap(); const s: Coll = { id: uid(), name: 'Nieuwe collectie', chords: [], ...(app.me ? {} : { loc: true }) }; st.sets.push(s); st.cur = s.id; persist(); drawColl(); $<HTMLInputElement>('gName').select() };
+  $('gNew').onclick = () => { snap(); const s: Coll = { id: uid(), name: 'Nieuwe collectie', chords: [], ...(app.me ? { own: true } : { loc: true }) }; st.sets.push(s); st.cur = s.id; persist(); drawColl(); $<HTMLInputElement>('gName').select() };
   $('gDel').onclick = () => arm($('gDel'), 'Echt verwijderen?', () => {
     const s = cur(); snap();
     st.sets = st.sets.filter(x => x.id !== s.id);
@@ -299,7 +319,13 @@ export function initGrepen() {
     const cid = st.cur; st.sets = JSON.parse(h); st.cur = st.sets.some(s => s.id === cid) ? cid : st.sets[0].id; persist(); drawColl();
   };
   $('gShare').onclick = sharePanel;
-  $('gUp').onclick = () => { cur().loc = false; persist(); drawColl(); toast('De collectie wordt gedeeld met de band.') };
+  $('gOwn').addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('#gMine')) { cur().loc = false; cur().own = true; persist(); drawColl(); toast('Bewaard in je account. Alleen jij ziet hem.') }
+    if (t.closest('#gUp')) { cur().loc = false; cur().own = false; persist(); drawColl(); toast('De collectie wordt gedeeld met de band.') }
+  });
+  $('gTrain').onclick = () => nav(`/oefenen?bron=coll:${cur().id}`);
+  $('gSongs').onclick = () => coveragePanel(cur());
   $('gCards').addEventListener('click', e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-e],[data-m],[data-x]');
     if (!t) return;

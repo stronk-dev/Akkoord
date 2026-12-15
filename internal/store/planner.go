@@ -526,6 +526,8 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		// Practice: drill scores and the work list move over; an open item
 		// the remaining member already has open is dropped.
 		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
+		// Personal collecties stay personal, now the remaining member's.
+		`UPDATE voicing_sheets SET owner_id = ?2 WHERE owner_id = ?1`,
 		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
 			WHERE o.member_id = ?2 AND o.done_at IS NULL AND o.song_id = work_items.song_id AND o.section = work_items.section)`,
 		`UPDATE work_items SET member_id = ?2 WHERE member_id = ?1`,
