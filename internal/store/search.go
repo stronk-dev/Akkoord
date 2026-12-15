@@ -282,6 +282,24 @@ type searchChapter struct {
 // searchRecordings: only recordings the band sees (never a private round,
 // whatever the viewer's role in it), in the viewer's band.
 func (s *Store) searchRecordings(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
+	return s.matchRecordings(ctx, ws, m, q, SearchLimit, true)
+}
+
+// RecordingMatches is the search over recordings without a limit and without
+// the context of each hit (the Opnames library filters by it): the same rule,
+// so never a private round.
+func (s *Store) RecordingMatches(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
+	q = strings.TrimSpace(q)
+	if len([]rune(q)) < 2 || m.Workspace.ID != ws {
+		return nil, nil
+	}
+	return s.matchRecordings(ctx, ws, m, q, 0, false)
+}
+
+// matchRecordings: up to limit (0: all) recordings of the band matching q by
+// name, day, a chapter's song or title, a marker or a readable comment;
+// enrich adds each hit's name and context.
+func (s *Store) matchRecordings(ctx context.Context, ws int64, m Member, q string, limit int, enrich bool) ([]SearchHit, error) {
 	titles, err := s.songTitles(ctx, ws)
 	if err != nil {
 		return nil, err
@@ -358,7 +376,7 @@ func (s *Store) searchRecordings(ctx context.Context, ws int64, m Member, q stri
 	}
 	var out []SearchHit
 	for _, x := range all {
-		if len(out) >= SearchLimit {
+		if limit > 0 && len(out) >= limit {
 			break
 		}
 		h := x.h
@@ -385,9 +403,11 @@ func (s *Store) searchRecordings(ctx context.Context, ws int64, m Member, q stri
 			continue
 		}
 		h.Hit = hit
-		if rec, err := s.Recording(ctx, ws, h.ID); err == nil {
-			c := rec.Ctx()
-			h.Title, h.Subtitle, h.Ctx = rec.Name, rec.Subtitle, &c
+		if enrich {
+			if rec, err := s.Recording(ctx, ws, h.ID); err == nil {
+				c := rec.Ctx()
+				h.Title, h.Subtitle, h.Ctx = rec.Name, rec.Subtitle, &c
+			}
 		}
 		if h.T != nil {
 			h.Href += "?t=" + strconv.FormatFloat(*h.T, 'f', -1, 64)

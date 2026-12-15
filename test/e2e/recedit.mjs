@@ -270,6 +270,15 @@ try {
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden`), 'Bewerken opens the editor again');
   await A.ev(`history.back()`);
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}'&&document.getElementById('recEd').hidden`), 'the browser\'s back button leaves the editor');
+  // The session's workspace: from the library (Mijn bronnen) a private source opens straight in the editor,
+  // whose toolbar holds the publishing; its listening view has no list of buttons per song.
+  check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.reds')&&!m.querySelector('#rChaps,[data-a=cplay],[data-a=ckeep],[data-a=fav]')`), 'the source\'s listening view: a summary, no per-song buttons');
+  await A.go('/opnames');
+  await A.click('#rLib [data-mode=bronnen]');
+  await A.until(`return document.querySelector('#rList [data-id="${id}"]')`);
+  await A.click(`#rList [data-id="${id}"]`);
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&document.querySelector('#rePub')&&document.querySelector('#reSide .re-segs .re-chip.none')`),
+    'Mijn bronnen: the session opens in the editor, with "Selectie publiceren" and a chip per song');
   finish();
 } catch (e) {
   finish(e);

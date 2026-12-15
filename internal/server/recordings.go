@@ -422,7 +422,13 @@ func peaksOf(p *[]int) (json.RawMessage, string) {
 
 func (s *server) listRecordings(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	rs, err := s.st.Recordings(r.Context(), m.Workspace.ID, m.ID)
+	var rs []store.Recording
+	var err error
+	if b, _ := strconv.ParseInt(r.URL.Query().Get("batch"), 10, 64); b > 0 {
+		rs, err = s.st.BatchRecordings(r.Context(), m.Workspace.ID, m.ID, b) // one sessie's takes (?batch=)
+	} else {
+		rs, err = s.st.Recordings(r.Context(), m.Workspace.ID, m.ID)
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

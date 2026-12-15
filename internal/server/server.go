@@ -183,6 +183,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
 	s.sessionRoutes(mux)
+	s.libraryRoutes(mux)
 	s.overlegRoutes(mux)
 	s.talkRoutes(mux, limits)
 	s.searchRoutes(mux)

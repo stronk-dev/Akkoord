@@ -195,9 +195,24 @@ const unreadSQL = `(r.uploaded_by IS NOT ?2 AND r.state != 'uploading'
 // first, without peaks. Unfinished uploads are only listed for their
 // uploader, private rounds for the uploader and their helpers.
 func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, error) {
+	return s.recordings(ctx, ws, viewer, 0)
+}
+
+// BatchRecordings lists the takes of one sessie that viewer may see, in the
+// order of the night (the Opnames sessie page plays them as a queue).
+func (s *Store) BatchRecordings(ctx context.Context, ws, viewer, batch int64) ([]Recording, error) {
+	return s.recordings(ctx, ws, viewer, batch)
+}
+
+func (s *Store) recordings(ctx context.Context, ws, viewer, batch int64) ([]Recording, error) {
+	where, order := ``, `r.day DESC, r.part = 'avond' DESC, r.id DESC`
+	if batch != 0 {
+		where = ` AND r.batch_id = ?3`
+		order = `coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 1e9), r.id`
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, `+unreadSQL+recFrom+`
-		WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND (r.state != 'uploading' OR r.uploaded_by = ?2) AND `+visibleSQL("?2")+`
-		ORDER BY r.day DESC, r.part = 'avond' DESC, r.id DESC`, ws, viewer)
+		WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND (r.state != 'uploading' OR r.uploaded_by = ?2) AND `+visibleSQL("?2")+where+`
+		ORDER BY `+order, ws, viewer, batch)
 	if err != nil {
 		return nil, err
 	}

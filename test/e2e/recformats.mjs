@@ -86,8 +86,9 @@ try {
         const fixed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();const k=r.skips;return k.length===3&&k[0].start===0&&k[2].end===r.duration&&r`, 10000);
         check(fixed && JSON.stringify(fixed.chapters.map(c => [c.start, c.end])) === JSON.stringify(r.chapters.map(c => [c.start, c.end])), `${name}: a played tail and lead-in are skipped on open, the chapters untouched`, fixed?.skips ?? await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).skips`));
         // Every song is selectable in the publish dialog, with its length.
-        await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`, 10000);
-        await A.click('#rMain [data-a=edpub]');
+        await A.go('/opnames/' + id + '/bewerken');
+        await A.until(`return document.querySelector('#rePub:not([disabled])')`, 10000);
+        await A.click('#rePub');
         await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
         const dlg = await A.ev(`return [...document.querySelectorAll('#rReview .rReviewList label')].map(l=>({on:!l.querySelector('input').disabled,len:l.querySelector('.rtime').textContent}))`);
         check(dlg.length === 2 && dlg.every(x => x.on && /^0:[45]\d$/.test(x.len)), `${name}: every song is selectable in the publish dialog, with its length`, dlg);

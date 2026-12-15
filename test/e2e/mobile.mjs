@@ -58,8 +58,8 @@ Object.assign(routes,{
   fullSource:[listen,'#rMain [data-a=more]','#rMain [data-a=share]'],
   helpers:[listen,'#rMain [data-a=more]','#rMain [data-a=helpers]','@.rmore'],
   exportAudio:[listen,'#rMain [data-a=more]','#rMain [data-a=export]','@#rExport'],
-  publish:[listen,'#rMain [data-a=edpub]'],
-  chapters:[listen,'@#rChaps'], comments:[listen,'@#rCms','#rCms [data-a=cmnew]','@#rCms'],
+  publish:[studio,'#rePub'], library:['/opnames','@#rList'], libraryFilters:['/opnames','#rlFiltBtn'],
+  chapters:[studio,'@#reSide .re-segs'], comments:[listen,'@#rCms','#rCms [data-a=cmnew]','@#rCms'],
   studioMore:[studio,'.re-more'], studioHelp:[studio,'[data-e=help]'],
   studioTimeline:[studio,'@#reMain'], studioSide:[studio,'@#reSide'],
   studioLevel:[studio,'@#reLevel'],studioMeta:[studio,'#reMeta summary','@#reMeta']
