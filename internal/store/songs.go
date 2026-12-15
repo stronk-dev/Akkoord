@@ -83,6 +83,7 @@ type SongInfo struct {
 	UpdatedBy  string `json:"updated_by"`
 	VoicingRef *int64 `json:"voicing_sheet_id"`
 	Status     string `json:"status"`
+	Archived   int64  `json:"archived_at,omitempty"` // unix seconds; out of the repertoire
 }
 
 type SongDoc struct {
@@ -92,21 +93,22 @@ type SongDoc struct {
 }
 
 // Statuses, in workflow order.
-var Statuses = []string{"uitzoeken", "suggestie", "oefenen", "klaar"}
+var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar"}
 
 const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
-	s.voicing_sheet_id, s.status`
+	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0)`
 
 func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
 	var s SongInfo
-	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status}, extra...)...)
+	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived}, extra...)...)
 	return s, err
 }
 
-func (s *Store) Songs(ctx context.Context, workspaceID int64) ([]SongInfo, error) {
+// Songs lists the band's repertoire; archived: only the songs taken out of it.
+func (s *Store) Songs(ctx context.Context, workspaceID int64, archived bool) ([]SongInfo, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+songCols+` FROM songs s
-		WHERE s.workspace_id = ? AND s.deleted_at IS NULL ORDER BY s.title COLLATE NOCASE, s.id`, workspaceID)
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND (s.archived_at IS NOT NULL) = ? ORDER BY s.title COLLATE NOCASE, s.id`, workspaceID, archived)
 	if err != nil {
 		return nil, err
 	}
@@ -159,19 +161,24 @@ func (s *Store) CreateSong(ctx context.Context, workspaceID, authorID int64, bod
 		return SongDoc{}, err
 	}
 	defer tx.Rollback()
-	t := now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO songs(workspace_id, created_at, updated_at) VALUES (?,?,?)`, workspaceID, t, t)
+	id, err := createSong(ctx, tx, workspaceID, authorID, body)
 	if err != nil {
-		return SongDoc{}, err
-	}
-	id, _ := res.LastInsertId()
-	if err := writeRevision(ctx, tx, id, nil, authorID, body, t); err != nil {
 		return SongDoc{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return SongDoc{}, err
 	}
 	return s.Song(ctx, workspaceID, id)
+}
+
+func createSong(ctx context.Context, tx *sql.Tx, workspaceID, authorID int64, body string) (int64, error) {
+	t := now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO songs(workspace_id, created_at, updated_at) VALUES (?,?,?)`, workspaceID, t, t)
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	return id, writeRevision(ctx, tx, id, nil, authorID, body, t)
 }
 
 func writeRevision(ctx context.Context, tx *sql.Tx, songID int64, parent *int64, authorID int64, body string, t int64) error {

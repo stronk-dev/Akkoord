@@ -7,6 +7,7 @@ import { fit, paper, headRows, PRINT, type FitOptions, type Frame, type Fit, typ
 import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
+import { FILL } from '../song/anchor.ts';
 import { chordStrip, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
 import { bindImport, importDialog } from './import.ts';
@@ -20,13 +21,14 @@ import { $, esc, api, app, load, store, uid, settings, setSetting, look, notatio
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt } from './editor.ts';
 import { mediaOf } from '../song/media.ts';
+import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink } from './follow.ts';
 import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
 import { shareScat } from './scat.ts';
-import { practiceSong } from './practice.ts';
+import { practiceSong, practiceCtx } from './practice.ts';
 import { talkSong, talkDots } from './overleg.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
@@ -36,22 +38,23 @@ interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
 interface Draft { body: string; base: number; t: number }
 type Cur = { kind: 'band'; id: number; rev: number } | { kind: 'local'; lid: string };
 
-export const STATUSES: [string, string][] = [['uitzoeken', 'Uitzoeken'], ['suggestie', 'Suggestie'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
+// Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready.
+export const STATUSES: [string, string][] = [['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
 /** A Status: value from the text, as a funnel status (Dutch or English). */
 export function statusFromText(v = ''): string | null {
   const t = v.trim().toLowerCase();
   if (!t) return null;
-  if (/^(uitzoeken|todo|to do|nieuw|new|idee|idea)/.test(t)) return 'uitzoeken';
-  if (/^(suggestie|voorstel|suggestion|draft|concept)/.test(t)) return 'suggestie';
+  if (/^(suggestie|voorstel|suggestion|idee|idea|nieuw|new|proberen|try)/.test(t)) return 'suggestie';
+  if (/^(uitzoeken|todo|to do|draft|concept|wip)/.test(t)) return 'uitzoeken';
   if (/^(oefenen|repeteren|practi[cs]e|rehears)/.test(t)) return 'oefenen';
   if (/^(klaar|af|speelklaar|done|ready|gig ?ready)/.test(t)) return 'klaar';
   return null;
 }
 const STATUS_IC: Record<string, string> = { uitzoeken: 'search', suggestie: 'bulb', oefenen: 'repeat', klaar: 'check' };
 const STATUS_HINT: Record<string, string> = {
-  uitzoeken: 'Nog uitzoeken: akkoorden en tekst kloppen misschien niet.',
-  suggestie: 'Iemand heeft een versie klaargezet; kijk mee en reageer.',
-  oefenen: 'We kennen de vorm, nu samen oefenen.',
+  suggestie: 'Idee: zullen we dit doen? Proberen we het op de volgende jam.',
+  uitzoeken: 'We doen hem, maar er moet nog veel gebeuren: vorm, akkoorden, wie speelt en zingt wat.',
+  oefenen: 'De vorm staat; nu samen oefenen tot het zit.',
   klaar: 'Speelklaar: kan op de setlist.',
 };
 let setStatus: (v: string) => void = () => {};
@@ -128,7 +131,8 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const semis = sounding ? t + c : t + c - g;
   if (!semis && g === c) return { song: base, chords, grips: settings.grips, semis: 0, note: '' };
   const tabWarn: string[] = [];
-  let txt = semis ? transposeSource(src, semis, tabWarn) : src;
+  // View-only fill keeps every chord on its syllable, even inside a word (never saved).
+  let txt = semis ? transposeSource(src, semis, tabWarn, { fill: FILL }) : src;
   const capoLine = /^(\s*capo\s*:\s*)\d+/im, show = sounding ? 0 : g;
   const hasLine = capoLine.test(txt);
   if (hasLine) txt = txt.replace(capoLine, '$1' + show);
@@ -1249,7 +1253,7 @@ function bind() {
     if (document.body.classList.contains('inking')) return null; // drawing
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) return chordCtx(c.sym, c.sec);
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
-    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }] : null;
+    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, ...practiceCtx(s)] : null;
   });
   onCtx($('gm'), matrixCtx);
   $('sLinks').addEventListener('click', e => {
@@ -1273,6 +1277,11 @@ function bind() {
     chordPanel(c.sym, c.sec);
   });
   bindImport(startImport);
+  // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
+  bindSheetDrag($('pages'), {
+    can: () => !!cur && !viewing && !src().readOnly && !$('vSongs').classList.contains('transformed'),
+    move: (row, tok, to) => { moveChordAt(row, tok, to) },
+  });
   bindChordProPaste(src());
   src().addEventListener('input', () => {
     if (viewing) return;

@@ -120,12 +120,22 @@ func TestAgendaAndNotes(t *testing.T) {
 	if len(g.Notes) != 2 {
 		t.Fatalf("agenda notes = %+v", g.Notes)
 	}
-	var thread []store.Comment
-	a.do("GET", "/api/comments?song="+itoa(song), nil, &thread)
-	if len(thread) != 1 || thread[0].ID != n1.ID || thread[0].Section != "Refrein" || thread[0].Event != ev.ID {
-		t.Fatalf("song thread = %+v", thread)
+	// The song item's notes are a thread on the song; the topic's a band thread titled after it.
+	st1 := threadsOf(t, a, "?song="+itoa(song))
+	if len(st1) != 1 || st1[0].Title != "Repetitienotities" || st1[0].Section != "Refrein" || st1[0].Event != ev.ID || st1[0].Item != "a1" || n1.Thread != st1[0].ID {
+		t.Fatalf("song threads = %+v", st1)
 	}
-
+	if ms := messagesOf(t, a, st1[0].ID); len(ms) != 1 || ms[0].ID != n1.ID || ms[0].Section != "Refrein" || ms[0].Event != ev.ID {
+		t.Fatalf("song thread messages = %+v", ms)
+	}
+	all := threadsOf(t, b, "")
+	if len(all) != 2 || all[0].Title != "Nieuwe covers kiezen" || all[0].Song != 0 || all[0].Unread != 1 || all[1].Unread != 0 {
+		t.Fatalf("band threads = %+v", all)
+	}
+	var n3 store.Comment
+	if code := b.do("POST", path+"/notes", map[string]any{"item": "a2", "text": "Bas ook een"}, &n3); code != 201 || n3.Thread != n2.Thread {
+		t.Fatalf("second topic note = %d %+v (thread %d)", code, n3, n2.Thread)
+	}
 	// Promote: the client saved a revision with the note; the note records it.
 	var saved struct{ Rev int64 }
 	if code := a.do("PUT", "/api/songs/"+itoa(song), map[string]any{"body": "Title: Zon\n\n[Couplet]\nAm\nla la\n\n[Refrein]\n> bridge te snel\nC G\nla la la\n", "base": rev}, &saved); code != 200 {
@@ -149,10 +159,11 @@ func TestAgendaAndNotes(t *testing.T) {
 	if code := a.do("DELETE", "/api/planner/events/"+itoa(ev.ID), nil, nil); code != 204 {
 		t.Fatalf("delete event = %d", code)
 	}
-	thread = nil
-	a.do("GET", "/api/comments?song="+itoa(song), nil, &thread)
-	if len(thread) != 1 || thread[0].Event != 0 {
-		t.Fatalf("thread after event delete = %+v", thread)
+	if ms := messagesOf(t, a, st1[0].ID); len(ms) != 1 || ms[0].Event != 0 {
+		t.Fatalf("song thread after event delete = %+v", ms)
+	}
+	if code := a.do("GET", "/api/threads/"+itoa(n2.Thread), nil, nil); code != 404 {
+		t.Fatalf("topic thread after event delete = %d", code)
 	}
 	if _, err := st.Comment(ctx, ws1, n2.ID); err != store.ErrNotFound {
 		t.Fatalf("topic note survived: %v", err)
@@ -160,6 +171,41 @@ func TestAgendaAndNotes(t *testing.T) {
 	if code := a.do("GET", path, nil, nil); code != 404 {
 		t.Fatalf("agenda of deleted event = %d", code)
 	}
+}
+
+func threadsOf(t *testing.T, c *client, q string) []store.Thread {
+	t.Helper()
+	var ts []store.Thread
+	if code := c.do("GET", "/api/threads"+q, nil, &ts); code != 200 {
+		t.Fatalf("GET /api/threads%s = %d", q, code)
+	}
+	return ts
+}
+
+func messagesOf(t *testing.T, c *client, id int64) []store.Comment {
+	t.Helper()
+	var out struct {
+		Thread   store.Thread
+		Messages []store.Comment
+	}
+	if code := c.do("GET", "/api/threads/"+itoa(id), nil, &out); code != 200 {
+		t.Fatalf("GET thread %d = %d", id, code)
+	}
+	return out.Messages
+}
+
+func mkThread(t *testing.T, c *client, body map[string]any) store.Thread {
+	t.Helper()
+	var th store.Thread
+	if code := c.do("POST", "/api/threads", body, &th); code != 201 {
+		t.Fatalf("create thread %v = %d", body, code)
+	}
+	return th
+}
+
+type talkRes struct {
+	Songs  map[string]store.Talk
+	Unread int
 }
 
 func TestThreads(t *testing.T) {
@@ -170,72 +216,135 @@ func TestThreads(t *testing.T) {
 	a := joined(t, ts, st, ws1, "Anna")
 	b := joined(t, ts, st, ws1, "Bas")
 	x := joined(t, ts, st, ws2, "X")
-	song, _ := mkSong(t, a, "Title: Zon\n")
-	sp := "/api/comments?song=" + itoa(song)
-
-	var c store.Comment
-	if code := a.do("POST", "/api/comments", map[string]any{"song": song, "section": "Brug", "text": "Zullen we de brug halveren?"}, &c); code != 201 || c.AuthorName != "Anna" || c.Section != "Brug" {
-		t.Fatalf("comment = %d %+v", code, c)
-	}
-	if code := a.do("POST", "/api/comments", map[string]any{"song": song, "text": ""}, nil); code != 400 {
-		t.Fatalf("empty comment = %d", code)
-	}
-	// Only the author edits or deletes.
-	if code := b.do("PUT", "/api/comments/"+itoa(c.ID), map[string]any{"text": "gekaapt"}, nil); code != 403 {
-		t.Fatalf("B edits A's = %d", code)
-	}
-	if code := b.do("DELETE", "/api/comments/"+itoa(c.ID), nil, nil); code != 403 {
-		t.Fatalf("B deletes A's = %d", code)
-	}
-	var e store.Comment
-	if code := a.do("PUT", "/api/comments/"+itoa(c.ID), map[string]any{"text": "Brug halveren?"}, &e); code != 200 || e.Body != "Brug halveren?" || e.EditedAt == 0 {
-		t.Fatalf("edit own = %d %+v", code, e)
+	song, _ := mkSong(t, a, "Title: Zon\n\n[Brug]\nC\nla\n")
+	xsong, _ := mkSong(t, x, "Title: Elders\n")
+	var setlist struct{ ID int64 }
+	if code := a.do("POST", "/api/setlists", map[string]any{"name": "Zaterdag"}, &setlist); code != 201 {
+		t.Fatalf("setlist = %d", code)
 	}
 
-	// Unread: B has one, A (the author) none; reading clears it.
-	counts := func(c *client) map[string]store.Talk {
-		var m map[string]store.Talk
-		c.do("GET", "/api/comments/counts", nil, &m)
-		return m
+	for name, body := range map[string]map[string]any{
+		"no title":          {"text": "hoi"},
+		"section, no song":  {"title": "Brug", "section": "Brug"},
+		"bad kind":          {"title": "x", "kind": "poll"},
+		"link on a topic":   {"title": "x", "link": "https://example.com"},
+		"drop without song": {"title": "x", "kind": "drop"},
+		"bad link":          {"title": "x", "kind": "add", "link": "javascript:alert(1)"},
+	} {
+		if code := a.do("POST", "/api/threads", body, nil); code != 400 {
+			t.Fatalf("%s = %d, want 400", name, code)
+		}
 	}
-	if got := counts(b)[itoa(song)]; got.Unread != 1 || got.Comments != 1 {
-		t.Fatalf("B counts = %+v", got)
+	for name, body := range map[string]map[string]any{
+		"other band's song":  {"title": "x", "song": xsong},
+		"other band setlist": {"title": "x", "setlist": 9999},
+		"unknown rehearsal":  {"title": "x", "event": 9999},
+	} {
+		if code := a.do("POST", "/api/threads", body, nil); code != 404 {
+			t.Fatalf("%s = %d, want 404", name, code)
+		}
 	}
-	if got := counts(a)[itoa(song)]; got.Unread != 0 {
-		t.Fatalf("A counts = %+v", got)
-	}
-	var list []store.Comment
-	b.do("GET", sp+"&seen=1", nil, &list)
-	if len(list) != 1 || counts(b)[itoa(song)].Unread != 0 {
-		t.Fatalf("after read = %+v %+v", list, counts(b))
+
+	// A band-wide thread, a song+section thread, a setlist thread.
+	band := mkThread(t, a, map[string]any{"title": "Wie zingt het tweede couplet", "text": "Ik wil wel"})
+	if band.Kind != "topic" || band.Messages != 1 || band.Creator != "Anna" || band.Unread != 0 || band.LastBody != "Ik wil wel" || band.LastBy != "Anna" {
+		t.Fatalf("band thread = %+v", band)
 	}
 	time.Sleep(2 * time.Millisecond)
-	var c2 store.Comment
-	b.do("POST", "/api/comments", map[string]any{"song": song, "text": "Ja!"}, &c2)
-	if got := counts(a)[itoa(song)]; got.Unread != 1 || got.Comments != 2 {
-		t.Fatalf("A after B's reply = %+v", got)
-	}
-	if code := b.do("DELETE", "/api/comments/"+itoa(c2.ID), nil, nil); code != 204 {
-		t.Fatalf("delete own = %d", code)
+	brug := mkThread(t, a, map[string]any{"title": "Brug tempo", "song": song, "section": "Brug"})
+	time.Sleep(2 * time.Millisecond)
+	set := mkThread(t, b, map[string]any{"title": "Volgorde", "setlist": setlist.ID})
+	if brug.SongTitle != "Zon" || brug.Section != "Brug" || set.SetlistName != "Zaterdag" {
+		t.Fatalf("anchors = %+v %+v", brug, set)
 	}
 
-	// Other band: sees nothing, can't post on the song, can't touch comments.
-	var xl []store.Comment
-	if code := x.do("GET", sp, nil, &xl); code != 200 || len(xl) != 0 {
-		t.Fatalf("other band thread = %d %+v", code, xl)
+	// B: newest activity first; A's two threads are new (one has an unread message).
+	got := threadsOf(t, b, "")
+	if len(got) != 3 || got[0].ID != set.ID || got[1].ID != brug.ID || got[2].ID != band.ID {
+		t.Fatalf("order = %+v", got)
 	}
-	if code := x.do("POST", "/api/comments", map[string]any{"song": song, "text": "hoi"}, nil); code != 404 {
-		t.Fatalf("other band comment = %d", code)
+	if got[0].Unread != 0 || got[1].Unread != 1 || got[2].Unread != 1 {
+		t.Fatalf("unread = %d %d %d", got[0].Unread, got[1].Unread, got[2].Unread)
 	}
-	if code := x.do("PUT", "/api/comments/"+itoa(c.ID), map[string]any{"text": "hoi"}, nil); code != 404 {
-		t.Fatalf("other band edit = %d", code)
+	if s := threadsOf(t, b, "?song="+itoa(song)); len(s) != 1 || s[0].ID != brug.ID {
+		t.Fatalf("song threads = %+v", s)
 	}
-	if len(counts(x)) != 0 {
-		t.Fatalf("other band counts = %+v", counts(x))
+	var tc talkRes
+	b.do("GET", "/api/threads/counts", nil, &tc)
+	if c := tc.Songs[itoa(song)]; c.Threads != 1 || c.Unread != 1 || c.Comments != 0 || tc.Unread != 2 {
+		t.Fatalf("B counts = %+v", tc)
+	}
+	// Reading clears it; a reply makes it unread for A and moves it to the top.
+	b.do("GET", "/api/threads/"+itoa(band.ID)+"?seen=1", nil, nil)
+	var c2 store.Comment
+	if code := b.do("POST", "/api/threads/"+itoa(band.ID)+"/messages", map[string]any{"text": "  Ik ook\r\n"}, &c2); code != 201 || c2.Body != "Ik ook" || c2.Thread != band.ID {
+		t.Fatalf("reply = %d %+v", code, c2)
+	}
+	if code := b.do("POST", "/api/threads/"+itoa(band.ID)+"/messages", map[string]any{"text": " "}, nil); code != 400 {
+		t.Fatalf("empty reply = %d", code)
+	}
+	got = threadsOf(t, b, "")
+	if got[0].ID != band.ID || got[0].Unread != 0 || got[0].Messages != 2 {
+		t.Fatalf("B after reply = %+v", got[0])
+	}
+	if got := threadsOf(t, a, ""); got[0].ID != band.ID || got[0].Unread != 1 {
+		t.Fatalf("A after B's reply = %+v", got[0])
+	}
+	// A message on a song thread carries the song and section (for promoting it).
+	var sc store.Comment
+	b.do("POST", "/api/threads/"+itoa(brug.ID)+"/messages", map[string]any{"text": "Halveren?"}, &sc)
+	if sc.Song != song || sc.Section != "Brug" {
+		t.Fatalf("song message = %+v", sc)
+	}
+
+	// Only the author edits or deletes a message.
+	if code := a.do("PUT", "/api/comments/"+itoa(c2.ID), map[string]any{"text": "gekaapt"}, nil); code != 403 {
+		t.Fatalf("A edits B's = %d", code)
+	}
+	if code := a.do("DELETE", "/api/comments/"+itoa(c2.ID), nil, nil); code != 403 {
+		t.Fatalf("A deletes B's = %d", code)
+	}
+	var e store.Comment
+	if code := b.do("PUT", "/api/comments/"+itoa(c2.ID), map[string]any{"text": "Ik ook!"}, &e); code != 200 || e.Body != "Ik ook!" || e.EditedAt == 0 {
+		t.Fatalf("edit own = %d %+v", code, e)
+	}
+	// Anyone renames a thread; only its starter deletes it, and only while nobody else wrote.
+	var rn store.Thread
+	if code := b.do("PUT", "/api/threads/"+itoa(band.ID), map[string]any{"title": "Tweede couplet: wie zingt?"}, &rn); code != 200 || rn.Title != "Tweede couplet: wie zingt?" {
+		t.Fatalf("rename = %d %+v", code, rn)
+	}
+	if code := b.do("DELETE", "/api/threads/"+itoa(band.ID), nil, nil); code != 403 {
+		t.Fatalf("B deletes A's thread = %d", code)
+	}
+	if code := a.do("DELETE", "/api/threads/"+itoa(band.ID), nil, nil); code != 409 {
+		t.Fatalf("delete with others' messages = %d", code)
+	}
+	if code := b.do("DELETE", "/api/threads/"+itoa(set.ID), nil, nil); code != 204 {
+		t.Fatalf("delete own empty thread = %d", code)
+	}
+
+	// Other band: sees nothing, touches nothing.
+	if xl := threadsOf(t, x, ""); len(xl) != 0 {
+		t.Fatalf("other band threads = %+v", xl)
+	}
+	for _, r := range []struct{ method, path string }{
+		{"GET", "/api/threads/" + itoa(band.ID)},
+		{"POST", "/api/threads/" + itoa(band.ID) + "/messages"},
+		{"PUT", "/api/threads/" + itoa(band.ID)},
+		{"PUT", "/api/comments/" + itoa(c2.ID)},
+	} {
+		if code := x.do(r.method, r.path, map[string]any{"text": "hoi", "title": "hoi"}, nil); code != 404 {
+			t.Fatalf("other band %s %s = %d", r.method, r.path, code)
+		}
+	}
+	tc = talkRes{}
+	x.do("GET", "/api/threads/counts", nil, &tc)
+	if len(tc.Songs) != 0 || tc.Unread != 0 {
+		t.Fatalf("other band counts = %+v", tc)
 	}
 }
 
-func TestPolls(t *testing.T) {
+func TestProposals(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
 	ws1, _ := st.CreateWorkspace(ctx, "One")
@@ -244,151 +353,171 @@ func TestPolls(t *testing.T) {
 	b := joined(t, ts, st, ws1, "Bas")
 	c := joined(t, ts, st, ws1, "Cor")
 	x := joined(t, ts, st, ws2, "X")
-	song, _ := mkSong(t, a, "Title: Zon\n")
-
-	mk := func(body map[string]any) store.Poll {
-		t.Helper()
-		var p store.Poll
-		if code := a.do("POST", "/api/polls", body, &p); code != 201 {
-			t.Fatalf("create poll = %d", code)
-		}
-		return p
-	}
-	vote := func(cl *client, p store.Poll, choice int) (int, store.Poll) {
-		var out store.Poll
-		code := cl.do("POST", "/api/polls/"+itoa(p.ID)+"/vote", map[string]any{"choice": choice}, &out)
+	vote := func(cl *client, th store.Thread, choice string) (int, store.Thread) {
+		var out store.Thread
+		code := cl.do("POST", "/api/threads/"+itoa(th.ID)+"/vote", map[string]any{"choice": choice}, &out)
 		return code, out
 	}
-	for name, body := range map[string]map[string]any{
-		"one option":          {"question": "?", "quorum": "meerderheid", "options": []map[string]any{{"label": "Ja"}}},
-		"bad quorum":          {"question": "?", "quorum": "half", "options": []map[string]any{{"label": "Ja"}, {"label": "Nee"}}},
-		"status without song": {"question": "?", "quorum": "meerderheid", "options": []map[string]any{{"label": "Ja", "status": "oefenen"}, {"label": "Nee"}}},
-		"unknown status":      {"song": song, "question": "?", "quorum": "meerderheid", "options": []map[string]any{{"label": "Ja", "status": "later"}, {"label": "Nee"}}},
-	} {
-		if code := a.do("POST", "/api/polls", body, nil); code != 400 {
-			t.Fatalf("%s = %d, want 400", name, code)
+	songTitles := func(q string) map[string]store.SongInfo {
+		var ss []store.SongInfo
+		a.do("GET", "/api/songs"+q, nil, &ss)
+		out := map[string]store.SongInfo{}
+		for _, s := range ss {
+			out[s.Title] = s
 		}
+		return out
 	}
 
-	// Majority of 3 = 2 votes for one option.
-	p := mk(map[string]any{"song": song, "question": "Dit nummer naar Oefenen?", "quorum": "meerderheid",
-		"options": []map[string]any{{"label": "Ja", "status": "oefenen"}, {"label": "Nee"}}})
-	if p.Members != 3 || p.ClosedAt != 0 || p.SongTitle != "Zon" {
-		t.Fatalf("new poll = %+v", p)
+	// Add a new song: 2 of 3 say ja → accepted; one click makes the song.
+	add := mkThread(t, a, map[string]any{"kind": "add", "title": "Vlinder", "artist": "De Rups", "link": "https://example.com/vlinder", "text": "Lekker nummer"})
+	if add.Kind != "add" || add.Members != 3 || add.Result != "open" || add.Link != "https://example.com/vlinder" || len(add.Votes) != 0 {
+		t.Fatalf("add proposal = %+v", add)
 	}
-	if code, _ := vote(a, p, 5); code != 400 {
-		t.Fatalf("vote for a missing option = %d", code)
+	if code, _ := vote(a, add, "misschien"); code != 400 {
+		t.Fatalf("bad choice = %d", code)
 	}
-	vote(a, p, 0)
-	code, got := vote(a, p, 1) // a second vote changes it, never counts twice
-	if code != 200 || len(got.Votes) != 1 || got.Votes[0].Choice != 1 || got.ClosedAt != 0 {
-		t.Fatalf("changed vote = %d %+v", code, got)
-	}
-	if _, got = vote(b, p, 0); got.ClosedAt != 0 {
-		t.Fatalf("1-1 closed: %+v", got)
-	}
-	if code, _ := vote(x, p, 0); code != 404 {
+	if code, _ := vote(x, add, "ja"); code != 404 {
 		t.Fatalf("other band vote = %d", code)
 	}
-	if _, got = vote(c, p, 0); got.ClosedAt == 0 || got.ClosedBy != "quorum" || got.Result == nil || *got.Result != 0 {
-		t.Fatalf("2 of 3 did not close: %+v", got)
+	topic := mkThread(t, a, map[string]any{"title": "Gewoon praten"})
+	if code, _ := vote(a, topic, "ja"); code != 400 {
+		t.Fatalf("vote on a topic = %d", code)
 	}
-	if code, _ := vote(b, p, 1); code != 409 {
-		t.Fatalf("vote on a closed poll = %d", code)
+	vote(a, add, "nee")
+	code, got := vote(a, add, "ja") // a second vote changes it
+	if code != 200 || len(got.Votes) != 1 || got.Votes[0].Choice != "ja" || got.Votes[0].Name != "Anna" || got.Result != "open" {
+		t.Fatalf("changed vote = %d %+v", code, got)
 	}
-	// Applying the status: the first client to report it wins.
-	if code := b.do("POST", "/api/polls/"+itoa(p.ID)+"/applied", nil, nil); code != 200 {
-		t.Fatalf("applied = %d", code)
+	if code := c.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, nil); code != 409 {
+		t.Fatalf("apply before accepted = %d", code)
 	}
-	if code := c.do("POST", "/api/polls/"+itoa(p.ID)+"/applied", nil, nil); code != 409 {
-		t.Fatalf("applied twice = %d", code)
+	if _, got = vote(b, add, "ja"); got.Result != "aangenomen" || got.ClosedAt != 0 {
+		t.Fatalf("2 of 3 ja = %+v", got)
+	}
+	if _, ok := songTitles("")["Vlinder"]; ok {
+		t.Fatal("the vote applied itself")
+	}
+	var ap store.Thread
+	if code := c.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, &ap); code != 200 || ap.Outcome != "applied" || ap.Closer != "Cor" || ap.Song == 0 {
+		t.Fatalf("apply = %d %+v", code, ap)
+	}
+	v := songTitles("")["Vlinder"]
+	if v.ID != ap.Song || v.Status != "uitzoeken" || v.Artist != "De Rups" {
+		t.Fatalf("new song = %+v", v)
+	}
+	var doc struct{ Body string }
+	a.do("GET", "/api/songs/"+itoa(v.ID), nil, &doc)
+	if doc.Body != "Title: Vlinder\nArtist: De Rups\nLink: https://example.com/vlinder\n" {
+		t.Fatalf("new song body = %q", doc.Body)
+	}
+	if code := b.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, nil); code != 409 {
+		t.Fatalf("apply twice = %d", code)
+	}
+	if code, _ := vote(c, add, "nee"); code != 409 {
+		t.Fatalf("vote on a closed proposal = %d", code)
 	}
 
-	// Everyone: closes only when all three voted; a tie has no winner.
-	all := mk(map[string]any{"question": "Welke take?", "quorum": "iedereen", "options": []map[string]any{{"label": "A"}, {"label": "B"}, {"label": "C"}}})
-	vote(a, all, 0)
-	if _, got = vote(b, all, 0); got.ClosedAt != 0 {
-		t.Fatalf("everyone-poll closed early: %+v", got)
+	// Add an existing suggestion: applying moves it to uitzoeken.
+	sug, _ := mkSong(t, a, "Title: Maan\n")
+	a.do("PATCH", "/api/songs/"+itoa(sug), map[string]any{"status": "suggestie"}, nil)
+	add2 := mkThread(t, b, map[string]any{"kind": "add", "title": "Maan", "song": sug})
+	vote(a, add2, "ja")
+	vote(b, add2, "ja")
+	if code := a.do("POST", "/api/threads/"+itoa(add2.ID)+"/apply", nil, nil); code != 200 || songTitles("")["Maan"].Status != "uitzoeken" {
+		t.Fatalf("apply on an existing song = %d %+v", code, songTitles("")["Maan"])
 	}
-	if _, got = vote(c, all, 1); got.ClosedAt == 0 || *got.Result != 0 {
-		t.Fatalf("everyone-poll = %+v", got)
+
+	// Drop: rejected (2 nee) → can't apply, can close; a later one is accepted and archives.
+	zon, _ := mkSong(t, a, "Title: Zon\n")
+	drop := mkThread(t, a, map[string]any{"kind": "drop", "title": "Zon eruit?", "song": zon})
+	vote(b, drop, "nee")
+	if _, got = vote(c, drop, "nee"); got.Result != "verworpen" {
+		t.Fatalf("2 of 3 nee = %+v", got)
 	}
-	tie := mk(map[string]any{"question": "A of B?", "quorum": "iedereen", "options": []map[string]any{{"label": "A"}, {"label": "B"}}})
-	vote(a, tie, 0)
-	vote(b, tie, 1)
-	// Cor leaves the band: now everyone (2) has voted, and it is a tie.
-	cid := meID(c)
-	if code := a.do("DELETE", "/api/members/"+itoa(cid), nil, nil); code != 204 {
+	if code := a.do("POST", "/api/threads/"+itoa(drop.ID)+"/apply", nil, nil); code != 409 {
+		t.Fatalf("apply a rejected proposal = %d", code)
+	}
+	var cl store.Thread
+	if code := a.do("POST", "/api/threads/"+itoa(drop.ID)+"/close", nil, &cl); code != 200 || cl.Outcome != "closed" {
+		t.Fatalf("close = %d %+v", code, cl)
+	}
+	if code := a.do("POST", "/api/threads/"+itoa(topic.ID)+"/close", nil, nil); code != 400 {
+		t.Fatalf("close a topic = %d", code)
+	}
+	drop2 := mkThread(t, b, map[string]any{"kind": "drop", "title": "Toch Zon eruit", "song": zon})
+	var tc talkRes
+	a.do("GET", "/api/threads/counts", nil, &tc)
+	if tc.Songs[itoa(zon)].Proposals != 1 || tc.Songs[itoa(zon)].Threads != 2 {
+		t.Fatalf("counts on the song = %+v", tc.Songs[itoa(zon)])
+	}
+	vote(a, drop2, "ja")
+	vote(b, drop2, "neutraal")
+	if _, got = vote(c, drop2, "ja"); got.Result != "aangenomen" {
+		t.Fatalf("drop votes = %+v", got)
+	}
+	if code := c.do("POST", "/api/threads/"+itoa(drop2.ID)+"/apply", nil, nil); code != 200 {
+		t.Fatalf("apply drop = %d", code)
+	}
+	if _, in := songTitles("")["Zon"]; in {
+		t.Fatal("archived song still in the repertoire")
+	}
+	arch := songTitles("?archived=1")
+	if arch["Zon"].Archived == 0 || len(arch) != 1 {
+		t.Fatalf("archive = %+v", arch)
+	}
+	if code := a.do("GET", "/api/songs/"+itoa(zon), nil, nil); code != 200 {
+		t.Fatalf("archived song by id = %d", code)
+	}
+	if th := threadsOf(t, a, "?song="+itoa(zon)); len(th) != 2 || !th[0].SongArchived {
+		t.Fatalf("threads of an archived song = %+v", th)
+	}
+	if code := a.do("POST", "/api/threads", map[string]any{"kind": "drop", "title": "Nog eens", "song": zon}, nil); code != 409 {
+		t.Fatalf("drop an archived song = %d", code)
+	}
+	// Anyone brings it back.
+	if code := c.do("PUT", "/api/songs/"+itoa(zon)+"/archived", map[string]any{"archived": false}, nil); code != 200 || songTitles("")["Zon"].ID != zon {
+		t.Fatalf("restore = %d", code)
+	}
+	if code := x.do("PUT", "/api/songs/"+itoa(zon)+"/archived", map[string]any{"archived": true}, nil); code != 404 {
+		t.Fatalf("other band archives = %d", code)
+	}
+
+	// A member leaves: their vote no longer counts, and fewer members can vote.
+	open := mkThread(t, a, map[string]any{"kind": "add", "title": "Ster"})
+	vote(a, open, "ja")
+	vote(c, open, "nee")
+	if code := a.do("DELETE", "/api/members/"+itoa(meID(c)), nil, nil); code != 204 {
 		t.Fatalf("remove member = %d", code)
 	}
-	var open []store.Poll
-	a.do("GET", "/api/polls?open=1", nil, &open)
-	if len(open) != 0 {
-		t.Fatalf("open after member left = %+v", open)
-	}
-	got, _ = st.Poll(ctx, ws1, tie.ID)
-	if got.ClosedAt == 0 || got.Result != nil || got.Members != 2 {
-		t.Fatalf("tie = %+v", got)
-	}
-
-	// Deadline passed: closes on the next look, plurality wins.
-	dl := mk(map[string]any{"question": "Later?", "quorum": "iedereen", "deadline": time.Now().Add(time.Hour).Unix(), "options": []map[string]any{{"label": "Ja"}, {"label": "Nee"}}})
-	vote(b, dl, 1)
-	st.DB.Exec(`UPDATE polls SET deadline = ? WHERE id = ?`, time.Now().Add(-time.Minute).Unix(), dl.ID)
-	var list []store.Poll
-	b.do("GET", "/api/polls", nil, &list)
-	for _, q := range list {
-		if q.ID == dl.ID && (q.ClosedBy != "deadline" || *q.Result != 1) {
-			t.Fatalf("deadline poll = %+v", q)
-		}
-	}
-	// By hand; only the maker deletes; the other band sees none.
-	hand := mk(map[string]any{"question": "Pizza?", "quorum": "meerderheid", "options": []map[string]any{{"label": "Ja"}, {"label": "Nee"}}})
-	var hp store.Poll
-	if code := b.do("POST", "/api/polls/"+itoa(hand.ID)+"/close", nil, &hp); code != 200 || hp.ClosedBy != "hand" || hp.Result != nil {
-		t.Fatalf("close by hand = %d %+v", code, hp)
-	}
-	if code := b.do("DELETE", "/api/polls/"+itoa(hand.ID), nil, nil); code != 403 {
-		t.Fatalf("B deletes A's poll = %d", code)
-	}
-	if code := a.do("DELETE", "/api/polls/"+itoa(hand.ID), nil, nil); code != 204 {
-		t.Fatalf("A deletes own poll = %d", code)
-	}
-	var xl []store.Poll
-	if x.do("GET", "/api/polls", nil, &xl); len(xl) != 0 {
-		t.Fatalf("other band polls = %+v", xl)
-	}
-	var counts map[string]store.Talk
-	a.do("GET", "/api/comments/counts", nil, &counts)
-	if counts[itoa(song)].Polls != 0 {
-		t.Fatalf("open polls on the song = %+v", counts)
+	if th := threadsOf(t, a, ""); th[0].ID != open.ID || th[0].Members != 2 || len(th[0].Votes) != 1 || th[0].Result != "open" {
+		t.Fatalf("after a member left = %+v", th[0])
 	}
 }
 
-func TestPollOutcome(t *testing.T) {
+func TestProposalResult(t *testing.T) {
 	for _, c := range []struct {
-		counts  []int
-		members int
-		quorum  string
-		done    bool
-		win     int
+		ja, nee, neutraal, members int
+		want                       string
 	}{
-		{[]int{1, 0}, 3, "meerderheid", false, -1},
-		{[]int{2, 0}, 3, "meerderheid", true, 0},
-		{[]int{2, 2}, 4, "meerderheid", true, -1}, // everyone voted, no majority
-		{[]int{2, 1}, 4, "meerderheid", false, -1},
-		{[]int{0, 3}, 4, "meerderheid", true, 1},
-		{[]int{2, 0}, 3, "iedereen", false, -1},
-		{[]int{2, 1}, 3, "iedereen", true, 0},
-		{[]int{1, 1, 1}, 3, "iedereen", true, -1},
-		{[]int{0, 0}, 0, "iedereen", false, -1},
+		{0, 0, 0, 3, "open"},
+		{1, 0, 0, 3, "open"},
+		{2, 0, 0, 3, "aangenomen"},
+		{2, 1, 0, 4, "open"},
+		{2, 1, 1, 4, "aangenomen"}, // everyone voted, ja wins
+		{1, 0, 3, 4, "aangenomen"}, // nobody objects, one wants it
+		{2, 2, 0, 4, "verworpen"},  // a tie does not carry
+		{0, 0, 3, 3, "verworpen"},  // nobody wants it
+		{0, 2, 0, 3, "verworpen"},
+		{0, 0, 0, 0, "verworpen"},
 	} {
-		done, win := store.PollOutcome(c.counts, c.members, c.quorum)
-		if done != c.done || win != c.win {
-			t.Errorf("%v of %d %s = %v %d, want %v %d", c.counts, c.members, c.quorum, done, win, c.done, c.win)
+		if got := store.ProposalResult(c.ja, c.nee, c.neutraal, c.members); got != c.want {
+			t.Errorf("%d ja %d nee %d neutraal of %d = %s, want %s", c.ja, c.nee, c.neutraal, c.members, got, c.want)
 		}
 	}
-	for path, want := range map[string]string{"/api/agenda/3": "agenda", "/api/comments/4/promoted": "comments", "/api/polls/1/vote": "polls"} {
+}
+
+func TestOverlegTopics(t *testing.T) {
+	for path, want := range map[string]string{"/api/agenda/3": "agenda", "/api/comments/4/promoted": "comments", "/api/threads/1/vote": "threads", "/api/polls/1/vote": ""} {
 		if got := topicOf(path); got != want {
 			t.Errorf("topicOf(%s) = %q", path, got)
 		}

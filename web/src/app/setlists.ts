@@ -27,7 +27,7 @@ let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
 const songOf = (id?: number) => songs.find(s => s.id === id);
-const STATUS: Record<string, string> = { uitzoeken: 'Uitzoeken', suggestie: 'Suggestie', oefenen: 'Oefenen', klaar: 'Klaar' };
+const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
 const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 // ---------- data ----------

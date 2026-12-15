@@ -1,54 +1,75 @@
-// Overleg: a thread per song (optionally per section) and polls ("Dit nummer
-// naar Oefenen?", "Welke take?"), in the song's inspector and, for all open
-// polls, on the Band page. One vote per member; a poll closes at its quorum
-// (meerderheid / iedereen), at its deadline or by hand. A winning status
-// option moves the song in the funnel (PATCH, and the text's Status: line in
-// step as a normal revision). Unread threads get a dot in the songs list.
+// Overleg: threads on a subject ("Intro tempo", "Wie zingt het tweede
+// couplet"), band-wide or anchored to a song (optionally a section), a setlist
+// or a rehearsal; and proposals to add a song to the repertoire or to drop
+// one, with ja / nee / maakt niet uit votes. A vote informs, a person acts:
+// any member applies an accepted proposal with one click. The Band page lists
+// every thread (newest activity first, unread marked); a song's threads open
+// from its "Overleg" button. Details, forms and replies live in the inspector.
+// Pure logic lives in threads.ts.
 
-import { $, esc, api, app, toast, arm, inspector, on } from './core.ts';
+import { $, esc, api, app, toast, arm, inspector, closeInspector, on } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
+import { avatar } from './avatar.ts';
 import { STATUSES, statusFromText } from './songs.ts';
 import { overlegCss } from './talkcss.ts';
 import { promote, type Note } from './repetitie.ts';
-import { type Poll, type PollOption, tally, votesNeeded, quorumLabel, statusResult, statusPoll, optionsFrom, sectionNames } from './agenda.ts';
+import { sectionNames } from './agenda.ts';
+import {
+  type Thread, type Kind, type Choice, type Filter, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, cleanLink, turnout,
+} from './threads.ts';
 
-interface Talk { unread: number; comments: number; polls: number }
-interface SongDoc { id: number; title: string; status: string; body: string; rev: number }
-type Where = 'panel' | 'band';
-interface Form { where: Where; mode: 'next' | 'status' | 'vrij'; quorum: 'meerderheid' | 'iedereen' }
+interface Talk { threads: number; comments: number; unread: number; proposals: number }
+interface SongInfo { id: number; title: string; artist: string; status: string; archived_at?: number }
+interface SongDoc extends SongInfo { body: string; rev: number }
+interface SetInfo { id: number; name: string }
+interface Ev { id: number; day: string; kind: string }
+
+type Pane =
+  | { kind: 'song'; song: SongDoc; threads: Thread[] }
+  | { kind: 'thread'; thread: Thread; messages: Note[]; song: SongDoc | null; back: number | null }
+  | { kind: 'new'; type: Kind; song: SongDoc | null; back: number | null };
 
 let counts: Record<string, Talk> = {};
+let unreadAll = 0; // threads with something unread, band-wide
 let songId: number | null = null; // the band song open in the songs view
-let panel: { song: SongDoc; comments: Note[]; polls: Poll[]; filter: string; editing: number; promoting: number } | null = null;
-let bandPolls: Poll[] = [];
-let form: Form | null = null;
+let pane: Pane | null = null;
+let editing = 0, promoting = 0, renaming = false;
 let pending = false; // a live update waits until nobody is typing
-const applying = new Set<number>();
-const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
-const fmtWhen = (sec: number) => new Date(sec * 1000).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+let bandEl: HTMLElement | null = null;
+let bandThreads: Thread[] = [];
+let bandFilter: Filter = '';
+let archived: SongInfo[] = [];
+let picks: { songs: SongInfo[]; setlists: SetInfo[]; events: Ev[] } | null = null;
+
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 const typing = (root: HTMLElement) => { const f = document.activeElement as HTMLInputElement | null; return !!f && root.contains(f) && f.matches('input,textarea,select') && !!f.value };
+const kindIcon = (k: Kind) => k === 'topic' ? 'chat' : k === 'add' ? 'plus' : 'x';
+const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
-// ---------- counts: dots in the songs list, the "Overleg (n)" button ----------
+// ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
 async function refreshCounts() {
-  if (!app.me) { counts = {}; return }
-  const r = await api<Record<string, Talk>>('GET', '/api/comments/counts');
+  if (!app.me) { counts = {}; unreadAll = 0; drawBadges(); return }
+  const r = await api<{ songs: Record<string, Talk>; unread: number }>('GET', '/api/threads/counts', undefined, true);
   if (!r.ok) return;
-  counts = r.j;
+  counts = r.j.songs; unreadAll = r.j.unread;
+  drawBadges();
+}
+function drawBadges() {
   const list = document.getElementById('sList');
   if (list) talkDots(list);
   drawButton();
+  document.querySelector('[data-nav="band"]')?.classList.toggle('tkunread', unreadAll > 0);
 }
-/** songs.ts hook: mark band songs with unread comments in the list. */
+/** songs.ts hook: mark band songs with unread messages or open proposals in the list. */
 export function talkDots(list: HTMLElement) {
   for (const b of list.querySelectorAll<HTMLElement>('button[data-k^="b"]')) {
-    const t = counts[b.dataset.k!.slice(1)], has = !!t?.unread || !!t?.polls;
+    const t = counts[b.dataset.k!.slice(1)], has = !!t?.unread || !!t?.proposals;
     let d = b.querySelector<HTMLElement>('.udot');
     if (has && !d) { d = document.createElement('i'); d.className = 'udot'; b.append(d) }
     if (d && !has) d.remove();
-    if (d) d.title = [t.unread ? `${t.unread} nieuw${t.unread === 1 ? ' bericht' : 'e berichten'}` : '', t.polls ? `${t.polls} open stemming${t.polls === 1 ? '' : 'en'}` : ''].filter(Boolean).join(', ');
+    if (d) d.title = [t.unread ? `${t.unread} nieuw${t.unread === 1 ? ' bericht' : 'e berichten'}` : '', t.proposals ? `${t.proposals} open voorstel${t.proposals === 1 ? '' : 'len'}` : ''].filter(Boolean).join(', ');
   }
 }
 /** songs.ts hook: which band song is open (null: none or a device-only song). */
@@ -60,76 +81,333 @@ function drawButton() {
   const b = document.getElementById('sTalk');
   if (!b) return;
   b.hidden = !songId || !app.me;
-  const t = songId ? counts[songId] : undefined, n = (t?.comments ?? 0) + (t?.polls ?? 0);
+  const t = songId ? counts[songId] : undefined, n = t?.threads ?? 0;
   b.innerHTML = `${icon('chat')}<span class="tkl"> Overleg</span>${n ? ` <span class="tkn">${n}</span>` : ''}`;
-  b.classList.toggle('unread', !!t?.unread);
+  b.classList.toggle('unread', !!t?.unread || !!t?.proposals);
 }
 
-// ---------- polls (shared by the song panel and the Band page) ----------
-function pollHtml(p: Poll, withSong: boolean) {
-  const c = tally(p), me = app.me?.id, mine = p.votes.find(v => v.member === me)?.choice;
-  const closed = !!p.closed_at, st = statusResult(p);
-  const why = { quorum: 'quorum bereikt', deadline: 'deadline verstreken', hand: 'met de hand gesloten' }[p.closed_by ?? 'hand'];
-  const voters = p.options.map((o, i) => p.votes.filter(v => v.choice === i).map(v => v.name));
-  return `<div class="tkp${closed ? ' closed' : ''}" data-poll="${p.id}">
-    <div class="tkq">${icon('flag')} <b>${esc(p.question)}</b>${withSong && p.song ? ` <a href="/liedjes/${p.song}">${esc(p.song_title || 'liedje')}</a>` : ''}</div>
-    <div class="tkopts">${p.options.map((o, i) => `<button class="${mine === i ? 'on' : ''}${closed && p.result === i ? ' win' : ''}" data-vote="${i}" ${closed ? 'disabled' : ''} aria-pressed="${mine === i}"
-      ${voters[i].length ? `data-tip="${esc(voters[i].join(', '))}"` : ''}>${esc(o.label)}${o.status ? ` <span class="small">(${esc(statusLabel(o.status))})</span>` : ''} <span class="cnt">${c[i]}</span></button>`).join('')}</div>
-    ${closed ? `<p class="tkres">${p.result != null ? `${icon('check')} Besluit: <b>${esc(p.options[p.result].label)}</b>` : 'Geen winnaar (gelijk of geen stemmen)'} <span class="small">· ${why}, ${esc(fmtWhen(p.closed_at!))}${st ? (p.applied_at ? ` · status is nu ${esc(statusLabel(st))}` : ' · status wordt aangepast…') : ''}</span></p>`
-      : `<p class="small">${p.votes.length} van ${p.members} gestemd · ${esc(quorumLabel(p))}${votesNeeded(p) ? ` · nog ${votesNeeded(p)} stem${votesNeeded(p) === 1 ? '' : 'men'} nodig` : ''}${p.deadline ? ` · sluit ${esc(fmtWhen(p.deadline))}` : ''}${mine === undefined ? ' · <b>jij hebt nog niet gestemd</b>' : ''}</p>`}
-    <div class="row"><span class="small">door ${esc(p.creator || '?')}</span><span class="sp"></span>
-      ${closed ? '' : `<button class="sm" data-a="pclose" data-tip="Nu sluiten; de optie met de meeste stemmen wint">Sluiten</button>`}
-      ${p.created_by === me ? `<button class="sm" data-a="pdel">Verwijderen</button>` : ''}</div>
+// ---------- pieces ----------
+function rowHtml(t: Thread, withSong: boolean) {
+  const st = state(t), g = byChoice(t.votes);
+  const where = anchors(t, withSong).map(a => esc(a.label));
+  const tally = st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
+  return `<li><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
+    <span class="tki">${icon(kindIcon(t.kind))}</span>
+    <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>
+      ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
+      ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
+    <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
+    ${t.unread ? `<i class="udot" title="${t.unread} nieuw"></i>` : ''}
+  </button></li>`;
+}
+
+function newButtons(song: SongDoc | null) {
+  const b = [`<button class="sm" data-new="topic">${icon('plus')} Onderwerp</button>`];
+  if (!song || song.status === 'suggestie' || song.archived_at) b.push(`<button class="sm" data-new="add" data-tip="De band stemt of dit nummer erbij komt">${icon('plus')} Voorstel: ${song ? 'erbij' : 'nieuw liedje'}</button>`);
+  if (!song || !song.archived_at) b.push(`<button class="sm" data-new="drop" data-tip="De band stemt of dit nummer uit het repertoire gaat">${icon('x')} Voorstel: ${song ? 'eruit' : 'liedje eruit'}</button>`);
+  return `<div class="row tknewrow">${b.join('')}</div>`;
+}
+
+function messageHtml(c: Note, t: Thread, song: SongDoc | null) {
+  const mine = c.author === app.me?.id;
+  if (editing === c.id) return `<li><form class="tkedit" data-c="${c.id}"><textarea name="t" rows="2" maxlength="2000" aria-label="Bericht">${esc(c.body)}</textarea><div class="row"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="ccancel">Annuleren</button></div></form></li>`;
+  const secs = song ? sectionNames(song.body) : [];
+  const promo = !t.song || !song ? '' : c.promoted ? `<span class="small rin">${icon('check')} in het liedje</span>` : promoting === c.id
+    ? `<span class="row rprom"><select aria-label="Sectie">${secs.map(s => `<option${s === (c.section || t.section) ? ' selected' : ''}>${esc(s)}</option>`).join('') || '<option value="">(geen secties)</option>'}</select><button class="sm pri" data-a="doprom">Invoegen</button><button class="sm" data-a="noprom">Annuleren</button></span>`
+    : `<button class="sm" data-a="promote" data-tip="Zet dit bericht als '> notitie' in de tekst, bij de sectie die je kiest (een gewone nieuwe versie)">Als notitie in het liedje</button>`;
+  return `<li data-c="${c.id}">
+    <div class="row">${avatar({ id: c.author, name: c.author_name }, 20)}<b>${esc(c.author_name || '?')}</b><span class="small">${esc(ago(Date.now() - c.created_at))}${c.edited_at ? ', bewerkt' : ''}</span>
+      ${c.section && c.section !== t.section ? `<span class="rsec">${esc(c.section)}</span>` : ''}${c.event && c.event !== t.event ? `<a class="small" href="/repetitie/${c.event}">repetitie ${esc(shortDay(c.event_day ?? ''))}</a>` : ''}</div>
+    <div class="tkbody">${esc(c.body)}</div>
+    <div class="row">${promo}${mine ? `<button class="sm" data-a="cedit">${icon('pencil')} Bewerken</button><button class="sm" data-a="cdel">Verwijderen</button>` : ''}</div>
+  </li>`;
+}
+
+function proposalHtml(t: Thread) {
+  const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
+  const songLink = t.song ? `<a href="/liedjes/${t.song}">${esc(t.song_title || 'liedje')}</a>` : '';
+  const what = t.kind === 'add'
+    ? `<b>${esc(t.title)}</b>${t.artist ? ` · ${esc(t.artist)}` : ''}${t.link ? ` <a href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">${icon('listen')} Luisteren</a>` : ''}${t.song ? ` · ${songLink} <span class="small">(${esc(statusLabel(t.song_status ?? ''))}${t.song_archived ? ', archief' : ''})</span>` : ''}`
+    : `Uit het repertoire: ${t.song ? `${songLink}${t.song_archived ? ' <span class="small">(in het archief)</span>' : ''}` : '<i>dit liedje bestaat niet meer</i>'}`;
+  const act = applyLabel(t);
+  return `<div class="tkp st-${st}">
+    <div>${what}</div>
+    <div class="tkvotes" role="group" aria-label="Stemmen">${CHOICES.map(([c, l]) => `<div class="tkvote"><button data-vote="${c}" class="${mine === c ? 'on' : ''}" aria-pressed="${mine === c}" ${closed ? 'disabled' : ''}>${l} <span class="cnt">${g[c].length}</span></button>
+      <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}</span>`).join('')}</span></div>`).join('')}</div>
+    <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine ? ' · <b>jij hebt nog niet gestemd</b>' : ''}</p>
+    ${closed ? `<p class="small">${t.outcome === 'applied' ? `${icon('check')} Uitgevoerd door ${esc(t.closer || '?')}${t.kind === 'add' && t.song ? ` · <a href="/liedjes/${t.song}">naar het liedje</a>` : ''}` : `Afgesloten door ${esc(t.closer || '?')}`}</p>`
+      : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}<button class="sm" data-a="pclose" data-tip="Sluit het voorstel zonder er iets mee te doen">Afsluiten</button></div>
+      <p class="small">De stemming doet niets vanzelf: is het aangenomen, dan voert iemand het uit met één klik.</p>`}
   </div>`;
 }
 
-function formHtml(f: Form, song: SongDoc | null) {
-  const next = song ? statusPoll(song.status, STATUSES) : null;
-  const modes: [Form['mode'], string][] = song ? [...(next ? [['next', `Naar ${statusLabel(next.options[0].status!)}?`] as [Form['mode'], string]] : []), ['status', 'Welke status?'], ['vrij', 'Zelf kiezen']] : [['vrij', 'Vraag met opties']];
-  const opts = f.mode === 'next' && next ? next.options : f.mode === 'status' ? STATUSES.map(([k, l]) => ({ label: l, status: k })) : null;
-  const q = f.mode === 'next' && next ? next.question : f.mode === 'status' ? 'In welke status hoort dit nummer?' : '';
-  return `<form class="tkform" data-where="${f.where}">
-    ${modes.length > 1 ? `<div class="seg" role="group" aria-label="Soort stemming">${modes.map(([k, l]) => `<button type="button" data-mode="${k}" class="${f.mode === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>` : ''}
-    <input name="q" maxlength="200" required placeholder="Vraag, bv. Welke take?" value="${esc(q)}" aria-label="Vraag">
-    ${opts ? `<p class="small">Opties: ${opts.map(o => esc(o.label)).join(' · ')}${f.mode !== 'vrij' ? '. Wint een status, dan gaat het liedje daarheen.' : ''}</p>`
-      : `<textarea name="opts" rows="3" required placeholder="Eén optie per regel (2 tot 8), bv.&#10;Take 1&#10;Take 2" aria-label="Opties"></textarea>`}
-    <div class="row"><span class="small">Klaar bij</span><div class="seg" role="group" aria-label="Quorum">${(['meerderheid', 'iedereen'] as const).map(k => `<button type="button" data-quorum="${k}" class="${f.quorum === k ? 'on' : ''}"
-      data-tip="${k === 'meerderheid' ? 'Sluit zodra één optie meer dan de helft van de leden heeft' : 'Sluit zodra iedereen gestemd heeft'}">${k === 'meerderheid' ? 'Meerderheid' : 'Iedereen'}</button>`).join('')}</div>
-      <label class="small">Uiterlijk <input type="datetime-local" name="dl" min="${isoLocal(new Date())}T00:00" aria-label="Deadline (optioneel)"></label></div>
-    <div class="row"><button class="pri">Stemming starten</button><button type="button" data-a="pcancel">Annuleren</button></div>
-  </form>`;
+function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
+  const t = p.thread, me = app.me?.id, mineOnly = t.created_by === me && p.messages.every(m => m.author === me);
+  const an = anchors(t);
+  return `<div class="tk tkthread">
+    ${p.back ? `<button class="sm tkback" data-a="back">${icon('back')} ${esc(p.song?.title || 'Terug')}</button>` : ''}
+    <div class="small tkkind">${icon(kindIcon(t.kind))} ${KIND_LABEL[t.kind]}</div>
+    ${renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="Onderwerp"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="noren">Annuleren</button></form>`
+      : `<h3 class="tkh">${esc(t.title)} <button class="sm" data-a="rename" aria-label="Onderwerp wijzigen" data-tip="Onderwerp wijzigen (mag iedereen)">${icon('pencil')}</button></h3>`}
+    ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${a.href}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
+    <p class="small">Gestart door ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}</p>
+    ${t.kind !== 'topic' ? proposalHtml(t) : ''}
+    <ul class="tkc">${p.messages.map(c => messageHtml(c, t, p.song)).join('') || '<li class="small">Nog geen berichten.</li>'}</ul>
+    <form class="tkf"><textarea name="t" rows="2" maxlength="2000" placeholder="Schrijf een antwoord…" aria-label="Antwoord"></textarea>
+      <div class="row"><span class="sp"></span><button class="pri">Plaatsen</button></div></form>
+    ${mineOnly ? `<div class="row"><span class="sp"></span><button class="sm" data-a="tdel">Onderwerp verwijderen</button></div>` : ''}
+  </div>`;
 }
 
-async function createPoll(f: HTMLFormElement, song: SongDoc | null) {
-  if (!form) return false;
-  const q = (f.elements.namedItem('q') as HTMLInputElement).value.trim();
-  let options: PollOption[];
-  const next = song ? statusPoll(song.status, STATUSES) : null;
-  if (form.mode === 'next' && next) options = next.options;
-  else if (form.mode === 'status') options = STATUSES.map(([k, l]) => ({ label: l, status: k }));
-  else options = optionsFrom((f.elements.namedItem('opts') as HTMLTextAreaElement).value);
-  if (options.length < 2) { toast('Geef minstens twee opties.'); return false }
-  const dl = (f.elements.namedItem('dl') as HTMLInputElement).value;
-  const r = await api<Poll>('POST', '/api/polls', { song: song?.id ?? 0, question: q, options, quorum: form.quorum, deadline: dl ? Math.round(new Date(dl).getTime() / 1000) : 0 });
-  if (!r.ok) { toast('Stemming starten lukte niet.', 5000, 'shake'); return false }
-  form = null;
-  toast('Stemming gestart. Iedereen kan nu stemmen.', 5000, 'nod');
+const dayLabel = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+function newHtml(p: Extract<Pane, { kind: 'new' }>) {
+  const song = p.song, pk = picks ?? { songs: [], setlists: [], events: [] };
+  const back = p.back ? `<button type="button" class="sm tkback" data-a="back">${icon('back')} ${esc(song?.title || 'Terug')}</button>` : '';
+  const actions = `<div class="row"><button class="pri">${p.type === 'topic' ? 'Starten' : 'Voorstel doen'}</button><button type="button" data-a="cancel">Annuleren</button></div>`;
+  const opts = (xs: { v: string; l: string }[], label: string) => xs.length ? `<optgroup label="${label}">${xs.map(x => `<option value="${x.v}">${esc(x.l)}</option>`).join('')}</optgroup>` : '';
+  if (p.type === 'topic') {
+    const over = song
+      ? `<label>Over <select name="section"><option value="">Hele liedje</option>${sectionNames(song.body).map(s => `<option>${esc(s)}</option>`).join('')}</select></label>`
+      : `<label>Over <select name="anchor"><option value="">De hele band</option>${opts(pk.songs.map(s => ({ v: 's' + s.id, l: s.title || 'Naamloos' })), 'Liedje')}${opts(pk.setlists.map(s => ({ v: 'l' + s.id, l: s.name })), 'Setlijst')}${opts(pk.events.map(e => ({ v: 'e' + e.id, l: 'Repetitie ' + dayLabel(e.day) })), 'Repetitie')}</select></label>`;
+    return `<form class="tkform tknew" data-type="topic">${back}<h3>Nieuw onderwerp${song ? ` over ${esc(song.title)}` : ''}</h3>
+      <label>Onderwerp <input name="title" maxlength="120" required placeholder="bv. Intro tempo, Wie zingt het tweede couplet"></label>
+      ${over}
+      <textarea name="text" rows="3" maxlength="2000" placeholder="Eerste bericht (mag leeg)" aria-label="Eerste bericht"></textarea>${actions}</form>`;
+  }
+  if (p.type === 'add') {
+    const sugg = pk.songs.filter(s => s.status === 'suggestie');
+    const pick = song ? `<input type="hidden" name="song" value="${song.id}">` : sugg.length
+      ? `<label>Bestaande suggestie <select name="song"><option value="">Nee, een nieuw liedje</option>${sugg.map(s => `<option value="${s.id}">${esc(s.title || 'Naamloos')}</option>`).join('')}</select></label>` : '';
+    return `<form class="tkform tknew" data-type="add">${back}<h3>Voorstel: nieuw liedje</h3>
+      <p class="small">Iedereen stemt ja, nee of maakt niet uit. Is het aangenomen, dan zet iemand het met één klik in Uitzoeken.</p>
+      ${pick}
+      <label>Titel <input name="title" maxlength="120" required value="${esc(song?.title ?? '')}"></label>
+      <label>Artiest <input name="artist" maxlength="120" value="${esc(song?.artist ?? '')}"></label>
+      <label>Link om te luisteren <input name="link" type="url" maxlength="500" placeholder="https://…"></label>
+      <textarea name="text" rows="3" maxlength="2000" placeholder="Waarom dit nummer? (mag leeg)" aria-label="Toelichting"></textarea>${actions}</form>`;
+  }
+  const choose = song ? `<input type="hidden" name="song" value="${song.id}"><p><b>${esc(song.title)}</b></p>`
+    : `<label>Liedje <select name="song" required><option value="">Kies…</option>${pk.songs.map(s => `<option value="${s.id}">${esc(s.title || 'Naamloos')}</option>`).join('')}</select></label>`;
+  return `<form class="tkform tknew" data-type="drop">${back}<h3>Voorstel: liedje eruit</h3>
+    <p class="small">Iedereen stemt ja, nee of maakt niet uit. Is het aangenomen, dan zet iemand het met één klik in het archief (terughalen kan altijd).</p>
+    ${choose}
+    <textarea name="text" rows="3" maxlength="2000" placeholder="Waarom? (mag leeg)" aria-label="Toelichting"></textarea>${actions}</form>`;
+}
+
+function songHtml(p: Extract<Pane, { kind: 'song' }>) {
+  const s = p.song;
+  return `<div class="tk">
+    ${s.archived_at ? `<p class="tkarchnote">${icon('warn')} Dit liedje staat in het archief: het hoort niet meer bij het repertoire. <button class="sm" data-restore="${s.id}">Terughalen</button></p>` : ''}
+    ${newButtons(s)}
+    <ul class="tkl">${p.threads.map(t => rowHtml(t, false)).join('') || '<li class="small">Nog geen onderwerpen over dit nummer. Begin er een, bv. over het intro of wie wat zingt.</li>'}</ul>
+  </div>`;
+}
+
+// ---------- the inspector ----------
+function draw(force = false) {
+  const b = document.getElementById('inspB');
+  if (!pane || !b || (!force && !b.querySelector('.tk,.tkform'))) return;
+  if (!force && typing(b)) { pending = true; return }
+  pending = false;
+  b.innerHTML = pane.kind === 'song' ? songHtml(pane) : pane.kind === 'thread' ? threadHtml(pane) : newHtml(pane);
+}
+
+async function songDoc(id: number) {
+  const d = await api<SongDoc>('GET', `/api/songs/${id}`);
+  return d.ok ? d.j : null;
+}
+async function loadSongPane(id: number) {
+  const [song, ts] = await Promise.all([songDoc(id), api<Thread[]>('GET', `/api/threads?song=${id}`)]);
+  if (!song || !ts.ok) return false;
+  pane = { kind: 'song', song, threads: ts.j };
   return true;
 }
+async function loadThreadPane(id: number, back: number | null, seen = true) {
+  const r = await api<{ thread: Thread; messages: Note[] }>('GET', `/api/threads/${id}${seen ? '?seen=1' : ''}`);
+  if (!r.ok) return r.status;
+  const sid = r.j.thread.song;
+  const song = !sid ? null : pane?.kind === 'thread' && pane.song?.id === sid ? pane.song : await songDoc(sid);
+  pane = { kind: 'thread', thread: r.j.thread, messages: r.j.messages, song, back };
+  if (seen) { const bt = bandThreads.find(x => x.id === id); if (bt) bt.unread = 0 }
+  return 200;
+}
+async function loadPicks() {
+  if (picks) return;
+  const from = new Date(Date.now() - 30 * 864e5), to = new Date(Date.now() + 120 * 864e5);
+  const [s, l, p] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
+    api<{ events: Ev[] }>('GET', `/api/planner?from=${isoLocal(from)}&to=${isoLocal(to)}`)]);
+  picks = { songs: s.ok ? s.j : [], setlists: l.ok ? l.j : [], events: p.ok ? (p.j.events ?? []).filter(e => e.kind === 'repetitie') : [] };
+}
 
-/** A closed poll whose winner is a status: move the song there (once, by whoever sees it first). */
-async function applyResult(p: Poll) {
-  const st = statusResult(p);
-  if (!st || p.applied_at || applying.has(p.id) || !p.song) return;
-  applying.add(p.id);
-  try {
-    const r = await api<SongDoc>('PATCH', `/api/songs/${p.song}`, { status: st });
-    if (!r.ok) return;
-    await syncStatusLine(p.song, st);
-    const a = await api<Poll>('POST', `/api/polls/${p.id}/applied`);
-    if (a.ok) toast(`Besloten: ${p.song_title || 'het liedje'} gaat naar ${statusLabel(st)}.`, 6000, 'nod');
-    if (a.j?.id) Object.assign(p, a.j);
-  } finally { applying.delete(p.id) }
+function openInspector() {
+  overlegCss();
+  const b = inspector('Overleg', () => { pane = null; editing = promoting = 0; renaming = false });
+  b.innerHTML = '<div class="tk"><p class="small">Laden…</p></div>';
+  b.oninput = null;
+  b.onclick = onClick;
+  b.onsubmit = onSubmit;
+  b.onchange = onChange;
+  b.onfocusout = () => setTimeout(() => { if (pending && pane && !typing(b)) draw() }, 100);
+  return b;
+}
+const inspectorMine = () => !!pane && !!document.querySelector('#inspB .tk,#inspB .tkform');
+
+/** The song's Overleg: its threads and proposals. */
+export async function openTalk(id: number) {
+  const b = openInspector();
+  if (await loadSongPane(id)) draw(true);
+  else b.innerHTML = '<p class="small">Laden lukte niet.</p>';
+}
+/** One thread in the inspector; back: the song whose list to return to. */
+export async function openThread(id: number, back: number | null = null) {
+  const b = inspectorMine() ? $('inspB') : openInspector();
+  editing = promoting = 0; renaming = false;
+  const st = await loadThreadPane(id, back);
+  if (st === 200) { draw(true); refreshCounts(); drawBand() }
+  else b.innerHTML = `<p class="small">${st === 404 ? 'Dit onderwerp bestaat niet (meer).' : 'Laden lukte niet.'}</p>`;
+}
+async function openNew(type: Kind, song: SongDoc | null, back: number | null) {
+  if (!inspectorMine()) openInspector();
+  await loadPicks();
+  pane = { kind: 'new', type, song, back };
+  draw(true);
+  document.querySelector<HTMLElement>('#inspB .tknew select[name=song]:not([required]),#inspB .tknew [name=title],#inspB .tknew select')?.focus();
+}
+
+async function onClick(e: MouseEvent) {
+  const t = e.target as HTMLElement, p = pane;
+  if (!p) return;
+  const open = t.closest<HTMLElement>('[data-open]');
+  if (open) { openThread(+open.dataset.open!, p.kind === 'song' ? p.song.id : null); return }
+  const nw = t.closest<HTMLElement>('[data-new]');
+  if (nw && p.kind === 'song') { openNew(nw.dataset.new as Kind, p.song, p.song.id); return }
+  const rs = t.closest<HTMLElement>('[data-restore]');
+  if (rs) { await restore(+rs.dataset.restore!); if (p.kind === 'song' && await loadSongPane(p.song.id)) draw(true); return }
+  const v = t.closest<HTMLElement>('[data-vote]');
+  if (v && p.kind === 'thread') { await castVote(p.thread, v.dataset.vote as Choice); return }
+  const btn = t.closest<HTMLElement>('[data-a]');
+  if (!btn) return;
+  const a = btn.dataset.a;
+  if (a === 'back' || a === 'cancel') {
+    const back = p.kind === 'song' ? null : p.back;
+    if (back) { if (await loadSongPane(back)) draw(true) } else closeInspector();
+    return;
+  }
+  if (p.kind !== 'thread') return;
+  const th = p.thread, c = p.messages.find(x => x.id === +(t.closest<HTMLElement>('[data-c]')?.dataset.c ?? 0));
+  switch (a) {
+    case 'rename': renaming = true; draw(true); document.querySelector<HTMLInputElement>('#inspB .tkren input')?.focus(); break;
+    case 'noren': renaming = false; draw(true); break;
+    case 'apply': btn.setAttribute('disabled', ''); await apply(th); break;
+    case 'pclose': arm(btn, 'Echt afsluiten?', async () => {
+      const r = await api<any>('POST', `/api/threads/${th.id}/close`);
+      if (r.ok || r.status === 409) { p.thread = r.ok ? r.j : r.j.current; draw(true); reloadBand(); refreshCounts() } else toast('Afsluiten lukte niet.');
+    }); break;
+    case 'tdel': arm(btn, 'Echt verwijderen?', async () => {
+      const r = await api('DELETE', `/api/threads/${th.id}`);
+      if (!r.ok) { toast(r.status === 409 ? 'Er hebben anderen in geschreven; het blijft staan.' : 'Verwijderen lukte niet.', 5000, 'shake'); return }
+      reloadBand(); refreshCounts();
+      if (p.back) { if (await loadSongPane(p.back)) draw(true) } else closeInspector();
+    }); break;
+    case 'cedit': if (c) { editing = c.id; draw(true); document.querySelector<HTMLTextAreaElement>('#inspB .tkedit textarea')?.focus() } break;
+    case 'ccancel': editing = 0; draw(true); break;
+    case 'cdel': if (c) arm(btn, 'Echt verwijderen?', async () => {
+      const r = await api('DELETE', `/api/comments/${c.id}`);
+      if (r.ok || r.status === 404) { p.messages = p.messages.filter(x => x.id !== c.id); draw(true); refreshCounts(); reloadBand() } else toast('Verwijderen lukte niet.');
+    }); break;
+    case 'promote': if (c) { promoting = c.id; draw(true) } break;
+    case 'noprom': promoting = 0; draw(true); break;
+    case 'doprom': if (c) {
+      const sec = btn.closest('.rprom')?.querySelector('select')?.value ?? '';
+      btn.setAttribute('disabled', '');
+      if (await promote(c, sec)) { p.song = await songDoc(th.song!); await loadThreadPane(th.id, p.back, false) }
+      promoting = 0; draw(true);
+    } break;
+  }
+}
+
+function onChange(e: Event) {
+  const s = e.target as HTMLSelectElement;
+  const f = s.closest<HTMLFormElement>('.tknew[data-type="add"]');
+  if (!f || s.name !== 'song' || !picks) return;
+  const song = picks.songs.find(x => x.id === +s.value);
+  if (song) { (f.elements.namedItem('title') as HTMLInputElement).value = song.title; (f.elements.namedItem('artist') as HTMLInputElement).value = song.artist }
+}
+
+async function onSubmit(e: SubmitEvent) {
+  e.preventDefault();
+  const f = e.target as HTMLFormElement, p = pane;
+  if (!p) return;
+  const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
+  if (f.classList.contains('tknew') && p.kind === 'new') {
+    const body: Record<string, unknown> = { kind: p.type, title: val('title'), text: val('text') };
+    if (p.type === 'topic') {
+      if (p.song) { body.song = p.song.id; body.section = val('section') }
+      const an = val('anchor'), id = +an.slice(1);
+      if (an[0] === 's') body.song = id; else if (an[0] === 'l') body.setlist = id; else if (an[0] === 'e') body.event = id;
+    } else if (p.type === 'add') {
+      const link = cleanLink(val('link'));
+      if (link === null) { toast('Die link werkt niet; begin hem met https://', 5000, 'shake'); return }
+      Object.assign(body, { artist: val('artist'), link, song: +val('song') || 0 });
+    } else {
+      const id = +val('song'), s = p.song ?? picks?.songs.find(x => x.id === id);
+      if (!s) { toast('Kies een liedje.'); return }
+      Object.assign(body, { song: s.id, title: `${s.title || 'Naamloos'} eruit?` });
+    }
+    if (!body.title) { toast('Geef het onderwerp een naam.'); return }
+    const go = f.querySelector('button.pri');
+    go?.setAttribute('disabled', '');
+    const r = await api<Thread>('POST', '/api/threads', body);
+    if (!r.ok) { go?.removeAttribute('disabled'); toast(r.status === 409 ? 'Dat liedje staat al in het archief.' : 'Starten lukte niet.', 5000, 'shake'); return }
+    toast(p.type === 'topic' ? 'Onderwerp gestart.' : 'Voorstel gedaan. Iedereen kan nu stemmen.', 4000, 'nod');
+    reloadBand(); refreshCounts();
+    await openThread(r.j.id, p.back);
+    return;
+  }
+  if (p.kind !== 'thread') return;
+  if (f.classList.contains('tkren')) {
+    const r = await api<Thread>('PUT', `/api/threads/${p.thread.id}`, { title: val('title') });
+    if (!r.ok) { toast('Wijzigen lukte niet.'); return }
+    p.thread = r.j; renaming = false; draw(true); reloadBand();
+    return;
+  }
+  const t = val('t');
+  if (!t) return;
+  if (f.classList.contains('tkf')) {
+    const r = await api<Note>('POST', `/api/threads/${p.thread.id}/messages`, { text: t });
+    if (!r.ok) { toast('Plaatsen lukte niet.', 5000, 'shake'); return }
+    p.messages.push(r.j); p.thread.messages++; draw(true); reloadBand();
+    document.querySelector<HTMLTextAreaElement>('#inspB .tkf textarea')?.focus();
+  }
+  if (f.classList.contains('tkedit')) {
+    const r = await api<Note>('PUT', `/api/comments/${f.dataset.c}`, { text: t });
+    if (!r.ok) { toast('Opslaan lukte niet.'); return }
+    const c = p.messages.find(x => x.id === r.j.id); if (c) Object.assign(c, r.j);
+    editing = 0; draw(true);
+  }
+}
+
+// ---------- votes, and acting on them ----------
+async function castVote(t: Thread, choice: Choice) {
+  const r = await api<any>('POST', `/api/threads/${t.id}/vote`, { choice });
+  if (!r.ok && r.status !== 409) { toast('Stemmen lukte niet.', 5000, 'shake'); return }
+  const nt: Thread = r.ok ? r.j : r.j.current;
+  if (pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
+  if (!r.ok) toast('Dit voorstel is al afgesloten.');
+  else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast('Aangenomen. Iemand kan het nu uitvoeren.', 6000, 'nod');
+  draw(true); reloadBand(); refreshCounts();
+}
+
+async function apply(t: Thread) {
+  const r = await api<any>('POST', `/api/threads/${t.id}/apply`);
+  const nt: Thread | undefined = r.ok ? r.j : r.j?.current;
+  if (nt && pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
+  if (!r.ok) { toast(r.status === 409 ? (nt?.closed_at ? 'Iemand anders heeft het net uitgevoerd.' : 'De stemming draagt het (nog) niet.') : 'Uitvoeren lukte niet.', 6000, 'shake'); draw(true); return }
+  if (t.kind === 'add' && t.song) await syncStatusLine(t.song, 'uitzoeken');
+  toast(t.kind === 'drop' ? `${t.song_title || 'Het liedje'} staat nu in het archief.` : `${nt!.song_title || t.title} staat nu in Uitzoeken.`, 6000, 'nod');
+  if (pane?.kind === 'thread' && nt?.song && !pane.song) pane.song = await songDoc(nt.song);
+  picks = null;
+  draw(true); reloadBand(); refreshCounts();
 }
 /** Keep a "Status:" line in the song text in step, as a normal revision on its base. */
 async function syncStatusLine(id: number, st: string) {
@@ -144,181 +422,72 @@ async function syncStatusLine(id: number, st: string) {
     if (s.status !== 409) return;
   }
 }
-
-/** Clicks shared by both places that show polls. */
-async function pollClick(t: HTMLElement, list: Poll[], redraw: () => void, reload: () => Promise<void>, song: SongDoc | null, where: Where): Promise<boolean> {
-  const mode = t.closest<HTMLElement>('[data-mode]'), quorum = t.closest<HTMLElement>('[data-quorum]');
-  if (form && (mode || quorum)) {
-    if (mode) form.mode = mode.dataset.mode as Form['mode'];
-    if (quorum) form.quorum = quorum.dataset.quorum as Form['quorum'];
-    redraw(); return true;
-  }
-  const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
-  if (a === 'newpoll') { const next = song && statusPoll(song.status, STATUSES); form = { where, mode: song ? (next ? 'next' : 'status') : 'vrij', quorum: 'meerderheid' }; redraw(); document.querySelector<HTMLInputElement>('.tkform [name=opts],.tkform [name=q]')?.focus(); return true }
-  if (a === 'pcancel') { form = null; redraw(); return true }
-  const card = t.closest<HTMLElement>('[data-poll]');
-  const p = card && list.find(x => x.id === +card.dataset.poll!);
-  if (!p) return false;
-  const v = t.closest<HTMLElement>('[data-vote]');
-  if (v) {
-    const r = await api<Poll>('POST', `/api/polls/${p.id}/vote`, { choice: +v.dataset.vote! });
-    if (r.ok || r.status === 409) { Object.assign(p, r.ok ? r.j : r.j.current); redraw(); if (p.closed_at) { if (r.ok) toast(`Stemming gesloten: ${p.result != null ? p.options[p.result].label : 'geen winnaar'}.`, 6000, 'nod'); await applyResult(p); redraw() } }
-    else toast('Stemmen lukte niet.', 5000, 'shake');
-    return true;
-  }
-  if (a === 'pclose') { arm(t.closest('button')!, 'Echt sluiten?', async () => { const r = await api<Poll>('POST', `/api/polls/${p.id}/close`); if (r.ok) { Object.assign(p, r.j); await applyResult(p); redraw() } }); return true }
-  if (a === 'pdel') { arm(t.closest('button')!, 'Echt verwijderen?', async () => { const r = await api('DELETE', `/api/polls/${p.id}`); if (r.ok) await reload(); else toast('Verwijderen lukte niet.') }); return true }
-  return false;
+async function restore(id: number) {
+  const r = await api<SongInfo>('PUT', `/api/songs/${id}/archived`, { archived: false });
+  if (!r.ok) { toast('Terughalen lukte niet.', 5000, 'shake'); return }
+  toast(`${r.j.title || 'Het liedje'} hoort weer bij het repertoire.`, 5000, 'nod');
+  picks = null;
+  reloadBand();
 }
 
-// ---------- the song panel ----------
-async function loadPanel(id: number) {
-  const [d, c, p] = await Promise.all([
-    api<SongDoc>('GET', `/api/songs/${id}`), api<Note[]>('GET', `/api/comments?song=${id}&seen=1`), api<Poll[]>('GET', `/api/polls?song=${id}`)]);
-  if (!d.ok || !c.ok || !p.ok) return false;
-  const same = panel?.song.id === id ? panel : null;
-  panel = { song: d.j, comments: c.j, polls: p.j, filter: same?.filter ?? '', editing: same?.editing ?? 0, promoting: same?.promoting ?? 0 };
-  if (counts[id]) counts[id].unread = 0;
-  refreshCounts();
-  for (const q of p.j) if (statusResult(q) && !q.applied_at) applyResult(q).then(drawPanel);
-  return true;
-}
-
-function commentHtml(c: Note) {
-  const mine = c.author === app.me?.id, pp = panel!;
-  if (pp.editing === c.id) return `<li><form class="tkedit" data-c="${c.id}"><textarea name="t" rows="2" maxlength="2000" aria-label="Bericht">${esc(c.body)}</textarea><div class="row"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="ccancel">Annuleren</button></div></form></li>`;
-  const secs = sectionNames(pp.song.body);
-  return `<li data-c="${c.id}">
-    <div class="row"><b>${esc(c.author_name || '?')}</b><span class="small">${esc(ago(Date.now() - c.created_at))}${c.edited_at ? ', bewerkt' : ''}</span>
-      ${c.section ? `<span class="rsec">${esc(c.section)}</span>` : ''}${c.event ? `<a class="small" href="/repetitie/${c.event}">repetitie ${esc(shortDay(c.event_day ?? ''))}</a>` : ''}</div>
-    <div class="tkbody">${esc(c.body)}</div>
-    <div class="row">${c.event ? (c.promoted ? `<span class="small rin">${icon('check')} in het liedje</span>` : pp.promoting === c.id
-      ? `<span class="row rprom"><select aria-label="Sectie">${secs.map(s => `<option${s === c.section ? ' selected' : ''}>${esc(s)}</option>`).join('') || '<option value="">(geen secties)</option>'}</select><button class="sm pri" data-a="doprom">Invoegen</button><button class="sm" data-a="noprom">Annuleren</button></span>`
-      : `<button class="sm" data-a="promote" data-tip="Zet deze notitie als '> notitie' in de tekst, bij de sectie die je kiest">Als notitie in het liedje</button>`) : ''}
-      ${mine ? `<button class="sm" data-a="cedit">${icon('pencil')} Bewerken</button><button class="sm" data-a="cdel">Verwijderen</button>` : ''}</div>
-  </li>`;
-}
-
-function drawPanel(force = false) {
-  const b = document.getElementById('inspB');
-  if (!panel || !b || !b.querySelector('.tk') && !force) return;
-  if (!force && typing(b)) { pending = true; return }
-  pending = false;
-  const p = panel, secs = sectionNames(p.song.body);
-  const used = [...new Set(p.comments.map(c => c.section).filter(Boolean))] as string[];
-  const shown = p.comments.filter(c => !p.filter || c.section === p.filter);
-  const open = p.polls.filter(x => !x.closed_at), closed = p.polls.filter(x => x.closed_at);
-  b.innerHTML = `<div class="tk">
-    <h3>Stemmingen</h3>
-    ${open.map(x => pollHtml(x, false)).join('') || '<p class="small">Geen open stemmingen.</p>'}
-    ${form?.where === 'panel' ? formHtml(form, p.song) : `<button class="sm" data-a="newpoll" data-tip="Laat de band beslissen, bv. of dit nummer naar Oefenen gaat">${icon('plus')} Stemming</button>`}
-    ${closed.length ? `<details class="tkdone"><summary>Besluiten (${closed.length})</summary>${closed.map(x => pollHtml(x, false)).join('')}</details>` : ''}
-    <h3>Gesprek</h3>
-    ${used.length ? `<div class="chips">${['', ...used].map(s => `<button class="sm${p.filter === s ? ' on' : ''}" data-filter="${esc(s)}">${s ? esc(s) : 'Alles'}</button>`).join('')}</div>` : ''}
-    <ul class="tkc">${shown.map(commentHtml).join('') || '<li class="small">Nog geen berichten. Begin het gesprek over dit nummer.</li>'}</ul>
-    <form class="tkf"><textarea name="t" rows="2" maxlength="2000" placeholder="Schrijf iets over dit nummer…" aria-label="Bericht"></textarea>
-      <div class="row"><select name="sec" aria-label="Over"><option value="">Hele liedje</option>${secs.map(s => `<option${s === p.filter ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select><span class="sp"></span><button class="pri">Plaatsen</button></div></form>
-  </div>`;
-}
-
-export async function openTalk(id: number) {
-  overlegCss();
-  if (panel?.song.id !== id) form = null;
-  const b = inspector('Overleg', () => { panel = null; if (form?.where === 'panel') form = null });
-  b.innerHTML = '<div class="tk"><p class="small">Laden…</p></div>';
-  b.onchange = null; b.oninput = null;
-  b.onclick = async e => {
-    const t = e.target as HTMLElement, p = panel;
-    if (!p) return;
-    if (await pollClick(t, p.polls, () => drawPanel(true), async () => { await loadPanel(p.song.id); drawPanel(true) }, p.song, 'panel')) return;
-    const f = t.closest<HTMLElement>('[data-filter]');
-    if (f) { p.filter = f.dataset.filter!; drawPanel(true); return }
-    const btn = t.closest<HTMLElement>('[data-a]'), c = p.comments.find(x => x.id === +(t.closest<HTMLElement>('[data-c]')?.dataset.c ?? 0));
-    switch (btn?.dataset.a) {
-      case 'cedit': if (c) { p.editing = c.id; drawPanel(true); b.querySelector<HTMLTextAreaElement>('.tkedit textarea')?.focus() } break;
-      case 'ccancel': p.editing = 0; drawPanel(true); break;
-      case 'cdel': if (c) arm(btn, 'Echt verwijderen?', async () => {
-        const r = await api('DELETE', `/api/comments/${c.id}`);
-        if (r.ok || r.status === 404) { p.comments = p.comments.filter(x => x.id !== c.id); drawPanel(true); refreshCounts() } else toast('Verwijderen lukte niet.');
-      }); break;
-      case 'promote': if (c) { p.promoting = c.id; drawPanel(true) } break;
-      case 'noprom': p.promoting = 0; drawPanel(true); break;
-      case 'doprom': if (c) {
-        const sec = btn.closest('.rprom')?.querySelector('select')?.value ?? '';
-        btn.setAttribute('disabled', '');
-        if (await promote(c, sec)) await loadPanel(p.song.id);
-        if (panel) { panel.promoting = 0; drawPanel(true) }
-      } break;
-    }
-  };
-  b.onsubmit = async e => {
-    e.preventDefault();
-    const f = e.target as HTMLFormElement, p = panel;
-    if (!p) return;
-    if (f.classList.contains('tkform')) { if (await createPoll(f, p.song)) { await loadPanel(p.song.id); drawPanel(true) } return }
-    const t = (f.elements.namedItem('t') as HTMLTextAreaElement).value.trim();
-    if (!t) return;
-    if (f.classList.contains('tkf')) {
-      const r = await api<Note>('POST', '/api/comments', { song: p.song.id, section: (f.elements.namedItem('sec') as HTMLSelectElement).value, text: t });
-      if (!r.ok) { toast('Plaatsen lukte niet.', 5000, 'shake'); return }
-      p.comments.push(r.j); (f.elements.namedItem('t') as HTMLTextAreaElement).value = ''; drawPanel(true); refreshCounts();
-    }
-    if (f.classList.contains('tkedit')) {
-      const r = await api<Note>('PUT', `/api/comments/${f.dataset.c}`, { text: t });
-      if (!r.ok) { toast('Opslaan lukte niet.'); return }
-      const c = p.comments.find(x => x.id === r.j.id); if (c) Object.assign(c, r.j);
-      p.editing = 0; drawPanel(true);
-    }
-  };
-  b.onfocusout = () => setTimeout(() => { if (pending && panel && !typing(b)) drawPanel() }, 100);
-  if (await loadPanel(id)) drawPanel(true);
-  else b.innerHTML = '<p class="small">Laden lukte niet.</p>';
-}
-
-// ---------- the Band page: all open polls, recent decisions, standalone polls ----------
-let bandEl: HTMLElement | null = null;
+// ---------- the Band page: every thread, newest activity first ----------
+/** band.ts hook: the Overleg section of the Band page. */
 export async function bandTalk(el: HTMLElement) {
   overlegCss();
   bandEl = el;
-  const r = await api<Poll[]>('GET', '/api/polls');
-  if (!r.ok || bandEl !== el) return;
-  bandPolls = r.j;
-  for (const q of bandPolls) if (statusResult(q) && !q.applied_at) applyResult(q).then(() => drawBand());
   if (!el.onclick) {
-    el.onclick = e => pollClick(e.target as HTMLElement, bandPolls, () => drawBand(true), async () => { if (bandEl) await bandTalk(bandEl) }, null, 'band');
-    el.onsubmit = async e => { e.preventDefault(); if (await createPoll(e.target as HTMLFormElement, null) && bandEl) await bandTalk(bandEl) };
+    el.onclick = e => {
+      const t = e.target as HTMLElement;
+      const open = t.closest<HTMLElement>('[data-open]');
+      if (open) { openThread(+open.dataset.open!); return }
+      const nw = t.closest<HTMLElement>('[data-new]');
+      if (nw) { openNew(nw.dataset.new as Kind, null, null); return }
+      const f = t.closest<HTMLElement>('[data-filter]');
+      if (f) { bandFilter = f.dataset.filter as Filter; drawBand(); return }
+      const rs = t.closest<HTMLElement>('[data-restore]');
+      if (rs) restore(+rs.dataset.restore!);
+    };
   }
-  drawBand(true);
+  await reloadBand();
 }
-function drawBand(force = false) {
+async function reloadBand() {
   const el = bandEl;
   if (!el?.isConnected) return;
-  if (!force && typing(el)) return;
-  const open = bandPolls.filter(p => !p.closed_at), closed = bandPolls.filter(p => p.closed_at).slice(0, 5);
+  const [r, a] = await Promise.all([api<Thread[]>('GET', '/api/threads', undefined, true), api<SongInfo[]>('GET', '/api/songs?archived=1', undefined, true)]);
+  if (!r.ok || bandEl !== el) return;
+  bandThreads = r.j; archived = a.ok ? a.j : [];
+  drawBand();
+}
+function drawBand() {
+  const el = bandEl;
+  if (!el?.isConnected) return;
+  const shown = filterThreads(bandThreads, bandFilter), unread = bandThreads.filter(t => t.unread).length, open = bandThreads.filter(t => t.kind !== 'topic' && !t.closed_at).length;
+  const chips: [Filter, string][] = [['', 'Alles'], ['voorstellen', `Voorstellen${open ? ` (${open} open)` : ''}`], ['ongelezen', `Ongelezen${unread ? ` (${unread})` : ''}`]];
   el.innerHTML = `<h3>Overleg</h3>
-    <p class="small">Open stemmingen van de band. Stemmen over een liedje kan ook bij het liedje zelf (Overleg).</p>
-    <div class="tk">${open.map(p => pollHtml(p, true)).join('') || '<p class="small">Geen open stemmingen.</p>'}
-    ${form?.where === 'band' ? formHtml(form, null) : `<button class="sm" data-a="newpoll">${icon('plus')} Stemming</button>`}
-    ${closed.length ? `<details class="tkdone"><summary>Laatste besluiten</summary>${closed.map(p => pollHtml(p, true)).join('')}</details>` : ''}</div>`;
+    <p class="small">Praat over van alles: een liedje, een setlijst, een repetitie of iets anders. Stemmen doe je alleen over een liedje erbij of eruit; uitvoeren doet iemand met één klik.</p>
+    ${newButtons(null)}
+    <div class="chips">${chips.map(([k, l]) => `<button class="sm${bandFilter === k ? ' on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
+    <ul class="tkl">${shown.map(t => rowHtml(t, true)).join('') || `<li class="small">${bandFilter ? 'Niets hier.' : 'Nog geen onderwerpen. Begin er een.'}</li>`}</ul>
+    ${archived.length ? `<details class="tkdone"><summary>Archief (${archived.length})</summary><ul class="tkarch">${archived.map(s => `<li><a href="/liedjes/${s.id}">${esc(s.title || 'Naamloos')}</a>${s.artist ? ` <span class="small">${esc(s.artist)}</span>` : ''}<span class="sp"></span><button class="sm" data-restore="${s.id}">Terughalen</button></li>`).join('')}</ul></details>` : ''}`;
 }
 
 export function initOverleg() {
   const b = document.createElement('button');
   b.id = 'sTalk'; b.hidden = true;
-  b.dataset.tip = 'Overleg over dit nummer: berichten, stemmingen en besluiten van de band';
+  b.dataset.tip = 'Overleg over dit nummer: onderwerpen, berichten en voorstellen van de band';
   b.onclick = () => { if (songId) openTalk(songId) };
   $('sInfo').before(b);
   overlegCss();
   onLive(async e => {
-    if (e.type !== 'changed' || !['comments', 'polls', 'agenda', 'songs'].includes(e.topic ?? '')) return;
+    if (e.type !== 'changed' || !['threads', 'comments', 'agenda', 'songs'].includes(e.topic ?? '')) return;
+    if (e.topic === 'songs') picks = null;
     refreshCounts();
-    if (panel && e.topic !== 'agenda' && document.querySelector('#inspB .tk')) { if (await loadPanel(panel.song.id)) drawPanel() }
-    if (bandEl?.isConnected && e.topic === 'polls') {
-      const r = await api<Poll[]>('GET', '/api/polls');
-      if (r.ok) { bandPolls = r.j; drawBand() }
-    }
+    if (bandEl?.isConnected) reloadBand();
+    if (!inspectorMine() || !pane) return;
+    if (pane.kind === 'song') { if (await loadSongPane(pane.song.id)) draw() }
+    else if (pane.kind === 'thread' && e.topic !== 'songs') { if (await loadThreadPane(pane.thread.id, pane.back) === 200) draw() }
   });
-  on('me', () => { counts = {}; panel = null; refreshCounts() });
+  on('me', () => { counts = {}; pane = null; picks = null; refreshCounts() });
   setInterval(() => { if (!document.hidden) refreshCounts() }, 60000);
   addEventListener('visibilitychange', () => { if (!document.hidden) refreshCounts() });
   refreshCounts();

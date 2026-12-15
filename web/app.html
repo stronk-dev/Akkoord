@@ -264,6 +264,10 @@ textarea#src[readonly]{caret-color:transparent}
 #srcHl .h-k{color:var(--mut)}#srcHl .h-v{color:var(--ink);font-weight:600}
 #srcHl .h-n{color:#2f5fa7;background:#2f5fa714}#srcHl .h-t{color:var(--mut)}#srcHl .h-g{color:var(--mut)}#srcHl .h-x{text-decoration:wavy underline var(--acc)}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
+#srcHl .h-a{background:linear-gradient(var(--ak-chord,var(--acc)),var(--ak-chord,var(--acc))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--ak-chord,var(--acc)),var(--ak-chord,var(--acc)))}
+.edtools #edFollow[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ed-ghost{position:fixed;z-index:50;pointer-events:none;white-space:pre;color:var(--ak-chord,var(--acc));font-weight:var(--ak-chord-w,700);border-left:1.5px solid var(--ak-chord,var(--acc));padding-left:0;background:color-mix(in srgb,var(--acc) 12%,transparent);border-radius:0 3px 3px 0}
+body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none}
 .edwarn{border-top:1px solid var(--line);padding:6px 12px;font-size:12.5px;color:var(--acc);max-height:5.5em;overflow:auto}
 .edwarn button{font-size:12px;padding:1px 6px;margin-left:4px}
 .pop{position:fixed;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);padding:8px;display:grid;gap:6px;max-width:260px;font-size:13px}
@@ -546,7 +550,7 @@ body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
       <div class="sbar">
         <button id="sBack" aria-label="Terug naar de lijst"><span data-ic="back"></span></button>
         <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span><span id="sLinks"></span></div>
-        <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Uitzoeken, dan Suggestie, Oefenen en Klaar. Iedereen ziet het in de lijst."></button>
+        <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst."></button>
         <button id="sDn" class="sm" data-tip="Transponeer het liedje een halve toon omlaag (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" data-tip="Transponeer het liedje een halve toon omhoog (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omhoog">+½</button>
         <span class="sp"></span>
         <div class="seg panes" role="group" aria-label="Panelen">

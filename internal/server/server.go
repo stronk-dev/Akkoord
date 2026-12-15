@@ -153,9 +153,11 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/songs/{id}/revisions", s.auth(s.listRevisions))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
 	mux.Handle("GET /api/practice", s.auth(s.getPractice))
-	mux.Handle("POST /api/practice/ratings", s.auth(s.postRating))
 	mux.Handle("POST /api/practice/drills", s.auth(s.postDrill))
-	mux.Handle("DELETE /api/practice/log/{id}", s.auth(s.deletePractice))
+	mux.Handle("POST /api/practice/work", s.auth(s.postWork))
+	mux.Handle("PUT /api/practice/work/order", s.auth(s.putWorkOrder))
+	mux.Handle("PATCH /api/practice/work/{id}", s.auth(s.patchWork))
+	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
 	s.overlegRoutes(mux)
 

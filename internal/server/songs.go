@@ -21,8 +21,9 @@ func validSongBody(w http.ResponseWriter, body string) bool {
 	return true
 }
 
+// listSongs: the band's repertoire; archived=1: the songs taken out of it.
 func (s *server) listSongs(w http.ResponseWriter, r *http.Request) {
-	out, err := s.st.Songs(r.Context(), member(r).Workspace.ID)
+	out, err := s.st.Songs(r.Context(), member(r).Workspace.ID, r.URL.Query().Get("archived") == "1")
 	if err != nil {
 		serverErr(w, err)
 		return

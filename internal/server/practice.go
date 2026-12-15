@@ -11,14 +11,13 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Practice: personal ratings and chord-change drill scores (docs/UX.md §4d).
-// Members only ever see their own practice data; the queue itself is built
-// client-side (web/src/music/practice.ts) from this.
+// Practice (docs/UX.md §4d): a personal work list and chord-change drill
+// scores. Members only ever see their own practice data.
 
-const practiceDays = 400 // how much log a GET returns
+const practiceDays = 400 // how much drill history a GET returns
 
-// practiceAt is the time a tap happened: the client's (offline taps arrive
-// late) when plausible, else now.
+// practiceAt is the time a drill happened: the client's (offline drills
+// arrive late) when plausible, else now.
 func practiceAt(at int64) int64 {
 	now := time.Now().Unix()
 	if at <= 0 || at > now+300 || at < now-60*86400 {
@@ -47,35 +46,6 @@ func (s *server) getPractice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
-}
-
-func (s *server) postRating(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Song    int64  `json:"song"`
-		Section string `json:"section"`
-		Rating  int    `json:"rating"`
-		Seconds int    `json:"seconds"`
-		At      int64  `json:"at"`
-	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	sec, ok := cleanSection(req.Section)
-	if !ok || req.Rating < store.Again || req.Rating > store.Easy || req.Seconds < 0 || req.Seconds > 6*3600 {
-		writeErr(w, http.StatusBadRequest, "bad section, rating or seconds")
-		return
-	}
-	m := member(r)
-	if err := s.st.PracticeSong(r.Context(), m.Workspace.ID, req.Song); err != nil {
-		practiceErr(w, err)
-		return
-	}
-	it, id, err := s.st.RatePractice(r.Context(), m, req.Song, sec, req.Rating, req.Seconds, practiceAt(req.At))
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"item": it, "id": id})
 }
 
 func (s *server) postDrill(w http.ResponseWriter, r *http.Request) {
@@ -111,14 +81,109 @@ func (s *server) postDrill(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"id": id})
 }
 
-func (s *server) deletePractice(w http.ResponseWriter, r *http.Request) {
+func workNote(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	return s, utf8.RuneCountInString(s) <= 200 && !strings.ContainsAny(s, "\n\r")
+}
+
+func workID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad id")
+		return 0, false
+	}
+	return id, true
+}
+
+// postWork puts a song or section on the member's own work list: 201 for a
+// new item, 200 when it was already open there.
+func (s *server) postWork(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Song    int64  `json:"song"`
+		Section string `json:"section"`
+		Note    string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.st.UndoPractice(r.Context(), member(r), id); err != nil {
+	sec, ok := cleanSection(req.Section)
+	note, ok2 := workNote(req.Note)
+	if !ok || !ok2 {
+		writeErr(w, http.StatusBadRequest, "bad section or note")
+		return
+	}
+	m := member(r)
+	if err := s.st.PracticeSong(r.Context(), m.Workspace.ID, req.Song); err != nil {
 		practiceErr(w, err)
+		return
+	}
+	it, created, err := s.st.AddWork(r.Context(), m, req.Song, sec, note)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	code := http.StatusOK
+	if created {
+		code = http.StatusCreated
+	}
+	writeJSON(w, code, it)
+}
+
+// patchWork edits the note, or ticks an item off / reopens it.
+func (s *server) patchWork(w http.ResponseWriter, r *http.Request) {
+	id, ok := workID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Note *string `json:"note"`
+		Done *bool   `json:"done"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Note != nil {
+		n, ok := workNote(*req.Note)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "bad note")
+			return
+		}
+		req.Note = &n
+	}
+	it, err := s.st.UpdateWork(r.Context(), member(r), id, req.Note, req.Done)
+	if err != nil {
+		practiceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, it)
+}
+
+func (s *server) deleteWork(w http.ResponseWriter, r *http.Request) {
+	id, ok := workID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteWork(r.Context(), member(r), id); err != nil {
+		practiceErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// putWorkOrder sets the order of the open items.
+func (s *server) putWorkOrder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []int64 `json:"ids"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if len(req.IDs) > 1000 {
+		writeErr(w, http.StatusBadRequest, "too many ids")
+		return
+	}
+	if err := s.st.OrderWork(r.Context(), member(r), req.IDs); err != nil {
+		serverErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

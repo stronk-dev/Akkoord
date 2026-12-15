@@ -80,7 +80,7 @@ type Planner struct {
 	MyStale   int      `json:"my_stale"` // my answers from today on that are stale
 	// MyConfirmed: when I last confirmed my whole schedule (unix s, 0 = never).
 	MyConfirmed int64 `json:"my_confirmed"`
-	Now       int64    `json:"now"`      // server time, unix ms
+	Now         int64 `json:"now"` // server time, unix ms
 }
 
 func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, error) {
@@ -523,10 +523,12 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at)
 			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at FROM availability WHERE member_id = ?1`,
 		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
-		// Practice: history moves over; for scheduling state the remaining member's wins.
+		// Practice: drill scores and the work list move over; an open item
+		// the remaining member already has open is dropped.
 		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
-		`INSERT OR IGNORE INTO practice_items(member_id, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating)
-			SELECT ?2, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating FROM practice_items WHERE member_id = ?1`,
+		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
+			WHERE o.member_id = ?2 AND o.done_at IS NULL AND o.song_id = work_items.song_id AND o.section = work_items.section)`,
+		`UPDATE work_items SET member_id = ?2 WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO member_roles(member_id, role) SELECT ?2, role FROM member_roles WHERE member_id = ?1`,
 		// A fresh version, so no cached URL of into's earlier avatar shows this one.
 		`INSERT OR IGNORE INTO member_avatars(member_id, mime, bytes, updated_at)
@@ -542,10 +544,11 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
 		`UPDATE comments SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
-		`UPDATE polls SET created_by = ?2 WHERE created_by = ?1`,
-		`INSERT OR IGNORE INTO poll_votes(poll_id, member_id, choice, at) SELECT poll_id, ?2, choice, at FROM poll_votes WHERE member_id = ?1`,
-		`INSERT INTO comment_reads(member_id, song_id, seen_at) SELECT ?2, song_id, seen_at FROM comment_reads WHERE member_id = ?1
-			ON CONFLICT(member_id, song_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
+		`UPDATE threads SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE threads SET closed_by = ?2 WHERE closed_by = ?1`,
+		`INSERT OR IGNORE INTO thread_votes(thread_id, member_id, choice, at) SELECT thread_id, ?2, choice, at FROM thread_votes WHERE member_id = ?1`,
+		`INSERT INTO thread_reads(member_id, thread_id, seen_at) SELECT ?2, thread_id, seen_at FROM thread_reads WHERE member_id = ?1
+			ON CONFLICT(member_id, thread_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

@@ -1,7 +1,7 @@
-// Rehearsal agenda and poll logic without DOM: agenda edits as pure operations
-// (so a 409 can re-apply them on top of someone else's save), carrying open
-// items to the next rehearsal, the summary, promoting a note into song text,
-// and poll tallies. Unit-tested in agenda.test.ts.
+// Rehearsal agenda logic without DOM: agenda edits as pure operations (so a
+// 409 can re-apply them on top of someone else's save), carrying open items to
+// the next rehearsal, the summary and promoting a note into song text.
+// Unit-tested in agenda.test.ts.
 
 import { headerName } from '../song/parse.ts';
 
@@ -140,48 +140,4 @@ export function insertNote(src: string, section: string, note: string): string {
   while (i < lines.length && NOTE.test(lines[i])) i++;
   lines.splice(i, 0, '> ' + text);
   return lines.join('\n');
-}
-
-// ---------- polls ----------
-export interface PollOption { label: string; status?: string }
-export interface Poll {
-  id: number; song?: number; song_title?: string; question: string; options: PollOption[];
-  quorum: 'meerderheid' | 'iedereen'; deadline?: number; created_by: number; creator: string; created_at: number;
-  closed_at?: number; closed_by?: 'quorum' | 'deadline' | 'hand'; result: number | null; applied_at?: number;
-  votes: { member: number; name: string; choice: number }[]; members: number;
-}
-
-export function tally(p: Poll): number[] {
-  const c = p.options.map(() => 0);
-  for (const v of p.votes) if (v.choice >= 0 && v.choice < c.length) c[v.choice]++;
-  return c;
-}
-/** How many more votes the quorum needs at least (0 when reached). */
-export function votesNeeded(p: Poll): number {
-  const c = tally(p), voted = p.votes.length;
-  const all = Math.max(0, p.members - voted);
-  if (p.quorum === 'iedereen') return all;
-  const majority = Math.floor(p.members / 2) + 1;
-  // Votes still free (members who did not vote) can make the leader reach a majority.
-  return Math.min(all, Math.max(0, majority - Math.max(0, ...c)));
-}
-export const quorumLabel = (p: Poll) => p.quorum === 'iedereen' ? 'iedereen stemt' : `meerderheid (${Math.floor(p.members / 2) + 1} van ${p.members})`;
-
-/** The status a closed poll moves its song to, if any. */
-export function statusResult(p: Poll): string | null {
-  if (!p.closed_at || p.result == null || !p.song) return null;
-  return p.options[p.result]?.status ?? null;
-}
-
-/** Ready-made polls for a song. `next` is the status after the current one. */
-export function statusPoll(current: string, statuses: [string, string][]): { question: string; options: PollOption[] } | null {
-  const i = statuses.findIndex(s => s[0] === current), next = statuses[i + 1];
-  if (!next) return null;
-  return { question: `Dit nummer naar ${next[1]}?`, options: [{ label: `Ja, naar ${next[1]}`, status: next[0] }, { label: 'Nee, nog niet' }] };
-}
-
-/** Free options from text: one per line, at most 8, no duplicates. */
-export function optionsFrom(text: string): PollOption[] {
-  const seen = new Set<string>();
-  return text.split('\n').map(s => s.trim()).filter(s => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase())).slice(0, 8).map(label => ({ label }));
 }

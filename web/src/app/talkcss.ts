@@ -1,4 +1,4 @@
-// Styles for the rehearsal view, song threads and polls, kept with their code
+// Styles for the rehearsal view, threads and proposals, kept with their code
 // (injected once) so the app shell stays as it is.
 
 const CSS = `
@@ -42,15 +42,29 @@ const CSS = `
 .udot{top:50%;right:8px;left:auto;margin-top:-4px}
 @media (max-width:1100px){#sTalk .tkl{display:none}}
 .tk{display:grid;gap:8px}.tk h3{margin:8px 0 0}
-.tkp{border:1px solid var(--line);border-left:4px solid var(--sup);border-radius:10px;padding:8px 10px;display:grid;gap:6px;background:var(--card)}
-.tkp.closed{border-left-color:#2f9e44}.tkp p{margin:0}
-.tkq a{color:var(--sup);font-size:13px}
-.tkopts{display:flex;flex-wrap:wrap;gap:6px}.tkopts button{display:inline-flex;gap:6px;align-items:center;white-space:normal;text-align:left}
-.tkopts .cnt{font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:8px;padding:0 6px;color:var(--ink)}
-.tkopts button.win{border-color:#2f9e44;box-shadow:inset 0 0 0 1px #2f9e44}.tkopts button:disabled{opacity:1}
-.tkform{display:grid;gap:6px;border:1px dashed var(--line);border-radius:10px;padding:8px}
+[data-nav="band"].tkunread::after{content:"";position:absolute;top:6px;left:8px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
+.tknewrow{flex-wrap:wrap;gap:6px}
+.tkl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tkrow{position:relative;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;text-align:left;white-space:normal;padding:8px 24px 8px 10px;min-height:0;height:auto;font-weight:400}
+.tkrow.unread .tkm>b{font-weight:800}.tkrow .udot{top:12px;margin-top:0;right:8px}
+.tki .ic{width:18px;height:18px}.tkm{display:grid;gap:2px;min-width:0}.tkm b{font-weight:600}
+.tklast{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkago{white-space:nowrap}
+.tkst{font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;background:var(--line)}
+.tkst.st-accepted,.tkst.st-applied{background:#2f9e44;color:#fff}.tkst.st-rejected{background:var(--acc);color:#fff}
+.tkp{border:1px solid var(--line);border-left:4px solid var(--sup);border-radius:10px;padding:8px 10px;display:grid;gap:8px;background:var(--card)}
+.tkp.st-accepted,.tkp.st-applied{border-left-color:#2f9e44}.tkp.st-rejected,.tkp.st-closed{border-left-color:var(--mut)}.tkp p{margin:0}
+.tkp a{color:var(--sup)}
+.tkvotes{display:grid;gap:6px}.tkvote{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tkvote button{display:inline-flex;gap:6px;align-items:center;min-width:140px;justify-content:space-between}.tkvote button:disabled{opacity:1}
+.tkvote .cnt{font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:8px;padding:0 6px;color:var(--ink)}
+.tkwho{display:flex;flex-wrap:wrap;gap:4px 10px}.tkav{display:inline-flex;gap:4px;align-items:center;font-size:13px}
+.tkback{justify-self:start}.tkkind{display:flex;gap:4px;align-items:center}.tkh{display:flex;gap:6px;align-items:center;margin:0}
+.tkren input{flex:1;min-height:32px}
+.tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}
 .tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
-.tkdone summary{cursor:pointer;font-size:13px;color:var(--mut);margin-bottom:6px}.tkdone .tkp{margin-bottom:6px}
+.tkarchnote{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0;background:var(--card)}
+.tkdone summary{cursor:pointer;font-size:13px;color:var(--mut);margin:6px 0}
+.tkarch{list-style:none;margin:0;padding:0;display:grid;gap:4px}.tkarch li{display:flex;gap:8px;align-items:center}.tkarch a{color:var(--sup)}
 .tkc{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .tkc>li{border-bottom:1px solid var(--line);padding-bottom:6px;display:grid;gap:3px}
 .tkc a{color:var(--sup)}.tkbody{white-space:pre-wrap;overflow-wrap:anywhere}
