@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"syscall"
@@ -40,6 +43,7 @@ const (
 	maxChapters     = 500
 	maxSkips        = 2000
 	maxPeaks        = 16384
+	maxMarks        = 50  // per chapter
 	durationSlack   = 1.0 // seconds a chapter or skip may run past the reported duration
 	DefaultRecMaxMB = 2048
 )
@@ -82,6 +86,13 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/recordings/{id}/chunk", s.auth(s.recEnabled(s.putChunk)))
 	mux.Handle("POST /api/recordings/{id}/complete", s.auth(s.recEnabled(s.completeRecording)))
 	mux.Handle("GET /api/recordings/{id}/audio", s.auth(s.recEnabled(s.recordingAudio)))
+	mux.Handle("GET /api/recordings/{id}/comments", s.auth(s.recEnabled(s.listRecComments)))
+	mux.Handle("POST /api/recordings/{id}/comments", s.auth(s.recEnabled(s.addRecComment)))
+	mux.Handle("PUT /api/recordings/{id}/comments/{cid}", s.auth(s.recEnabled(s.editRecComment)))
+	mux.Handle("DELETE /api/recordings/{id}/comments/{cid}", s.auth(s.recEnabled(s.deleteRecComment)))
+	mux.Handle("GET /api/recordings/takes", s.auth(s.recEnabled(s.listTakes)))
+	mux.Handle("PUT /api/recordings/takes", s.auth(s.recEnabled(s.setTake)))
+	mux.Handle("DELETE /api/recordings/takes", s.auth(s.recEnabled(s.clearTake)))
 }
 
 func (s *server) recEnabled(h http.HandlerFunc) http.HandlerFunc {
@@ -131,11 +142,42 @@ func sniffAudio(b []byte) (ext, mime string) {
 // ---------- validation ----------
 
 type recChapter struct {
-	Start float64 `json:"start"`
-	End   float64 `json:"end"`
-	Title string  `json:"title"`
-	Song  int64   `json:"song,omitempty"`
-	Item  *int    `json:"item,omitempty"` // setlist item index
+	ID    string    `json:"id,omitempty"` // stable across edits (favourite takes point at it); assigned here
+	Start float64   `json:"start"`
+	End   float64   `json:"end"`
+	Title string    `json:"title"`
+	Song  int64     `json:"song,omitempty"`
+	Item  *int      `json:"item,omitempty"` // setlist item index
+	Marks []recMark `json:"marks,omitempty"`
+}
+
+// recMark is a named point inside a chapter ("solo begint", "fout").
+type recMark struct {
+	T     float64 `json:"t"`
+	Label string  `json:"label"`
+}
+
+// newChapterID is a short random id for a chapter.
+func newChapterID() string {
+	const abc = "abcdefghijklmnopqrstuvwxyz0123456789"
+	b := make([]byte, 8)
+	rand.Read(b)
+	for i := range b {
+		b[i] = abc[int(b[i])%len(abc)]
+	}
+	return string(b)
+}
+
+func validChapterID(id string) bool {
+	if id == "" || len(id) > 16 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return true
 }
 
 type recSpan struct {
@@ -157,6 +199,8 @@ type recReq struct {
 	Chapters []recChapter `json:"chapters"`
 	Skips    []recSpan    `json:"skips"`
 	Peaks    *[]int       `json:"peaks"`
+	Parent   int64        `json:"parent"` // create: a condensed version of this recording
+	Cuts     []recSpan    `json:"cuts"`   // create with parent: what was cut out
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -212,6 +256,7 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 		return r, "skips must be sorted, not overlapping and within the duration"
 	}
 	chs := make([]recChapter, len(q.Chapters))
+	ids := map[string]bool{}
 	for i, c := range q.Chapters {
 		if c.Song != 0 && !songs[c.Song] {
 			return r, "unknown song in chapter"
@@ -219,7 +264,26 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 		if c.Item != nil && (*c.Item < 0 || *c.Item >= 200) {
 			return r, "bad setlist item"
 		}
-		chs[i] = recChapter{Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item}
+		if !validChapterID(c.ID) || ids[c.ID] {
+			c.ID = newChapterID()
+		}
+		ids[c.ID] = true
+		if len(c.Marks) > maxMarks {
+			return r, "too many markers in a chapter"
+		}
+		var marks []recMark
+		for _, mk := range c.Marks {
+			label := cleanName(mk.Label, 60)
+			if math.IsNaN(mk.T) || mk.T < c.Start-0.001 || mk.T > c.End+0.001 {
+				return r, "markers must be inside their chapter"
+			}
+			if label == "" {
+				return r, "markers need a name"
+			}
+			marks = append(marks, recMark{T: roundMS(min(max(mk.T, c.Start), c.End)), Label: label})
+		}
+		slices.SortStableFunc(marks, func(a, b recMark) int { return cmp.Compare(a.T, b.T) })
+		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Marks: marks}
 	}
 	sks := make([]recSpan, len(q.Skips))
 	for i, k := range q.Skips {
@@ -288,7 +352,16 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &q) {
 		return
 	}
-	rec, msg := q.meta()
+	var rec store.Recording
+	msg := ""
+	if q.Parent != 0 {
+		rec, msg = s.shortMeta(w, r, &q)
+		if rec.Parent == 0 {
+			return // shortMeta wrote the error
+		}
+	} else {
+		rec, msg = q.meta()
+	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
@@ -439,6 +512,25 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "only the uploader can upload")
 		return
 	}
+	// A recording made in the browser declares a generous size up front and
+	// its real size when it is done: everything received, nothing more.
+	var fin struct {
+		Size int64 `json:"size"`
+	}
+	if r.ContentLength > 0 && !readJSON(w, r, &fin) {
+		return
+	}
+	if fin.Size > 0 && fin.Size != rec.Size {
+		if fin.Size > rec.Size || fin.Size != rec.Received {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "size must be what was received", "received": rec.Received})
+			return
+		}
+		if err := s.st.SetRecordingSize(r.Context(), rec.ID, fin.Size); err != nil {
+			serverErr(w, err)
+			return
+		}
+		rec.Size = fin.Size
+	}
 	if rec.Received != rec.Size || rec.Ext == "" {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "incomplete", "received": rec.Received})
 		return
@@ -465,6 +557,9 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if rec.Parent != 0 {
+		s.dropShorts(r, rec.Parent, rec.ID)
+	}
 	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.ID)
 	if err != nil {
 		serverErr(w, err)
@@ -488,6 +583,10 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
+	if old, err := s.st.Recording(r.Context(), m.Workspace.ID, id); err == nil && old.Parent != 0 {
+		writeErr(w, http.StatusBadRequest, "a condensed version cannot be edited")
+		return
+	}
 	songs, err := s.st.SongIDs(r.Context(), m.Workspace.ID)
 	if err != nil {
 		serverErr(w, err)
@@ -524,6 +623,7 @@ func (s *server) deleteRecording(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.recording(w, r); !ok {
 		return
 	}
+	s.dropShorts(r, id, 0)
 	rec, err := s.st.DeleteRecording(r.Context(), member(r).Workspace.ID, id)
 	if err != nil {
 		serverErr(w, err)

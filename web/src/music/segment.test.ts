@@ -192,3 +192,23 @@ test('mpeg frames: cut points on real frame boundaries', () => {
   assert.equal(frameAt(adts, 0)!.len, 100);
   assert.equal(frameSync(adts, 1), 100);
 });
+
+test('sensitivity: clamped options; a music bias moves the threshold', async () => {
+  const { sensitivity, musicThreshold, proposeOpts, DEFAULT_SENS } = await import('./segment.ts');
+  assert.deepEqual(sensitivity(undefined), DEFAULT_SENS);
+  assert.deepEqual(sensitivity({ music: 9, silence: 'x' as any, minSong: 5, gap: 100 }), { music: 2, silence: 35, minSong: 15, gap: 30 });
+  assert.ok(musicThreshold(1) < musicThreshold(0) && musicThreshold(-1) > musicThreshold(0));
+  assert.deepEqual(proposeOpts({ minSong: 90, gap: 4 }), { mergeGap: 4, minMusic: 90 });
+  // Talk at a distance becomes "music" only with a strong bias; the default keeps it talk.
+  const x = cat(talk(30, 5), music(30, 6));
+  const a = analyze(x);
+  const def = classify(a), more = classify(a, { music: 2 }), less = classify(a, { music: -2 });
+  const m = (ls: Label[]) => ls.filter(l => l === 'music').length;
+  assert.ok(m(more) >= m(def) && m(def) >= m(less), `${m(less)} <= ${m(def)} <= ${m(more)}`);
+  // A shorter minimum song length keeps a 30 s song as a chapter.
+  assert.equal(propose(def, a.duration).chapters.length, 0);
+  assert.equal(propose(def, a.duration, proposeOpts({ minSong: 20 })).chapters.length, 1);
+  // Silence: a higher threshold calls the soft talk silence.
+  const sil = classify(a, { silence: 20 });
+  assert.ok(sil.filter(l => l === 'silence').length >= def.filter(l => l === 'silence').length);
+});

@@ -31,6 +31,9 @@ type Recording struct {
 	Skips      json.RawMessage `json:"skips"`
 	Peaks      json.RawMessage `json:"peaks,omitempty"`
 	Rev        int64           `json:"rev"`
+	Parent     int64           `json:"parent,omitempty"` // set on a condensed version
+	Cuts       json.RawMessage `json:"cuts,omitempty"`   // condensed version: what was cut from the parent
+	Short      *Recording      `json:"short,omitempty"`  // the parent's newest complete condensed version
 	CreatedAt  int64           `json:"created_at"`
 	UpdatedAt  int64           `json:"updated_at"`
 }
@@ -38,7 +41,7 @@ type Recording struct {
 const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id, 0), coalesce(e.kind, ''),
 	coalesce(r.setlist_id, e.setlist_id, 0), coalesce(r.setlist_id, 0), coalesce(l.name, ''),
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
-	r.duration, r.chapters_json, r.skips_json, r.rev, r.created_at, r.updated_at`
+	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -47,14 +50,17 @@ const recFrom = ` FROM recordings r
 
 func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording, error) {
 	var r Recording
-	var ch, sk string
+	var ch, sk, cuts string
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
-		&r.Duration, &ch, &sk, &r.Rev, &r.CreatedAt, &r.UpdatedAt}, extra...)...)
+		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
 	r.Chapters, r.Skips = json.RawMessage(ch), json.RawMessage(sk)
+	if r.Parent != 0 {
+		r.Cuts = json.RawMessage(cuts)
+	}
 	return r, err
 }
 
@@ -62,7 +68,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 // Unfinished uploads are only listed for their uploader.
 func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+`
-		WHERE r.workspace_id = ? AND (r.state != 'uploading' OR r.uploaded_by = ?)
+		WHERE r.workspace_id = ? AND r.parent_id IS NULL AND (r.state != 'uploading' OR r.uploaded_by = ?)
 		ORDER BY r.day DESC, r.part = 'avond' DESC, r.id DESC`, ws, viewer)
 	if err != nil {
 		return nil, err
@@ -79,13 +85,52 @@ func (s *Store) Recordings(ctx context.Context, ws, viewer int64) ([]Recording, 
 	return out, rows.Err()
 }
 
-// Recording loads one recording with its peaks.
+// Recording loads one recording with its peaks and, for a parent, its newest
+// complete condensed version.
 func (s *Store) Recording(ctx context.Context, ws, id int64) (Recording, error) {
 	var peaks string
 	r, err := scanRecording(s.DB.QueryRowContext(ctx, `SELECT `+recCols+`, r.peaks_json`+recFrom+`
 		WHERE r.workspace_id = ? AND r.id = ?`, ws, id), &peaks)
+	if err != nil {
+		return r, err
+	}
 	r.Peaks = json.RawMessage(peaks)
-	return r, err
+	if r.Parent == 0 {
+		sh, err := scanRecording(s.DB.QueryRowContext(ctx, `SELECT `+recCols+recFrom+`
+			WHERE r.workspace_id = ? AND r.parent_id = ? AND r.state != 'uploading' ORDER BY r.id DESC LIMIT 1`, ws, id))
+		if err == nil {
+			sh.Chapters, sh.Skips = nil, nil
+			r.Short = &sh
+		} else if !errors.Is(err, ErrNotFound) {
+			return r, err
+		}
+	}
+	return r, nil
+}
+
+// Shorts lists the condensed versions of a recording (complete or not).
+func (s *Store) Shorts(ctx context.Context, ws, parent int64) ([]Recording, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+` WHERE r.workspace_id = ? AND r.parent_id = ?`, ws, parent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Recording
+	for rows.Next() {
+		r, err := scanRecording(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// SetRecordingSize shrinks the declared size of an upload in progress to what
+// was received (a recording made in the browser does not know its size up front).
+func (s *Store) SetRecordingSize(ctx context.Context, id, size int64) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET size = ? WHERE id = ? AND state = 'uploading' AND received = ?`, size, id, size)
+	return err
 }
 
 // checkLinks: a linked event and setlist must belong to the same band.
@@ -103,8 +148,13 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 	if err := s.checkLinks(ctx, m.Workspace.ID, r); err != nil {
 		return Recording{}, err
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size, now(), now())
+	cuts := "[]"
+	if r.Cuts != nil {
+		cuts = string(r.Cuts)
+	}
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		nullable(r.Parent), cuts, r.Duration, now(), now())
 	if err != nil {
 		return Recording{}, err
 	}
@@ -146,7 +196,7 @@ func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Record
 	peaks := sql.NullString{String: string(r.Peaks), Valid: r.Peaks != nil}
 	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
 		state = ?, duration = ?, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json), rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading'`,
+		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading' AND parent_id IS NULL`,
 		r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), r.State, r.Duration,
 		string(r.Chapters), string(r.Skips), peaks, now(), ws, r.ID, baseRev)
 	if err != nil {
