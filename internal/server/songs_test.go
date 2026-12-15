@@ -48,11 +48,24 @@ func TestSongsRevisions(t *testing.T) {
 	if second == first || d.Title != "Z2" {
 		t.Fatalf("second save = %+v", d)
 	}
-	// ...and further saves in the same session update that revision in place.
+	// ...and further saves in the same session replace that revision: history
+	// stays compact, but the version id changes, so a holder of the old id
+	// cannot overwrite the edit.
+	var before []map[string]any
+	a.do("GET", path+"/revisions", nil, &before)
 	a.do("PUT", path, map[string]any{"body": "Title: Z3\n[V]\nC\n", "base": second}, &d)
-	if d.Rev != second || d.Title != "Z3" {
+	if d.Rev == second || d.Title != "Z3" {
 		t.Fatalf("coalesced save = %+v", d)
 	}
+	var after []map[string]any
+	a.do("GET", path+"/revisions", nil, &after)
+	if len(after) != len(before) {
+		t.Fatalf("coalesced save added history: %d -> %d", len(before), len(after))
+	}
+	if code := b.do("PUT", path, map[string]any{"body": "lost?", "base": second}, nil); code != 409 {
+		t.Fatalf("save on the replaced id = %d, want 409", code)
+	}
+	second = d.Rev
 	// Unchanged body: no new revision.
 	a.do("PUT", path, map[string]any{"body": "Title: Z3\n[V]\nC\n", "base": second}, &d)
 	if d.Rev != second {
