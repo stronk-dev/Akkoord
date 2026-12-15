@@ -52,3 +52,12 @@ func Slug(name string) string {
 	}
 	return v
 }
+
+// Recovery samples 132 independent random bits from the public dictionary.
+func Recovery() string {
+	var parts [12]string
+	for i := range parts {
+		parts[i] = word()
+	}
+	return strings.Join(parts[:], " ")
+}

@@ -299,13 +299,17 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 		t.Fatalf("self merge = %d", code)
 	}
 
-	if code := b.do("POST", "/api/members/"+itoa(a2id)+"/merge", map[string]any{"into": aid}, nil); code != 204 {
-		t.Fatalf("merge = %d", code)
-	}
-	// The second device is now Anna.
-	if id := meID(a2); id != aid {
-		t.Fatalf("merged device is member %d, want %d", id, aid)
-	}
+	path := "/api/members/" + itoa(a2id) + "/merge"
+	want(t, b.do("POST", path, map[string]any{"into": aid}, nil), 404)
+	want(t, a.do("POST", path, map[string]any{"into": aid}, nil), 404)
+	var proof struct{ Proof string }
+	want(t, a2.do("POST", "/api/account/merge-proof", map[string]any{"into": aid}, &proof), 200)
+	payload := map[string]any{"into": aid, "proof": proof.Proof}
+	want(t, b.do("POST", path, payload, nil), 404)
+	want(t, b.do("POST", path, map[string]any{"into": bid, "proof": proof.Proof}, nil), 404)
+	want(t, a.do("POST", path, payload, nil), 204)
+	want(t, a2.do("GET", "/api/me", nil, nil), 401)
+	want(t, a.do("POST", path, payload, nil), 404)
 	var p plan
 	b.do("GET", dec, nil, &p)
 	got := answers(p)

@@ -1,10 +1,11 @@
 // Band: members, invites, other devices, my name, and the device settings.
 
-import { $, esc, api, app, emit, settings, setSetting, toast, on, arm } from './core.ts';
+import { $, esc, api, app, emit, settings, setSetting, toast, on, arm, copy } from './core.ts';
 import { initAccess, enterCode, refreshAccess } from './links.ts';
 import { clearOffline, warm } from './offline.ts';
 import { flushCollections } from './grepen.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
+import { accountHtml, initAccount, refreshAccount, restoreForm } from './account.ts';
 import { icon } from './icons.ts';
 
 interface Member { id: number; name: string }
@@ -28,13 +29,20 @@ function duplicates(): Member[][] {
 }
 function mergeHtml(id: number) {
   if (members.length < 2) return '';
-  const dups = duplicates(), [from, into] = dups.length ? [dups[0][dups[0].length - 1], dups[0][0]] : [null, null];
-  const opts = (sel: Member | null) => members.map(m => `<option value="${m.id}"${sel?.id === m.id ? ' selected' : ''}>${esc(m.name)}${m.id === id ? ' (jij)' : ''} · #${m.id}</option>`).join('');
-  return `${dups.length ? `<p class="dupl">${icon('warn')} ${dups.map(g => `“${esc(g[0].name)}”`).join(', ')} staat er meer dan eens in. Is dat dezelfde persoon? Voeg ze hieronder samen.</p>` : ''}
-    <details id="bMerge"${dups.length ? ' open' : ''}><summary data-tip="Voor als iemand per ongeluk twee keer lid is geworden">Leden samenvoegen</summary>
-      <p class="small">Apparaten, beschikbaarheid, rollen en wat diegene maakte gaan mee naar wie overblijft. Waar beiden een antwoord gaven, telt dat van wie overblijft.</p>
-      <div class="row"><select id="mFrom" aria-label="Dit lid">${opts(from)}</select><span class="small">opgaan in</span><select id="mInto" aria-label="Lid dat overblijft">${opts(into)}</select>
-      <button data-b="merge">Samenvoegen</button></div></details>`;
+  const dups = duplicates().filter(g => g.some(m => m.id === id));
+  const options = members.filter(m => m.id !== id).map(m => `<option value="${m.id}"${dups[0]?.includes(m) ? ' selected' : ''}>${esc(m.name)} · #${m.id}</option>`).join('');
+  return `${dups.length ? `<p class="dupl">${icon('warn')} Je naam staat er meer dan eens in. Heb je twee accounts?</p>` : ''}
+    <details id="bMerge"><summary>Mijn accounts samenvoegen</summary>
+      <div class="accountBox">
+        <p class="small">Je bent ingelogd op account #${id}. Je hebt beide accounts nodig. Het dubbele account verdwijnt en de apparaten daarvan worden uitgelogd. Rollen en bijdragen gaan mee. Bij dubbele antwoorden telt de beschikbaarheid van het account dat je houdt.</p>
+        <label for="mergeOther">Mijn andere account</label><select id="mergeOther">${options}</select>
+        <b>1 · Op het dubbele account</b>
+        <button id="makeProof">Code maken voor overdracht</button><div id="mergeResult"></div>
+        <b>2 · Op het account dat je houdt</b>
+        <label for="mergeCode">Selecteer hierboven het dubbele account en plak de overdrachtscode.</label>
+        <input id="mergeCode" type="password" autocomplete="off" spellcheck="false">
+        <button data-b="merge">Dit account houden en samenvoegen</button>
+      </div></details>`;
 }
 
 async function refreshMembers() {
@@ -59,12 +67,13 @@ function draw() {
       <div id="bMergeBox">${mergeHtml(me.id)}</div>
       <div class="row"><button class="pri" data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat inloggen</button><button data-b="out">Uitloggen</button><button data-b="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Dit gebeurt ook vanzelf op de achtergrond.">Offline bewaren</button></div>
       <div id="bMsg" role="status" hidden></div>
+      ${accountHtml}
       <h3>Actieve links</h3>
       <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
       <div id="activeLinks"></div>`
-    : `<akkoord-mascot follow style="width:88px"></akkoord-mascot><h2>Niet aangemeld</h2><p>Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijft alles op dit apparaat.</p>`;
+    : `<akkoord-mascot follow style="width:88px"></akkoord-mascot><h2>Niet aangemeld</h2><p>Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijft alles op dit apparaat.</p>${restoreForm}`;
   $('bBand').insertAdjacentHTML('beforeend', enterCode);
-  if (me && $('vBand').classList.contains('active')) refreshAccess();
+  if (me && $('vBand').classList.contains('active')) { refreshAccess(); refreshAccount() }
   $('bSettings').innerHTML = `<h2>Weergave</h2><p class="small">Geldt op dit apparaat, overal: liedjes, bibliotheek, afdrukken en podium.</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) =>
       `<div class="field"><span>${label}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
@@ -113,6 +122,7 @@ const SETTINGS: [string, Field[]][] = [
 
 export function initBand() {
   initAccess(refreshMembers);
+  initAccount();
   $('bSettings').addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
     if (!r) return;
@@ -128,6 +138,7 @@ export function initBand() {
   });
   $('bBand').addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
+    if (t.id === 'mergeOther') { $('mergeResult').replaceChildren(); $<HTMLInputElement>('mergeCode').value = '' }
     if (t.id !== 'bMe') return;
     const r = await api('PATCH', '/api/me', { name: t.value });
     if (r.ok) { app.me = r.j; emit('me'); toast('Naam opgeslagen.') } else toast('Naam opslaan lukte niet.');
@@ -153,15 +164,25 @@ export function initBand() {
       toast(`${n} liedjes en je setlijsten staan klaar voor offline gebruik.`, 5000, 'nod');
       return;
     }
-    if (a === 'merge') {
-      const from = +$<HTMLSelectElement>('mFrom').value, into = +$<HTMLSelectElement>('mInto').value;
-      if (from === into) { toast('Kies twee verschillende leden.'); return }
-      const name = (id: number) => members.find(m => m.id === id)?.name ?? '';
-      arm(t.closest<HTMLElement>('[data-b]')!, `${name(from)} opgaan in ${name(into)}?`, async () => {
-        const r = await api('POST', `/api/members/${from}/merge`, { into });
-        if (!r.ok) { toast('Samenvoegen lukte niet.', 5000, 'shake'); return }
+    if (t.id === 'makeProof') {
+      const into = +$<HTMLSelectElement>('mergeOther').value;
+      const r = await api('POST', '/api/account/merge-proof', { into });
+      if (!r.ok || !t.isConnected) { toast('Overdrachtscode maken lukte niet.'); return }
+      const result = $('mergeResult');
+      result.innerHTML = `<p>Alleen voor account #${into}. Houd dit apparaat 5 minuten ingelogd. Deel de code met niemand.</p>
+        <code>${esc(r.j.proof)}</code> <button class="sm">Kopiëren</button>`;
+      const button = result.querySelector('button')!;
+      button.onclick = async () => toast(await copy(r.j.proof) ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
+      setTimeout(() => { if (button.isConnected) result.replaceChildren() }, 300000);
+    }
+    if (a === 'merge' && app.me) {
+      const from = +$<HTMLSelectElement>('mergeOther').value, into = app.me.id;
+      const proof = $<HTMLInputElement>('mergeCode').value.trim();
+      if (!proof) { toast('Vul de overdrachtscode van het dubbele account in.'); return }
+      arm(t.closest<HTMLElement>('[data-b]')!, `#${from} opheffen en #${into} houden?`, async () => {
+        const r = await api('POST', `/api/members/${from}/merge`, { into, proof });
+        if (!r.ok) { toast('Controleer beide accounts en de overdrachtscode.', 5000, 'shake'); return }
         toast('Samengevoegd.', 4000, 'nod');
-        if (from === app.me?.id) { const m = await api('GET', '/api/me'); if (m.ok) { app.me = m.j; emit('me') } return }
         await showBand();
       });
       return;
