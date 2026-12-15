@@ -1,0 +1,424 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Planner: who can when (per member, per day part), roles, events, and an
+// .ics feed of the events. Quorum is computed client-side from this data.
+
+const maxPlannerDays = 400
+
+func validDay(s string) bool {
+	if !dateRe.MatchString(s) {
+		return false
+	}
+	t, err := time.Parse("2006-01-02", s)
+	return err == nil && t.Year() >= 2000 && t.Year() <= 2100
+}
+
+func validPart(s string) bool { return s == "middag" || s == "avond" }
+
+var startRe = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+
+// cleanRoles lowercases, trims, dedupes; ok=false when there are too many.
+func cleanRoles(in []string) ([]string, bool) {
+	if len(in) > 12 {
+		return nil, false
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, r := range in {
+		r = strings.ToLower(cleanName(r, 30))
+		if r == "" || seen[r] {
+			continue
+		}
+		seen[r] = true
+		out = append(out, r)
+	}
+	return out, true
+}
+
+func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
+	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+	if !validDay(from) || !validDay(to) {
+		writeErr(w, http.StatusBadRequest, "from and to must be YYYY-MM-DD")
+		return
+	}
+	f, _ := time.Parse("2006-01-02", from)
+	t, _ := time.Parse("2006-01-02", to)
+	if t.Before(f) || t.Sub(f) > maxPlannerDays*24*time.Hour {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("range must be 0..%d days", maxPlannerDays))
+		return
+	}
+	p, err := s.st.Planner(r.Context(), member(r), from, to, r.URL.Query().Get("seen") == "1")
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Day    string  `json:"day"`
+		Part   string  `json:"part"`
+		Answer *string `json:"answer"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ans := ""
+	if req.Answer != nil {
+		ans = *req.Answer
+	}
+	if !validDay(req.Day) || !validPart(req.Part) || (ans != "" && ans != "kan" && ans != "misschien" && ans != "niet") {
+		writeErr(w, http.StatusBadRequest, "bad day, part or answer")
+		return
+	}
+	if err := s.st.SetAvailability(r.Context(), member(r), req.Day, req.Part, ans); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) putRoles(required bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Roles []string `json:"roles"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		roles, ok := cleanRoles(req.Roles)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "too many roles (max 12)")
+			return
+		}
+		m := member(r)
+		var err error
+		if required {
+			err = s.st.SetRequiredRoles(r.Context(), m.Workspace.ID, roles)
+		} else {
+			err = s.st.SetMemberRoles(r.Context(), m.ID, roles)
+		}
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"roles": roles})
+	}
+}
+
+// unseen: how many planner changes by others since my last visit (rail badge).
+func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
+	n, err := s.st.Unseen(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
+}
+
+func (s *server) plannerSeen(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.MarkPlannerSeen(r.Context(), member(r).ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// confirmAvailability re-confirms my answers from today on (or in one month).
+// The client sends its own today, so time zones can't shift it.
+func (s *server) confirmAvailability(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Today string `json:"today"`
+		Month string `json:"month"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Today == "" {
+		req.Today = time.Now().Format("2006-01-02")
+	}
+	if !validDay(req.Today) || (req.Month != "" && !validDay(req.Month+"-01")) {
+		writeErr(w, http.StatusBadRequest, "bad today or month")
+		return
+	}
+	n, err := s.st.ConfirmAvailability(r.Context(), member(r), req.Today, req.Month)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"confirmed": n})
+}
+
+// ---------- events ----------
+
+type eventReq struct {
+	Day     string `json:"day"`
+	Part    string `json:"part"`
+	Kind    string `json:"kind"`
+	Start   string `json:"start"`
+	Place   string `json:"place"`
+	Note    string `json:"note"`
+	Setlist int64  `json:"setlist"`
+	Rev     int64  `json:"rev"`
+}
+
+func (q eventReq) event() (store.Event, string) {
+	if !validDay(q.Day) || !validPart(q.Part) {
+		return store.Event{}, "bad day or part"
+	}
+	if q.Kind != "repetitie" && q.Kind != "optreden" {
+		return store.Event{}, "kind must be repetitie or optreden"
+	}
+	if q.Start != "" && !startRe.MatchString(q.Start) {
+		return store.Event{}, "start must be HH:MM"
+	}
+	if q.Setlist < 0 {
+		return store.Event{}, "bad setlist"
+	}
+	if utf8.RuneCountInString(q.Note) > 1000 {
+		return store.Event{}, "note too long"
+	}
+	note := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if (r < 0x20 && r != '\n') || r == 0x7f {
+			return -1
+		}
+		return r
+	}, q.Note))
+	return store.Event{Day: q.Day, Part: q.Part, Kind: q.Kind, Start: q.Start, Place: cleanName(q.Place, 120), Note: note, Setlist: q.Setlist}, ""
+}
+
+func eventErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	serverErr(w, err)
+}
+
+func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
+	var req eventReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	e, msg := req.event()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	e, err := s.st.CreateEvent(r.Context(), member(r), e)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, e)
+}
+
+// putEvent needs the rev the client last saw; a stale rev gets 409 + current.
+func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req eventReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Rev <= 0 {
+		writeErr(w, http.StatusBadRequest, "rev required")
+		return
+	}
+	e, msg := req.event()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	e.ID = id
+	cur, err := s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
+	switch {
+	case errors.Is(err, store.ErrStale):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": cur})
+	case err != nil:
+		eventErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, cur)
+	}
+}
+
+func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteEvent(r.Context(), member(r), id); err != nil {
+		eventErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------- calendar feed ----------
+
+func (s *server) createFeed(w http.ResponseWriter, r *http.Request) {
+	tok, err := s.st.NewFeed(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	path := "/cal/" + tok + ".ics"
+	scheme := "http"
+	if secure(r) {
+		scheme = "https"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"path": path, "url": scheme + "://" + r.Host + path})
+}
+
+func (s *server) deleteFeed(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.RevokeFeed(r.Context(), member(r).Workspace.ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// calendar serves the band's events as iCalendar. Public: the unguessable
+// token is the credential. Only event data, never song text.
+func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
+	tok, ok := strings.CutSuffix(r.PathValue("file"), ".ics")
+	if !ok || tok == "" || len(tok) > 64 {
+		http.NotFound(w, r)
+		return
+	}
+	ws, err := s.st.Feed(r.Context(), tok)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	from := time.Now().AddDate(0, -6, 0).Format("2006-01-02")
+	evs, err := s.st.AllEvents(r.Context(), ws.ID, from)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", `inline; filename="akkoord.ics"`)
+	w.Write([]byte(ics(ws.Name, r.Host, evs, time.Now())))
+}
+
+var kindName = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden"}
+
+// icsText escapes a TEXT value (RFC 5545 §3.3.11).
+func icsText(s string) string {
+	return strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`).Replace(s)
+}
+
+// fold splits content lines at 75 octets without breaking UTF-8 sequences.
+func fold(line string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range line {
+		l := utf8.RuneLen(r)
+		if n+l > 75 {
+			b.WriteString("\r\n ")
+			n = 1
+		}
+		b.WriteRune(r)
+		n += l
+	}
+	return b.String() + "\r\n"
+}
+
+// ics renders events in floating local time (the band's own time zone); a
+// day part without a start time becomes an all-day entry.
+func ics(band, host string, evs []store.Event, now time.Time) string {
+	var b strings.Builder
+	add := func(l string) { b.WriteString(fold(l)) }
+	add("BEGIN:VCALENDAR")
+	add("VERSION:2.0")
+	add("PRODID:-//Akkoord//Planner//NL")
+	add("CALSCALE:GREGORIAN")
+	add("METHOD:PUBLISH")
+	add("X-WR-CALNAME:" + icsText(band))
+	add("REFRESH-INTERVAL;VALUE=DURATION:PT1H")
+	if host == "" {
+		host = "akkoord"
+	}
+	for _, e := range evs {
+		d, err := time.Parse("2006-01-02", e.Day)
+		if err != nil {
+			continue
+		}
+		add("BEGIN:VEVENT")
+		add(fmt.Sprintf("UID:event-%d@%s", e.ID, icsText(host)))
+		add("DTSTAMP:" + time.Unix(e.UpdatedAt, 0).UTC().Format("20060102T150405Z"))
+		add(fmt.Sprintf("SEQUENCE:%d", e.Rev-1))
+		title := kindName[e.Kind] + " (" + e.Part + ")"
+		if e.Start != "" {
+			start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
+			add("DTSTART:" + start.Format("20060102T150405"))
+			add("DURATION:PT3H")
+			title = kindName[e.Kind]
+		} else {
+			add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
+			add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
+			add("TRANSP:TRANSPARENT")
+		}
+		add("SUMMARY:" + icsText(title+" · "+band))
+		if e.Place != "" {
+			add("LOCATION:" + icsText(e.Place))
+		}
+		desc := e.Note
+		if e.SetlistName != "" {
+			desc = strings.TrimSpace("Setlijst: " + e.SetlistName + "\n" + desc)
+		}
+		if desc != "" {
+			add("DESCRIPTION:" + icsText(desc))
+		}
+		add("END:VEVENT")
+	}
+	add("END:VCALENDAR")
+	return b.String()
+}
+
+// ---------- members: merge duplicates ----------
+
+func (s *server) mergeMember(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Into int64 `json:"into"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	err := s.st.MergeMember(r.Context(), member(r).Workspace.ID, id, req.Into)
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusBadRequest, "cannot merge a member into itself")
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

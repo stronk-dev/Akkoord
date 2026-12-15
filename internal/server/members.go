@@ -43,11 +43,25 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Token string `json:"token"`
 		Name  string `json:"name"`
+		Force bool   `json:"force"` // join as a new member even if the name exists
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	tok, pending, err := s.st.Join(r.Context(), req.Token, cleanName(req.Name, 40))
+	name := cleanName(req.Name, 40)
+	// Same name as a member: probably them on a new device. Warn first.
+	if name != "" && !req.Force {
+		taken, err := s.st.NameTaken(r.Context(), req.Token, name)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			serverErr(w, err)
+			return
+		}
+		if taken {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "name taken", "name_taken": true})
+			return
+		}
+	}
+	tok, pending, err := s.st.Join(r.Context(), req.Token, name)
 	if errors.Is(err, store.ErrNameRequired) {
 		writeErr(w, http.StatusBadRequest, "name required")
 		return

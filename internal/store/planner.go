@@ -1,0 +1,527 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// StaleAfter: an answer nobody re-confirmed for this long counts as stale
+// (shown faded; a stale "kan" counts as "misschien" for the quorum).
+const StaleAfter = 6 * 7 * 24 * time.Hour
+
+// RecentChanges: changes by others this recent are marked in the grid.
+const RecentChanges = 3 * 24 * time.Hour
+
+const keepChanges = 60 * 24 * time.Hour
+
+func nowMS() int64 { return time.Now().UnixMilli() }
+
+// ErrConflict: the request is valid but refers to things that don't fit
+// together (e.g. merging members of different bands).
+var ErrConflict = errors.New("conflict")
+
+// PlanMember is a band member as the planner sees them.
+type PlanMember struct {
+	ID    int64    `json:"id"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
+}
+
+type Availability struct {
+	Member    int64  `json:"member"`
+	Day       string `json:"day"`
+	Part      string `json:"part"`
+	Answer    string `json:"answer"`
+	Updated   int64  `json:"updated_at"`
+	Confirmed int64  `json:"confirmed_at"`
+}
+
+// Change is one planner change by a member: an answer (what = the new answer
+// or "gewist") or an event (what = gepland/gewijzigd/geschrapt).
+type Change struct {
+	Member    int64  `json:"member"`
+	Name      string `json:"name"`
+	Day       string `json:"day"`
+	Part      string `json:"part"`
+	What      string `json:"what"`
+	EventKind string `json:"event_kind,omitempty"`
+	At        int64  `json:"at"` // unix ms
+}
+
+type Event struct {
+	ID          int64  `json:"id"`
+	Day         string `json:"day"`
+	Part        string `json:"part"`
+	Kind        string `json:"kind"`
+	Start       string `json:"start"`
+	Place       string `json:"place"`
+	Note        string `json:"note"`
+	Setlist     int64  `json:"setlist,omitempty"`
+	SetlistName string `json:"setlist_name,omitempty"`
+	CreatedBy   string `json:"created_by"`
+	Rev         int64  `json:"rev"`
+	UpdatedAt   int64  `json:"updated_at"`
+}
+
+// Planner is everything the planner view needs for a date range.
+type Planner struct {
+	Members      []PlanMember   `json:"members"`
+	Required     []string       `json:"required"`
+	Availability []Availability `json:"availability"`
+	Events       []Event        `json:"events"`
+	Feed         bool           `json:"feed"`
+	// LastSeen: when this member opened the planner before (unix ms).
+	LastSeen  int64    `json:"last_seen"`
+	Changes   []Change `json:"changes"`
+	StaleDays int      `json:"stale_days"`
+	MyStale   int      `json:"my_stale"` // my answers from today on that are stale
+	Now       int64    `json:"now"`      // server time, unix ms
+}
+
+func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// Planner loads a date range for member m. With markSeen it records this visit;
+// LastSeen is always the visit before.
+func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
+	ws := m.Workspace.ID
+	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL ORDER BY id`, ws)
+	if err != nil {
+		return p, err
+	}
+	for rows.Next() {
+		m := PlanMember{Roles: []string{}}
+		if err := rows.Scan(&m.ID, &m.Name); err != nil {
+			rows.Close()
+			return p, err
+		}
+		p.Members = append(p.Members, m)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return p, err
+	}
+	rows, err = s.DB.QueryContext(ctx, `SELECT r.member_id, r.role FROM member_roles r JOIN members m ON m.id = r.member_id
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY r.role`, ws)
+	if err != nil {
+		return p, err
+	}
+	for rows.Next() {
+		var id int64
+		var role string
+		if err := rows.Scan(&id, &role); err != nil {
+			rows.Close()
+			return p, err
+		}
+		for i := range p.Members {
+			if p.Members[i].ID == id {
+				p.Members[i].Roles = append(p.Members[i].Roles, role)
+			}
+		}
+	}
+	rows.Close()
+	if p.Required, err = column(ctx, s.DB, `SELECT role FROM required_roles WHERE workspace_id = ? ORDER BY role`, ws); err != nil {
+		return p, err
+	}
+	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at FROM availability a JOIN members m ON m.id = a.member_id
+		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
+	if err != nil {
+		return p, err
+	}
+	for rows.Next() {
+		var a Availability
+		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed); err != nil {
+			rows.Close()
+			return p, err
+		}
+		p.Availability = append(p.Availability, a)
+	}
+	rows.Close()
+	if p.Events, err = s.events(ctx, `e.workspace_id = ? AND e.day BETWEEN ? AND ?`, ws, from, to); err != nil {
+		return p, err
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed); err != nil {
+		return p, err
+	}
+	if p.LastSeen, err = s.lastSeen(ctx, m.ID); err != nil {
+		return p, err
+	}
+	since := min(p.LastSeen, p.Now-RecentChanges.Milliseconds())
+	if p.Changes, err = s.changes(ctx, m, since, 200); err != nil {
+		return p, err
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM availability WHERE member_id = ? AND day >= date('now', 'localtime') AND confirmed_at < ?`,
+		m.ID, time.Now().Add(-StaleAfter).Unix()).Scan(&p.MyStale); err != nil {
+		return p, err
+	}
+	if markSeen {
+		err = s.MarkPlannerSeen(ctx, m.ID)
+	}
+	return p, err
+}
+
+// lastSeen: the member's previous planner visit; before the first, when they joined.
+func (s *Store) lastSeen(ctx context.Context, member int64) (int64, error) {
+	var t int64
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(planner_seen_at, created_at * 1000) FROM members WHERE id = ?`, member).Scan(&t)
+	return t, err
+}
+
+func (s *Store) MarkPlannerSeen(ctx context.Context, member int64) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE members SET planner_seen_at = max(coalesce(planner_seen_at, 0), ?) WHERE id = ?`, nowMS(), member)
+	return err
+}
+
+// changes lists what other active members of m's band changed after since, newest first.
+func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) ([]Change, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.member_id, mb.display_name, c.day, c.part, c.what, coalesce(c.event_kind, ''), c.at
+		FROM planner_changes c JOIN members mb ON mb.id = c.member_id
+		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL
+		ORDER BY c.at DESC, c.id DESC LIMIT ?`, m.Workspace.ID, m.ID, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Change{}
+	for rows.Next() {
+		var c Change
+		if err := rows.Scan(&c.Member, &c.Name, &c.Day, &c.Part, &c.What, &c.EventKind, &c.At); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// Unseen counts changes by others since the member last opened the planner.
+func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
+	since, err := s.lastSeen(ctx, m.ID)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
+		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
+	return n, err
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// logChange records a change; for answers only the latest per member/day/part is kept.
+func logChange(ctx context.Context, db execer, m Member, day, part, what, eventKind string) error {
+	if eventKind == "" {
+		if _, err := db.ExecContext(ctx, `DELETE FROM planner_changes WHERE member_id = ? AND day = ? AND part = ? AND event_kind IS NULL`, m.ID, day, part); err != nil {
+			return err
+		}
+	}
+	t := nowMS()
+	if _, err := db.ExecContext(ctx, `INSERT INTO planner_changes(workspace_id, member_id, day, part, what, event_kind, at) VALUES (?,?,?,?,?,?,?)`,
+		m.Workspace.ID, m.ID, day, part, what, nullable(eventKind), t); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `DELETE FROM planner_changes WHERE workspace_id = ? AND at < ?`, m.Workspace.ID, t-keepChanges.Milliseconds())
+	return err
+}
+
+// ConfirmAvailability re-confirms the member's answers from today on (in one
+// month "YYYY-MM" if given) without counting as a change for others.
+func (s *Store) ConfirmAvailability(ctx context.Context, m Member, today, month string) (int64, error) {
+	q := `UPDATE availability SET confirmed_at = ? WHERE member_id = ? AND day >= ?`
+	args := []any{now(), m.ID, today}
+	if month != "" {
+		q += ` AND substr(day, 1, 7) = ?`
+		args = append(args, month)
+	}
+	res, err := s.DB.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// SetAvailability stores a member's answer; answer "" clears it. Giving the
+// same answer again only re-confirms it.
+func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer string) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var old string
+	err = tx.QueryRowContext(ctx, `SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part).Scan(&old)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	t := now()
+	switch {
+	case old == answer && answer != "":
+		_, err = tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ? WHERE member_id = ? AND day = ? AND part = ?`, t, m.ID, day, part)
+		if err != nil {
+			return err
+		}
+		return tx.Commit()
+	case old == answer:
+		return nil // nothing to clear
+	case answer == "":
+		_, err = tx.ExecContext(ctx, `DELETE FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part)
+	default:
+		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at`,
+			m.Workspace.ID, m.ID, day, part, answer, t, t)
+	}
+	if err != nil {
+		return err
+	}
+	what := answer
+	if what == "" {
+		what = "gewist"
+	}
+	if err := logChange(ctx, tx, m, day, part, what, ""); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) replaceRoles(ctx context.Context, del, ins string, key int64, roles []string) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, del, key); err != nil {
+		return err
+	}
+	for _, r := range roles {
+		if _, err := tx.ExecContext(ctx, ins, key, r); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) SetMemberRoles(ctx context.Context, memberID int64, roles []string) error {
+	return s.replaceRoles(ctx, `DELETE FROM member_roles WHERE member_id = ?`,
+		`INSERT OR IGNORE INTO member_roles(member_id, role) VALUES (?,?)`, memberID, roles)
+}
+
+func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) error {
+	return s.replaceRoles(ctx, `DELETE FROM required_roles WHERE workspace_id = ?`,
+		`INSERT OR IGNORE INTO required_roles(workspace_id, role) VALUES (?,?)`, ws, roles)
+}
+
+// ---------- events ----------
+
+func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
+		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at
+		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
+		LEFT JOIN members c ON c.id = e.created_by
+		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Event{}
+	for rows.Next() {
+		var e Event
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Event(ctx context.Context, ws, id int64) (Event, error) {
+	es, err := s.events(ctx, `e.workspace_id = ? AND e.id = ?`, ws, id)
+	if err != nil {
+		return Event{}, err
+	}
+	if len(es) == 0 {
+		return Event{}, ErrNotFound
+	}
+	return es[0], nil
+}
+
+// AllEvents lists a band's events from a day on (the calendar feed).
+func (s *Store) AllEvents(ctx context.Context, ws int64, from string) ([]Event, error) {
+	return s.events(ctx, `e.workspace_id = ? AND e.day >= ?`, ws, from)
+}
+
+func nullable[T comparable](v T) any {
+	var zero T
+	if v == zero {
+		return nil
+	}
+	return v
+}
+
+// checkSetlist: a linked setlist must belong to the same band.
+func (s *Store) checkSetlist(ctx context.Context, ws, id int64) error {
+	if id == 0 {
+		return nil
+	}
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM setlists WHERE id = ? AND workspace_id = ?)`, id, ws).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, error) {
+	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
+		return Event{}, err
+	}
+	t := now()
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t)
+	if err != nil {
+		return Event{}, err
+	}
+	id, _ := res.LastInsertId()
+	if err := logChange(ctx, s.DB, m, e.Day, e.Part, "gepland", e.Kind); err != nil {
+		return Event{}, err
+	}
+	return s.Event(ctx, m.Workspace.ID, id)
+}
+
+// UpdateEvent saves only on the current rev; otherwise ErrStale with the current event.
+func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Event) (Event, error) {
+	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
+		return Event{}, err
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE events SET day = ?, part = ?, kind = ?, start = ?, place = ?, note = ?, setlist_id = ?,
+		updated_by = ?, rev = rev + 1, updated_at = ? WHERE workspace_id = ? AND id = ? AND rev = ?`,
+		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, baseRev)
+	if err != nil {
+		return Event{}, err
+	}
+	cur, err := s.Event(ctx, m.Workspace.ID, e.ID)
+	if err != nil {
+		return Event{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return cur, ErrStale
+	}
+	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
+}
+
+func (s *Store) DeleteEvent(ctx context.Context, m Member, id int64) error {
+	var day, part, kind string
+	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? RETURNING day, part, kind`, m.Workspace.ID, id).Scan(&day, &part, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return logChange(ctx, s.DB, m, day, part, "geschrapt", kind)
+}
+
+// ---------- calendar feed ----------
+
+// NewFeed replaces the band's calendar feed token: old subscription URLs stop working.
+func (s *Store) NewFeed(ctx context.Context, m Member) (string, error) {
+	tok, h := NewToken()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM calendar_feeds WHERE workspace_id = ?`, m.Workspace.ID); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO calendar_feeds(token_hash, workspace_id, created_by) VALUES (?,?,?)`, h, m.Workspace.ID, m.ID); err != nil {
+		return "", err
+	}
+	return tok, tx.Commit()
+}
+
+func (s *Store) RevokeFeed(ctx context.Context, ws int64) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM calendar_feeds WHERE workspace_id = ?`, ws)
+	return err
+}
+
+// Feed resolves a calendar token to its band.
+func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
+	var w Workspace
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name FROM calendar_feeds f JOIN workspaces w ON w.id = f.workspace_id WHERE f.token_hash = ?`,
+		HashToken(token)).Scan(&w.ID, &w.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return w, ErrNotFound
+	}
+	return w, err
+}
+
+// ---------- merging duplicate members ----------
+
+// MergeMember folds member `from` into member `into` (same band, both active):
+// devices, availability (into's answer wins), roles (union) and authorship
+// move over, then `from` is deleted.
+func (s *Store) MergeMember(ctx context.Context, ws, from, into int64) error {
+	if from == into {
+		return ErrConflict
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE id IN (?, ?) AND workspace_id = ? AND removed_at IS NULL`, from, into, ws).Scan(&n); err != nil {
+		return err
+	}
+	if n != 2 {
+		return ErrNotFound
+	}
+	for _, q := range []string{
+		`UPDATE sessions SET member_id = ?2 WHERE member_id = ?1`,
+		`UPDATE invites SET member_id = ?2 WHERE member_id = ?1`,
+		`UPDATE invites SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE revisions SET author_id = ?2 WHERE author_id = ?1`,
+		`UPDATE share_links SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE join_requests SET approved_by = ?2 WHERE approved_by = ?1`,
+		`UPDATE events SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE events SET updated_by = ?2 WHERE updated_by = ?1`,
+		`UPDATE calendar_feeds SET created_by = ?2 WHERE created_by = ?1`,
+		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at)
+			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at FROM availability WHERE member_id = ?1`,
+		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO member_roles(member_id, role) SELECT ?2, role FROM member_roles WHERE member_id = ?1`,
+		// Ink: the merged member's layer joins the other one (strokes combined).
+		`UPDATE ink SET strokes = (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(ink.strokes)
+			UNION ALL SELECT j.value FROM ink f, json_each(f.strokes) j WHERE f.song_id = ink.song_id AND f.layer = ?1)), rev = rev + 1
+			WHERE layer = ?2 AND song_id IN (SELECT song_id FROM ink WHERE layer = ?1)`,
+		`UPDATE OR IGNORE ink SET layer = ?2 WHERE layer = ?1`,
+		`DELETE FROM ink WHERE layer = ?1`,
+		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
+		`DELETE FROM members WHERE id = ?1`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
