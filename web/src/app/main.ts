@@ -10,17 +10,19 @@ import { initInk } from './ink.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
+import { initPlanner, showPlanner } from './planner.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'grepen' | 'band';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', grepen: 'vGrepen', band: 'vBand' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'grepen' | 'band';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', grepen: 'vGrepen', band: 'vBand' };
 
 async function route() {
   const p = location.pathname;
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null;
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null;
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
+  else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if (/^\/band\/?$/.test(p)) v = 'band';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
@@ -29,6 +31,7 @@ async function route() {
   closeInspector();
   if (v === 'liedjes') await showSongs(id);
   if (v === 'setlijsten') await showSets(id);
+  if (v === 'planner') await showPlanner(month);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') { showBand(); document.title = 'Band · Akkoord' }
 }
@@ -104,10 +107,16 @@ async function links(): Promise<boolean> {
   if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {
     const tok = m[1] || m[2], r = await api('GET', '/api/invites/' + tok);
     let sending = false;
-    const join = async (name?: string) => {
+    const join = async (name?: string, force = false) => {
       if (sending) return;
       sending = true;
-      const j = await api('POST', '/api/join', { token: tok, name });
+      const j = await api('POST', '/api/join', { token: tok, name, force });
+      sending = false;
+      if (j.status === 409 && j.j?.name_taken) { // probably them, on a new device
+        banner(`Ben jij ${esc(name)}? Log dan in via je andere apparaat (Band → Op ander apparaat inloggen).`,
+          [['Toch als nieuw lid', () => join(name, true)], ['Niet nu', leave]]);
+        return;
+      }
       if (!j.ok) { banner(problem(j.status), [['Sluiten', leave]]); return }
       if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device });
       else welcome(j.j);
@@ -157,6 +166,7 @@ initInk();
 fillIcons();
 initSongs();
 initSets();
+initPlanner();
 initGrepen();
 initBand();
 on('me', drawWho);

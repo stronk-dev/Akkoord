@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -132,6 +133,25 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// NameTaken reports whether a band invite's band already has an active member
+// with this name (case-insensitive, trimmed). Device links never conflict.
+func (s *Store) NameTaken(ctx context.Context, token, name string) (bool, error) {
+	in, err := s.Invite(ctx, token)
+	if err != nil || in.Device {
+		return false, err
+	}
+	ms, err := s.Members(ctx, in.Workspace.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range ms {
+		if strings.EqualFold(strings.TrimSpace(m.DisplayName), strings.TrimSpace(name)) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // RemoveMember ends all sessions of a member and blocks future logins. Their
