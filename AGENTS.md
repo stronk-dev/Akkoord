@@ -1,0 +1,27 @@
+# AGENTS.md — Akkoord
+
+Akkoord is a private collaboration tool for a band: chord grips, voicing sheets, songs (lyrics + chords + sections), setlists and share links. Self-hosted as a single Go binary at `akkoord.stronk.rocks`.
+
+Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` explains *why* the rules below exist. `docs/ROADMAP.md` is the work queue.
+
+## Hard rules
+1. **Lyrics are never public.** Song text lives only inside a band workspace. Public/share-without-login views of a song may only ever receive the *scat* rendering (see DESIGN.md §6), generated server-side. Never ship real lyrics to an unauthenticated client and hide them with CSS/JS.
+2. **Scat must be irreversible.** It may depend only on syllable counts, line/section structure, repetition, chord anchors and a random seed — never on letters, word lengths + initials, or any reversible transform of the text.
+3. **Song source of truth is plain text** in the chords-over-lyrics `[Section]` format (see DESIGN.md §4). Parsed structures are derived and may be cached, never edited directly.
+4. **Every save is a revision** (full snapshot + base revision id). Saving on a stale base must not silently overwrite.
+5. **No external network calls at runtime** (no lyric APIs, no CDNs required for core function). Fonts may come from Google Fonts but the app must work without them.
+6. Keep the share-code format of `web/akkoordkaart.html` (`ak2-` / `ak2z-` / `AK1:`) importable forever.
+
+## Stack
+- Go (stdlib `net/http`), `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`), frontend embedded with `embed`.
+- Frontend: TypeScript, no heavy framework required; Vite for build is fine. Existing app is a single vanilla JS file (`web/akkoordkaart.html`) — port it, don't rewrite its music logic from scratch.
+- Backups: Litestream (ops concern, not in the binary).
+
+## Conventions
+- UI language: Dutch. Code, comments, commits, docs: English.
+- Music logic (voicing generation, fingering, embellishments, parsing, transpose, scat) lives in pure, framework-free TS modules with unit tests and golden files under `testdata/`.
+- Test songs in `testdata/` must be original or public domain. Never commit copyrighted lyrics.
+- Small PRs, one roadmap item each.
+
+## Prior art in this repo's orbit
+- `~/repos/chordTabsToPrintables` (github.com/stronk-dev/Guitar-Sheet-Parser): Python. Port its line classifier (`isTablatureData`), section/metadata splitting and the fit-to-page layout algorithm (`sectionsToPages`, `canFillWhitespace`, `increaseToMinPages`). Its `transpose.py` and `chordFinder.py` are unimplemented TODOs — Akkoord implements both.
