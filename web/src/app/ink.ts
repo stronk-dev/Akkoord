@@ -378,6 +378,9 @@ function setOn(v: boolean) {
   drawBar();
 }
 
+/** Leave drawing mode (e.g. when the stage closes): hides the pen bar. */
+export function inkStop() { if (on_) setOn(false) }
+
 export function initInk() {
   $('pInk').addEventListener('click', () => setOn(!on_));
   $('stageInk').addEventListener('click', () => setOn(!on_));

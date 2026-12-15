@@ -20,7 +20,7 @@ import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
-import { inkAttach, inkPrint } from './ink.ts';
+import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt } from './editor.ts';
 import { mediaOf } from '../song/media.ts';
@@ -754,12 +754,13 @@ function scrollToSection(name: string) {
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
 function drawPanes() {
   const v = $('vSongs');
-  // Narrow screens show one of editor and sheet at a time.
-  if (narrow() && view.edit && view.prev) view.prev = false;
+  // Narrow screens show one of editor and sheet at a time: only for display, so a
+  // window that is narrow for a moment (or the stage resizing it) keeps your panes.
   if (!view.edit && !view.prev) view.prev = true;
-  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = view.prev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
+  const showPrev = view.prev && !(narrow() && view.edit);
+  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = showPrev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
-  for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', view.prev]] as const) $(id).setAttribute('aria-pressed', String(on));
+  for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
@@ -768,7 +769,6 @@ function drawPanes() {
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
   Object.assign(view, p);
-  if (narrow() && p.edit) view.prev = false;
   if (narrow() && p.prev) view.edit = false;
   saveView(); closeEditorPop(); drawPanes(); rerender();
 }
@@ -1112,14 +1112,31 @@ function stageRender() {
   st.innerHTML = html;
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null);
   if (scrolling) st.scrollTop = top;
-  else [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
-  $('stageP').textContent = !scrolling && f.pages > 1 ? `${stagePage + 1}/${f.pages}` : '';
-  stagePages = f.pages; stageQueueInfo();
+  stagePages = f.pages;
+  if (!scrolling) showStagePage();
+  else { $('stageP').textContent = ''; drawDots() }
+  stageQueueInfo();
   return f.pages;
+}
+/** Show stagePage among the rendered pages without rebuilding them (no flicker). */
+function showStagePage() {
+  const st = $('stage');
+  [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
+  $('stageP').textContent = stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
+  drawDots();
+}
+/** Page indicator: one dot per page, the current one filled; tap a dot to go there. */
+function drawDots() {
+  const el = $('stageDots'), n = scrolling || $('stage').hidden ? 0 : stagePages;
+  el.hidden = n < 2;
+  if (n < 2) return;
+  if (el.childElementCount !== n) el.innerHTML = Array.from({ length: n }, (_, i) => `<button data-pg="${i}" aria-label="Pagina ${i + 1}"></button>`).join('') + '<span></span>';
+  el.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === stagePage));
+  el.querySelector('span')!.textContent = `${stagePage + 1} / ${n}`;
 }
 // Auto page-turn: the song's length (Duur:/Length: m:ss, else 3:30) spread over
 // the pages, scaled by a speed you can change live. Per device, per song.
-let auto = 0, autoP = 0, autoLast = 0;
+let auto = 0, autoP = 0, autoLast = 0, stageFull = false;
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
 const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? 'q' + e.title : songKeyOpen() };
 const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
@@ -1169,7 +1186,7 @@ function autoTick() {
   autoP += dt * speed() / (songSeconds() / stagePages);
   if (autoP >= 1) {
     if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    autoP = 0; stagePage++; stageRender();
+    autoP = 0; stagePage++; showStagePage();
   }
   drawAuto();
 }
@@ -1180,12 +1197,13 @@ function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Mat
 async function stageOpen() {
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   ($('stageMascot') as any).play?.('sing');
+  stageFull = false;
   try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
   try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* unsupported */ }
 }
 function stageClose() {
-  autoStop(); viewSemis = 0; queue = null; render();
-  $('stage').hidden = true; $('stageNav').hidden = true;
+  autoStop(); viewSemis = 0; queue = null; inkStop(); render();
+  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
 }
@@ -1200,7 +1218,11 @@ function stageGo(d: number) {
     }
   }
   if (scrolling) { st.scrollBy({ top: d * 0.8 * innerHeight, behavior: 'smooth' }); return }
-  const n = stageRender(); stagePage = Math.max(0, Math.min(n - 1, stagePage + d)); autoP = 0; stageRender(); drawAuto()
+  const to = Math.max(0, Math.min(stagePages - 1, stagePage + d));
+  if (to === stagePage) return;
+  stagePage = to; autoP = 0;
+  if (st.childElementCount === stagePages) showStagePage(); else stageRender();
+  drawAuto();
 }
 
 // ---------- context menus ----------
@@ -1466,7 +1488,17 @@ function bind() {
     if (Date.now() - wheelT < 350 || Math.abs(e.deltaY) < 10) return;
     wheelT = Date.now(); prevPage += e.deltaY > 0 ? 1 : -1; rerender();
   }, { passive: false });
-  document.addEventListener('fullscreenchange', () => { if (!$('stage').hidden) stageRender() });
+  // Esc in fullscreen is taken by the browser (it leaves fullscreen, no keydown reaches us):
+  // leaving fullscreen while the stage is open closes the stage in one go.
+  document.addEventListener('fullscreenchange', () => {
+    if ($('stage').hidden) return;
+    if (!document.fullscreenElement && stageFull) { stageFull = false; stageClose(); return }
+    stageFull = !!document.fullscreenElement; stageRender();
+  });
+  $('stageDots').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]');
+    if (b) { e.stopPropagation(); stagePage = +b.dataset.pg!; autoP = 0; showStagePage(); drawAuto() }
+  });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });
   setInterval(poll, 20000);
