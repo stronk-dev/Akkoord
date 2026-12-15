@@ -80,10 +80,11 @@ let sets: SetInfo[] = [];
 let takes: TakeVote[] = [];
 const dayEvents = new Map<string, EvInfo[]>();
 let editing = false; // the editor (recstudio.ts) is open for cur
-let newForm: { day: string; file: File | null } | null = null;
+let newForm: { day: string; file: File | null; manualDay?: boolean } | null = null;
 let zoom = 1, viewStart = 0;
 let idleT = 0; // position shown for a recording the player is not playing
-let saveT = 0, saving = false, dirty = false, peaksDirty = false;
+let saveT = 0, dirty = false, peaksDirty = false;
+let saving: Promise<unknown> | null = null;
 let loopMode = false;
 let markFor: { ch: number; t: number } | null = null;
 let saveMsg = '';
@@ -115,6 +116,9 @@ const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', d
   d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
 export const fmtBytes = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / (1 << 20))) + ' MB';
 const isoDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+// Match validDay in the planner API. Native date inputs can emit a change
+// for every digit of a year, including intermediate years such as 0002.
+const validDay = (day: string) => day.length === 10 && day >= '2000-01-01' && day <= '2100-12-31';
 const songTitle = (id?: number) => songs.find(s => s.id === id)?.title ?? '';
 const audioUrl = (id: number) => `/api/recordings/${id}/audio`;
 const mine = () => !!cur && P.playing()?.id === cur.id;
@@ -217,7 +221,7 @@ async function listCached(): Promise<Rec[]> {
   return list;
 }
 async function eventsOn(day: string): Promise<EvInfo[]> {
-  if (!day) return [];
+  if (!validDay(day)) return [];
   if (!dayEvents.has(day)) {
     const r = await api<{ events: EvInfo[] }>('GET', `/api/planner?from=${day}&to=${day}`);
     dayEvents.set(day, r.ok ? r.j.events : []);
@@ -245,8 +249,15 @@ function bodyOf(r: Rec, withPeaks: boolean) {
 async function saveRec(r: Rec, withPeaks: boolean): Promise<boolean> {
   const res = await api<any>('PUT', `/api/recordings/${r.id}`, bodyOf(r, withPeaks));
   if (res.ok) {
+    // An edit made while this snapshot was in flight is waiting for its own
+    // save. Advance its base revision without replacing the new input.
+    if (r === cur && dirty) {
+      r.rev = res.j.rev;
+      r.state = res.j.state;
+      return true;
+    }
     const peaks = r.peaks;
-    Object.assign(r, res.j);
+    Object.assign(r, { event: undefined, event_kind: undefined, setlist: undefined, setlist_name: undefined, own_setlist: undefined }, res.j);
     r.peaks = res.j.peaks?.length ? res.j.peaks : peaks;
     const i = list.findIndex(x => x.id === r.id);
     if (i >= 0) list[i] = { ...r, peaks: undefined };
@@ -274,17 +285,20 @@ async function save() {
   if (saving) { dirty = true; clearTimeout(saveT); saveT = window.setTimeout(save, 300); return }
   clearTimeout(saveT);
   const c = cur;
-  saving = true; dirty = false;
-  const ok = await saveRec(c, peaksDirty);
-  saving = false;
-  if (ok) peaksDirty = false;
-  // The server's copy (ids for new chapters, rounding) is the state undo starts from, unless edits came in meanwhile.
-  if (ok && cur === c && !dirty) lastDoc = docOf(c);
+  dirty = false;
+  const request = saveRec(c, peaksDirty);
+  saving = request;
+  const ok = await request;
+  saving = null;
+  // An edit made meanwhile has its own save queued; another recording is not this one's business.
+  if (cur !== c || dirty) { studioState(); return }
+  // The server's copy (ids for new chapters, rounding) is the state undo starts from.
+  if (ok) { peaksDirty = false; lastDoc = docOf(c) }
   else { dirty = true; saveT = window.setTimeout(save, 5000) }
-  saveMsg = dirty ? 'Niet opgeslagen…' : ok ? 'Opgeslagen.' : 'Offline? Ik probeer het zo opnieuw.';
+  saveMsg = ok ? 'Opgeslagen.' : 'Offline? Ik probeer het zo opnieuw.';
   const s = document.getElementById('rState'); if (s) s.textContent = saveMsg;
   drawList();
-  if (ok && cur === c && !markFor) drawMain();
+  if (ok && !markFor) drawMain();
   studioState();
 }
 
@@ -310,9 +324,10 @@ async function publishSelection(c: Rec, review = true, pick?: string[]) {
     if (c.chapters.some((ch, i) => !!ch.omit !== sel.omit[i])) {
       c.chapters = c.chapters.map((ch, i) => ({ ...ch, omit: sel.omit[i] || undefined }));
       commit();
-      saving = true;
-      const ok = await saveRec(c, false);
-      saving = false;
+      const request = saveRec(c, false);
+      saving = request;
+      const ok = await request;
+      saving = null;
       // Someone else saved meanwhile (409): their document won; look again before publishing.
       if (!ok || c.chapters.some((ch, i) => !!ch.omit !== sel.omit[i])) { toast('Selectie niet opgeslagen. Kijk de hoofdstukken na en probeer het opnieuw.', 6000); redraw(); return }
       lastDoc = docOf(c); drawMain();
@@ -591,7 +606,7 @@ function formHtml() {
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}"><span>${icon('upload')} ${f.file ? esc(f.file.name) + ' · ' + fmtBytes(f.file.size) : 'Kies een bestand'}</span></label>
     <input name="name" maxlength="120" placeholder="Naam, bv. Repetitie oefenruimte" aria-label="Naam" value="${esc(f.file ? f.file.name.replace(/\.[^.]+$/, '') : '')}">
     <div class="row">
-      <input type="date" name="day" value="${esc(f.day)}" aria-label="Datum" required>
+      <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required>
       <select name="part" aria-label="Dagdeel"><option value="">Dagdeel</option><option value="middag">Middag</option><option value="avond">Avond</option></select>
       <select name="event" aria-label="Afspraak in de planner"><option value="0">Geen afspraak</option></select>
       <select name="setlist" aria-label="Setlijst" data-tip="De setlijst die gespeeld werd: de hoofdstukken krijgen de liedjes in deze volgorde">${setOptions(undefined, 'Setlijst (of die van de afspraak)')}</select>
@@ -609,8 +624,11 @@ function formMeta() {
 async function fillFormEvents() {
   const f = document.getElementById('rForm') as HTMLFormElement | null;
   if (!f) return;
-  const day = (f.elements.namedItem('day') as HTMLInputElement).value, evs = await eventsOn(day);
+  const input = f.elements.namedItem('day') as HTMLInputElement, day = input.value;
   const sel = f.elements.namedItem('event') as HTMLSelectElement;
+  sel.innerHTML = eventOptions([]);
+  const evs = await eventsOn(day);
+  if (!f.isConnected || input.value !== day) return;
   sel.innerHTML = eventOptions(evs, evs.length === 1 ? evs[0].id : undefined);
   if (evs.length === 1 && evs[0].part) (f.elements.namedItem('part') as HTMLSelectElement).value = evs[0].part;
 }
@@ -786,8 +804,17 @@ function drawMain() {
 /** Redraw after the open recording's data changed elsewhere (save result, live). */
 function redraw() { if (cur) P.sync(toP(cur)); drawMain(); studioChanged() }
 
-export async function openRec(id: number | null, push = true, t?: number, edit = false) {
+// Do not let a queued correction follow the user into a different recording.
+async function flushRecording() {
+  const c = cur;
+  if (saving) await saving;
+  if (cur !== c) return false;
   if (dirty) await save();
+  return cur === c && !dirty && !saving;
+}
+
+export async function openRec(id: number | null, push = true, t?: number, edit = false) {
+  if (!await flushRecording()) return;
   newForm = null; markFor = null; loopMode = false;
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
@@ -816,8 +843,24 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
 // ---------- the editor (recstudio.ts) ----------
 function showEditor() {
   if (!cur) return;
-  if (!dayEvents.has(cur.day)) eventsOn(cur.day).then(() => studioChanged());
+  if (!dayEvents.has(cur.day)) void fillEvents(cur);
   openStudio();
+}
+/** The planner's events for r's day reach the editor's Afspraak list, unless the day changed meanwhile. */
+async function fillEvents(r: Rec) {
+  const day = r.day;
+  await eventsOn(day);
+  if (cur === r && r.day === day) studioChanged();
+}
+/** A new (valid) day: the old day's event, and the setlist that came with it, no longer apply. */
+function changeDay(day: string) {
+  const c = cur;
+  if (!c || !editing || !validDay(day) || c.day === day) return;
+  c.day = day; c.event = 0; c.event_kind = undefined;
+  if (!c.own_setlist) { c.setlist = undefined; c.setlist_name = undefined }
+  queueSave(); drawList();
+  studioChanged();
+  void fillEvents(c);
 }
 /** Bewerken: the full-window editor for the open recording. */
 function enterEditor() {
@@ -1039,7 +1082,7 @@ function drawWave() {
 
 // ---------- events ----------
 function bind() {
-  $('rNew').onclick = () => { if (dirty) save(); cur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames'); drawList(); drawMain() };
+  $('rNew').onclick = async () => { if (!await flushRecording()) return; cur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames'); drawList(); drawMain() };
   $('rList').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (b) openRec(+b.dataset.id!) });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
   const m = $('rMain');
@@ -1051,13 +1094,14 @@ function bind() {
       if (r) { toast('Ik ga verder waar de upload bleef.', 4000, 'nod'); resume(r, f); return }
       const day = (m.querySelector('[name=day]') as HTMLInputElement)?.value;
       newForm.file = f;
-      if (!new URLSearchParams(location.search).get('dag') && f.lastModified) newForm.day = isoDay(f.lastModified);
+      const stamp = f.lastModified ? isoDay(f.lastModified) : '';
+      if (!newForm.manualDay && !new URLSearchParams(location.search).get('dag') && validDay(stamp)) newForm.day = stamp;
       else newForm.day = day || newForm.day;
       drawMain();
       return;
     }
     if (t.id === 'rResume' && cur && t.files?.[0]) { resume(cur, t.files[0]); return }
-    if (t.name === 'day' && newForm) { newForm.day = t.value; fillFormEvents(); return }
+    if (t.name === 'day' && newForm) { newForm.manualDay = true; newForm.day = t.value; fillFormEvents(); return }
     if (t.id === 'rSpeed') { P.setSpeed(+t.value); return }
     if (t.id === 'rAll') { P.setAll(t.checked); drawMain(); return }
     if (t.closest('#rExport') && cur) { exportChange(t, exRec(cur)); return }
@@ -1303,7 +1347,8 @@ export async function showRecordings(id: number | null, edit = false) {
   if (!edit && editing) leaveEditor(false);
   await refresh();
   const q = new URLSearchParams(location.search), t = q.get('t');
-  if (id === null && q.get('dag')) { if (dirty) await save(); cur = null; newForm = { day: q.get('dag')!, file: null } }
+  if (id === null && !await flushRecording()) return;
+  if (id === null && q.get('dag')) { cur = null; newForm = { day: q.get('dag')!, file: null } }
   else if (id !== null && (id !== cur?.id || t !== null || edit !== editing)) await openRec(id, false, t !== null ? +t : undefined, edit);
   else if (id === null && !newForm) cur = null;
   P.setViewing(cur?.id ?? 0);
@@ -1372,7 +1417,8 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
  */
 async function studioPublish(ids: string[]) {
   if (!cur) return;
-  if (dirty || saving) await save();
+  if (saving) await saving;
+  if (dirty) await save();
   const chapters = cur.chapters.filter(c => c.id && ids.includes(c.id)).map(c => c.id!);
   if (!chapters.length) { toast('Opslaan lukte nog niet; probeer het zo nog eens.'); return }
   const ev = new CustomEvent('akkoord:edition', { detail: { recording: cur.id, chapters }, cancelable: true });
@@ -1389,7 +1435,8 @@ const studioHost = {
   toggle: () => toggle(),
   ensure: () => ensure(),
   changed: (key = '') => { if (!cur) return; queueSave(false, key); P.sync(toP(cur)) },
-  meta: () => { queueSave(); drawList(); if (cur && !dayEvents.has(cur.day)) eventsOn(cur.day).then(() => studioChanged()) },
+  meta: () => { queueSave(); drawList(); if (cur && !dayEvents.has(cur.day)) void fillEvents(cur) },
+  day: (day: string) => changeDay(day),
   undo: (redo: boolean) => undoRedo(redo),
   canUndo: () => hist.canUndo || (!!cur && docOf(cur) !== lastDoc),
   canRedo: () => hist.canRedo,
@@ -1457,7 +1504,7 @@ export function initRecordings() {
     else if (e.key === 'j' || e.key === 'k' || e.key === 'l') { e.preventDefault(); shuttleKey(e.key) }
     else if (e.key === '[' || e.key === ']') { const k = stepMark(now(), cur.chapters, e.key === ']' ? 1 : -1); if (k !== null) seek(k) }
   });
-  addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || recorderBusy()) e.preventDefault() });
+  addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || saving || recorderBusy()) e.preventDefault() });
   onPeaks(() => { if (active()) drawWave() });
   on('me', () => refreshRecBadge());
   onLive(async e => {

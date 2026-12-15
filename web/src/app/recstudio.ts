@@ -48,6 +48,8 @@ export interface StudioHost {
   changed(key?: string): void;
   /** Metadata changed (name, day, part, event, setlist): save. */
   meta(): void;
+  /** The day changed (a valid one): resets the event, and the event's setlist; saves. */
+  day(day: string): void;
   undo(redo: boolean): void;
   canUndo(): boolean;
   canRedo(): boolean;
@@ -336,7 +338,16 @@ function drawSide() {
   const el = root.querySelector<HTMLElement>('#reSide');
   if (!el || !rec()) return;
   const keep = el.scrollTop, focus = document.activeElement?.id;
-  el.innerHTML = segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml() + metaHtml();
+  const meta = el.querySelector('#reMeta');
+  if (focus === 'reDay' && meta) {
+    // Replacing a focused date field resets its segmented editor and closes
+    // the calendar: redraw the cards above it and only the lists in Gegevens.
+    while (el.firstChild !== meta) el.firstChild!.remove();
+    meta.insertAdjacentHTML('beforebegin', segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml());
+    meta.querySelector('#reEvent')!.innerHTML = host.eventOptions();
+    meta.querySelector('#reSet')!.innerHTML = host.setOptions();
+    meta.querySelector('[data-e=assign]')?.toggleAttribute('hidden', !rec()!.setlist);
+  } else el.innerHTML = segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml() + metaHtml();
   el.scrollTop = keep;
   if (focus && focus !== 'reName') (el.querySelector('#' + focus) as HTMLElement | null)?.focus();
   drawLevels();
@@ -434,7 +445,7 @@ function listHtml(): string {
 function metaHtml(): string {
   const r = rec()!;
   return `<details class="re-card" id="reMeta"${load('akkoord.re.meta', false) ? ' open' : ''}><summary><h3>${icon('calendar')} Gegevens</h3></summary>
-    <label class="re-f">Datum <input type="date" id="reDay" value="${esc(r.day)}"></label>
+    <label class="re-f">Datum <input type="date" min="2000-01-01" max="2100-12-31" required id="reDay" value="${esc(r.day)}"></label>
     <label class="re-f">Dagdeel <select id="rePart"><option value="">Geen</option><option value="middag"${r.part === 'middag' ? ' selected' : ''}>Middag</option><option value="avond"${r.part === 'avond' ? ' selected' : ''}>Avond</option></select></label>
     <label class="re-f">Afspraak <select id="reEvent">${host.eventOptions()}</select></label>
     <label class="re-f">Setlijst <select id="reSet">${host.setOptions()}</select></label>
@@ -979,10 +990,15 @@ function bind() {
   const hide = (e: Event) => { if ((e.target as HTMLElement).closest?.('[data-v]')) { preview = null; hint(''); drawCanvas() } };
   root.addEventListener('pointerover', show); root.addEventListener('focusin', show);
   root.addEventListener('pointerout', hide); root.addEventListener('focusout', hide);
+  root.addEventListener('focusout', e => {
+    const t = e.target as HTMLInputElement, r = rec();
+    if (t.id === 'reDay' && r && !t.validity.valid) { t.value = r.day; toast('Vul een geldige datum in tussen 2000 en 2100. De vorige datum is behouden.') }
+  });
   root.addEventListener('input', e => {
     const t = e.target as HTMLInputElement, r = rec();
     if (!r) return;
     if (t.id === 'reName') { r.name = t.value; host.meta(); return }
+    if (t.id === 'reDay') { if (t.validity.valid) host.day(t.value); return }
     if (t.id === 'reTitle') { const ss = segs(), s = ss[selIdx(ss)]; if (s?.kind === 'song') { r.chapters[s.ch] = { ...r.chapters[s.ch], title: t.value }; host.changed('title:' + s.ch); drawCanvas() } return }
     if (t.id === 'reGain' || t.id === 'reGainN') { setGain(+t.value); return }
     if (t.id === 'reChGain') {
@@ -1013,7 +1029,7 @@ function bind() {
       if (v === null || !apply(T.moveBoundary(doc(), dur(), b, v), '', sel)) { toast('Die tijd past hier niet.'); drawSide() }
       return;
     }
-    if (t.id === 'reDay') { if (t.value) { r.day = t.value; r.event = 0; host.meta(); drawSide() } return }
+    if (t.id === 'reDay') { if (t.validity.valid) host.day(t.value); return }
     if (t.id === 'rePart') { r.part = t.value; host.meta(); return }
     if (t.id === 'reEvent') { r.event = +t.value; host.meta(); return }
     if (t.id === 'reSet') { r.own_setlist = +t.value; host.meta(); return }
