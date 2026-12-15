@@ -105,7 +105,9 @@ export function initSongs() {
   bind();
 }
 
-const TEXT = { compact: [9, 14], normal: [10, 16], large: [12, 18], xl: [14, 22] } as const;
+// [smallest readable, largest] in pt. The fit keeps the fewest pages first and then
+// grows the text, so a short song fills its page instead of a top-left corner.
+const TEXT = { compact: [9, 18], normal: [10, 26], large: [12, 32], xl: [14, 40] } as const;
 const MARGIN = { narrow: 24, normal: 36, wide: 54 } as const;
 function printOpts(): FitOptions {
   const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
@@ -277,7 +279,7 @@ function render() {
   // Pagina: one whole page in view, flip with arrows / wheel. Alles: every page side by side
   // in view. Breedte: page width, scroll (gutter reserved so the scrollbar can't resize).
   const fit = view.fit, n = f.pages;
-  const bw = box.clientWidth - 16, bh = box.clientHeight - 24;
+  const pad = getComputedStyle(box), bw = box.clientWidth - 16, bh = box.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) - 2;
   prevPage = Math.max(0, Math.min(n - 1, prevPage));
   const s = fit === 'width' ? Math.min(1.5, bw / pageW)
     : fit === 'all' ? Math.min(bh / pageH, (bw - 14 * (n - 1)) / (n * pageW))
