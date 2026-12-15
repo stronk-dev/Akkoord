@@ -238,6 +238,29 @@ try {
   await B.ev(`document.querySelector('#tConv .cvjump').click()`);
   check(await B.until(`const s=document.querySelector('#vTalk .tkmain');return s.scrollHeight-s.scrollTop-s.clientHeight<5&&document.querySelector('#tConv .cvjump').hidden`), 'jump: back at the newest');
   await B.shot(`${process.env.SHOTS || '/tmp'}/social-phone.png`).catch(() => {});
+  // A small phone with a notch and an open software keyboard. Use the same
+  // visual viewport bounds the app derives from the browser on a device.
+  await B.size(320, 568);
+  await B.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  check(await B.until(`const b=document.querySelector('#tConv .cvl [data-a=more]');
+    return b?.offsetHeight>=32 && b.offsetWidth>=32`), 'small phone: message actions have a visible tap target');
+  await B.ev(`const css=document.documentElement.style;
+    css.setProperty('--safe-t','44px');css.setProperty('--safe-b','220px')`);
+  for (const action of ['emoji','share']) {
+    await B.click(`#tConv [data-a=${action}]`);
+    check(await B.until(`const el=document.querySelector('.cvpop'), b=el?.querySelector('.cvpopclose'), r=b?.getBoundingClientRect();
+      return el?.querySelector('input') && r?.width>=32 && r.height>=32 && r.top>=44 && el.getBoundingClientRect().bottom<=348 &&
+        b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`), `small phone: ${action} picker fits above keyboard, close reachable`);
+    await B.click('.cvpopclose');
+    check(await B.ev(`return !document.querySelector('.cvpop')`), `small phone: ${action} picker dismissed`);
+  }
+  await B.ev(`for(const prop of ['--safe-t','--safe-b'])document.documentElement.style.removeProperty(prop);
+    document.querySelector('#tConv .cvl [data-a=reply]').click()`);
+  check(await B.until(`const b=document.querySelector('#tConv [data-a=noreply]'),r=b?.getBoundingClientRect();
+    return r?.width>=32 && r.height>=32 && r.right<=innerWidth && b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),
+    'small phone: quoted message leaves room for cancel');
+  await B.click('#tConv [data-a=noreply]');
+  await B.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await B.size(1280, 860);
 
   // A new channel, only for full members.

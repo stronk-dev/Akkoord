@@ -14,9 +14,22 @@ const DATA = 'akkoord-data';
 const SHELL_URL = '/liedjes';
 const TIMEOUT = 4000;
 
-// Never cache: public token lookups, approval polling, auth, the live channel.
-// Publication can be withdrawn. Never replay recording metadata or audio offline.
-const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|account|devices|recover|recordings(?:\/|$))/;
+// Keep only the offline reader's inputs. Room links, discussions, notices,
+// recordings and new endpoints must never implicitly opt into storage.
+const READABLE = /^\/api\/(?:songs(?:\/\d+)?|sheets|setlists(?:\/\d+)?|members|me\/settings)$/;
+const IDENTITY = '/api/me';
+const prefix = DATA + '-member-';
+let epoch = 0;
+async function clearData() {
+  epoch++;
+  for (const key of await caches.keys()) if (key === DATA || key.startsWith(prefix)) await caches.delete(key);
+}
+async function account() {
+  const response = await (await caches.open(DATA)).match(IDENTITY);
+  if (!response) return '';
+  const me = await response.json();
+  return me?.workspace?.id && me.id ? me.workspace.id + '.' + me.id : '';
+}
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -29,17 +42,14 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('akkoord-shell-') && k !== SHELL) await caches.delete(k);
-    // Remove recording responses kept by earlier builds without touching song drafts.
-    const data = await caches.open(DATA);
-    for (const req of await data.keys()) {
-      if (/^\/api\/recordings(?:\/|$)/.test(new URL(req.url).pathname)) await data.delete(req);
-    }
+    // Drop the pre-allowlist, shared cache on the first upgrade.
+    if (!(await (await caches.open(DATA)).match('/owner-format-v2'))) await clearData();
     await self.clients.claim();
   })());
 });
 
 self.addEventListener('message', e => {
-  if (e.data === 'clear') e.waitUntil(caches.delete(DATA)); // logout: drop the band's data
+  if (e.data === 'clear') e.waitUntil(clearData()); // logout: drop the band's data
 });
 
 function withTimeout(p, ms) {
@@ -49,8 +59,8 @@ function withTimeout(p, ms) {
   });
 }
 
-async function offlineCopy(req) {
-  const hit = await (await caches.open(DATA)).match(req);
+async function offlineCopy(req, cache) {
+  const hit = cache && await cache.match(req);
   if (!hit) return new Response(JSON.stringify({ error: 'offline' }), { status: 503, headers: { 'Content-Type': 'application/json', 'X-Akkoord-Offline': '1' } });
   const h = new Headers(hit.headers);
   h.set('X-Akkoord-Offline', '1');
@@ -76,15 +86,44 @@ self.addEventListener('fetch', e => {
   }
 
   if (p.startsWith('/api/')) {
-    if (NO_CACHE.test(p)) return;
+    if (url.search || (p !== IDENTITY && !READABLE.test(p))) return;
+    const generation = epoch;
     e.respondWith((async () => {
-      try {
-        const res = await withTimeout(fetch(req), TIMEOUT);
-        if (res.ok) (await caches.open(DATA)).put(req, res.clone());
-        return res;
-      } catch {
-        return offlineCopy(req);
+      const expected = req.headers.get('X-Akkoord-Owner');
+      let res;
+      try { res = await withTimeout(fetch(req), TIMEOUT) }
+      catch {
+        const who = await account().catch(() => '');
+        if (!who || generation !== epoch || (expected && expected !== who) || (!expected && p !== IDENTITY)) return offlineCopy(req, null);
+        return offlineCopy(req, await caches.open(p === IDENTITY ? DATA : prefix + who));
       }
+      try {
+        if (generation !== epoch) return res;
+        if (res.status === 401) { await clearData(); return res }
+        const who = await account();
+        if (p === IDENTITY && res.ok) {
+          const me = await res.clone().json();
+          if (generation !== epoch) return res;
+          const next = me.workspace.id + '.' + me.id;
+          if (who && who !== next) await clearData();
+          // Only a signed-in member's explicit download enables private storage.
+          if (who !== next && !(expected === next && req.headers.get('X-Akkoord-Download') === '1')) return res;
+          const c = await caches.open(DATA);
+          await c.put('/owner-format-v2', new Response('1'));
+          await c.put(IDENTITY, res.clone());
+        } else if (who && who === expected && generation === epoch) {
+          const c = await caches.open(prefix + who);
+          if (res.ok) await c.put(req, res.clone());
+          else if ([403,404,410].includes(res.status)) await c.delete(req);
+        }
+      } catch {
+        // A storage failure must not turn a successful network read into a failure.
+        if (res.ok) {
+          const h = new Headers(res.headers); h.set('X-Akkoord-Cache-Failed','1');
+          return new Response(res.body,{status:res.status,headers:h});
+        }
+      }
+      return res;
     })());
     return;
   }

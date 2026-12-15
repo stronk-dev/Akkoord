@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSong } from './parse.ts';
-import { resolve, chordStrip, pick, libraryGrip, transposeSheet, type Grip } from './resolve.ts';
+import { renamedPicks, resolve, chordStrip, pick, libraryGrip, transposeSheet, type Grip } from './resolve.ts';
 
 const song = parseSong('C#m  x46654\n[Verse]\nF#m   C#m\nla la\n[Chorus]\nF#m  E/G#\nla la\n');
 const barre: Grip = { n: 'F#m', b: 2, f: [2, 4, 4, 2, 2, 2], g: [1, 3, 4, 1, 1, 1] };
@@ -73,4 +73,16 @@ test('grips are per instrument: a ukulele pick never shows for guitar, and the o
     assert.equal(resolve('F#m', null, sheet, song).source, 'library');
   } finally { useInstrument('guitar') }
   assert.equal(transposeSheet([{ ...uke, f: [2, 1, 2, 4] }], ['F#m'], ['Gm'], 1)[0].i, 'ukulele');
+});
+
+test('a section rename moves only unambiguous picks across instruments', () => {
+  const picks = [{ ...barre, s: 'Verse' }, open, { ...open, s: 'Verse', i: 'ukulele' }];
+  const renamed = parseSong('[Couplet]\nF#m  C#m\n\n[Chorus]\nF#m E/G#');
+  const moved = renamedPicks(song, renamed, picks);
+  assert.deepEqual(moved.map(g => g.s), ['Couplet', undefined, 'Couplet']);
+  assert.equal(picks[0].s, 'Verse');
+  for (const body of ['[Couplet]\nC#m F#m\n[Chorus]\nG', '[Couplet]\nF#m C#m\n[Couplet]\nG', '[Couplet]\nF#m C#m'])
+    assert.equal(renamedPicks(song, parseSong(body), picks), picks);
+  const existing = [...picks, { ...open, s: 'Couplet' }];
+  assert.equal(renamedPicks(song, renamed, existing), existing);
 });

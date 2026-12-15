@@ -75,12 +75,26 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		Body       string `json:"body"`
 		Base       int64  `json:"base"`
 		Checkpoint bool   `json:"checkpoint"`
+		Sheet      *struct {
+			ID     int64  `json:"id"`
+			Rev    int64  `json:"rev"`
+			Chords []Grip `json:"chords"`
+		} `json:"sheet"`
 	}
 	if !readJSON(w, r, &req) || !validSongBody(w, req.Body) {
 		return
 	}
 	m := member(r)
-	d, err := s.st.SaveSong(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body, req.Checkpoint)
+	var sheet *store.Sheet
+	if sh := req.Sheet; sh != nil {
+		_, body, msg := (&sheetReq{Chords: sh.Chords}).validate()
+		if msg != "" {
+			writeErr(w, http.StatusBadRequest, msg)
+			return
+		}
+		sheet = &store.Sheet{ID: sh.ID, Rev: sh.Rev, Body: body}
+	}
+	d, err := s.st.SaveSongWithSheet(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body, req.Checkpoint, sheet)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": songOut(d)})

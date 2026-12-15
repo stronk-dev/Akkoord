@@ -1,8 +1,9 @@
+import { batch } from './batch.ts';
 // Setlijsten: ordered songs and breaks for a gig or rehearsal. Each item can
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, esc, api, app, toast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, load, store, owner, removeStored, toast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
@@ -23,7 +24,7 @@ let sets: SetDoc[] = [];
 let cur: SetDoc | null = null;
 let songs: SongInfo[] = [];
 const docs = new Map<number, SongDoc>();
-let saveT = 0, saving = false, dirty = false, conflict: SetDoc | null = null;
+let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
@@ -40,7 +41,12 @@ async function refresh() {
 }
 async function loadDocs(ids: number[]) {
   const need = [...new Set(ids)].filter(id => !docs.has(id));
-  await Promise.all(need.map(async id => { const r = await api<SongDoc>('GET', `/api/songs/${id}`); if (r.ok) docs.set(id, r.j) }));
+  const ticket = opening, who = owner();
+  const current = () => opening === ticket && owner() === who;
+  await batch(need, async id => {
+    const r = await api<SongDoc>('GET', `/api/songs/${id}`);
+    if (r.ok && current()) docs.set(id, r.j);
+  }, current);
 }
 function duration(id?: number): number {
   const d = id ? docs.get(id) : null;
@@ -49,16 +55,36 @@ function duration(id?: number): number {
 }
 const factsOf = (id: number) => { const d = docs.get(id); return d ? factsOfBody(d.body) : null };
 
-function queueSave() { dirty = true; drawList(); clearTimeout(saveT); saveT = window.setTimeout(save, 600); $('lState').textContent = 'Niet opgeslagen…' }
-async function save() {
-  if (!cur || saving || conflict) return;
+const draftKey = (id: number) => `akkoord.set.draft.${owner()}.${id}`;
+const checkpoint = (c: SetDoc) => !!app.me && store(draftKey(c.id), c);
+function queueSave(delay = 600) {
   const c = cur;
-  saving = true; $('lState').textContent = 'Opslaan…';
-  const r = await api<any>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, rev: c.rev });
-  saving = false;
-  if (r.ok) { c.rev = r.j.rev; c.updated_at = r.j.updated_at; dirty = false; $('lState').textContent = 'Opgeslagen.'; drawList() }
-  else if (r.status === 409) { conflict = r.j.current; drawMain() }
-  else { $('lState').textContent = 'Offline? Ik probeer het zo opnieuw.'; saveT = window.setTimeout(save, 5000) }
+  if (!c) return;
+  dirty = true; ++serial; drawList(); clearTimeout(saveT);
+  saveT = window.setTimeout(() => { if (cur === c) void save() }, delay);
+  $('lState').textContent = checkpoint(c) ? 'Niet opgeslagen…' : 'Lokale kopie mislukt. Houd de pagina open.';
+}
+async function save() {
+  if (saving) return saving;
+  if (!cur || !dirty || conflict || !app.me) return;
+  clearTimeout(saveT);
+  const c = cur, version = serial, key = draftKey(c.id), snapshot = JSON.stringify(c);
+  $('lState').textContent = 'Opslaan…';
+  const request = api<SetDoc>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, rev: c.rev });
+  saving = request.then(() => {});
+  const r = await request;
+  saving = null;
+  if (cur !== c) return;
+  if (r.ok) {
+    c.rev = r.j.rev; c.updated_at = r.j.updated_at;
+    if (version !== serial) { queueSave(0); return }
+    if (JSON.stringify(load(key, null)) === snapshot) removeStored(key);
+    dirty = false; $('lState').textContent = 'Opgeslagen.'; drawList();
+  } else if (r.status === 409) { conflict = r.j.current; drawMain() }
+  else {
+    queueSave(5000);
+    $('lState').textContent = checkpoint(c) ? 'Lokaal bewaard. Ik probeer het opnieuw.' : 'Opslaan mislukt. Houd de pagina open.';
+  }
 }
 
 // ---------- list ----------
@@ -110,6 +136,7 @@ function drawMain() {
         <span class="sp"></span>
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
         ${app.me ? `<button data-a="listen" data-tip="De referentie-takes van de liedjes achter elkaar beluisteren (zonder referentie: de nieuwste take), in de speler onderin">${icon('listen')} Luisteren</button>` : ''}
+        <button data-a="options" aria-expanded="false">Meer opties</button>
         <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen liedjes, toegift)">${icon('check')} Gespeeld</button>
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
@@ -132,6 +159,14 @@ function drawResults() {
     .sort((a, b) => (+(b.status === 'klaar') - +(a.status === 'klaar')) || a.title.localeCompare(b.title, 'nl')).slice(0, 10);
   const box = $('lAddRes');
   box.hidden = !res.length || document.activeElement !== $('lAdd');
+  if (!box.hidden) {
+    const field = $('lAdd').getBoundingClientRect();
+    const area = box.closest('.setl')!.getBoundingClientRect();
+    const above = field.top - area.top;
+    const below = Math.min(area.bottom, visualViewport?.height ?? innerHeight) - field.bottom;
+    box.classList.toggle('above', above > below);
+    box.style.maxHeight = Math.min(340, Math.max(50, above, below) - 10) + 'px';
+  }
   box.innerHTML = res.map((s, i) => `<button data-add="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || 'Naamloos')}</b><span class="small">${esc([s.artist, s.key, STATUS[s.status]].filter(Boolean).join(' · '))}${cur?.items.some(it => it.song === s.id) ? ' · staat er al op' : ''}</span></button>`).join('');
 }
 function addSong(id: number) {
@@ -154,10 +189,26 @@ async function entries(from = 0): Promise<SetEntry[]> {
 }
 
 export async function openSet(id: number | null, push = true) {
-  if (dirty) await save();
-  conflict = null; fillSugg = null;
+  const seq = ++opening;
+  if (saving) await saving;
+  if (seq !== opening) return;
+  if (dirty && !conflict) await save();
+  if (seq !== opening || (dirty && cur && !checkpoint(cur))) return;
+  clearTimeout(saveT);
+  dirty = false; conflict = null; fillSugg = null;
   cur = id ? sets.find(s => s.id === id) ?? null : null;
-  if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (r.ok) cur = r.j }
+  if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return; if (r.ok) cur = r.j }
+  if (cur && app.me) {
+    const draft = load<SetDoc | null>(draftKey(cur.id), null);
+    if (draft) {
+      // The list may itself contain our in-memory edits. Compare against the server.
+      const current = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
+      if (seq !== opening) return;
+      if (current.ok && draft.rev !== current.j.rev) conflict = current.j;
+      Object.assign(cur, draft); dirty = true;
+      if (!conflict) { const c = cur; saveT = window.setTimeout(() => { if (cur === c) void save() }, 600) }
+    }
+  }
   if (push) history.pushState(null, '', cur ? `/setlijsten/${cur.id}` : '/setlijsten');
   document.title = `${cur ? cur.name || 'Setlijst' : 'Setlijsten'} · Akkoord`;
   $('vSets').classList.toggle('has-set', !!cur);
@@ -166,6 +217,9 @@ export async function openSet(id: number | null, push = true) {
 }
 
 function bind() {
+  const updateResults = () => { if (document.activeElement?.id === 'lAdd') drawResults() };
+  window.visualViewport?.addEventListener('resize', updateResults);
+  window.addEventListener('resize', updateResults);
   $('lNew').onclick = async () => {
     const r = await api<SetDoc>('POST', '/api/setlists', { name: '', items: [] });
     if (!r.ok) { toast('Maken lukte niet.', 5000, 'shake'); return }
@@ -205,6 +259,12 @@ function bind() {
     const b = t.closest<HTMLElement>('[data-a]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     const li = b.closest<HTMLElement>('[data-i]'), i = li ? +li.dataset.i! : -1, it = c.items[i];
     switch (b.dataset.a) {
+      case 'options': {
+        const open = b.getAttribute('aria-expanded') !== 'true';
+        b.setAttribute('aria-expanded', String(open));
+        b.textContent = open ? 'Minder opties' : 'Meer opties';
+        break;
+      }
       case 'up': case 'dn': it.transpose = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1))); if (!it.transpose) delete it.transpose; queueSave(); drawMain(); break;
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (j < 0 || j >= c.items.length) return; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; queueSave(); drawMain(); document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break }
       case 'rm': c.items.splice(i, 1); queueSave(); drawMain(); break;
@@ -229,10 +289,11 @@ function bind() {
       }
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;
       case 'del': arm(b, 'Echt verwijderen?', async () => {
-        await api('DELETE', `/api/setlists/${c.id}`); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast('Setlijst verwijderd.');
+        if (!(await api('DELETE', `/api/setlists/${c.id}`)).ok) { toast('Verwijderen mislukt.'); return }
+        removeStored(draftKey(c.id)); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast('Setlijst verwijderd.');
       }); break;
-      case 'theirs': if (conflict) { Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
-      case 'mine': if (conflict) { c.rev = conflict.rev; conflict = null; await save(); drawMain() } break;
+      case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
+      case 'mine': if (conflict) { c.rev = conflict.rev; conflict = null; checkpoint(c); await save(); drawMain() } break;
     }
   });
   // Drag to reorder.
@@ -281,13 +342,15 @@ export async function showSets(id: number | null) {
 }
 export function initSets() {
   bind();
-  on('me', () => { cur = null; sets = []; docs.clear() });
+  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; cur = null; sets = []; docs.clear(); drawList(); drawMain() });
+  addEventListener('online', () => { if (dirty) void save() });
+  addEventListener('beforeunload', e => { if (dirty && cur && !checkpoint(cur)) e.preventDefault() });
   const pull = async () => {
     if (document.hidden || !app.me || !$('vSets').classList.contains('active')) return;
     await refresh(); drawList();
     if (dirty || saving || !cur) return;
     const r = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
-    if (r.ok && cur && r.j.id === cur.id && r.j.rev !== cur.rev && !dirty) { Object.assign(cur, r.j); drawMain(); drawList() }
+    if (r.ok && cur && r.j.id === cur.id && r.j.rev > cur.rev && !dirty && !saving) { Object.assign(cur, r.j); drawMain(); drawList() }
   };
   addEventListener('visibilitychange', pull);
   onLive(e => { if (e.type === 'changed' && (e.topic === 'setlists' || e.topic === 'songs')) pull() });

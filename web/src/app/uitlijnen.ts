@@ -26,7 +26,15 @@ const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 const CSS = `
 #alignDlg{color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:18px;width:min(980px,96vw);max-height:94dvh;padding:0;box-shadow:0 12px 60px #0004}
 #alignDlg::backdrop{background:#15100c66}
-#alignDlg .alWrap{display:grid;gap:10px;padding:14px 16px 16px}
+#alignDlg .alWrap{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:0 16px 16px}
+#alignDlg .alHead{position:sticky;z-index:5;top:0;background:var(--bg);padding:8px 16px;margin-inline:-16px;border-bottom:1px solid var(--line)}
+#alignDlg .alHead .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+#alignDlg .alHead button{flex:none;min-height:38px;min-width:38px}
+@media(max-width:600px){
+  #alignDlg .alHead .small{order:1;flex:1 0 100%}
+  #alignDlg .alHead>.ic{display:none}
+}
+@media(max-height:400px){#alignDlg .alHead .small{display:none}}
 #alignDlg .alHead{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}#alignDlg .alHead h2{margin:0;font-size:18px}
 #alignDlg .ic{width:16px;height:16px;vertical-align:-3px}
 .alStage{overflow-x:auto;overscroll-behavior:contain;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px 10px}
@@ -55,8 +63,23 @@ const CSS = `
 .alLines button b{color:var(--acc)}
 .alLines button.doubt{box-shadow:inset 3px 0 0 #f5b400}
 #alignDlg .alMsg{min-height:1.2em}
+@media(max-width:600px){
+  #alignDlg .grp{min-width:0;max-width:100%;margin:0;padding:0;flex-wrap:wrap}
+  #alignDlg .grp:first-child{width:100%;display:grid;grid-template-columns:36px 36px minmax(0,1fr) auto 36px}
+  #alignDlg .grp:first-child b{grid-column:1/-1}
+  #alignDlg .grp b{overflow-wrap:anywhere}
+  #alignDlg .grp button{min-width:36px;min-height:36px;justify-content:center;padding-inline:5px}
+  #alignDlg .grp input.alName{width:100%;min-width:0;font-size:16px;padding-inline:6px}
+  #alignDlg .alLines{grid-template-columns:minmax(0,1fr)}
+  #alignDlg .alLines button{min-height:38px;text-overflow:ellipsis}
+  #alignDlg .alStage{padding:10px 8px}
+  #alignDlg .row>.small{overflow-wrap:anywhere}
+  #alignDlg [data-a=copy]{white-space:normal;overflow-wrap:anywhere}
+  #alignDlg :is([data-a=prev],[data-a=next]){padding-inline:6px}
+  #alignDlg .alMsg:empty{display:none}
+}
 @media (pointer:coarse){#alignDlg .kbd{display:none}}@media (pointer:fine){#alignDlg .touch{display:none}}
-@media (max-width:600px){#alignDlg{width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;border-radius:0;margin:0}#alignDlg .grp{border-right:0}}
+@media (max-width:600px){dialog#alignDlg{inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:var(--safe-w);max-width:var(--safe-w);height:var(--safe-h);max-height:var(--safe-h);border-radius:0;margin:0}#alignDlg .grp{border-right:0}}
 `;
 let cssDone = false;
 function css() { if (cssDone) return; cssDone = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -161,7 +184,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
       at = y.end;
     });
     ly += esc(p.lyric.slice(at)) + `<span class="alTrail" data-c="${p.lyric.replace(/\s+$/, '').length + 1}" data-tip="Na de laatste lettergreep"> </span>`;
-    const chips = toks.map((t, i) => `<button class="alChip${i === sel ? ' sel' : ''}${doubt.has(p.row) && t.chord ? ' doubt' : ''}" data-t="${i}" style="left:${t.col}ch" aria-label="Akkoord ${esc(t.text)}" ${ro ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
+    const chips = toks.map((t, i) => `<button class="alChip${i === sel ? ' sel' : ''}${doubt.has(p.row) && t.chord ? ' doubt' : ''}" data-t="${i}" tabindex="${i === sel ? 0 : -1}" style="left:${t.col}ch" aria-label="Akkoord ${esc(t.text)}" ${ro ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
     const targets = copyTargets(host.text(), p.row);
     const name = s.name || 'Liedje';
     dlg.innerHTML = `<div class="alWrap">
@@ -170,7 +193,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
         <button class="sm" data-a="redo" ${redo.length ? '' : 'disabled'} data-tip="Opnieuw (Ctrl+Shift+Z)" aria-label="Opnieuw">${icon('redo')}</button>
         <button class="sm" data-a="close" aria-label="Sluiten">${icon('x')}</button></div>
       <div class="alStage"><div class="alLine"><div class="alChords">${chips}</div><div class="alLyric">${ly}</div></div></div>
-      <span class="small">Sleep een akkoord naar een lettergreep, of tik een akkoord en daarna de lettergreep.<span class="kbd"> Pijltjes: per lettergreep · Alt+pijltje: per letter · Shift+pijltje: hele regel · Tab: volgend akkoord · ↑↓: regel · Ctrl+Z: terug.</span></span>
+      <span class="small">Sleep een akkoord naar een lettergreep, of tik een akkoord en daarna de lettergreep.<span class="kbd"> Pijltjes: per lettergreep · Alt+pijltje: per letter · Shift+pijltje: hele regel · Alt+PageDown / PageUp: ander akkoord · ↑↓: regel · Ctrl+Z: terug.</span></span>
       <div class="row">
         <span class="grp"><b class="small">Akkoord</b>
           <button class="sm" data-a="l" aria-label="Akkoord een lettergreep naar links" data-tip="Een lettergreep naar links (←)" ${ro ? 'disabled' : ''}>${icon('left')}</button>
@@ -299,7 +322,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
       else step(dir, e.altKey ? 'char' : 'syl');
       focusSel(); return;
     }
-    if (e.key === 'Tab') { e.preventDefault(); picked = true; sel = (sel + (e.shiftKey ? n - 1 : 1)) % n; draw(); focusSel(); return }
+    if (e.altKey && (e.key === 'PageDown' || e.key === 'PageUp')) { e.preventDefault(); picked = true; sel = (sel + (e.key === 'PageUp' ? n - 1 : 1)) % n; draw(); focusSel(); return }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       const s = c.s, nl = li + (e.key === 'ArrowUp' ? -1 : 1);

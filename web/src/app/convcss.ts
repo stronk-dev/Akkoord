@@ -55,7 +55,7 @@ const CSS = `
 .cvtb .q{font-size:17px;line-height:1}.cvtb .ol{font-size:12.5px;font-weight:700}
 .cvextra{gap:6px}
 .cvconfirm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:color-mix(in srgb,var(--acc) 12%,var(--bg));border-radius:8px;padding:6px 8px;font-size:13px}
-button.danger{background:var(--acc);border-color:var(--acc);color:#fff}
+.cvconfirm button.danger{background:#c33620;border-color:#c33620;color:#fff}
 .cvedit{display:grid;gap:6px}
 .cvedit textarea,.cvf textarea{width:100%;border:0;background:none;padding:8px 10px;resize:none;line-height:1.45;min-height:40px;max-height:40vh;outline:none;display:block}
 .cvedit textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg)}
@@ -81,6 +81,7 @@ button.danger{background:var(--acc);border-color:var(--acc);color:#fff}
 .cvctx{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .cvchip{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 9px;max-width:100%}
 .cvchip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cvchip button.lnk{display:grid;place-items:center;flex:none;min-width:32px;min-height:32px;padding:0;font-size:18px;border-radius:50%}
 .cvchip .ic{width:14px;height:14px;flex:none}
 .cvclosed{display:flex;gap:6px;align-items:center}
 .lnk{border:0;background:none;padding:0;min-height:0;color:var(--sup);font-size:13px;cursor:pointer}
@@ -109,6 +110,10 @@ button.cvctitle{color:inherit;font-size:15px}
 .cvrsvp .cnt{font-weight:700;margin-left:3px}
 /* popovers: emoji picker and Delen… */
 .pop.cvpop{max-width:none;padding:8px;gap:6px;z-index:70}
+.cvpopline{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.pop .cvpopclose{display:grid;place-items:center;flex:none;min-width:36px;min-height:36px;padding:0}
+.cvpop .cvpopclose .ic{width:18px;height:18px}
+.cvpopline input{flex:1;min-width:0}
 .cvemoji{width:min(344px,calc(100vw - 12px));grid-template-rows:auto auto 1fr auto;height:min(380px,70vh)}
 .cvemoji .emq,.cvshare input{width:100%}
 .emtabs{display:flex;gap:1px;overflow-x:auto;scrollbar-width:none}
@@ -148,7 +153,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkmain>header h2{margin:0;font-size:20px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkmain>header .sp{flex:1}.tkmain>header>.ic{width:20px;height:20px;color:var(--mut);flex:none}
 .tkmain>header .tkacts{display:flex;gap:6px;flex-wrap:wrap}
-.tkback{display:none}
+.tkmain>header .tkback{display:none}
 .tkpanel{max-width:820px;width:100%;display:grid;gap:10px;align-content:start}
 #tConv.tkpanel{max-width:none}
 .tkpanel h3{margin:10px 0 0;display:flex;gap:8px;align-items:center}
@@ -168,18 +173,67 @@ button.cvctitle{color:inherit;font-size:15px}
 .ntl button.unread{background:var(--card);border-color:var(--line)}
 .ntl button .ic{width:18px;height:18px;grid-row:span 2;color:var(--sup)}
 #insp .cvdock{background:var(--card)}
-@media (pointer:coarse){.cvbar{display:none!important}.cvr.add{opacity:1}.cvgt{opacity:1}}
+@media (pointer:coarse){
+  /* Keep a visible shortcut to the long-press menu. Leave the body and
+     attached cards at full width when the author row can hold the action. */
+  .cvm .cvbar{display:flex;top:2px;right:2px;background:none;border:0;padding:0;box-shadow:none}
+  .cvm .cvbar>:not([data-a=more]){display:none}
+  .cvm .cvbar [data-a=more]{width:34px;min-height:34px;color:var(--mut)}
+  .cvm:has(.cvbar) .cvh{padding-right:36px;min-height:30px;align-items:center;overflow-wrap:anywhere}
+  .cvm.cont:has(.cvbar) .cvmb{margin-right:36px;min-height:34px}
+  .cvr.add,.cvgt{opacity:1}
+  .cvq{min-height:32px}
+}
 @media (max-width:700px){
   #vTalk.active{grid-template-columns:minmax(0,1fr)}
   #vTalk.open .tkside{display:none}#vTalk:not(.open) .tkmain{display:none}
-  .tkback{display:inline-flex}
+  .tkmain>header .tkback{display:inline-flex;justify-content:center;min-height:38px;min-width:38px}
   .tkmain{padding:10px 10px 0}
-  .tkmain>header{top:-10px;margin-top:-10px;padding-top:10px}
+  .tkmain>header{top:-10px;margin-top:-10px;padding-block:6px;gap:4px 6px;flex-shrink:0}
+  .tkmain>header>.ic,.tkmain>header>.sp{display:none}
+  .tkmain>header h2{flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.2;font-size:17px;overflow-wrap:anywhere}
+  .tkmain>header:not(:has(.tkacts)) h2{white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+  .tkmain>header>.small{order:1;flex:0 0 100%;font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+  .tkmain>header .tkacts{gap:4px}
+  .tkmain>header .tkacts button{min-height:38px}
+  .tkmain:has(#tConv)>header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;row-gap:0}
+  .tkmain:has(#tConv)>header :is(.tkback,.tkacts){grid-row:1/3}
+  .tkmain:has(#tConv)>header .tkacts{grid-column:3}
+  .tkmain:has(#tConv)>header>.small{grid-column:2;white-space:normal;overflow-wrap:anywhere}
+  .tkmain:has(#tConv)>header>.small.tkspace{grid-column:1/-1;grid-row:3;max-height:3.75em;overflow:auto}
+  .tkmain:has(#tConv)>header:has(.tkspace) h2{grid-row:1/3}
+  .tkside .tch{min-height:42px}
+  .tkside h4 .btn{min-width:36px;min-height:36px;justify-content:center}
+  .tkcards a.grow{min-height:34px}
+  .tkmain,.tkpanel,.cv,.cvbox,.cvf{grid-template-columns:minmax(0,1fr)}
+  .cvmb{grid-template-columns:minmax(0,1fr)}
+  .cvta textarea,.cvedit textarea,.cvpop input{min-width:0;font-size:16px}
+  .cvac{max-width:calc(100% - 16px);max-height:min(200px,35dvh);overflow:auto}
+  .cvac button{white-space:normal;overflow-wrap:anywhere}
+  .cvemoji .emtabs button{flex:1;min-width:26px;min-height:34px;padding:0}
+  .cvemoji .emname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cvpop .shlist.plist{min-height:54px}
+  .cvpop .shlist .shopt .grow b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+  .cvcard .cvctitle{min-height:26px}
+  .cvpop.cvshare .shhead,.cvpop.cvemoji .cvpopline{position:sticky;top:0;background:var(--card);z-index:1}
+  .cvpop.cvshare{grid-template-rows:auto auto auto minmax(54px,1fr)}
+  .pop.cvpop{grid-template-columns:minmax(0,1fr)}
+  .cvpop .shtabs{justify-self:stretch}
+  .cvpop .shtabs button{min-height:34px;flex:1 0 max-content;padding-inline:3px;font-size:clamp(12px,3.35vw,13px)}
+  .cvjump{max-width:calc(100% - 16px)}
+  .cvsend{min-height:38px}
+  .cvf textarea{max-height:min(26dvh,calc(var(--safe-h,100dvh) * .28))}
+  .tkmain .tkpanel>p{margin:0}
+  #bTalk{margin-top:0}
+  #bTalk>h3:first-child{margin:0}
+  .tkmain .tkpanel label.check{min-height:36px}
+  .tkmain .tkpanel .actions button,.cv .cvtb{min-height:34px}
   .tkmain>header .tkacts .lbl{display:none}.tkmain>header .tkacts button{min-width:36px}
   .cvm{grid-template-columns:32px minmax(0,1fr);padding:6px 4px 4px}
   .cvm>.av{width:30px;height:30px}
   .cvtools .cvfmt{display:none}.cvtools.show .cvfmt{display:inline-flex}.cvaa{display:inline-flex}
   .cvhint{display:none}
+  .cvtools .cvtb{min-width:30px;padding:0 4px}
   .cvcard{max-width:100%}
 }
 body.kb nav.rail{display:none}

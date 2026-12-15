@@ -12,7 +12,7 @@ import { icon } from './icons.ts';
 import { showProfile, initProfile } from './profile.ts';
 import { showAccount, initAccount, logout } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
-import { warm } from './offline.ts';
+import { warm, clearOffline } from './offline.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount' };
@@ -113,7 +113,7 @@ function drawSettings() {
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
     `<h3>Dit apparaat</h3>
-    <div class="field"><span>Offline</span><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Dit gebeurt ook vanzelf op de achtergrond.">${icon('download')} Offline bewaren</button></div></div>
+    <div class="field"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
 }
 
@@ -142,12 +142,16 @@ export function initIk() {
       return;
     }
     const a = t.closest<HTMLButtonElement>('[data-ik]');
+    if (a?.dataset.ik === 'clearOffline') {
+      clearOffline(); toast('Offline kopieën worden gewist. Je eigen concepten blijven bewaard.');
+    }
     if (a?.dataset.ik === 'offline') {
       if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
       if (!app.me) { toast('Offline bewaren is voor de liedjes van je band. Meld je eerst aan.', 5000); return }
       a.disabled = true;
-      const n = await warm(true);
+      const n = await warm(true).catch(() => -1);
       a.disabled = false;
+      if (n < 0) { toast("Niet alles kon worden bewaard. Controleer je verbinding en opslag.", 6000, "shake"); return }
       toast(`${n} liedjes en je setlijsten staan klaar voor offline gebruik.`, 5000, 'nod');
     }
     if (a?.dataset.ik === 'widths') {

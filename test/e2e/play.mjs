@@ -40,6 +40,9 @@ try {
   check(await A.until(`return !!document.getElementById('dock')`), 'dock opens from the song links');
   check(await A.ev(`return !!document.querySelector('#dock [data-src=m0]') && !document.querySelector('script[src*="youtube"],script[src*="spotify"],iframe')`), 'YouTube link offered, nothing third-party loaded');
 
+  await A.ev(`window.open=(...args)=>{window.link=args}`);
+  await tap('#dock [data-src=m0]');
+  check(await A.ev(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && window.link[2]==='noopener,noreferrer' && !document.querySelector('iframe,script[src*="youtube"]') && !document.getElementById('dkHint').hidden`), 'external source opens separately, with a manual clock');
   // A 40 s silent WAV from this page, picked as a "device file".
   await A.ev(`
     const sr=8000,n=sr*40,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
