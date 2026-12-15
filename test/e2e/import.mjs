@@ -29,7 +29,12 @@ try {
   await a.click('#sInfo'); await a.click('[data-a=lookup]');
   check(await a.ev(`return !document.querySelector('#imLookup').hidden && document.querySelector('#imLookup [name=title]').value==='Fietspad' && !calls.length`),'lookup: prefilled, no automatic requests');
   await a.click('#imFind');
-  check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental disabled');
+  check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
+  await a.click('#imHits button:last-child');
+  check(await a.until(`const t=document.querySelector('#imBody').value;return t.includes('[Spel]') && t.includes('Duration: 0:20') && !t.includes('[Zang') && document.querySelector('#imMode').value==='new' && !document.querySelector('#imExtra').hidden && calls.length===1`),'instrumental: recording metadata without a lyric request');
+  await a.type('#imMode','duration');
+  check(await a.ev(`const t=document.querySelector('#imBody');return t.readOnly && t.value==='Duration: 0:20\\n'+${JSON.stringify(chart)}`),'instrumental: existing chart and tab preserved in duration preview');
+  await a.click('#imBack');
   await a.size(375,750);
   check(await a.ev(`const d=document.querySelector('#songImport');return d.scrollWidth<=d.clientWidth+1`),'lookup: mobile width');
   await a.click('#imHits button');
@@ -57,6 +62,11 @@ try {
     const field=document.querySelector(sel);field.files=dt.files;field.dispatchEvent(new Event('change'));
   };pickAudio('#imMatch')`);
   check(await a.until(`const t=document.querySelector('#imBody').value;return document.querySelector('#imMode').value==='audio' && t.includes('Am') && t.includes('Rood licht') && calls.length===2`),'audio: timed recording plus local chords, no extra lookups');
+  await a.click('#imBack');
+  await a.click('#imNoLyrics');
+  check(await a.ev(`return !document.querySelector('#imExtra').hidden && calls.length===2`),'instrumental: starting from a typed title needs no lookup');
+  await a.ev(`pickAudio('#imMatch',true)`);
+  check(await a.until(`const t=document.querySelector('#imBody').value;return document.querySelector('#imMode').value==='audio' && t.includes('Artist: Voorbeeld') && t.includes('[Schema A 2 @') && !t.includes('Line times:') && calls.length===2`),'instrumental: local audio builds a chord sheet without vocals');
   await a.click('#imClose');
   await a.until(`return !document.querySelector('#songImport')`);
   await a.click('#sImport'); await a.click('[data-tab=Audio]');

@@ -61,7 +61,8 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     box.addEventListener('click', stop, true);
     setTimeout(() => box.removeEventListener('click', stop, true), 400);
     if (!x.k) return;
-    h.move(x.row, x.tok, sourceCol(shownLyric(x.ly), x.col0 + x.k));
+    const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0);
+    h.move(x.row, x.tok, offset + sourceCol(shownLyric(x.ly), x.col0 + x.k));
   });
   box.addEventListener('pointercancel', reset);
 }

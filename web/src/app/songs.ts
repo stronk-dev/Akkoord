@@ -3,7 +3,8 @@
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { parseSong, arranged, type Song } from '../song/parse.ts';
-import { fit, paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
+import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
+import { paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
@@ -182,14 +183,15 @@ function sectionGrips(v: View): Map<string, StripItem[]> {
 }
 
 /** Pages for a frame, with grips on top / per section / not at all. */
-function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number) {
+function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number, scroll = false) {
   const n = notation(), w = diaW * settings.diaSize;
   const named = (items: StripItem[]) => items.map(i => ({ ...i, sym: showChord(i.sym, n) }));
-  let fr: Frame = frame, topHtml = '';
+  let fr: StageFrame = frame, topHtml = '';
   let secStrip: ((b: Block, colW: number) => { html: string; height: number }) | undefined;
   if (v.grips === 'top') {
     const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit);
-    fr = { ...frame, headExtra: st.height }; topHtml = st.html;
+    const inline = unit === 'px' && frame.width - 2 * frame.margin - st.width >= Math.max(360, frame.width * .4);
+    fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0 }; topHtml = st.html;
   } else if (v.grips === 'sections') {
     const per = sectionGrips(v), cache = new Map<string, { html: string; height: number }>();
     secStrip = (b, colW) => {
@@ -200,23 +202,26 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
     };
   }
   const nsec = notesSection(v.song), secs = nsec ? [nsec, ...shownSections(v)] : shownSections(v);
-  const f = fit(secs, fr, o, secStrip && ((b, colW) => secStrip!(b, colW).height));
+  const extra = secStrip && ((b: Block, colW: number) => secStrip!(b, colW).height);
+  const screen = unit === 'px' ? stageFit(secs, fr, o, scroll, extra, n) : undefined;
+  const f = screen ?? paperFit(secs, fr, o, extra, n);
+  if (screen) fr = { ...fr, height: screen.height };
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
-  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0 }) };
+  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0 }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
 
-/** The stage layout for this screen: the preview shows exactly this, scaled into the pane. */
-function stageLayout(v: View, scroll: boolean) {
-  const frame: Frame = { width: innerWidth, height: innerHeight, margin: 18, gutter: 32, headRows: headRows(v.song) };
+/** Use the same layout for the stage and its preview, with a narrower frame in continuous mode. */
+function stageLayout(v: View, scroll: boolean, width = innerWidth, height = innerHeight) {
+  const frame: Frame = { width, height, margin: 18, gutter: 32, headRows: headRows(v.song) };
   const k = settings.stageScale;
   // Pages: fill each screen (columns as needed). Scroll: one column at a steady size, read top to bottom.
   const o: FitOptions = scroll
     ? { minFont: 10 * k, readable: 24 * k, maxFont: 24 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
     : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
-  return layout(v, frame, o, 'px', Math.min(innerWidth, innerHeight) / 11);
+  return layout(v, frame, o, 'px', Math.min(width, height) / 11, scroll);
 }
 function pageNav(n: number) {
   const nav = document.createElement('div');
@@ -224,27 +229,32 @@ function pageNav(n: number) {
   nav.innerHTML = `<button data-pg="-1" aria-label="Vorige"${prevPage ? '' : ' disabled'}>${icon('left')}</button><span>${prevPage + 1} / ${n}</span><button data-pg="1" aria-label="Volgende"${prevPage < n - 1 ? '' : ' disabled'}>${icon('right')}</button>`;
   return nav;
 }
-/** Podium view in the sheet pane: what the stage will show on this screen, scaled to fit. */
+/** Preview stage pages at screen aspect ratio, or flow down a narrow editor pane. */
 function renderScreen(v: View) {
   const box = $('pages');
-  const scroll = stageMode() === 'scroll';
-  const { f, html } = stageLayout(v, scroll);
+  $<HTMLSelectElement>('pLayout').value = settings.stageLayout;
+  // A portrait editor pane would reduce a landscape preview to a tiny strip.
+  const tall = box.clientHeight > box.clientWidth * 1.1 && box.clientWidth > 0;
+  const continuous = stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
+  const width = continuous ? Math.max(180, box.clientWidth - 8) : innerWidth;
+  const { f, html, frame } = stageLayout(v, continuous, width);
+  const scroll = continuous || f.over;
   last = null;
-  box.classList.remove('across');
+  box.classList.remove('across', 'fitp', 'fita', 'fitw');
   box.classList.add('screen'); box.classList.toggle('scroll', scroll);
   // Pages: one whole screen fits the pane (like the stage, no scrolling), arrows flip.
   // Scroll: fit the width; the scrollbar gutter is always reserved so it can't change the width.
-  const W = box.clientWidth - 8, H = box.clientHeight - 8;
+  const W = Math.max(1, box.clientWidth - 8), H = Math.max(35, box.clientHeight - 8);
   const pages = [...(() => { const t = document.createElement('div'); t.innerHTML = html; return t.children })()] as HTMLElement[];
   const n = pages.length;
   prevPage = Math.max(0, Math.min(n - 1, prevPage));
-  const s = scroll ? Math.min(1, W / innerWidth) : Math.min(W / innerWidth, (H - (n > 1 ? 34 : 0)) / innerHeight);
+  const s = scroll ? Math.min(1, W / width) : Math.min(W / width, (H - (n > 1 ? 34 : 0)) / innerHeight);
   const top = box.scrollTop;
   box.replaceChildren(...pages.map((p, i) => {
     const w = document.createElement('div');
     w.className = 'pw';
     w.hidden = !scroll && i !== prevPage;
-    w.style.cssText = `width:${Math.floor(innerWidth * s)}px;height:${Math.floor(innerHeight * s)}px`;
+    w.style.cssText = `width:${Math.floor(width * s)}px;height:${Math.floor(frame.height * s)}px`;
     p.style.transform = `scale(${s})`;
     w.append(p);
     return w;
@@ -253,7 +263,7 @@ function renderScreen(v: View) {
   box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   const info = [`Podium · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
-  if (f.over) info.push('<b>past niet</b>');
+  if (f.over) info.push('te groot voor pagina’s');
   for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
   $('pInfo').innerHTML = info.join(' · ');
   highlight();
@@ -277,11 +287,11 @@ function render() {
   // Pagina: one whole page in view, flip with arrows / wheel. Alles: every page side by side
   // in view. Breedte: page width, scroll (gutter reserved so the scrollbar can't resize).
   const fit = view.fit, n = f.pages;
-  const bw = box.clientWidth - 16, bh = box.clientHeight - 24;
+  const bw = Math.max(1, box.clientWidth - 24), bh = Math.max(1, box.clientHeight - 28);
   prevPage = Math.max(0, Math.min(n - 1, prevPage));
   const s = fit === 'width' ? Math.min(1.5, bw / pageW)
-    : fit === 'all' ? Math.min(bh / pageH, (bw - 14 * (n - 1)) / (n * pageW))
-    : Math.min(bw / pageW, (bh - (n > 1 ? 34 : 0)) / pageH);
+    : fit === 'all' ? Math.max(0, Math.min(bh / pageH, (bw - 14 * (n - 1)) / (n * pageW)))
+    : Math.max(0, Math.min(bw / pageW, (bh - (n > 1 ? 40 : 0)) / pageH));
   box.classList.toggle('across', fit === 'all');
   box.classList.toggle('fitw', fit === 'width'); box.classList.toggle('fitp', fit === 'page'); box.classList.toggle('fita', fit === 'all');
   const top = box.scrollTop;
@@ -297,7 +307,7 @@ function render() {
     return w;
   }));
   if (fit === 'page' && n > 1) box.append(pageNav(n));
-  box.scrollTop = top;
+  box.scrollTop = fit === 'width' ? top : 0;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${f.font}pt`];
   if (f.over) w.push(`<b>past niet op ${o.maxPages} pagina${o.maxPages! > 1 ? "'s" : ''}</b>`);
@@ -771,12 +781,22 @@ function bindPanes() {
   $('pStrip').onclick = () => setPanes({ strip: !view.strip });
   $('pList').onclick = () => setPanes({ list: !view.list });
   // Sheet controls live on the sheet.
+  $('pLayout').onchange = () => {
+    prevPage = 0;
+    setSetting('stageLayout', $<HTMLSelectElement>('pLayout').value as typeof settings.stageLayout);
+  };
   $('pDia').addEventListener('input', () => setSetting('diaSize', +$<HTMLInputElement>('pDia').value));
   document.querySelector('.pctl')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
     if (b.dataset.sv) { view.sheet = b.dataset.sv as 'paper' | 'screen'; saveView(); drawPanes(); rerender() }
     if (b.dataset.pf) { view.fit = b.dataset.pf as typeof view.fit; prevPage = 0; saveView(); drawPanes(); rerender() }
+    if (b.dataset.ts && view.sheet === 'screen') {
+      const scales = [0.8, 1, 1.25, 1.5], scale = scales[scales.indexOf(settings.stageScale) + +b.dataset.ts];
+      if (scale) setSetting('stageScale', scale);
+      else toast(+b.dataset.ts < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet.');
+      return;
+    }
     if (b.dataset.ts) {
       const order = ['compact', 'normal', 'large', 'xl'] as const, i = order.indexOf(settings.textSize) + +b.dataset.ts;
       if (i >= 0 && i < order.length) setSetting('textSize', order[i]); else toast(i < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet; meer pagina’s toestaan kan onder ⋯ → Blad.');
@@ -1083,6 +1103,7 @@ function stageRender() {
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   scrolling = stageMode() === 'scroll';
   const { f, html } = stageLayout(v, scrolling);
+  scrolling ||= f.over;
   $('stageT').textContent = viewSemis ? `${viewSemis > 0 ? '+' : ''}${viewSemis}` : '±0';
   $('stageLay').textContent = { auto: 'Auto', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
