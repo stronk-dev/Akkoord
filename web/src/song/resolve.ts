@@ -1,0 +1,80 @@
+// Which grip does a chord in a song use? (docs/UX.md §2)
+//  1. the song's grepenset, entry for this section
+//  2. the song's grepenset, song-wide entry
+//  3. the grip table in the song text ("C#m  x46654")
+//  4. the library's first grip for that chord (not chosen yet)
+
+import { findChord } from '../music/find.ts';
+import { grips, norm, finger } from '../music/grips.ts';
+import { tokenize, bareToken } from './chord.ts';
+import type { Song, Section } from './parse.ts';
+
+export interface Grip { n: string; b: number; f: number[]; g: number[]; s?: string }
+export type Source = 'section' | 'song' | 'text' | 'library' | 'none';
+export interface Resolved { sym: string; grip: Grip | null; source: Source }
+
+const strip = (sym: string) => sym.replace(/^\((.*)\)$/, '$1');
+
+/** The library's first grip for a symbol; slash basses are ignored for the shape. */
+export function libraryGrip(sym: string): Grip | null {
+  const base = strip(sym).replace(/\/[A-G][#b♯♭]?$/, '');
+  const f = findChord(base);
+  if (!f) return null;
+  const g = grips(f.r, f.k)[0];
+  return g ? { ...g.c, f: g.c.f.slice(), g: g.c.g.slice(), n: sym } : null;
+}
+
+export function resolve(sym: string, section: string | null, sheet: Grip[], song: Song): Resolved {
+  if (section) {
+    const s = sheet.find(g => g.n === sym && g.s === section);
+    if (s) return { sym, grip: s, source: 'section' };
+  }
+  const w = sheet.find(g => g.n === sym && !g.s);
+  if (w) return { sym, grip: w, source: 'song' };
+  const t = song.grips.find(g => g.name === sym);
+  if (t) return { sym, grip: norm({ n: sym, b: 1, f: t.frets.slice(), g: finger(t.frets) }), source: 'text' };
+  const l = libraryGrip(sym);
+  return { sym, grip: l, source: l ? 'library' : 'none' };
+}
+
+/** Chords used in a section, in order of first use. */
+export function sectionChords(s: Section): string[] {
+  const out: string[] = [];
+  for (const l of s.lines)
+    if (l.kind === 'pair' || l.kind === 'chords')
+      for (const t of tokenize(l.chords)) {
+        const sym = strip(bareToken(t.text));
+        if (t.chord && !out.includes(sym)) out.push(sym);
+      }
+  return out;
+}
+
+export interface StripItem extends Resolved { section: string | null }
+
+/**
+ * The chord strip: every chord once, song-wide; plus an extra entry for each
+ * section that overrides it.
+ */
+export function chordStrip(song: Song, sheet: Grip[]): StripItem[] {
+  const out: StripItem[] = song.chords.map(sym => ({ ...resolve(sym, null, sheet, song), section: null }));
+  for (const sec of song.sections) {
+    if (!sec.name) continue;
+    for (const sym of sectionChords(sec)) {
+      const r = resolve(sym, sec.name, sheet, song);
+      if (r.source === 'section' && !out.some(o => o.sym === sym && o.section === sec.name))
+        out.push({ ...r, section: sec.name });
+    }
+  }
+  return out;
+}
+
+/** Set (or with grip=null, clear) the grip for sym, song-wide or for one section. */
+export function pick(sheet: Grip[], sym: string, grip: Grip | null, section: string | null = null): Grip[] {
+  const out = sheet.filter(g => !(g.n === sym && (g.s || null) === section));
+  if (grip) {
+    const e: Grip = { n: sym, b: grip.b, f: grip.f.slice(), g: grip.g.slice() };
+    if (section) e.s = section;
+    out.push(e);
+  }
+  return out;
+}
