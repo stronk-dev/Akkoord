@@ -1,0 +1,234 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Grip mirrors the app's chord object: name, base fret, frets, fingers.
+type Grip struct {
+	N string `json:"n"`
+	B int    `json:"b"`
+	F [6]int `json:"f"`
+	G [6]int `json:"g"`
+}
+
+type sheetBody struct {
+	Chords []Grip `json:"chords"`
+}
+
+type sheetReq struct {
+	Name   string `json:"name"`
+	Chords []Grip `json:"chords"`
+	Rev    int64  `json:"rev,omitempty"`
+}
+
+// validate applies the same limits as the app's clean().
+func (q *sheetReq) validate() (name string, body []byte, msg string) {
+	name = cleanName(q.Name, 60)
+	if len(q.Chords) > 200 {
+		return "", nil, "too many chords (max 200)"
+	}
+	chords := make([]Grip, len(q.Chords))
+	for i, c := range q.Chords {
+		c.N = cleanName(c.N, 30)
+		if c.B < 1 || c.B > 24 {
+			return "", nil, "chord " + strconv.Itoa(i) + ": base fret out of range"
+		}
+		for s := range 6 {
+			if c.F[s] < -1 || c.F[s] > 24 || c.G[s] < 0 || c.G[s] > 5 {
+				return "", nil, "chord " + strconv.Itoa(i) + ": fret or finger out of range"
+			}
+		}
+		chords[i] = c
+	}
+	body, _ = json.Marshal(sheetBody{Chords: chords})
+	return name, body, ""
+}
+
+// sheetOut flattens the stored body for the client.
+func sheetOut(sh store.Sheet) map[string]any {
+	var b sheetBody
+	json.Unmarshal(sh.Body, &b)
+	if b.Chords == nil {
+		b.Chords = []Grip{}
+	}
+	return map[string]any{"id": sh.ID, "name": sh.Name, "rev": sh.Rev, "chords": b.Chords, "updated_at": sh.UpdatedAt}
+}
+
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *server) listSheets(w http.ResponseWriter, r *http.Request) {
+	shs, err := s.st.Sheets(r.Context(), member(r).Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	out := make([]map[string]any, len(shs))
+	for i, sh := range shs {
+		out[i] = sheetOut(sh)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) getSheet(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	sh, err := s.st.Sheet(r.Context(), member(r).Workspace.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sheetOut(sh))
+}
+
+func (s *server) createSheet(w http.ResponseWriter, r *http.Request) {
+	var req sheetReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name, body, msg := req.validate()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	sh, err := s.st.CreateSheet(r.Context(), member(r).Workspace.ID, name, body)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, sheetOut(sh))
+}
+
+// putSheet requires the rev the client last saw. On a stale rev it answers 409
+// with the current sheet so the client can decide what to keep.
+func (s *server) putSheet(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req sheetReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Rev <= 0 {
+		writeErr(w, http.StatusBadRequest, "rev required")
+		return
+	}
+	name, body, msg := req.validate()
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	sh, err := s.st.UpdateSheet(r.Context(), member(r).Workspace.ID, id, req.Rev, name, body)
+	switch {
+	case errors.Is(err, store.ErrStale):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": sheetOut(sh)})
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, sheetOut(sh))
+	}
+}
+
+func (s *server) deleteSheet(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	rev := int64(-1)
+	if v := r.URL.Query().Get("rev"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "bad rev")
+			return
+		}
+		rev = n
+	}
+	err := s.st.DeleteSheet(r.Context(), member(r).Workspace.ID, id, rev)
+	switch {
+	case errors.Is(err, store.ErrStale):
+		writeErr(w, http.StatusConflict, "stale")
+	case errors.Is(err, store.ErrNotFound):
+		w.WriteHeader(http.StatusNoContent) // already gone
+	case err != nil:
+		serverErr(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *server) shareSheet(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if _, err := s.st.Sheet(r.Context(), m.Workspace.ID, id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		serverErr(w, err)
+		return
+	}
+	tok, err := s.st.CreateShareLink(r.Context(), store.ShareLink{
+		WorkspaceID: m.Workspace.ID, Kind: "voicing_sheet", TargetID: id, Rights: "view",
+	}, m.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"token": tok, "path": "/s/" + tok})
+}
+
+// getShared serves a share link's target without login. Voicing sheets carry
+// no lyrics, so view rights return them as-is.
+func (s *server) getShared(w http.ResponseWriter, r *http.Request) {
+	l, err := s.st.ResolveShareLink(r.Context(), r.PathValue("token"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "link invalid or expired")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	switch l.Kind {
+	case "voicing_sheet":
+		sh, err := s.st.Sheet(r.Context(), l.WorkspaceID, l.TargetID)
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusNotFound, "link invalid or expired")
+			return
+		}
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		out := sheetOut(sh)
+		writeJSON(w, http.StatusOK, map[string]any{"kind": "voicing_sheet", "rights": l.Rights,
+			"sheet": map[string]any{"name": out["name"], "chords": out["chords"]}})
+	default:
+		// Songs/setlists come later; never leak anything we don't know how to filter.
+		writeErr(w, http.StatusNotFound, "link invalid or expired")
+	}
+}
