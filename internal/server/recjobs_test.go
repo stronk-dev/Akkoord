@@ -161,6 +161,18 @@ func TestRecordingJobsWithFFmpeg(t *testing.T) {
 	if code := a.do("PUT", path, edit, &rec); code != 200 || rec.Duration != 3 || rec.Chapters[1].End != 3 {
 		t.Fatalf("save after measuring = %d %+v", code, rec)
 	}
+	// A save made on the browser's shorter idea of the length: what reached its end reaches the measured one.
+	orig := edit
+	edit = map[string]any{"name": "Repetitie", "day": "2026-12-12", "state": "draft", "duration": 2.95, "rev": rec.Rev,
+		"chapters": []any{map[string]any{"start": 0.5, "end": 2.5, "title": "Een"}}, "skips": []any{map[string]any{"start": 2.5, "end": 2.95}}}
+	if code := a.do("PUT", path, edit, &rec); code != 200 || rec.Duration != 3 || len(rec.Skips) != 1 || rec.Skips[0].End != 3 || rec.Chapters[0].End != 2.5 {
+		t.Fatalf("save on a shorter length = %d %+v %+v", code, rec.Chapters, rec.Skips)
+	}
+	edit = orig
+	edit["rev"] = rec.Rev
+	if code := a.do("PUT", path, edit, &rec); code != 200 {
+		t.Fatalf("restore = %d", code)
+	}
 
 	// Peaks: the levels, then a range of one level.
 	var lv struct {
@@ -389,5 +401,26 @@ func TestCondenser(t *testing.T) {
 	out2 := c2.push(make([]float32, 2*1900), nil)
 	if pad := c2.finish(); len(out2)+len(pad) != 2*2000 {
 		t.Fatalf("padded %d + %d", len(out2), len(pad))
+	}
+}
+
+func TestAnchor(t *testing.T) {
+	q := recReq{Chapters: []recChapter{{Start: 10, End: 60}, {Start: 70, End: 130}}, Skips: []recSpan{{Start: 0, End: 10}, {Start: 130, End: 144}}}
+	q.anchor(144, 144.6) // the server measured a little longer: the trailing skip follows
+	if q.Skips[1].End != 144.6 || q.Chapters[1].End != 130 {
+		t.Fatalf("longer: %+v %+v", q.Chapters, q.Skips)
+	}
+	q.anchor(144.6, 143.9) // shorter: clipped
+	if q.Skips[1].End != 143.9 {
+		t.Fatalf("shorter: %+v", q.Skips)
+	}
+	q.anchor(143.9, 200) // far off: not stretched (only clipped)
+	if q.Skips[1].End != 143.9 {
+		t.Fatalf("far: %+v", q.Skips)
+	}
+	m := recReq{Chapters: []recChapter{{Start: 70, End: 130}}}
+	m.anchor(130, 130.05) // a song played to the end stays whole
+	if m.Chapters[0].End != 130.05 {
+		t.Fatalf("song to the end: %+v", m.Chapters)
 	}
 }

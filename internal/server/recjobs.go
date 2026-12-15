@@ -424,8 +424,9 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 	return fmt.Errorf("unknown job %q", q.Kind)
 }
 
-// measured stores a duration the server measured and clamps chapters and
-// skips the browser placed past it (without a rev bump: see store.SetSpans).
+// measured stores a duration the server measured, clamps chapters and skips
+// the browser placed past it and stretches those that reached the browser's
+// end to the measured one (recReq.anchor; without a rev bump: see store.SetSpans).
 func (s *server) measured(ctx context.Context, ws, id int64, dur float64) error {
 	dur = roundMS(dur)
 	for try := 0; try < 5; try++ {
@@ -438,7 +439,7 @@ func (s *server) measured(ctx context.Context, ws, id int64, dur float64) error 
 		json.Unmarshal(rec.Skips, &q.Skips)
 		nc, ns := len(q.Chapters), len(q.Skips)
 		before, _ := json.Marshal([]any{q.Chapters, q.Skips})
-		q.clip(dur)
+		q.anchor(rec.Duration, dur)
 		after, _ := json.Marshal([]any{q.Chapters, q.Skips})
 		if nc == len(q.Chapters) && ns == len(q.Skips) && string(before) == string(after) {
 			break

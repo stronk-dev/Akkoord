@@ -253,18 +253,23 @@ export function propose(labels: Label[], duration: number, o: ProposeOpts = {}, 
   const chapters: Chapter[] = runs.filter(r => r.end - r.start >= minMusic).map((r, i) => ({
     start: round(Math.max(0, r.start - pad)), end: round(Math.min(duration, r.end + pad)), title: `Nummer ${i + 1}`,
   }));
-  return { chapters, skips: complement(chapters, duration, minSkip) };
+  // Silence before the first song and after the last one is always skipped, however short:
+  // a played sliver at either end is never what the band wants to hear.
+  return { chapters, skips: complement(chapters, duration, minSkip, 0) };
 }
 
-/** The parts of [0, duration] outside the spans, at least minLen long. */
-export function complement(spans: Span[], duration: number, minLen = 0): Span[] {
+/**
+ * The parts of [0, duration] outside the spans, at least minLen long; the
+ * part before the first span and after the last at least edgeMin long.
+ */
+export function complement(spans: Span[], duration: number, minLen = 0, edgeMin = minLen): Span[] {
   const out: Span[] = [];
   let t = 0;
-  for (const s of spans) {
-    if (s.start - t >= Math.max(minLen, 1e-6)) out.push({ start: round(t), end: round(s.start) });
+  for (const [i, s] of spans.entries()) {
+    if (s.start - t >= Math.max(i ? minLen : edgeMin, 1e-3)) out.push({ start: round(t), end: round(s.start) });
     t = Math.max(t, s.end);
   }
-  if (duration - t >= Math.max(minLen, 1e-6)) out.push({ start: round(t), end: round(duration) });
+  if (duration - t >= Math.max(spans.length ? edgeMin : minLen, 1e-3)) out.push({ start: round(t), end: round(duration) });
   return out;
 }
 

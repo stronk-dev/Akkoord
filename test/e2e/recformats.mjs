@@ -3,8 +3,16 @@
 // Ogg Opus, Ogg Vorbis, WebM Opus) is uploaded, analysed again from the
 // server copy in pieces of 4 KB, and exported as WAV. The export must be as
 // long as the file and continuous: no silent gaps and no jumps where pieces meet.
+// Then a session with short silence before the first song and after the last
+// (made by ffmpeg as MP3 and M4A) is uploaded through the page: both ends must
+// come out as skipped pauses reaching the ends, every song selectable in the
+// publish dialog; and a stored document with a played tail is repaired on open.
 // usage: node test/e2e/recformats.mjs <baseURL> <invite>
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { toSegments } from '../../web/src/music/timeline.ts';
 import { page as newPage, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 const FILES = ['tone.mp3', 'tone.aac', 'tone.m4a', 'tone-frag.m4a', 'tone.flac', 'tone.opus.ogg', 'tone.vorbis.ogg', 'tone.webm'];
@@ -42,6 +50,51 @@ try {
     check(w && Math.abs(w.seconds - rec.duration) < 0.05 && w.gap < 0.003 && w.jump < 5000, `${name}: exported WAV is continuous`, w ?? await A.ev(`return [location.pathname, document.getElementById('rExport')?.textContent.replace(/\\s+/g,' ').slice(0,300)]`));
     await A.click('[data-a=export]');
   }
+
+  // ----- trailing (and leading) silence: one skipped pause to the true end -----
+  let ff = true;
+  try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }) } catch { ff = false }
+  if (ff) {
+    await A.ev(`localStorage.removeItem('akkoord.test.piece')`);
+    const dir = mkdtempSync(join(tmpdir(), 'akk-tail-'));
+    try {
+      // 1 s silence, a song (1-51 s), 9 s silence, a song (60-110 s), 1.2 s silence: both ends shorter than the shortest skip
+      const E = '0.15*(sin(2*PI*220*t)+sin(2*PI*277*t)+sin(2*PI*330*t))*(1+0.3*sin(2*PI*2*t))+0.6*sin(2*PI*60*t)*exp(-20*mod(t,0.5))+0.3*(random(0)-0.5)*exp(-40*mod(t+0.25,0.5))';
+      const wav = join(dir, 'sessie.wav');
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='(${E})*(between(t,1,51)+between(t,60,110))+0.003*(random(1)-0.5)':s=44100:d=111.2`, '-ac', '2', wav]);
+      const files = [['sessie.mp3', ['-c:a', 'libmp3lame', '-b:a', '96k']], ['sessie.m4a', ['-c:a', 'aac', '-b:a', '96k']]];
+      for (const [name, args] of files) {
+        execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', wav, ...args, join(dir, name)]);
+        await A.go('/opnames');
+        await A.click('#rNew');
+        await A.until(`return document.getElementById('rFile')`);
+        const { root } = await A.send('DOM.getDocument', { depth: -1 });
+        const { nodeId } = await A.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#rFile' });
+        await A.send('DOM.setFileInputFiles', { nodeId, files: [join(dir, name)] });
+        await A.until(`return !document.querySelector('#rForm [type=submit]').disabled`);
+        await A.click('#rForm [type=submit]');
+        const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname);return m&&+m[1]`, 8000);
+        const r = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.probed&&r.peak_rate&&r.chapters.length===2&&r`, 90000);
+        const segs = r ? toSegments(r, r.duration) : [];
+        const first = segs[0], last = segs[segs.length - 1];
+        check(r && first.kind === 'pause' && first.skip && first.start === 0 && last.kind === 'pause' && last.skip && last.end === r.duration && segs.filter(s => s.kind === 'pause' && !s.skip).length === 0,
+          `${name}: silence before the first song and after the last is skipped, the last skip reaching the measured end`, r && { d: r.duration, segs: segs.map(s => `${s.kind}${s.skip ? '-' : '+'}${s.start}-${s.end}`) });
+        // A stored document with a played tail (older analyses, or a duration measured longer later) is repaired on open.
+        await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();r.skips[r.skips.length-1].end=Math.round((r.duration-0.6)*1000)/1000;r.skips.shift();
+          await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({...r,rev:r.rev})})`);
+        await A.go('/opnames/' + id);
+        const fixed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();const k=r.skips;return k.length===3&&k[0].start===0&&k[2].end===r.duration&&r`, 10000);
+        check(fixed && JSON.stringify(fixed.chapters.map(c => [c.start, c.end])) === JSON.stringify(r.chapters.map(c => [c.start, c.end])), `${name}: a played tail and lead-in are skipped on open, the chapters untouched`, fixed?.skips ?? await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).skips`));
+        // Every song is selectable in the publish dialog, with its length.
+        await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`, 10000);
+        await A.click('#rMain [data-a=edpub]');
+        await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
+        const dlg = await A.ev(`return [...document.querySelectorAll('#rReview .rReviewList label')].map(l=>({on:!l.querySelector('input').disabled,len:l.querySelector('.rtime').textContent}))`);
+        check(dlg.length === 2 && dlg.every(x => x.on && /^0:[45]\d$/.test(x.len)), `${name}: every song is selectable in the publish dialog, with its length`, dlg);
+        await A.ev(`document.querySelector('#rReview [data-pick=cancel]').click()`);
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  } else console.log('skip trailing-silence uploads: no ffmpeg');
   finish();
 } catch (e) {
   finish(e);

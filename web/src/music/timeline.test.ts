@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toSegments, fromSegments, segAt, split, merge, setSkip, link, toSong, remove, moveBoundary, boundaryNear, paint,
-  suggestions, accept, adopt, renumber, findSeg, segName, type Doc, type TChapter,
+  suggestions, accept, adopt, renumber, findSeg, segName, reanchor, closeEdges, audible, endTol, type Doc, type TChapter,
 } from './timeline.ts';
 
 // 0-10 talk (skipped), 10-60 song A, 60-70 pause (skipped), 70-120 song B, 120-130 tail (played)
@@ -165,4 +165,57 @@ test('renumber and findSeg', () => {
   assert.deepEqual(renumber(chs).map(c => c.title), ['Nummer 1', 'Mijn lied', 'Nummer 3']);
   assert.equal(findSeg(toSegments(base(), D), { start: 60, end: 70 }), 2);
   assert.equal(findSeg([], null), -1);
+});
+
+// A session as the analysis proposes it on 144 s: lead-in, two songs, trailing silence skipped.
+const session = (): Doc => ({
+  chapters: [{ start: 1.5, end: 62.5, title: 'Nummer 1', id: 'aaaa1111' }, { start: 71.5, end: 132.5, title: 'Nummer 2', id: 'bbbb2222' }],
+  skips: [{ start: 0, end: 1.5 }, { start: 62.5, end: 71.5 }, { start: 132.5, end: 144 }],
+});
+const tail = (d: Doc, D: number) => { const s = toSegments(d, D); return s[s.length - 1] };
+
+test('reanchor: the server measured a longer recording; the trailing skip still reaches the end', () => {
+  // without it the last 0.6 s would be a played pause
+  const bad = tail(session(), 144.6);
+  assert.ok(bad.kind === 'pause' && !bad.skip && bad.start === 144);
+  const d = reanchor(session(), 144, 144.6)!;
+  assert.deepEqual(d.skips[2], { start: 132.5, end: 144.6 });
+  assert.deepEqual(d.chapters, session().chapters); // chapters that did not reach the end are untouched
+  const t = tail(d, 144.6);
+  assert.ok(t.kind === 'pause' && t.skip && t.start === 132.5 && t.end === 144.6);
+  // shorter: clipped, still to the end
+  assert.deepEqual(reanchor(session(), 144, 143.95)!.skips[2], { start: 132.5, end: 143.95 });
+  // a song played to the very end stays whole (and keeps its markers)
+  const end: Doc = { chapters: [{ start: 70, end: 130, title: 'Slot', marks: [{ t: 129, label: 'x' }] }], skips: [{ start: 0, end: 70 }] };
+  assert.equal(reanchor(end, 130, 130.08)!.chapters[0].end, 130.08);
+  // far off (another file?): only clipped, never stretched over unheard audio
+  assert.equal(reanchor(session(), 144, 200), null);
+  assert.equal(reanchor(session(), 144, 144), null);
+  assert.ok(endTol(10800) > 30 && endTol(60) === 2);
+});
+
+test('closeEdges: a played sliver at either end becomes skipped; chapters never change', () => {
+  // the tail a longer measured duration uncovered, next to the trailing skip
+  const d = closeEdges(session(), 144.6)!;
+  assert.deepEqual(d.skips[2], { start: 132.5, end: 144.6 });
+  assert.deepEqual(d.chapters, session().chapters);
+  // the old analysis left 0.5 s before the first song and 1 s after the last played (shorter than its shortest skip)
+  const old: Doc = { chapters: session().chapters, skips: [{ start: 62.5, end: 71.5 }] };
+  const fixed = closeEdges(old, 133.5)!;
+  assert.deepEqual(fixed.skips, [{ start: 0, end: 1.5 }, { start: 62.5, end: 71.5 }, { start: 132.5, end: 133.5 }]);
+  // not when it is loud (the caller looks at the waveform), or long, or already fine
+  assert.equal(closeEdges(old, 133.5, () => false), null);
+  assert.equal(closeEdges({ chapters: old.chapters, skips: [{ start: 0, end: 1.5 }, ...old.skips] }, 150), null);
+  assert.equal(closeEdges(session(), 144), null);
+  assert.equal(closeEdges({ chapters: [], skips: [] }, 10), null);
+});
+
+test('audible: what each chapter adds, from the segments; a real song is never 0', () => {
+  const d = closeEdges(session(), 144.6)!;
+  assert.deepEqual(audible(d, 144.6), [61, 61]);
+  // a skip inside a song counts out; a chapter wholly skipped is 0
+  assert.deepEqual(audible({ chapters: session().chapters, skips: [{ start: 10, end: 20 }, { start: 71.5, end: 132.5 }] }, 144), [51, 0]);
+  // a stored duration that came out short (or is unknown) does not hide the last song
+  assert.deepEqual(audible(session(), 70), [61, 61]);
+  assert.deepEqual(audible(session(), 0), [61, 61]);
 });
