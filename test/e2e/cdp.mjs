@@ -46,12 +46,17 @@ ws.onmessage = ev => {
 };
 const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) });
 
-export async function page(BASE, context = null) {
-  const { browserContextId } = context ?? await send('Target.createBrowserContext');
+// opts.with: another page whose browser context (cookies, storage, service
+// worker) this one shares, like a second tab of the same browser; or
+// opts.browserContextId directly.
+export async function page(BASE, opts = {}) {
+  opts ??= {};
+  const { browserContextId } = opts.with ? { browserContextId: opts.with.ctx } : opts.browserContextId ? opts : await send('Target.createBrowserContext');
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   await send('Runtime.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
   const p = {
+    ctx: browserContextId,
     newTab: () => page(BASE, { browserContextId }),
     closeTab: () => send('Target.closeTarget', { targetId }),
     send: (method, params = {}) => send(method, params, sessionId),

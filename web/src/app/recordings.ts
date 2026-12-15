@@ -21,7 +21,7 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -150,7 +150,7 @@ const pillsOf = (r: Rec, omit: PillKind[] = []) => {
 };
 /** A song's key facts for a mapped take (never its text). */
 const factsOf = (id?: number) => { const s = id ? songs.find(x => x.id === id) : undefined; return s ? songFacts(s) : '' };
-const audioUrl = (id: number) => `/api/recordings/${id}/audio`;
+const audioUrl = (id: number) => bp(`/api/recordings/${id}/audio`);
 const mine = () => !!cur && P.playing()?.id === cur.id;
 const now = () => mine() ? P.pos() : idleT;
 const dur = () => cur ? (cur.duration || (mine() ? P.duration() : 0)) : 0;

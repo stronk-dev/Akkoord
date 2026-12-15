@@ -56,7 +56,7 @@ try {
   await A.click(`.pday[data-day="${DAY}"] .dn`);
   check(await A.until(`return !!document.querySelector('#plRecs a[href="/opnames?dag=${DAY}"]')`), 'planner day: recordings section with an add link');
   await A.click(`#plRecs a[href="/opnames?dag=${DAY}"]`);
-  check(await A.until(`return location.pathname==='/opnames'&&document.getElementById('vRec').classList.contains('active')&&document.querySelector('#rForm [name=day]')?.value==='${DAY}'`), 'add link opens the upload form for that day');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.getElementById('vRec').classList.contains('active')&&document.querySelector('#rForm [name=day]')?.value==='${DAY}'`), 'add link opens the upload form for that day');
   check(await A.ev(`return document.querySelector('[data-nav=opnames]').classList.contains('on')`), 'rail: Opnames is on');
 
   // Pick the file; the form keeps the planner's day and picks its only event.
@@ -66,7 +66,7 @@ try {
     await A.ev(`const f=document.getElementById('rForm');return f&&[f.querySelector('[name=event]').value,f.querySelector('[name=day]').value,f.querySelector('[name=name]').value]`));
   await A.ev(`window.__chunks=[];const f0=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('/chunk'))window.__chunks.push(String(u));return f0(u,o)}`);
   await A.click('#rForm [type=submit]');
-  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname);return m&&+m[1]`, 8000);
+  const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]`, 8000);
   check(id > 0, 'upload starts: URL points at the recording', id);
 
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length&&r.peaks.length&&r`, 60000);
@@ -78,7 +78,7 @@ try {
   check(chs.length === 2 && Math.abs(chs[0].start - 15) < 3 && Math.abs(chs[0].end - 65) < 3 && Math.abs(chs[1].start - 80) < 3 && chs[1].end > 127, 'analysis: two songs as chapters', chs);
   check(skips.length >= 2 && skips.some(s => s.start < 1 && Math.abs(s.end - 15) < 3) && skips.some(s => Math.abs(s.start - 65) < 3 && Math.abs(s.end - 80) < 3), 'analysis: the talk and silence as skips', skips);
   check(rec && rec.peaks.length > 100 && rec.peaks.length <= 8000, 'waveform peaks stored', rec?.peaks.length);
-  check(await A.until(`return location.pathname==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&[...document.querySelectorAll('#reSide .re-segs [data-si]')].filter(b=>b.textContent.startsWith('Nummer')).length===2`), 'after the upload the editor opens with the songs');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&[...document.querySelectorAll('#reSide .re-segs [data-si]')].filter(b=>b.textContent.startsWith('Nummer')).length===2`), 'after the upload the editor opens with the songs');
 
   // Chapters get the setlist's songs, in order, breaks skipped.
   await A.click('[data-e=assign]');
@@ -183,7 +183,7 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>/publiceerde 1 take/.test(l.textContent))`), 'the bell: "Anna publiceerde 1 take"');
   await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>/publiceerde/.test(b.textContent)).click()`);
-  check(await B.until(`return location.pathname==='/opnames/sessie/${batch}'&&document.querySelector('#rMain .rbtakes a[href="/opnames/${take.id}"]')`), 'the notice opens the sessie with its take');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/${batch}'&&document.querySelector('#rMain .rbtakes a[href="/opnames/${take.id}"]')`), 'the notice opens the sessie with its take');
   check(!(await B.ev(`return document.getElementById('rMain').textContent.includes('Eerste nummer')`)), 'the sessie shows nothing of the source (its other song)');
   await B.click('#rMain [data-a=ball]');
   check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&!document.getElementById('recMini').hidden`, 8000), 'Alles afspelen: the takes play in the mini player');
@@ -241,7 +241,7 @@ try {
   await A.ev(`document.querySelector('#sLinks [data-play]').click()`);
   check(await A.until(`return document.querySelector('#dkSrc [data-src=ref]')?.textContent.includes('Referentie-take')`), 'Meespelen offers the reference take');
   await A.click('#dkSrc [data-src=ref]');
-  check(await A.until(`return document.getElementById('plAudio')?.src.includes('/api/recordings/${take.id}/audio')`), 'Meespelen plays the reference take');
+  check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${take.id}/audio')`), 'Meespelen plays the reference take');
   await A.ev(`document.querySelector('#dock [data-a=close]')?.click()`);
   // J6/Q9: "Luisteren" on the setlist plays the songs' takes in order (the reference; the newest otherwise).
   await B.go('/setlijsten/' + set.id);
@@ -296,7 +296,7 @@ try {
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
     // The sessie page and the card.
     await B.go('/opnames/sessie/' + batch);
-    check(await B.until(`const a=document.querySelector('#rMain .rbtakes a[href="/opnames/${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.closest('li').querySelector('.tpill')`), 'sessie page: the take with its subtitle and pills', await B.ev(`return [location.pathname, document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
+    check(await B.until(`const a=document.querySelector('#rMain .rbtakes a[href="/opnames/${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.closest('li').querySelector('.tpill')`), 'sessie page: the take with its subtitle and pills', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
     await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
     await B.go('/overleg/' + alg);
     check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Sessie ')))`), 'Overleg card: name, subtitle and pills');
@@ -306,11 +306,11 @@ try {
     check(await B.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.getAttribute('href').startsWith('/opnames/${warm.id}'));return o&&o.querySelector('b').textContent==='Eerste nummer'&&o.querySelector('.tsub')?.textContent==='warmup'&&o.querySelector('.tpill')`), 'search: the take by its song, subtitle and pills');
     // A pill navigates (and closes the search).
     await B.ev(`[...document.querySelectorAll('#srch .tpill[data-href^="/setlijsten/"]')][0].click()`);
-    check(await B.until(`return location.pathname==='/setlijsten/${set.id}'&&document.getElementById('srch').hidden`), 'clicking the setlist pill opens the setlist');
+    check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten/${set.id}'&&document.getElementById('srch').hidden`), 'clicking the setlist pill opens the setlist');
     await B.go('/opnames/' + warm.id);
     await B.until(`return document.querySelector('#rMain .rpills .tpill[data-href^="/liedjes/"]')`);
     await B.ev(`document.querySelector('#rMain .rpills .tpill[data-href^="/liedjes/"]').click()`);
-    check(await B.until(`return location.pathname==='/liedjes/${s1.id}'`), 'clicking the song pill opens the song');
+    check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/liedjes/${s1.id}'`), 'clicking the song pill opens the song');
     // The mini player carries the name and the pills.
     await B.go('/opnames/' + warm.id);
     await B.until(`return document.getElementById('rPlay')`);
@@ -440,12 +440,12 @@ try {
   await B.send('Runtime.evaluate', { expression: `document.querySelector('#sRecs [data-rp="0"]').click()`, userGesture: true });
   check(await B.until(`return !${au}.paused&&!document.getElementById('recMini').hidden`), 'playing a take shows the mini player');
   await B.click('[data-nav=setlijsten]');
-  await B.until(`return location.pathname==='/setlijsten'`);
+  await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten'`);
   const t1 = await B.ev(`return ${au}.currentTime`); await sleep(800);
   check(await B.ev(`return !${au}.paused&&${au}.currentTime>${t1}&&!document.getElementById('recMini').hidden&&document.getElementById('recMini').textContent.includes('Tweede nummer')`), 'still playing in the mini player on another view',
     await B.ev(`return [${au}.paused,${au}.currentTime,document.getElementById('recMini').textContent]`));
   await B.click('#recMini .rmt');
-  check(await B.until(`return location.pathname==='/opnames/${take.id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${take.id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
   await B.ev(`${au}.pause()`);
   await B.go('/opnames/' + id);
   await B.until(`return document.querySelector('[data-a=export]')`);
@@ -462,9 +462,9 @@ try {
   check(wav && wav.rate === 22050 && wav.ch === 1 && Math.abs(wav.seconds - expect) < 0.01 && wav.first === 0 && /ingekort\.wav$/.test(wav.name), 'condensed WAV: the length without the skips, fading in', { wav, expect, keep });
   const short = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.state!=='uploading'&&r.short`, 30000);
   check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
+  check(await B.until(`return ${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
-  check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')||${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
+  check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')||${au}.src.endsWith('/recordings/${id}/audio?v=proxy')`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
   await B.ev(`document.getElementById('rAll').click()`);
 
   // ----- the server's ffmpeg jobs (only when the server has ffmpeg) -----
@@ -476,11 +476,11 @@ try {
     const lv = await B.ev(`return (await fetch('/api/recordings/${id}/peaks')).json()`);
     check(lv.rate === 16000 && lv.levels.length === 3 && lv.levels[0].count === Math.ceil(130 * 16000 / 256), 'ffmpeg: three peak levels', lv);
     await B.go('/opnames/' + id);
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/api/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
     await B.ev(`document.getElementById('rAll').click()`);
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
     await B.click('[data-a=norm][data-v="0"]');
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
     await B.click('[data-a=norm][data-v="1"]');
     await B.ev(`document.getElementById('rAll').click()`);
     // zoomed in, the waveform asks for a finer level
@@ -500,8 +500,8 @@ try {
     await B.click('#rExport [data-a=exsrv]');
     const sshort = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.probed&&r.short.id!==${short?.id}&&r.short`, 60000);
     check(sshort && sshort.type === 'audio/webm' && Math.abs(sshort.duration - expect) < 0.01 && sshort.cuts.length === skips.length, 'server render: the band\'s condensed version', sshort && { d: sshort.duration, expect });
-    check(await B.until(`return ${au}.src.endsWith('/api/recordings/${sshort?.id}/audio')`, 8000), 'the player switches to the server\'s condensed version', await B.ev(`return ${au}.src`));
-    check(await B.until(`return document.getElementById('rExShort')?.getAttribute('href')==='/api/recordings/${sshort?.id}/audio'`), 'the condensed version can be downloaded');
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${sshort?.id}/audio')`, 8000), 'the player switches to the server\'s condensed version', await B.ev(`return ${au}.src`));
+    check(await B.until(`return document.getElementById('rExShort')?.getAttribute('href')?.endsWith('/recordings/${sshort?.id}/audio')`), 'the condensed version can be downloaded');
     await B.click('[data-a=export]');
   } else console.log('note: no ffmpeg on the server; its jobs are not tested here');
 
@@ -604,7 +604,7 @@ try {
   await A.send('Page.bringToFront');
   await A.ev(`document.querySelector('#rForm [name=name]').value='Live opname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
-  const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
+  const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
   check(live > 0, 'recording in the browser: timer and level meter', await A.ev(`return document.getElementById('rMain').textContent.slice(0,200)`));
   // The fake microphone beeps intermittently. Observe the bar over the
   // recording window instead of sampling one potentially silent frame.

@@ -229,6 +229,7 @@ try {
   await A.until(`return document.getElementById('gUp')`);
   await A.click('#gUp');
   check(await B.until(`return (await (await fetch('/api/sheets')).json()).some(s=>s.name==='Grepen uit Hoog'&&!s.personal)`), 'shared with the band: B sees it');
+  check(await A.until(`const l=await (await fetch('/api/sheets')).json();return l.some(s=>s.name==='Grepen uit Hoog'&&s.personal)&&l.some(s=>s.name==='Grepen uit Hoog'&&!s.personal)`), 'shared with the band: a copy, my own stays personal');
 
   // Collectie → songs: coverage of the band's songs.
   await A.click('#gSongs');

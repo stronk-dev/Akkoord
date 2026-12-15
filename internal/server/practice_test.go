@@ -309,18 +309,22 @@ func TestPersonalCollectiesAndShapeDrills(t *testing.T) {
 		"shapes": "guitar:1.3.3.2.1.1>guitar:x.3.2.0.1.0", "bpm": 72, "seconds": 60}, nil); code != 200 {
 		t.Fatalf("A drills = %d", code)
 	}
+	// Sharing with the band puts a copy in the band; the personal one stays A's (docs/BANDS.md Q5).
 	var shared sheet
-	if code := a.do("PUT", p, map[string]any{"name": "Barré", "chords": []any{grip}, "rev": mine.Rev, "personal": false}, &shared); code != 200 || shared.Personal {
+	if code := a.do("POST", p+"/band", nil, &shared); code != 201 || shared.Personal || shared.ID == mine.ID {
 		t.Fatalf("share = %d %+v", code, shared)
 	}
 	if l := list(b); len(l) != 2 {
 		t.Fatalf("B after share %+v", l)
 	}
-	// Sharing is one way: personal:true on save does not take it back.
+	if l := list(a); len(l) != 3 {
+		t.Fatalf("A after share keeps the personal one: %+v", l)
+	}
+	// A save with personal:false does not hand the personal one over.
 	var again sheet
-	b.do("PUT", p, map[string]any{"name": "Barré", "chords": []any{grip}, "rev": shared.Rev, "personal": true}, &again)
-	if again.Personal || len(list(b)) != 2 {
-		t.Fatalf("taken back: %+v", again)
+	a.do("PUT", p, map[string]any{"name": "Barré", "chords": []any{grip}, "rev": mine.Rev, "personal": false}, &again)
+	if !again.Personal || len(list(b)) != 2 {
+		t.Fatalf("personal handed over by a save: %+v", again)
 	}
 	var pa practiceRes
 	a.do("GET", "/api/practice", nil, &pa)

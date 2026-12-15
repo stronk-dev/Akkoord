@@ -32,7 +32,7 @@ const LS_PREF = 'akkoord.practice', pendingKey = () => 'akkoord.practice.pending
 // bpm: the last tempo set by hand, only when neither the drill nor the song has one.
 const pref = { bpm: 0, seconds: 60, click: true, beats: 2, ...load<any>(LS_PREF, {}) };
 const savePref = () => store(LS_PREF, pref);
-type Pending = { path: string; body: any };
+type Pending = { path: string; body: any; band?: string }; // band: where it was played (before bands: unknown, sent to the current one)
 // Only drill scores wait offline; work-list edits need the server.
 let pending: Pending[] = [];
 

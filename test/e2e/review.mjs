@@ -42,7 +42,7 @@ try {
   await a.click(`#sList [data-k=b${second.id}]`);
   await sleep(250);
   await a.ev('window.release()');
-  check(await a.until(`return location.pathname==='/liedjes/${second.id}'`),'navigation completes after the pending save');
+  check(await a.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/liedjes/${second.id}'`),'navigation completes after the pending save');
   await a.go(song);
   const saved = await call('GET',sp);
   check(saved.body===renamed+'Tweede\n' && saved.sheet.chords[0].s==='Vers' &&

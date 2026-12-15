@@ -33,7 +33,7 @@ func deviceLabel(ua string) string {
 }
 
 func (s *server) account(w http.ResponseWriter, r *http.Request) {
-	a, err := s.st.Account(r.Context(), member(r).ID, sessionToken(r))
+	a, err := s.st.Account(r.Context(), member(r).Account, sessionToken(r))
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -42,17 +42,17 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) revokeDevice(w http.ResponseWriter, r *http.Request) {
-	id := member(r).ID
-	if err := s.st.RevokeDevice(r.Context(), id, sessionToken(r), r.PathValue("ref")); err != nil {
+	acct := member(r).Account
+	if err := s.st.RevokeDevice(r.Context(), acct, sessionToken(r), r.PathValue("ref")); err != nil {
 		linkError(w, err)
 		return
 	}
-	s.hub.disconnect(id)
+	s.hub.disconnectAccount(acct)
 	w.WriteHeader(204)
 }
 
 func (s *server) previewRecovery(w http.ResponseWriter, r *http.Request) {
-	phrase, err := s.st.DraftRecovery(r.Context(), member(r).ID, sessionToken(r))
+	phrase, err := s.st.DraftRecovery(r.Context(), member(r).Account, sessionToken(r))
 	if err != nil {
 		linkError(w, err)
 		return
@@ -77,7 +77,7 @@ func (s *server) activateRecovery(w http.ResponseWriter, r *http.Request) {
 	if phrase == "" {
 		return
 	}
-	if err := s.st.ActivateRecovery(r.Context(), member(r).ID, sessionToken(r), phrase); err != nil {
+	if err := s.st.ActivateRecovery(r.Context(), member(r).Account, sessionToken(r), phrase); err != nil {
 		linkError(w, err)
 		return
 	}
@@ -94,7 +94,7 @@ func (s *server) recoverAccount(w http.ResponseWriter, r *http.Request) {
 		linkError(w, err)
 		return
 	}
-	s.hub.disconnect(id)
+	s.hub.disconnectAccount(id)
 	s.signedIn(w, r, token)
 }
 

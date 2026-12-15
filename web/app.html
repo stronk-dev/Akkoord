@@ -77,6 +77,7 @@ akkoord-mascot{display:inline-block;width:64px}
 #logo{flex:none}#who{min-width:0}#whoBtn{min-width:0}.whot{min-width:0}.whot>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:520px){#here .hdot:nth-child(n+4){display:none}#here{gap:0}#here .hdot+.hdot{margin-left:-9px}.top{gap:8px}.top h1{display:none}}
 #who b{color:#f4ece4;font-weight:600}
+#logo+#bandBtn{margin-left:4px}
 #whoBtn{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;padding:2px 2px 2px 8px;min-height:0;border-radius:22px;font-weight:400;line-height:1.2}
 #whoBtn:hover{background:#ffffff18}
 .whot{display:flex;flex-direction:column;align-items:flex-end}
@@ -963,11 +964,13 @@ body:has(#stage:not([hidden])) #recMini{display:none}
     <nav class="tabs" id="ikTabs" aria-label="Ik">
       <a href="/ik" data-tab="profiel"><span data-ic="user"></span> Mijn profiel</a>
       <a href="/ik/instellingen" data-tab="instellingen"><span data-ic="sliders"></span> Instellingen</a>
+      <a href="/ik/agenda" data-tab="agenda"><span data-ic="calendar"></span> Agenda</a>
       <a href="/ik/account" data-tab="account"><span data-ic="key"></span> Account</a>
     </nav>
     <section id="ikProfile" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
     <section id="ikAccount" class="ikpane" hidden></section>
+    <section id="ikAgenda" class="ikpane" hidden></section>
   </div></div>
 </main>
 

@@ -33,7 +33,7 @@ func TestRecovery(t *testing.T) {
 	want(t, guest.do("POST", "/api/account/preview", nil, nil), 401)
 	var link struct{ Token string }
 	want(t, a.do("POST", "/api/devices", nil, &link), 200)
-	approveJoin(t, a, d, link.Token, "")
+	deviceJoin(t, d, link.Token)
 	p := preview(t, a)
 	want(t, guest.do("POST", "/api/recover", p, nil), 404)
 	want(t, b.do("POST", "/api/account/activate", p, nil), 404)
@@ -44,9 +44,7 @@ func TestRecovery(t *testing.T) {
 	want(t, a.do("POST", "/api/account/activate", next, nil), 204)
 	want(t, d.do("POST", "/api/account/activate", draft, nil), 404)
 	want(t, guest.do("POST", "/api/recover", p, nil), 404)
-	want(t, a.do("POST", "/api/devices", nil, &link), 200)
-	pending, path := requestJoin(t, a, guest, link.Token, "")
-	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 204)
+	want(t, a.do("POST", "/api/devices", nil, &link), 200) // left unused: recovery must kill it
 	abandoned := preview(t, a)
 	want(t, guest.do("POST", "/api/recover", abandoned, nil), 404)
 	next.Phrase = strings.ToUpper(strings.ReplaceAll(next.Phrase, " ", "-"))
@@ -59,7 +57,7 @@ func TestRecovery(t *testing.T) {
 		want(t, old.do("GET", "/api/me", nil, nil), 401)
 		want(t, old.do("POST", "/api/recover", next, nil), 404)
 	}
-	want(t, a.do("POST", "/api/claim", pending, nil), 404)
+	want(t, newClient(t, ts.URL).do("POST", "/api/join", map[string]string{"token": link.Token}, nil), 404)
 	want(t, b.do("GET", "/api/me", nil, nil), 200)
 	var account store.Account
 	want(t, guest.do("GET", "/api/account", nil, &account), 200)
@@ -98,7 +96,7 @@ func TestRecoveryRaceAndRemoval(t *testing.T) {
 	}
 	want(t, a.do("POST", "/api/recover", p, nil), 404)
 	var count int
-	if err := st.DB.QueryRow("SELECT count(*) FROM sessions WHERE member_id=?", id).Scan(&count); err != nil || count != 1 {
+	if err := st.DB.QueryRow("SELECT count(*) FROM sessions WHERE account_id=(SELECT account_id FROM members WHERE id=?)", id).Scan(&count); err != nil || count != 1 {
 		t.Fatal("expected one session")
 	}
 }
@@ -111,7 +109,7 @@ func TestRevokeDevice(t *testing.T) {
 	d := newClient(t, ts.URL)
 	var link struct{ Token string }
 	want(t, a.do("POST", "/api/devices", nil, &link), 200)
-	approveJoin(t, a, d, link.Token, "")
+	deviceJoin(t, d, link.Token)
 	var acct store.Account
 	want(t, a.do("GET", "/api/account", nil, &acct), 200)
 	if len(acct.Devices) != 2 || !acct.Devices[0].Current || acct.Devices[1].Current {

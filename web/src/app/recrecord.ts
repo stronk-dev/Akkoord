@@ -7,7 +7,7 @@
 // Lock API). The analysis runs live on the microphone signal, so chapters and
 // skips are proposed the moment you stop, without decoding anything.
 
-import { esc, api, toast, clientId } from './core.ts';
+import { esc, api, toast, clientId, here } from './core.ts';
 import { icon } from './icons.ts';
 import { Analyzer, Resampler, type Analysis } from '../music/segment.ts';
 
@@ -229,7 +229,7 @@ export function recorderHtml(id: number): string {
 export async function recorderAction(a: string, meta: Meta) {
   if (a === 'start') await start(meta);
   else if (a === 'recstop') await stop();
-  else if (a === 'recresume') { const m = /\/opnames\/(\d+)/.exec(location.pathname); if (m) await resume(+m[1]) }
+  else if (a === 'recresume') { const m = /\/opnames\/(\d+)/.exec(here()); if (m) await resume(+m[1]) }
 }
 
 /** The recording was thrown away: forget what this device kept of it. */

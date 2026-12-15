@@ -6,10 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"regexp"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/stronk-dev/akkoord/internal/invite"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -38,6 +39,15 @@ func requestJoin(t *testing.T, owner, b *client, tok, name string) (store.Pendin
 	}
 	t.Fatal("missing approval")
 	return pending, ""
+}
+
+// deviceJoin types a device code (as a person would: lower case, a space)
+// on b: no approval step, b is signed in at once.
+func deviceJoin(t *testing.T, b *client, tok string) {
+	t.Helper()
+	typed := strings.ToLower(tok[:4] + " " + tok[4:])
+	want(t, b.do("POST", "/api/join", map[string]string{"token": typed}, nil), 200)
+	want(t, b.do("GET", "/api/me", nil, nil), 200)
 }
 
 func approveJoin(t *testing.T, owner, b *client, tok, name string) {
@@ -85,21 +95,29 @@ func TestLinkAccess(t *testing.T) {
 	if !strings.HasPrefix(link.Path, "/d/") {
 		t.Fatal(link.Path)
 	}
-	p, path = requestJoin(t, a, guest, link.Token, "")
-	if p.Expires > time.Now().Unix()+300 {
-		t.Fatal("device expiry")
+	if ok, _ := regexp.MatchString(`^/d/[`+invite.PairAlphabet+`]{8}$`, link.Path); !ok {
+		t.Fatal(link.Path)
 	}
-	want(t, mate.do("POST", path, yes, nil), 404)
 	want(t, mate.do("GET", "/api/links", nil, &links), 200)
 	if len(links) != 0 {
 		t.Fatal("device link visible to another member")
 	}
-	want(t, a.do("POST", path, yes, nil), 204)
+	// The code says nothing about whose it is.
+	var info store.InviteInfo
+	want(t, guest.do("GET", "/api/invites/"+link.Token, nil, &info), 200)
+	if !info.Device || info.Member != "" || info.Workspace.ID != 0 {
+		t.Fatalf("device code leaks its owner: %+v", info)
+	}
+	// Expired: no login.
 	if _, err := st.DB.Exec("UPDATE invites SET expires_at=1 WHERE member_id IS NOT NULL"); err != nil {
 		t.Fatal(err)
 	}
-	want(t, guest.do("POST", "/api/claim", p, nil), 404)
+	want(t, guest.do("POST", "/api/join", map[string]string{"token": link.Token}, nil), 404)
 	want(t, guest.do("GET", "/api/me", nil, nil), 401)
+	// A fresh one works once, typed any way.
+	want(t, a.do("POST", "/api/devices", nil, &link), 200)
+	deviceJoin(t, guest, link.Token)
+	want(t, newClient(t, ts.URL).do("POST", "/api/join", map[string]string{"token": link.Token}, nil), 404)
 }
 
 func TestLegacyToken(t *testing.T) {
@@ -147,15 +165,15 @@ func TestClaimRaceAndCancel(t *testing.T) {
 	a := joined(t, ts, st, ws, "A")
 	guest := newClient(t, ts.URL)
 	var link struct{ Token string }
-	want(t, a.do("POST", "/api/devices", nil, &link), 200)
-	p, path := requestJoin(t, a, guest, link.Token, "")
+	want(t, a.do("POST", "/api/invites", nil, &link), 200)
+	p, path := requestJoin(t, a, guest, link.Token, "G")
 	want(t, guest.do("POST", "/api/claim", map[string]any{"ticket": p.Ticket, "cancel": true}, nil), 204)
 	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 404)
-	p, path = requestJoin(t, a, guest, link.Token, "")
+	p, path = requestJoin(t, a, guest, link.Token, "G")
 	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 204)
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { _, err := st.Claim(ctx, p.Ticket); results <- err }()
+		go func() { _, _, err := st.Claim(ctx, p.Ticket, 0); results <- err }()
 	}
 	e1, e2 := <-results, <-results
 	if !((e1 == nil && e2 == store.ErrNotFound) || (e2 == nil && e1 == store.ErrNotFound)) {
