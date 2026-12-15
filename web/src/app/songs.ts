@@ -941,6 +941,28 @@ function bind() {
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });
   setInterval(poll, 20000);
   on('me', () => { refreshList() });
+  addEventListener('online', () => { save(); flushDrafts() });
+}
+
+/** Back online: send edits of songs that were left while offline. A song changed
+ *  by someone else in the meantime keeps its draft; opening it shows the conflict. */
+async function flushDrafts() {
+  if (!app.me) return;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k?.startsWith(LS_DRAFT)) continue;
+    const id = +k.slice(LS_DRAFT.length);
+    if (!id || (cur?.kind === 'band' && cur.id === id)) continue;
+    const d = load<Draft | null>(k, null);
+    if (!d) continue;
+    const r = await api<Doc>('PUT', `/api/songs/${id}`, { body: d.body, base: d.base }, true);
+    if (r.ok) {
+      localStorage.removeItem(k); i--;
+      const j = band.findIndex(s => s.id === id); if (j >= 0) band[j] = r.j;
+      toast(`Offline wijziging verstuurd: ${r.j.title || 'liedje'}.`);
+    } else if (r.status === 409) toast('Een offline wijziging botst met een nieuwere versie. Open het liedje om te kiezen.', 7000, 'shake');
+  }
+  drawList();
 }
 
 function openFirst() {

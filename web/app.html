@@ -53,6 +53,7 @@ akkoord-mascot{display:inline-block;width:64px}
 #bBand>akkoord-mascot{justify-self:start}
 #stageMascot{width:30px}
 #who{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-size:13px;color:#cbbdb0}
+#net:not([hidden])+#who{margin-left:0}
 #who b{color:#f4ece4;font-weight:600}
 nav.rail{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 8px;grid-row:2}
 nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border-radius:12px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600}
@@ -107,6 +108,7 @@ body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,92vw);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
 
 /* ---- liedjes ---- */
+#net{margin-left:auto;margin-right:4px;background:#d9a400;color:#1d1a17;font-weight:700;font-size:12px;border-radius:20px;padding:3px 10px}
 #vSets{display:none}#vSets.active{display:grid;grid-template-columns:270px minmax(0,1fr);width:100%}
 .setl{overflow:auto;min-height:0;padding:16px 20px 40px}#lBack{display:none}
 .lhead{display:grid;gap:8px;max-width:980px}.lhead .row{gap:6px;flex-wrap:wrap}.lhead input{min-height:36px}
@@ -323,7 +325,7 @@ textarea#src:focus-visible{outline:none}
 <style id="pagecss"></style>
 </head>
 <body>
-<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><div id="who"></div></header>
+<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" aria-label="Hoofdmenu">

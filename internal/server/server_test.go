@@ -95,3 +95,35 @@ func TestOldSongURLsRedirect(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceWorker(t *testing.T) {
+	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ts := httptest.NewServer(New(conn))
+	defer ts.Close()
+
+	res, err := http.Get(ts.URL + "/sw.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Cache-Control"), "no-cache") || res.Header.Get("Service-Worker-Allowed") != "/" {
+		t.Fatalf("sw.js: %d %q", res.StatusCode, res.Header.Get("Cache-Control"))
+	}
+	s := string(body)
+	if strings.Contains(s, "__VERSION__") || strings.Contains(s, "__ASSETS__") {
+		t.Fatal("sw.js template not filled in")
+	}
+	// It precaches exactly the bundle the app page references.
+	page, _ := http.Get(ts.URL + "/liedjes")
+	pb, _ := io.ReadAll(page.Body)
+	page.Body.Close()
+	m := regexp.MustCompile(`/assets/app\.[0-9a-f]{12}\.js`).Find(pb)
+	if m == nil || !strings.Contains(s, `"`+string(m)+`"`) {
+		t.Fatalf("sw.js does not precache %s", m)
+	}
+}
