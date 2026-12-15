@@ -18,7 +18,8 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
   const html = shown.map(i => {
     const svg = dia({ ...i.grip!, n: i.sym }, { lefty: look.lefty, lab: look.lab, ink: '#141210', bg: '#ffffff', acc: '#e2462c' })
       .replace('<svg ', `<svg width="${w}${unit === 'pt' ? 'pt' : ''}" style="width:${w}${unit}" `);
-    return `<div style="width:${w}${unit};margin-right:${gap}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
+    const attr = (x: string) => x.replace(/[&<>"]/g, '');
+    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}" style="width:${w}${unit};margin-right:${gap}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
   }).join('');
   return { html, height: rows * cellH + (rows - 1) * gap + gap };
 }
