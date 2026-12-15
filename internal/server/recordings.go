@@ -102,7 +102,7 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/{id}/peaks", s.auth(s.recEnabled(s.recordingPeaks)))
 	mux.Handle("POST /api/recordings/{id}/render", s.auth(s.recEnabled(s.renderRecording)))
 	mux.Handle("GET /api/recordings/{id}/render/{chapter}", s.auth(s.recEnabled(s.renderedChapter)))
-	mux.Handle("POST /api/recordings/{id}/edition", s.auth(s.recEnabled(s.publishEdition)))
+	mux.Handle("POST /api/recordings/{id}/publish", s.auth(s.recEnabled(s.publishTakes)))
 	mux.Handle("PUT /api/recordings/{id}/keep", s.auth(s.recEnabled(s.keepRecording)))
 }
 
@@ -161,7 +161,7 @@ type recChapter struct {
 	Item  *int      `json:"item,omitempty"` // setlist item index
 	Marks []recMark `json:"marks,omitempty"`
 	Gain  float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
-	Omit  bool      `json:"omit,omitempty"` // left out when publishing a selection (edition)
+	Omit  bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
 	Keep  bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
 }
 
@@ -215,7 +215,8 @@ type recReq struct {
 	Peaks    *[]int       `json:"peaks"`
 	Parent   int64        `json:"parent"`  // create: a condensed version of this recording
 	Cuts     []recSpan    `json:"cuts"`    // create with parent: what was cut out
-	Edition  int64        `json:"edition"` // create: an edition of this recording's selection at rev, rendered in the browser
+	TakeOf   int64        `json:"take_of"` // create: a take of this recording's chapter at rev, rendered in the browser
+	Chapter  string       `json:"chapter"` // create with take_of
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -414,21 +415,21 @@ func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
 }
 
 // recView is a recording with the server jobs that run or wait for it and,
-// for one recording opened by someone who may see it, the editions cut from
-// it that they may see and the disk space deleting it would free.
+// for one recording opened by someone who may see it, the publication state
+// of its chapters (takes) and the disk space deleting it would free.
 type recView struct {
 	store.Recording
-	Jobs     []jobView          `json:"jobs,omitempty"`
-	Editions []store.EditionRef `json:"editions,omitempty"`
-	Disk     int64              `json:"disk,omitempty"`
+	Jobs      []jobView    `json:"jobs,omitempty"`
+	Published []chapterPub `json:"published,omitempty"`
+	Disk      int64        `json:"disk,omitempty"`
 }
 
-// fullView is view plus the editions and disk use (rec was checked visible).
+// fullView is view plus the publication and disk use (rec was checked visible).
 func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 	v := s.view(rec)
 	if rec.Parent == 0 && rec.State != "uploading" {
 		m := member(r)
-		v.Editions, _ = s.st.Editions(r.Context(), m.Workspace.ID, rec.ID, m.ID)
+		v.Published = s.publication(r.Context(), m.Workspace.ID, rec, m.ID)
 		v.Disk = s.diskUse(rec)
 	}
 	return v
@@ -460,9 +461,9 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		if rec.Parent == 0 {
 			return // shortMeta wrote the error
 		}
-	} else if q.Edition != 0 {
-		if rec = s.editionUpload(w, r, &q); rec.SourceRev == 0 {
-			return // editionUpload wrote the error
+	} else if q.TakeOf != 0 {
+		if rec = s.takeUpload(w, r, &q); rec.SourceRev == 0 {
+			return // takeUpload wrote the error
 		}
 	} else {
 		rec, msg = q.meta()
@@ -668,13 +669,22 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.Parent != 0 {
 		s.dropShorts(r.Context(), m.Workspace.ID, rec.Parent, rec.ID)
-	} else if rec.Edition {
-		// A browser-rendered edition is the band's the moment it is complete.
-		if err := s.st.PublishEdition(r.Context(), m.Workspace.ID, rec.ID); err != nil {
+	} else if rec.Take {
+		// A browser-rendered take: new audio for the chapter's take, or a new
+		// take; either way the band's the moment it is complete.
+		id, err := s.completeTake(r.Context(), m, rec)
+		if err != nil {
 			serverErr(w, err)
 			return
 		}
-		s.editionShared(m.Workspace.ID, rec.ID, m.ID, m.DisplayName)
+		take, err := s.st.Recording(r.Context(), m.Workspace.ID, id)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		s.recAudience(w, r, take)
+		writeJSON(w, http.StatusOK, s.view(take))
+		return
 	} else {
 		s.derive(m.Workspace.ID, rec.ID)
 	}

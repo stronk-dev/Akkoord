@@ -486,7 +486,7 @@ func (c *condenser) finish() []float32 {
 // and chapter downloads: loudness-normalised while decoding, 96 kb/s Opus.
 type renderOpts struct {
 	limiter bool   // some chapter is boosted
-	raw     bool   // no loudnorm while decoding (an edition: it must not hear what is cut)
+	raw     bool   // no loudnorm while decoding (a take: it must not hear what is cut)
 	bitrate string // Opus bitrate, "" = opusBitrate
 }
 
