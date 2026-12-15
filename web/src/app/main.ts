@@ -24,7 +24,7 @@ async function route() {
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
-  else if (/^\/band\/?$/.test(p)) v = 'band';
+  else if (/^\/band(?:\/statistiek)?\/?$/.test(p)) v = 'band';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) a.classList.toggle('on', a.dataset.nav === v);

@@ -26,7 +26,7 @@ const (
 
 type liveEvent struct {
 	Type   string          `json:"type"`             // changed | presence | relay
-	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | ...
+	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | played | ...
 	Path   string          `json:"path,omitempty"`   // the API path that changed
 	By     string          `json:"by,omitempty"`     // display name
 	Member int64           `json:"member,omitempty"` // member id
@@ -43,10 +43,9 @@ type livePresence struct {
 }
 
 type liveConn struct {
-	ws      int64
-	pres    livePresence
-	ch      chan []byte
-	revoked chan struct{}
+	ws    int64
+	pres  livePresence
+	ch    chan []byte
 }
 
 type hub struct {
@@ -78,19 +77,6 @@ func (h *hub) publish(ws int64, ev liveEvent) {
 	}
 }
 
-// All tabs for this member reconnect and authenticate again. A revoked
-// session cannot continue reading events on an already-open connection.
-func (h *hub) disconnect(id int64) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for c := range h.conns {
-		if c.pres.Member == id && c.revoked != nil {
-			close(c.revoked)
-			delete(h.conns, c)
-		}
-	}
-}
-
 func (h *hub) presence(ws int64) {
 	h.mu.Lock()
 	here := []livePresence{}
@@ -111,7 +97,7 @@ func topicOf(path string) string {
 	}
 	t, _, _ := strings.Cut(rest, "/")
 	switch t {
-	case "songs", "setlists", "sheets", "planner", "members", "ink":
+	case "songs", "setlists", "sheets", "planner", "members", "ink", "played":
 		return t
 	}
 	return ""
@@ -140,7 +126,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	if len(where) > 120 {
 		where = where[:120]
 	}
-	c := &liveConn{ws: m.Workspace.ID, ch: make(chan []byte, 64), revoked: make(chan struct{}),
+	c := &liveConn{ws: m.Workspace.ID, ch: make(chan []byte, 64),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.hub.mu.Lock()
 	if len(s.hub.conns) >= liveMaxConns {
@@ -157,11 +143,6 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 		s.hub.presence(c.ws)
 	}()
 
-	// Revocation could have raced initial authentication and registration.
-	if _, err := s.st.SessionMember(r.Context(), sessionToken(r)); err != nil {
-		writeErr(w, 401, "not logged in")
-		return
-	}
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store, no-transform")
@@ -186,8 +167,6 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			fl.Flush()
-		case <-c.revoked:
-			return
 		case <-end:
 			return
 		case <-s.hub.closing:

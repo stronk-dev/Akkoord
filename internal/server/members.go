@@ -79,7 +79,7 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 	setSession(w, r, tok)
-	m, _, err := s.st.SessionMemberRefresh(r.Context(), tok, deviceLabel(r.UserAgent()))
+	m, err := s.st.SessionMember(r.Context(), tok)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -115,7 +115,6 @@ func (s *server) patchMe(w http.ResponseWriter, r *http.Request) {
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.st.DeleteSession(r.Context(), c.Value)
-		s.hub.disconnect(member(r).ID)
 	}
 	clearSession(w, r)
 	w.WriteHeader(http.StatusNoContent)
@@ -159,9 +158,6 @@ func (s *server) removeMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.st.RemoveMember(r.Context(), member(r).Workspace.ID, id)
-	if err == nil {
-		s.hub.disconnect(id)
-	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return

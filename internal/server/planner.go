@@ -405,20 +405,12 @@ func (s *server) mergeMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Into  int64  `json:"into"`
-		Proof string `json:"proof"`
+		Into int64 `json:"into"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Into != member(r).ID {
-		writeErr(w, 404, "member not found")
-		return
-	}
-	err := s.st.MergeMember(r.Context(), member(r).Workspace.ID, id, req.Into, req.Proof, sessionToken(r))
-	if err == nil {
-		s.hub.disconnect(id)
-	}
+	err := s.st.MergeMember(r.Context(), member(r).Workspace.ID, id, req.Into)
 	switch {
 	case errors.Is(err, store.ErrConflict):
 		writeErr(w, http.StatusBadRequest, "cannot merge a member into itself")

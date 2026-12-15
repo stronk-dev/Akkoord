@@ -53,7 +53,7 @@ func New(db *sql.DB) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -80,14 +80,7 @@ func New(db *sql.DB) http.Handler {
 	mux.HandleFunc("GET /api/s/{token}", limits.limit(s.getShared))
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
 
-	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
-
 	// Member API.
-	mux.Handle("GET /api/account", s.auth(s.account))
-	mux.Handle("DELETE /api/devices/{ref}", s.auth(s.revokeDevice))
-	mux.Handle("POST /api/account/preview", s.auth(s.previewRecovery))
-	mux.Handle("POST /api/account/activate", s.auth(s.activateRecovery))
-	mux.Handle("POST /api/account/merge-proof", s.auth(s.mergeProof))
 	mux.Handle("GET /api/requests", s.auth(s.requests))
 	mux.Handle("POST /api/requests/{id}", s.auth(s.decide))
 	mux.Handle("GET /api/links", s.auth(s.links))
@@ -127,6 +120,11 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
+	mux.Handle("GET /api/played", s.auth(s.listPlayed))
+	mux.Handle("POST /api/played", s.auth(s.createPlayed))
+	mux.Handle("GET /api/played/{id}", s.auth(s.getPlayed))
+	mux.Handle("PUT /api/played/{id}", s.auth(s.putPlayed))
+	mux.Handle("DELETE /api/played/{id}", s.auth(s.deletePlayed))
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
@@ -221,7 +219,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			writeErr(w, http.StatusUnauthorized, "not logged in")
 			return
 		}
-		m, refreshed, err := s.st.SessionMemberRefresh(r.Context(), c.Value, deviceLabel(r.UserAgent()))
+		m, refreshed, err := s.st.SessionMemberRefresh(r.Context(), c.Value)
 		if errors.Is(err, store.ErrNotFound) {
 			clearSession(w, r)
 			writeErr(w, http.StatusUnauthorized, "not logged in")
