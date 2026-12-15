@@ -100,7 +100,7 @@ func TestRealFFmpegTimeline(t *testing.T) {
 	// Condensed: 4.5-5.5 cut out, so the second tone starts at 5.
 	keeps := keepSpansOf([]recSpan{{4.5, 5.5}}, 0, 10)
 	short := filepath.Join(dir, "short.webm")
-	if err := tl.render(ctx, in, short, newCondenser(keeps, nil, 10, renderRate, 2), false, func(float64) {}); err != nil {
+	if err := tl.render(ctx, in, short, newCondenser(keeps, nil, 10, renderRate, 2), true, false, func(float64) {}); err != nil {
 		t.Fatal(err)
 	}
 	if on := onsets(short); !near(on, 2, 5) {
@@ -108,7 +108,7 @@ func TestRealFFmpegTimeline(t *testing.T) {
 	}
 	// One chapter, 5.5-9 (decoding seeks): its tone starts 0.5 s in.
 	ch := filepath.Join(dir, "chapter.webm")
-	if err := tl.render(ctx, in, ch, newCondenser(keepSpansOf(nil, 5.5, 9), nil, 10, renderRate, 2), false, func(float64) {}); err != nil {
+	if err := tl.render(ctx, in, ch, newCondenser(keepSpansOf(nil, 5.5, 9), nil, 10, renderRate, 2), true, false, func(float64) {}); err != nil {
 		t.Fatal(err)
 	}
 	if on := onsets(ch); !near(on, 0.5) {
