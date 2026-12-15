@@ -68,10 +68,17 @@ try {
   await sleep(100);
   check(await row(CH) === '  C   G', 'editor drag: C moves to "l", G stays on "w"', await row(CH));
   check(!(await A.ev(`return !!document.querySelector('.pop')`)), 'editor drag: no chord popover after a drag');
-  // A click on a chord (no move) still opens its popover.
+  const hover = p => A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, button: 'none', buttons: 0 });
+  // Hovering a chord shows a pointer; a click (no move) opens the grip panel directly, no popover.
+  await hover(at(CH, 2)); await sleep(50);
+  check(await A.ev(`return getComputedStyle(document.getElementById('src')).cursor`) === 'pointer', 'editor: the cursor shows a chord is clickable');
+  await hover(at(CH + 1, 0)); await sleep(50);
+  await hover(at(CH, 2)); await sleep(400);
+  check(await A.ev(`return document.querySelector('.pop b')?.textContent.startsWith('C')`), 'editor: hovering a chord previews its grip');
   await mouse('mousePressed', at(CH, 2)); await mouse('mouseReleased', at(CH, 2), 0);
-  check(await A.until(`return document.querySelector('.pop b')?.textContent.startsWith('C')`), 'editor: a plain click still opens the chord');
-  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));document.getElementById('src').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+  check(await A.until(`return !document.getElementById('insp').hidden && document.getElementById('inspT').textContent.startsWith('C')`), 'editor: a plain click opens the chord panel', await A.ev(`return [document.getElementById('insp').hidden, document.getElementById('inspT').textContent, !!document.querySelector('.pop')]`));
+  check(!(await A.ev(`return !!document.querySelector('.pop')`)), 'editor: the click does not turn the preview into a popup');
+  await A.ev(`document.getElementById('inspX').click()`); await sleep(150);
 
   // Drift protection: typing "big " before "world" keeps G on "world".
   check(await A.ev(`return document.getElementById('edFollow').getAttribute('aria-pressed')`) === 'true', 'Volgen is on by default');
@@ -108,7 +115,8 @@ try {
 
   // Sheet drag (touch, iPad): C onto "o".
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  b = await chordBox('C');
+  await chordBox('C'); await sleep(400); // let scrollIntoView settle: a touch during a scroll is cancelled
+  b = await chordBox('C'); await sleep(100);
   const tp = x => [{ x, y: b.y, id: 1 }];
   await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(b.x) });
   for (let i = 1; i <= 6; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(b.x + 1.4 * b.cell * i / 6) }); await sleep(16) }
@@ -127,6 +135,14 @@ try {
   check(second && second.l === 'Ha--lo' && second.c.indexOf('C') === 3, 'stage +1: C still on the "-" of "Ha-lo", the word spread with a filler', second);
   check(await A.ev(`return document.getElementById('src').value.includes('G B\\nHa-lo')`), 'stage transpose never touches the text');
   await A.click('#stageX');
+
+  // Papier, Pagina: a short song grows to fill its page instead of sitting in the top-left corner.
+  const short = await A.ev(`return await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Titel: Kort\\n\\n[Couplet]\\nC         G\\nEen korte regel hier\\nAm        F\\nen nog een regel daar'})})).json()`);
+  await A.go(`/liedjes/${short.id}`); await sleep(600);
+  await A.ev(`document.querySelector('.pctl [data-sv=paper]')?.click()`); await sleep(300);
+  await A.ev(`document.querySelector('.pctl [data-pf=page]')?.click()`); await sleep(400);
+  const fill = await A.ev(`const p=document.querySelector('#pages .pw:not([hidden])').getBoundingClientRect();let mx=0;document.querySelectorAll('#pages .pw:not([hidden]) .ak-b').forEach(e=>{mx=Math.max(mx,e.getBoundingClientRect().right-p.left)});return {w:mx/p.width,info:document.getElementById('pInfo').textContent}`);
+  check(fill.w > 0.6 && !/· 16pt/.test(fill.info), 'papier: a short song fills its page (no 16pt cap)', fill);
 
   finish();
 } catch (e) {
