@@ -52,9 +52,9 @@ try {
   // "Selectie publiceren" without ffmpeg: this browser cuts the selection and uploads it.
   await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
     body:JSON.stringify({name:r.name,day:r.day,state:r.state,duration:r.duration,chapters:[{start:5,end:20,title:'Een'},{start:20,end:35,title:'Twee'}],skips:[{start:10,end:12}],rev:r.rev})})`);
-  await A.go('/opnames/' + id);
-  await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`);
-  await A.click('#rMain [data-a=edpub]');
+  await A.go('/opnames/' + id + '/bewerken');
+  await A.until(`return document.querySelector('#rePub:not([disabled])')`);
+  await A.click('#rePub');
   await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
   await A.ev(`document.querySelectorAll('#rReview .rReviewList input')[1].click()`); // leave out "Twee"
   await A.click('#rReview [data-pick=publish]');
@@ -69,9 +69,10 @@ try {
   // A longer skip in the published chapter: "Bijwerken" gives the same take the new audio.
   await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();r.skips=[{start:10,end:14}];await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
     body:JSON.stringify({name:r.name,day:r.day,state:r.state,duration:r.duration,chapters:r.chapters,skips:r.skips,rev:r.rev})})`);
-  await A.go('/opnames/' + id);
-  check(await A.until(`return document.querySelector('#rChaps .rpub.changed')?.textContent==='gewijzigd sinds publicatie'&&document.querySelector('#rMain [data-a=pubupd]')`), 'the changed chapter says so and offers "Bijwerken"');
-  await A.click('#rMain [data-a=pubupd]');
+  await A.go('/opnames/' + id + '/bewerken');
+  check(await A.until(`return document.querySelector('#reSide .re-segs .re-chip.changed')?.textContent.startsWith('gewijzigd')&&document.querySelector('#rePub[data-e=pubupd]:not([disabled])')&&document.getElementById('rePubL').textContent==='Bijwerken'&&document.getElementById('rePubN').textContent.includes('1')`),
+    'editor: the changed song\'s chip says "gewijzigd" and the toolbar offers "Bijwerken (1)"', await A.ev(`return [document.querySelector('#reSide .re-segs')?.innerHTML.slice(0,600),document.getElementById('rePub')?.outerHTML]`));
+  await A.click('#rePub');
   check(await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.published?.[0]?.state==='published'`, 60000), 'after Bijwerken the chapter is published again');
   const upd = await wavOf(tid);
   check(upd.id === tid && upd.rev > edr.rev && upd.chid === edr.chid && Math.abs(upd.seconds - 11) < 0.01 && (await A.ev(`return (await (await fetch('/api/recordings')).json()).filter(r=>r.take).length`)) === 1,
