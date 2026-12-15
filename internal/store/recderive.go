@@ -1,0 +1,89 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+)
+
+// What the server derived from a recording with ffmpeg (DESIGN §9). None of
+// these bump the rev: they are not part of the edit document, so an editor
+// saving at the same time is never told someone else changed it.
+
+// SetMeta stores what ffprobe said about the file.
+func (s *Store) SetMeta(ctx context.Context, id int64, meta json.RawMessage) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET meta_json = ? WHERE id = ?`, string(meta), id)
+	return err
+}
+
+// SetMeasured stores the duration the server measured; from then on edits
+// cannot change it. Chapters and skips are clamped to it by the caller.
+func (s *Store) SetMeasured(ctx context.Context, id int64, duration float64) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET probed = 1, duration = ? WHERE id = ?`, duration, id)
+	return err
+}
+
+// SetSpans replaces chapters and skips without bumping the rev (clamping to
+// a measured duration), only while the rev is still rev.
+func (s *Store) SetSpans(ctx context.Context, id, rev int64, chapters, skips json.RawMessage) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET chapters_json = ?, skips_json = ? WHERE id = ? AND rev = ?`, string(chapters), string(skips), id, rev)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// SetPeakRate records that the multi-resolution peak files exist (0: they do not).
+func (s *Store) SetPeakRate(ctx context.Context, id int64, rate int) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET peak_rate = ? WHERE id = ?`, rate, id)
+	return err
+}
+
+// SetProxy records the listening proxy's extension ("" = none).
+func (s *Store) SetProxy(ctx context.Context, id int64, ext string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET proxy_ext = ? WHERE id = ?`, ext, id)
+	return err
+}
+
+// Underived is a complete recording that misses one of the server derivations.
+type Underived struct {
+	ID, Workspace int64
+	Probed, Peaks bool
+	Proxy         bool
+}
+
+// UnderivedRecordings lists complete recordings (not condensed versions)
+// that still miss a probe, peaks or a proxy.
+func (s *Store) UnderivedRecordings(ctx context.Context) ([]Underived, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id, probed, peak_rate > 0, proxy_ext != '' FROM recordings
+		WHERE state != 'uploading' AND parent_id IS NULL AND (probed = 0 OR peak_rate = 0 OR proxy_ext = '') ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Underived
+	for rows.Next() {
+		var u Underived
+		if err := rows.Scan(&u.ID, &u.Workspace, &u.Probed, &u.Peaks, &u.Proxy); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// CompleteShort stores a condensed version the server rendered: a complete
+// child recording of parent, uploaded by m.
+func (s *Store) CompleteShort(ctx context.Context, ws, parent, by int64, r Recording) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, uploaded_by, ext, mime, size, received, state, duration,
+		parent_id, cuts_json, visibility, probed, created_at, updated_at)
+		SELECT workspace_id, name, day, part, ?, ?, ?, ?, ?, 'draft', ?, id, ?, 'private', 1, ?, ? FROM recordings WHERE workspace_id = ? AND id = ?`,
+		nullable(by), r.Ext, r.Mime, r.Size, r.Size, r.Duration, string(r.Cuts), now(), now(), ws, parent)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, ErrNotFound
+	}
+	return res.LastInsertId()
+}
