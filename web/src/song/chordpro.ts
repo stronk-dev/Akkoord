@@ -8,6 +8,7 @@
 
 import { FIELDS, parseSong, type Line, type Section } from './parse.ts';
 import { isChordLine, parseChord, tokenize } from './chord.ts';
+import { layoutPair } from './anchor.ts';
 
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f.key] as const)));
 // Akkoord header name for each field key, in the order they are written.
@@ -52,8 +53,9 @@ function defineToGrip(v: string): string | null {
 
 /**
  * One ChordPro lyric line with inline chords -> Akkoord lines. Chords sit at the
- * column of the lyric character they precede; a chord that would touch the one
- * before it moves right to leave one space.
+ * column of the lyric character they precede; where a chord name is too long
+ * for the next one, the lyric is widened before the next word so both stay on
+ * their characters. Only chords on the same word slide right.
  */
 export function splitInline(line: string): string[] {
   let lyric = '', last = 0;
@@ -86,12 +88,17 @@ export function splitInline(line: string): string[] {
     flat = flat.replace(/\s+$/, '');
     if (isChordLine(flat)) return [flat];
   }
+  if (lyric.trim()) {
+    // Keep every chord on its character: a long name widens the lyric before the next word (anchor.ts).
+    const r = layoutPair(lyric, marks.map(k => ({ at: k.col, text: k.sym })));
+    return [r.chords, r.lyric.replace(/\s+$/, '')];
+  }
   let chords = '';
   for (const k of marks) {
     const at = chords.length ? Math.max(k.col, chords.length + 1) : k.col;
     chords += ' '.repeat(at - chords.length) + k.sym;
   }
-  return lyric.trim() ? [chords, lyric.replace(/\s+$/, '')] : [chords];
+  return [chords];
 }
 
 interface Out { name: string; lines: string[] }

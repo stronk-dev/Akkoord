@@ -4,7 +4,8 @@
 import { isChordLine, prefersFlats, transposeKey, transposeLine } from './chord.ts';
 import { transposeTabLines, type TabOptions } from './tabs.ts';
 import { parseTuning } from '../music/tuning.ts';
-import { isTabLine } from './parse.ts';
+import { isTabLine, parseSong, rowOf } from './parse.ts';
+import { transposePair } from './anchor.ts';
 
 const HEADER = /^\s*\[[^\]]{1,60}\]\s*$/;
 const KEY = /^(\s*key\s*:\s*)(\S+)(.*)$/i;
@@ -20,11 +21,39 @@ export function tabOptions(src: string): TabOptions {
   return {};
 }
 
+/** Source rows of chord lines that sit over a lyric line (pairs), as the parser pairs them. */
+export function pairRows(src: string): Set<number> {
+  const out = new Set<number>();
+  for (const s of parseSong(src).sections)
+    for (const l of s.lines) if (l.kind === 'pair') { const r = rowOf.get(l); if (r !== undefined) out.add(r) }
+  return out;
+}
+
+/**
+ * Transpose the chord lines among lines[from..to) in place. A chord line over a
+ * lyric keeps every chord on its syllable (the lyric widens at a word boundary
+ * when a name grows, see anchor.ts); its lyric row may be lines[to]. Chord-only
+ * lines keep their columns as before. fill: view-only padding (never saved).
+ */
+export function transposeRows(lines: string[], from: number, to: number, semis: number, flats: boolean | null, pairs: Set<number>, fill?: string) {
+  for (let i = from; i < to; i++) {
+    const l = lines[i];
+    if (HEADER.test(l) || isTabLine(l) || !isChordLine(l)) continue;
+    if (pairs.has(i) && i + 1 < lines.length) {
+      const x = (s: string) => s.replace(/\t/g, '    ');
+      [lines[i], lines[i + 1]] = transposePair(x(l), x(lines[i + 1]), semis, flats, fill);
+      i++;
+    } else lines[i] = transposeLine(l, semis, flats).replace(/\s+$/, '');
+  }
+}
+
 /**
  * Transpose every chord line, the Key: line and the tab staves, keeping
  * chord/lyric alignment. Tab warnings (a bar shifted an octave) go to warnings.
+ * opts.fill: for derived views only, pad lyrics with this character (also
+ * inside words) so no chord ever leaves its syllable.
  */
-export function transposeSource(src: string, semis: number, warnings: string[] = []): string {
+export function transposeSource(src: string, semis: number, warnings: string[] = [], opts: { fill?: string } = {}): string {
   const nl = src.includes('\r\n') ? '\r\n' : '\n';
   const lines = src.split(/\r?\n/);
   let flats: boolean | null = null;
@@ -40,8 +69,7 @@ export function transposeSource(src: string, semis: number, warnings: string[] =
     }
   }
   const start = firstHeader < 0 ? 0 : firstHeader;
-  for (let i = start; i < lines.length; i++)
-    if (!HEADER.test(lines[i]) && !isTabLine(lines[i]) && isChordLine(lines[i])) lines[i] = transposeLine(lines[i], semis, flats).replace(/\s+$/, '');
+  transposeRows(lines, start, lines.length, semis, flats, pairRows(lines.join('\n')), opts.fill);
   const body = transposeTabLines(lines.slice(start), semis, tabOptions(src));
   warnings.push(...body.warnings);
   return [...lines.slice(0, start), ...body.lines].join(nl);

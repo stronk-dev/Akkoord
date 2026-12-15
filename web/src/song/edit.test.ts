@@ -23,3 +23,21 @@ test('result still parses to the same structure', () => {
   const a = parseSong(src), b = parseSong(transposeSource(src, 1));
   assert.deepEqual(a.sections[0].lines.map(l => l.kind), b.sections[0].lines.map(l => l.kind));
 });
+
+test('a chord that grows keeps the next one on its syllable', () => {
+  // Before: transposeLine pushed C# right, onto the space after "I" -> "cry" lost its chord.
+  const src = 'Key: E\n\n[V]\nG C\nI cry\nG C\n';
+  const out = transposeSource(src, 1);
+  assert.equal(out, 'Key: F\n\n[V]\nAb Db\nI  cry\nAb Db\n', 'lyric widened between the words');
+  const up = transposeSource('Key: A\n\n[V]\nG C\nI cry\n', 1);
+  assert.equal(up, 'Key: Bb\n\n[V]\nAb Db\nI  cry\n');
+  // Back down: chords on the same syllables again, the extra space stays.
+  assert.equal(transposeSource(up, -1), 'Key: A\n\n[V]\nG  C\nI  cry\n');
+});
+
+test('view transposition may split a word with view-only fill', () => {
+  const v = transposeSource('[V]\nG B\nHa-lo\n', 1, [], { fill: '~' });
+  assert.equal(v, '[V]\nAb C\nHa~-lo\n');
+  // Saved text never splits a word: the chord slides instead.
+  assert.equal(transposeSource('[V]\nG B\nHa-lo\n', 1), '[V]\nAb C\nHa-lo\n');
+});

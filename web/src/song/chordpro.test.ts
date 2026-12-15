@@ -80,3 +80,8 @@ test('looksLikeChordPro', () => {
   assert.ok(!looksLikeChordPro('[Refrein]\nC\nla\n{c: phaser aan}\n'), 'Akkoord reads {c:} itself');
   assert.ok(!looksLikeChordPro('[C]la la\n'), 'one inline line is not enough');
 });
+
+test('inline chords keep their characters: long names widen the lyric', () => {
+  assert.deepEqual(splitInline('[Cmaj7]I [D]love you'), ['Cmaj7 D', 'I     love you']);
+  assert.deepEqual(splitInline('[Am7]Hal[G]le'), ['Am7 G', 'Halle'], 'inside one word the chord slides');
+});

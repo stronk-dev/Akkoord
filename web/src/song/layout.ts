@@ -11,6 +11,7 @@
 //  4. ties go to fewer columns.
 
 import type { Section, Song } from './parse.ts';
+import { spread, unfill } from './anchor.ts';
 
 export const ROWS = { header: 1.15, pair: 2, line: 1, blank: 0.5, gap: 0.7 };
 
@@ -38,7 +39,7 @@ export function lineKeys(lines: Section['lines']): string[] {
   return lines.map(l => {
     let k: string;
     switch (l.kind) {
-      case 'pair': case 'lyric': k = 'l:' + l.lyric.trim().replace(/\s+/g, ' ').toLowerCase(); break;
+      case 'pair': case 'lyric': k = 'l:' + unfill(l.lyric).trim().replace(/\s+/g, ' ').toLowerCase(); break;
       case 'chords': k = 'c:' + chordOnly++; break;
       case 'tab': k = 't:' + tab++; break;
       case 'label': case 'note': k = l.kind[0] + ':' + l.text.trim(); break;
@@ -56,7 +57,7 @@ export function noteRows(len: number, font: number, colW: number, charWidth: num
 
 function lineChars(l: Section['lines'][number]): number {
   switch (l.kind) {
-    case 'pair': return Math.max(l.chords.length, l.lyric.length);
+    case 'pair': return spread(l.chords, l.lyric).width; // as rendered: chords never overlap
     case 'chords': return l.chords.length;
     case 'lyric': return l.lyric.length;
     case 'label': case 'tab': return l.text.length;
