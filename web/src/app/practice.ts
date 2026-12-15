@@ -381,7 +381,8 @@ async function rate(r: number) {
   const res = await send('/api/practice/ratings', { song, section, rating: r, seconds: Math.max(0, Math.min(3600, at - started)), at });
   if (!res) return;
   lastRated = res.id ?? null;
-  if (res.item) {
+  if (!songs.length) await fetchAll(); // first rating since boot: load the rest for "next"
+  else if (res.item) {
     data.items = [...data.items.filter(i => !(i.song === song && i.section === section)), res.item];
     data.log.push({ id: res.id, song, section, kind: 'rating', rating: r, at });
   } else await fetchAll();
@@ -399,8 +400,6 @@ async function undo() {
   if (r.ok) { await fetchAll(); $('prBarMsg').textContent = 'Ongedaan gemaakt.' }
 }
 
-// Keep the session lazy: data for the bar's "next" link loads on first use.
-on('me', () => { if (app.me && !songs.length) fetchAll() });
 
 const CSS = `
 #vPrac{overflow:auto;width:100%}
