@@ -5,7 +5,7 @@
 // a helper invited, then shared with an unread marker), a second member
 // listening (playback jumps over the skipped talk), the song's Meer panel,
 // the editor (undo/redo, S, snapping to silence, chapter gain, auditioning a
-// cut, J/K/L, grab-to-pan), the server's ffmpeg jobs (measured duration,
+// cut, J/K/L; the rest in recedit.mjs), grab-to-pan when listening, the server's ffmpeg jobs (measured duration,
 // peaks, proxy, renders) when the server has ffmpeg, and resuming an upload
 // that was broken off.
 // usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2>
@@ -77,12 +77,14 @@ try {
   check(chs.length === 2 && Math.abs(chs[0].start - 15) < 3 && Math.abs(chs[0].end - 65) < 3 && Math.abs(chs[1].start - 80) < 3 && chs[1].end > 127, 'analysis: two songs as chapters', chs);
   check(skips.length >= 2 && skips.some(s => s.start < 1 && Math.abs(s.end - 15) < 3) && skips.some(s => Math.abs(s.start - 65) < 3 && Math.abs(s.end - 80) < 3), 'analysis: the talk and silence as skips', skips);
   check(rec && rec.peaks.length > 100 && rec.peaks.length <= 8000, 'waveform peaks stored', rec?.peaks.length);
-  check(await A.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===2&&document.querySelector('#rChaps input[data-f=title]')`), 'editor shows the chapters (draft opens in edit mode)');
+  check(await A.until(`return location.pathname==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&[...document.querySelectorAll('#reSide .re-segs [data-si]')].filter(b=>b.textContent.startsWith('Nummer')).length===2`), 'after the upload the editor opens with the songs');
 
   // Chapters get the setlist's songs, in order, breaks skipped.
-  await A.click('[data-a=assign]');
+  await A.click('[data-e=assign]');
   const named = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0]?.song===${s1.id}&&r.chapters[1]?.song===${s2.id}&&r`, 8000);
   check(named && named.chapters[0].title === 'Eerste nummer' && named.chapters[1].item === 2, 'chapters linked to the setlist songs', named?.chapters);
+  await A.click('[data-e=done]');
+  await A.until(`return document.getElementById('recEd').hidden`);
 
   // ----- the uploader's own round: nobody else sees it -----
   await B.go('/opnames');
@@ -254,11 +256,20 @@ try {
     await B.click('[data-a=export]');
   } else console.log('note: no ffmpeg on the server; its jobs are not tested here');
 
-  // ----- the editor -----
+  // ----- listening: grab to pan when zoomed in, a click seeks -----
   await A.go('/opnames/' + id);
-  await A.until(`return document.querySelector('[data-a=edit]')`);
-  await A.click('[data-a=edit]');
-  await A.until(`return document.querySelector('[data-a=undo]')&&${au}.readyState>=1`, 8000);
+  await A.until(`return document.querySelector('[data-a=zin]')&&${au}.readyState>=1`, 8000);
+  for (let i = 0; i < 4; i++) await A.click('[data-a=zin]');
+  await A.ev(`${au}.currentTime=50`);
+  const ptr = (type, x) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,clientX:r.left+${x},clientY:r.top+90,button:0}))}`;
+  await A.ev(`${ptr('pointerdown', 100)};${ptr('pointermove', 160)};${ptr('pointermove', 260)};${ptr('pointerup', 260)}`);
+  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) < 0.01, 'dragging the zoomed waveform pans without seeking');
+  await A.ev(`${ptr('pointerdown', 30)};${ptr('pointerup', 30)}`);
+  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) > 0.5, 'a click on it seeks');
+
+  // ----- the editor (more in recedit.mjs) -----
+  await A.click('#rMain [data-a=edit]');
+  await A.until(`return !document.getElementById('recEd').hidden&&document.querySelector('[data-e=undo]')&&${au}.readyState>=1`, 8000);
   const chapters = () => A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).chapters`);
   const n0 = (await chapters()).length;
   await A.ev(`${au}.currentTime=40`);
@@ -268,17 +279,21 @@ try {
   check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters.length===${n0}`, 8000), 'Ctrl+Z undoes the split');
   await A.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,shiftKey:true,bubbles:true}))`);
   check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters.length===${n0 + 1}`, 8000), 'Shift+Ctrl+Z redoes it');
-  await A.click('[data-a=undo]');
+  await A.click('[data-e=undo]');
   check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters.length===${n0}`, 8000), 'the undo button');
   // snapping: "end = playhead" a second before the quiet part lands in it
-  check(await A.ev(`return document.querySelector('[data-a=snap]').getAttribute('aria-pressed')`) === 'true', '"Naar stilte" is on by default');
+  check(await A.ev(`return document.querySelector('[data-e=snap]').getAttribute('aria-pressed')`) === 'true', '"Naar stilte" is on by default');
   const end0 = (await chapters())[0].end;
-  await A.ev(`${au}.currentTime=63.9`);
-  await A.click('#rChaps li[data-i="0"] [data-a=cend]');
+  const songSeg = await A.ev(`return [...document.querySelectorAll('#reSide .re-segs [data-si]')].find(b=>b.textContent.startsWith('Eerste'))?.dataset.si`);
+  await A.ev(`document.querySelector('#reSide [data-si="${songSeg}"]').click()`);
+  await A.ev(`${au}.currentTime=63.9`); await sleep(200);
+  await A.click(`#reSide [data-pb="${songSeg}"]`);
   const snapped = await A.until(`const c=(await (await fetch('/api/recordings/${id}')).json()).chapters[0];return c.end!==${end0}&&c.end`, 8000);
   check(snapped > 64.6 && snapped < 65.5, 'a cut snaps to the nearby silence', snapped);
   // chapter gain
-  await A.ev(`const g=document.querySelector('#rChaps li[data-i="1"] input[data-f=gain]');g.value='4.5';g.dispatchEvent(new Event('change',{bubbles:true}))`);
+  const song2 = await A.ev(`return [...document.querySelectorAll('#reSide .re-segs [data-si]')].find(b=>b.textContent.startsWith('Tweede'))?.dataset.si`);
+  await A.ev(`document.querySelector('#reSide [data-si="${song2}"]').click()`);
+  await A.ev(`const g=document.getElementById('reChGain');g.value='4.5';g.dispatchEvent(new Event('input',{bubbles:true}))`);
   check(await A.until(`return (await (await fetch('/api/recordings/${id}')).json()).chapters[1].gain===4.5`, 8000), 'chapter gain saved with the chapter');
   // audition the cut between the songs: 3 s before it, then after it, then stop
   const cut = skips.find(s => s.start > 30);
@@ -301,15 +316,7 @@ try {
   await A.send('Runtime.evaluate', { expression: key('j'), userGesture: true });
   check(await A.until(`return !${au}.paused&&${au}.currentTime<${before - 4}`), 'J jumps back and plays');
   await A.ev(key('k'));
-  // grab to pan: zoomed in, dragging the waveform moves the view, not the playhead; a click seeks
-  for (let i = 0; i < 4; i++) await A.click('[data-a=zin]');
-  await A.ev(`${au}.currentTime=50`);
-  const ptr = (type, x) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,clientX:r.left+${x},clientY:r.top+90,button:0}))}`;
-  await A.ev(`${ptr('pointerdown', 100)};${ptr('pointermove', 160)};${ptr('pointermove', 260)};${ptr('pointerup', 260)}`);
-  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) < 0.01, 'dragging the zoomed waveform pans without seeking');
-  await A.ev(`${ptr('pointerdown', 30)};${ptr('pointerup', 30)}`);
-  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) > 0.5, 'a click on it seeks');
-  await A.click('[data-a=edit]');
+  await A.click('[data-e=done]');
 
   // Resume: a broken-off upload continues from what the server has.
   await A.go('/opnames');
@@ -327,8 +334,12 @@ try {
   check(await A.until(`const r=await (await fetch('/api/recordings/${r2.id}')).json();return r.state==='draft'&&r.received===r.size`, 60000), 'resumed upload completes');
   check((await A.ev(`return window.__chunks[0]`))?.endsWith(`offset=${half}`), 'resumed from the server offset', await A.ev(`return window.__chunks`));
 
-  // Delete removes it for everyone.
-  await A.until(`return document.querySelector('#rMain [data-a=del]')`, 20000);
+  // Delete removes it for everyone (from "Meer" in the listening view).
+  await A.until(`return !document.getElementById('recEd').hidden`, 20000);
+  await A.click('[data-e=done]');
+  await A.until(`return document.querySelector('#rMain [data-a=more]')`, 8000);
+  await A.click('#rMain [data-a=more]');
+  await A.until(`return document.querySelector('#rMain [data-a=del]')`, 8000);
   await A.click('#rMain [data-a=del]'); await A.click('#rMain [data-a=del]');
   check(await A.until(`return (await fetch('/api/recordings/${r2.id}')).status===404`), 'delete');
 
