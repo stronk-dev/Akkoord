@@ -111,7 +111,8 @@ export function moveChord(chords: string, lyric: string, tok: number, at: number
   const ms = marksOf(chords).map((m, i) => ({ ...m, i }));
   if (!ms[tok]) return { chords, lyric, col: -1 };
   ms[tok].at = Math.max(0, at);
-  ms.sort((a, b) => a.at - b.at || a.i - b.i);
+  // On another chord's character the moved one goes after it (it never pushes the others).
+  ms.sort((a, b) => a.at - b.at || +(a.i === tok) - +(b.i === tok) || a.i - b.i);
   const r = layoutPair(lyric, ms);
   const k = ms.findIndex(m => m.i === tok);
   // Only the moved chord's new position counts; the lyric's own widening shifts it too.

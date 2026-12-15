@@ -60,6 +60,9 @@ test('moveChord: to another syllable, others stay', () => {
   assert.deepEqual(under(x.chords, x.lyric), ['G@la', 'C@la']);
   assert.equal(x.chords, '   G  C');
   assert.equal(moveChord('C', 'la', 0, -3).col, 0, 'clamped at the start');
+  // Onto another chord's character: the moved one goes after it, the other stays.
+  assert.deepEqual(moveChord('C  G', 'la la la', 0, 3), { chords: '   G C', lyric: 'la la la', col: 5 });
+  assert.deepEqual(moveChord('C  G', 'la la la', 1, 0), { chords: 'C G', lyric: 'la la la', col: 2 });
 });
 
 test('followEdit: chords follow inserted and deleted words', () => {
