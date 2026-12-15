@@ -223,3 +223,46 @@ func TestSheetsAndShare(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func TestSessionCookieSlidesAndSecureBehindCloudflare(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Band")
+	tok, _ := st.CreateInvite(ctx, ws, 0, time.Hour)
+
+	req, _ := http.NewRequest("POST", ts.URL+"/api/join", strings.NewReader(`{"token":"`+tok+`","name":"A"}`))
+	req.Header.Set("X-Akkoord", "1")
+	req.Header.Set("CF-Visitor", `{"scheme":"https"}`)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	var sess *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == sessionCookie {
+			sess = c
+		}
+	}
+	if sess == nil || !sess.Secure || !sess.HttpOnly {
+		t.Fatalf("session cookie = %+v", sess)
+	}
+
+	get := func() *http.Response {
+		req, _ := http.NewRequest("GET", ts.URL+"/api/me", nil)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: sess.Value})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res
+	}
+	if res := get(); len(res.Cookies()) != 0 || res.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("fresh session: cookies=%v cache=%q", res.Cookies(), res.Header.Get("Cache-Control"))
+	}
+	st.DB.Exec(`UPDATE sessions SET last_seen_at = last_seen_at - 2*86400`)
+	if res := get(); len(res.Cookies()) != 1 || res.Cookies()[0].MaxAge < 300*86400 {
+		t.Fatalf("stale session not renewed: %v", res.Cookies())
+	}
+}
