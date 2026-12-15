@@ -110,6 +110,14 @@ try {
   await sleep(400);
   await A.click('#pInk');
   check(!(await A.ev(`return document.getElementById('inkBar').hidden`)), 'ink: pencil mode shows the toolbar');
+  // Themed: in dark mode the bar is dark and every control's text/icon contrasts with what is behind it.
+  const inkTheme = await A.ev(`const de=document.documentElement,t0=de.dataset.theme;de.dataset.theme='dark';
+    const rgb=c=>(c.match(/[\\d.]+/g)||[]).slice(0,3).map(Number),lum=c=>{const [r,g,b]=rgb(c).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
+    const bgOf=el=>{for(let e=el;e;e=e.parentElement){const b=getComputedStyle(e).backgroundColor;if(!/rgba\\(.*, 0\\)|transparent/.test(b))return b}return 'rgb(255,255,255)'};
+    const bar=document.getElementById('inkBar'),barL=lum(bgOf(bar));
+    const worst=Math.min(...[...bar.querySelectorAll('button:not(.sw),summary')].map(el=>{const a=lum(getComputedStyle(el).color),b=lum(bgOf(el));return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)}));
+    if(t0)de.dataset.theme=t0;else delete de.dataset.theme;return {barL,worst}`);
+  check(inkTheme.barL < 0.2 && inkTheme.worst >= 3, 'ink: pen bar follows the dark theme, icons readable', inkTheme);
   const ly = await A.ev(`const e=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim().length>8);e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,100));const r=e.getBoundingClientRect();return {x:r.left+4,y:r.top+r.height/2,k:e.dataset.k,text:e.textContent.trim()}`);
   const mouse = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', ly.x, ly.y);

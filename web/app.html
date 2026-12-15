@@ -134,7 +134,7 @@ svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
 .inking .ak-b{outline:1.5px dashed #2f5fa766;outline-offset:3px;border-radius:2px}
 .inking .ak-c[data-c],.inking .ak-dg{pointer-events:none}
 #pInk.on,#stageInk.on{background:var(--acc);color:#fff}
-#inkBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--panel,#fffaf3);color:var(--ink);border:1px solid var(--line,#0002);border-radius:14px;padding:8px 10px;box-shadow:0 8px 28px #0003;max-width:calc(100vw - 20px)}
+#inkBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:8px 10px;box-shadow:0 8px 28px #0003;max-width:calc(100vw - 20px)}
 #inkBar[hidden]{display:none}
 #inkBar .grp{display:flex;gap:4px}
 #inkBar button{min-width:36px;min-height:36px}
@@ -144,7 +144,7 @@ svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
 #inkBar details{position:relative}
 #inkBar summary{list-style:none;cursor:pointer;padding:6px 8px;border-radius:8px}
 #inkBar summary::-webkit-details-marker{display:none}
-#inkBar details>div{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:var(--panel,#fffaf3);border:1px solid var(--line,#0002);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:200px;box-shadow:0 8px 28px #0003}
+#inkBar details>div{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:200px;box-shadow:0 8px 28px #0003}
 #inkBar label{display:flex;gap:6px;align-items:center;white-space:nowrap}
 @media print{svg.ak-ink{display:block}#inkBar{display:none}}
 /* draggable dividers (core.ts dragWidth) */
