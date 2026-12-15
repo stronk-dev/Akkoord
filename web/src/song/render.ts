@@ -119,7 +119,7 @@ export const PAGE_CSS = `
 .ak-grips{position:absolute;display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
 .ak-grips svg{display:block;height:auto}
 .ak-c[data-c]{cursor:pointer}
-.ak-at{font:600 .62em/1 Inter,system-ui,sans-serif;color:#6b645c;background:#6b645c14;border-radius:.6em;padding:.15em .45em;vertical-align:.15em}
+.ak-at{font:600 .55em/1 Inter,system-ui,sans-serif;color:#6b645c;background:#6b645c14;border-radius:.6em;padding:.15em .45em;vertical-align:.15em}
 .ak-b.ak-now{outline:.18em solid var(--ak-now,#e2462c55);outline-offset:.25em;border-radius:.2em;background:var(--ak-now-bg,#e2462c0d)}
 @media print{.ak-at{display:none}.ak-b.ak-now{outline:0;background:none}}
 .ak-pn{position:absolute;color:#a29a90;font-size:9pt;font-family:Inter,system-ui,sans-serif}

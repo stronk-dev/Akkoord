@@ -297,6 +297,21 @@ textarea#src:focus-visible{outline:none}
 #stageQ{color:#6b645c;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
 #stageBar{position:fixed;left:0;right:0;bottom:0;height:4px;z-index:51;background:#0001}#stageBar i{display:block;height:100%;width:0;background:var(--acc)}
+/* ---- play-along dock (follow.ts) ---- */
+#sLinks .lnk{min-height:26px;padding:0 8px;font-size:12.5px;vertical-align:middle}#sLinks .lnk .ic{width:15px;height:15px}
+#dock{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:53;width:min(820px,calc(100vw - 16px));background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:8px 10px;display:grid;gap:6px;font-size:13.5px}
+body:has(#stage:not([hidden])) #dock{top:10px;bottom:auto}
+#dock .dk-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#dock .sp{flex:1}
+#dock .dk-t{display:inline-flex;gap:5px;align-items:center;margin-right:4px}
+#dock .dk-src{display:inline-flex;flex-wrap:wrap;gap:4px}#dock [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#dock .dk-media:empty{display:none}#dock .dk-media iframe{border:0;border-radius:10px;display:block}#dock .pl-yt{width:min(320px,100%);aspect-ratio:16/9;height:auto}#dock .pl-sp{width:100%;height:80px}
+#dock .dk-time{font-variant-numeric:tabular-nums;min-width:5.5em;text-align:center}
+#dock .dk-sec{min-width:6em;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--acc)}
+#dock .dk-grp{display:inline-flex;gap:3px;align-items:center;background:var(--card);border-radius:10px;padding:2px 4px}#dock .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
+#dock #dkVol{width:80px;min-height:0;padding:0}
+#dock .pri .ic{width:18px;height:18px}
+#pages .ak-sh,#stage .ak-sh{cursor:default}body:has(#dock) .ak-b[data-seq] .ak-sh{cursor:pointer}
+#stagePlayAlong .ic{width:18px;height:18px;vertical-align:-3px}
 #print{display:none}
 @page{size:A4;margin:0}
 @media print{body>*:not(#print){display:none!important}body{display:block;overflow:visible;background:#fff}#print{display:block}

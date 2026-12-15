@@ -15,6 +15,7 @@ import { dia } from '../music/diagram.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot } from './core.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, highlight, closeEditorPop } from './editor.ts';
+import { initFollow, playButton } from './follow.ts';
 import { icon } from './icons.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
@@ -185,7 +186,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const f = fit(secs, fr, o, secStrip && ((b, colW) => secStrip!(b, colW).height));
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
-  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { head, strip: topHtml, notation: n, sectionStrip: secStrip }) };
+  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0 }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
@@ -238,7 +239,7 @@ function drawHead() {
   $('sTitle').textContent = t;
   $('sSub').textContent = headInfo(song).sub;
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
-  $('sLinks').innerHTML = links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ');
+  $('sLinks').innerHTML = links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') + playButton();
   document.title = `${t} · Akkoord`;
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
@@ -763,6 +764,24 @@ let auto = 0, autoP = 0, autoLast = 0;
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
 const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? 'q' + e.title : songKeyOpen() };
 const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
+
+// ---------- play-along hooks (follow.ts) ----------
+/** The song on screen: the stage's set entry, else the open song. */
+function shownSong() {
+  const e = !$('stage').hidden ? curEntry() : null;
+  if (e?.kind === 'break') return null;
+  if (e) return { key: songKey(), body: e.body, editable: false };
+  return { key: songKeyOpen(), body: text(), editable: !viewing };
+}
+/** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
+function stageFollow(seq: number) {
+  const st = $('stage'), el = st.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
+  if (st.hidden || !el) return;
+  if (auto) autoStop();
+  if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - innerHeight * 0.15), behavior: 'smooth' }); return }
+  const pg = +(el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1;
+  if (pg !== stagePage) { stagePage = pg; autoP = 0; stageRender(); drawAuto() }
+}
 const speed = () => speeds[songKey()] ?? 1;
 function songSeconds(): number {
   const e = curEntry(), s = e?.kind === 'song' ? (parsed.get(e.body) ?? parseSong(e.body)) : song;
@@ -851,6 +870,7 @@ function bind() {
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); drawPanes();
   bindMatrix();
+  initFollow({ shown: shownSong, stageFollow });
   initEditor({
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);

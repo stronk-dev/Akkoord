@@ -2,7 +2,9 @@
 // truth), with a highlighted copy behind it, chord/section popovers on hover
 // and click, chord autocomplete, and a small toolbar of helpers.
 
-import { lineKinds, sectionAt, FIELDS, type LineKind } from '../song/parse.ts';
+import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, type LineKind } from '../song/parse.ts';
+import { stampHeader, unstampHeader } from '../song/timeline.ts';
+import { transportTime } from './follow.ts';
 import { tokenize, transposeLine } from '../song/chord.ts';
 import { $, esc } from './core.ts';
 import { icon } from './icons.ts';
@@ -119,9 +121,16 @@ function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click'
     p.x, p.y + 4, kind);
 }
 function headerPop(row: number) {
-  const name = (/\[([^\]]+)\]/.exec(lineAt(row)) ?? [])[1]?.trim() ?? '';
-  const p = pointOf(row + 1, 0);
-  openPop(`<b>[${esc(name)}]</b><div class="row">
+  const { name, times } = headerName((/\[([^\]]+)\]/.exec(lineAt(row)) ?? [])[1] ?? '');
+  const p = pointOf(row + 1, 0), t = transportTime();
+  // Start times while playing along: [Refrein @1:02], or @… @… for each repeat.
+  const now = t === null ? '' : fmtClock(t);
+  const timeRow = `<div class="row">` + (t === null
+    ? `<button disabled data-tip="Start eerst Meespelen (opname, bestand of metronoom)">${icon('flag')} Tijd vastleggen</button>`
+    : `<button data-a="stamp" data-row="${row}" data-tip="Deze sectie begint op ${now} in de opname">${icon('flag')} Tijd vastleggen (${now})</button>` +
+      (times.length ? `<button data-a="stampRep" data-row="${row}" data-tip="De sectie komt nog eens (Volgorde:) en begint dan op ${now}">Herhaling op ${now}</button>` : '')) +
+    (times.length ? `<button data-a="unstamp" data-row="${row}" data-tip="Tijden van deze sectie weghalen">Tijden wissen</button>` : '') + `</div>`;
+  openPop(`<b>[${esc(name)}]${times.length ? ` <span class="small">${times.map(fmtClock).join(' · ')}</span>` : ''}</b>${timeRow}<div class="row">
     <button data-a="secGrips" data-sec="${esc(name)}" data-tip="Welke grepen deze sectie gebruikt, en waar ze afwijken">Grepen van deze sectie</button>
     <button data-a="dup" data-row="${row}" data-tip="Kopie van de hele sectie eronder">Dupliceren</button>
     <button data-a="up" data-row="${row}" data-tip="Wissel met de sectie erboven" aria-label="Omhoog">${icon('up')}</button><button data-a="down" data-row="${row}" data-tip="Wissel met de sectie eronder" aria-label="Omlaag">${icon('down')}</button></div>`, p.x, p.y + 4, 'click');
@@ -135,6 +144,7 @@ function onPopClick(e: MouseEvent) {
   if (a === 'pickSec') { closePop(); hooks.pick(b.dataset.sym!, b.dataset.sec!, true) }
   if (a === 'secGrips') { closePop(); hooks.sectionGrips(b.dataset.sec!) }
   if (a === 'dup' || a === 'up' || a === 'down') { moveSection(+b.dataset.row!, a); closePop() }
+  if (a === 'stamp' || a === 'stampRep' || a === 'unstamp') { stampRow(+b.dataset.row!, a); closePop() }
   if (a === 'field') { insertField(b.dataset.k!); closePop() }
 }
 
@@ -206,6 +216,15 @@ function transposeSel(d: number) {
   const r0 = rowColOf(from).row;
   const out = ta.value.slice(from, to).split('\n').map((l, i) => kinds[r0 + i]?.kind === 'chord' ? transposeLine(l, d).replace(/\s+$/, '') : l).join('\n');
   replaceRange(from, to, out); ta.setSelectionRange(from, from + out.length);
+}
+
+/** Set, add or clear the start time(s) on a [Section] header line. */
+function stampRow(row: number, how: 'stamp' | 'stampRep' | 'unstamp') {
+  const line = lineAt(row), t = transportTime();
+  const next = how === 'unstamp' ? unstampHeader(line) : t === null ? line : stampHeader(line, t, how === 'stamp' ? 0 : headerName((/\[([^\]]+)\]/.exec(line) ?? [])[1] ?? '').times.length);
+  if (next === line) return;
+  const from = ta.value.split('\n').slice(0, row).join('\n').length + (row ? 1 : 0);
+  replaceRange(from, from + line.length, next, from + next.length);
 }
 
 function insertNote() {
