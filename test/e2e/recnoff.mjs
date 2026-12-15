@@ -48,6 +48,23 @@ try {
   await A.click('#rExport [data-a=exgo]');
   const wav = await A.until(`const a=document.getElementById('rExLink');if(!a)return null;const b=new DataView(await (await fetch(a.href)).arrayBuffer());return {rate:b.getUint32(24,true),bytes:b.byteLength}`, 30000);
   check(wav && wav.rate > 0 && wav.bytes > 44, 'the browser export still works', wav || await A.ev(`return document.getElementById('rExport').textContent`));
+
+  // "Selectie publiceren" without ffmpeg: this browser cuts the selection and uploads it.
+  await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
+    body:JSON.stringify({name:r.name,day:r.day,state:r.state,duration:r.duration,chapters:[{start:5,end:20,title:'Een'},{start:20,end:35,title:'Twee'}],skips:[{start:10,end:12}],rev:r.rev})})`);
+  await A.go('/opnames/' + id);
+  await A.until(`return document.querySelector('#rMain [data-a=edpub]:not([disabled])')`);
+  await A.click('#rMain [data-a=edpub]');
+  await A.until(`return document.querySelectorAll('#rReview input').length===2`);
+  await A.ev(`document.querySelectorAll('#rReview input')[1].click()`); // leave out "Twee"
+  await A.click('#rReview [data-pick=publish]');
+  const ed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.editions?.length===1&&r.editions[0]`, 60000);
+  check(ed && Math.abs(ed.duration - 13) < 0.01 && ed.chapters === 1, 'selection published from this browser: one chapter, without its skip', ed);
+  const edr = await A.ev(`const r=await (await fetch('/api/recordings/${ed?.id}')).json();const b=new DataView(await (await fetch('/api/recordings/${ed?.id}/audio')).arrayBuffer());
+    return {edition:r.edition,visibility:r.visibility,type:r.type,peaks:r.peaks?.length,chapters:r.chapters,seconds:(b.byteLength-44)/(b.getUint32(24,true)*b.getUint16(22,true)*2)}`);
+  check(edr.edition && edr.visibility === 'band' && edr.type === 'audio/wav' && edr.peaks > 100 && Math.abs(edr.seconds - 13) < 0.01 && edr.chapters.length === 1 && edr.chapters[0].start === 0,
+    'an independent WAV for the band, just that audio, with its waveform', edr);
+  check((await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).visibility`)) === 'private', 'the source stays in the own round');
   finish();
 } catch (e) {
   finish(e);
