@@ -53,7 +53,7 @@ func New(db *sql.DB) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -120,6 +120,11 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
+	mux.Handle("GET /api/played", s.auth(s.listPlayed))
+	mux.Handle("POST /api/played", s.auth(s.createPlayed))
+	mux.Handle("GET /api/played/{id}", s.auth(s.getPlayed))
+	mux.Handle("PUT /api/played/{id}", s.auth(s.putPlayed))
+	mux.Handle("DELETE /api/played/{id}", s.auth(s.deletePlayed))
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
