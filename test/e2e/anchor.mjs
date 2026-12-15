@@ -113,15 +113,16 @@ try {
   check(await A.until(`return (await (await fetch('/api/songs/${song.id}')).json()).body.includes('C G\\nHello world')`), 'sheet drag: saved as a normal edit');
   check(await A.ev(`return document.getElementById('inspT').textContent!=='G'`), 'sheet drag: the grip panel did not open');
 
-  // Sheet drag (touch, iPad): C onto "o".
+  // Sheet drag (touch, iPad): G from "llo" a little over four letters right snaps onto the next syllable, "world".
+  // (Chrome used to cancel this touch: sheetdrag.ts must preventDefault the touchmove once a drag is on.)
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await chordBox('C'); await sleep(400); // let scrollIntoView settle: a touch during a scroll is cancelled
-  b = await chordBox('C'); await sleep(100);
+  await chordBox('G'); await sleep(400); // let scrollIntoView settle: a touch during a scroll is cancelled
+  b = await chordBox('G'); await sleep(100);
   const tp = x => [{ x, y: b.y, id: 1 }];
   await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(b.x) });
-  for (let i = 1; i <= 6; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(b.x + 1.4 * b.cell * i / 6) }); await sleep(16) }
+  for (let i = 1; i <= 6; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(b.x + 4.4 * b.cell * i / 6) }); await sleep(16) }
   await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===' C G'`), 'sheet drag (touch): C moves one syllable right', await row(CH));
+  check(await A.until(`return document.getElementById('src').value.split('\\n')[4]==='C     G'`), 'sheet drag (touch): G snaps one syllable right, onto "world"', await row(CH));
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 
   // Transposed on stage: names grow, the lyric is spread apart; nothing overlaps.
