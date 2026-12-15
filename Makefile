@@ -1,4 +1,4 @@
-.PHONY: run build build-linux test vet deploy clean
+.PHONY: run build build-linux test vet e2e deploy invite clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -23,6 +23,14 @@ vet:
 #   make deploy DEPLOY_HOST=user@host
 deploy:
 	deploy/deploy.sh
+
+# Browser test of login/sync/share (needs node + a Chromium-based browser).
+e2e:
+	test/e2e/run.sh
+
+# First invite on the server, e.g. make invite ARGS='-new-workspace "De Band"'
+invite:
+	deploy/invite.sh $(ARGS)
 
 clean:
 	rm -rf bin
