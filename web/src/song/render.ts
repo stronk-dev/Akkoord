@@ -23,22 +23,23 @@ export function chordLineHtml(line: string, n: Notation = PLAIN): string {
   return out;
 }
 
-function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (len: number) => number, strip?: { html: string; height: number }): string {
+function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (len: number) => number, strip?: { html: string; height: number }, keys: string[] = []): string {
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   let h = s.name ? `<div class="ak-sh" style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}</div>` : '';
   if (strip?.height) h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`;
-  for (const l of s.lines) {
-    const ln = (cls: string, html: string) => `<div class="${cls}" style="height:${r(1)};line-height:${r(1)}">${html}</div>`;
+  s.lines.forEach((l, i) => {
+    const k = keys[i] ? ` data-k="${esc(keys[i])}"` : '';
+    const ln = (cls: string, html: string) => `<div class="${cls}"${k} style="height:${r(1)};line-height:${r(1)}">${html}</div>`;
     switch (l.kind) {
-      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords, n)) + ln('ak-ly', esc(l.lyric) || '&nbsp;'); break;
+      case 'pair': h += ln('ak-cl', chordLineHtml(l.chords, n)) + ln('ak-ly', esc(l.lyric) || '&nbsp;').replace(` data-k=`, ` data-k2=`); break;
       case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
       case 'lyric': h += ln('ak-ly', esc(l.lyric)); break;
       case 'label': h += ln('ak-lb', esc(l.text)); break;
-      case 'note': h += `<div class="ak-nt" style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text.length))}">` + `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span></div>`; break;
+      case 'note': h += `<div class="ak-nt"${k} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text.length))}">` + `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span></div>`; break;
       case 'tab': h += ln('ak-tb', esc(l.text)); break;
       case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
     }
-  }
+  });
   return h;
 }
 
@@ -88,7 +89,7 @@ export function renderPages(song: Song, f: Fit, frame: Frame, o: FitOptions, uni
     const b = f.blocks[p.block];
     const top = frame.margin + (p.page === 0 ? frame.headRows * row + (frame.headExtra ?? 0) : 0) + p.y * row;
     const left = frame.margin + p.col * (colW + frame.gutter);
-    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, len => noteRows(len, f.font, colW, o.charWidth), ro.sectionStrip?.(b, colW))}</section>`;
+    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}" data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, len => noteRows(len, f.font, colW, o.charWidth), ro.sectionStrip?.(b, colW), b.keys)}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}">${h}` +
