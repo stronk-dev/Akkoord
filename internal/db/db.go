@@ -89,15 +89,11 @@ func Migrate(ctx context.Context, conn *sql.DB) error {
 		return fmt.Errorf("database schema version %d is newer than this binary (%d)", cur, len(ms))
 	}
 	for _, m := range ms[cur:] {
-		body, err := migrationFS.ReadFile(path.Join("migrations", m.name))
-		if err != nil {
-			return err
-		}
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+		if err := applyMigration(ctx, tx, m); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("migration %s: %w", m.name, err)
 		}
@@ -110,4 +106,35 @@ func Migrate(ctx context.Context, conn *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// Recovery shipped as version 8 before the played log took that slot.
+// On that branch versions 9–12 apply normally, then 13 must install the
+// missing played log. Reject partial layouts instead of ignoring DDL errors.
+func applyMigration(ctx context.Context, tx *sql.Tx, m migration) error {
+	name := m.name
+	if name == "0013_recovery.sql" {
+		var recovery, complete bool
+		var played int
+		err := tx.QueryRowContext(ctx, `
+ SELECT EXISTS(SELECT 1 FROM pragma_table_info('members') WHERE name='recovery_hash' AND type='BLOB'),
+ (SELECT count(*) FROM pragma_table_info('sessions') WHERE name IN
+  ('ref','device','seen','draft_hash','draft_until','merge_hash','merge_into','merge_until'))=8
+ AND (SELECT count(*) FROM sqlite_schema WHERE type='index' AND name IN ('recovery_lookup','session_ref'))=2,
+ (SELECT count(*) FROM sqlite_schema WHERE name IN ('played','played_songs','played_day','played_songs_song'))`).Scan(&recovery, &complete, &played)
+		if err != nil {
+			return err
+		}
+		if recovery && complete && played == 0 {
+			name = "0008_played.sql"
+		} else if recovery || played != 4 {
+			return fmt.Errorf("unexpected played/recovery schema at version 12")
+		}
+	}
+	body, err := migrationFS.ReadFile(path.Join("migrations", name))
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, string(body))
+	return err
 }

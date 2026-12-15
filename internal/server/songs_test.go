@@ -187,3 +187,21 @@ func TestSongSheetAndStatus(t *testing.T) {
 		t.Fatalf("list status = %+v", list)
 	}
 }
+
+func TestImportCheckpoint(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	var d songDoc
+	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Eerste"}, &d), 201)
+	path := "/api/songs/" + itoa(d.ID)
+	want(t, a.do("PUT", path, map[string]any{"body": "Title: Tweede", "base": d.Rev}, &d), 200)
+	edit := d.Rev
+	change := map[string]any{"body": "Title: Derde", "base": edit, "checkpoint": true}
+	want(t, a.do("PUT", path, change, &d), 200)
+	want(t, a.do("PUT", path, change, nil), 409)
+	var parent int64
+	if err := st.DB.QueryRow("SELECT parent_id FROM revisions WHERE id=?", d.Rev).Scan(&parent); err != nil || parent != edit {
+		t.Fatalf("import parent %d, want %d: %v", parent, edit, err)
+	}
+}

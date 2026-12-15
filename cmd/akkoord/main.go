@@ -1,6 +1,7 @@
 // Command akkoord serves the Akkoord web app.
 //
 //	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-recordings dir] [-max-recording-mb 2048]   serve
+//	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 package main
 
@@ -28,6 +29,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "invite" {
 		err = invite(os.Args[2:])
 	} else {
+		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
 		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
@@ -36,7 +38,11 @@ func main() {
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
 		}
-		err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20))
+		if *check {
+			err = db.CheckUpgrade(context.Background(), *dataPath)
+		} else {
+			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20))
+		}
 	}
 	if err != nil {
 		slog.Error("fatal", "err", err)
