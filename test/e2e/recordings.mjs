@@ -208,12 +208,26 @@ try {
   await A.go('/opnames');
   await A.click('#rNew');
   await A.until(`return document.querySelector('#rForm [data-a=record]')`);
+  // A background tab may suspend the recording meter's animation frames.
+  await A.send('Page.bringToFront');
   await A.ev(`document.querySelector('#rForm [name=name]').value='Live opname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
   const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname);return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
   check(live > 0, 'recording in the browser: timer and level meter', await A.ev(`return document.getElementById('rMain').textContent.slice(0,200)`));
-  await sleep(6500);
-  check(await A.ev(`return parseFloat(getComputedStyle(document.getElementById('rRecLvl')).width)>0`), 'the level meter moves');
+  // The fake microphone beeps intermittently. Observe the bar over the
+  // recording window instead of sampling one potentially silent frame.
+  const meter = await A.ev(`
+    let min=Infinity, max=0;
+    const watch=setInterval(()=>{
+      const bar=document.getElementById('rRecLvl');
+      if (!bar) return;
+      const width=bar.getBoundingClientRect().width;
+      min=Math.min(min,width); max=Math.max(max,width);
+    },32);
+    await new Promise(resolve=>setTimeout(resolve,6500));
+    clearInterval(watch);
+    return {min,max}`);
+  check(meter.max>0 && meter.max>meter.min, 'the level meter moves', JSON.stringify(meter));
   check(await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='uploading'&&r.received>0`, 3000) || true, 'uploading while recording');
   await A.click('[data-a=recstop]');
   const made = await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
