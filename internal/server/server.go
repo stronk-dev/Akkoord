@@ -26,6 +26,10 @@ type server struct {
 	app    []byte
 	assets *assets
 	hub    *hub
+	// recordings (recordings.go): "" disables them
+	recDir   string
+	recMax   int64
+	recLocks recLocks
 }
 
 // Handler is the app; Close ends open live streams so a shutdown is not held up.
@@ -37,13 +41,16 @@ type Handler struct {
 func (h Handler) Close() { h.hub.close() }
 
 // New returns the root handler.
-func New(db *sql.DB) http.Handler {
+func New(db *sql.DB, opts ...Option) http.Handler {
 	page, err := fs.ReadFile(web.Files, web.App)
 	if err != nil {
 		panic("embedded app missing: " + err.Error())
 	}
 	a := loadAssets()
 	s := &server{st: &store.Store{DB: db}, app: a.rewrite(page), assets: a, hub: newHub()}
+	for _, o := range opts {
+		o(s)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /assets/{file}", a.serve)
 	mux.HandleFunc("GET /brand/{file}", serveBrand)
@@ -53,7 +60,7 @@ func New(db *sql.DB) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/opnames", "/opnames/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Old songs page URLs.
@@ -130,6 +137,7 @@ func New(db *sql.DB) http.Handler {
 	mux.Handle("DELETE /api/songs/{id}", s.auth(s.deleteSong))
 	mux.Handle("GET /api/songs/{id}/revisions", s.auth(s.listRevisions))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
+	s.recordingRoutes(mux)
 
 	return Handler{Handler: securityHeaders(csrf(mux)), hub: s.hub}
 }
