@@ -26,7 +26,7 @@ const (
 
 type liveEvent struct {
 	Type   string          `json:"type"`             // changed | presence | relay
-	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | ...
+	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | played | ...
 	Path   string          `json:"path,omitempty"`   // the API path that changed
 	By     string          `json:"by,omitempty"`     // display name
 	Member int64           `json:"member,omitempty"` // member id
@@ -110,8 +110,11 @@ func topicOf(path string) string {
 		return ""
 	}
 	t, _, _ := strings.Cut(rest, "/")
+	if strings.HasSuffix(rest, "/chunk") {
+		return "" // upload progress is nobody else's business
+	}
 	switch t {
-	case "songs", "setlists", "sheets", "planner", "members", "ink":
+	case "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda", "comments", "polls":
 		return t
 	}
 	return ""

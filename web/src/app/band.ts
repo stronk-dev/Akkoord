@@ -7,17 +7,24 @@ import { flushCollections } from './grepen.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { accountHtml, initAccount, refreshAccount, restoreForm } from './account.ts';
 import { icon } from './icons.ts';
+import { showStats, hideStats } from './stats.ts';
+import { goStats } from './played.ts';
+import { bandTalk } from './overleg.ts';
+import { avatar, rememberAvatars } from './avatar.ts';
+import { openProfile } from './profile.ts';
 
-interface Member { id: number; name: string }
+interface Member { id: number; name: string; avatar?: number; roles?: string[] }
 let members: Member[] = [];
 
 export async function showBand() {
-  if (app.me) { const r = await api<Member[]>('GET', '/api/members'); members = r.ok ? r.j : [] }
+  if (/^\/band\/statistiek/.test(location.pathname)) { await showStats($('vBand')); return }
+  hideStats($('vBand'));
+  if (app.me) { const r = await api<Member[]>('GET', '/api/members'); members = r.ok ? r.j : []; rememberAvatars(members) }
   draw();
 }
 
 function memberList(id: number) {
-  return members.map(m => `<li><span>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}</span>${m.id === id ? '' : `<button class="sm" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen">×</button>`}</li>`).join('');
+  return members.map(m => `<li><span class="mem">${avatar(m, 28)}<span>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}${m.roles?.length ? ` <span class="small">· ${esc(m.roles.join(', '))}</span>` : ''}</span></span>${m.id === id ? '' : `<button class="sm" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen">×</button>`}</li>`).join('');
 }
 
 // Members with the same (trimmed, case-insensitive) name: probably one person
@@ -52,6 +59,7 @@ async function refreshMembers() {
   const list = document.querySelector<HTMLElement>('#bBand .members');
   if (!r.ok || !list || me.id !== app.me?.id || JSON.stringify(members) === JSON.stringify(r.j)) return;
   members = r.j;
+  rememberAvatars(members);
   list.innerHTML = memberList(me.id);
   if (!document.querySelector('#bMerge select:focus')) $('bMergeBox').innerHTML = mergeHtml(me.id);
 }
@@ -62,18 +70,20 @@ function draw() {
     ? `<h2>${esc(me.workspace.name)}</h2>
       <p class="small">Alles van de band wordt vanzelf bewaard en is te zien voor alle bandleden.</p>
       <div id="requests" aria-live="polite" hidden></div>
-      <label class="small" for="bMe">Jouw naam</label><input id="bMe" maxlength="40" value="${esc(me.name)}">
+      <div class="bprof">${avatar(me, 44)}<span><b>${esc(me.name)}</b><span class="small">${me.roles?.length ? esc(me.roles.join(', ')) : 'Nog geen rollen'}</span></span>
+        <button data-b="profile" data-tip="Naam, foto en wat je speelt">${icon('pencil')} Mijn profiel</button></div>
       <h3>Leden</h3><ul class="members">${memberList(me.id)}</ul>
       <div id="bMergeBox">${mergeHtml(me.id)}</div>
-      <div class="row"><button class="pri" data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat inloggen</button><button data-b="out">Uitloggen</button><button data-b="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Dit gebeurt ook vanzelf op de achtergrond.">Offline bewaren</button></div>
+      <div class="row"><button class="pri" data-b="inv">Uitnodigingslink</button><button data-b="dev">Op ander apparaat inloggen</button><button data-b="out">Uitloggen</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button><button data-b="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Dit gebeurt ook vanzelf op de achtergrond.">Offline bewaren</button></div>
       <div id="bMsg" role="status" hidden></div>
       ${accountHtml}
       <h3>Actieve links</h3>
       <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
-      <div id="activeLinks"></div>`
+      <div id="activeLinks"></div>
+      <section id="bTalk"></section>`
     : `<akkoord-mascot follow style="width:88px"></akkoord-mascot><h2>Niet aangemeld</h2><p>Je bent (nog) niet aangemeld bij een band. Vraag een bandlid om een uitnodigingslink. Tot die tijd blijft alles op dit apparaat.</p>${restoreForm}`;
   $('bBand').insertAdjacentHTML('beforeend', enterCode);
-  if (me && $('vBand').classList.contains('active')) { refreshAccess(); refreshAccount() }
+  if (me && $('vBand').classList.contains('active')) { refreshAccess(); refreshAccount(); bandTalk($('bTalk')) }
   $('bSettings').innerHTML = `<h2>Weergave</h2><p class="small">Geldt op dit apparaat, overal: liedjes, bibliotheek, afdrukken en podium.</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) =>
       `<div class="field"><span>${label}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
@@ -156,6 +166,8 @@ export function initBand() {
       return;
     }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
+    if (a === 'stats') { goStats(); return }
+    if (a === 'profile') { openProfile(); return }
     if (a === 'offline') {
       if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
       (t as HTMLButtonElement).disabled = true;
@@ -197,6 +209,7 @@ export function initBand() {
     }
   });
   on('settings', draw);
+  on('profile', () => { if ($('vBand').classList.contains('active')) showBand() });
   on('me', () => { if ($('vBand').classList.contains('active')) showBand(); else draw() });
   draw();
 }

@@ -283,6 +283,18 @@ try {
   await B.go('/setlijsten');
   check(await B.until(`return document.getElementById('lList').textContent.includes('Café de Zon')`), 'setlist: member B sees it');
 
+  // Gespeeld: mark the setlist as played; the song's Meer panel counts it, stats show it.
+  await A.click('#lMain [data-a=played]');
+  check(await A.until(`return document.querySelectorAll('#pfItems [data-on]:checked').length===1`), 'played: form lists the set\'s songs', await A.ev(`return document.getElementById('inspB').innerHTML.slice(0,400)`));
+  await A.click('#pfForm button[type=submit]');
+  check(await A.until(`const l=await (await fetch('/api/played')).json();return l.length===1&&l[0].items[0].transpose===2&&l[0].setlist_name==='Café de Zon'`), 'played: saved as a snapshot');
+  await A.go('/liedjes/' + id);
+  await A.click('#sInfo');
+  check(await A.until(`return document.querySelector('#inspB [data-played]')?.textContent.includes('1× gespeeld')`), 'played: song panel shows 1× gespeeld',
+    await A.ev(`return document.querySelector('#inspB [data-played]')?.textContent`));
+  await A.go('/band/statistiek');
+  check(await A.until(`const s=document.getElementById('bStats');return !!s&&!s.hidden&&s.textContent.includes('Akkoord-jaar')&&!!s.querySelector('.stchart svg')&&s.querySelectorAll('.stlog li').length===1`), 'played: stats page shows the year and the log');
+
   // ChordPro: pasting it into a new song offers to convert; "meer" downloads it as .cho.
   const cho = readFileSync(new URL('../../testdata/chordpro/fietsbel.cho', import.meta.url), 'utf8');
   await A.go('/liedjes');

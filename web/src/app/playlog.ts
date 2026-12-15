@@ -1,0 +1,154 @@
+// Played log ("Gespeeld") and band stats: pure functions over the log, no DOM.
+// The log is a list of frozen snapshots (see internal/store/played.go), so
+// titles here are what the song was called when it was played.
+
+import { parseSong, parseClock } from '../song/parse.ts';
+
+export type Kind = 'optreden' | 'repetitie';
+export interface PlayedItem { song: number; revision?: number; title: string; artist?: string; key?: string; transpose?: number; capo?: number; encore?: boolean }
+export interface Played { id: number; day: string; kind: Kind; place: string; note: string; setlist?: number; setlist_name?: string; event?: number; created_by?: string; rev: number; items: PlayedItem[] }
+export interface SongLite { id: number; title: string; status: string; key?: string }
+
+/** Whole months between two YYYY-MM-DD days (b after a), by calendar date. */
+export function monthsBetween(a: string, b: string): number {
+  const [ya, ma, da] = a.split('-').map(Number), [yb, mb, db] = b.split('-').map(Number);
+  return (yb - ya) * 12 + (mb - ma) - (db < da ? 1 : 0);
+}
+
+/** "m:ss" (or "62s") -> seconds; 0 when unknown. */
+export function durationOf(body: string): number {
+  return Math.round(parseClock(parseSong(body).meta.duration || '') ?? 0);
+}
+
+export interface Occurrence { id: number; day: string; kind: Kind; place: string; setlist_name: string; encore: boolean }
+export interface SongHistory { gigs: number; rehearsals: number; last: Occurrence | null; lastGig: Occurrence | null; occurrences: Occurrence[] }
+
+/** One song's history; a song played twice in one entry counts once. */
+export function songHistory(log: Played[], id: number): SongHistory {
+  const occ: Occurrence[] = [];
+  for (const p of log) {
+    const its = p.items.filter(i => i.song === id);
+    if (its.length) occ.push({ id: p.id, day: p.day, kind: p.kind, place: p.place, setlist_name: p.setlist_name ?? '', encore: its.some(i => i.encore) });
+  }
+  occ.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
+  return {
+    gigs: occ.filter(o => o.kind === 'optreden').length,
+    rehearsals: occ.filter(o => o.kind === 'repetitie').length,
+    last: occ[0] ?? null,
+    lastGig: occ.find(o => o.kind === 'optreden') ?? null,
+    occurrences: occ,
+  };
+}
+
+/** Song id -> last day played (any kind). */
+export function lastPlayed(log: Played[]): Map<number, string> {
+  const m = new Map<number, string>();
+  for (const p of log) for (const it of p.items) if ((m.get(it.song) ?? '') < p.day) m.set(it.song, p.day);
+  return m;
+}
+
+/**
+ * "Lang niet gespeeld": songs last played `months` or more ago, plus Klaar
+ * songs never played. Never-played first, then the longest ago.
+ */
+export function staleSongs<S extends SongLite>(songs: S[], log: Played[], today: string, months = 6): { song: S; last: string | null }[] {
+  const last = lastPlayed(log);
+  return songs.map(song => ({ song, last: last.get(song.id) ?? null }))
+    .filter(x => x.last ? monthsBetween(x.last, today) >= months : x.song.status === 'klaar')
+    .sort((a, b) => (a.last ?? '').localeCompare(b.last ?? '') || a.song.title.localeCompare(b.song.title, 'nl'));
+}
+
+export interface Count { song: number; title: string; n: number; last: string }
+/** Play counts per song (once per entry), optionally only gigs or rehearsals; title is the latest snapshot. */
+export function counts(log: Played[], kind?: Kind): Count[] {
+  const m = new Map<number, Count>();
+  for (const p of [...log].sort((a, b) => a.day.localeCompare(b.day))) {
+    if (kind && p.kind !== kind) continue;
+    for (const id of new Set(p.items.map(i => i.song))) {
+      const it = p.items.find(i => i.song === id)!;
+      const c = m.get(id) ?? { song: id, title: it.title, n: 0, last: '' };
+      c.n++; c.title = it.title; c.last = p.day;
+      m.set(id, c);
+    }
+  }
+  return [...m.values()];
+}
+export function mostPlayed(log: Played[], n = 10, kind?: Kind): Count[] {
+  return counts(log, kind).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last) || a.title.localeCompare(b.title, 'nl')).slice(0, n);
+}
+/** Current songs played the fewest times (at least once), live by default. */
+export function leastPlayed(log: Played[], songs: SongLite[], n = 5, kind: Kind | undefined = 'optreden'): Count[] {
+  const ids = new Set(songs.map(s => s.id));
+  return counts(log, kind).filter(c => ids.has(c.song)).sort((a, b) => a.n - b.n || a.last.localeCompare(b.last)).slice(0, n);
+}
+/** Current songs never played at a gig; Klaar first. */
+export function neverLive<S extends SongLite>(songs: S[], log: Played[]): S[] {
+  const live = new Set(log.filter(p => p.kind === 'optreden').flatMap(p => p.items.map(i => i.song)));
+  const rank: Record<string, number> = { klaar: 0, oefenen: 1, suggestie: 2, uitzoeken: 3 };
+  return songs.filter(s => !live.has(s.id)).sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.title.localeCompare(b.title, 'nl'));
+}
+
+/** Gigs per month for the `n` months up to and including today's. */
+export function gigsPerMonth(log: Played[], today: string, n = 12): { month: string; n: number }[] {
+  let [y, m] = today.split('-').map(Number);
+  const out: { month: string; n: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    out.unshift({ month: `${y}-${String(m).padStart(2, '0')}`, n: 0 });
+    if (--m === 0) { m = 12; y-- }
+  }
+  for (const p of log) if (p.kind === 'optreden') { const o = out.find(x => x.month === p.day.slice(0, 7)); if (o) o.n++ }
+  return out;
+}
+
+/** Average gig: songs per set and, where every song has a Duur:, minutes. */
+export function averageSet(log: Played[], duration: (id: number) => number): { songs: number; minutes: number | null; gigs: number } {
+  const gigs = log.filter(p => p.kind === 'optreden' && p.items.length);
+  if (!gigs.length) return { songs: 0, minutes: null, gigs: 0 };
+  const songs = gigs.reduce((a, p) => a + p.items.length, 0) / gigs.length;
+  const timed = gigs.filter(p => p.items.every(i => duration(i.song) > 0));
+  const minutes = timed.length ? timed.reduce((a, p) => a + p.items.reduce((s, i) => s + duration(i.song), 0), 0) / timed.length / 60 : null;
+  return { songs, minutes, gigs: gigs.length };
+}
+
+export interface Tally { name: string; n: number }
+const tally = (xs: string[]): Tally[] => {
+  const m = new Map<string, number>();
+  for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
+  return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'nl'));
+};
+/** Keys and chords across the repertoire: each song counts once per key/chord. */
+export function repertoire(bodies: string[]): { keys: Tally[]; chords: Tally[]; noKey: number } {
+  const keys: string[] = [], chords: string[] = [];
+  let noKey = 0;
+  for (const b of bodies) {
+    const s = parseSong(b), k = (s.meta.key || '').trim();
+    if (k) keys.push(k); else noKey++;
+    chords.push(...new Set(s.chords));
+  }
+  return { keys: tally(keys), chords: tally(chords), noKey };
+}
+
+export interface Year { year: number; gigs: number; rehearsals: number; songs: number; plays: number; places: number; top: Count | null; firstGig: string | null }
+export function yearSummary(log: Played[], year: number): Year {
+  const ys = log.filter(p => p.day.startsWith(year + '-'));
+  const gigs = ys.filter(p => p.kind === 'optreden');
+  const top = mostPlayed(ys, 1)[0] ?? null;
+  return {
+    year, gigs: gigs.length, rehearsals: ys.length - gigs.length,
+    songs: new Set(ys.flatMap(p => p.items.map(i => i.song))).size,
+    plays: ys.reduce((a, p) => a + p.items.length, 0),
+    places: new Set(gigs.map(p => p.place.trim().toLowerCase()).filter(Boolean)).size,
+    top, firstGig: gigs.map(p => p.day).sort()[0] ?? null,
+  };
+}
+
+export interface Achievement { id: string; label: string; done: boolean; day?: string }
+/** A few quiet milestones, no more. */
+export function achievements(log: Played[], songCount: number): Achievement[] {
+  const gigs = log.filter(p => p.kind === 'optreden').map(p => p.day).sort();
+  return [
+    { id: 'first', label: 'Eerste optreden', done: gigs.length > 0, day: gigs[0] },
+    { id: 'ten', label: '10 optredens', done: gigs.length >= 10, day: gigs[9] },
+    { id: 'fifty', label: '50 liedjes', done: songCount >= 50 },
+  ];
+}

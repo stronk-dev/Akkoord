@@ -24,9 +24,10 @@ var ErrConflict = errors.New("conflict")
 
 // PlanMember is a band member as the planner sees them.
 type PlanMember struct {
-	ID    int64    `json:"id"`
-	Name  string   `json:"name"`
-	Roles []string `json:"roles"`
+	ID     int64    `json:"id"`
+	Name   string   `json:"name"`
+	Roles  []string `json:"roles"`
+	Avatar int64    `json:"avatar,omitempty"` // avatar version, 0 = none
 }
 
 type Availability struct {
@@ -77,6 +78,8 @@ type Planner struct {
 	Changes   []Change `json:"changes"`
 	StaleDays int      `json:"stale_days"`
 	MyStale   int      `json:"my_stale"` // my answers from today on that are stale
+	// MyConfirmed: when I last confirmed my whole schedule (unix s, 0 = never).
+	MyConfirmed int64 `json:"my_confirmed"`
 	Now       int64    `json:"now"`      // server time, unix ms
 }
 
@@ -102,13 +105,14 @@ func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
 	ws := m.Workspace.ID
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL ORDER BY id`, ws)
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, ws)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		m := PlanMember{Roles: []string{}}
-		if err := rows.Scan(&m.ID, &m.Name); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar); err != nil {
 			rows.Close()
 			return p, err
 		}
@@ -169,6 +173,9 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	}
 	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM availability WHERE member_id = ? AND day >= date('now', 'localtime') AND confirmed_at < ?`,
 		m.ID, time.Now().Add(-StaleAfter).Unix()).Scan(&p.MyStale); err != nil {
+		return p, err
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(planner_confirmed_at, 0) FROM members WHERE id = ?`, m.ID).Scan(&p.MyConfirmed); err != nil {
 		return p, err
 	}
 	if markSeen {
@@ -243,10 +250,17 @@ func logChange(ctx context.Context, db execer, m Member, day, part, what, eventK
 }
 
 // ConfirmAvailability re-confirms the member's answers from today on (in one
-// month "YYYY-MM" if given) without counting as a change for others.
+// month "YYYY-MM" if given) without counting as a change for others. Confirming
+// everything is remembered, to show when it was done last.
 func (s *Store) ConfirmAvailability(ctx context.Context, m Member, today, month string) (int64, error) {
+	t := now()
+	if month == "" {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE members SET planner_confirmed_at = ? WHERE id = ?`, t, m.ID); err != nil {
+			return 0, err
+		}
+	}
 	q := `UPDATE availability SET confirmed_at = ? WHERE member_id = ? AND day >= ?`
-	args := []any{now(), m.ID, today}
+	args := []any{t, m.ID, today}
 	if month != "" {
 		q += ` AND substr(day, 1, 7) = ?`
 		args = append(args, month)
@@ -478,8 +492,8 @@ func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
 // ---------- merging duplicate members ----------
 
 // MergeMember folds member `from` into member `into` (same band, both active):
-// availability (into's answer wins), roles (union) and authorship
-// move over, then `from` is deleted.
+// devices, availability (into's answer wins), roles (union), the avatar (if
+// `into` has none) and authorship move over, then `from` is deleted.
 func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, targetSession string) error {
 	if from == into {
 		return ErrConflict
@@ -509,7 +523,15 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at)
 			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at FROM availability WHERE member_id = ?1`,
 		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
+		// Practice: history moves over; for scheduling state the remaining member's wins.
+		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO practice_items(member_id, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating)
+			SELECT ?2, song_id, section, workspace_id, due, interval, ease, reps, lapses, last_at, last_rating FROM practice_items WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO member_roles(member_id, role) SELECT ?2, role FROM member_roles WHERE member_id = ?1`,
+		// A fresh version, so no cached URL of into's earlier avatar shows this one.
+		`INSERT OR IGNORE INTO member_avatars(member_id, mime, bytes, updated_at)
+			SELECT ?2, mime, bytes, max(updated_at, CAST(unixepoch('subsec') * 1000 AS INTEGER)) FROM member_avatars WHERE member_id = ?1`,
+		`UPDATE members SET planner_confirmed_at = (SELECT max(coalesce(planner_confirmed_at, 0)) FROM members WHERE id IN (?1, ?2)) WHERE id = ?2`,
 		// Ink: the merged member's layer joins the other one (strokes combined).
 		`UPDATE ink SET strokes = (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(ink.strokes)
 			UNION ALL SELECT j.value FROM ink f, json_each(f.strokes) j WHERE f.song_id = ink.song_id AND f.layer = ?1)), rev = rev + 1
@@ -517,6 +539,13 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 		`UPDATE OR IGNORE ink SET layer = ?2 WHERE layer = ?1`,
 		`DELETE FROM ink WHERE layer = ?1`,
 		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
+		// Overleg: authorship moves; votes too, unless the remaining member voted.
+		`UPDATE comments SET author_id = ?2 WHERE author_id = ?1`,
+		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
+		`UPDATE polls SET created_by = ?2 WHERE created_by = ?1`,
+		`INSERT OR IGNORE INTO poll_votes(poll_id, member_id, choice, at) SELECT poll_id, ?2, choice, at FROM poll_votes WHERE member_id = ?1`,
+		`INSERT INTO comment_reads(member_id, song_id, seen_at) SELECT ?2, song_id, seen_at FROM comment_reads WHERE member_id = ?1
+			ON CONFLICT(member_id, song_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

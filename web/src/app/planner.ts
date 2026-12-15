@@ -8,22 +8,28 @@
 import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
+import { markPlayed, goStats } from './played.ts';
+import { dayRecordings } from './recordings.ts';
+import { agendaSlot, fillAgendaSlots } from './repetitie.ts';
+import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
+import { openProfile } from './profile.ts';
 import {
   type Answer, type Part, type QMember, PARTS, SUGGESTED_ROLES,
-  nextAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
+  nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 
 interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; rev: number }
 interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number }
+type PMember = QMember & { avatar?: number };
 interface Plan {
-  members: QMember[]; required: string[]; events: Ev[]; feed: boolean;
+  members: PMember[]; required: string[]; events: Ev[]; feed: boolean;
   availability: { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number }[];
-  last_seen: number; changes: Change[]; stale_days: number; now: number; my_stale: number;
+  last_seen: number; changes: Change[]; stale_days: number; now: number; my_stale: number; my_confirmed: number;
 }
 interface SetInfo { id: number; name: string; date: string }
 
 let month = isoLocal(new Date()).slice(0, 7);
-const empty = (): Plan => ({ members: [], required: [], availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0 });
+const empty = (): Plan => ({ members: [], required: [], availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
 let plan: Plan = empty();
 const answers = new Map<string, Answer>(); // "member day part"
 const confirmed = new Map<string, number>(); // same key -> unix seconds
@@ -67,6 +73,7 @@ async function load(visit = false) {
   if (seq !== loadSeq || !r.ok) return;
   plan = r.j;
   skew = plan.now - Date.now();
+  rememberAvatars(plan.members);
   if (visit) { lastSeen = plan.last_seen; setBadge(0) }
   const seen = new Set(unseen.map(c => `${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`));
   unseen = unseen.concat(plan.changes.filter(c => c.at > lastSeen && !seen.has(`${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`))).sort((a, b) => b.at - a.at);
@@ -124,15 +131,20 @@ function drawHead() {
       <button data-a="prev" aria-label="Vorige maand" data-tip="Vorige maand">${icon('left')}</button>
       <button data-a="today" data-tip="Terug naar deze maand">Vandaag</button>
       <button data-a="next" aria-label="Volgende maand" data-tip="Volgende maand">${icon('right')}</button>
+      <button data-a="stats" data-tip="Wat speelden we waar en hoe vaak; het jaar in het kort">Statistiek</button>
       <button data-a="feed" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
     </div>
     <div class="plroles">
-      <div class="row"><span class="small plk" data-tip="Wat speel jij? Daarmee ziet de band of elke vereiste rol gedekt is.">Mijn rollen</span>
-        <span class="chips">${allRoles().map(r => `<button class="sm ${mine.includes(r) ? 'on' : ''}" data-role="${esc(r)}" aria-pressed="${mine.includes(r)}">${esc(r)}</button>`).join('')}</span>
-        <form id="plRoleAdd" class="row"><input id="plRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen"><button class="sm" aria-label="Rol toevoegen" data-tip="Rol toevoegen aan jouw rollen">${icon('plus')}</button></form>
+      <div class="row plmyroles"><span class="small plk" data-tip="Wat speel jij? Daarmee ziet de band of elke vereiste rol gedekt is.">Mijn rollen</span>
+        <span class="chips">${mine.length ? mine.map(r => `<span class="plchip">${esc(r)}</span>`).join('') : '<span class="small">nog geen</span>'}</span>
+        <button class="sm" data-a="profile" data-tip="Je rollen, naam en foto staan in je profiel">${icon('pencil')} aanpassen in profiel</button>
       </div>
       <div class="row"><span class="small plk" data-tip="Een dagdeel wordt groen als elke vereiste rol gedekt is door iemand die kan. Zonder vereiste rollen: als iedereen kan. Geldt voor de hele band.">Vereist</span>
         <span class="chips">${allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${esc(r)}</button>`).join('')}</span>
+      </div>
+      <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
+        <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="Al je antwoorden vanaf vandaag in één keer bevestigen, ook die van lang geleden (de band ziet dat niet als wijziging)">${icon('check')} Mijn rooster bevestigen</button>
+        <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span>
       </div>
     </div>${notesHtml()}`;
   document.title = `Planner · Akkoord`;
@@ -141,7 +153,7 @@ function notesHtml() {
   const shown = unseen.slice(0, 8);
   const changes = unseen.length ? `<div class="plchg" role="status"><div class="row"><b>${icon('bulb')} Wijzigingen sinds je vorige bezoek</b><span class="sp"></span>
       <button class="sm" data-a="seen" data-tip="Markeringen weghalen">Gezien</button></div>
-    <ul>${shown.map(c => `<li><button class="sm" data-goday="${c.day}" data-tip="Open deze dag"><b>${esc(c.name)}</b> ${esc(changeText(c))} · ${esc(fmtDay(c.day, { weekday: 'short', day: 'numeric', month: 'short' }))}, ${c.part} <span class="small">${esc(ago(nowMs() - c.at))}</span></button></li>`).join('')}</ul>
+    <ul>${shown.map(c => `<li><button class="sm" data-goday="${c.day}" data-tip="Open deze dag">${avatar({ id: c.member, name: c.name }, 18)} <b>${esc(c.name)}</b> ${esc(changeText(c))} · ${esc(fmtDay(c.day, { weekday: 'short', day: 'numeric', month: 'short' }))}, ${c.part} <span class="small">${esc(ago(nowMs() - c.at))}</span></button></li>`).join('')}</ul>
     ${unseen.length > shown.length ? `<p class="small">en nog ${unseen.length - shown.length}</p>` : ''}</div>` : '';
   const n = plan.my_stale;
   const st = n ? `<div class="plstale"><span>${icon('warn')} ${n} van je antwoorden ${n === 1 ? 'is' : 'zijn'} al meer dan ${Math.round(plan.stale_days / 7)} weken niet bevestigd en ${n === 1 ? 'telt' : 'tellen'} daarom minder mee. Klopt het nog?</span>
@@ -149,11 +161,10 @@ function notesHtml() {
   return changes + st;
 }
 
-async function saveRoles(kind: 'roles' | 'required', roles: string[]) {
-  const r = await api<{ roles: string[] }>('PUT', `/api/planner/${kind}`, { roles });
+async function saveRequired(roles: string[]) {
+  const r = await api<{ roles: string[] }>('PUT', '/api/planner/required', { roles });
   if (!r.ok) { toast('Opslaan lukte niet.', 5000, 'shake'); return }
-  if (kind === 'roles') { const m = plan.members.find(m => m.id === me()); if (m) m.roles = r.j.roles }
-  else plan.required = r.j.roles;
+  plan.required = r.j.roles;
   drawAll();
 }
 
@@ -163,16 +174,17 @@ function partCell(day: string, part: Part) {
   const lv = c.green ? 1 : c.level;
   const ev = evs[0], chs = changesOf(day, part), isNew = chs.some(x => x.at > lastSeen), recent = chs.some(x => x.at > nowMs() - 3 * 864e5);
   const old = mine && stale(me(), day, part);
-  const label = `${PART_NL[part]}: jij ${mine ? ANSWER_NL[mine].toLowerCase() : 'nog geen antwoord'}. ${c.can} van ${c.total} kunnen${c.maybe ? `, ${c.maybe} misschien` : ''}${c.green ? ', compleet' : ''}${old ? '. Jouw antwoord is al lang niet bevestigd' : ''}${isNew ? '. Gewijzigd sinds je vorige bezoek' : recent ? '. Onlangs gewijzigd' : ''}${ev ? `. ${KIND_NL[ev.kind]}${ev.start ? ' ' + ev.start : ''}` : ''}. Tik om je antwoord te wisselen.`;
+  const who = c.by.kan as PMember[];
+  const label = `${PART_NL[part]}: jij ${mine ? ANSWER_NL[mine].toLowerCase() : 'nog geen antwoord'}. ${c.can} van ${c.total} kunnen${who.length ? ` (${who.map(m => m.name).join(', ')})` : ''}${c.maybe ? `, ${c.maybe} misschien` : ''}${c.green ? ', compleet' : ''}${old ? '. Jouw antwoord is al lang niet bevestigd' : ''}${isNew ? '. Gewijzigd sinds je vorige bezoek' : recent ? '. Onlangs gewijzigd' : ''}${ev ? `. ${KIND_NL[ev.kind]}${ev.start ? ' ' + ev.start : ''}` : ''}. Tik om je antwoord te wisselen, rechtsklik voor het vorige.`;
   return `<button class="pp${c.green ? ' ok' : ''}${ev ? ' has-ev ev-' + ev.kind : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%" aria-label="${esc(label)}">
-    <span class="me a-${mine ?? 'geen'}">${icon(ANSWER_IC[mine ?? 'geen'])}</span><span class="pn">${part === 'middag' ? 'mid' : 'av'}</span><span class="cnt">${countLabel(c)}</span>
+    <span class="me a-${mine ?? 'geen'}">${icon(ANSWER_IC[mine ?? 'geen'])}</span><span class="pn">${part === 'middag' ? 'mid' : 'av'}</span>${avatarStack(who, 16, 4) || '<span class="avs"></span>'}<span class="cnt">${countLabel(c)}</span>
     ${ev ? `<span class="evb">${esc(KIND_NL[ev.kind])}${ev.start ? ' ' + esc(ev.start) : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : ''}</button>`;
 }
 function drawGrid() {
   const days = monthGrid(month), today = isoLocal(new Date());
   const heads = days.slice(0, 7).map(d => `<div class="pwd">${esc(fmtDay(d, { weekday: 'short' }))}</div>`).join('');
   $('plGrid').innerHTML = heads + days.map(d => `<div class="pday${d.slice(0, 7) !== month ? ' out' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
-    <button class="dn" data-a="day" aria-label="${esc(fmtDay(d))}: details en plannen" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen">${+d.slice(8)}</button>
+    <button class="dn" data-a="day" aria-label="${esc(fmtDay(d))}: details en plannen" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen. Rechtsklik of Esc sluit de dag weer.">${+d.slice(8)}</button>
     ${PARTS.map(p => partCell(d, p)).join('')}</div>`).join('');
 }
 
@@ -183,7 +195,7 @@ function staleNote(id: number, day: string, part: Part) {
   return ` <span class="plold">${a === 'kan' ? 'kan, ' : ''}al ${esc(ageLabel(nowMs() / 1000 - confirmedAt(id, day, part)!))} niet bevestigd</span>`;
 }
 function names(ms: QMember[], day: string, part: Part) {
-  return ms.length ? ms.map(m => `<span class="pname">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}${staleNote(m.id, day, part)}</span>`).join('') : '<span class="small">niemand</span>';
+  return ms.length ? ms.map(m => `<span class="pname">${avatar(m, 20)} ${esc(m.name)}${m.id === me() ? ' (jij)' : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}${staleNote(m.id, day, part)}</span>`).join('') : '<span class="small">niemand</span>';
 }
 function partHtml(day: string, part: Part) {
   const c = cov(day, part), mine = answers.get(key(me(), day, part));
@@ -197,7 +209,8 @@ function partHtml(day: string, part: Part) {
       <div><b>${icon('calendar')} ${KIND_NL[e.kind]}</b>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
       ${e.setlist ? `<div class="small">Setlijst: <a href="/setlijsten/${e.setlist}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
-      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      ${e.kind === 'repetitie' ? agendaSlot(e.id) : ''}
+      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="played" data-id="${e.id}" data-tip="Vastleggen wat jullie hier speelden${e.setlist ? ' (uit de setlijst)' : ''}">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
     <h3>${PART_NL[part]} <span class="small">${countLabel(c)}</span></h3>
@@ -230,7 +243,9 @@ function drawDay() {
   b.innerHTML = `<div class="plday">
     <div class="row"><span class="small" data-tip="Zet middag en avond in één keer">Hele dag</span>
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
-    ${PARTS.map(p => partHtml(d, p)).join('')}</div>`;
+    ${PARTS.map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
+  dayRecordings($('plRecs'), d);
+  fillAgendaSlots(b);
   if (editing) b.querySelector<HTMLElement>('#plForm [name=place]')?.focus();
 }
 function openDayPanel(d: string) {
@@ -330,7 +345,7 @@ function go(m: string) {
 
 export function initPlanner() {
   $('plLegend').innerHTML = `<span class="pp ok"><span class="cnt">3/3</span></span> compleet · <span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> hoe voller, hoe meer kunnen (misschien telt half) ·
-    <span class="a-kan">${icon('check')}</span> kan · <span class="a-misschien">${icon('maybe')}</span> misschien · <span class="a-niet">${icon('x')}</span> kan niet · <span class="a-geen">${icon('open')}</span> nog geen antwoord. · <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> gewijzigd sinds je vorige bezoek (stip: door een ander in de laatste 3 dagen) · <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> jouw antwoord is lang niet bevestigd. Tik een dagdeel om je antwoord te wisselen; tik de datum voor details en plannen.`;
+    <span class="a-kan">${icon('check')}</span> kan · <span class="a-misschien">${icon('maybe')}</span> misschien · <span class="a-niet">${icon('x')}</span> kan niet · <span class="a-geen">${icon('open')}</span> nog geen antwoord. · <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> gewijzigd sinds je vorige bezoek (stip: door een ander in de laatste 3 dagen) · <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> jouw antwoord is lang niet bevestigd. Tik een dagdeel om je antwoord te wisselen (rechtsklik: terug naar het vorige); tik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.`;
   $('plHead').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
@@ -338,19 +353,14 @@ export function initPlanner() {
     if (a === 'next') go(addMonths(month, 1));
     if (a === 'today') go(isoLocal(new Date()).slice(0, 7));
     if (a === 'feed') openFeed();
+    if (a === 'stats') goStats();
     if (a === 'seen') { unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
-    if (a === 'confirm' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
+    if (a === 'confirm' || a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
+    if (a === 'profile') openProfile();
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
     if (gd) { if (gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
-    const role = t.closest<HTMLElement>('[data-role]')?.dataset.role;
-    if (role) { const mine = myRoles(); saveRoles('roles', mine.includes(role) ? mine.filter(r => r !== role) : [...mine, role]) }
     const req = t.closest<HTMLElement>('[data-req]')?.dataset.req;
-    if (req) saveRoles('required', plan.required.includes(req) ? plan.required.filter(r => r !== req) : [...plan.required, req]);
-  });
-  $('plHead').addEventListener('submit', e => {
-    e.preventDefault();
-    const v = $<HTMLInputElement>('plRoleNew').value.trim().toLowerCase();
-    if (v && !myRoles().includes(v)) saveRoles('roles', [...myRoles(), v]);
+    if (req) saveRequired(plan.required.includes(req) ? plan.required.filter(r => r !== req) : [...plan.required, req]);
   });
   $('plGrid').addEventListener('click', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
@@ -358,6 +368,16 @@ export function initPlanner() {
     const pp = t.closest<HTMLElement>('.pp');
     if (pp) { const p = pp.dataset.part as Part; setAnswer(day, p, nextAnswer(answers.get(key(me(), day, p)))); return }
     openDayPanel(day);
+  });
+  // Right mouse button: on a day part, step back to the previous answer (undoes
+  // a tap too many); anywhere else on the grid, close the selected day. Long
+  // presses on touch screens keep their own meaning (the tooltip).
+  $('plGrid').addEventListener('contextmenu', e => {
+    const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
+    if ((e as PointerEvent).pointerType === 'touch') return;
+    const pp = t.closest<HTMLElement>('.pp');
+    if (day && pp) { e.preventDefault(); const p = pp.dataset.part as Part; setAnswer(day, p, prevAnswer(answers.get(key(me(), day, p)))); return }
+    if (openDay) { e.preventDefault(); closeInspector() }
   });
   bindLive();
 }
@@ -378,6 +398,7 @@ function dayClick(e: MouseEvent) {
     case 'plan': editing = { ev: { kind: 'repetitie', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
     case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;
     case 'cancel': editing = null; drawDay(); break;
+    case 'played': if (ev) markPlayed({ event: ev }); break;
     case 'del': if (ev) arm(b, 'Echt verwijderen?', async () => {
       const r = await api('DELETE', `/api/planner/events/${ev.id}`);
       if (r.ok || r.status === 404) { plan.events = plan.events.filter(x => x.id !== ev.id); drawGrid(); drawDay(); toast('Uit de agenda gehaald.') }
@@ -393,6 +414,7 @@ function daySubmit(e: SubmitEvent) {
 }
 
 function bindLive() {
+  on('profile', async () => { if (app.me && $('vPlan').classList.contains('active') && !editing) { await load(); drawAll() } });
   on('me', () => {
     plan = empty(); answers.clear(); confirmed.clear(); unseen = []; lastSeen = Number.MAX_SAFE_INTEGER;
     if ($('vPlan').classList.contains('active')) showPlanner(month); else refreshBadge();

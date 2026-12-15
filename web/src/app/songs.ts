@@ -14,14 +14,18 @@ import { useTuning, parseTuning } from '../music/tuning.ts';
 import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
+import { playedInto, staleChip, staleList } from './played.ts';
 import { $, esc, api, app, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, highlight, closeEditorPop } from './editor.ts';
 import { initFollow, playButton } from './follow.ts';
+import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
 import { shareScat } from './scat.ts';
+import { practiceSong } from './practice.ts';
+import { talkSong, talkDots } from './overleg.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
@@ -301,6 +305,7 @@ function drawHead() {
     st.innerHTML = `<span class="k">Status</span>${icon(STATUS_IC[info.status], '')}<span>${statusLabel(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
+  talkSong(info?.id ?? null);
   drawPanes();
 }
 
@@ -325,10 +330,11 @@ function drawList() {
     `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}</b><span class="small">${esc(sub)}</span></button></li>`;
   let h = '';
   if (app.me) {
-    $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('');
-    const bs = band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
+    $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter);
+    const stale = staleList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
+    const bs = stale?.map(x => x.song) ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'nl'));
-    h += `<ul>` + (bs.map(s => item('b' + s.id, s.title, [s.artist, s.key].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status)).join('') ||
+    h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status)).join('') ||
       (band.length ? '<li class="small pad">Niets gevonden.</li>' : '<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>Nog geen liedjes. Maak de eerste!</span></li>')) + '</ul>';
   } else $('sFilter').innerHTML = '';
   const ls = local.filter(s => match(s.body.slice(0, 200)));
@@ -339,6 +345,7 @@ function drawList() {
     }).join('') || '<li class="small pad">Nog geen liedjes.</li>') + '</ul>';
   }
   $('sList').innerHTML = h;
+  talkDots($('sList'));
   $('sAnon').hidden = !!app.me;
 }
 
@@ -370,6 +377,7 @@ export async function openBand(id: number, push = true) {
     else showConflict(r.j);
   } else { localStorage.removeItem(LS_DRAFT + id); status(`Bewaard door ${r.j.updated_by || 'onbekend'}`) }
   closeInspector(); showSong(true); drawList();
+  practiceSong(id, () => song.sections.map(s => s.name));
 }
 
 function openLocal(lid: string) {
@@ -790,7 +798,7 @@ function transpose(d: number) {
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `${isBand ? '<button data-a="hist">Geschiedenis</button>' : ''}<h3>Blad</h3>
+  b.innerHTML = `${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="small">Grepen <select data-v="grips">${[['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']].map(([v, l]) => `<option value="${v}"${settings.grips === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -801,7 +809,9 @@ function infoPanel() {
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
-    <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
+    ${isBand ? '<div id="sRecs"></div>' : ''}<h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
+  if (cur?.kind === 'band') playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id);
+  if (isBand) songRecordings($('sRecs'), (cur as { id: number }).id);
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
@@ -1253,6 +1263,7 @@ export async function showSongs(id: number | null) {
   else if (!cur) await openFirst();
   else showSong(false);
   rerender();
+  if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
 }
 
 /** For other views ("toevoegen aan liedje"): band songs list. */

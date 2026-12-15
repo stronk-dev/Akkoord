@@ -15,7 +15,8 @@ const SHELL_URL = '/liedjes';
 const TIMEOUT = 4000;
 
 // Never cache: public token lookups, approval polling, auth, the live channel.
-const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|account|devices|recover)/;
+// Recording audio is big and streamed with Range requests: never through the cache.
+const NO_CACHE = /^\/api\/(s\/|invites\/|claim|join|requests|links|logout|live|account|devices|recover|recordings\/\d+\/audio)/;
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -53,7 +54,7 @@ async function offlineCopy(req) {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.headers.has('range')) return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;

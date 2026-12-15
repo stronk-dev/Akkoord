@@ -2,7 +2,9 @@ package server
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -80,6 +82,9 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 	setSession(w, r, tok)
 	m, _, err := s.st.SessionMemberRefresh(r.Context(), tok, deviceLabel(r.UserAgent()))
+	if err == nil {
+		m, err = s.st.Profile(r.Context(), m)
+	}
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -88,7 +93,12 @@ func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 }
 
 func (s *server) getMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, member(r))
+	m, err := s.st.Profile(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
 }
 
 func (s *server) patchMe(w http.ResponseWriter, r *http.Request) {
@@ -109,6 +119,10 @@ func (s *server) patchMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.DisplayName = name
+	if m, err := s.st.Profile(r.Context(), m); err == nil {
+		writeJSON(w, http.StatusOK, m)
+		return
+	}
 	writeJSON(w, http.StatusOK, m)
 }
 
@@ -171,4 +185,97 @@ func (s *server) removeMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------- avatars ----------
+//
+// The client downscales a picture to a small square before uploading; the
+// server only checks size and type (sniffed, not trusted from the header).
+// GET is for band members only. Caching: /api is no-store, except an avatar
+// asked for by version (?v=<version>, as listed by /api/members), which never
+// changes and is cached privately (never by Cloudflare: it needs the session).
+// Without ?v it is revalidated by ETag.
+
+const maxAvatar = 2 << 20
+
+var avatarTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true}
+
+// ownMember: the {id} in the path, which must be the caller (own profile only).
+func ownMember(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return 0, false
+	}
+	if id != member(r).ID {
+		writeErr(w, http.StatusForbidden, "only your own profile")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *server) putAvatar(w http.ResponseWriter, r *http.Request) {
+	id, ok := ownMember(w, r)
+	if !ok {
+		return
+	}
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAvatar))
+	if err != nil {
+		writeErr(w, http.StatusRequestEntityTooLarge, "image too large (max 2 MB)")
+		return
+	}
+	mime := http.DetectContentType(b)
+	if len(b) == 0 || !avatarTypes[mime] {
+		writeErr(w, http.StatusUnsupportedMediaType, "PNG, JPEG or WebP only")
+		return
+	}
+	v, err := s.st.SetAvatar(r.Context(), id, mime, b)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"avatar": v})
+}
+
+func (s *server) deleteAvatar(w http.ResponseWriter, r *http.Request) {
+	id, ok := ownMember(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteAvatar(r.Context(), id); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) getAvatar(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	mime, b, v, err := s.st.Avatar(r.Context(), member(r).Workspace.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "no avatar")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	ver := strconv.FormatInt(v, 10)
+	h := w.Header()
+	h.Set("ETag", `"`+ver+`"`)
+	if r.URL.Query().Get("v") == ver {
+		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	} else {
+		h.Set("Cache-Control", "private, no-cache")
+	}
+	if r.Header.Get("If-None-Match") == `"`+ver+`"` {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Type", mime)
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Content-Length", strconv.Itoa(len(b)))
+	w.Write(b)
 }

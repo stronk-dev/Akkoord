@@ -1,0 +1,66 @@
+// Setlist flow hints (pure): what changes between two consecutive songs
+// (retune, capo, a big tempo jump), and "vul aan tot N minuten" suggestions
+// that favour songs not played for a while.
+
+import { parseSong, parseClock } from '../song/parse.ts';
+import { parseTuning } from '../music/tuning.ts';
+
+export interface SongFacts { tuning: string; tuningName: string; capo: number; tempo: number | null; duration: number }
+
+/** The bits of a song text the setlist hints need. */
+export function facts(body: string): SongFacts {
+  const m = parseSong(body).meta, t = parseTuning(m.tuning || '');
+  const tempo = parseFloat(m.tempo || '');
+  return {
+    tuning: t.id === 'custom' ? 'custom:' + t.midi.join() : t.id,
+    tuningName: t.id === 'std' ? 'standaard' : t.name,
+    capo: parseInt(m.capo || '0', 10) || 0,
+    tempo: tempo > 0 ? tempo : null,
+    duration: Math.round(parseClock(m.duration || '') ?? 0),
+  };
+}
+
+export interface HintItem { song?: number; break?: boolean; capo?: number }
+/** A tempo change at least this big (BPM) between two songs is flagged. */
+export const TEMPO_JUMP = 40;
+
+/**
+ * Hints per item about the change from the song before it (index = item
+ * index). A break resets: there is time to retune there.
+ */
+export function transitions(items: HintItem[], factsOf: (id: number) => SongFacts | null): string[][] {
+  const out: string[][] = items.map(() => []);
+  let prev: { f: SongFacts; capo: number } | null = null;
+  items.forEach((it, i) => {
+    if (it.break || !it.song) { prev = null; return }
+    const f = factsOf(it.song);
+    if (!f) { prev = null; return }
+    const capo = it.capo ?? f.capo;
+    if (prev) {
+      const h = out[i];
+      if (prev.f.tuning !== f.tuning) h.push(`Omstemmen: ${prev.f.tuningName} → ${f.tuningName}`);
+      if (prev.capo !== capo) h.push(capo ? (prev.capo ? `Capo ${prev.capo} → ${capo}` : `Capo op ${capo}`) : `Capo eraf`);
+      if (prev.f.tempo && f.tempo && Math.abs(prev.f.tempo - f.tempo) >= TEMPO_JUMP) h.push(`Tempo ${Math.round(prev.f.tempo)} → ${Math.round(f.tempo)} BPM`);
+    }
+    prev = { f, capo };
+  });
+  return out;
+}
+
+export interface Candidate { id: number; title: string; status: string; duration: number; last: string | null }
+/**
+ * Songs to add so the set reaches `need` seconds: Klaar songs with a Duur:,
+ * not on the set yet, longest-unplayed first (never played before all), each
+ * added while it still fits (60 s slack). Stops once within a minute.
+ */
+export function fillTo(cands: Candidate[], onSet: Set<number>, need: number): Candidate[] {
+  const pool = cands.filter(c => c.status === 'klaar' && c.duration > 0 && !onSet.has(c.id))
+    .sort((a, b) => (a.last ?? '').localeCompare(b.last ?? '') || a.title.localeCompare(b.title, 'nl'));
+  const out: Candidate[] = [];
+  let left = need;
+  for (const c of pool) {
+    if (left < 60) break;
+    if (c.duration <= left + 60) { out.push(c); left -= c.duration }
+  }
+  return out;
+}
