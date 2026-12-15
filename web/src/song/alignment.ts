@@ -114,9 +114,12 @@ function grid(line:string):string[] | null {
 export const weight = (lines:string[])=>Math.max(1,lines.reduce((n,l)=>n+(isChordLine(l)?grid(l)?.length??1:0),0));
 
 export function wordColumn(c:Cue, fraction:number, span:number) {
-  const timed=c.words?.filter(w=>w.col<c.text.length && w.offset>=0 && w.offset<=span);
-  if (timed?.length && span>0) {
-    const target=fraction*span;
+  const timed=c.words?.filter(w=>w.col<c.text.length && w.offset>=0 && (!span || w.offset<=span));
+  // A single initial marker provides no evidence about later words. For
+  // a final line without an end tag allow one more average word interval.
+  if (timed && timed.length>1) {
+    const last=timed.at(-1)!.offset;
+    const target=fraction*(span || last+last/(timed.length-1));
     return timed.reduce((a,b)=>Math.abs(a.offset-target)<=Math.abs(b.offset-target)?a:b).col;
   }
   const words=[...c.text.matchAll(/\S+/g)];

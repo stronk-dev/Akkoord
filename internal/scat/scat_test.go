@@ -101,7 +101,7 @@ func TestNoLyricWordSurvives(t *testing.T) {
 
 func TestImportTimesStayPrivate(t *testing.T) {
 	body := "Title: Rondje\n[Couplet]\n| C | G |\n  Lampen aan\n"
-	if Render("Line times: 7.234 8.937\nVocal parts: Couplet\n"+body, 7) != Render(body, 7) {
+	if Render("Line times: 7.234 8.937\nWord times: abc:400:0@200 -\nTempo map: 0:00=90 1:10=114\nVocal parts: Couplet\n"+body, 7) != Render(body, 7) {
 		t.Fatal("line timing metadata affected the public song")
 	}
 }

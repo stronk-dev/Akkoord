@@ -5,6 +5,7 @@ import { ChordEstimator, type Hints } from '../music/estimate.ts';
 import { SR } from '../music/segment.ts';
 import { recordingDraft } from '../song/recording.ts';
 import { editDraft } from '../song/draft.ts';
+import { reviewAudio, reviewPlacements } from './importreview.ts';
 import { arrange } from './arrange.ts';
 import { checkSize, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
 import { arranged, fmtClock, parseClock, parseSong } from '../song/parse.ts';
@@ -77,8 +78,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       </div>
       <div id="imListen" hidden>
         <audio id="imPlayer" controls preload="metadata"></audio>
-        <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button><span id="imWeak" class="small"></span></div>
+        <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button></div><div id="imWeak" class="small"></div>
       </div>
+      <details id="imCheck" hidden></details>
       <label id="imBodyLabel" for="imBody">Voorbeeld · pas gerust aan</label>
       <div id="imTimes" role="region" aria-label="Nieuwe regeltijden" tabindex="0" hidden></div>
       <details id="imTools"><summary>Akkoorden verschuiven en secties aanpassen</summary>
@@ -103,8 +105,15 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const undo=el<HTMLButtonElement>('Undo');
   const history:{body:string; caret:number}[]=[];
   const clearUndo=()=>{ history.length=0; undo.disabled=true };
+  let reviewTimer:number|undefined;
+  const refreshReview=()=>{
+    clearTimeout(reviewTimer);
+    const check=el<HTMLDetailsElement>('Check');
+    if (mode.value!=='merge' && el('Listen').hidden) { check.hidden=true;return }
+    reviewPlacements(check,output,el<HTMLDetailsElement>('Tools'),el('Listen').hidden?undefined:seek);
+  };
   function setDraft(body:string,caret:number) {
-    output.value=body; output.focus(); output.setSelectionRange(caret,caret);
+    output.value=body; refreshReview(); output.focus(); output.setSelectionRange(caret,caret);
     el('Error').textContent='';
   }
   function edit(op:Parameters<typeof editDraft>[2]) {
@@ -123,7 +132,11 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     if (last) setDraft(last.body,last.caret);
     undo.disabled=!history.length;
   };
-  output.oninput=clearUndo;
+  output.oninput=()=>{
+    clearUndo();
+    clearTimeout(reviewTimer);
+    reviewTimer=window.setTimeout(refreshReview,220);
+  };
   output.onkeydown=e=>{
     if (!output.readOnly && e.altKey && (e.key==='ArrowLeft'||e.key==='ArrowRight')) {
       e.preventDefault(); e.stopPropagation(); edit(e.key==='ArrowLeft'?'left':'right');
@@ -147,7 +160,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     player.removeAttribute('src'); audioURL='';
     el('Listen').hidden=true;
   }
-  dialog.onclose = () => { stop?.(); release(); dialog.remove() };
+  dialog.onclose = () => { clearTimeout(reviewTimer); stop?.(); release(); dialog.remove() };
   const seek=(at:number)=>{
     player.currentTime=Math.max(0,at);
     player.play().catch(()=>message(new Error('Afspelen lukt niet in deze browser.')));
@@ -182,7 +195,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       mode.querySelector('[value=audio]')?.remove();
       mode.querySelector('[value=timing]')?.remove();
       const timing=opts.current && !local && !audio ? timingDraft(opts.current.body,data) : undefined;
-      if (timing) mode.add(new Option('Alleen regeltijden overnemen','timing'));
+      const hasWords=!!timing && /^Word times:/m.test(timing);
+      if (timing) mode.add(new Option(hasWords?'Regel- en woordtijden overnemen':'Alleen regeltijden overnemen','timing'));
       const drafts = { merge:'', new:data.body, audio:'', timing:timing||'' };
       const times=el('Times');
       times.replaceChildren();
@@ -200,7 +214,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       el('Layout').replaceChildren();
       const planner=canMerge ? arrange(el('Layout'),opts.current!.body,data,output,body=>{
         clearUndo(); drafts.merge=body;
-        if (mode.value==='merge') { output.value=body; save.disabled=!body }
+        if (mode.value==='merge') { output.value=body; save.disabled=!body; refreshReview() }
       },local) : undefined;
       if (opts.current) {
         mode.options[0].disabled=!canMerge;
@@ -228,8 +242,10 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         output.value = drafts[mode.value as keyof typeof drafts];
         el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
         el('Hint').textContent = merge ? (planner?.existing?'De gekozen zangregels worden vervangen. De vorige versie blijft in de bandgeschiedenis. ':'')+'Controleer de geschatte indeling en akkoordposities.' : why;
-        if (timingOnly) el('Hint').textContent='Alle '+data.cues.length+' zangregels komen overeen. Alleen de regeltijden veranderen. De indeling, sectietijden en akkoorden blijven staan.';
-        else if (timing && mode.value==='new') el('Hint').textContent+=' Je kunt ook alleen de regeltijden overnemen.';
+        if (timingOnly) el('Hint').textContent='Alle '+data.cues.length+' zangregels komen overeen. Alleen de tijden bij de tekst veranderen. De indeling, sectietijden en akkoorden blijven staan.';
+        else if (timing && mode.value==='new') el('Hint').textContent+=' Je kunt ook alleen de tijden overnemen.';
+        if (timingOnly && current?.meta['word times'] && !hasWords)
+          el('Hint').textContent+=' Bij de nieuwe regeltijden vervallen de oude woordtijden.';
         times.hidden=!timingOnly;
         output.hidden=el('BodyLabel').hidden=timingOnly;
         output.readOnly=timingOnly;
@@ -242,6 +258,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
         save.textContent = merge || timingOnly ? 'Nieuwe versie bewaren' : 'Nieuw liedje bewaren';
         output.scrollTop = 0;
+        refreshReview();
       };
       mode.onchange = () => {
         drafts[previous] = output.value;
@@ -285,14 +302,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         release();
         audioURL=URL.createObjectURL(file);
         player.src=audioURL;
-        const weak=el('Weak');
-        const times=estimator.hints.uncertain;
-        weak.textContent=times.length?'Controleer '+times.length+' wissels ':'';
-        for (const t of times.slice(0,16)) {
-          const btn=document.createElement('button');
-          btn.className='sm'; btn.textContent=fmtClock(t); btn.onclick=()=>seek(t-1);
-          weak.append(btn);
-        }
+        reviewAudio(el('Weak'),changes,estimator.hints,seek);
         done(changes,estimator.samples/SR,file.name,estimator.hints);
       } catch (e) { release(); message(e) }
     }
