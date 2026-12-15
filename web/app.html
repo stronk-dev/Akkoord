@@ -533,7 +533,7 @@ a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:v
 .field .seg{justify-self:start;flex-wrap:wrap}
 
 /* ---- stage + print ---- */
-#stage{position:fixed;inset:0;background:#fff;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:grab;touch-action:pan-y}#stage.grabbing{cursor:grabbing;user-select:none}#stage.scroll{touch-action:auto}
+#stage{position:fixed;inset:0;background:#fff;z-index:50;display:grid;place-items:center;overflow:hidden;cursor:grab;touch-action:pan-y}#stage:not(.scroll)>*{grid-area:1/1}#stage:not(.scroll)>.ak-page[hidden]{display:block!important;visibility:hidden}#stage.moving>*{will-change:translate;box-shadow:0 0 0 1px #0000000d,0 0 28px #0000001f}#stage.grabbing{cursor:grabbing;user-select:none}#stage.scroll{touch-action:auto}
 #stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
 #stageDots{position:fixed;left:50%;bottom:14px;translate:-50% 0;z-index:51;display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:20px;background:#f6f3efd9;color:#6b645c;font-size:12.5px;font-variant-numeric:tabular-nums}#stageDots[hidden]{display:none}#stageDots button{width:10px;height:10px;min-width:0;min-height:0;padding:0;border-radius:50%;border:1.5px solid #8a8078;background:transparent}#stageDots button.on{background:var(--acc);border-color:var(--acc);width:22px;border-radius:6px}#stageDots span{margin-left:4px}@media (max-width:700px){#stageDots{bottom:auto;top:8px}}
 #stageNav{position:fixed;right:12px;bottom:10px;z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}

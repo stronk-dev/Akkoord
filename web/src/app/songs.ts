@@ -1108,6 +1108,7 @@ function stageRender() {
   const e = curEntry();
   if (e?.kind === 'break') {
     const st = $('stage'); st.classList.remove('scroll');
+    stopGlide(); off = 0; st.classList.remove('moving');
     st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
     $('stageP').textContent = ''; stagePages = 1; stageQueueInfo(); return 1;
   }
@@ -1120,6 +1121,7 @@ function stageRender() {
   stagePage = Math.min(stagePage, f.pages - 1);
   const st = $('stage'), top = st.scrollTop;
   st.classList.toggle('scroll', scrolling);
+  stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null);
   if (scrolling) st.scrollTop = top;
@@ -1129,10 +1131,63 @@ function stageRender() {
   stageQueueInfo();
   return f.pages;
 }
+// ---------- stage page carousel ----------
+// Every page of the song stays in #stage, stacked in one grid cell (off-screen ones
+// [hidden] but laid out, so ink lands right on every page). The strip is
+// positioned by stagePage (where it is going) plus off (px, how far the strip still
+// is from there). Page i sits at (i - stagePage) * width + off; a page is shown only
+// while it overlaps the screen, so at rest only the current page is (and the
+// neighbours ride along, attached, while the strip moves). A drag moves off with the
+// finger; every turn (release, key, pedal, tap, dot, auto) rebases stagePage and
+// glides off back to 0 with an ease-out that starts at the release speed.
+// Chosen over CSS scroll-snap: that cannot be grabbed with a mouse, needs pointer
+// code anyway for the set queue past the last page, and loses its scroll position
+// on each re-render. View transitions animate snapshots and cannot follow a finger.
+let off = 0, glide = 0, glideGen = 0;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const pageW = () => $('stage').clientWidth || innerWidth;
+function stopGlide() { if (glide) cancelAnimationFrame(glide); glide = 0; glideGen++ }
+function placePages() {
+  const st = $('stage'), W = pageW();
+  st.classList.toggle('moving', off !== 0);
+  [...st.children].forEach((p, i) => {
+    const el = p as HTMLElement, x = (i - stagePage) * W + off, show = Math.abs(x) < W - 0.5;
+    el.hidden = !show;
+    el.style.translate = show && x ? `${x.toFixed(1)}px 0` : '';
+  });
+}
+/** Glide off back to 0; v (px/ms) is the release speed, so a flick keeps its momentum. */
+function settle(v = 0) {
+  stopGlide();
+  if (!off || reducedMotion.matches) { off = 0; placePages(); return }
+  placePages(); // show the moving strip now, not a frame later
+  const from = off, t0 = performance.now();
+  const dur = Math.max(160, Math.min(420, Math.abs(v) > 0.05 ? 3 * Math.abs(from) / Math.abs(v) : 300));
+  const step = (now: number) => {
+    const k = Math.max(0, Math.min(1, (now - t0) / dur));
+    off = k >= 1 ? 0 : from * (1 - k) ** 3;
+    placePages();
+    glide = off ? requestAnimationFrame(step) : 0;
+  };
+  glide = requestAnimationFrame(step);
+  const gen = glideGen;
+  setTimeout(() => { if (gen === glideGen && glide && off) { stopGlide(); off = 0; placePages() } }, dur + 250); // no frames (hidden tab): land anyway
+}
+/** Make page `to` the reference page without moving anything on screen. */
+function rebase(to: number) { off += (to - stagePage) * pageW(); stagePage = to }
+/** Turn to page `to`, sliding the strip there (instant with reduced motion). */
+function turnTo(to: number, v = 0) {
+  to = Math.max(0, Math.min(stagePages - 1, to));
+  if (to !== stagePage) rebase(to);
+  showLabel();
+  settle(v);
+}
 /** Show stagePage among the rendered pages without rebuilding them (no flicker). */
 function showStagePage() {
-  const st = $('stage');
-  [...st.children].forEach((p, i) => ((p as HTMLElement).hidden = i !== stagePage));
+  placePages();
+  showLabel();
+}
+function showLabel() {
   $('stageP').textContent = stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
   drawDots();
 }
@@ -1167,7 +1222,7 @@ function stageFollow(seq: number) {
   if (auto) autoStop();
   if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - innerHeight * 0.15), behavior: 'smooth' }); return }
   const pg = +(el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1;
-  if (pg !== stagePage) { stagePage = pg; autoP = 0; stageRender(); drawAuto() }
+  if (pg !== stagePage) { autoP = 0; turnTo(pg); drawAuto() }
 }
 const speed = () => speeds[songKey()] ?? 1;
 function songSeconds(): number {
@@ -1197,7 +1252,7 @@ function autoTick() {
   autoP += dt * speed() / (songSeconds() / stagePages);
   if (autoP >= 1) {
     if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    autoP = 0; stagePage++; showStagePage();
+    autoP = 0; turnTo(stagePage + 1);
   }
   drawAuto();
 }
@@ -1225,14 +1280,16 @@ function stageGo(d: number) {
     const atStart = scrolling ? st.scrollTop <= 2 : stagePage === 0;
     if ((d > 0 && atEnd && qi < queue.length - 1) || (d < 0 && atStart && qi > 0)) {
       qi += d; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
-      stageRender(); drawAuto(); return;
+      stageRender(); drawAuto();
+      if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() } // the next song slides in
+      return;
     }
   }
   if (scrolling) { st.scrollBy({ top: d * 0.8 * innerHeight, behavior: 'smooth' }); return }
   const to = Math.max(0, Math.min(stagePages - 1, stagePage + d));
   if (to === stagePage) return;
-  stagePage = to; autoP = 0;
-  if (st.childElementCount === stagePages) showStagePage(); else stageRender();
+  autoP = 0;
+  if (st.childElementCount === stagePages) turnTo(to); else { stagePage = to; stageRender() }
   drawAuto();
 }
 
@@ -1446,39 +1503,47 @@ function bind() {
   $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
-  // Page turns: grab and swipe the page (finger or mouse); a tap only turns at the outer edges.
+  // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
+  // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
+  // pointer while drawing, so no swipe then.
   {
     const st = $('stage');
-    let x0 = 0, y0 = 0, t0 = 0, pid = -1, dragging = false, swiped = false;
-    const pageEl = () => st.querySelector<HTMLElement>('.ak-page:not([hidden])');
+    let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [];
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
       if (scrolling || busy(e.target) || e.button > 0) return;
-      x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;
+      x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; dragging = false; swiped = false;
+      trail = [[performance.now(), e.clientX]];
+      stopGlide(); // catch a strip that is still gliding
     });
     st.addEventListener('pointermove', e => {
       if (e.pointerId !== pid) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
-      if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing') }
-      if (dragging) { const p = pageEl(); if (p) { p.style.transition = 'none'; p.style.translate = `${dx}px 0` } }
+      if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+        dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing');
+        rebase(Math.max(0, Math.min(stagePages - 1, Math.round(stagePage - off / pageW()))));
+        base = off; // the page stays under the finger from where it was grabbed
+      }
+      if (!dragging) return;
+      let o = base + dx;
+      if ((o > 0 && stagePage === 0) || (o < 0 && stagePage === stagePages - 1)) o /= 3; // rubber band past the ends
+      off = o; placePages();
+      const now = performance.now();
+      trail.push([now, e.clientX]);
+      while (trail.length > 2 && now - trail[0][0] > 100) trail.shift();
     });
     const end = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
       pid = -1; st.classList.remove('grabbing');
-      if (!dragging) return;
-      const dx = e.clientX - x0, v = Math.abs(dx) / Math.max(1, performance.now() - t0);
-      const p = pageEl();
+      if (!dragging) { if (off) settle(); return }
       swiped = true;
-      if (Math.abs(dx) > innerWidth * 0.18 || (v > 0.5 && Math.abs(dx) > 30)) {
-        const d = dx < 0 ? 1 : -1;
-        if (p) { p.style.transition = 'translate .16s ease-out, opacity .16s'; p.style.translate = `${-d * innerWidth}px 0`; p.style.opacity = '0' }
-        setTimeout(() => {
-          stageGo(d);
-          const q = pageEl();
-          if (q) { q.style.transition = 'none'; q.style.translate = `${d * innerWidth * 0.3}px 0`; q.style.opacity = '0'; requestAnimationFrame(() => { q.style.transition = 'translate .18s ease-out, opacity .18s'; q.style.translate = '0 0'; q.style.opacity = '1' }) }
-          if (p && p !== q) { p.style.translate = ''; p.style.opacity = '' }
-        }, 150);
-      } else if (p) { p.style.transition = 'translate .2s ease-out'; p.style.translate = '0 0' }
+      const [ta, xa] = trail[0], v = (e.clientX - xa) / Math.max(16, performance.now() - ta); // px/ms over the last 0.1 s, + = rightwards
+      const W = pageW();
+      let d = off < -0.18 * W || (v < -0.4 && off < -20) ? 1 : off > 0.18 * W || (v > 0.4 && off > 20) ? -1 : 0;
+      if (d && v * d > 0.3) d = 0; // flung back the other way: stay
+      const to = stagePage + d;
+      if (d && (to < 0 || to >= stagePages)) { stageGo(d); if (off) settle(v); return } // past the ends: the set's next/previous song
+      if (d) { autoP = 0; turnTo(to, v); drawAuto() } else settle(v);
     };
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('click', e => {
@@ -1524,7 +1589,7 @@ function bind() {
   });
   $('stageDots').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]');
-    if (b) { e.stopPropagation(); stagePage = +b.dataset.pg!; autoP = 0; showStagePage(); drawAuto() }
+    if (b) { e.stopPropagation(); autoP = 0; turnTo(+b.dataset.pg!); drawAuto() }
   });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else poll() });
