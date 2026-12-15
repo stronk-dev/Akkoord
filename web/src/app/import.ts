@@ -9,6 +9,8 @@ import { reviewAudio, reviewPlacements } from './importreview.ts';
 import { arrange } from './arrange.ts';
 import { checkSize, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
 import { arranged, fmtClock, parseClock, parseSong } from '../song/parse.ts';
+import { respace } from '../song/respace.ts';
+import { drawImportSheet, textareaHost, IMPORT_SHEET_CSS } from './importsheet.ts';
 
 interface Target {
   body: string;
@@ -81,6 +83,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button></div><div id="imWeak" class="small"></div>
       </div>
       <details id="imCheck" hidden></details>
+      <div id="imSheet" hidden></div>
       <label id="imBodyLabel" for="imBody">Voorbeeld · pas gerust aan</label>
       <div id="imTimes" role="region" aria-label="Nieuwe regeltijden" tabindex="0" hidden></div>
       <details id="imTools"><summary>Akkoorden verschuiven en secties aanpassen</summary>
@@ -106,8 +109,13 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const history:{body:string; caret:number}[]=[];
   const clearUndo=()=>{ history.length=0; undo.disabled=true };
   let reviewTimer:number|undefined;
+  // Chords over lyrics with guessed placements marked; a click opens Uitlijnen (importsheet.ts).
+  if (!document.getElementById('imSheetCss')) document.head.insertAdjacentHTML('beforeend',`<style id="imSheetCss">${IMPORT_SHEET_CSS}</style>`);
+  let guessed:string[]=[];
+  const sheetHost=textareaHost(output,()=>guessed);
   const refreshReview=()=>{
     clearTimeout(reviewTimer);
+    drawImportSheet(el('Sheet'),sheetHost);
     const check=el<HTMLDetailsElement>('Check');
     if (mode.value!=='merge' && el('Listen').hidden) { check.hidden=true;return }
     reviewPlacements(check,output,el<HTMLDetailsElement>('Tools'),el('Listen').hidden?undefined:seek);
@@ -190,6 +198,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       stop?.();
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
+      guessed=data.format==='Akkoord' ? respace(source).doubt : [];
       output.readOnly=false;
       el('Tools').hidden=false;
       mode.querySelector('[value=audio]')?.remove();

@@ -21,12 +21,14 @@ import { $, esc, api, app, load, store, uid, settings, setSetting, look, notatio
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource } from './editor.ts';
+import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink } from './follow.ts';
 import { songRecordings } from './recordings.ts';
 import { icon } from './icons.ts';
+import { tokenize } from '../song/chord.ts';
 import { shareScat } from './scat.ts';
 import { practiceSong, practiceCtx } from './practice.ts';
 import { talkSong, talkDots } from './overleg.ts';
@@ -91,6 +93,12 @@ let sheet: { id: number | null; rev: number; chords: Grip[] } = { id: null, rev:
 let song: Song = parseSong('');
 
 const src = () => $<HTMLTextAreaElement>('src');
+/** The song text as a host for alignment edits (uitlijnen.ts): each change is a normal editor edit, saved as a revision. */
+const edHost: AlignHost = {
+  text: () => src().value,
+  apply: next => applySource(next),
+  editable: () => !!cur && !viewing && !src().readOnly && !$('vSongs').classList.contains('transformed'),
+};
 function status(t: string, warn = false) { const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn) }
 const text = () => (viewing ? viewing.body : src().value);
 
@@ -1278,7 +1286,15 @@ function bind() {
     sectionGrips(sec) { view.focus = sec; setMode('grips') },
     chords: () => song.chords,
     warnings: () => song.warnings,
+    chordMenu: (row, tok, x, y) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok)]),
   });
+  // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
+  const alignBtn = document.createElement('button');
+  alignBtn.id = 'edAlign'; alignBtn.innerHTML = `${icon('align')} Uitlijnen`;
+  alignBtn.dataset.tip = 'Akkoorden op de juiste lettergreep zetten: een grote regel waarin je akkoorden sleept, verschuift of van couplet 1 naar de rest kopieert.';
+  alignBtn.onmousedown = e => e.preventDefault();
+  alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
+  $('edFollow').after(alignBtn);
   $('sState').onclick = () => statusMenu();
   setStatus = async (value: string) => {
     if (cur?.kind !== 'band') return;
@@ -1303,9 +1319,15 @@ function bind() {
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   onCtx($('pages'), t => {
     if (document.body.classList.contains('inking')) return null; // drawing
-    const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) return chordCtx(c.sym, c.sec);
+    const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
+      // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
+      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
+      return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : [])];
+    }
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
-    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, ...practiceCtx(s)] : null;
+    const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
+    const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
+    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, ...align, ...practiceCtx(s)] : null;
   });
   onCtx($('gm'), matrixCtx);
   $('sLinks').addEventListener('click', e => {
@@ -1331,7 +1353,7 @@ function bind() {
   bindImport(startImport);
   // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
   bindSheetDrag($('pages'), {
-    can: () => !!cur && !viewing && !src().readOnly && !$('vSongs').classList.contains('transformed'),
+    can: () => edHost.editable(),
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
   });
   bindChordProPaste(src());
