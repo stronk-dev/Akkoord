@@ -201,6 +201,14 @@ try {
   check((await srcVal(A)).includes('C      G'), 'stage transpose never touches the text');
   await A.go('/band'); await A.click('[data-set=capoView][data-v="shapes"]');
 
+  // Transpose moves tab frets too, keeping the columns aligned.
+  await A.go(`/liedjes/${id}`);
+  const capoSrc = await srcVal(A);
+  await setSrc(A, 'Title: Capo\nCapo: 2\n[Riff]\nC\ne|-------0-|\nB|-----1---|\nG|---0-----|\nD|-9-------|\nA|---------|\nE|---------|\n'); await sleep(300);
+  await A.click('#sUp'); await A.click('#sUp');
+  check(await A.until(`return document.getElementById('src').value.includes('e|--------2-|\\nB|------3---|\\nG|----2-----|\\nD|-11-------|')`), 'transpose +2 moves tab frets and re-pads the staff', await srcVal(A));
+  await setSrc(A, capoSrc); await sleep(1500);
+
   // Anonymous: device-only songs, grips kept locally.
   await C.go('/liedjes');
   check(!(await C.ev(`return document.getElementById('sAnon').hidden`)), 'anonymous: explains device-only');
