@@ -9,6 +9,7 @@ import { refreshAccess } from './links.ts';
 import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice } from './login.ts';
 import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
+import { drawAdminBox } from './beheer.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account extends Acc { devices: Device[] }
@@ -34,6 +35,7 @@ const accountHtml = `<h2>Account</h2>
   <div id="personal" class="accountBox"><span class="small">Verbinding nodig om je account te beheren.</span></div>
   <div id="draft" class="accountBox" hidden></div>
   <div id="aSignin"></div>
+  <div id="aAdmin"></div>
   <h3 id="myDevices">Mijn apparaten</h3>
   <p class="small">Uitloggen stopt de toegang tot de band. Opgeslagen kopieën kunnen offline nog leesbaar zijn.</p>
   <div id="devices"></div>
@@ -60,6 +62,7 @@ export async function showAccount() {
   if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml; $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
   refreshAccount();
   refreshAccess();
+  drawAdminBox();
   const r = await api<Member[]>('GET', '/api/members');
   if (r.ok && app.me?.id === me.id) { members = r.j; if (!document.querySelector('#bMerge select:focus, #bMerge input:focus') && !$('mergeResult')?.childElementCount) $('aMergeBox').innerHTML = mergeHtml(me.id) }
 }

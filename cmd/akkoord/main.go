@@ -4,6 +4,7 @@
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
+//	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
 package main
 
 import (
@@ -31,6 +32,8 @@ func main() {
 		err = invite(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "link-accounts" {
 		err = linkAccounts(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "admin" {
+		err = admin(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
@@ -39,17 +42,10 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
-		mediaDir := flag.String("media", "", "directory for session photos and videos (default: media/ next to the database)")
-		mediaMax := flag.Int64("media-max-file", server.DefaultMediaMaxMB, "largest photo or video upload in MB (0: no limit)")
-		mediaQuota := flag.Int64("media-band-quota", server.DefaultMediaQuotaGB, "photos and videos per band in GB (0: no limit; lids are warned at 80%)")
-		mediaURL := flag.String("media-url", "", "separate media origin that bypasses the CDN, e.g. https://media.example (off by default; media URLs get signed short-lived tokens)")
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
 		flag.Parse()
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
-		}
-		if *mediaDir == "" {
-			*mediaDir = filepath.Join(filepath.Dir(*dataPath), "media")
 		}
 		if *check {
 			err = db.CheckUpgrade(context.Background(), *dataPath)
@@ -60,8 +56,7 @@ func main() {
 			} else {
 				slog.Info("ffmpeg found: recordings get proxies, peaks and server renders", "ffmpeg", ff, "ffprobe", fp)
 			}
-			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL))
+			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL))
 		}
 	}
 	if err != nil {
@@ -161,6 +156,11 @@ func invite(args []string) error {
 	var tok string
 	if *direct || len(members) == 0 {
 		tok, err = st.CreateSetup(ctx, id, *ttl)
+		if err == nil && len(members) == 0 && !*direct {
+			// A server without an admin: whoever opens this first is offered
+			// "Maak mij beheerder" once (DESIGN §6.4).
+			err = st.MarkAdminSetup(ctx, tok)
+		}
 	} else {
 		var link store.Issued
 		link, err = st.CreateInvite(ctx, id, 0, *ttl, store.TierLid)

@@ -52,9 +52,10 @@ type Availability struct {
 // Only the band and the state cross bands, never the event (no title, kind,
 // place, time or setlist).
 type Busy struct {
-	Band  int64  `json:"band"`
-	Name  string `json:"name"`
-	State string `json:"state"` // optie | bevestigd
+	Band   int64   `json:"band"`
+	Name   string  `json:"name"`
+	State  string  `json:"state"` // optie | bevestigd
+	Badges []Badge `json:"badges,omitempty"`
 }
 
 // Change is one planner change by a member: an answer (what = the new answer
@@ -644,7 +645,7 @@ func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []
 			}
 		}
 		if !seen {
-			a.busy = append(a.busy, Busy{Band: band, Name: name, State: state})
+			a.busy = append(a.busy, Busy{Band: band, Name: name, State: state, Badges: s.BadgesOf(ctx, band)[band]})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -830,9 +831,6 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 			AND NOT EXISTS (SELECT 1 FROM recordings r WHERE r.id = h.recording_id AND r.uploaded_by = ?2)`,
 		`DELETE FROM recording_helpers WHERE member_id = ?2 AND recording_id IN (SELECT id FROM recordings WHERE uploaded_by = ?2)`,
 		`INSERT OR IGNORE INTO recording_seen(member_id, recording_id, seen_at) SELECT ?2, recording_id, seen_at FROM recording_seen WHERE member_id = ?1`,
-		// Photos and videos (their tray too) and the clock nudges.
-		`UPDATE media SET client_key = '' WHERE uploader_id = ?1 AND client_key IN (SELECT client_key FROM media WHERE uploader_id = ?2)`,
-		`UPDATE media SET uploader_id = ?2 WHERE uploader_id = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

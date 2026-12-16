@@ -1,0 +1,393 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Server admin (DESIGN §6.4): /beheer and /api/admin/…, for accounts with
+// the admin flag only. Everyone else gets a plain 404, before any sign-in
+// check, so the routes look like they do not exist. Every admin call also
+// needs a recent sign-in (a credential proved in the last 10 minutes, or
+// Bevestig dat jij het bent); every change is in the audit log (store).
+//
+//	GET    /api/admin                          config, plans, badge choices, counts
+//	PUT    /api/admin/pauses/{what}  {on, message}
+//	PUT    /api/admin/access         {mode}            open | allowlist
+//	PUT    /api/admin/numbers        {bands_per_week?, pow_bits?}
+//	GET    /api/admin/requests                 the Band aanvragen queue
+//	POST   /api/admin/requests/{id}  {approve, note}
+//	GET    /api/admin/bands
+//	PUT    /api/admin/bands/{id}     {plan?, allowed?, paused?, note?, badges?}
+//	PUT    /api/admin/plans/{key}    {label, max_members, storage_mb, media_mb, may_invite}
+//	DELETE /api/admin/plans/{key}
+//	GET    /api/admin/accounts?q=
+//	PUT    /api/admin/accounts/{id}/admin {on}
+//	GET    /api/admin/log
+//
+// Becoming admin (signed in, any band):
+//
+//	POST   /api/account/admin-claim  {code}    a code from `akkoord admin claim` (fresh)
+//	POST   /api/account/admin-offer  {accept}  the first lid of a fresh server, once
+
+var adminRoutes = []string{
+	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
+	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
+	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
+	"GET /api/admin/log", "POST /api/account/admin-claim", "POST /api/account/admin-offer",
+}
+
+func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
+	mux.HandleFunc("GET /beheer", s.adminPage)
+	mux.HandleFunc("GET /b/{slug}/beheer", s.adminPage)
+	h := map[string]http.HandlerFunc{
+		"GET /api/admin": s.adminOverview, "PUT /api/admin/pauses/{what}": s.adminPause, "PUT /api/admin/access": s.adminAccess,
+		"PUT /api/admin/numbers": s.adminNumbers, "GET /api/admin/requests": s.adminRequests, "POST /api/admin/requests/{id}": s.adminDecide,
+		"GET /api/admin/bands": s.adminBands, "PUT /api/admin/bands/{id}": s.adminBand, "PUT /api/admin/plans/{key}": s.adminPlan,
+		"DELETE /api/admin/plans/{key}": s.adminPlanDelete, "GET /api/admin/accounts": s.adminAccounts,
+		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
+	}
+	for p, f := range h {
+		mux.Handle(p, s.adminOnly(f))
+	}
+	mux.Handle("POST /api/account/admin-claim", s.auth(limits.limit(s.adminClaim)))
+	mux.Handle("POST /api/account/admin-offer", s.auth(s.adminOffer))
+}
+
+// sessionAdmin: the account of this request's session when it is an admin.
+func (s *server) sessionAdmin(r *http.Request) int64 {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return 0
+	}
+	m, err := s.st.SessionMember(r.Context(), c.Value)
+	if err != nil || !s.st.IsAdmin(r.Context(), m.Account) {
+		return 0
+	}
+	return m.Account
+}
+
+// adminPage serves the app at /beheer for admins; a plain 404 for anyone else.
+func (s *server) adminPage(w http.ResponseWriter, r *http.Request) {
+	if s.sessionAdmin(r) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	s.page(s.app)(w, r)
+}
+
+// adminOnly: 404 unless an admin; then the usual auth, then a fresh sign-in.
+func (s *server) adminOnly(h http.HandlerFunc) http.Handler {
+	inner := s.auth(func(w http.ResponseWriter, r *http.Request) {
+		if !s.st.IsAdmin(r.Context(), member(r).Account) { // revoked meanwhile
+			http.NotFound(w, r)
+			return
+		}
+		if !s.st.FreshStrict(r.Context(), member(r).Account, sessionToken(r)) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "confirm it is you first", "reauth": true})
+			return
+		}
+		h(w, r)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.sessionAdmin(r) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		inner.ServeHTTP(w, r)
+	})
+}
+
+func (s *server) actor(r *http.Request) store.Actor {
+	m := member(r)
+	return store.Actor{Account: m.Account, Name: m.DisplayName}
+}
+
+// adminChanged: the other admins' open /beheer pages refresh.
+func (s *server) adminChanged() {
+	for _, id := range s.st.Admins(contextBG()) {
+		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "admin"})
+	}
+}
+
+func adminErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, store.ErrLastAdmin):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
+	case errors.Is(err, store.ErrPlanInUse):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "in_use": true})
+	case errors.Is(err, store.ErrPlan), errors.Is(err, store.ErrBadge), errors.Is(err, store.ErrBandStatus):
+		writeErr(w, http.StatusBadRequest, err.Error())
+	default:
+		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "unknown pause") || strings.Contains(err.Error(), "–") {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		serverErr(w, err)
+	}
+}
+
+func (s *server) done(w http.ResponseWriter, err error) {
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.adminChanged()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
+	plans, err := s.st.Plans(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	q, _ := s.st.RequestQueue(r.Context())
+	open := 0
+	for _, x := range q {
+		if x.State == "open" {
+			open++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": open,
+		"badges": store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
+}
+
+func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		On      bool   `json:"on"`
+		Message string `json:"message"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	msg, _ := cleanText(req.Message, 300)
+	s.done(w, s.st.SetPause(r.Context(), s.actor(r), r.PathValue("what"), req.On, msg))
+}
+
+func (s *server) adminAccess(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Mode string `json:"mode"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	s.done(w, s.st.SetAccess(r.Context(), s.actor(r), req.Mode))
+}
+
+func (s *server) adminNumbers(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BandsPerWeek *int `json:"bands_per_week"`
+		PowBits      *int `json:"pow_bits"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	var err error
+	if req.BandsPerWeek != nil {
+		err = s.st.SetNumber(r.Context(), s.actor(r), "bands_per_week", *req.BandsPerWeek)
+	}
+	if err == nil && req.PowBits != nil {
+		err = s.st.SetNumber(r.Context(), s.actor(r), "pow_bits", *req.PowBits)
+	}
+	s.done(w, err)
+}
+
+func (s *server) adminRequests(w http.ResponseWriter, r *http.Request) {
+	q, err := s.st.RequestQueue(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, q)
+}
+
+func (s *server) adminDecide(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Approve *bool  `json:"approve"`
+		Note    string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Approve == nil {
+		writeErr(w, http.StatusBadRequest, "missing decision")
+		return
+	}
+	note, _ := cleanText(req.Note, 400)
+	s.done(w, s.st.DecideRequest(r.Context(), s.actor(r), id, *req.Approve, note))
+}
+
+func (s *server) adminBands(w http.ResponseWriter, r *http.Request) {
+	bs, err := s.st.AdminBands(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, bs)
+}
+
+func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Plan    *string           `json:"plan"`
+		Allowed *bool             `json:"allowed"`
+		Status  *store.BandStatus `json:"status"`
+		Badges  *[]store.Badge    `json:"badges"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ctx, a := r.Context(), s.actor(r)
+	var err error
+	if req.Plan != nil {
+		err = s.st.SetBandPlan(ctx, a, id, *req.Plan)
+	}
+	if err == nil && req.Allowed != nil {
+		err = s.st.SetBandAllowed(ctx, a, id, *req.Allowed)
+	}
+	if err == nil && req.Status != nil {
+		st := *req.Status
+		st.Note, _ = cleanText(st.Note, 300)
+		err = s.st.SetBandStatus(ctx, a, id, st)
+		if err == nil {
+			s.hub.publish(id, liveEvent{Type: "changed", Topic: "band"}) // its pages show (or drop) the notice
+		}
+	}
+	if err == nil && req.Badges != nil {
+		err = s.st.SetBadges(ctx, a, id, *req.Badges)
+	}
+	s.done(w, err)
+}
+
+func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
+	var p store.Plan
+	if !readJSON(w, r, &p) {
+		return
+	}
+	p.Key = r.PathValue("key")
+	p.Label = cleanName(p.Label, 40)
+	s.done(w, s.st.SavePlan(r.Context(), s.actor(r), p))
+}
+
+func (s *server) adminPlanDelete(w http.ResponseWriter, r *http.Request) {
+	s.done(w, s.st.DeletePlan(r.Context(), s.actor(r), r.PathValue("key")))
+}
+
+func (s *server) adminAccounts(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.Accounts(r.Context(), cleanName(r.URL.Query().Get("q"), 60))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) adminSetAdmin(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) || req.On == nil {
+		if req.On == nil {
+			writeErr(w, http.StatusBadRequest, "missing on")
+		}
+		return
+	}
+	err := s.st.SetAdmin(r.Context(), s.actor(r), id, *req.On)
+	if err == nil {
+		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "security"}) // its notice, and /api/me changes
+		for _, a := range s.st.Admins(r.Context()) {
+			s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "security"})
+		}
+	}
+	s.done(w, err)
+}
+
+func (s *server) adminLog(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+	if n <= 0 || n > 500 {
+		n = 200
+	}
+	v, err := s.st.AdminLog(r.Context(), n)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// ---------- becoming admin ----------
+
+// adminClaim {code}: a one-time code printed by `akkoord admin claim` on the
+// server makes this account admin. Needs a fresh sign-in; failures count
+// against the public limiter like every other code.
+func (s *server) adminClaim(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if !s.st.FreshStrict(r.Context(), m.Account, sessionToken(r)) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "confirm it is you first", "reauth": true})
+		return
+	}
+	if err := s.st.RedeemAdminClaim(r.Context(), m.Account, m.DisplayName, req.Code); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusNotFound, "code unknown, used or expired")
+			return
+		}
+		serverErr(w, err)
+		return
+	}
+	s.securityNoticeOthers(r)
+	s.adminChanged()
+	writeJSON(w, http.StatusOK, map[string]bool{"admin": true})
+}
+
+// adminOffer {accept}: "Maak mij beheerder" for the first lid of a fresh
+// server (the setup link the CLI made while there was no admin), once.
+func (s *server) adminOffer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Accept bool `json:"accept"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if req.Accept && !s.fresh(w, r) {
+		return
+	}
+	if err := s.st.TakeAdminOffer(r.Context(), m.Account, m.DisplayName, req.Accept); err != nil {
+		writeErr(w, http.StatusNotFound, "no offer")
+		return
+	}
+	if req.Accept {
+		s.securityNoticeOthers(r)
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"admin": req.Accept})
+}
+
+// securityNoticeOthers pings the person's devices (the alert itself was
+// written by the store).
+func (s *server) securityNoticeOthers(r *http.Request) {
+	s.hub.publishAccount(member(r).Account, liveEvent{Type: "changed", Topic: "security"})
+}

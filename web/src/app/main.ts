@@ -15,15 +15,14 @@ import { initSets, showSets } from './setlists.ts';
 import { initPlanner, showPlanner } from './planner.ts';
 import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings, leaveEditor } from './recordings.ts';
-import { initMedia } from './media.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht' | 'beheer' | 'aanvragen';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', beheer: 'vAdmin', aanvragen: 'vAanvraag' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
@@ -32,10 +31,13 @@ import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 import { initSearch } from './search.ts';
 import { initPills } from './takepills.ts';
+import { initBeheer, showBeheer } from './beheer.ts';
+import { showAanvraag } from './aanvraag.ts';
+import { refusedText } from './badges.ts';
 
 async function route() {
   const p = here();
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '';
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
@@ -43,13 +45,14 @@ async function route() {
   else if ((m = /^\/opnames(?:\/(\d+)(\/bewerken)?)?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null; edit = !!m[2] }
   else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/opnames\/sessie\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; night = m[1] }
-  else if ((m = /^\/opnames\/album\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; album = m[1] }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|leden|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
   else if ((m = /^\/ik(?:\/(instellingen|account|agenda))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
+  else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
+  else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
   const tv = tierView(v);
@@ -69,7 +72,7 @@ async function route() {
   if (v === 'planner') await showPlanner(month);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
-  if (v === 'opnames') await showRecordings(id, edit, batch, night, album);
+  if (v === 'opnames') await showRecordings(id, edit, batch, night);
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') showBand(sub as Parameters<typeof showBand>[0]);
@@ -77,6 +80,8 @@ async function route() {
   if (v === 'overleg') await showTalk();
   if (v === 'agenda') await showAgenda();
   if (v === 'wacht') await showWait();
+  if (v === 'beheer') await showBeheer();
+  if (v === 'aanvragen') { drawLogin(); await showAanvraag() } // the Inloggen card steps aside here
 }
 
 function drawWho() {
@@ -172,7 +177,7 @@ async function links(): Promise<boolean> {
           [['Toch als nieuw lid', () => join(name, true)], ['Niet nu', leave]]);
         return;
       }
-      if (!j.ok) { banner(problem(j.status), [['Sluiten', leave]]); return }
+      if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [['Sluiten', leave]]); return }
       if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device });
       else welcome(j.j);
     };
@@ -240,7 +245,6 @@ initSets();
 initPlanner();
 initPractice();
 initRecordings();
-initMedia();
 initRehearsal();
 initOverleg();
 initTalk();
@@ -253,6 +257,7 @@ initPrefs();
 initTiers();
 initSecurity();
 initReclaims();
+initBeheer();
 on('me', drawWho);
 // The band's name or logo changed: the chip (and the list of bands) follows.
 on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });
@@ -270,7 +275,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|band|ik|agenda)(\/|$|\?)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|band|ik|agenda|beheer|aanvragen)(\/|$|\?)/.test(h)) return;
   e.preventDefault();
   if (here() !== h) history.pushState(null, '', h);
   route();
@@ -297,7 +302,7 @@ addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySel
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.
 const OLD_OBJ: [RegExp, string][] = [[/^\/(?:liedjes|songs)\/(\d+)/, 'song'], [/^\/setlijsten\/(\d+)/, 'setlist'], [/^\/repetitie\/(\d+)/, 'event']];
-const PUBLIC = /^\/(i|d|s|ruimte|koppel)\//;
+const PUBLIC = /^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$/;
 onBandLost(slug => bandGone(slug));
 
 (async () => {

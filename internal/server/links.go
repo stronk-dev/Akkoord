@@ -42,6 +42,9 @@ func (s *server) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acct := s.signedInAccount(r)
+	if ws := s.st.TicketBand(r.Context(), req.Ticket); ws != 0 && !s.growthOpen(w, r, ws, true) {
+		return
+	}
 	tok, id, err := s.st.Claim(r.Context(), req.Ticket, acct)
 	if errors.Is(err, store.ErrWaiting) {
 		w.WriteHeader(202)

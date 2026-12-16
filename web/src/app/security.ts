@@ -214,6 +214,9 @@ function alertText(a: Alert): string {
     case 'reclaim_new': return `Je hebt de terugkoppelcode gebruikt. ${due ? 'Op ' + due + ' ' : 'Na 72 uur '}krijg je je plek in <b>${band}</b> terug als ${who}.`;
     case 'reclaim_done': return r?.side === 'old' ? `Je plek in <b>${band}</b> (${who}) is overgezet naar een nieuw account. Je andere bands en de rest van je account blijven hier.`
       : r?.side === 'new' ? `Welkom terug in <b>${band}</b> als ${who}.` : `${who} is overgezet naar een nieuw account.`;
+    case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
+    case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
+    case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
     case 'reclaim_stopped': return `Het terugkoppelen van ${who} is gestopt${r?.ended_by ? ' door ' + esc(r.ended_by) : r?.ended_how === 'expired' ? ': de code of goedkeuring verliep' : ''}.`;
   }
   return 'Er is iets aan je account veranderd.';

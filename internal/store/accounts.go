@@ -78,9 +78,13 @@ func (s *Store) Instrument(ctx context.Context, member int64) string {
 }
 
 // CreateBand starts a new band with the account as its first member.
-func (s *Store) CreateBand(ctx context.Context, acct int64, name, display string) (Member, error) {
+// allowed puts it on the allowlist (its starter is in an allowed band).
+func (s *Store) CreateBand(ctx context.Context, acct int64, name, display string, allowed bool) (Member, error) {
 	ws, err := s.CreateWorkspace(ctx, name)
 	if err != nil {
+		return Member{}, err
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE workspaces SET created_by_account = ?, allowed = ? WHERE id = ?`, acct, allowed, ws); err != nil {
 		return Member{}, err
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)

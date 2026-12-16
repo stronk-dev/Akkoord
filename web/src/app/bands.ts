@@ -9,6 +9,7 @@ import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
 import { dropDrafts } from './songs.ts';
 import { dropBandCollecties } from './grepen.ts';
+import { refusedText } from './badges.ts';
 
 const CSS = `
 #bandBtn{display:flex;align-items:center;gap:6px;background:#ffffff14;border:1px solid #ffffff26;color:#f4ece4;border-radius:18px;padding:3px 10px 3px 4px;min-height:0;font-weight:600;font-size:13px;max-width:min(42vw,260px)}
@@ -102,7 +103,7 @@ async function newBand() {
     note: `Je wordt het eerste lid, als ${esc(app.me?.name ?? '')}. Je andere bands blijven zoals ze zijn; daarna nodig je de rest uit.` });
   if (!name) return;
   const r = await api<{ slug: string }>('POST', '/api/bands', { name });
-  if (!r.ok) { toast('Band beginnen lukte niet.', 5000, 'shake'); return }
+  if (!r.ok) { toast(refusedText(r.j) ?? 'Band beginnen lukte niet.', 8000, 'shake'); return }
   sessionStorage.setItem('akkoord.hello', `Welkom in ${name}! Nodig je bandleden uit onder Leden.`);
   switchTo(r.j.slug, '/band/leden');
 }

@@ -18,7 +18,6 @@
 
 import { esc, toast, load, store, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
-import { clockCardHtml } from './media.ts';
 import * as P from './recplayer.ts';
 import * as T from '../music/timeline.ts';
 import * as V from '../music/viewport.ts';
@@ -378,7 +377,7 @@ function drawSide() {
     meta.querySelector('#reEvent')!.innerHTML = host.eventOptions();
     meta.querySelector('#reSet')!.innerHTML = host.setOptions();
     meta.querySelector('[data-e=assign]')?.toggleAttribute('hidden', !rec()!.setlist);
-  } else el.innerHTML = segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml() + metaHtml() + (rec() ? clockCardHtml(rec()!.id) : '');
+  } else el.innerHTML = segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml() + metaHtml();
   el.scrollTop = keep;
   if (focus && focus !== 'reName') (el.querySelector('#' + focus) as HTMLElement | null)?.focus();
   drawLevels();
