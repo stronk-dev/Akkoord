@@ -39,7 +39,7 @@ type SupportLink struct {
 // DefaultSupport are the project's own channels (FUNDING.yml).
 var DefaultSupport = []SupportLink{
 	{Label: "GitHub Sponsors", URL: "https://github.com/sponsors/stronk-dev"},
-	{Label: "Liberapay", URL: "https://liberapay.com/stronk-dev"},
+	{Label: "Liberapay", URL: "https://liberapay.com/stronk"},
 }
 
 // DefaultShutdown is the Als het stopt text until the operator writes their own.

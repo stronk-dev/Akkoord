@@ -103,6 +103,8 @@ try {
   await B.ev(`document.querySelector('[data-policy=privacy] .pri').click()`);
   check(await B.until(`return document.querySelector('[data-policy=privacy] .admpill')?.textContent.includes('laatst gewijzigd')`), 'Beleid: saved, with its date');
   await P.go('/');
+  check(await P.until(`return !!document.querySelector('.lndFoot a[href="/privacy"]')`), 'signed out: the landing page links to the privacy page');
+  await P.go('/liedjes'); // a band page signed out: the Inloggen dialog
   check(await P.until(`return !!document.querySelector('#loginCard #loginLegal a[href="/privacy"]')`), 'signed out: the Inloggen card links to the privacy page');
   await plain(P, '/privacy');
   const priv = await P.ev(`return {h:document.querySelector('h1')?.textContent,body:document.getElementById('policy')?.innerHTML,stamp:document.getElementById('stamp')?.textContent}`);

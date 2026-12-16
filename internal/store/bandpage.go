@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -206,6 +207,7 @@ type PageTake struct {
 	Pinned   bool    `json:"pinned"`
 	Public   bool    `json:"public"`
 	OwnWork  bool    `json:"own_work"`
+	Subtitle string  `json:"subtitle,omitempty"` // the picker: the take's own title next to its song
 }
 
 // publishedSQL: r is a published take of the band (the same rule as aanhangSQL without the mark).
@@ -217,7 +219,7 @@ func (r Recording) Published() bool {
 }
 
 // PageTakes lists the band's published takes with their marks. all: every
-// published take (the editor); else only pinned or public ones.
+// published take; else only pinned or public ones (the editor, the pages).
 func (s *Store) PageTakes(ctx context.Context, ws int64, all bool) ([]PageTake, error) {
 	cond := ``
 	if !all {
@@ -246,9 +248,58 @@ func (s *Store) PageTakes(ctx context.Context, ws int64, all bool) ([]PageTake, 
 		if err != nil || !r.Published() {
 			continue
 		}
-		out = append(out, PageTake{ID: r.ID, Name: r.Name, Day: r.Day, Duration: r.Duration, Mime: r.Mime, Pinned: x.pinned, Public: x.public && x.owned, OwnWork: x.owned})
+		out = append(out, PageTake{ID: r.ID, Name: r.Name, Subtitle: r.Subtitle, Day: r.Day, Duration: r.Duration, Mime: r.Mime, Pinned: x.pinned, Public: x.public && x.owned, OwnWork: x.owned})
 	}
 	return out, nil
+}
+
+// SearchPageTakes: the band page editor's take picker. The band's published
+// takes whose name, subtitle or day (also as "5 december 2026") holds every
+// word of q, newest first, at most limit, with their marks. Never another
+// band's takes, never an unpublished recording.
+func (s *Store) SearchPageTakes(ctx context.Context, ws int64, q string, limit int) ([]PageTake, error) {
+	words := strings.Fields(strings.ToLower(q))
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, coalesce(t.pinned, 0), coalesce(t.public, 0), coalesce(t.own_work, 0)`+recFrom+`
+		LEFT JOIN band_page_takes t ON t.recording_id = r.id AND t.workspace_id = r.workspace_id
+		WHERE r.workspace_id = ? AND `+publishedSQL+` ORDER BY r.day DESC, r.id DESC LIMIT 2000`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PageTake{}
+	for rows.Next() && len(out) < limit {
+		var pinned, public, owned bool
+		r, err := scanRecording(rows, &pinned, &public, &owned)
+		if err != nil {
+			return nil, err
+		}
+		if !r.Published() {
+			continue
+		}
+		hay := strings.ToLower(r.Name + " " + r.Subtitle + " " + r.Day + " " + dayWords(r.Day))
+		ok := true
+		for _, w := range words {
+			if !strings.Contains(hay, w) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, PageTake{ID: r.ID, Name: r.Name, Subtitle: r.Subtitle, Day: r.Day, Duration: r.Duration, Mime: r.Mime, Pinned: pinned, Public: public && owned, OwnWork: owned})
+		}
+	}
+	return out, rows.Err()
+}
+
+var nlMonths = [...]string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}
+
+// dayWords: "2026-12-05" as "5 december 2026", for searching by date.
+func dayWords(day string) string {
+	t, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return ""
+	}
+	return strconv.Itoa(t.Day()) + " " + nlMonths[t.Month()-1] + " " + strconv.Itoa(t.Year())
 }
 
 // PageTake returns one marked take of the band, if it is still published.
