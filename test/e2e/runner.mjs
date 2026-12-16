@@ -39,6 +39,7 @@ const JOBS = {
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },
+  history:        { est: 12, setup: c => [c.newBand('Geschiedenisband')] },
   anchor:         { est: 10,  setup: c => [c.newBand('Ankerband')] },
   recformats:     { est: 36,  setup: c => [c.newBand('Formaatband')] },
   social:         { est: 33, setup: c => [c.newBand('Sociaalband'), c.direct(1), c.newBand('Buurband')] },

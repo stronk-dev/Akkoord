@@ -606,3 +606,46 @@ func TestBandTransitionsWidenChecks(t *testing.T) {
 		t.Fatalf("rows %d, integrity %q", n, ok)
 	}
 }
+
+// Revisions from before grips were kept: kind "text", no label, grips NULL
+// (unknown), so restoring them keeps the current grips (docs/EDITING.md).
+func TestRevisionKindsMigration(t *testing.T) {
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := 0
+	for _, m := range ms {
+		if strings.HasSuffix(m.name, "_revision_kinds.sql") {
+			v = m.version
+		}
+	}
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, v-1); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO workspaces(id, name, slug) VALUES (1, 'Band', 'band')`,
+		`INSERT INTO songs(id, workspace_id) VALUES (1, 1)`,
+		`INSERT INTO revisions(id, song_id, body) VALUES (1, 1, 'Title: Oud')`,
+	} {
+		if _, err := conn.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := conn.QueryRow(`SELECT kind = 'text' AND label = '' AND sheet_json IS NULL FROM revisions WHERE id = 1`).Scan(&ok); err != nil || !ok {
+		t.Fatalf("old revision after migration: %v %v", ok, err)
+	}
+	if _, err := conn.Exec(`UPDATE revisions SET kind = 'nope' WHERE id = 1`); err == nil {
+		t.Fatal("unknown kind accepted")
+	}
+}

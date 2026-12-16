@@ -139,8 +139,8 @@ internal/server/policy.go       datarights
 internal/store/datarights.go    datarights admin
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights tracksplay gig
+web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights tracksplay gig history
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
@@ -152,6 +152,7 @@ web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import
 web/src/app/ink.ts              songs lineup
 web/src/app/scat.ts             songs review jam
+web/src/app/histdiff.ts         history songs
 web/src/app/grepen.ts           chords reeks practice band songs
 web/src/app/picker.ts           chords reeks songs
 web/src/app/follow.ts           play embed practice songs tracksplay
@@ -169,10 +170,10 @@ web/src/app/search.ts           search
 web/src/app/played.ts           played songs rights
 web/src/app/playlog.ts          played songs
 web/src/app/stats.ts            played songs rights
-internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands
-internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands
-internal/server/sheets.go       band chords reeks practice tiers
-internal/store/sheets.go        band chords reeks practice tiers
+internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history
+internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands history
+internal/server/sheets.go       band chords reeks practice tiers history
+internal/store/sheets.go        band chords reeks practice tiers history
 internal/server/chordsearch.go  chords
 internal/catalog/**             chords
 internal/server/ink.go          songs

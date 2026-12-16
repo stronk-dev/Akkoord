@@ -100,6 +100,7 @@ try {
   await A.ev(`[...document.querySelectorAll('#inspB [data-r]')].find(b=>b.textContent.includes('Bas')).click()`);
   check(await A.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'viewing an old revision shows its text');
   await A.click('#histNote [data-h=restore]');
+  await A.click('#histNote [data-h=apply]'); // the Proberen bar: Terugzetten voor de band
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Tempo: 96')`), 'restore saved the old version as new head');
   await B.pull();
   check(await B.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'member B sees the restored version');
