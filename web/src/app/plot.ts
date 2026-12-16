@@ -1,4 +1,4 @@
-// Podiumplan (/band/podiumplan): the band's stage plot (positions on a grid:
+// Podiumplan (Band → Podium, /band/podium; the old /band/podiumplan lands there): the band's stage plot (positions on a grid:
 // instruments, mics, monitors, DI, power) and input list (channel, source,
 // mic/DI, stand, notes). Printable, and shareable with the sound engineer by
 // a read-only token link (/podiumplan/<token>: the plot only, no lyrics, no

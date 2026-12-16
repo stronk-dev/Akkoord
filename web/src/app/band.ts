@@ -1,11 +1,13 @@
-// Band: the band's own profile. Header (logo, name, bio) and the tabs:
-//   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts)
-//   /band/leden              Leden             members with roles, invite, approvals, remove; vertrek (lineup.ts)
-//   /band/leerlijst          Leerlijst         a newcomer's songs for the next gig (lineup.ts)
-//   /band/afspraken          Afspraken         Bandafspraken, accepted by the lids (lineup.ts)
-//   /band/kroniek            Kroniek           the band's timeline (lineup.ts)
-//   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links, export, rusten
+// Band: the band's own profile. Header (logo, name, bio) and five tabs:
+//   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts),
+//                                              and #kroniek: the band's timeline (lineup.ts)
+//   /band/leden              Leden             members with roles, invite, approvals, remove; vertrek,
+//                                              #afspraken (Bandafspraken) and #leerlijst (lineup.ts)
 //   /band/pot                Pot               the band's money as a ledger (pot.ts; lid and invaller)
+//   /band/podium             Podium            stage plot and input list (plot.ts; lid and invaller)
+//   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links, export, rusten
+// The old tabs keep working: /band/kroniek, /band/afspraken and /band/leerlijst
+// open their parent tab scrolled to the section, /band/podiumplan is Podium.
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
 // Slots for the band directory (city, style, "vindbaar in de bandgids") are
 // marked data-slot. Membership tiers (Lid / Invaller / Aanhang, store/tiers.go):
@@ -13,7 +15,7 @@
 // second lid, links.ts shows the approvals), invites pick a tier.
 
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, type Tier } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, type Tier } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
@@ -29,39 +31,59 @@ import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, membe
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number }
-export type BandTab = 'profiel' | 'leden' | 'leerlijst' | 'afspraken' | 'kroniek' | 'instellingen' | 'pot';
-const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', leerlijst: 'Leerlijst', afspraken: 'Bandafspraken', kroniek: 'Bandkroniek', instellingen: 'Bandinstellingen', pot: 'Pot' };
+export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
+const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podium' };
+/** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
+const SECTION_TAB: Record<string, BandTab> = { kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
+const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
 
 let members: Member[] = [];
 let band: Band | null = null;
 let tab: BandTab = 'profiel';
 let editing = false;
+let section = ''; // the section to scroll to once its tab has loaded (kroniek, afspraken, leerlijst)
+let kronAll = false; // the whole Kroniek, not only the latest entries
 let draftBio: string | null = null; // the bio being edited survives redraws (a logo upload)
 const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
-export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' = 'profiel') {
-  if (t === 'statistiek') { hidePlot($('vBand')); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
-  if (t === 'podiumplan') { hideStats($('vBand')); await showPlot($('vBand')); return }
+const podium = () => document.getElementById('bPodium');
+
+export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroniek' | 'afspraken' | 'leerlijst' = 'profiel') {
+  const pod = podium();
+  if (t === 'statistiek') { if (pod) hidePlot(pod); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
+  // The old tabs: the parent tab at its section, under the new URL.
+  if (OLD_ROUTE.test(location.pathname)) {
+    const old = OLD_ROUTE.exec(location.pathname)![1];
+    const to = old === 'podiumplan' ? '/band/podium' : SECTION_TAB[old] === 'leden' ? '/band/leden' : '/band';
+    history.replaceState(null, '', location.pathname.replace(OLD_ROUTE, to) + location.search + (old === 'podiumplan' ? '' : '#' + old));
+  }
+  const tt: BandTab = t === 'podiumplan' ? 'podium' : SECTION_TAB[t] ?? t as BandTab;
+  const hash = location.hash.slice(1);
+  section = SECTION_TAB[hash] === tt ? hash : '';
+  if (section === 'kroniek') kronAll = true;
   hideStats($('vBand'));
-  hidePlot($('vBand'));
-  tab = t;
-  document.title = TAB_TITLE[t] + ' · Akkoord';
+  tab = tt;
+  document.title = TAB_TITLE[tt] + ' · Akkoord';
   draw();
-  if (t === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
+  if (tt !== 'podium' && pod) hidePlot(pod);
+  if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
+  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podium · Akkoord' }
   await load();
-  if (t === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
+  if (tt === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
   await lineupPane();
+  if (section && open()) { document.getElementById(section)?.scrollIntoView({ block: 'start' }); section = '' }
 }
 
-/** The tabs drawn by lineup.ts: they load their own data when shown. */
+const KRON_SHOWN = 8; // Profiel shows the latest entries of the Kroniek, Alles tonen the rest
+
+/** The sections drawn by lineup.ts: they load their own data when shown. */
 async function lineupPane() {
   if (!app.me || !open()) return;
-  if (tab === 'leerlijst') await leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0));
-  if (tab === 'afspraken') await afsprakenPane($('bAgree'));
-  if (tab === 'kroniek') await kroniekPane($('bKron'));
+  if (tab === 'profiel') await kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN);
   if (tab === 'instellingen') await rustPane($('rustBox'));
-  if (tab === 'leden') await ledenExtras($('lnExtras'));
+  if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
+    leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
 }
 
 async function load() {
@@ -140,14 +162,11 @@ function header(me: NonNullable<typeof app.me>) {
       <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">
-      <a href="/band" data-tab="profiel">${icon('users')} Profiel</a>
-      <a href="/band/leden" data-tab="leden">Leden<span class="tabn" id="bReqN" hidden></span></a>
-      <a href="/band/leerlijst" data-tab="leerlijst">${icon('list')} Leerlijst</a>
-      <a href="/band/afspraken" data-tab="afspraken">${icon('check')} Afspraken</a>
-      <a href="/band/kroniek" data-tab="kroniek">${icon('calendar')} Kroniek</a>
-      ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">Pot</a>` : ''}
-      <a href="/band/instellingen" data-tab="instellingen">${icon('sliders')} Bandinstellingen</a>
-      <a href="/band/podiumplan" data-tab="podiumplan" class="fullonly">${icon('layout')} Podiumplan</a>
+      <a href="/band" data-tab="profiel">${icon('mic')} Profiel</a>
+      <a href="/band/leden" data-tab="leden" data-tip="Wie er in de band zit, de bandafspraken en leerlijsten">${icon('people')} Leden<span class="tabn" id="bReqN" hidden></span></a>
+      ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
+      <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podium</a>` : ''}
+      <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} <span class="tlong">Bandinstellingen</span><span class="tshort">Instellingen</span></a>
     </nav>`;
 }
 
@@ -220,7 +239,12 @@ function draw() {
   }
   if (root.dataset.member !== String(me.id)) {
     root.dataset.member = String(me.id);
-    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bLearn" class="bpane"></div><div id="bAgree" class="bpane"></div><div id="bKron" class="bpane"></div><div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div>`;
+    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div>
+      <section id="kroniek" class="bpane bsec" aria-labelledby="kroniekH"><h3 id="kroniekH">${icon('calendar')} Kroniek</h3><div id="bKron" class="bpane"></div></section>
+      <div id="bLeden" class="bpane"></div>
+      <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} Bandafspraken</h3><div id="bAgree" class="bpane"></div></section>
+      <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} Leerlijst</h3><div id="bLearn" class="bpane"></div></section>
+      <div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
@@ -231,9 +255,10 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['leden', 'bLeden'], ['leerlijst', 'bLearn'], ['afspraken', 'bAgree'], ['kroniek', 'bKron'], ['instellingen', 'bConf'], ['pot', 'bPot']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['profiel', 'kroniek'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
+  fitTabs($('bTabs'));
   if (open()) {
     refreshAccess();
     // The band directory opt-in (Overleg → Bands zoeken) also lives in Bandinstellingen.
@@ -320,6 +345,7 @@ export function initBand() {
   });
   root.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
+    if (t.closest('#kronAll')) { kronAll = true; kroniekPane($('bKron')); return }
     const card = t.closest<HTMLElement>('.mcard');
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
@@ -366,6 +392,11 @@ export function initBand() {
   on('band', () => { if (open()) lineupPane() });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });
-  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/podiumplan\/?$/.test(location.pathname) ? 'podiumplan' : /\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
+  // A typed or followed #kroniek / #afspraken / #leerlijst on the Band page: that section's tab, scrolled there.
+  addEventListener('hashchange', () => { const h = location.hash.slice(1), t = SECTION_TAB[h]; if (!open() || !t) return;
+    if (t !== tab) history.replaceState(null, '', location.pathname.replace(/\/band(\/[a-z]+)?\/?$/, t === 'leden' ? '/band/leden' : '/band') + location.search + location.hash);
+    showBand(t);
+  });
+  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
   draw();
 }

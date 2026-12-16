@@ -34,14 +34,14 @@ try {
 
   // ---- Bandafspraken: Anna proposes, Bas and Nina accept (3 of 4 lids) ----
   await A.size(1280, 860);
-  await A.go('/band/afspraken');
+  await A.go('/band/leden#afspraken');
   check(await A.until(`return document.getElementById('agBody')?.value.includes('Vertrekken')`), 'afspraken: the form starts from the prompts');
   await A.type('#agBody', 'Naam\n- De naam blijft bij wie doorgaat.\n\nVertrekken\n- Een maand van tevoren zeggen.\n');
   await A.ev(`document.querySelector('#agEdit .pri').click()`);
   check(await A.until(`return document.getElementById('agDraft')?.textContent.includes('Anna: ja')`), 'afspraken: proposed, the proposer votes ja');
   for (const [P, who] of [[B, 'Bas'], [N, 'Nina']]) {
     await P.size(1280, 860);
-    await P.go('/band/afspraken');
+    await P.go('/band/leden#afspraken');
     await P.until(`return !!document.querySelector('#agDraft [data-agvote=ja]')`);
     await P.click('#agDraft [data-agvote=ja]');
     check(await P.until(`return document.getElementById('bAgree').textContent.includes('${who}: ja')||!!document.getElementById('agCurrent')`), `afspraken: ${who} votes ja`);
@@ -91,13 +91,13 @@ try {
   check(await A.until(`return document.querySelector('#bLeden [data-mid="${sid}"] .tierpill')?.textContent==='Oud-lid'`), 'leave: Leden shows her as oud-lid');
 
   // ---- a newcomer's Leerlijst ----
-  await A.go(`/band/leerlijst?voor=${nid}`);
+  await A.go(`/band/leden?voor=${nid}#leerlijst`);
   await A.until(`return !!document.getElementById('learnMake')`);
   await A.ev(`document.getElementById('learnWho').value='${nid}';document.getElementById('learnPred').value='${sid}'`);
   await A.ev(`document.querySelector('#learnMake .pri').click()`);
   check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'leerlijst: made for Nina');
   await N.size(1280, 860);
-  await N.go('/band/leerlijst');
+  await N.go('/band/leden#leerlijst');
   check(await N.until(`return document.querySelectorAll('#learnMine li').length===3`), 'leerlijst: the gig\'s three songs', await N.ev(`return document.getElementById('bLearn').textContent`));
   const first = await N.ev(`const li=document.querySelector('#learnMine li');return {title:li.querySelector('b').textContent,part:li.querySelector('[data-part]')?.textContent.trim(),reeks:li.querySelector('a[href*="oefening=reeks"]')?.getAttribute('href')}`);
   check(first.title === 'Havenlicht' && first.part?.includes('Partij van Sanne (drums)') && first.reeks?.includes(`song:${songs[0]}`), 'leerlijst: the predecessor\'s part and the Reeks drill', first);
@@ -130,7 +130,7 @@ try {
   const zip = await A.until(`const a=document.getElementById('exportBtn');if(!a)return null;const r=await fetch(a.getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());const s=new TextDecoder('latin1').decode(b);
     return {status:r.status,type:r.headers.get('Content-Type'),cd:r.headers.get('Content-Disposition'),pk:s.startsWith('PK'),index:s.includes('index.json'),song:s.includes('havenlicht.txt'),sets:s.includes('setlijsten.json')}`);
   check(zip && zip.status === 200 && zip.type === 'application/zip' && /attachment/.test(zip.cd) && zip.pk && zip.index && zip.song && zip.sets, 'rust: the export downloads (zip with songs, setlists, index)', zip);
-  await A.go('/band/kroniek');
+  await A.go('/band#kroniek');
   const kr = await A.until(`const t=document.getElementById('bKron')?.textContent||'';return t.includes('De band gaat rusten')&&t`);
   check(kr && kr.includes('Sanne neemt afscheid (drums)') && kr.includes('Eerste liedje') && kr.includes('Nina komt erbij'), 'rust: the Kroniek shows', kr);
 
