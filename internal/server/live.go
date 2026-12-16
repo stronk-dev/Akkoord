@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // The live channel: one Server-Sent Events stream per open page (GET /api/live),
@@ -44,6 +46,7 @@ type livePresence struct {
 
 type liveConn struct {
 	ws      int64
+	tier    string         // the member's tier: what the stream may hear (liveFor, tiers.go)
 	acct    int64          // the person (docs/BANDS.md)
 	mine    map[int64]bool // all the person's members, for their notices in any band
 	pres    livePresence
@@ -75,7 +78,7 @@ func (h *hub) publishTo(ws int64, ev liveEvent, allow func(member int64) bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for c := range h.conns {
-		if c.ws != ws || allow != nil && !allow(c.pres.Member) {
+		if c.ws != ws || allow != nil && !allow(c.pres.Member) || !liveFor(c.tier, ev) {
 			continue
 		}
 		select {
@@ -189,6 +192,8 @@ func topicOf(path string) string {
 	switch t {
 	case "band", "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda":
 		return t
+	case "approvals":
+		return "members" // a tier changed: member lists show it
 	}
 	// Conversations, messages, spaces and notices are announced by their
 	// handlers, to their audience only (talk.go), not to the poster's whole band.
@@ -228,7 +233,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			mine[o.ID] = true
 		}
 	}
-	c := &liveConn{ws: m.Workspace.ID, acct: m.Account, mine: mine, ch: make(chan []byte, 64), revoked: make(chan struct{}),
+	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.hub.mu.Lock()
 	if len(s.hub.conns) >= liveMaxConns {
@@ -313,7 +318,7 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 		s.hub.mu.Unlock()
 		s.hub.presence(m.Workspace.ID)
 	}
-	if len(in.Data) > 0 {
+	if len(in.Data) > 0 && store.Full(m.Tier) { // relays (stage follow, ink) are band material
 		s.hub.publish(m.Workspace.ID, liveEvent{Type: "relay", By: m.DisplayName, Member: m.ID, Client: client, Data: in.Data})
 	}
 	w.WriteHeader(http.StatusNoContent)

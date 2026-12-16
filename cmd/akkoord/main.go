@@ -162,7 +162,7 @@ func invite(args []string) error {
 		tok, err = st.CreateSetup(ctx, id, *ttl)
 	} else {
 		var link store.Issued
-		link, err = st.CreateInvite(ctx, id, 0, *ttl)
+		link, err = st.CreateInvite(ctx, id, 0, *ttl, store.TierLid)
 		tok = link.Token
 	}
 	if err != nil {

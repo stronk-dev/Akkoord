@@ -81,18 +81,17 @@ func (s *server) mediaFF() bool { return s.ff.ffmpeg != "" && s.ff.ffprobe != ""
 // ---------- the one visibility rule ----------
 
 const (
-	tierLid      = "lid"
-	tierInvaller = "invaller"
-	tierAanhang  = "aanhang"
+	tierLid      = store.TierLid
+	tierInvaller = store.TierInvaller
+	tierAanhang  = store.TierAanhang
 )
 
-// mediaTier is how a member belongs to the band.
-//
-// TODO(tiers): membership tiers (Lid / Invaller / Aanhang) are built on
-// another branch. When it merges, read the member's tier here; nothing else
-// in this file needs to change (docs/AUDIT.md, session photos rows). Until
-// then every member is a lid.
-func (s *server) mediaTier(ctx context.Context, ws, member int64) string { return tierLid }
+// mediaTier is how a member belongs to the band (members.tier, tiers.go);
+// "" for a member that is gone, which sees nothing.
+func (s *server) mediaTier(ctx context.Context, member int64) string {
+	t, _ := s.st.TierOf(ctx, member)
+	return t
+}
 
 // mayViewMedia is the only place that decides who sees an item:
 //   - the uploader always (their tray, and items still being processed);
@@ -126,7 +125,8 @@ type viewer struct {
 
 func (s *server) viewerOf(r *http.Request) *viewer {
 	m := member(r)
-	return &viewer{id: m.ID, ws: m.Workspace.ID, tier: s.mediaTier(r.Context(), m.Workspace.ID, m.ID)}
+	tier, _ := s.st.MemberTier(r.Context(), m)
+	return &viewer{id: m.ID, ws: m.Workspace.ID, tier: tier}
 }
 
 func (s *server) aanhangNight(ctx context.Context, v *viewer, n store.Night) bool {
@@ -151,7 +151,7 @@ func (s *server) sees(ctx context.Context, v *viewer, it store.Media) bool {
 func (s *server) mediaAudience(ctx context.Context, ws int64, items ...store.Media) func(int64) bool {
 	nights, _ := s.st.AllNightSettings(ctx, ws)
 	return func(id int64) bool {
-		tier := s.mediaTier(ctx, ws, id)
+		tier := s.mediaTier(ctx, id)
 		for _, it := range items {
 			if mayViewMedia(id, tier, it, nights[it.Night.Key()].Aanhang) {
 				return true
@@ -1114,6 +1114,8 @@ func (s *server) putNight(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Those who see something of the night, with the switch either way.
+	before := s.mediaAudience(ctx, v.ws, all...)
 	if q.Aanhang != nil {
 		if err := s.st.SetNightAanhang(ctx, v.ws, n, *q.Aanhang, v.id); err != nil {
 			serverErr(w, err)
@@ -1126,8 +1128,6 @@ func (s *server) putNight(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Those who see something of the night, with the switch either way.
-	before := s.mediaAudience(ctx, v.ws, all...)
 	after := s.mediaAudience(ctx, v.ws, all...)
 	m := member(r)
 	s.hub.publishTo(v.ws, liveEvent{Type: "changed", Topic: "media", Path: "/api/media?night=" + n.Key(), By: m.DisplayName, Member: m.ID, Client: clientID(r)},

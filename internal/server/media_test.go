@@ -774,3 +774,95 @@ func TestMediaOnATake(t *testing.T) {
 		t.Fatalf("Bas's marks = %+v", bm)
 	}
 }
+
+// Aanhang: nothing of an unmarked night, never a tray item, never an
+// upload; a lid's "Ook voor aanhang" opens the shared items of that night
+// only, over HTTP and over the live channel.
+func TestAanhangMedia(t *testing.T) {
+	ts, st, _ := setupMedia(t, 64<<20, 0)
+	ws, _ := st.CreateWorkspace(context.Background(), "Wolven")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	g := newClient(t, ts.URL)
+	if tier := inviteAs(t, a, b, g, "aanhang", "Groupie"); tier != "aanhang" {
+		t.Fatalf("tier = %q", tier)
+	}
+	gch, stop := stream(t, g, "groupie")
+	defer stop()
+	next(t, gch, "presence")
+
+	night, other := "2026-06-20_avond", "2026-06-18_avond"
+	tray := upload(t, a, night, "tray-secret", photoJPEG(t, 50, 40, 1), nil)
+	shared := upload(t, a, night, "shared", photoJPEG(t, 51, 40, 1), nil)
+	elsewhere := upload(t, a, other, "elsewhere", photoJPEG(t, 52, 40, 1), nil)
+	a.do("POST", "/api/media/share", map[string]any{"ids": []int64{shared.ID, elsewhere.ID}}, nil)
+	noMediaEvent(t, gch, "an unmarked night")
+
+	hidden := func(when string, ids ...int64) {
+		t.Helper()
+		for _, id := range ids {
+			for _, p := range []string{"/api/media/" + itoa(id), "/api/media/" + itoa(id) + "/file?v=t", "/api/media/" + itoa(id) + "/file?v=o"} {
+				if code, _, _ := g.raw("GET", p, nil, nil); code != 404 {
+					t.Errorf("%s: aanhang GET %s = %d", when, p, code)
+				}
+			}
+		}
+	}
+	l, _ := list(g, night)
+	_, nraw, _ := g.raw("GET", "/api/media/nights", nil, nil)
+	if len(l.Items)+len(l.Tray) != 0 || strings.Contains(string(nraw), "2026") {
+		t.Fatalf("unmarked night visible: %+v %s", l, nraw)
+	}
+	hidden("unmarked", tray.ID, shared.ID, elsewhere.ID)
+
+	// No uploading, sharing, deleting or night settings for aanhang.
+	for _, c := range []struct{ method, path string }{{"POST", "/api/media"}, {"POST", "/api/media/share"}, {"DELETE", "/api/media/" + itoa(shared.ID)},
+		{"PUT", "/api/media/night?night=" + night}, {"PUT", "/api/media/" + itoa(shared.ID) + "/chunk?offset=0"}, {"PUT", "/api/media/clock?recording=1"}} {
+		if code := g.do(c.method, c.path, map[string]any{"night": night, "size": 10, "ids": []int64{shared.ID}, "aanhang": true}, nil); code != 403 {
+			t.Errorf("aanhang %s %s = %d, want 403", c.method, c.path, code)
+		}
+	}
+	// Only a lid marks a night.
+	if code := g.do("PUT", "/api/media/night?night="+night, map[string]any{"aanhang": true}, nil); code != 403 {
+		t.Fatal("aanhang marked a night")
+	}
+	if code := a.do("PUT", "/api/media/night?night="+night, map[string]any{"aanhang": true}, nil); code != 200 {
+		t.Fatalf("mark = %d", code)
+	}
+	if !mediaEvent(t, gch) {
+		t.Fatal("aanhang not told the night opened")
+	}
+	l, raw := list(g, night)
+	if len(l.Items) != 1 || l.Items[0].ID != shared.ID || len(l.Tray) != 0 || l.Quota != nil || strings.Contains(raw, "tray-secret") || strings.Contains(raw, `"can_manage":true`) {
+		t.Fatalf("marked night for aanhang: %s", raw)
+	}
+	if l.Items[0].CanDelete {
+		t.Fatal("aanhang may delete")
+	}
+	hidden("marked", tray.ID, elsewhere.ID)
+	if code, _, _ := g.raw("GET", "/api/media/"+itoa(shared.ID)+"/file?v=d", nil, nil); code != 200 {
+		t.Fatalf("aanhang file = %d", code)
+	}
+	_, nraw, _ = g.raw("GET", "/api/media/nights", nil, nil)
+	if !strings.Contains(string(nraw), night) || strings.Contains(string(nraw), other) {
+		t.Fatalf("nights for aanhang: %s", nraw)
+	}
+	// Live: a newly shared item of the marked night reaches aanhang; one of another night does not.
+	late := upload(t, a, other, "late", photoJPEG(t, 53, 40, 1), nil)
+	a.do("POST", "/api/media/share", map[string]any{"ids": []int64{late.ID}}, nil)
+	noMediaEvent(t, gch, "another night")
+	more := upload(t, a, night, "more", photoJPEG(t, 54, 40, 1), nil)
+	a.do("POST", "/api/media/share", map[string]any{"ids": []int64{more.ID}}, nil)
+	if !mediaEvent(t, gch) {
+		t.Fatal("aanhang missed a share on a marked night")
+	}
+	// Switched off again: aanhang hears it (to drop what it showed) and sees nothing.
+	a.do("PUT", "/api/media/night?night="+night, map[string]any{"aanhang": false}, nil)
+	if !mediaEvent(t, gch) {
+		t.Fatal("aanhang not told the night closed")
+	}
+	if l, _ := list(g, night); len(l.Items) != 0 {
+		t.Fatal("closed night still visible")
+	}
+	hidden("closed", shared.ID, more.ID)
+}

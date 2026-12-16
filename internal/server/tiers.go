@@ -1,0 +1,346 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Membership tiers on the server (store/tiers.go has the model and the
+// approval rule). Enforcement is default-deny and sits in front of every
+// member handler (auth → tierAllows):
+//
+//   - lid: everything.
+//   - invaller: everything but band management (lidOnly below). The
+//     "Alleen leden" talk is hidden by the audience rule (store.TierSees).
+//   - aanhang: only the routes in aanhangRoutes. Nothing that carries song
+//     text is on it (songs, sheets, setlists, practice, ink, played, agenda,
+//     spaces, share links, song copies): AGENTS rule 1 holds by construction
+//     for every endpoint added later too. The allowed routes filter what they
+//     return: the planner (gigs only, setlist titles, no notes or answers),
+//     recordings (store.CanSee / visibleSQL: takes marked for aanhang),
+//     conversations (the audience rule: the Aanhang channel and private ones
+//     without anchors), photos and videos (mayViewMedia: nights marked for
+//     aanhang), cards (no band material), search (gigs and their
+//     conversations), notices, the live channel (liveFor).
+//   - wacht: only the person's own things (personalRoutes) until a second
+//     lid approves.
+//
+//	GET  /api/approvals                 open tier requests (a lid: the band's; else: my own)
+//	POST /api/approvals/{id}  {approve}  lid other than the asker; the asker may withdraw
+//	PUT  /api/members/{id}/tier {tier}   lid; a raise may answer 202 {pending: true}
+//	PUT  /api/recordings/{id}/aanhang {on}  a published take; its uploader or a lid
+
+// gateRule marks a route in a gate mux; only its pattern matters.
+type gateRule struct{}
+
+func (gateRule) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+func gateMux(patterns ...[]string) *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, ps := range patterns {
+		for _, p := range ps {
+			mux.Handle(p, gateRule{})
+		}
+	}
+	return mux
+}
+
+// personalRoutes: the person's own account, settings and devices, and the
+// band's name and logo (the waiting screen).
+var personalRoutes = []string{
+	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
+	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve", "POST /api/logout",
+	"GET /api/bands", "POST /api/bands", "GET /api/live", "POST /api/live", "GET /api/band", "GET /api/band/logo",
+	"GET /api/approvals", "GET /api/requests", "PUT /api/members/{id}/avatar", "DELETE /api/members/{id}/avatar",
+}
+
+// aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
+// them filters its answer by tier; none returns song text.
+var aanhangRoutes = []string{
+	"GET /api/members", "GET /api/members/{id}/avatar", "GET /api/bands/resolve",
+	"GET /api/planner", "GET /api/planner/unseen", "POST /api/planner/seen",
+	"GET /api/search", "GET /api/notices", "POST /api/notices/seen",
+	// Overleg: conversations go through CanSeeConversation (tier-aware).
+	"GET /api/convs", "GET /api/convs/counts", "GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people",
+	"POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages", "GET /api/messages/{id}", "PUT /api/messages/{id}",
+	"DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
+	// Opnames: store.CanSee and visibleSQL admit only takes marked for aanhang.
+	"GET /api/recordings", "GET /api/recordings/library", "GET /api/recordings/unread", "GET /api/recordings/caps",
+	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks", "POST /api/recordings/{id}/seen",
+	"GET /api/sessies", "GET /api/sessies/{id}", "POST /api/sessies/{id}/seen",
+	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
+	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
+	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
+}
+
+// lidOnly: band management (invites, approvals, tiers, removal, the band's
+// profile, links, the calendar feed, spaces and connections between bands).
+var lidOnly = []string{
+	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
+	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
+	"POST /api/approvals/{id}", "POST /api/planner/feed", "DELETE /api/planner/feed",
+	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
+	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
+	"PUT /api/spaces/{id}/items/{item}/copyable",
+}
+
+var (
+	wachtGate   = gateMux(personalRoutes)
+	aanhangGate = gateMux(personalRoutes, aanhangRoutes)
+	lidGate     = gateMux(lidOnly)
+)
+
+func gateHas(mux *http.ServeMux, r *http.Request) bool {
+	_, pat := mux.Handler(r)
+	return pat != ""
+}
+
+// tierAllows: may a member of this tier call this route at all?
+func tierAllows(tier string, r *http.Request) bool {
+	if tier != store.TierLid && gateHas(lidGate, r) {
+		return false
+	}
+	switch tier {
+	case store.TierLid, store.TierInvaller:
+		return true
+	case store.TierAanhang:
+		return gateHas(aanhangGate, r)
+	case store.TierWacht:
+		return gateHas(wachtGate, r)
+	}
+	return false
+}
+
+// liveFor: may a stream of this tier receive ev? Aanhang gets presence and
+// the pings of what they can open (each re-fetched through its filtered
+// endpoint); never relays (stage follow, ink) or song/setlist/sheet pings.
+// Someone waiting gets only their band's name and member list changing.
+func liveFor(tier string, ev liveEvent) bool {
+	if store.Full(tier) {
+		return true
+	}
+	if ev.Type == "relay" {
+		return false
+	}
+	if tier == store.TierAanhang && ev.Type == "presence" {
+		return true
+	}
+	if ev.Type != "changed" && ev.Type != "job" {
+		return false
+	}
+	switch ev.Topic {
+	case "band", "members", "settings", "bands":
+		return true
+	case "planner", "recordings", "notices", "talk", "media": // media: its own audience (mediaAudience) decides further
+		return tier == store.TierAanhang
+	}
+	return false
+}
+
+// ---------- approvals and tier changes ----------
+
+func (s *server) listApprovals(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.TierRequests(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) decideApproval(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct{ Approve *bool }
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Approve == nil {
+		writeErr(w, http.StatusBadRequest, "missing decision")
+		return
+	}
+	m := member(r)
+	q, removed, err := s.st.DecideTier(r.Context(), m, id, *req.Approve)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	case errors.Is(err, store.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "another lid decides (you asked for it)")
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	s.retier(r, q.Member, removed)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) setMemberTier(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Tier string `json:"tier"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	pending, err := s.st.SetTier(r.Context(), member(r), id, req.Tier)
+	switch {
+	case errors.Is(err, store.ErrTier):
+		writeErr(w, http.StatusBadRequest, "tier must be lid, invaller or aanhang")
+		return
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	case errors.Is(err, store.ErrLastLid):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_lid": true})
+		return
+	case errors.Is(err, store.ErrPending):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "waits for approval", "pending": true})
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	if pending {
+		s.pingLids(r)
+		writeJSON(w, http.StatusAccepted, map[string]any{"pending": true})
+		return
+	}
+	s.retier(r, id, false)
+	writeJSON(w, http.StatusOK, map[string]any{"tier": req.Tier})
+}
+
+// retier: member id's tier changed (or they were taken out): their open
+// streams filter by the new tier from now on, every page of the person
+// refreshes its bands, and the lids' bells drop a decided request.
+func (s *server) retier(r *http.Request, id int64, removed bool) {
+	ctx := r.Context()
+	if removed {
+		s.hub.disconnect(id)
+	} else if t, err := s.st.TierOf(ctx, id); err == nil {
+		s.hub.mu.Lock()
+		for c := range s.hub.conns {
+			if c.pres.Member == id {
+				c.tier = t
+			}
+		}
+		s.hub.mu.Unlock()
+	}
+	var acct int64
+	s.st.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ?`, id).Scan(&acct)
+	if acct != 0 {
+		s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "bands"})
+	}
+	s.pingLids(r)
+}
+
+// pingLids: the lids' notice lists changed (an approval asked or decided).
+func (s *server) pingLids(r *http.Request) { s.pingBandLids(r, member(r).Workspace.ID) }
+
+func (s *server) pingBandLids(r *http.Request, ws int64) {
+	ms, err := s.st.Members(r.Context(), ws)
+	if err != nil {
+		return
+	}
+	var ids []int64
+	for _, x := range ms {
+		if x.Tier == store.TierLid {
+			ids = append(ids, x.ID)
+		}
+	}
+	s.pingNotices(r, ids)
+}
+
+// setRecAanhang: "Voor aanhang" on a published take.
+func (s *server) setRecAanhang(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if req.On == nil || !rec.Take || rec.Visibility != "band" {
+		writeErr(w, http.StatusBadRequest, "only a published take of the band")
+		return
+	}
+	if rec.Uploader != m.ID && m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "the uploader or a lid")
+		return
+	}
+	if err := s.st.SetForAanhang(r.Context(), m.Workspace.ID, rec.ID, *req.On); err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	liveAudience(w, nil) // a take of the band: everyone (aanhang streams filter themselves)
+	writeJSON(w, http.StatusOK, map[string]any{"aanhang": *req.On})
+}
+
+// ---------- the planner for aanhang ----------
+
+// plannerFor trims the planner to what tier sees. Everyone: the grid holds
+// only lid and invaller (aanhang and people waiting do not answer). Aanhang:
+// gigs only, without notes, with the linked setlist's song titles; no
+// members, answers, roles or the feed; changes only of gigs.
+func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
+	ms, _ := s.st.Members(r.Context(), member(r).Workspace.ID)
+	full := map[int64]bool{}
+	for _, x := range ms {
+		full[x.ID] = store.Full(x.Tier)
+	}
+	pm := p.Members[:0]
+	for _, x := range p.Members {
+		if full[x.ID] {
+			pm = append(pm, x)
+		}
+	}
+	p.Members = pm
+	av := p.Availability[:0]
+	for _, a := range p.Availability {
+		if full[a.Member] {
+			av = append(av, a)
+		}
+	}
+	p.Availability = av
+	if store.Full(tier) {
+		return
+	}
+	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
+	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
+	evs := []store.Event{}
+	for _, e := range p.Events {
+		if e.Kind != "optreden" {
+			continue
+		}
+		e.Note, e.CreatedBy = "", ""
+		if e.Setlist != 0 {
+			if sl, err := s.st.Setlist(r.Context(), member(r).Workspace.ID, e.Setlist); err == nil {
+				for _, x := range s.setlistSongs(r.Context(), member(r).Workspace.ID, sl) {
+					e.SetlistTitles = append(e.SetlistTitles, x.Title)
+				}
+			}
+		}
+		evs = append(evs, e)
+	}
+	p.Events = evs
+	ch := []store.Change{}
+	for _, c := range p.Changes {
+		if c.EventKind == "optreden" {
+			ch = append(ch, c)
+		}
+	}
+	p.Changes = ch
+}

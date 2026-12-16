@@ -23,11 +23,15 @@ export interface Section { name: string; lines: Line[]; at?: number; reps?: numb
 export interface GripDef { name: string; frets: number[] }
 
 /**
- * Source row (0-based, in the text split at newlines) of each chord line the
+ * Source row (0-based, in the text split at newlines) of each line the
  * parser made, for edits that go back to the text (moving a chord on the
  * sheet). Kept out of the Line objects so parsed structures stay comparable.
  */
 export const rowOf = new WeakMap<Line, number>();
+/** Source row (0-based) of a section's header line, for sections that have one. */
+export const headRow = new WeakMap<Section, number>();
+/** A copy of a section (other lines, another name) keeps the header row of the one it came from. */
+export function sameHead<T extends Section>(from: Section, to: T): T { const r = headRow.get(from); if (r !== undefined) headRow.set(to, r); return to }
 
 export interface Song {
   title: string;
@@ -166,14 +170,16 @@ export function parseSong(src: string): Song {
     if (h) {
       const { name, times } = headerName(h[1]);
       cur = { name, lines: [] };
+      headRow.set(cur, first + i);
       if (times.length) { cur.at = times[0]; if (times.length > 1) cur.reps = times.slice(1) }
       song.sections.push(cur); continue;
     }
     if (!cur) { cur = { name: '', lines: [] }; song.sections.push(cur) }
     if (!l.trim()) { cur.lines.push({ kind: 'blank' }); continue }
     const nt = NOTE.exec(l);
-    if (nt) { cur.lines.push({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
-    if (TAB.test(l)) { cur.lines.push({ kind: 'tab', text: l }); continue }
+    const at = (ln: Line) => { rowOf.set(ln, first + i); cur!.lines.push(ln) };
+    if (nt) { at({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
+    if (TAB.test(l)) { at({ kind: 'tab', text: l }); continue }
     if (isChordLine(l)) {
       const next = body[i + 1];
       if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !TAB.test(next) && !NOTE.test(next)) {
@@ -184,7 +190,7 @@ export function parseSong(src: string): Song {
       } else { const ln: Line = { kind: 'chords', chords: l }; rowOf.set(ln, first + i); cur.lines.push(ln) }
       continue;
     }
-    cur.lines.push(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l });
+    at(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l });
   }
 
   // Tidy blanks: none at section edges, at most one in a row.

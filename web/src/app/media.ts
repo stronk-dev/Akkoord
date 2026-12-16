@@ -5,7 +5,7 @@
 // clock nudge in the editor. Everything the server sends is already filtered
 // to what this member may see; nothing here hides anything.
 
-import { api, app, bp, esc, toast, on, load, store, owner, clientId, nav } from './core.ts';
+import { api, app, bp, esc, toast, on, load, store, owner, clientId, nav, full, arm } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { nightKey, parseNight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
@@ -103,7 +103,7 @@ function albumInner(a: Album) {
   const q = a.quota;
   return `<header class="malb-h">
       <h3>${icon('camera')} Foto's en video's${n ? ` <span class="small">(${n})</span>` : ''}</h3>
-      <button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="Foto's en video's van deze avond kiezen (of sleep ze hierheen). Ze komen eerst in je eigen uploads; alleen jij ziet ze tot je ze deelt.">${icon('upload')} Foto's/video's toevoegen</button>
+      ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="Foto's en video's van deze avond kiezen (of sleep ze hierheen). Ze komen eerst in je eigen uploads; alleen jij ziet ze tot je ze deelt.">${icon('upload')} Foto's/video's toevoegen</button>` : ''}
       ${a.can_manage ? `<label class="chk small maanh" data-tip="De hele avond ook laten zien aan aanhang (partners, vrienden). Staat er iemand op die geen lid is? Vraag het even."><input type="checkbox" data-m="aanhang" data-night="${esc(key)}"${a.night.aanhang ? ' checked' : ''}> Ook voor aanhang${a.night.aanhang && a.night.aanhang_by ? ` <span class="small">(aangezet door ${esc(a.night.aanhang_by)})</span>` : ''}</label>` : ''}
     </header>
     ${q?.warn ? `<p class="rnote small">${icon('warn')} De ruimte voor foto's en video's van de band is bijna op: ${fmtBytes(q.used)} van ${fmtBytes(q.max ?? 0)}.</p>` : ''}
@@ -115,7 +115,7 @@ function albumInner(a: Album) {
         <button class="sm" data-m="traydel" data-night="${esc(key)}"${chosen.length ? '' : ' disabled'}>${icon('x')} Verwijderen</button></div>
       <ul class="mgrid">${a.tray.map(it => tile(it, true, key)).join('')}</ul></div>` : ''}
     ${n ? `<ul class="mgrid">${a.items.map(it => tile(it, false, key)).join('')}</ul>`
-      : `<p class="small mempty">${icon('camera')} Nog geen foto's of video's van deze avond.${matchMedia('(pointer:fine)').matches ? ' Sleep ze hierheen of kies ze.' : ''}</p>`}`;
+      : `<p class="small mempty">${icon('camera')} Nog geen foto's of video's van deze avond.${full() && matchMedia('(pointer:fine)').matches ? ' Sleep ze hierheen of kies ze.' : ''}</p>`}`;
 }
 
 // ---------- covers in the library and on cards ----------
@@ -123,7 +123,7 @@ function albumInner(a: Album) {
 export const nightChip = (key: string) => (nights || void loadNights(), `<span class="mchip" data-night="${esc(key)}">${chipInner(key)}</span>`);
 function chipInner(key: string) {
   const n = nights?.find(x => x.key === key);
-  const add = `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="Foto's/video's toevoegen" data-tip="Foto's/video's toevoegen aan deze avond">${icon('camera')}<b>+</b></button>`;
+  const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="Foto's/video's toevoegen" data-tip="Foto's/video's toevoegen aan deze avond">${icon('camera')}<b>+</b></button>`;
   if (!n || !n.count) return add;
   return `<a class="mchip-c" href="/opnames/album/${esc(key)}" data-tip="${n.count} ${n.count === 1 ? 'foto of video' : "foto's en video's"} van deze avond">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : ''}<span class="small">${icon('camera')} ${n.count}</span></a>${add}`;
 }
@@ -176,7 +176,7 @@ export function pickFiles(key: string) {
   inp.click();
 }
 export function addFiles(files: File[], key: string) {
-  if (!app.me) return;
+  if (!app.me || !full()) return; // aanhang looks, members add
   for (const f of files) ups.push({ file: f, key, name: f.name, id: 0, sent: 0, size: f.size, state: 'wait', err: '', who: owner() });
   panelOpen = true; drawPanel(); pumpAll();
 }
@@ -497,7 +497,7 @@ function onClick(e: MouseEvent) {
       openLightbox(list, list.findIndex(x => x.id === id), key); break;
     }
     case 'share': if (a) void shareIds(key, a.tray.filter(it => it.state === 'ready' && !it.warn && !unsel.has(it.id)).map(it => it.id)); break;
-    case 'traydel': if (a) { const ids = a.tray.filter(it => !unsel.has(it.id) && it.state !== 'uploading').map(it => it.id); if (ids.length && confirm(`${ids.length} ${ids.length === 1 ? 'bestand' : 'bestanden'} uit je uploads verwijderen?`)) void deleteIds(key, ids) } break;
+    case 'traydel': if (a) { const ids = a.tray.filter(it => !unsel.has(it.id)).map(it => it.id); if (ids.length) arm(b, `Echt ${ids.length} verwijderen?`, () => void deleteIds(key, ids)) } break;
     case 'uptoggle': panelOpen = !panelOpen; drawPanel(); break;
     case 'upclose': ups.length = 0; drawPanel(); break;
     case 'lbclose': lb?.close(); break;
@@ -507,8 +507,12 @@ function onClick(e: MouseEvent) {
     case 'lbcover': { const it = lbItems[lbAt]; void api('PUT', `/api/media/night?night=${encodeURIComponent(lbKey)}`, { cover: it.id }).then(r => { if (r.ok) { albums.set(lbKey, r.j); drawAlbums(lbKey); drawLb(); void loadNights(true); toast('Omslag gekozen.', 3000, 'nod') } }); break }
     case 'lbdel': {
       const it = lbItems[lbAt];
-      if (!confirm(it.mine ? 'Deze verwijderen?' : `Deze ${it.kind === 'video' ? 'video' : 'foto'} van ${it.uploaded_by} verwijderen? Hij is dan voor iedereen weg.`)) break;
-      void api('DELETE', `/api/media/${it.id}`).then(r => { if (!r.ok) { toast('Verwijderen lukte niet.'); return } lbItems.splice(lbAt, 1); lbAt = Math.min(lbAt, lbItems.length - 1); if (lbItems.length) drawLb(); else lb?.close(); changed(lbKey) });
+      arm(b, it.mine ? 'Echt verwijderen?' : `Ook voor ${it.uploaded_by || 'de uploader'} en de band weg. Echt?`, () => void api('DELETE', `/api/media/${it.id}`).then(r => {
+        if (!r.ok) { toast('Verwijderen lukte niet.'); return }
+        lbItems.splice(lbAt, 1); lbAt = Math.min(lbAt, lbItems.length - 1);
+        if (lbItems.length) drawLb(); else lb?.close();
+        changed(lbKey);
+      }));
       break;
     }
     case 'nudge': { const c = b.closest<HTMLElement>('[data-rec]'); if (c) void nudge(+c.dataset.rec!, +b.dataset.d!); break }
@@ -541,7 +545,7 @@ function onDrag(e: DragEvent) {
   }
 }
 
-const CSS = `
+const MEDIA_CSS = `
 .malb{margin:18px 0 8px;max-width:1400px;border-radius:12px;padding:2px 0 6px}
 .malb.drop{outline:2px dashed var(--acc);outline-offset:4px;background:color-mix(in srgb,var(--acc) 6%,transparent)}
 .malb-h{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 8px}.malb-h h3{margin:0;font-size:16px}.malb-h h3 .ic{vertical-align:-3px}
@@ -601,7 +605,7 @@ const CSS = `
 
 export function initMedia() {
   if (document.getElementById('mediaCss')) return;
-  document.head.append(Object.assign(document.createElement('style'), { id: 'mediaCss', textContent: CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { id: 'mediaCss', textContent: MEDIA_CSS }));
   document.addEventListener('click', onClick, true);
   document.addEventListener('change', onChange);
   document.addEventListener('submit', onSubmit);

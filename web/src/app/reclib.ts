@@ -153,10 +153,10 @@ function topHtml() {
   return `<div class="rl-top">
       <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoeken: liedje, titel, markering, opmerking" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
-      <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
+      <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm${m === 'bronnen' ? ' fullonly' : ''}" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       <label class="small rl-grp">Groeperen <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>per sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>per liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>niet</option></select></label>
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')} Filters<b id="rlFiltN"></b></button>
-      <button class="pri" id="rNew">${icon('upload')} Opname toevoegen</button>
+      <button class="pri fullonly" id="rNew">${icon('upload')} Opname toevoegen</button>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="Filters">${filtersHtml()}</div>`;
 }

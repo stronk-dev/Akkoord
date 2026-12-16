@@ -81,7 +81,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -140,6 +140,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
+	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
+	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
+	mux.Handle("PUT /api/members/{id}/tier", s.auth(s.setMemberTier))
 	mux.Handle("POST /api/devices", s.auth(s.createDeviceLink))
 	mux.Handle("DELETE /api/members/{id}", s.auth(s.removeMember))
 	mux.Handle("GET /api/members/{id}/avatar", s.auth(s.getAvatar))
@@ -166,6 +169,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
 	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
+	mux.Handle("PUT /api/planner/events/{id}/state", s.auth(s.putEventState))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
@@ -366,6 +370,12 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		if refreshed {
 			setSession(w, r, c.Value) // sliding expiry: active members never get logged out
+		}
+		// Tiers (tiers.go): default deny for aanhang and for someone still
+		// waiting for approval; band management is for lids.
+		if !tierAllows(m.Tier, r) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for your tier", "tier": m.Tier})
+			return
 		}
 		if r.Method == http.MethodGet {
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))

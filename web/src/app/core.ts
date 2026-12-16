@@ -8,9 +8,11 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number }
+/** Membership tier in a band (docs/DESIGN.md §10 Tiers): wacht = joined, waiting for a second lid's OK. */
+export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht';
+export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
-  account?: number; bands?: MyBand[]; instrument?: string }
+  account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -218,6 +220,20 @@ export const onBandLost = (f: typeof lostHook) => { lostHook = f };
 function bandLost(slug: string) { lostHook(slug) }
 /** me: logged in/out or renamed; profile: my avatar or roles changed; band: the band's profile changed. */
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
+/** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
+export const tier = (): Tier => app.me?.tier ?? 'lid';
+/** Lid or invaller: sees the band's songs, setlists, rehearsals and practice. The server enforces it; this only keeps the UI from asking. */
+export const full = () => tier() === 'lid' || tier() === 'invaller';
+export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring' };
+export const TIER_HINT: Record<Tier, string> = {
+  lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',
+  invaller: 'Speelt mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.',
+  aanhang: 'Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.',
+  wacht: 'Nog niet binnen: een tweede lid moet het goedkeuren.',
+};
+/** A small pill with the tier (lid only when asked: it is the normal case). */
+export const tierPill = (t: Tier | undefined, always = false) => !t || (t === 'lid' && !always) ? '' :
+  `<span class="tierpill t-${t}" data-tip="${esc(TIER_HINT[t])}">${esc(TIER_NAME[t])}</span>`;
 export function removeStored(key: string) { try { localStorage.removeItem(key) } catch { /* storage disabled */ } }
 type Ev = 'me' | 'settings' | 'route' | 'profile' | 'band';
 const subs: Record<string, Array<() => void>> = {};
@@ -342,36 +358,151 @@ export function placePopup(el: HTMLElement, x: number, y: number) {
   el.style.left = `clamp(calc(var(--safe-l) + 6px), ${x}px, calc(100vw - var(--safe-r) - ${el.offsetWidth + 6}px))`;
   el.style.top = `clamp(calc(var(--safe-y) + 6px), ${y}px, calc(100dvh - var(--safe-end) - ${el.offsetHeight + 6}px))`;
 }
+/** Place a popover against a trigger: below it (start or end aligned), above
+ *  when there is no room below; side 'beside' (submenus) to the right, else the
+ *  left, else below. Always clamped to the visible viewport. */
+export function anchorPopup(el: HTMLElement, r: DOMRect, opts: { align?: 'start' | 'end'; side?: 'below' | 'beside'; gap?: number } = {}) {
+  const w = el.offsetWidth, h = el.offsetHeight, gap = opts.gap ?? 6, vw = innerWidth, vh = visualViewport?.height ?? innerHeight;
+  let x: number, y: number;
+  if (opts.side === 'beside' && (r.right + w + 6 <= vw || r.left - w - 6 >= 0)) {
+    x = r.right + w + 6 <= vw ? r.right - 2 : r.left - w + 2;
+    y = r.top - 5;
+  } else {
+    x = opts.align === 'end' ? r.right - w : r.left;
+    y = r.bottom + gap;
+    if (y + h > vh - 6 && r.top - gap - h >= 6) y = r.top - gap - h;
+  }
+  placePopup(el, x, y);
+}
 
-/** Context menu (right click, or long press on touch). An item without run is a heading; '-' is a divider. */
-export type CtxItem = '-' | { label: string; icon?: string; hint?: string; run?: () => void; on?: boolean; danger?: boolean; off?: boolean };
+/** One menu for the whole app: context menus (right click, long press) and
+ *  menus opened from a button (band chip, Ik, Meer). An item without run or
+ *  sub is a heading; '-' is a divider. Rows: icon (or lead, raw HTML) | label
+ *  with an optional hint line | badge and key hint (kbd), or a chevron when
+ *  the item opens a submenu. */
+export type CtxItem = '-' | { label: string; icon?: string; lead?: string; hint?: string; kbd?: string; badge?: string | number; run?: () => void; sub?: CtxItem[]; on?: boolean; danger?: boolean; off?: boolean };
+type MenuAt = { x: number; y: number } | { anchor: HTMLElement; align?: 'start' | 'end' };
 let ctxClose: (() => void) | null = null;
-export function ctxMenu(x: number, y: number, items: CtxItem[]) {
-  ctxClose?.(); tipHide();
+let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
+
+function menuEl(items: CtxItem[], label: string) {
   const m = document.createElement('div');
-  m.className = 'pop ctx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label','Acties');
-  m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : !it.run ? `<div class="ctxh">${esc(it.label)}</div>`
-    : `<button role="menuitem" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.off ? ' disabled' : ''}>${it.icon ? `<span class="ic" data-ic="${it.icon}"></span>` : '<span></span>'}<span>${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span></button>`).join('');
-  document.body.append(m);
-  for (const el of m.querySelectorAll<HTMLElement>('[data-ic]')) el.outerHTML = icon(el.dataset.ic!);
-  placePopup(m, x, y);
-  const back = document.activeElement as HTMLElement | null;
-  const close = () => { m.remove(); document.removeEventListener('pointerdown', out, true); removeEventListener('blur', close); removeEventListener('resize', close); ctxClose = null };
-  const out = (e: Event) => { if (!m.contains(e.target as Node)) close() };
-  setTimeout(() => { document.addEventListener('pointerdown', out, true); addEventListener('blur', close); addEventListener('resize', close) });
-  ctxClose = close;
-  m.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ci]'); if (!b) return; const it = items[+b.dataset.ci!] as Exclude<CtxItem, '-'>; close(); it.run?.() };
-  m.oncontextmenu = e => e.preventDefault();
-  const btns = () => [...m.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];
-  btns()[0]?.focus({ preventScroll: true } as any);
-  m.onkeydown = e => {
-    const b = btns(), i = b.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === 'Tab') { close(); back?.focus(); return }
-    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); b[e.key === 'Home' ? 0 : b.length - 1]?.focus() }
-    if (e.key === 'Escape') { e.preventDefault(); close(); back?.focus() }
-    if (e.key === 'ArrowDown') { e.preventDefault(); b[(i + 1) % b.length]?.focus() }
-    if (e.key === 'ArrowUp') { e.preventDefault(); b[(i - 1 + b.length) % b.length]?.focus() }
+  m.className = 'pop ctx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', label);
+  m.innerHTML = items.map((it, i) => it === '-' ? '<hr role="separator">' : !it.run && !it.sub ? `<div class="ctxh" role="presentation">${esc(it.label)}</div>`
+    : `<button type="button" role="menuitem" tabindex="-1" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.on ? ' aria-current="true"' : ''}${it.sub ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it.off ? ' disabled' : ''}>`
+      + `<span class="mi-i" aria-hidden="true">${it.lead ?? (it.icon ? icon(it.icon) : '')}</span>`
+      + `<span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span>`
+      + `<span class="mi-r">${it.badge ? `<span class="mi-b">${esc(it.badge)}</span>` : ''}${it.on && it.lead ? icon('check') : ''}${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}${it.sub ? icon('right') : ''}</span></button>`).join('');
+  return m;
+}
+
+/** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
+export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => void {
+  const anchor = 'anchor' in at ? at.anchor : null;
+  // A click on the trigger of an open menu closes it (the pointerdown already did): don't reopen.
+  if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }
+  lastShut = { el: null, t: 0 };
+  ctxClose?.(); tipHide();
+  const back = (anchor ?? document.activeElement) as HTMLElement | null;
+  const stack: { m: HTMLElement; items: CtxItem[]; from?: HTMLButtonElement }[] = [];
+  let hoverT = 0;
+  const btns = (m: HTMLElement) => [...m.querySelectorAll<HTMLButtonElement>(':scope>button:not([disabled])')];
+  const closeFrom = (level: number) => {
+    while (stack.length > level) { const s = stack.pop()!; s.m.remove(); s.from?.setAttribute('aria-expanded', 'false') }
   };
+  const close = (focusBack = false) => {
+    clearTimeout(hoverT); closeFrom(0);
+    document.removeEventListener('pointerdown', out, true); removeEventListener('blur', onBlur); removeEventListener('resize', onBlur); removeEventListener('scroll', onScroll, true);
+    anchor?.setAttribute('aria-expanded', 'false');
+    ctxClose = null;
+    if (focusBack) back?.focus({ preventScroll: true });
+  };
+  const onBlur = () => close();
+  const onScroll = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) close() };
+  const out = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) { if (anchor?.contains(e.target as Node)) lastShut = { el: anchor, t: Date.now() }; close() } };
+  const open = (its: CtxItem[], level: number, place: (m: HTMLElement) => void, from?: HTMLButtonElement, focus = true) => {
+    closeFrom(level);
+    const m = menuEl(its, from ? from.querySelector('.mi-l')!.firstChild!.textContent ?? label : label);
+    document.body.append(m);
+    stack.push({ m, items: its, from });
+    from?.setAttribute('aria-expanded', 'true');
+    place(m);
+    if (focus) btns(m)[0]?.focus({ preventScroll: true });
+    m.onclick = e => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || b.disabled) return;
+      const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
+      if (it.sub) { openSub(b, it, level, true); return }
+      close(true); it.run?.();
+    };
+    m.oncontextmenu = e => e.preventDefault();
+    m.onpointerover = e => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || (e as PointerEvent).pointerType === 'touch') return;
+      clearTimeout(hoverT);
+      const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
+      hoverT = window.setTimeout(() => {
+        if (!m.isConnected) return;
+        if (it.sub && !b.disabled) { if (stack[level + 1]?.from !== b) openSub(b, it, level, false) } else closeFrom(level + 1);
+      }, 140);
+    };
+    m.onkeydown = e => {
+      const b = btns(m), i = b.indexOf(document.activeElement as HTMLButtonElement), cur = b[i];
+      const it = cur ? its[+cur.dataset.ci!] as Exclude<CtxItem, '-'> : null;
+      if (e.key === 'Tab') { e.preventDefault(); close(true); return }
+      if (e.key === 'Escape' || (e.key === 'ArrowLeft' && level > 0)) {
+        e.preventDefault(); e.stopPropagation();
+        if (level > 0) { closeFrom(level); from?.focus({ preventScroll: true }) } else close(true);
+        return;
+      }
+      if ((e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') && it?.sub) { e.preventDefault(); openSub(cur, it, level, true); return }
+      if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); b[e.key === 'Home' ? 0 : b.length - 1]?.focus() }
+      if (e.key === 'ArrowDown') { e.preventDefault(); b[(i + 1) % b.length]?.focus() }
+      if (e.key === 'ArrowUp') { e.preventDefault(); b[(i - 1 + b.length) % b.length]?.focus() }
+      if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { // type-ahead
+        const k = e.key.toLocaleLowerCase('nl'), n = b.length;
+        for (let j = 1; j <= n; j++) { const c = b[(i + j) % n]; if (c.querySelector('.mi-l')!.textContent!.trim().toLocaleLowerCase('nl').startsWith(k)) { c.focus(); break } }
+      }
+    };
+  };
+  const openSub = (b: HTMLButtonElement, it: Exclude<CtxItem, '-'>, level: number, focus: boolean) => {
+    if (stack[level + 1]?.from === b) { if (focus) btns(stack[level + 1].m)[0]?.focus(); return }
+    open(it.sub!, level + 1, m => anchorPopup(m, b.getBoundingClientRect(), { side: 'beside' }), b, focus);
+  };
+  open(items, 0, m => anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
+  if (anchor) anchor.setAttribute('aria-expanded', 'true');
+  setTimeout(() => { document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
+  ctxClose = () => close();
+  return ctxClose;
+}
+/** Context menu at a point (right click, or long press on touch). */
+export function ctxMenu(x: number, y: number, items: CtxItem[]) { openMenu(items, { x, y }) }
+/** A menu opened from a button, anchored below it (or above, near the bottom). */
+export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align: 'start' | 'end' = 'start') { openMenu(items, { anchor, align }, label) }
+
+/** A small modal: a title, a note (trusted HTML), optionally one field. Resolves
+ *  with the field's value (or true without a field), or null when cancelled.
+ *  Focus goes back to where it was. A bottom sheet on a phone. */
+export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string }; ok: string; cancel?: string }): Promise<string | true | null> {
+  const back = document.activeElement as HTMLElement | null;
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    const id = 'dlg' + uid();
+    d.className = 'dlg'; d.setAttribute('aria-labelledby', id);
+    d.innerHTML = `<form method="dialog"><h2 id="${id}">${o.icon ? icon(o.icon) : ''}<span>${esc(o.title)}</span></h2>
+      ${o.field ? `<label class="dlgf"><span>${esc(o.field.label)}</span><input name="v" required maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.field.value ?? '')}"${o.field.type ? ` type="${o.field.type}"` : ''}></label>` : ''}
+      ${o.note ? `<p class="small">${o.note}</p>` : ''}
+      <div class="dlga"><button type="button" value="">${esc(o.cancel ?? 'Annuleren')}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
+    document.body.append(d);
+    // Settle at once (not on the dialog's close event, which a background tab may hold back).
+    let done = false;
+    const end = (v: string | true | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
+    const f = d.querySelector('form')!, inp = f.querySelector('input');
+    f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => end(null);
+    f.onsubmit = e => { e.preventDefault(); if (!inp) { end(true); return } const v = inp.value.trim(); if (v) end(v) };
+    d.onclose = () => end(null);
+    d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(null) } });
+    d.showModal();
+    if (inp) { inp.focus(); inp.select() } else f.querySelector<HTMLButtonElement>('.pri')!.focus();
+  });
 }
 /** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
  *  Touch: a long press (500 ms without moving) opens it too. */

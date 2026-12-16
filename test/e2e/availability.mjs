@@ -1,0 +1,165 @@
+// Browser test of availability across bands (docs/BANDS.md §13): event states
+// in the planner and the automatic answers they give a person in their other
+// bands. The De Wolven / De Kraaien journey: Sanne plays in both, Lars only in
+// De Wolven, Kees only in De Kraaien.
+// - a gig proposed in De Wolven on 14 March: nothing changes in De Kraaien;
+// - optie: De Kraaien sees Sanne as misschien, "Bezet bij De Wolven" linking
+//   to the band's page (live, without a reload), never the venue or time;
+// - bevestigd: kan niet; Sanne overrides it, and puts it back;
+// - released: it clears; a rehearsal elsewhere: misschien;
+// - "Kanaal aanvragen" from the band page; Mijn agenda shows the clash;
+// - the phone layout.
+// usage: node test/e2e/availability.mjs <baseURL> <newWolven> <newKraaien> <directWolven> <directKraaien>   (see run.sh)
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, NEW_W, NEW_K, DIR_W, DIR_K] = process.argv.slice(2);
+const page = opts => newPage(BASE, opts);
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const W = 'de-wolven', K = 'de-kraaien', DAY = '2027-03-14', MONTH = '2027-03';
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Who is listed under an answer (kan | misschien | niet | geen) on a day part in the open day panel. */
+const who = (p, ans, part = 'avond') => p.ev(`const dl=document.querySelector('#inspB .plpart[data-part=${part}] .plwho');if(!dl)return '';return dl.querySelector('dt.a-${ans}').nextElementSibling.textContent`);
+const openDay = async (p, day) => { await p.click(`.pday[data-day="${day}"] .dn`); await p.until(`return !!document.querySelector('#inspB .plpart[data-part=avond]')`) };
+/** Several people side by side, each with their page open: headless Chromium
+ *  hides background pages at random, and a hidden page closes its live stream. */
+const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
+const front = async p => { await p.send('Page.bringToFront'); await sleep(300) };
+const move = async (p, to) => {
+  await p.until(`return !!document.querySelector('#inspB [data-a=state][data-to=${to}]')`);
+  await p.click(`#inspB [data-a=state][data-to=${to}]`);
+};
+
+try {
+  // ---------- two bands, one shared member ----------
+  const S = await page();
+  await visible(S);
+  await S.join(NEW_W, 'Sanne');
+  await S.go(NEW_K.replace(BASE, ''));
+  await S.until(`return document.getElementById('inbT').textContent.includes('Meedoen als')`);
+  await S.click('#inbA .pri');
+  check(await S.until(`return location.pathname.startsWith('/b/${K}/')`), 'Sanne joins De Kraaien too (one account)');
+  const L = await page();
+  await visible(L);
+  await L.join(DIR_W, 'Lars');
+  const Kp = await page();
+  await visible(Kp);
+  await Kp.join(DIR_K, 'Kees');
+  const wolvenId = (await call(L, 'GET', '/api/me')).j.workspace.id;
+
+  // ---------- a gig proposed in De Wolven ----------
+  await L.go(`/b/${W}/planner/${MONTH}`);
+  await openDay(L, DAY);
+  await L.click('#inspB .plpart[data-part=avond] [data-a=plan]');
+  await L.until(`return !!document.getElementById('plForm')`);
+  check(await L.ev(`return [...document.querySelectorAll('#plForm .plstate [data-state]')].map(b=>b.textContent.trim()).join('|')`) === 'Voorstel|Optie|Bevestigd', 'plan form: a state to choose (voorstel, optie, bevestigd)');
+  await L.click('#plForm [data-kind=optreden]');
+  await L.click('#plForm [data-state=voorstel]');
+  await L.type('#plForm [name=place]', 'Paradiso');
+  await L.type('#plForm [name=start]', '21:00');
+  await L.ev(`document.getElementById('plForm').requestSubmit()`);
+  check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'proposal: the grid shows it as a voorstel (dashed)');
+  check(await L.until(`return document.querySelector('#inspB .plev .plst')?.textContent.includes('Voorstel')&&!!document.querySelector('#inspB [data-a=state][data-to=optie]')`), 'proposal: state chip and "Optie nemen"');
+  check(await L.ev(`return getComputedStyle(document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond] .evb')).outlineStyle`) === 'dashed', 'proposal: visual is dashed');
+
+  await Kp.go(`/b/${K}/planner/${MONTH}`);
+  await openDay(Kp, DAY);
+  check(await who(Kp, 'geen').then(t => t.includes('Sanne')) && !(await Kp.ev(`return !!document.querySelector('#inspB .plauto')`)), 'De Kraaien: a proposal elsewhere changes nothing');
+
+  // ---------- optie → misschien · Bezet bij De Wolven ----------
+  await front(Kp); // Kees has De Kraaien's planner open while Lars works in De Wolven
+  await move(L, 'optie');
+  check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-optie')`), 'optie: the grid shows it hatched');
+  if (process.env.SHOTS) { await L.size(1366, 860); await L.shot(`${process.env.SHOTS}/avail-wolven.png`) }
+  check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-misschien').nextElementSibling.textContent.includes('Sanne')`, 8000), 'De Kraaien: Sanne is misschien, live (no reload)', await who(Kp, 'misschien'));
+  const auto = await Kp.ev(`const a=document.querySelector('#inspB .plpart[data-part=avond] .plauto');return a&&{t:a.textContent,href:a.querySelector('a')?.getAttribute('href')}`);
+  check(auto && auto.t.includes('automatisch') && auto.t.includes('Bezet bij De Wolven') && auto.t.includes('(optie)'), 'De Kraaien: marked automatisch · Bezet bij De Wolven (optie)', auto);
+  check(auto && auto.href === `/overleg/band/${wolvenId}`, 'De Kraaien: "De Wolven" links to the band page', auto);
+  const kjson = await Kp.ev(`return JSON.stringify(await (await fetch('/api/planner?from=2027-03-01&to=2027-03-31')).json())`);
+  const ktext = (await Kp.ev(`return document.body.textContent`)) + kjson;
+  check(!ktext.includes('Paradiso') && !ktext.includes('21:00') && !kjson.includes('optreden'), 'privacy: no venue, time or kind from De Wolven in De Kraaien', ['Paradiso','21:00','optreden'].filter(w=>ktext.includes(w)).map(w=>{const i=ktext.indexOf(w);return w+' @ '+ktext.slice(Math.max(0,i-120),i+60)}));
+
+  // ---------- bevestigd → kan niet ----------
+  await move(L, 'bevestigd');
+  check(await L.until(`const p=document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]');return p&&!p.classList.contains('st-optie')&&p.classList.contains('st-bevestigd')`), 'bevestigd: solid in the grid');
+  check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-niet').nextElementSibling.textContent.includes('Bezet bij De Wolven')`, 8000), 'De Kraaien: Sanne kan niet · Bezet bij De Wolven', await who(Kp, 'niet'));
+
+  // ---------- Sanne's own view, and the override ----------
+  await S.go(`/b/${K}/planner/${MONTH}`);
+  check(await S.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond] .me')?.classList.contains('auto')`), 'Sanne: her answer in the grid is marked automatic');
+  await openDay(S, DAY);
+  check(await S.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plautome')?.textContent.includes('Automatisch ingevuld')`), 'Sanne: "Automatisch ingevuld: Bezet bij De Wolven"');
+  if (process.env.SHOTS) { await S.size(1366, 860); await S.shot(`${process.env.SHOTS}/avail-sanne.png`) }
+  await S.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
+  check(await S.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plautome.ov')?.textContent.includes('overschreven')`), 'override: Sanne says kan anyway');
+  await front(Kp);
+  check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-kan').nextElementSibling.textContent.includes('zelf')`, 8000), 'override: De Kraaien sees kan, given by hand', await who(Kp, 'kan'));
+  // It sticks when De Wolven edits the gig without moving it.
+  const gig = (await call(L, 'GET', `/api/b/${W}/planner?from=${MONTH}-01&to=${MONTH}-31`)).j.events.find(e => e.day === DAY);
+  await call(L, 'PUT', `/api/b/${W}/planner/events/${gig.id}`, { day: DAY, part: 'avond', kind: 'optreden', place: 'Melkweg', start: '21:00', rev: gig.rev });
+  await front(S);
+  await sleep(600);
+  check(await S.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plautome.ov')`), 'override: sticks through an edit in De Wolven');
+  await S.click('#inspB .plpart[data-part=avond] .plautome.ov [data-ans=""]');
+  check(await S.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plautome')&&!document.querySelector('#inspB .plpart[data-part=avond] .plautome.ov')`), 'override: "Automatisch terugzetten" brings the automatic answer back');
+
+  // ---------- release → it clears ----------
+  await front(L);
+  await L.until(`return document.querySelector('#inspB .plev')?.textContent.includes('Melkweg')`, 8000);
+  await move(L, 'optie');
+  await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-optie')`);
+  await front(Kp);
+  await move(L, 'voorstel');
+  check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'release: "Vrijgeven" makes it a voorstel again');
+  check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-geen').nextElementSibling.textContent.includes('Sanne')&&!document.querySelector('#inspB .plpart[data-part=avond] .plauto')`, 8000), 'release: De Kraaien no longer sees Sanne as busy', await who(Kp, 'geen'));
+
+  // ---------- a rehearsal elsewhere → misschien ----------
+  const reh = await call(L, 'POST', `/api/b/${W}/planner/events`, { day: '2027-03-16', part: 'avond', kind: 'repetitie', state: 'bevestigd' });
+  check(reh.status === 201, 'De Wolven plans a rehearsal on 16 March', reh);
+  await Kp.ev(`document.querySelector('.pday[data-day="2027-03-16"] .dn').click()`); // straight from the open 14 March
+  check(await Kp.until(`return document.getElementById('inspT').textContent.includes('16')&&!!document.querySelector('#inspB .plpart')`), 'planner: another day opens straight from an open one (was blank)');
+  check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-misschien').nextElementSibling.textContent.includes('Bezet bij De Wolven')`, 8000), 'rehearsal in De Wolven: misschien in De Kraaien', await who(Kp, 'misschien'));
+  if (process.env.SHOTS) await Kp.shot(`${process.env.SHOTS}/avail-kraaien.png`);
+  check(await Kp.ev(`return !!document.querySelector('#inspB h4.plwhoh')&&document.querySelector('#inspB h4.plwhoh').textContent==='Wie kan er?'`), '"Wie kan er?" heads the answers');
+
+  // ---------- Kanaal aanvragen from the band page ----------
+  await Kp.ev(`document.querySelector('#inspB .plpart[data-part=avond] .plauto a').click()`);
+  check(await Kp.until(`return /\\/overleg\\/band\\/${wolvenId}$/.test(location.pathname)&&document.getElementById('tCardName')?.textContent==='De Wolven'`, 8000), 'the link opens De Wolven\'s page', await Kp.ev(`return location.pathname`));
+  check(await Kp.ev(`return document.querySelector('.tkcard').textContent.includes('speelt ook in De Wolven')`), 'band page: says why you see it (a shared member)');
+  await Kp.click('#tCardConnect');
+  await Kp.until(`return !!document.querySelector('.tkask input')`);
+  await Kp.type('.tkask input', 'Sanne speelt bij ons allebei');
+  await Kp.ev(`document.querySelector('.tkask').requestSubmit()`);
+  check(await Kp.until(`return document.querySelector('.tkcard')?.textContent.includes('Kanaal aangevraagd')`), 'Kanaal aanvragen: one click (and a note), then "aangevraagd"');
+  const req = (await call(L, 'GET', `/api/b/${W}/connections`)).j.find(c => c.incoming && c.from_name === 'De Kraaien');
+  check(!!req, 'De Wolven got the request', req);
+  await call(L, 'POST', `/api/b/${W}/connections/${req.id}`, { accept: true });
+  await Kp.go(`/b/${K}/overleg/band/${wolvenId}`);
+  check(await Kp.until(`return document.querySelector('.tkcard a[href^="/overleg/ruimte/"]')?.textContent.includes('gedeelde ruimte')`), 'accepted: the band page leads to the shared space');
+
+  // ---------- Mijn agenda: the clash ----------
+  const soon = new Date(); soon.setDate(soon.getDate() + 20);
+  const d = iso(soon);
+  await call(L, 'POST', `/api/b/${W}/planner/events`, { day: d, part: 'avond', kind: 'optreden', state: 'optie' });
+  await call(Kp, 'POST', `/api/b/${K}/planner/events`, { day: d, part: 'avond', kind: 'repetitie' });
+  await S.go(`/b/${K}/ik/agenda`);
+  check(await S.until(`return document.querySelector('#ikAgenda h2')?.textContent==='Mijn agenda'`), 'Ik → Mijn agenda');
+  if (process.env.SHOTS) { await sleep(500); await S.shot(`${process.env.SHOTS}/avail-agenda.png`) }
+  const ag = await S.until(`const l=[...document.querySelectorAll('.agList li.clash')];return l.length===2&&l.map(li=>li.textContent.replace(/\\s+/g,' '))`);
+  check(ag && ag.some(t => t.includes('optie') && t.includes('botst met De Kraaien') && t.includes('elders: misschien')) && ag.some(t => t.includes('botst met De Wolven')), 'Mijn agenda: the clash, states and what it does elsewhere', ag);
+
+  // ---------- phone ----------
+  await Kp.size(390, 844);
+  await Kp.go(`/b/${K}/planner/2027-03`);
+  await openDay(Kp, '2027-03-16');
+  check(await Kp.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plauto')`), 'phone: the automatic answer shows in the day panel');
+  check(await Kp.ev(`const w=document.documentElement.clientWidth;return [...document.querySelectorAll('#inspB .plauto, #inspB .plev, #inspB .plmoves button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=w+1&&r.left>=-1})`), 'phone: day panel fits the width');
+  await L.size(390, 844);
+  await L.go(`/b/${W}/planner/${MONTH}`);
+  await openDay(L, DAY);
+  check(await L.until(`const b=[...document.querySelectorAll('#inspB .plmoves button')];const w=document.documentElement.clientWidth;return b.length>=2&&b.every(x=>{const r=x.getBoundingClientRect();return r.right<=w+1&&r.height>=34})`), 'phone: state buttons fit and are touch sized');
+  check(await L.ev(`return document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: no sideways scroll');
+  await Kp.go(`/b/${K}/overleg/band/${wolvenId}`);
+  check(await Kp.until(`const h=document.getElementById('tCardName');return h&&h.getBoundingClientRect().width>0&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: the band page fits');
+  if (process.env.SHOTS) { await L.shot(`${process.env.SHOTS}/avail-states-phone.png`); await Kp.shot(`${process.env.SHOTS}/avail-card-phone.png`) }
+} catch (e) { finish(e) }
+finish();

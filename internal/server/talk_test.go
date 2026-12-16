@@ -616,7 +616,7 @@ func TestDirectoryConnectionsBlocks(t *testing.T) {
 }
 
 func TestAudienceTiers(t *testing.T) {
-	// Today everyone is a lid; the scope rules already admit tiers.
+	// The audience rule per scope and tier (tiers_test.go covers the members themselves).
 	for _, c := range []struct {
 		scope, tier string
 		want        bool
@@ -624,6 +624,7 @@ func TestAudienceTiers(t *testing.T) {
 		{store.ScopeBand, store.TierInvaller, true}, {store.ScopeBand, store.TierAanhang, false},
 		{store.ScopeInternal, store.TierInvaller, false}, {store.ScopeInternal, store.TierLid, true},
 		{store.ScopeAanhang, store.TierAanhang, true}, {store.ScopeSpace, store.TierAanhang, false},
+		{store.ScopeAanhang, store.TierWacht, false}, {store.ScopeBand, store.TierWacht, false},
 	} {
 		if got := store.TierSees(c.scope, c.tier); got != c.want {
 			t.Errorf("%s admits %s = %v", c.scope, c.tier, got)

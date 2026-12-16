@@ -11,7 +11,7 @@ import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
-import { $, esc, api, app, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav } from './core.ts';
+import { $, esc, api, app, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav, full } from './core.ts';
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
@@ -138,9 +138,9 @@ let redrawPanel: (() => void) | null = null;
 // ---------- sync (protocol unchanged from the original app) ----------
 let syncing = false, again = false, syncT = 0, pollT = 0;
 const sbody = (s: Coll) => JSON.stringify({ name: String(s.name || '').slice(0, 60), chords: clean(s).chords, personal: !!s.own });
-function queueSync() { if (!app.me) return; clearTimeout(syncT); syncT = window.setTimeout(() => sync(false), 700) }
+function queueSync() { if (!app.me || !full()) return; clearTimeout(syncT); syncT = window.setTimeout(() => sync(false), 700) }
 async function sync(withPull: boolean) {
-  if (!app.me) return;
+  if (!app.me || !full()) return; // aanhang has no band collecties
   if (syncing) { again = true; return }
   syncing = true; let ch = false, redraw = false;
   try {

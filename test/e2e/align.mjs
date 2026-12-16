@@ -4,7 +4,10 @@
 // tap-to-place, whole line, copy verse 1 to verse 2, undo/redo, phone touch),
 // each change saved as a revision on its base (a stale base shows the
 // conflict instead of overwriting), and an import whose guessed placements
-// are marked and fixed in Uitlijnen before saving.
+// are marked and fixed in Uitlijnen before saving. Bar lines and section
+// headers on the sheet: hover handle, mouse drag with preview, Esc, undo/redo,
+// keyboard nudge, right-click insert/remove/move, touch long-press drag, and a
+// stale base.
 // usage: node test/e2e/align.mjs <baseURL> <invite>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
@@ -189,6 +192,157 @@ try {
   await A.click('#pEditX');
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await A.size(1500, 950);
+
+  // Bar lines ("|", the measure dividers) and section boundaries move like chords (bars.ts, sheetdrag.ts).
+  {
+    const MATEN = `Title: Maten\nKey: G\n\n[Couplet]\n| G        | C\nOnder de lantaarn wacht\n| Em  | C   | D |\n| G | C |\n\n[Refrein]\nAm       F\nZomer en regen\nAm F G\nla la la\n`;
+    const s2 = await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(MATEN)}})})).json()`);
+    check(s2 && s2.id > 0, 'bars: song created', s2);
+    await A.go(`/liedjes/${s2.id}`);
+    await A.until(`return document.querySelectorAll('#pages .ak-bar').length===8 && !!document.querySelector('#pages .ak-sh[data-hr="9"]')`);
+    const saved2 = () => A.until(`return (await (await fetch('/api/songs/${s2.id}')).json()).body===document.getElementById('src').value`, 8000);
+    const el = (sel, dy = 0.5) => A.until(`const c=document.querySelector(${JSON.stringify(sel)});if(!c)return null;c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height*${dy},w:r.width,h:r.height,cell:r.width/c.textContent.length}`);
+    const bar = (ln, t) => el(`#pages .ak-cl[data-ln="${ln}"] .ak-bar[data-t="${t}"],#pages .ak-cl[data-r="${ln}"] .ak-bar[data-t="${t}"]`);
+    const keyRaw = async (k, code, mods = 0) => { await A.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: code, modifiers: mods }); await A.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: code, modifiers: mods }); await sleep(150) };
+    const START4 = '| G        | C', DRAGGED4 = '| G     |    C';
+
+    // Hover: a grab affordance and a handle.
+    let p = await bar(4, 2);
+    await mouse('mouseMoved', p, 0); await sleep(200);
+    check(await A.ev(`const b=document.querySelector('#pages .ak-cl[data-ln="4"] .ak-bar[data-t="2"]');return document.getElementById('pages').classList.contains('ak-movable') && getComputedStyle(b).cursor==='ew-resize' && getComputedStyle(b,'::after').content!=='none'`), 'bar: hover shows a resize cursor and a handle');
+
+    // Mouse drag with a live preview; Esc cancels.
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 4; i++) await mouse('mouseMoved', { x: p.x - 3 * p.cell * i / 4, y: p.y });
+    check(await A.ev(`return !!document.querySelector('#pages .ak-tbar') && document.querySelector('#pages .ak-bar.ak-drag')?.style.left.startsWith('-')`), 'bar drag: live preview (the bar follows, a target line shows)');
+    await keyRaw('Escape', 27);
+    await mouse('mouseReleased', { x: p.x - 3 * p.cell, y: p.y }, 0);
+    await sleep(300);
+    check((await A.ev(`return document.getElementById('src').value.split('\\n')[4]`)) === START4 && !(await A.ev(`return !!document.querySelector('#pages .ak-tbar')`)), 'bar drag: Esc cancels, the text is unchanged');
+
+    // Drag again: snaps to the gap before "lan"; the chords stay on their syllables.
+    p = await bar(4, 2);
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 4; i++) await mouse('mouseMoved', { x: p.x - 3 * p.cell * i / 4, y: p.y });
+    await mouse('mouseReleased', { x: p.x - 3 * p.cell, y: p.y }, 0);
+    const line4 = () => A.ev(`return document.getElementById('src').value.split('\\n')[4]`);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(DRAGGED4)}`), 'bar drag (mouse): snaps to the gap before "lan", the text rewritten', await line4());
+    check(await saved2(), 'bar drag: saved as a revision');
+
+    // Undo: Ctrl+Z, then the button; redo with Ctrl+Y.
+    await keyRaw('z', 90, 2);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(START4)}`), 'bar drag: Ctrl+Z undoes it', await line4());
+    await keyRaw('y', 89, 2);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(DRAGGED4)}`), 'bar drag: Ctrl+Y redoes it', await line4());
+    check(await A.until(`const b=document.getElementById('sheetUndo');return !!b && !b.hidden`), 'sheet undo button shows after a sheet edit');
+    await A.ev(`document.getElementById('sheetUndo').click()`);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(START4)}`), 'sheet undo button undoes it', await line4());
+    await sleep(300); // the sheet is drawn again
+
+    // Keyboard: a click focuses the bar; ← / → nudge it to the next bar place.
+    p = await bar(4, 2);
+    await mouse('mousePressed', p); await mouse('mouseReleased', p, 0);
+    check(await A.until(`return document.activeElement?.matches('#pages .ak-bar[data-t="2"]')`), 'bar: a click focuses it', await A.ev(`return [document.activeElement?.outerHTML.slice(0,120), document.elementFromPoint(${p.x},${p.y})?.outerHTML.slice(0,120)]`));
+    await keyRaw('ArrowLeft', 37);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(DRAGGED4)}`), 'bar: ← nudges it to the previous bar place (the gap before "lan")', await line4());
+    check(await A.until(`return document.activeElement?.matches('#pages .ak-cl[data-ln="4"] .ak-bar[data-t="2"]')`), 'bar: keeps the focus after the nudge');
+    await keyRaw('ArrowLeft', 37);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]==='| G  |       C'`), 'bar: ← again: the gap before "de"', await line4());
+    await keyRaw('ArrowRight', 39);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(DRAGGED4)}`), 'bar: → nudges it to the next bar place', await line4());
+    await keyRaw('z', 90, 2);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]==='| G  |       C'`), 'bar: Ctrl+Z undoes a keyboard nudge', await line4());
+
+    // A chord-only line: the bar takes a free column; the chords keep theirs.
+    p = await bar(6, 2);
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 3; i++) await mouse('mouseMoved', { x: p.x - p.cell * i / 3 - 1, y: p.y });
+    await mouse('mouseReleased', { x: p.x - p.cell - 1, y: p.y }, 0);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[6]==='| Em |  C   | D |'`), 'bar drag on a chord-only line: one column left, C and D keep their columns', await row(6));
+
+    // Section boundary: drag the [Refrein] header up one line; "| G | C |" joins Refrein.
+    let hd = await el('#pages .ak-sh[data-hr="9"]');
+    check(await A.until(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return !!h && getComputedStyle(h).userSelect==='none'`), 'section header: not text-selectable (a drag handle)');
+    await mouse('mouseMoved', hd, 0); await sleep(150);
+    check(await A.until(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return !!h && getComputedStyle(h).cursor==='ns-resize' && getComputedStyle(h,'::before').content!=='none'`), 'section header: hover shows a resize cursor and a grip', await A.ev(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return [document.getElementById('pages').className, h && getComputedStyle(h).cursor, h && getComputedStyle(h,'::before').content, h?.matches(':hover')]`));
+    const tgt = await el('#pages .ak-cl[data-r="7"]', 0.1), before = await src();
+    await mouse('mousePressed', hd);
+    for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: hd.x, y: hd.y + (tgt.y - hd.y) * i / 6 });
+    check(await A.ev(`const g=document.getElementById('akSecGo');return !!g && /Refrein begint hier/.test(g.textContent)`), 'section drag: live preview line "Refrein begint hier"');
+    await shot('section-drag');
+    await mouse('mouseReleased', { x: hd.x, y: tgt.y }, 0);
+    const SEC_UP = before.replace('| G | C |\n\n[Refrein]\n', '\n[Refrein]\n| G | C |\n');
+    check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_UP)}`), 'section drag (mouse): the boundary moves up a line, the [Refrein] header line moved in the text', await src());
+    check(await A.until(`return document.activeElement?.matches('#pages .ak-sh[data-hr="8"]')`), 'section drag: the header keeps the focus');
+    // Keyboard: ↓ moves it back down a line; Ctrl+Z undoes that.
+    await keyRaw('ArrowDown', 40);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[9]==='[Refrein]'`), 'section header: ↓ moves the boundary down a line', await src());
+    await keyRaw('z', 90, 2);
+    check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_UP)}`), 'section header: Ctrl+Z undoes the nudge');
+    check(await saved2(), 'section moves: saved');
+
+    // Right-click menus: insert / remove a bar, move a boundary.
+    p = await el('#pages .ak-cl[data-ln="10"] .ak-c[data-t="1"]');
+    await mouse('mousePressed', p, 2, 'right'); await mouse('mouseReleased', p, 0, 'right');
+    await A.until(`return !!document.querySelector('.ctx')`);
+    await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Maatstreep ervoor invoegen')).click()`);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[10]==='Am     | F'`), 'menu on a chord: insert a bar before it', await row(10));
+    p = await bar(10, 1);
+    await mouse('mousePressed', p, 2, 'right'); await mouse('mouseReleased', p, 0, 'right');
+    const bItems = await A.until(`return document.querySelector('.ctx') && [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+    check(['Naar links', 'Naar rechts', 'Maatstreep verwijderen'].every(x => bItems?.some(i => i.startsWith(x))), 'menu on a bar: left, right, remove', bItems);
+    await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Maatstreep verwijderen')).click()`);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[10]==='Am       F'`), 'menu on a bar: remove it', await row(10));
+    hd = await el('#pages .ak-sh[data-hr="8"]');
+    await mouse('mousePressed', hd, 2, 'right'); await mouse('mouseReleased', hd, 0, 'right');
+    const hItems = await A.until(`return document.querySelector('.ctx') && [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+    check(['Sectie een regel eerder laten beginnen', 'Sectie een regel later laten beginnen'].every(x => hItems?.some(i => i.startsWith(x))), 'menu on a section header: start a line earlier / later', hItems);
+    await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Sectie een regel later')).click()`);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[9]==='[Refrein]'`), 'menu: the section starts a line later', await src());
+    check(await saved2(), 'menu edits: saved');
+
+    // Touch (iPad): a long press picks the header up, then it drags; and a bar.
+    await A.size(1024, 1366);
+    await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await sleep(400);
+    hd = await el('#pages .ak-sh[data-hr="9"]');
+    const up = await el('#pages .ak-cl[data-r="7"]', 0.1);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: hd.x, y: hd.y, id: 3 }] });
+    await sleep(550);
+    check(await A.ev(`return !!document.querySelector('#pages .ak-sh.ak-armed') && !document.querySelector('.ctx')`), 'touch: a long press picks the header up (no menu)');
+    for (let i = 1; i <= 6; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: hd.x, y: hd.y + (up.y - hd.y) * i / 6, id: 3 }] }); await sleep(20) }
+    await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_UP)}`), 'touch long-press drag: the section boundary moves up a line', await src());
+    p = await bar(6, 2);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y, id: 4 }] });
+    await sleep(550);
+    for (let i = 1; i <= 4; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p.x + (p.cell + 1) * i / 4, y: p.y, id: 4 }] }); await sleep(20) }
+    await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[6]==='| Em  | C   | D |'`), 'touch long-press drag: a bar on a chord-only line', await row(6));
+    // A long press without moving opens the menu.
+    p = await bar(6, 2);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y, id: 5 }] });
+    await sleep(550);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check(await A.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Maatstreep verwijderen'))`), 'touch: a long press without moving opens the bar menu');
+    await A.ev(`document.querySelector('.ctx')?.remove()`);
+    await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await A.size(1500, 950);
+    await sleep(300);
+
+    // A stale base: the bar move is saved on its own base, so the conflict shows instead of overwriting.
+    check(await saved2(), 'touch edits: saved');
+    p = await bar(6, 2);
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 3; i++) await mouse('mouseMoved', { x: p.x - p.cell * i / 3 - 1, y: p.y });
+    await mouse('mouseReleased', { x: p.x - p.cell - 1, y: p.y }, 0);
+    await A.ev(`const s=await (await fetch('/api/songs/${s2.id}')).json();await fetch('/api/songs/${s2.id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:s.body.replace('Key: G','Key: G\\nTempo: 80'),base:s.rev})})`);
+    check(await A.until(`return !document.getElementById('conflict').hidden`, 6000), 'bar move on a stale base: the conflict is shown, nothing overwritten', await row(6));
+    check((await A.ev(`return (await (await fetch('/api/songs/${s2.id}')).json()).body`)).includes('Tempo: 80'), 'bar move on a stale base: the other save is still there');
+    await A.click('#cTheirs');
+    await sleep(300);
+    await A.until(`return (await (await fetch('/api/songs/${s2.id}')).json()).body===document.getElementById('src').value`, 10000);
+  }
 
   // Import: chords listed above the words are spread over the syllables and marked as guesses; fix one in Uitlijnen.
   // A dirty song asks before unload (stalls the navigation): leave once saved.
