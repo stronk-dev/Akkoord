@@ -192,6 +192,7 @@ try {
   check(await A.until(`return !document.querySelector('#noticeBtn .nb')&&!document.querySelector('#vTalk .tch[href$="/overleg/${alg}"] .udot')`), 'read: bell count and the channel dot gone');
   await call(B, 'POST', `/api/convs/${alg}/messages`, { text: 'zonder vermelding' });
   check(await A.until(`return !!document.querySelector('#tAllRead')`), 'read: Overleg offers Alles gelezen when something is unread');
+  check(await A.until(`return !!document.querySelector('#vTalk .tch[href$="/overleg/${alg}"] .udot')&&!document.querySelector('#tTopics .udot')`), 'read: an unread channel is its own dot, not Onderwerpen\'s');
   await A.click('#tAllRead');
   check(await A.until(`return (${'async()=>{' + chUnread + '}'})().then(n=>n===0)&&!document.querySelector('#tAllRead')&&!document.querySelector('[data-nav=overleg]').classList.contains('tkunread')`), 'read: Overleg Alles gelezen clears every dot');
   if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await B.ev(`document.getElementById('bTalk').scrollIntoView()`); await B.click('#bTalk .tkrow'); await B.until(`return !!document.querySelector('#inspB .tkh')`); await B.shot(process.env.SHOTS + '/band.png') }

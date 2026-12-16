@@ -414,6 +414,18 @@ func TestSpacePrivacy(t *testing.T) {
 	}
 	post(t, a, sc, map[string]any{"card": map[string]any{"kind": "recording", "id": rec.ID}})
 	_, em := post(t, a, sc, map[string]any{"text": "kom je?", "card": map[string]any{"kind": "event", "id": ev.ID}})
+	// The space channel has its own dot for X (keyed by the channel), and reading clears it.
+	var xc struct{ Channels map[string]int }
+	x.do("GET", "/api/convs/counts", nil, &xc)
+	if xc.Channels[itoa(sc)] == 0 {
+		t.Fatalf("space channel has no dot: %+v", xc)
+	}
+	x.do("POST", "/api/convs/"+itoa(sc)+"/seen", nil, nil)
+	xc.Channels = nil
+	x.do("GET", "/api/convs/counts", nil, &xc)
+	if xc.Channels[itoa(sc)] != 0 {
+		t.Fatalf("space channel dot after reading: %+v", xc)
+	}
 	if sm.Card["item"] == nil || sm.Card["id"] != nil {
 		t.Fatalf("space song card refers to the band row: %+v", sm.Card)
 	}

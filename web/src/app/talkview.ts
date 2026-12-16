@@ -83,18 +83,18 @@ async function loadSide() {
 }
 
 function chanLink(c: Chan, on: boolean) {
-  const n = counts?.channels?.[c.id] ?? counts?.spaces?.[c.id] ?? c.unread;
+  const n = counts?.channels?.[c.id] ?? c.unread;
   return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(AUD[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${n ? `<i class="udot" title="${n} nieuw"></i>` : ''}</a>`;
 }
 
 function sideHtml() {
   const cur = route.kind === 'conv' ? route.id : 0, open = chans.filter(c => !c.archived_at), gone = chans.filter(c => c.archived_at);
-  const topicsUnread = (counts?.unread ?? 0) > 0;
+  const topicsUnread = (counts?.topics ?? 0) > 0;
   const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
     ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
   const scene = sceneSide(route.kind === 'scene' || route.kind === 'sceneEvent'); // the hub agenda (scene.ts)
   const pleinen = pleinSide({ plein: route.kind === 'plein' ? route.id : 0, all: route.kind === 'pleinen' });
-  const anyUnread = (counts?.unread ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length > 0;
+  const anyUnread = (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length > 0;
   const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="Alles gelezen" aria-label="Alles gelezen">${icon('check')}</button>` : '';
   if (!full()) return `<h4>Kanalen<span class="sp"></span>${allRead}</h4>${chanList}${scene}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), the scene, pleinen open to aanhang
   return `<h4>Kanalen<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="Nieuw kanaal" aria-label="Nieuw kanaal">${icon('plus')}</a></h4>

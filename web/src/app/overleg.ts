@@ -41,7 +41,7 @@ let promoting = 0, renaming = false;
 let view: ConvView | null = null; // the thread's conversation
 let all: Counts | null = null;
 const countSubs: Array<(c: Counts) => void> = [];
-export interface Counts { songs: Record<string, Talk>; unread: number; channels: Record<string, number>; spaces: Record<string, number>; notices: number }
+export interface Counts { songs: Record<string, Talk>; unread: number; topics: number; channels: Record<string, number>; spaces: Record<string, number>; notices: number }
 /** talkview.ts hook: called with every fresh count. */
 export const onCounts = (f: (c: Counts) => void) => { countSubs.push(f); if (all) f(all) };
 let pending = false; // a live update waits until nobody is typing
@@ -62,7 +62,7 @@ async function refreshCounts() {
   const r = await api<Counts>('GET', '/api/convs/counts', undefined, true);
   if (!r.ok) return;
   all = r.j;
-  counts = r.j.songs; unreadAll = r.j.unread + Object.values(r.j.channels ?? {}).filter(Boolean).length + Object.values(r.j.spaces ?? {}).filter(Boolean).length;
+  counts = r.j.songs; unreadAll = r.j.topics + Object.values(r.j.channels ?? {}).filter(Boolean).length + Object.values(r.j.spaces ?? {}).filter(Boolean).length;
   drawBadges();
   for (const f of countSubs) f(r.j);
 }
