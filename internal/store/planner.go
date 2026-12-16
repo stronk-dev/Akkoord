@@ -52,9 +52,10 @@ type Availability struct {
 // Only the band and the state cross bands, never the event (no title, kind,
 // place, time or setlist).
 type Busy struct {
-	Band  int64  `json:"band"`
-	Name  string `json:"name"`
-	State string `json:"state"` // optie | bevestigd
+	Band   int64   `json:"band"`
+	Name   string  `json:"name"`
+	State  string  `json:"state"` // optie | bevestigd
+	Badges []Badge `json:"badges,omitempty"`
 }
 
 // Change is one planner change by a member: an answer (what = the new answer
@@ -644,7 +645,7 @@ func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []
 			}
 		}
 		if !seen {
-			a.busy = append(a.busy, Busy{Band: band, Name: name, State: state})
+			a.busy = append(a.busy, Busy{Band: band, Name: name, State: state, Badges: s.BadgesOf(ctx, band)[band]})
 		}
 	}
 	if err := rows.Err(); err != nil {

@@ -5,7 +5,8 @@ cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"; port="${PORT:-18091}"; base="http://127.0.0.1:$port"
 noff_pid=
 signin_pid=
-trap 'kill $pid $noff_pid $signin_pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
+admin_pid=
+trap 'kill $pid $noff_pid $signin_pid $admin_pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
 go build -o "$tmp/akkoord" ./cmd/akkoord
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Testband)"
 "$tmp/akkoord" -addr "127.0.0.1:$port" -data "$tmp/db" 2>"$tmp/log" & pid=$!
@@ -82,6 +83,14 @@ node test/e2e/signin.mjs "$sb" "$w1" "$("$tmp/akkoord" invite -direct -data "$sd
   "$("$tmp/akkoord" invite -direct -data "$sdb" -base-url "$sb" -workspace-id 1)" "$k1" \
   "$("$tmp/akkoord" invite -direct -data "$sdb" -base-url "$sb" -workspace-id 2)" "$sdb"
 kill $signin_pid 2>/dev/null || true
+# Server admin (DESIGN §6.4): a fresh server of its own (no admin yet; pauses
+# and the access mode must not touch the other tests).
+ap=$((port + 3)); ab="http://127.0.0.1:$ap"; mkdir -p "$tmp/admin"; adb="$tmp/admin/db"
+a1="$("$tmp/akkoord" invite -data "$adb" -base-url "$ab" -new-workspace Wolven)"
+"$tmp/akkoord" -addr "127.0.0.1:$ap" -data "$adb" 2>"$tmp/admin/log" & admin_pid=$!
+for _ in $(seq 50); do curl -fs "$ab/healthz" >/dev/null && break; sleep 0.1; done
+node test/e2e/admin.mjs "$ab" "$a1" "$("$tmp/akkoord" invite -direct -data "$adb" -base-url "$ab" -workspace-id 1)" "$tmp/akkoord" "$adb"
+kill $admin_pid 2>/dev/null || true
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"

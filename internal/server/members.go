@@ -65,6 +65,9 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !s.joinOpen(w, r, req.Token) {
+		return
+	}
 	tok, id, pending, err := s.st.Join(r.Context(), req.Token, name, acct)
 	if errors.Is(err, store.ErrNameRequired) {
 		writeErr(w, http.StatusBadRequest, "name required")
@@ -83,10 +86,49 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tok == "" { // joined another band with the login this device has
+		s.st.NoteSetupJoin(r.Context(), req.Token, acct)
 		s.joinedBand(w, r, acct, id)
 		return
 	}
+	if m, err := s.st.SessionMember(r.Context(), tok); err == nil {
+		s.st.NoteSetupJoin(r.Context(), req.Token, m.Account) // the first lid of a fresh server may become admin
+	}
 	s.signedIn(w, r, tok)
+}
+
+// joinOpen: may someone come in with this band invite now? Device codes
+// and the CLI's setup links are never held back; a band invite is, while
+// the admin paused joining, or while the band may not grow (paused band,
+// allowlist, plan, member limit).
+func (s *server) joinOpen(w http.ResponseWriter, r *http.Request, token string) bool {
+	in, err := s.st.Invite(r.Context(), token)
+	if err != nil || in.Device || !in.Approval {
+		return true // unknown codes fail in Join as before
+	}
+	return s.growthOpen(w, r, in.Workspace.ID, true)
+}
+
+// growthOpen answers 423/403 when band ws may not take someone in now
+// (join: also the "joining" pause; else the "invites" pause).
+func (s *server) growthOpen(w http.ResponseWriter, r *http.Request, ws int64, join bool) bool {
+	what := store.PauseInvites
+	if join {
+		what = store.PauseJoin
+	}
+	if on, msg := s.st.Paused(r.Context(), what); on {
+		writeJSON(w, http.StatusLocked, map[string]any{"error": "paused by the server admin", "paused": what, "message": msg})
+		return false
+	}
+	reason, err := s.st.GrowthRefused(r.Context(), ws)
+	if err != nil {
+		return true
+	}
+	if reason != "" {
+		bs := s.st.BandStatusOf(r.Context(), ws)
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band cannot take in new people now", "refused": reason, "reason": bs.Reason, "message": bs.Note})
+		return false
+	}
+	return true
 }
 
 // signedInAccount is the account of a valid session cookie on a public
@@ -159,6 +201,15 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	tier, _ := s.st.MemberTier(r.Context(), m)
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands,
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier}
+	// Admin status only ever reaches the admin themself (admin.go).
+	if s.st.IsAdmin(r.Context(), m.Account) {
+		out["admin"] = true
+	} else if s.st.AdminOffer(r.Context(), m.Account) {
+		out["admin_offer"] = true
+	}
+	if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State != store.BandActive {
+		out["band_status"] = bs // grace or read-only: the app shows a bar
+	}
 	if m.Avatar != 0 {
 		out["avatar"] = m.Avatar
 	}
@@ -239,6 +290,9 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Tier == "" {
 		req.Tier = store.TierLid
+	}
+	if !s.growthOpen(w, r, m.Workspace.ID, false) {
+		return
 	}
 	link, err := s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL, req.Tier)
 	if errors.Is(err, store.ErrTier) {

@@ -12,7 +12,9 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht';
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
-  account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier }
+  account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
+  /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
+  admin?: boolean; admin_offer?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan'; note?: string } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:

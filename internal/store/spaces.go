@@ -20,11 +20,12 @@ var ErrBlocked = errors.New("blocked")
 
 // SpaceBand is a band in a space, with who accepted on its behalf.
 type SpaceBand struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	AcceptedBy string `json:"accepted_by"`
-	JoinedAt   int64  `json:"joined_at"`
-	Mine       bool   `json:"mine,omitempty"`
+	ID         int64   `json:"id"`
+	Name       string  `json:"name"`
+	AcceptedBy string  `json:"accepted_by"`
+	JoinedAt   int64   `json:"joined_at"`
+	Mine       bool    `json:"mine,omitempty"`
+	Badges     []Badge `json:"badges,omitempty"` // set by the server admin (admin.go)
 }
 
 // Space is a shared space as one band sees it.
@@ -147,7 +148,19 @@ func (s *Store) Space(ctx context.Context, m Member, id int64) (Space, error) {
 		b.Mine = b.ID == m.Workspace.ID
 		sp.Bands = append(sp.Bands, b)
 	}
-	return sp, rows.Err()
+	if err := rows.Err(); err != nil {
+		return sp, err
+	}
+	rows.Close()
+	ids := make([]int64, len(sp.Bands))
+	for i, b := range sp.Bands {
+		ids[i] = b.ID
+	}
+	bs := s.BadgesOf(ctx, ids...)
+	for i := range sp.Bands {
+		sp.Bands[i].Badges = bs[sp.Bands[i].ID]
+	}
+	return sp, nil
 }
 
 // RenameSpace: any member of a band in the space.
@@ -456,6 +469,10 @@ type Profile struct {
 	// the first space the two bands share.
 	Shared bool  `json:"shared,omitempty"`
 	Space  int64 `json:"space,omitempty"`
+	// Badges an admin gave the band; Contact: the server's own band (badge
+	// "beheer"), in the directory as "Contact met beheer" even unlisted.
+	Badges  []Badge `json:"badges,omitempty"`
+	Contact bool    `json:"contact,omitempty"`
 }
 
 // sharesPerson: is someone an active member of both bands? (Then each band
@@ -492,12 +509,14 @@ func (s *Store) BandCard(ctx context.Context, m Member, other int64) (Profile, e
 	if err != nil {
 		return Profile{}, err
 	}
-	if !shared && !space && (!p.Listed || bl) {
+	p.Contact = s.hasBadge(ctx, other, "beheer")
+	if !shared && !space && (!(p.Listed || p.Contact) || bl) {
 		return Profile{}, ErrNotFound
 	}
 	if !p.Listed {
 		p.City, p.Style, p.About = "", "", ""
 	}
+	p.Badges = s.BadgesOf(ctx, other)[other]
 	p.Shared = shared
 	p.State = "none"
 	switch {
@@ -548,25 +567,37 @@ func (s *Store) sharesSpace(ctx context.Context, a, b int64) (bool, error) {
 // Directory lists listed bands other than m's own, minus blocks either way.
 func (s *Store) Directory(ctx context.Context, m Member) ([]Profile, error) {
 	ws := m.Workspace.ID
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.workspace_id, w.name, p.city, p.style, p.about FROM band_profiles p JOIN workspaces w ON w.id = p.workspace_id
-		WHERE p.listed = 1 AND p.workspace_id != ?1
-			AND NOT EXISTS (SELECT 1 FROM band_blocks b WHERE (b.workspace_id = ?1 AND b.blocked_ws = p.workspace_id) OR (b.workspace_id = p.workspace_id AND b.blocked_ws = ?1))
+	// Listed bands, and the server's own band (badge beheer) as "Contact met
+	// beheer" even when it did not list itself (then name only).
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(p.listed, 0), CASE WHEN p.listed THEN p.city ELSE '' END, CASE WHEN p.listed THEN p.style ELSE '' END, CASE WHEN p.listed THEN p.about ELSE '' END
+		FROM workspaces w LEFT JOIN band_profiles p ON p.workspace_id = w.id
+		WHERE (p.listed = 1 OR EXISTS (SELECT 1 FROM band_badges g WHERE g.workspace_id = w.id AND g.key = 'beheer')) AND w.id != ?1
+			AND NOT EXISTS (SELECT 1 FROM band_blocks b WHERE (b.workspace_id = ?1 AND b.blocked_ws = w.id) OR (b.workspace_id = w.id AND b.blocked_ws = ?1))
 		ORDER BY w.name COLLATE NOCASE`, ws)
 	if err != nil {
 		return nil, err
 	}
 	out := []Profile{}
 	for rows.Next() {
-		p := Profile{Listed: true}
-		if err := rows.Scan(&p.Band, &p.Name, &p.City, &p.Style, &p.About); err != nil {
+		var p Profile
+		if err := rows.Scan(&p.Band, &p.Name, &p.Listed, &p.City, &p.Style, &p.About); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		out = append(out, p)
 	}
 	rows.Close()
+	ids := make([]int64, len(out))
+	for i := range out {
+		ids[i] = out[i].Band
+	}
+	badges := s.BadgesOf(ctx, ids...)
 	for i := range out {
 		p := &out[i]
+		p.Badges = badges[p.Band]
+		for _, b := range p.Badges {
+			p.Contact = p.Contact || b.Key == "beheer"
+		}
 		p.State = "none"
 		if ok, _ := s.sharesSpace(ctx, ws, p.Band); ok {
 			p.State = "connected"
@@ -608,6 +639,9 @@ func (s *Store) RequestConnection(ctx context.Context, m Member, to int64, note 
 	s.DB.QueryRowContext(ctx, `SELECT listed FROM band_profiles WHERE workspace_id = ?`, to).Scan(&listed)
 	if !listed {
 		listed, _ = s.sharesPerson(ctx, ws, to)
+	}
+	if !listed { // "Contact met beheer": the server's own band
+		listed = s.hasBadge(ctx, to, "beheer")
 	}
 	if !listed || to == ws {
 		return Connection{}, ErrNotFound

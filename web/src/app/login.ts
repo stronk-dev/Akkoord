@@ -11,6 +11,7 @@ import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
 import { serverPasskeys, FORGOT, when, type Reclaim } from './security.ts';
+import { requestLink } from './aanvraag.ts';
 
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTWXYZ'; // invite.PairAlphabet
 /** The canonical pairing code in what someone typed (K7QM3XPA), or ''. Same rules as the server. */
@@ -60,7 +61,7 @@ let pairing: { ticket: string; stop: boolean } | null = null;
 export function drawLogin() {
   style();
   let el = document.getElementById('loginCard');
-  const show = !app.me && !dismissed && !/^\/(i|d|s|ruimte|koppel)\//.test(here()) && $('inbox').hidden;
+  const show = !app.me && !dismissed && !/^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$/.test(here()) && $('inbox').hidden;
   if (!show) { if (el) el.hidden = true; stopAutofill(); if (!app.me && pairing) stopPairing(); return }
   if (!el) {
     el = document.createElement('section');
@@ -104,6 +105,7 @@ function drawForm() {
           <button class="pri">Inloggen</button><div id="loginPwMsg" role="alert"></div>
           <p class="small">Wachtwoord vergeten? ${FORGOT}</p></form></details></div>
     <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button><button type="button" data-l="later">Niet nu</button></div>
+    ${requestLink()}
   </div>`;
   passkeyWays();
 }

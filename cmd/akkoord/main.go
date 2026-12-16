@@ -4,6 +4,7 @@
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
+//	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
 package main
 
 import (
@@ -31,6 +32,8 @@ func main() {
 		err = invite(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "link-accounts" {
 		err = linkAccounts(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "admin" {
+		err = admin(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
@@ -153,6 +156,11 @@ func invite(args []string) error {
 	var tok string
 	if *direct || len(members) == 0 {
 		tok, err = st.CreateSetup(ctx, id, *ttl)
+		if err == nil && len(members) == 0 && !*direct {
+			// A server without an admin: whoever opens this first is offered
+			// "Maak mij beheerder" once (DESIGN §6.4).
+			err = st.MarkAdminSetup(ctx, tok)
+		}
 	} else {
 		var link store.Issued
 		link, err = st.CreateInvite(ctx, id, 0, *ttl, store.TierLid)
