@@ -7,7 +7,10 @@
 // are marked and fixed in Uitlijnen before saving. Bar lines and section
 // headers on the sheet: hover handle, mouse drag with preview, Esc, undo/redo,
 // keyboard nudge, right-click insert/remove/move, touch long-press drag, and a
-// stale base.
+// stale base. The same in the song EDITOR (the text): hover handle, mouse drag
+// with preview and Esc, Alt+arrow nudges, right-click menus, touch long-press,
+// one undo history with chord drags and sheet edits, a bar chip in Uitlijnen,
+// and a stale base.
 // usage: node test/e2e/align.mjs <baseURL> <invite>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
@@ -51,6 +54,213 @@ try {
   };
   const box = (ln, t) => A.until(`const c=document.querySelector('#pages .ak-cl[data-ln="${ln}"] .ak-c[data-t="${t}"]');if(!c)return null;c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect();return {x:r.left+3,y:r.top+r.height/2,cell:r.width/c.textContent.length}`);
   const rev0 = await revs();
+
+  // The song EDITOR (the text): bar lines and section headers move like its chords do, through the same transforms (bars.ts).
+  async function editorBars() {
+    const ED = `Title: Streep\nKey: G\n\n[Couplet]\n| G        | C\nOnder de lantaarn wacht\n| Em  | C   | D |\n| G | C |\n\n[Refrein]\nAm       F\nZomer en regen\nAm F G\nla la la\n`;
+    const s3 = await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(ED)}})})).json()`);
+    check(s3 && s3.id > 0, 'editor bars: song created', s3);
+    await A.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:true,tab:'text',list:false}))`);
+    await A.go(`/liedjes/${s3.id}`);
+    await A.until(`return document.getElementById('src').value.includes('Zomer en regen') && document.getElementById('src').offsetHeight>300 && document.querySelectorAll('#pages .ak-bar').length===8`);
+    const val = () => A.ev(`return document.getElementById('src').value`);
+    const ln = async n => (await val()).split('\n')[n];
+    const saved3 = () => A.until(`return (await (await fetch('/api/songs/${s3.id}')).json()).body===document.getElementById('src').value`, 8000);
+    const geo = await A.ev(`const t=document.getElementById('src');t.scrollTop=0;const r=t.getBoundingClientRect(),cs=getComputedStyle(t);
+      const s=document.createElement('span');s.textContent='M'.repeat(100);s.style.cssText='position:absolute;white-space:pre;font:'+cs.font;document.body.append(s);const cw=s.getBoundingClientRect().width/100;s.remove();
+      return {x:r.left+parseFloat(cs.paddingLeft),y:r.top+parseFloat(cs.paddingTop),cw,lh:parseFloat(cs.lineHeight)}`);
+    const at = (r, c) => ({ x: geo.x + (c + 0.5) * geo.cw, y: geo.y + (r + 0.5) * geo.lh });
+    const mods = process.platform === 'darwin' ? 4 : 2; // Cmd / Ctrl
+    const keyE = async (k, code, m = 0, commands) => {
+      const base = { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: code, modifiers: m };
+      await A.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base, ...(commands ? { commands } : {}) });
+      await A.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+      await sleep(150);
+    };
+    // Undo / redo in the text, as the keyboard does it (macOS Chrome needs the editing command spelled out).
+    const undoKey = () => keyE('z', 90, mods, process.platform === 'darwin' ? ['undo'] : undefined);
+    const redoKey = () => keyE('z', 90, mods | 8, process.platform === 'darwin' ? ['redo'] : undefined);
+    const caretAt = async (r, c) => { const pos = (await val()).split('\n').slice(0, r).reduce((a, l) => a + l.length + 1, 0) + c; await A.ev(`const t=document.getElementById('src');t.focus();t.setSelectionRange(${pos},${pos})`); await sleep(80) };
+    const ctxItems = () => A.until(`return document.querySelector('.ctx') && [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+    const pick = label => A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith(${JSON.stringify(label)})).click()`);
+    const START = '| G        | C', DRAGGED = '| G     |    C';
+    if (SHOTS) await A.shot(`${SHOTS}/editor-before-hover.png`);
+
+    // Hover: a bar shows a resize cursor, its handle in the highlighted text, and a tip.
+    const hoverE = q => A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: q.x, y: q.y, button: 'none', buttons: 0 });
+    await hoverE(at(4, 11)); await sleep(450);
+    check(await A.ev(`return getComputedStyle(document.getElementById('src')).cursor==='ew-resize' && !!document.querySelector('#srcHl .h-b.h-hot') && getComputedStyle(document.querySelector('#srcHl .h-b.h-hot'),'::after').content!=='none'`), 'editor bar: hover shows a resize cursor and a handle', await A.ev(`return [getComputedStyle(document.getElementById('src')).cursor, document.getElementById('src').className, document.getElementById('srcHl').innerHTML.slice(0,400)]`));
+    check(await A.ev(`return /Maatstreep/.test(document.querySelector('.pop')?.textContent||'')`), 'editor bar: hover tip says how it moves');
+    if (SHOTS) await A.shot(`${SHOTS}/editor-bar-hover.png`);
+
+    // Mouse drag with a live preview; Esc cancels.
+    let p = at(4, 11);
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 4; i++) await mouse('mouseMoved', { x: p.x - 3 * geo.cw * i / 4, y: p.y });
+    check(await A.ev(`return !!document.querySelector('.ed-ghost.ed-gbar') && !!document.querySelector('#srcHl .h-b.h-drag')`), 'editor bar drag: live preview (a ghost bar at the snapped place, the bar dimmed)');
+    if (SHOTS) await A.shot(`${SHOTS}/editor-bar-drag.png`);
+    await keyE('Escape', 27);
+    await mouse('mouseReleased', { x: p.x - 3 * geo.cw, y: p.y }, 0);
+    await sleep(200);
+    check(await ln(4) === START && !(await A.ev(`return !!document.querySelector('.ed-ghost')`)), 'editor bar drag: Esc cancels, the text is unchanged', await ln(4));
+
+    // Drag again: it snaps to the gap before "lan"; the chords keep their syllables.
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 4; i++) await mouse('mouseMoved', { x: p.x - 3 * geo.cw * i / 4, y: p.y });
+    await mouse('mouseReleased', { x: p.x - 3 * geo.cw, y: p.y }, 0);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(DRAGGED)}`), 'editor bar drag (mouse): snaps to the gap before "lan", the text rewritten', await ln(4));
+    check(await saved3(), 'editor bar drag: saved as a revision');
+
+    // A chord drag in the editor after it, then undo both, in order, from one history.
+    p = at(10, 9);
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 3; i++) await mouse('mouseMoved', { x: p.x - 3 * geo.cw * i / 3, y: p.y });
+    await mouse('mouseReleased', { x: p.x - 3 * geo.cw, y: p.y }, 0);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[10]==='Am    F'`), 'editor chord drag: F onto "en"', await ln(10));
+    await undoKey();
+    check(await ln(10) === 'Am       F' && await ln(4) === DRAGGED, 'editor undo: Ctrl/Cmd+Z undoes the chord drag first', [await ln(10), await ln(4)]);
+    await undoKey();
+    check(await ln(4) === START, 'editor undo: then the bar drag (one history for chords and bars)', await ln(4));
+    await redoKey();
+    check(await ln(4) === DRAGGED, 'editor redo: the bar drag again', await ln(4));
+
+    // A bar edit on the sheet lands in the same history: Ctrl/Cmd+Z in the text undoes it.
+    const sb = await A.until(`const c=document.querySelector('#pages .ak-cl[data-r="6"] .ak-bar[data-t="2"]');if(!c)return null;c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,cell:r.width/c.textContent.length}`);
+    await mouse('mousePressed', sb);
+    for (let i = 1; i <= 3; i++) await mouse('mouseMoved', { x: sb.x - sb.cell * i / 3 - 1, y: sb.y });
+    await mouse('mouseReleased', { x: sb.x - sb.cell - 1, y: sb.y }, 0);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[6]==='| Em |  C   | D |'`), 'sheet bar drag with the editor open', await ln(6));
+    await caretAt(13, 0);
+    await undoKey();
+    check(await ln(6) === '| Em  | C   | D |' && await ln(4) === DRAGGED, 'one history: Ctrl/Cmd+Z in the editor undoes the sheet bar edit', [await ln(6), await ln(4)]);
+    await keyE('z', 90, 2); // and Ctrl+Z on the sheet (focus back on the page) then has nothing stale to undo
+    await A.ev(`document.querySelector('.ctx')?.remove()`);
+
+    // Keyboard: the caret on a bar, Alt+←/→ moves it to the next bar place; Alt+Shift a letter.
+    await caretAt(4, 8);
+    check(await A.ev(`return !!document.querySelector('#srcHl .h-b.h-hot')`), 'editor bar: the caret on a bar shows its handle');
+    await keyE('ArrowLeft', 37, 1);
+    check(await ln(4) === '| G  |       C', 'editor bar: Alt+← moves it to the gap before "de", the chords stay', await ln(4));
+    await keyE('ArrowRight', 39, 1);
+    check(await ln(4) === DRAGGED, 'editor bar: Alt+→ moves it back (the caret went along)', await ln(4));
+    await keyE('ArrowRight', 39, 1 | 8);
+    check(await ln(4) === '| G      |   C', 'editor bar: Alt+Shift+→ one letter', await ln(4));
+    await undoKey();
+    check(await ln(4) === DRAGGED, 'editor bar: Ctrl/Cmd+Z undoes a keyboard nudge', await ln(4));
+    // A chord-only line: the free column next to it, C and D keep theirs.
+    await caretAt(6, 6);
+    await keyE('ArrowLeft', 37, 1);
+    check(await ln(6) === '| Em |  C   | D |', 'editor bar: Alt+← on a chord-only line, one column', await ln(6));
+
+    // Section header: hover, then drag [Refrein] up a line; "| G | C |" joins Refrein.
+    await hoverE(at(9, 3)); await sleep(450);
+    check(await A.ev(`return getComputedStyle(document.getElementById('src')).cursor==='ns-resize' && !!document.querySelector('#srcHl .h-s.h-hot') && getComputedStyle(document.querySelector('#srcHl .h-s.h-hot'),'::before').content!=='none'`), 'editor header: hover shows a resize cursor and a grip');
+    const before = await val(), SEC_UP = before.replace('| G | C |\n\n[Refrein]\n', '\n[Refrein]\n| G | C |\n');
+    p = at(9, 3);
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: p.x, y: p.y + (geo.y + 7 * geo.lh - p.y) * i / 6 });
+    check(await A.ev(`const g=document.getElementById('akSecGo');return !!g && /Refrein begint hier/.test(g.textContent)`), 'editor section drag: live preview line "Refrein begint hier"');
+    if (SHOTS) await A.shot(`${SHOTS}/editor-section-drag.png`);
+    await mouse('mouseReleased', { x: p.x, y: geo.y + 7 * geo.lh }, 0);
+    check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_UP)}`), 'editor section drag (mouse): the [Refrein] header line moves up past one line', await val());
+    check(!(await A.ev(`return !!document.querySelector('.pop')`)), 'editor section drag: no header popover after a drag');
+    // Alt+↓ with the caret on the header: back down a line; Alt+↑ up again.
+    await caretAt(8, 2);
+    await keyE('ArrowDown', 40, 1);
+    check(await ln(9) === '[Refrein]', 'editor header: Alt+↓ moves the boundary down a line', await val());
+    await keyE('ArrowUp', 38, 1);
+    check(await val() === SEC_UP, 'editor header: Alt+↑ moves it up again', await val());
+    await keyE('ArrowUp', 38, 1);
+    check(await ln(7) === '[Refrein]', 'editor header: Alt+↑ again, Couplet keeps its first line', await val());
+    await keyE('ArrowUp', 38, 1);
+    check(await A.until(`return /minstens één regel/.test(document.getElementById('toast').textContent)`), 'editor header: a section keeps one line (it says so)');
+    check(await saved3(), 'editor section moves: saved');
+
+    // Right-click menus in the editor: insert / remove a bar, move a boundary, a bar on an empty spot.
+    const right = async q => { await mouse('mousePressed', q, 2, 'right'); await mouse('mouseReleased', q, 0, 'right') };
+    const r10 = (await val()).split('\n').indexOf('Zomer en regen') - 1;
+    await right(at(r10, 9));
+    let it = await ctxItems();
+    check(['Naar vorige lettergreep', 'Uitlijnen', 'Maatstreep ervoor invoegen'].every(x => it?.some(i => i.startsWith(x))), 'editor menu on a chord: its own items and "Maatstreep ervoor invoegen"', it);
+    await pick('Maatstreep ervoor invoegen');
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[${r10}]==='Am     | F'`), 'editor menu on a chord: insert a bar before it', await ln(r10));
+    await right(at(r10, 7));
+    it = await ctxItems();
+    check(['Naar links', 'Naar rechts', 'Maatstreep verwijderen'].every(x => it?.some(i => i.startsWith(x))), 'editor menu on a bar: left, right, remove', it);
+    await pick('Maatstreep verwijderen');
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[${r10}]==='Am       F'`), 'editor menu on a bar: remove it', await ln(r10));
+    const hr = (await val()).split('\n').indexOf('[Refrein]');
+    await right(at(hr, 3));
+    it = await ctxItems();
+    check(['Sectie een regel eerder laten beginnen', 'Sectie een regel later laten beginnen'].every(x => it?.some(i => i.startsWith(x))), 'editor menu on a header: start a line earlier / later', it);
+    await pick('Sectie een regel later');
+    check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_UP)}`), 'editor menu: the section starts a line later', await val());
+    await right(at(9, 11));
+    it = await ctxItems();
+    check(it?.some(i => i.startsWith('Maatstreep hier invoegen')), 'editor menu on an empty spot of a chord line: insert a bar there', it);
+    await pick('Maatstreep hier invoegen');
+    check(await A.until(`return /^\\| G \\| C \\| +\\|$/.test(document.getElementById('src').value.split('\\n')[9])`), 'editor menu: the bar is inserted at that spot', await ln(9));
+    await undoKey();
+    check(await ln(9) === '| G | C |', 'editor undo: the menu insert undoes like typing', await ln(9));
+    check(await saved3(), 'editor menu edits: saved');
+
+    // Touch (iPad): a long press on a header picks it up, then it drags; a long press on a bar without moving opens its menu.
+    await A.size(1024, 1366);
+    await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await sleep(400);
+    const g2 = await A.ev(`const t=document.getElementById('src');t.scrollTop=0;const r=t.getBoundingClientRect(),cs=getComputedStyle(t);return {x:r.left+parseFloat(cs.paddingLeft),y:r.top+parseFloat(cs.paddingTop),lh:parseFloat(cs.lineHeight),vis:t.offsetHeight}`);
+    const at2 = (r, c) => ({ x: g2.x + (c + 0.5) * geo.cw * (g2.lh / geo.lh), y: g2.y + (r + 0.5) * g2.lh });
+    const before2 = await val(), SEC_DOWN = before2.replace('\n[Refrein]\n| G | C |\n', '| G | C |\n\n[Refrein]\n');
+    let tq = at2(8, 3);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tq.x, y: tq.y, id: 6 }] });
+    await sleep(550);
+    check(await A.ev(`return !!document.querySelector('#srcHl .h-s.h-drag') && !document.querySelector('.ctx')`), 'editor touch: a long press picks the header up (no menu)', g2);
+    for (let i = 1; i <= 6; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: tq.x, y: tq.y + (g2.y + 10 * g2.lh - tq.y) * i / 6, id: 6 }] }); await sleep(20) }
+    await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_DOWN)}`), 'editor touch long-press drag: the section boundary moves down a line', await val());
+    tq = at2(6, 5);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tq.x, y: tq.y, id: 7 }] });
+    await sleep(550);
+    for (let i = 1; i <= 4; i++) { await A.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: tq.x + (geo.cw * (g2.lh / geo.lh) + 1) * i / 4, y: tq.y, id: 7 }] }); await sleep(20) }
+    await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[6]==='| Em  | C   | D |'`), 'editor touch long-press drag: a bar on a chord-only line', await ln(6));
+    tq = at2(6, 6);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tq.x, y: tq.y, id: 8 }] });
+    await sleep(550);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check(await A.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Maatstreep verwijderen'))`), 'editor touch: a long press without moving opens the bar menu');
+    await A.ev(`document.querySelector('.ctx')?.remove()`);
+    await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await A.size(1500, 950);
+    await sleep(300);
+    if (SHOTS) await A.shot(`${SHOTS}/editor-after.png`);
+
+    // Uitlijnen (opened from the editor): a bar chip moves like a bar, to the gap before a word.
+    await caretAt(4, 0);
+    await A.ev(`document.getElementById('edAlign').click()`);
+    await A.until(`return document.getElementById('alignDlg')?.open`);
+    check(await A.ev(`return document.querySelectorAll('#alignDlg .alChip.bar').length===2`), 'Uitlijnen: bar lines are bar chips');
+    await A.ev(`document.querySelector('#alignDlg .alChip[data-t="2"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:11}));document.getElementById('alignDlg').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:11}))`);
+    await keyE('ArrowLeft', 37);
+    check(await ln(4) === '| G  |       C', 'Uitlijnen: ← moves a bar chip to the gap before "de" (the chords stay)', await ln(4));
+    await A.click('#alignDlg [data-a=undo]');
+    await A.click('#alignDlg [data-a=close]');
+
+    // A stale base: an editor bar drag is saved on its own base, so the conflict shows instead of overwriting.
+    check(await saved3(), 'editor touch edits: saved');
+    p = at(4, 8);
+    await mouse('mousePressed', p);
+    for (let i = 1; i <= 3; i++) await mouse('mouseMoved', { x: p.x - 3 * geo.cw * i / 3, y: p.y });
+    await mouse('mouseReleased', { x: p.x - 3 * geo.cw, y: p.y }, 0);
+    await A.ev(`const s=await (await fetch('/api/songs/${s3.id}')).json();await fetch('/api/songs/${s3.id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:s.body.replace('Key: G','Key: G\\nTempo: 70'),base:s.rev})})`);
+    check(await A.until(`return !document.getElementById('conflict').hidden`, 6000), 'editor bar move on a stale base: the conflict is shown, nothing overwritten', await ln(4));
+    check((await A.ev(`return (await (await fetch('/api/songs/${s3.id}')).json()).body`)).includes('Tempo: 70'), 'editor bar move on a stale base: the other save is still there');
+    await A.click('#cTheirs');
+    await sleep(300);
+    await A.until(`return (await (await fetch('/api/songs/${s3.id}')).json()).body===document.getElementById('src').value`, 10000);
+    await A.ev(`localStorage.removeItem('akkoord.songs.view')`);
+  }
+
 
   // Hover: a movable chord looks grabbable and the first time a tip says how.
   let b = await box(6, 1);
@@ -343,6 +553,8 @@ try {
     await sleep(300);
     await A.until(`return (await (await fetch('/api/songs/${s2.id}')).json()).body===document.getElementById('src').value`, 10000);
   }
+
+  await editorBars();
 
   // Import: chords listed above the words are spread over the syllables and marked as guesses; fix one in Uitlijnen.
   // A dirty song asks before unload (stalls the navigation): leave once saved.
