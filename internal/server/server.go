@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/web"
@@ -35,6 +36,15 @@ type server struct {
 	ff    tools
 	jobs  *jobRunner
 	posts postLimit // message posting rate (talk.go)
+	// photos and videos of a night (media.go): nil disables them
+	media        mediaStorage
+	mediaMax     int64  // bytes per file, 0: no limit
+	mediaQuota   int64  // bytes per band, 0: no limit
+	mediaOrigin  string // separate media host ("" off)
+	mediaKeyOnce sync.Once
+	mediaSecret  []byte
+	mediaLocks   recLocks
+	imgSem       chan struct{} // one photo decoded at a time
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -59,7 +69,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		o(s)
 	}
 	s.jobs = newJobRunner(s)
-	if s.ffEnabled() {
+	if s.ffEnabled() || s.mediaFF() {
 		s.jobs.start()
 	}
 	mux := http.NewServeMux()
@@ -187,6 +197,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.overlegRoutes(mux)
 	s.talkRoutes(mux, limits)
 	s.searchRoutes(mux)
+	s.mediaRoutes(mux)
 
 	s.bandRoutes(mux, limits)
 
