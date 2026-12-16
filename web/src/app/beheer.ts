@@ -25,8 +25,10 @@ interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' |
 interface ABand { id: number; name: string; slug: string; members: number; storage: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean }
 interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust }
 interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
+interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
+interface PleinLog { id: number; plein: number; at: number; actor: string; action: string; reason?: string; snapshot?: string }
 
-const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['meldingen', 'Meldingen'], ['bands', 'Bands'], ['beheerders', 'Accounts'], ['server', 'Mededeling en server'], ['logboek', 'Logboek']] as const;
+const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['meldingen', 'Meldingen'], ['bands', 'Bands'], ['pleinen', 'Pleinen'], ['beheerders', 'Accounts'], ['server', 'Mededeling en server'], ['logboek', 'Logboek']] as const;
 type Tab = typeof TABS[number][0];
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
@@ -40,6 +42,7 @@ const ACTION: Record<string, string> = {
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
   about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
+  'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
 };
 
 const CSS = `
@@ -121,6 +124,7 @@ async function drawTab() {
   if (tab === 'aanvragen') await drawRequests(body);
   if (tab === 'meldingen') await drawReports(body);
   if (tab === 'bands') await drawBands(body);
+  if (tab === 'pleinen') await drawPleinen(body);
   if (tab === 'beheerders') await drawAdmins(body);
   if (tab === 'server') await drawServerTab(body, adm, saved);
   if (tab === 'logboek') await drawLog(body);
@@ -407,6 +411,61 @@ async function drawLog(body: HTMLElement) {
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   body.innerHTML = `<section><h3>${icon('list')} Logboek</h3><p class="small">Elke beheeractie, ook die op de server zelf (CLI).</p></section>
     <ul class="admlog" id="admLog">${r.j.map(e => `<li><span class="small">${day(e.at)}</span><b>${esc(e.actor)}</b><span>${esc(ACTION[e.action] ?? e.action)}${e.target ? ': ' + esc(e.target) : ''}${e.detail ? ` <span class="small">(${esc(e.detail)})</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul>`;
+}
+
+// ---------- pleinen ----------
+// Seed pleinen (region, genre, instrument, topic), decide the bands'
+// proposals, change who a plein is for or close it, and read every plein's
+// moderation log. Moderators come from the owner band (pleinen.ts).
+async function drawPleinen(body: HTMLElement) {
+  const [r, bands, log] = await Promise.all([adm<{ pleinen: Plein[]; regions: string[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands'), adm<PleinLog[]>('GET', '/api/admin/pleinen/log')]);
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  const ps = r.j.pleinen, prop = ps.filter(p => p.state === 'voorgesteld'), live = ps.filter(p => p.state === 'open' || p.state === 'gesloten');
+  const mine = app.me?.workspace.id;
+  const mods = (p: Plein) => p.moderators.map(m => `${m.name} · ${m.band}`).join(', ') || 'nog niemand';
+  body.innerHTML = `<section><h3>${icon('globe')} Een plein klaarzetten</h3>
+    <p class="small">Pleinen zijn de kanalen van de scene, alleen voor wie is ingelogd. Een band beheert elk plein; de eerste moderator is jij (als het jouw band is) of het eerste lid van die band.</p>
+    <form class="form" id="admPlein">
+      <div class="admrow"><label class="grow">Naam <input name="title" maxlength="60" placeholder="bij een regio mag dit leeg"></label>
+        <label>Soort <select name="kind" id="admPKind"><option value="regio">Regio</option><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label>
+        <label id="admPRegion" hidden>Regio <select name="region">${r.j.regions.map(x => `<option>${esc(x)}</option>`).join('')}</select></label></div>
+      <label>Waarover <input name="about" maxlength="280" class="grow"></label>
+      <div class="admrow"><label><input type="radio" name="aud" value="muzikanten" checked> Muzikanten (geen aanhang)</label><label><input type="radio" name="aud" value="iedereen"> Iedereen, ook aanhang</label></div>
+      <label>Band die het beheert <select name="owner">${(bands.ok ? bands.j : []).map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+      <div class="admrow"><button class="pri">Klaarzetten</button></div></form></section>
+    <section><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · ${p.audience === 'iedereen' ? 'iedereen, ook aanhang' : 'muzikanten'} · moderatie: ${esc(mods(p))}</p>
+      <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
+    <section><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}</h3>
+      <p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
+      <div class="admrow"><label>Voor <select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
+        <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
+    <section><h3>${icon('list')} Moderatie in de pleinen</h3><ul class="admlog" id="admPLog">${(log.ok ? log.j : []).map(e => `<li><span class="small">${day(Math.round(e.at / 1000))}</span><b>${esc(e.actor || 'Beheer')}</b><span>${esc(ps.find(p => p.id === e.plein)?.title ?? '')}: ${esc(e.action)}${e.reason ? ` (${esc(e.reason)})` : ''}${e.snapshot ? ` <span class="small">“${esc(e.snapshot.slice(0, 140))}”</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul></section>`;
+  const f = $<HTMLFormElement>('admPlein');
+  f.onchange = () => { $('admPRegion').hidden = (f.elements.namedItem('kind') as HTMLSelectElement).value !== 'regio' };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
+    const kind = v('kind');
+    const x = await adm('POST', '/api/admin/pleinen', { title: v('title'), kind, region: kind === 'regio' ? v('region') : '', about: v('about'), audience: (f.elements.namedItem('aud') as RadioNodeList).value, owner: +v('owner') });
+    if (saved(x, 'Klaargezet.')) drawPleinen(body);
+  };
+  body.onclick = async e => {
+    const t = e.target as HTMLElement;
+    const ap = t.closest<HTMLElement>('[data-papprove]'), rj = t.closest<HTMLElement>('[data-preject]'), st = t.closest<HTMLElement>('[data-pstate]');
+    if (ap) { if (saved(await adm('POST', `/api/admin/pleinen/${ap.dataset.papprove}`, { approve: true }), 'Goedgekeurd: het plein is open.')) drawPleinen(body); return }
+    if (rj) {
+      const note = await modal({ title: 'Voorstel afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: 'Waarom (de band ziet dit; mag leeg: typ een streepje)' } });
+      if (note === null) return;
+      if (saved(await adm('POST', `/api/admin/pleinen/${rj.dataset.preject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) drawPleinen(body);
+      return;
+    }
+    if (st) { const id = st.closest<HTMLElement>('[data-plein]')!.dataset.plein; if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { state: st.dataset.pstate }))) drawPleinen(body) }
+  };
+  body.querySelectorAll<HTMLSelectElement>('[data-paud]').forEach(s => s.onchange = async () => {
+    const id = s.closest<HTMLElement>('[data-plein]')!.dataset.plein;
+    if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { audience: s.value }))) drawPleinen(body);
+  });
 }
 
 // ---------- Ik → Account: becoming admin ----------

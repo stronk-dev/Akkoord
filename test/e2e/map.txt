@@ -96,7 +96,7 @@ web/src/app/ik.ts               band bands offline embed signin admin signedout 
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin about trust profile
+web/src/app/beheer.ts           admin about trust profile pleinen
 web/src/app/tiers.ts            tiers about
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band
@@ -105,7 +105,7 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage
-internal/server/admin.go        admin about trust profile
+internal/server/admin.go        admin about trust profile pleinen
 internal/store/admin.go         admin trust profile
 web/src/app/about.ts            about admin
 internal/server/about.go        about
@@ -126,7 +126,7 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -241,6 +241,13 @@ internal/server/prio_*.go       recordings recformats songrecs
 internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 
+# ---- pleinen ------------------------------------------------------------------
+web/src/app/pleinen.ts          pleinen
+web/src/app/pleinregions.ts     pleinen
+internal/server/pleinen.go      pleinen social
+internal/store/pleinen.go       pleinen social
+test/e2e/pleinen.mjs            SELF
+
 # ---- planner, availability, overleg, talk ------------------------------------
 web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam
 web/src/app/agenda.ts           overleg availability tiers
@@ -248,26 +255,26 @@ web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen
 web/src/app/talkcss.ts          overleg social
-web/src/app/conv.ts             social review overleg recordings songrecs trust
-web/src/app/convcards.ts        social review recordings songrecs player
-web/src/app/convcss.ts          social review
-web/src/app/convpop.ts          social review
-web/src/app/convtext.ts         social review recordings songrecs
+web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen
+web/src/app/convcards.ts        social review recordings songrecs player pleinen
+web/src/app/convcss.ts          social review pleinen
+web/src/app/convpop.ts          social review pleinen
+web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
 internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam
 internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
-internal/server/talk.go         social review bands admin trust jam
+internal/server/talk.go         social review bands admin trust jam pleinen
 internal/server/spaces.go       social review bands trust profile
 internal/store/spaces.go        social review bands profile
-internal/server/cards.go        social review recordings songrecs nightpage
-internal/store/conversations.go social review overleg recordings bands search songrecs jam
-internal/store/messages.go      social review overleg recordings songrecs trust
-internal/store/notices.go       social bands recordings songrecs jam
+internal/server/cards.go        social review recordings songrecs nightpage pleinen
+internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen
+internal/store/messages.go      social review overleg recordings songrecs trust pleinen
+internal/store/notices.go       social bands recordings songrecs jam pleinen
 
 # ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
 internal/server/trust.go        trust social

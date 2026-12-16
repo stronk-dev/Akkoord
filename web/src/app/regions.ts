@@ -1,5 +1,5 @@
 // The fixed list of Dutch city regions for band pages and the Muzikantkaart
-// (DESIGN §6.5). Pure: no DOM. internal/server/regions.go holds the same list
+// (DESIGN §6.6). Pure: no DOM. internal/server/regions.go holds the same list
 // (a Go test keeps the two equal). A coarse region, never an address.
 
 export const REGIONS: readonly (readonly [string, string])[] = [

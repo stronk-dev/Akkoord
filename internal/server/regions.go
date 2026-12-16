@@ -1,7 +1,7 @@
 package server
 
 // The fixed list of Dutch city regions for band pages and the Muzikantkaart
-// (DESIGN §6.5). web/src/app/regions.ts holds the same list (TestRegionsInStep).
+// (DESIGN §6.6). web/src/app/regions.ts holds the same list (TestRegionsInStep).
 var regions = [][2]string{
 	{"alkmaar", "Alkmaar e.o."},
 	{"almere", "Almere e.o."},
