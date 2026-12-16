@@ -67,3 +67,18 @@ func (s *Store) Avatar(ctx context.Context, ws, memberID int64) (mime string, b 
 	}
 	return
 }
+
+// AvatarVersion: the version of the avatar of an active member of band ws (0: none).
+func (s *Store) AvatarVersion(ctx context.Context, ws, memberID int64) int64 {
+	var v int64
+	s.DB.QueryRowContext(ctx, `SELECT a.updated_at FROM member_avatars a JOIN members m ON m.id = a.member_id
+		WHERE a.member_id = ? AND m.workspace_id = ? AND m.removed_at IS NULL`, memberID, ws).Scan(&v)
+	return v
+}
+
+// LogoVersion: the version of band ws's logo (0: none).
+func (s *Store) LogoVersion(ctx context.Context, ws int64) int64 {
+	var v int64
+	s.DB.QueryRowContext(ctx, `SELECT updated_at FROM workspace_logos WHERE workspace_id = ?`, ws).Scan(&v)
+	return v
+}

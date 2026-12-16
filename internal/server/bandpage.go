@@ -22,6 +22,7 @@ import (
 //	PUT /api/band/page/name              {on}: my own name on the public page (me only)
 //	GET /api/directory/{id}/logo         another band's logo, when its card is visible
 //	GET /api/directory/{id}/takes/{take}/audio  a take another band pinned (Range)
+//	GET /api/muzikanten/{id}/photo       a Muzikantkaart's picture, when "Foto tonen" is ticked
 //
 // The public page itself is publicpage.go.
 
@@ -36,6 +37,7 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/muzikantkaart", s.auth(s.getCard))
 	mux.Handle("PUT /api/me/muzikantkaart", s.auth(s.putCard))
 	mux.Handle("GET /api/muzikanten", s.auth(s.listCards))
+	mux.Handle("GET /api/muzikanten/{id}/photo", s.auth(s.cardPhoto))
 }
 
 // publicRefused: why this band may not have a public page ("" when it may).
@@ -372,8 +374,32 @@ func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	acct := member(r).Account
 	for i := range cs {
 		cs[i].RegionName = regionName(cs[i].Region)
+		if cs[i].PhotoV > 0 && !s.st.BlockedBy(r.Context(), acct, cs[i].Acct) {
+			cs[i].Photo = "/api/muzikanten/" + strconv.FormatInt(cs[i].ID, 10) + "/photo?v=" + strconv.FormatInt(cs[i].PhotoV, 10)
+		}
 	}
 	writeJSON(w, http.StatusOK, cs)
+}
+
+// cardPhoto: the picture of a Muzikantkaart that is on with "Foto tonen":
+// the member avatar of the first band shown on it. For whoever may see the
+// cards (lid and invaller), never to someone who blocked that person.
+func (s *server) cardPhoto(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	acct, mime, b, v, err := s.st.CardPhoto(r.Context(), id)
+	if acct != 0 && s.st.BlockedBy(r.Context(), member(r).Account, acct) {
+		writeErr(w, http.StatusForbidden, "not for you")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no picture")
+		return
+	}
+	serveSocialImage(w, r, mime, b, v)
 }
