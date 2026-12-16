@@ -111,7 +111,7 @@ func (s *Store) ClaimPairing(ctx context.Context, ticket string) (string, error)
 	if ws == 0 {
 		return "", ErrNotFound // no band left
 	}
-	tok, err := newSession(ctx, tx, acct.Int64, ws)
+	tok, err := newSession(ctx, tx, acct.Int64, ws, false) // pairing is not a fresh sign-in
 	if err != nil {
 		return "", err
 	}
