@@ -27,7 +27,7 @@ const (
 )
 
 type liveEvent struct {
-	Type   string          `json:"type"`             // changed | presence | relay
+	Type   string          `json:"type"`             // changed | presence | relay | job | stage
 	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | played | ...
 	Path   string          `json:"path,omitempty"`   // the API path that changed
 	By     string          `json:"by,omitempty"`     // display name
@@ -81,7 +81,6 @@ type liveConn struct {
 }
 
 type hub struct {
-	stage   stageLeads
 	mu      sync.Mutex
 	conns   map[*liveConn]struct{}
 	closing chan struct{}

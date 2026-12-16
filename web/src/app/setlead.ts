@@ -12,7 +12,7 @@ interface Stage {
 type Mode = 'watch' | 'lead' | 'follow' | 'paused';
 interface Session extends Stage {
   who:string; url:string; cue?:Cue; mode:Mode; connected:boolean;
-  busy:boolean; queued:boolean; last:number; names:Map<number,string>;
+  busy:boolean; queued:boolean; stopping?:boolean; last:number; names:Map<number,string>;
 }
 let active:Session | undefined;
 let timer=0, moved=0;
@@ -42,7 +42,11 @@ function accept(s:Session,c:Cue,reset=false) {
 }
 async function request(s:Session, action='', reset=false) {
   if (!current(s)) return;
-  if (s.busy) { if (action==='beat') s.queued=true; return }
+  if (s.busy) {
+    if (action==='beat') s.queued=true;
+    if (action==='stop') s.stopping=true;
+    return;
+  }
   s.busy=true;
   const before=s.cue;
   const body=action?{action,base:s.cue?.seq || 0,rev:s.rev,...s.position()}:undefined;
@@ -68,7 +72,10 @@ async function request(s:Session, action='', reset=false) {
     s.last=Date.now();
   }
   paint(s);
-  if (s.queued) { s.queued=false; if (r.ok && s.mode==='lead') void request(s,'beat') }
+  if (s.stopping) {
+    s.stopping=s.queued=false;
+    if (s.mode==='lead') void request(s,'stop');
+  } else if (s.queued) { s.queued=false; if (r.ok && s.mode==='lead') void request(s,'beat') }
 }
 function release(s:Session,c:Cue) {
   if (owner()!==s.who || c.leader!==app.me?.id) return;

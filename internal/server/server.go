@@ -28,6 +28,7 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
+	stage  stageLeads
 	st     *store.Store
 	app    []byte
 	build  string // the bundle's identity (about.go buildID), in the page and /api/status
