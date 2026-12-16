@@ -1,0 +1,379 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// The band page, signed in (DESIGN §6.5, docs/SOCIAL.md §6). A lid edits it
+// in Band → Profiel; other signed-in bands see it on /overleg/band/{id}.
+//
+//	GET /api/band/page                   the editor: page, gigs, takes, names, whether a public page may be on
+//	PUT /api/band/page                   {region, genres, links, public{on, bio, links, logo, gigs, takes, indexable}} (lid)
+//	PUT /api/band/page/gigs/{id}         {shared, public}: a confirmed gig (lid)
+//	PUT /api/band/page/takes/{id}        {pinned?, public?, own_work?}: a published take (lid); public needs own_work
+//	PUT /api/band/page/name              {on}: my own name on the public page (me only)
+//	GET /api/directory/{id}/logo         another band's logo, when its card is visible
+//	GET /api/directory/{id}/takes/{take}/audio  a take another band pinned (Range)
+//
+// The public page itself is publicpage.go.
+
+func (s *server) bandPageRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/band/page", s.auth(s.getBandPage))
+	mux.Handle("PUT /api/band/page", s.auth(s.putBandPage))
+	mux.Handle("PUT /api/band/page/gigs/{id}", s.auth(s.putPageGig))
+	mux.Handle("PUT /api/band/page/takes/{id}", s.auth(s.putPageTake))
+	mux.Handle("PUT /api/band/page/name", s.auth(s.putPageName))
+	mux.Handle("GET /api/directory/{id}/logo", s.auth(s.cardLogo))
+	mux.Handle("GET /api/directory/{id}/takes/{take}/audio", s.auth(s.cardTakeAudio))
+	mux.Handle("GET /api/me/muzikantkaart", s.auth(s.getCard))
+	mux.Handle("PUT /api/me/muzikantkaart", s.auth(s.putCard))
+	mux.Handle("GET /api/muzikanten", s.auth(s.listCards))
+}
+
+// publicRefused: why this band may not have a public page ("" when it may).
+func (s *server) publicRefused(r *http.Request, ws int64) string {
+	if s.publicOff {
+		return "server" // -public-pages=false
+	}
+	if !s.st.MayPublic(r.Context(), ws) {
+		return "plan"
+	}
+	return ""
+}
+
+func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	ws := m.Workspace.ID
+	p, err := s.st.BandPageOf(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	gigs, err := s.st.PageGigs(ctx, ws, false, false)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	takes, err := s.st.PageTakes(ctx, ws, true)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	names, _ := s.st.PublicNames(ctx, ws)
+	refused := s.publicRefused(r, ws)
+	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": s.st.ShowsName(ctx, m.ID),
+		"public_allowed": refused == "", "public_refused": refused}
+	if p.Public.On && p.Public.Slug != "" && refused == "" {
+		out["public_url"] = "/p/" + p.Public.Slug
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+var linkHosts = map[string][]string{
+	"spotify":   {"open.spotify.com", "spotify.com", "spotify.link"},
+	"bandcamp":  {"bandcamp.com"},
+	"youtube":   {"youtube.com", "youtu.be", "music.youtube.com"},
+	"instagram": {"instagram.com"},
+}
+
+// cleanBandLink: an http(s) URL; for a named service, on that service's host.
+func cleanBandLink(kind, v string) (string, bool) {
+	v, ok := cleanLink(v)
+	if !ok || v == "" {
+		return v, ok
+	}
+	hosts := linkHosts[kind]
+	if hosts == nil {
+		return v, true
+	}
+	u, _ := url.Parse(v)
+	h := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	for _, x := range hosts {
+		if h == x || strings.HasSuffix(h, "."+x) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// cleanList: at most n short, distinct, non-empty entries.
+func cleanList(in []string, n, max int) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, v := range in {
+		v = cleanName(v, max)
+		k := strings.ToLower(v)
+		if v == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, v)
+		if len(out) == n {
+			break
+		}
+	}
+	return out
+}
+
+func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
+	var req store.BandPage
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if req.Region != "" && regionName(req.Region) == "" {
+		writeErr(w, http.StatusBadRequest, "unknown region")
+		return
+	}
+	req.Genres = cleanList(req.Genres, 6, 30)
+	for kind, v := range map[string]*string{"spotify": &req.Links.Spotify, "bandcamp": &req.Links.Bandcamp, "youtube": &req.Links.YouTube, "instagram": &req.Links.Instagram, "website": &req.Links.Website} {
+		c, ok := cleanBandLink(kind, *v)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid link", "link": kind})
+			return
+		}
+		*v = c
+	}
+	if req.Public.On {
+		if why := s.publicRefused(r, m.Workspace.ID); why != "" {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "public pages are off", "refused": why})
+			return
+		}
+	}
+	p, err := s.st.SaveBandPage(r.Context(), m, req)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) putPageGig(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct{ Shared, Public bool }
+	if !readJSON(w, r, &req) {
+		return
+	}
+	err := s.st.MarkGig(r.Context(), member(r), id, req.Shared || req.Public, req.Public)
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, "only a confirmed gig")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) putPageTake(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	// Each field is optional: what is left out keeps its value.
+	var req struct {
+		Pinned  *bool `json:"pinned"`
+		Public  *bool `json:"public"`
+		OwnWork *bool `json:"own_work"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	pinned, public, own := s.st.TakeMarks(r.Context(), m.Workspace.ID, id)
+	for _, x := range []struct {
+		v   *bool
+		dst *bool
+	}{{req.Pinned, &pinned}, {req.Public, &public}, {req.OwnWork, &own}} {
+		if x.v != nil {
+			*x.dst = *x.v
+		}
+	}
+	err := s.st.MarkTake(r.Context(), m, id, pinned, public, own)
+	if errors.Is(err, store.ErrConflict) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "public needs own_work", "own_work": true})
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) putPageName(w http.ResponseWriter, r *http.Request) {
+	var req struct{ On bool }
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.st.SetPublicName(r.Context(), member(r), req.On); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------- another band's page ----------
+
+// pageShown: m may see band other's page extras (its card is visible, and it
+// listed itself in the directory or shares a space with m's band).
+func (s *server) pageShown(r *http.Request, other int64) (store.Profile, bool) {
+	p, err := s.st.BandCard(r.Context(), member(r), other)
+	if err != nil {
+		return p, false
+	}
+	return p, pageVisible(p)
+}
+
+func pageVisible(p store.Profile) bool {
+	return p.State != "blocked" && (p.Listed || p.State == "connected")
+}
+
+// bandCardOut: the card plus the band page (bio, region, genres, links,
+// shared gigs, pinned takes) when the band lets m's band see it.
+func (s *server) bandCardOut(r *http.Request, p store.Profile, extras bool) map[string]any {
+	out := map[string]any{"band": p.Band, "name": p.Name, "listed": p.Listed, "city": p.City, "style": p.Style, "about": p.About,
+		"state": p.State, "connection": p.Conn, "shared": p.Shared, "space": p.Space, "badges": p.Badges, "contact": p.Contact}
+	if !extras {
+		return out
+	}
+	ctx := r.Context()
+	b, _ := s.st.Band(ctx, p.Band)
+	pg, _ := s.st.BandPageOf(ctx, p.Band)
+	gigs, _ := s.st.PageGigs(ctx, p.Band, true, false)
+	takes, _ := s.st.PageTakes(ctx, p.Band, false)
+	pinned := []map[string]any{}
+	for _, t := range takes {
+		if t.Pinned {
+			pinned = append(pinned, map[string]any{"id": t.ID, "name": t.Name, "day": t.Day, "duration": t.Duration,
+				"audio": "/api/directory/" + strconv.FormatInt(p.Band, 10) + "/takes/" + strconv.FormatInt(t.ID, 10) + "/audio"})
+		}
+	}
+	out["bio"], out["logo"], out["region"], out["region_name"], out["genres"], out["links"] = b.Bio, b.Logo, pg.Region, regionName(pg.Region), pg.Genres, pg.Links
+	out["gigs"], out["takes"] = gigs, pinned
+	return out
+}
+
+func (s *server) cardLogo(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if _, shown := s.pageShown(r, id); !shown {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	mime, b, v, err := s.st.BandLogo(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no logo")
+		return
+	}
+	serveImage(w, r, mime, b, v)
+}
+
+func (s *server) cardTakeAudio(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	take, err := strconv.ParseInt(r.PathValue("take"), 10, 64)
+	if _, shown := s.pageShown(r, id); err != nil || !shown || s.recDir == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	t, rec, err := s.st.PageTake(r.Context(), id, take)
+	if err != nil || !t.Pinned {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	s.serveTakeFile(w, r, rec)
+}
+
+// serveTakeFile streams a take's file with Range support, never cached.
+func (s *server) serveTakeFile(w http.ResponseWriter, r *http.Request, rec store.Recording) {
+	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "file missing")
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", rec.Mime)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
+}
+
+// ---------- the Muzikantkaart ----------
+
+func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	c, err := s.st.Card(r.Context(), m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if c.ID == 0 && c.Name == "" {
+		c.Name = m.DisplayName
+	}
+	bs, _ := s.st.Bands(r.Context(), m.Account)
+	bands := []store.CardBand{}
+	for _, b := range bs {
+		if b.Tier != store.TierWacht {
+			bands = append(bands, store.CardBand{ID: b.ID, Name: b.Name})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"card": c, "bands": bands})
+}
+
+func (s *server) putCard(w http.ResponseWriter, r *http.Request) {
+	var req store.MusicianCard
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if req.Region != "" && regionName(req.Region) == "" {
+		writeErr(w, http.StatusBadRequest, "unknown region")
+		return
+	}
+	req.Name = cleanName(req.Name, 40)
+	if req.Name == "" {
+		req.Name = m.DisplayName
+	}
+	req.Instruments = cleanList(req.Instruments, 8, 30)
+	req.Genres = cleanList(req.Genres, 6, 30)
+	req.Availability = cleanBio(req.Availability, 200)
+	req.About = cleanBio(req.About, 400)
+	if req.Bands == nil {
+		req.Bands = []int64{}
+	}
+	c, err := s.st.SaveCard(r.Context(), m.Account, req)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
+	cs, err := s.st.Cards(r.Context(), member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for i := range cs {
+		cs[i].RegionName = regionName(cs[i].Region)
+	}
+	writeJSON(w, http.StatusOK, cs)
+}

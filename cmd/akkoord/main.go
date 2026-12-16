@@ -47,6 +47,7 @@ func main() {
 		mediaQuota := flag.Int64("media-band-quota", server.DefaultMediaQuotaGB, "photos and videos per band in GB (0: no limit; lids are warned at 80%)")
 		mediaURL := flag.String("media-url", "", "separate media origin that bypasses the CDN, e.g. https://media.example (off by default; media URLs get signed short-lived tokens)")
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
+		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
 		flag.Parse()
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
@@ -64,7 +65,7 @@ func main() {
 				slog.Info("ffmpeg found: recordings get proxies, peaks and server renders", "ffmpeg", ff, "ffprobe", fp)
 			}
 			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL))
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages))
 		}
 	}
 	if err != nil {

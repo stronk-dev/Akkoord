@@ -81,12 +81,12 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin
-web/src/app/ik.ts               band bands offline embed signin admin
+web/src/app/band.ts             band bands tiers social played admin signin profile
+web/src/app/ik.ts               band bands offline embed signin admin profile
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin
+web/src/app/beheer.ts           admin profile
 web/src/app/tiers.ts            tiers
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band
@@ -95,8 +95,8 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage
-internal/server/admin.go        admin
-internal/store/admin.go         admin
+internal/server/admin.go        admin profile
+internal/store/admin.go         admin profile
 internal/server/bandprofile.go  social bands admin band
 internal/store/bandprofile.go   social bands admin band
 internal/server/bandrequests.go admin bands
@@ -108,7 +108,7 @@ internal/store/links.go         band bands signin
 internal/store/invites.go       band bands signin admin
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage
+internal/server/tiers.go        tiers social band nightpage profile
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -230,7 +230,7 @@ web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers
+web/src/app/talkview.ts         social review bands admin tiers profile
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs
 web/src/app/convcards.ts        social review recordings songrecs player
@@ -244,9 +244,19 @@ internal/store/planner.go       availability overleg played band tiers social pr
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin
-internal/server/spaces.go       social review bands
-internal/store/spaces.go        social review bands
+internal/server/spaces.go       social review bands profile
+internal/store/spaces.go        social review bands profile
 internal/server/cards.go        social review recordings songrecs nightpage
 internal/store/conversations.go social review overleg recordings bands search songrecs
 internal/store/messages.go      social review overleg recordings songrecs
 internal/store/notices.go       social bands recordings songrecs
+
+# ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.5) -----
+web/src/app/bandpage.ts         profile band
+web/src/app/muzikant.ts         profile
+web/src/app/regions.ts          profile
+internal/server/bandpage.go     profile social
+internal/server/publicpage.go   profile
+internal/server/regions.go      profile
+internal/store/bandpage.go      profile
+internal/store/muzikant.go      profile

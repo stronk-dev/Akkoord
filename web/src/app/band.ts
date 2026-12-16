@@ -1,5 +1,5 @@
 // Band: the band's own profile. Header (logo, name, bio) and three tabs:
-//   /band                    Profiel           members gallery, bio, statistiek
+//   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts)
 //   /band/leden              Leden             members with roles, invite, approvals, remove
 //   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
@@ -18,6 +18,7 @@ import { directorySettings } from './talkview.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
+import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier }
 interface Band { id: number; name: string; bio: string; logo?: number }
@@ -38,6 +39,7 @@ export async function showBand(t: BandTab | 'statistiek' = 'profiel') {
   document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : 'Band') + ' · Akkoord';
   draw();
   await load();
+  if (t === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
 }
 
 async function load() {
@@ -112,7 +114,7 @@ function header(me: NonNullable<typeof app.me>) {
   return `<header class="bhead">${bandLogo(b, 88)}<div class="bhtext">
       <h2 id="bName">${esc(b.name)}</h2>
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'profiel' ? '' : '<a href="/band">Schrijf er een</a>'}</p>`}
-      <div class="bslot" data-slot="directory" hidden></div><!-- directory branch: city · style · "vindbaar in de bandgids" -->
+      <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">
@@ -186,16 +188,18 @@ function draw() {
   }
   if (root.dataset.member !== String(me.id)) {
     root.dataset.member = String(me.id);
-    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div>`;
+    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div>`;
+    initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
   draftBio = editing && ta ? ta.value : editing ? draftBio : null;
   put($('bHeadBox'), header(me));
+  fillFacts();
   if (!(editing && $('bProf').querySelector('#bEdit textarea:focus'))) put($('bProf'), profilePane(me));
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   if (open()) {
     refreshAccess();

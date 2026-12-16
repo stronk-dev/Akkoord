@@ -89,6 +89,9 @@ var lidOnly = []string{
 	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
 	"PUT /api/spaces/{id}/items/{item}/copyable",
+	// The band page and its public version (bandpage.go). My own name on it
+	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
+	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 }

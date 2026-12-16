@@ -487,11 +487,12 @@ type Plan struct {
 	StorageMB  int64  `json:"storage_mb"`
 	MediaMB    int64  `json:"media_mb"`
 	MayInvite  bool   `json:"may_invite"`
+	MayPublic  bool   `json:"may_public"` // a public band page (migration 0033)
 	Bands      int    `json:"bands"`
 }
 
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
 		FROM plans p ORDER BY p.key = 'basis' DESC, p.key`)
 	if err != nil {
 		return nil, err
@@ -500,7 +501,7 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	out := []Plan{}
 	for rows.Next() {
 		var p Plan
-		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.Bands); err != nil {
+		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.Bands); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -518,12 +519,12 @@ func (s *Store) SavePlan(ctx context.Context, a Actor, p Plan) error {
 		p.Label = p.Key
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO plans(key, label, max_members, storage_mb, media_mb, may_invite) VALUES (?,?,?,?,?,?)
-			ON CONFLICT(key) DO UPDATE SET label = excluded.label, max_members = excluded.max_members, storage_mb = excluded.storage_mb, media_mb = excluded.media_mb, may_invite = excluded.may_invite`,
-			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO plans(key, label, max_members, storage_mb, media_mb, may_invite, may_public) VALUES (?,?,?,?,?,?,?)
+			ON CONFLICT(key) DO UPDATE SET label = excluded.label, max_members = excluded.max_members, storage_mb = excluded.storage_mb, media_mb = excluded.media_mb, may_invite = excluded.may_invite, may_public = excluded.may_public`,
+			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic); err != nil {
 			return err
 		}
-		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: leden %d, opslag %d MB, media %d MB, uitnodigen %v", p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite))
+		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: leden %d, opslag %d MB, media %d MB, uitnodigen %v, openbare pagina %v", p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic))
 	})
 }
 
