@@ -140,7 +140,7 @@ func liveFor(tier string, ev liveEvent) bool {
 		return false
 	}
 	switch ev.Topic {
-	case "band", "members", "settings", "bands":
+	case "band", "members", "settings", "bands", "status":
 		return true
 	case "planner", "recordings", "notices", "talk", "media": // media: its own audience (mediaAudience) decides further
 		return tier == store.TierAanhang

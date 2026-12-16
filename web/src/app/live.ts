@@ -21,6 +21,9 @@ export const onPresence = (f: () => void) => { presenceSubs.push(f) };
 
 /** Listen to events from others (own echoes are dropped). */
 export const onLive = (f: (e: LiveEvent) => void) => { subs.push(f) };
+const openSubs: Array<() => void> = [];
+/** Called each time the stream (re)connects, e.g. after a server restart. */
+export const onLiveOpen = (f: () => void) => { openSubs.push(f) };
 /** Who else has the app open, per page. */
 export const presence = () => here;
 
@@ -36,6 +39,7 @@ function open() {
   if (!app.me || document.hidden || typeof EventSource === 'undefined') return;
   loadMembers();
   es = new EventSource(bp(`/api/live?client=${clientId}&where=${encodeURIComponent(path())}`));
+  es.onopen = () => { for (const f of openSubs) f() };
   es.onmessage = m => {
     let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
     if (e.type === 'presence') { here = e.here ?? []; drawPresence(); for (const f of presenceSubs) f() }

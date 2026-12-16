@@ -27,6 +27,9 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   unpause -what invites|join|bands|requests
   access -mode open|allowlist
   set [-bands-per-week N] [-pow-bits N]
+The bar on every page (deploy.sh sets one during a deploy):
+  notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
+  notice -clear                 take it away
 Bands and plans:
   bands                         members, storage, plan, allowlist, pause, badges
   band -id N [-plan KEY] [-allow | -disallow] [-status active|grace|readonly [-reason admin|plan] [-note TEXT]] [-badges beheer,officieel,…]
@@ -75,6 +78,8 @@ func admin(args []string) error {
 	mediaMB := fs.Int64("media-mb", 0, "0: no limit")
 	mayInvite := fs.Bool("invite", true, "bands on this plan may invite")
 	n := fs.Int("n", 50, "entries")
+	minutes := fs.Int("minutes", 0, "notice: ends by itself after this many minutes (0: until cleared)")
+	clear := fs.Bool("clear", false, "notice: take it away")
 	fs.Parse(args[1:])
 
 	ctx := context.Background()
@@ -129,6 +134,23 @@ func admin(args []string) error {
 			fmt.Fprintf(tw, "pause %s\t%s\t%s\n", p, map[bool]string{true: "ON", false: "off"}[x.On], x.Message)
 		}
 		fmt.Fprintf(tw, "access\t%s\t\nbands per week\t%d\t\nproof of work\t%d bits\t\n", c.Access, c.BandsPerWeek, c.PowBits)
+		if b := st.Broadcast(ctx); b != nil {
+			fmt.Fprintf(tw, "notice\t%s\t%s\n", b.Message, map[bool]string{true: "", false: "until " + time.Unix(b.Until, 0).Format(time.DateTime)}[b.Until == 0])
+		}
+	case "notice":
+		if *clear {
+			*msg = ""
+		} else if strings.TrimSpace(*msg) == "" {
+			return errors.New("notice: -message TEXT, or -clear")
+		}
+		var until int64
+		if *minutes > 0 && *msg != "" {
+			until = time.Now().Add(time.Duration(*minutes) * time.Minute).Unix()
+		}
+		if err := st.SetNotice(ctx, a, strings.TrimSpace(*msg), until); err != nil {
+			return err
+		}
+		fmt.Println(map[bool]string{true: "notice cleared", false: "notice set"}[*msg == ""])
 	case "pause", "unpause":
 		if err := st.SetPause(ctx, a, *what, cmd == "pause", *msg); err != nil {
 			return err

@@ -61,7 +61,7 @@ let pairing: { ticket: string; stop: boolean } | null = null;
 export function drawLogin() {
   style();
   let el = document.getElementById('loginCard');
-  const show = !app.me && !dismissed && !/^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$/.test(here()) && $('inbox').hidden;
+  const show = !app.me && !dismissed && !/^\/(i|d|s|ruimte|koppel)\/|^\/(aanvragen|over|afspraken|nieuw)\/?$/.test(here()) && $('inbox').hidden;
   if (!show) { if (el) el.hidden = true; stopAutofill(); if (!app.me && pairing) stopPairing(); return }
   if (!el) {
     el = document.createElement('section');
