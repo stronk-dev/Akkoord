@@ -135,6 +135,7 @@ try {
   check(await S.until(`return !!document.querySelector('#smContact textarea')`), 'Contact opnemen: a message form');
   check(await S.ev(`return document.getElementById('inspB').textContent.includes('geen verzoek nodig')`), 'the form says there is no request step');
   check(await S.ev(`return document.querySelector('#smContact .pairpick input:checked')?.value==='pair'&&document.querySelector('#smContact .pairpick').textContent.includes('Met onze bands')`), 'Contact opnemen: the chooser, "Alleen wij tweeën" chosen');
+  check(await S.ev(`const label=document.querySelector('#smContact input[value=bands]').closest('label').textContent;return label.includes('Koperkapel') && label.includes('Uilen') && !label.includes('jouw band')`), 'the shared room names both participating bands');
   await shot(S, 1440, 900, 'samen-chooser-1440.png'); await shot(S, 390, 844, 'samen-chooser-390.png'); await S.size(1280, 900);
   await S.ev(`const f=document.getElementById('smContact');f.elements.text.value='Zin in een sessie volgende week?';f.requestSubmit()`);
   check(await S.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Zin in een sessie volgende week?')&&!!document.querySelector('.tkdirect')`, 10000), 'Sanne lands in the new 1-on-1 with her message', await S.ev(`return location.pathname+' | '+(document.getElementById('toast')?.textContent||'')+' | '+(document.querySelector('#vTalk .tkmain')?.textContent||'').slice(0,300)`));

@@ -11,7 +11,7 @@ import { switchTo } from './bands.ts';
 import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 import { knowsHint, type Knows } from './repertoire.ts';
 
-export interface SamenPerson { member: number; name: string; band: string; instrument?: string; ticked: boolean; mutual: boolean; hidden?: boolean; space?: number; conv?: number; knows?: Knows }
+export interface SamenPerson { member: number; name: string; band: string; my_band?: string; instrument?: string; ticked: boolean; mutual: boolean; hidden?: boolean; space?: number; conv?: number; knows?: Knows }
 export interface Samen { open: boolean; closes?: string; people: SamenPerson[] }
 
 const CSS = `
@@ -119,7 +119,7 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
       const box = inspector(`Contact met ${p.name}`);
       box.innerHTML = `<form class="form" id="smContact">
         <p class="small">Jullie vinkten elkaar allebei aan, dus er is geen verzoek nodig. Jouw bericht staat er als eerste in.</p>
-        ${pairFields({ other: `${p.name} · ${p.band}`, mine: 'jouw band', theirs: p.band })}
+        ${pairFields({ other: `${p.name} · ${p.band}`, mine: p.my_band || 'jouw band', theirs: p.band })}
         <label class="field">Bericht <textarea name="text" rows="4" maxlength="500" required>Leuk gespeeld bij de jam! Zin om nog eens samen te spelen?</textarea></label>
         <div class="actions"><button class="pri" type="submit">${icon('send')} Versturen</button></div></form>`;
       const f = box.querySelector<HTMLFormElement>('#smContact')!;

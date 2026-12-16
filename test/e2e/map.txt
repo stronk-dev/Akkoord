@@ -98,6 +98,8 @@ web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline offlinenext bands
+internal/server/offline.go      offline offlinenext bands
+internal/store/offline.go       offline offlinenext bands
 web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
