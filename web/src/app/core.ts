@@ -37,7 +37,7 @@ export function bp(path: string): string {
 }
 /** An app path for this tab's band: /b/{slug}/… (public link pages stay as they are). */
 export function pagePath(path: string): string {
-  if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|ruimte|koppel)\//.test(path)) return path;
+  if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path)) return path;
   return '/b/' + bandSlug + (path === '/' ? '' : path);
 }
 for (const k of ['pushState', 'replaceState'] as const) {

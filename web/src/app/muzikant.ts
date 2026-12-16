@@ -1,0 +1,61 @@
+// The Muzikantkaart (DESIGN §6.6, docs/social/01 §2.4): one per account, off
+// by default, edited in Ik → Muzikantkaart (/ik/muzikantkaart). Others who
+// are signed in see it in social places (Bands zoeken → Muzikanten, and any
+// place that calls musicianCard). Initials of the chosen name, never the
+// account picture; other bands only when ticked.
+
+import { $, api, esc, toast } from './core.ts';
+import { icon } from './icons.ts';
+import { avatarColor, initials } from './avatar.ts';
+import { regionOptions } from './regions.ts';
+
+export interface PublicCard { id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string; bands: { id: number; name: string }[]; mine?: boolean }
+interface MyCard { on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[] }
+
+/** A card as others see it (initials, never a photo). */
+// TODO(report): a Melden item (reportButton('card', c.id), web/src/app/report.ts by T) once the trust layer lands.
+export function musicianCard(c: PublicCard) {
+  const facts = [c.instruments.join(', '), c.region_name, c.genres.join(', ')].filter(Boolean).join(' · ');
+  return `<div class="mkcard" data-card="${c.id}"><span class="av mkav" aria-hidden="true" style="--s:40px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>
+    <span class="grow"><b>${esc(c.name)}</b>${c.mine ? ' <span class="small">(jij)</span>' : ''}${facts ? `<br><span class="small">${esc(facts)}</span>` : ''}
+    ${c.availability ? `<br><span class="small">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<br><span class="small">${esc(c.about)}</span>` : ''}
+    ${c.bands.length ? `<br><span class="small">Speelt in ${c.bands.map(b => `<a href="/overleg/band/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span></div>`;
+}
+
+/** The list for a social place: every card that is on. */
+export async function musicianList(el: HTMLElement) {
+  const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
+  if (!r.ok) { el.innerHTML = ''; return }
+  el.innerHTML = r.j.length ? `<ul class="tkcards" id="mkList">${r.j.map(c => `<li>${musicianCard(c)}</li>`).join('')}</ul>`
+    : '<p class="small" id="mkList">Nog niemand heeft een Muzikantkaart aangezet. Zet de jouwe aan onder <a href="/ik/muzikantkaart">Ik → Muzikantkaart</a>.</p>';
+}
+
+const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
+
+export async function showCardEditor() {
+  const el = $('ikCard');
+  const r = await api<{ card: MyCard; bands: { id: number; name: string }[] }>('GET', '/api/me/muzikantkaart');
+  if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">De Muzikantkaart is er voor leden en invallers.</p>'; return }
+  const c = r.j.card, bands = r.j.bands;
+  el.innerHTML = `<h2>Muzikantkaart</h2>
+    <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem, bijvoorbeeld onder Bands zoeken. Standaard staat hij uit. Hij toont je beginletters, nooit je foto, en alleen de bands die je hieronder aanvinkt.</p>
+    <form id="mkForm" class="form">
+      <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
+      <label class="field"><span>Naam op de kaart</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
+      <label class="field"><span>Instrumenten</span><input name="instruments" maxlength="200" value="${esc(c.instruments.join(', '))}" placeholder="bv. bas, zang"></label>
+      <label class="field"><span>Regio</span><select name="region">${regionOptions(c.region)}</select></label>
+      <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="bv. folk, funk"></label>
+      <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je planner.</span></label>
+      <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
+      <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
+      <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
+    </form>`;
+  $('mkForm').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement, v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
+    const body = { on: $<HTMLInputElement>('mkOn').checked, name: v('name'), instruments: list(v('instruments')), region: v('region'), genres: list(v('genres')),
+      availability: v('availability'), about: v('about'), bands: [...f.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value) };
+    const s = await api('PUT', '/api/me/muzikantkaart', body);
+    toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
+  };
+}
