@@ -2,12 +2,14 @@
 // requests waiting for you (accept, ignore or block), the ones you sent,
 // the people you blocked, and two switches: take contact requests, and be
 // findable on your bands' cards in the band directory. Also says it when
-// your account is new (probation), frozen, or marked jonger dan 16.
-import { api, esc, toast, nav, arm } from './core.ts';
+// your account is new (probation), frozen, or marked jonger dan 16. A third
+// switch is for the band: whether it sees which page you have open and what
+// you do there (presence detail, live.ts; on by default).
+import { api, app, esc, toast, nav, arm } from './core.ts';
 import { icon } from './icons.ts';
-import { onLive } from './live.ts';
+import { onLive, whereChanged } from './live.ts';
 
-interface Privacy { contact_open: boolean; findable: boolean; minor?: boolean; probation_until?: number; frozen_until?: number }
+interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; minor?: boolean; probation_until?: number; frozen_until?: number }
 interface Block { member: number; name: string; at: number }
 interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; at: number; incoming: boolean }
 interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[] }
@@ -32,6 +34,8 @@ export async function showPrivacy(el: HTMLElement) {
     <h3>Contact</h3>
     <label class="pvsw"><input type="checkbox" id="pvOpen"${p.contact_open ? ' checked' : ''}> <span><b>Contactverzoeken ontvangen</b><br><span class="small">Van muzikanten op deze server met wie je nog geen band of ruimte deelt.</span></span></label>
     <label class="pvsw"><input type="checkbox" id="pvFind"${p.findable ? ' checked' : ''}${p.minor ? ' disabled' : ''}> <span><b>Vindbaar op de bandkaart</b><br><span class="small">Op de kaart van je bands in de bandgids (als je band daarin staat) met je naam en instrument, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.</span></span></label>
+    <h3>In je band</h3>
+    <label class="pvsw"><input type="checkbox" id="pvWhere"${p.show_where ? ' checked' : ''}> <span><b>Laat mijn band zien waar ik ben in Akkoord</b><br><span class="small">Bovenin zien je bandgenoten welke pagina je open hebt (een liedje, setlijst, opname of kanaal, alleen als ze dat zelf ook kunnen openen) en of je bewerkt, meespeelt, opneemt of luistert. Staat dit uit, dan zien ze alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.</span></span></label>
     <h3>Verzoeken voor jou (${incoming.length})</h3>
     ${incoming.length ? `<p class="small">Accepteren opent een gedeelde ruimte tussen jullie bands, met dit bericht als eerste: de leden en invallers van beide bands lezen mee.</p>` : ''}
     <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}"><div class="grow"><b>${esc(c.from ?? '')}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span><p class="pvtext">${esc(c.text)}</p></div>
@@ -61,6 +65,7 @@ export function initPrivacy(visible: () => boolean) {
     const t = e.target as HTMLInputElement;
     if (t.id === 'pvOpen') put({ contact_open: t.checked });
     if (t.id === 'pvFind') put({ findable: t.checked });
+    if (t.id === 'pvWhere') { if (app.me) app.me.hide_where = !t.checked; put({ show_where: t.checked }).then(whereChanged) }
   });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pv]');
@@ -102,5 +107,10 @@ export function initPrivacy(visible: () => boolean) {
       }
     }
   });
-  onLive(e => { if (e.type === 'changed' && e.topic === 'privacy' && visible() && root) showPrivacy(root) });
+  onLive(e => {
+    if (e.type !== 'changed' || e.topic !== 'privacy') return;
+    // Another device of mine flipped the presence switch: this page follows.
+    api<Data>('GET', '/api/me/privacy', undefined, true).then(r => { if (r.ok && app.me && !!app.me.hide_where === r.j.privacy.show_where) { app.me.hide_where = !r.j.privacy.show_where; whereChanged() } });
+    if (visible() && root) showPrivacy(root);
+  });
 }

@@ -128,6 +128,7 @@ func (s *Store) SetMinor(ctx context.Context, by Member, member int64, on bool) 
 type Privacy struct {
 	ContactOpen    bool  `json:"contact_open"`
 	Findable       bool  `json:"findable"`
+	ShowWhere      bool  `json:"show_where"`      // the band sees which page you have open (presence detail)
 	Minor          bool  `json:"minor,omitempty"` // a lid marked one of your members jonger dan 16
 	ProbationUntil int64 `json:"probation_until,omitempty"`
 	FrozenUntil    int64 `json:"frozen_until,omitempty"`
@@ -135,16 +136,24 @@ type Privacy struct {
 
 func (s *Store) PrivacyOf(ctx context.Context, acct int64) Privacy {
 	var p Privacy
-	s.DB.QueryRowContext(ctx, `SELECT contact_open, findable FROM accounts WHERE id = ?`, acct).Scan(&p.ContactOpen, &p.Findable)
+	s.DB.QueryRowContext(ctx, `SELECT contact_open, findable, show_where FROM accounts WHERE id = ?`, acct).Scan(&p.ContactOpen, &p.Findable, &p.ShowWhere)
 	p.Minor = s.MinorAccount(ctx, acct)
 	p.ProbationUntil = s.ProbationUntil(ctx, acct)
 	p.FrozenUntil = s.FrozenUntil(ctx, acct)
 	return p
 }
 
-func (s *Store) SetPrivacy(ctx context.Context, acct int64, contactOpen, findable bool) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE accounts SET contact_open = ?, findable = ? WHERE id = ?`, contactOpen, findable, acct)
+func (s *Store) SetPrivacy(ctx context.Context, acct int64, p Privacy) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE accounts SET contact_open = ?, findable = ?, show_where = ? WHERE id = ?`, p.ContactOpen, p.Findable, p.ShowWhere, acct)
 	return err
+}
+
+// ShowWhere: the person lets their band see which page they have open
+// (presence detail, on by default). Unknown accounts show nothing.
+func (s *Store) ShowWhere(ctx context.Context, acct int64) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT show_where FROM accounts WHERE id = ?`, acct).Scan(&ok)
+	return ok
 }
 
 // ---------- person blocks ----------

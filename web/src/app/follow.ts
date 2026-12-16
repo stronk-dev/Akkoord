@@ -24,6 +24,7 @@ import { songReference } from './recordings.ts';
 import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
 import { loopJump, RATES, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
+import { setDoing } from './live.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
 export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number }
@@ -198,6 +199,7 @@ function tick() {
   const mi = tl.findIndex(x => !x.timed);
   $('dkMark').textContent = mi >= 0 ? tl[mi].name : '';
   const p = playing() || busy;
+  setDoing('play', playing()); // presence: "Anna speelt mee"
   const pb = $('dkPlay');
   if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : 'Afspelen') }
 }
@@ -497,7 +499,7 @@ export async function playLink(url: string) {
 }
 export function closeDock() {
   if (!dock) return;
-  stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing();
+  stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
   dock.remove(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;

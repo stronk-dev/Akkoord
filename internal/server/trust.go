@@ -20,7 +20,7 @@ import (
 // days; a lid can mark a member "jonger dan 16".
 //
 //	GET    /api/me/privacy                       {privacy, blocks, incoming, outgoing}
-//	PUT    /api/me/privacy      {contact_open, findable}
+//	PUT    /api/me/privacy      {contact_open, findable, show_where}
 //	GET    /api/person-blocks
 //	POST   /api/person-blocks   {member}          block a person (account level, invisibly)
 //	DELETE /api/person-blocks/{member}
@@ -194,6 +194,7 @@ func (s *server) putPrivacy(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ContactOpen *bool `json:"contact_open"`
 		Findable    *bool `json:"findable"`
+		ShowWhere   *bool `json:"show_where"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -206,9 +207,15 @@ func (s *server) putPrivacy(w http.ResponseWriter, r *http.Request) {
 	if req.Findable != nil {
 		p.Findable = *req.Findable
 	}
-	if err := s.st.SetPrivacy(r.Context(), m.Account, p.ContactOpen, p.Findable); err != nil {
+	if req.ShowWhere != nil {
+		p.ShowWhere = *req.ShowWhere
+	}
+	if err := s.st.SetPrivacy(r.Context(), m.Account, p); err != nil {
 		serverErr(w, err)
 		return
+	}
+	if req.ShowWhere != nil {
+		s.hub.setShowWhere(m.Account, p.ShowWhere)
 	}
 	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "privacy", Client: clientID(r)})
 	writeJSON(w, http.StatusOK, s.st.PrivacyOf(r.Context(), m.Account))

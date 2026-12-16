@@ -30,6 +30,7 @@
 
 import { $, esc, toast, load, store, bp } from './core.ts';
 import { icon } from './icons.ts';
+import { setDoing } from './live.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
 import { toShort, toLong } from '../music/export.ts';
 import { loopTarget, type Range } from '../music/recmarks.ts';
@@ -541,6 +542,7 @@ export function initPlayer() {
     if (ev !== 'play' && shuttleRate) { shuttleRate = null; au.playbackRate = speed } // a pause ends the shuttle
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
     emit('state'); drawMini(); frame(); mediaPosition();
+    setDoing('listen', !au.paused); // presence: "Anna luistert"
   });
   au.addEventListener('timeupdate', tick);
   au.addEventListener('seeked', mediaPosition);
