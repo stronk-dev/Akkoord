@@ -35,9 +35,11 @@ export function bp(path: string): string {
   if (!bandSlug || !path.startsWith('/api/') || ACCOUNT_API.test(path)) return path;
   return '/api/b/' + bandSlug + path.slice(4);
 }
+/** Pages the server serves itself, outside any band (policies, licences): never prefixed. */
+const SERVER_PAGE = /^\/(privacy|huisregels|cookies|licenties)(\/|$|\?|#)/;
 /** An app path for this tab's band: /b/{slug}/… (public link pages stay as they are). */
 export function pagePath(path: string): string {
-  if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path)) return path;
+  if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path) || SERVER_PAGE.test(path)) return path;
   return '/b/' + bandSlug + (path === '/' ? '' : path);
 }
 for (const k of ['pushState', 'replaceState'] as const) {
