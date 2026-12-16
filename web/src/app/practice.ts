@@ -611,7 +611,7 @@ let barSong: number | null = null, sectionsOf: () => string[] = () => [];
 export function practiceSong(id: number | null, sections: () => string[]) {
   sectionsOf = sections;
   let btn = document.getElementById('sPractice');
-  const bar = $('vSongs').querySelector('.sbar');
+  const bar = $('vSongs').querySelector('.song-tools');
   if (!btn && bar) {
     btn = document.createElement('button');
     btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', 'Op mijn werklijst');

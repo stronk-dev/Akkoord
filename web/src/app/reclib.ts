@@ -249,25 +249,26 @@ async function loadArchive(more = false) {
 // ---------- drawing ----------
 function topHtml() {
   return `<div class="rl-top">
-      <h2 class="rl-h"><button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek verbergen" aria-expanded="true" aria-controls="rLib" data-tip="De bibliotheek verbergen: de opname of de editor krijgt de hele breedte">${icon('sidebar')}</button>Opnames <span class="small" id="rlCount"></span></h2>
+      <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
+      <button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek inklappen" aria-expanded="true" aria-controls="rLib" data-tip="Bibliotheek inklappen: de sessie krijgt de hele breedte">${icon('left')}</button>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoeken: liedje, titel, markering, opmerking" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
       <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm${m === 'bronnen' ? ' fullonly' : ''}" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       <div class="seg rl-view" role="group" aria-label="Weergave">${viewBtns()}</div>
-      <label class="small rl-grp">Groeperen <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>per sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>per liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>niet</option></select></label>
-      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')} Filters<b id="rlFiltN"></b></button>
-      <button class="pri fullonly" id="rNew">${icon('upload')} Opname toevoegen</button>
+      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="Filters" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')}<span class="lbl"> Filters</span><b id="rlFiltN"></b></button>
+      <button class="pri fullonly" id="rNew" aria-label="Opname toevoegen">${icon('upload')}<span class="lbl"> Opname toevoegen</span></button>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="Filters">${filtersHtml()}</div>`;
 }
 function viewBtns() {
   const dis = o.group !== 'sessie' ? ' disabled data-tip="Raster: alleen per sessie"' : '';
-  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')} Rijen</button><button class="sm" data-view="grid" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')} Raster</button>`;
+  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" aria-label="Rijen" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')}<span class="lbl"> Rijen</span></button><button class="sm" data-view="grid" aria-label="Raster" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')}<span class="lbl"> Raster</span></button>`;
 }
 function filtersHtml() {
   const songs = host.songs(), sets = host.sets(), ms = host.members();
   const y = new Date().getFullYear();
   const s = (v: unknown, x: unknown) => v === x ? ' selected' : '';
   return `<div class="rl-sheet-h"><b>Filters</b><button class="sm" data-lf="close">Klaar</button></div>
+      <label class="small rl-grp">Groeperen op <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>Sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>Liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>Niet groeperen</option></select></label>
     <label>Liedje <select id="rlSong"><option value="0">Alle liedjes</option>${songs.map(x => `<option value="${x.id}"${s(o.song, x.id)}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
     <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${s(o.period, '30')}>Laatste 30 dagen</option><option value="90"${s(o.period, '90')}>Laatste 3 maanden</option><option value="year"${s(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>Van … tot …</option></select></label>
     ${o.period === 'custom' ? `<label>Van <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>Tot <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
@@ -406,9 +407,9 @@ function sessActions(g: LibGroup, k: string, page = false) {
   const ed = (g.recordings ?? []).find(r => r.edit);
   const night = k.startsWith('n');
   if (k === LOOSE) return (rowsBy.get(k) ?? []).length ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle losse opnames na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '';
-  return (night ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
+  return (night && !page ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
     + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="Bekijken" data-tip="De sessie bekijken: de hele opname met hoofdstukken en alle takes, per wie ze publiceerde">${icon('listen')}<span class="lbl"> Bekijken</span></button>` : '')
-    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="Bewerken" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : '')
+    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? 'Bron bewerken' : 'Bewerken'}" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> ${page ? 'Bron bewerken' : 'Bewerken'}</span></button>` : '')
     + (k.startsWith('n') ? g.archived
       ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="Terughalen" data-tip="Uit het archief halen: de takes staan weer bij hun liedjes">${icon('undo')}<span class="lbl"> Terughalen</span></button>`
       : `<button class="sm rl-arch lidonly" data-sa="arch" data-key="${esc(k)}" aria-label="Archiveren" data-tip="Archiveren: de band heeft deze sessie niet meer nodig. Niets wordt verwijderd; favorieten en referenties blijven bij hun liedje.">${icon('archive')}<span class="lbl"> Archiveren</span></button>` : '');
@@ -761,7 +762,16 @@ export const LIB_CSS = `
 .rl-q .ic{width:16px;height:16px;color:var(--mut);flex:none}.rl-q input{border:0;flex:1;min-width:0;background:none;padding-left:0}.rl-q:focus-within{outline:3px solid var(--sup);outline-offset:1px}.rl-q input:focus-visible{outline:0}
 .rlib .rmode,.rlib .rl-view{display:inline-flex;margin:0}.rlib .rmode button,.rlib .rl-view button{flex:none}
 .rl-view .ic{width:14px;height:14px;vertical-align:-2px}
-.rl-grp{display:flex;align-items:center;gap:6px}.rl-grp select{min-height:32px}
+/* Keep adding a recording with the heading. Filtering and layout belong with search. */
+#vRec:not(.has-rec) .rl-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"h h new new" "mode q filt view"}
+.rl-h{grid-area:h}.rl-q{grid-area:q;max-width:none;min-width:0}.rl-fb{grid-area:filt}
+.rmode{grid-area:mode}.rl-view{grid-area:view}#rNew{grid-area:new;justify-self:end}
+@media(min-width:701px) and (max-width:1030px){
+  .rl-top .rl-view .lbl,.rl-fb .lbl{display:none}
+}
+.rl-top #rlFiltBtn{min-height:36px}
+.rl-night .rl-cover:not(:has(img)){display:none}
+.rl-night .rl-cover.big:has(img){justify-self:start;width:min(180px,100%)}
 .rl-fb b{color:var(--acc)}
 .rl-filters{display:none;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}.rlib.rl-fopen .rl-filters{display:flex}
 .rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:220px;color:var(--ink)}
@@ -779,7 +789,7 @@ body.has-recmini .rl-body{padding-bottom:110px}
 .rl-s.open .rl-chev,.rl-archs.open .rl-archh>.ic{transform:rotate(90deg)}
 .rl-st{display:grid;gap:1px;min-width:0}.rl-stt{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;overflow-wrap:anywhere}.rl-stt b{margin-right:2px}
 .rl-sm{color:var(--mut)}
-.rl-sa,.rl-ca{display:flex;gap:4px;align-items:center}.rl-sa .sm,.rl-ca .sm{min-height:30px;white-space:nowrap}
+.rl-sa,.rl-ca{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.rl-sa .sm,.rl-ca .sm{min-height:30px;white-space:nowrap}
 .rl-sb{display:grid;grid-template-rows:0fr;transition:grid-template-rows .16s ease}.rl-s.open>.rl-sb{grid-template-rows:1fr}
 .rl-sbi{overflow:hidden;min-height:0;padding:0 0 0 26px}.rl-s.open .rl-sbi{padding-bottom:8px}
 @media (prefers-reduced-motion:reduce){.rl-sb,.rl-chev{transition:none}}
@@ -830,9 +840,14 @@ body.has-recmini .rl-body{padding-bottom:110px}
 #vRec.has-rec .rl-hide{display:inline-flex}
 #vRec.has-rec .rl-row{grid-template-columns:minmax(0,1fr) 88px 46px}
 #vRec.has-rec .rl-row .c-ctx,#vRec.has-rec .rl-row .c-who,#vRec.has-rec .rl-row .c-flags,#vRec.has-rec .rl-part{display:none}
-#vRec.has-rec .rl-filters,#vRec.has-rec .rl-grp{display:none}
+#vRec.has-rec .rl-filters{display:none}
 #vRec.has-rec .rlib.rl-fopen .rl-filters{display:flex}
-#vRec.has-rec .rl-q{flex-basis:100%;max-width:none;order:5}
+#vRec.has-rec .rl-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new hide" "mode mode mode" "q view filt";gap:8px;align-items:center;padding:10px 12px 8px}
+#vRec.has-rec .rl-h{grid-area:h;margin:0;font-size:18px}#vRec.has-rec #rNew{grid-area:new;justify-self:end;min-height:32px;padding:0 9px}#vRec.has-rec #rlHide{grid-area:hide}
+#vRec.has-rec .rmode{grid-area:mode;display:flex}#vRec.has-rec .rmode button{flex:1}
+#vRec.has-rec .rl-q{grid-area:q;max-width:none}#vRec.has-rec .rl-view{grid-area:view;justify-self:end}#vRec.has-rec .rl-fb{grid-area:filt}
+#vRec.has-rec .rl-top .lbl{display:none}
+.rl-hide{border:0;background:none;color:var(--mut);min-width:32px;min-height:32px;justify-content:center;align-items:center;align-self:center}.rl-hide:hover{color:var(--ink);background:var(--card)}
 #vRec.has-rec .rl-sa .lbl{display:none}
 #vRec.has-rec .rl-sh{grid-template-columns:14px minmax(0,1fr);align-items:start}#vRec.has-rec .rl-sh .rl-chev{margin-top:3px}#vRec.has-rec .rl-sa{grid-column:2;flex-wrap:wrap}
 #vRec.has-rec .rl-sm,#vRec.has-rec .rl-rm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -844,14 +859,13 @@ body.has-recmini .rl-body{padding-bottom:110px}
   .rl-row .c-who,.rl-part{display:none}
 }
 @media (max-width:700px){
-  .rl-top{padding:10px 10px 6px;gap:6px}.rl-h{font-size:18px;flex-basis:100%}
-  .rl-q{flex:1 1 0;max-width:none;order:3}
-  .rlib .rmode{order:5;flex:1 1 100%;display:flex}.rlib .rmode button{flex:1;padding-inline:4px}
-  .rlib .rl-view{order:6}
-  .rl-grp{display:none}.rl-fb{order:4}
-  .rl-row .c-flags,.rl-part{display:inline}
-  #rNew{order:2;position:absolute;right:10px;top:6px;min-height:34px;padding:0 10px}
-  .rl-top{position:relative}
+  #vRec:not(.has-rec) .rl-top{padding:10px;gap:6px;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new new" "mode mode mode" "q filt view"}
+  .rl-h{font-size:18px;flex-wrap:wrap;gap:4px}
+  .rlib .rmode{display:flex}.rlib .rmode button{flex:1;padding-inline:4px}
+  .rl-top .rl-view .lbl,.rl-fb .lbl{display:none}
+  .rl-top .rl-view button{padding-inline:8px;min-width:34px}
+  .rl-top #rNew{min-height:36px;padding:0 10px}
+  .rl-top #rlCount{font-size:12px}
   .rl-headrow{display:none}
   .rl-body{padding:0 4px 90px}
   .rl-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:7px 8px}

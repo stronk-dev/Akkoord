@@ -918,7 +918,7 @@ function playerHtml(r: Rec) {
   const sh = shortOf(r), prop = proposals.get(r.id);
   const loose = isLoose(r), src = isSource(r) && !loose, song = r.take || r.kind === 'home' ? takeSong(r) : 0, ch0 = r.chapters[0];
   const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
-  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} Bewerken</button>`;
+  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} ${r.take ? 'Take bewerken' : 'Bewerken'}</button>`;
   const more: string[] = [];
   if (loose) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
@@ -1174,7 +1174,13 @@ function drawNightParts() {
   if (!h || !tk) return;
   const n = nightCur, playing = P.isPlaying() ? P.playing()?.id ?? 0 : 0;
   h.innerHTML = n ? nightHtml(n) : '';
-  if (n) fillChips(h);
+  if (n) {
+    fillChips(h);
+    // Keep the session shortcut when the current player shows a different
+    // take or is collapsed. Never offer the same editor twice.
+    const edit = h.querySelector<HTMLElement>('[data-sa="edit"]');
+    if (edit && +edit.dataset.id! === cur?.id && !cur.read_only) edit.classList.add('rn-same-edit');
+  }
   tk.innerHTML = n && n.rows.some(r => r.take) ? `<h3 class="rn-h">Takes</h3>${nightTakesHtml(n, cur?.take ? cur.id : playing, groupHi)}` : '';
   const b = document.querySelector<HTMLElement>('#rnRec .rn-play'); if (b) b.innerHTML = icon(mine() && P.isPlaying() ? 'pause' : 'play');
 }
@@ -1472,6 +1478,7 @@ function bind() {
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null, kind: 'session', song: 0 }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
+  $('rClose').onclick = () => $('rBack').click();
   const m = $('rMain');
   m.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
@@ -2112,7 +2119,9 @@ const CSS = `${EDITION_CSS}${TRACKS_CSS}
 #vRec.rdrop::after{content:'Laat los om te uploaden';position:absolute;inset:8px;display:grid;place-items:center;border:3px dashed var(--acc);border-radius:14px;background:color-mix(in srgb,var(--acc) 10%,transparent);font-weight:700;pointer-events:none;z-index:5}
 #vRec{display:none}#vRec.active{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:0}
 #vRec.active>.recm{display:none}
-#vRec{position:relative}#rLibShow,#vRec>.vgrip{display:none}
+#vRec{position:relative}#rLibShow,#vRec>.vgrip,#rClose{display:none}
+#vRec.has-rec #rClose{display:inline-flex;align-items:center;justify-content:center;position:sticky;top:8px;float:right;z-index:6;margin:0 0 -40px 8px;min-width:36px;min-height:36px;border-radius:9px;background:var(--bg)}
+#vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:48px}
 /* Open next to the library on desktop and tablet: a divider sets the library's width (kept per device), the library can
    hide (also next to the editor, which then opens in the detail column); a page of its own on a phone. */
 @media (min-width:701px){
@@ -2146,7 +2155,11 @@ const CSS = `${EDITION_CSS}${TRACKS_CSS}
    recording is one line above them (play, length, chapters) until tapped; editing takes the full window. */
 .rnight{display:grid;gap:14px;max-width:1100px;min-width:0}
 .rnhead{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;overflow-wrap:anywhere}.rnhead h2{margin:0}.rnhead p{margin:0}
-#rnMedia:empty,#rnTakes:empty{display:none}
+#rnMedia:empty,#rnTakes:empty,.rl-night .rbar:empty,.rnight.editing .rn-same-edit,.rnight.rec-open .rn-same-edit{display:none}
+@media(min-width:701px){.rnight .rn-same-edit{display:none}}
+.rnight .rhead p a{display:inline-block;line-height:24px}
+.rnight .malb-h [data-m=add]{background:var(--card);color:var(--ink);border-color:var(--line)}
+.rnight .malb-h [data-m=add]:hover{border-color:var(--mut)}
 .rn-rec{min-width:0}.rnight.has-night .rn-rec:not(:has(#recEd)){border-top:1px solid var(--line);padding-top:12px}
 .rn-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
 .rn-tog{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px}
@@ -2158,7 +2171,7 @@ const CSS = `${EDITION_CSS}${TRACKS_CSS}
   .rnight:not(.rec-open) .rn-body{display:none}
   .rn-bar .rn-pick{flex-basis:100%}
 }
-@media (max-width:700px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
+@media (max-width:700px){#vRec.has-rec #rClose{display:none!important}#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
 .rbar .rfav .avs{margin-left:4px}
@@ -2327,8 +2340,8 @@ const studioHost = {
 export function initRecordings() {
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
-    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="De bibliotheek weer tonen">${icon('sidebar')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
-    <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
+    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="Bibliotheek uitklappen">${icon('right')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
+    <section class="recm" aria-label="Opname"><button id="rClose" class="sm" aria-label="Sluiten" data-tip="Sluiten (Esc): terug naar alle opnames">${icon('x')}</button><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
   document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initLibrary($('rLib'), {
     open: r => openRow(r),
@@ -2391,7 +2404,7 @@ export function initRecordings() {
   v.classList.toggle('lib-off', libOff);
   $('rMain').addEventListener('click', e => { if (nightCur && (e.target as HTMLElement).closest('.rl-night, .rl-nbody')) sessionClick(e, { rows: () => nightCur?.rows ?? [] }) });
   const sb = document.createElement('button');
-  sb.id = 'sRecBtn'; sb.hidden = true;
+  sb.id = 'sRecBtn'; sb.hidden = true; sb.setAttribute('aria-label', 'Opnames van dit liedje');
   sb.dataset.tip = 'De opnames van dit liedje: een tijdlijn van takes, de referentie van de band en A/B vergelijken';
   sb.onclick = () => openSongRecs();
   $('sInfo').before(sb);
