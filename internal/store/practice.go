@@ -225,27 +225,34 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 	if err := rows.Err(); err != nil {
 		return p, err
 	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT l.id, l.kind, l.shapes, l.bpm, l.seconds, l.at FROM practice_log l
-		JOIN members o ON o.id = l.member_id
-		WHERE o.account_id = ? AND l.workspace_id <> ? AND l.at >= ? AND l.shapes != '' ORDER BY l.at, l.id LIMIT 5000`, m.Account, m.Workspace.ID, since)
+	other, err := s.cells().otherDrills(ctx, m.Account, m.Workspace.ID, since)
 	if err != nil {
 		return p, err
 	}
-	for rows.Next() {
-		e := PracticeEntry{Elsewhere: true}
-		if err := rows.Scan(&e.ID, &e.Kind, &e.Shapes, &e.BPM, &e.Seconds, &e.At); err != nil {
-			rows.Close()
-			return p, err
-		}
-		p.Drills = append(p.Drills, e)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return p, err
-	}
+	p.Drills = append(p.Drills, other...)
 	sort.SliceStable(p.Drills, func(i, j int) bool { return p.Drills[i].At < p.Drills[j].At })
 	p.Gig, err = s.NextGig(ctx, m.Workspace.ID, today)
 	return p, err
+}
+
+// Carry only the person's tempo history across the band boundary.
+func (s localCells) otherDrills(ctx context.Context, acct, exclude, since int64) ([]PracticeEntry, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT l.id, l.kind, l.shapes, l.bpm, l.seconds, l.at FROM practice_log l
+		JOIN members o ON o.id = l.member_id
+		WHERE o.account_id = ? AND l.workspace_id <> ? AND l.at >= ? AND l.shapes != '' ORDER BY l.at, l.id LIMIT 5000`, acct, exclude, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var drills []PracticeEntry
+	for rows.Next() {
+		e := PracticeEntry{Elsewhere: true}
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Shapes, &e.BPM, &e.Seconds, &e.At); err != nil {
+			return nil, err
+		}
+		drills = append(drills, e)
+	}
+	return drills, rows.Err()
 }
 
 // NextGig is the nearest performance (optreden) from today on that has a

@@ -28,12 +28,13 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
-	stage  stageLeads
-	st     *store.Store
-	app    []byte
-	build  string // the bundle's identity (about.go buildID), in the page and /api/status
-	assets *assets
-	hub    *hub
+	stage   stageLeads
+	st      *store.Store
+	app     []byte
+	build   string // the bundle's identity (about.go buildID), in the page and /api/status
+	assets  *assets
+	hub     liveFanout
+	streams *hub // local SSE connections and shutdown signal
 	// recordings (recordings.go): "" disables them
 	recDir   string
 	recMax   int64
@@ -87,7 +88,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		panic("embedded app missing: " + err.Error())
 	}
 	a := loadAssets()
-	s := &server{st: &store.Store{DB: db}, assets: a, hub: newHub(), build: buildID(page, a)}
+	streams := newHub()
+	s := &server{st: &store.Store{DB: db}, assets: a, hub: streams, streams: streams, build: buildID(page, a)}
 	s.app = []byte(strings.Replace(string(a.rewrite(page)), "__BUILD__", s.build, 1))
 	for _, o := range opts {
 		o(s)
@@ -297,7 +299,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.momentRoutes(mux)     // moment cards (moments.go)
 	go s.sweepReclaims()
 
-	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs, push: s.push}
+	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache

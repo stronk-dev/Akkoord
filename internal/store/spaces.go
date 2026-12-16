@@ -579,6 +579,10 @@ func (s *Store) sharesSpace(ctx context.Context, a, b int64) (bool, error) {
 
 // Directory lists listed bands other than m's own, minus blocks either way.
 func (s *Store) Directory(ctx context.Context, m Member) ([]Profile, error) {
+	return s.cells().directory(ctx, m)
+}
+
+func (s localCells) directory(ctx context.Context, m Member) ([]Profile, error) {
 	ws := m.Workspace.ID
 	// Listed bands, and the server's own band (badge beheer) as "Contact met
 	// beheer" even when it did not list itself (then name only).
