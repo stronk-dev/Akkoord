@@ -37,23 +37,6 @@ type nightEvent struct {
 // an event's entry.
 var nightMu sync.Mutex
 
-// eventStates caches, per database, whether events have a state column
-// (availability, migration 0026_event_states). Without it every event is a
-// confirmed plan.
-var eventStates sync.Map
-
-func (s *Store) hasEventState(ctx context.Context) bool {
-	if v, ok := eventStates.Load(s.DB); ok {
-		return v.(bool)
-	}
-	var ok bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('events') WHERE name = 'state')`).Scan(&ok); err != nil {
-		return false
-	}
-	eventStates.Store(s.DB, ok)
-	return ok
-}
-
 // bandNightRec: a recording of this night that the whole band sees.
 const bandNightRec = `r.workspace_id = e.workspace_id AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band'
 	AND (r.event_id = e.id OR (r.event_id IS NULL AND r.day = e.day AND (r.part = e.part OR (r.part IS NULL
@@ -64,11 +47,7 @@ const bandNightRec = `r.workspace_id = e.workspace_id AND r.parent_id IS NULL AN
 func (s *Store) syncNights(ctx context.Context, ws, only int64) (map[int64][]PlayedItem, error) {
 	nightMu.Lock()
 	defer nightMu.Unlock()
-	state := `'bevestigd'`
-	if s.hasEventState(ctx) {
-		state = `e.state`
-	}
-	q := `SELECT e.id, e.day, e.part, e.kind, e.place, coalesce(e.setlist_id, 0), coalesce(l.name, ''), ` + state + `
+	q := `SELECT e.id, e.day, e.part, e.kind, e.place, coalesce(e.setlist_id, 0), coalesce(l.name, ''), e.state
 		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		WHERE e.workspace_id = ?`
 	args := []any{ws}

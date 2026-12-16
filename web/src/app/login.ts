@@ -21,18 +21,20 @@ export function pairCode(s: string): string {
 export const grouped = (c: string) => c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c;
 
 const CSS = `
-#loginCard{grid-column:1/-1;display:flex;justify-content:center;padding:18px 12px;background:var(--bg)}
+#loginCard{grid-column:1/-1;grid-row:2;display:flex;justify-content:center;padding:14px 12px;background:var(--bg);border-bottom:1px solid var(--line);max-height:75dvh;overflow:auto;overscroll-behavior:contain}
 #loginCard[hidden]{display:none}
-#loginCard .lc{width:min(480px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;display:grid;gap:10px;box-shadow:0 6px 24px #0001}
-#loginCard h2{margin:0;display:flex;align-items:center;gap:8px}
+#loginCard .lc{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+#loginCard p{margin:0}
+#loginCard h2{margin:0;font-size:20px;display:flex;align-items:center;gap:10px}#loginCard h2 .ic{color:var(--accent-text)}
 #loginCard form{display:flex;gap:8px;flex-wrap:wrap}
-#loginCode{flex:1 1 220px;font-size:26px;letter-spacing:.08em;font-family:ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;min-width:0}
-#loginCard form .pri{font-size:17px;padding:0 20px}
-#loginCard .alt{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
-#loginCard .alt button{background:none;border:0;padding:4px 0;color:var(--acc);text-decoration:underline;min-height:0}
-#loginMsg{color:var(--acc);min-height:1.2em;font-size:14px}
+#loginCode{flex:1 1 220px;min-height:52px;font-size:24px;letter-spacing:.08em;font-family:ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;min-width:0}
+#loginCard form .pri{font-size:16px;padding:0 20px;min-height:52px}
+#loginCard .alt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#loginCard .alt [data-l=later]{margin-left:auto;background:none;border-color:transparent;color:var(--mut)}
+#loginMsg{color:var(--accent-text);font-size:14px}#loginMsg:empty{display:none}
 .pairCode{font:700 40px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-align:center;margin:4px 0;user-select:all}
 .pairQr{display:flex;justify-content:center}.pairQr svg{border-radius:8px;max-width:60vw;height:auto}
+@media(max-width:700px){#loginCard{padding:8px}#loginCard .lc{padding:12px;gap:8px}#loginCard h2{font-size:18px}#loginCard .lc>p.small:first-of-type{font-size:12.5px}#loginCode{font-size:20px;min-height:46px}#loginCard form .pri{min-height:46px}}
 `;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -73,7 +75,7 @@ function drawForm() {
     <form id="loginForm"><input id="loginCode" aria-label="Code" placeholder="Code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">Inloggen</button></form>
     <div id="loginMsg" role="alert"></div>
-    <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">Herstelcode gebruiken</button><button type="button" data-l="later">Niet nu</button></div>
+    <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button><button type="button" data-l="later">Niet nu</button></div>
   </div>`;
 }
 

@@ -251,13 +251,10 @@ func TestPlayedNoEncore(t *testing.T) {
 
 // Only a confirmed plan gets its night from the recording: never a
 // voorstel, an optie or a geschrapt event (event states, migration
-// 0026_event_states; added here by hand while that branch is not merged).
+// 0026_event_states).
 func TestPlayedOnlyConfirmedEvents(t *testing.T) {
 	ts, st, _ := setupRec(t, 1<<20)
 	ctx := context.Background()
-	if _, err := st.DB.ExecContext(ctx, `ALTER TABLE events ADD COLUMN state TEXT NOT NULL DEFAULT 'bevestigd'`); err != nil {
-		t.Fatal(err)
-	}
 	ws, _ := st.CreateWorkspace(ctx, "One")
 	a := joined(t, ts, st, ws, "Anna")
 	var ev struct{ ID int64 }

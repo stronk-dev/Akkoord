@@ -3,12 +3,13 @@
 //   /band/leden              Leden             members with roles, invite, approvals, remove
 //   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
-// Slots for the band directory (city, style, "vindbaar in de bandgids") and for
-// membership tiers (Lid / Invaller / Aanhang) are marked data-slot; other
-// branches fill them.
+// Slots for the band directory (city, style, "vindbaar in de bandgids") are
+// marked data-slot. Membership tiers (Lid / Invaller / Aanhang, store/tiers.go):
+// a pill on every member, a lid changes it in Leden (a raise waits for a
+// second lid, links.ts shows the approvals), invites pick a tier.
 
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp } from './core.ts';
-import { initAccess, enterCode, refreshAccess } from './links.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
+import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
 import { goStats } from './played.ts';
@@ -17,7 +18,7 @@ import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier }
 interface Band { id: number; name: string; bio: string; logo?: number }
 export type BandTab = 'profiel' | 'leden' | 'instellingen';
 
@@ -63,7 +64,7 @@ function gallery(id: number) {
   return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}">
     <span class="mav">${avatar(m, 64)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? 'Jij' : esc(m.name)} heeft Akkoord nu open"></i>` : ''}</span>
     <b>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}</b>
-    <span class="small">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}</span>
+    <span class="small">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}</span>${tierPill(m.tier)}
     ${isNew(m) ? '<span class="badge">nieuw</span>' : ''}
   </li>`).join('');
 }
@@ -72,8 +73,36 @@ function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><span class="mem">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
       <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></span>
-    <span class="tier" data-slot="tier"></span>
-    ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
+    <span class="mtier" data-slot="tier">${tierControl(m)}</span>
+    ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
+}
+
+/** The tier of a member: a pill, and for a lid a select to change it. */
+function tierControl(m: Member) {
+  const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
+  const wait = asked && !asked.joining ? ` <span class="small" data-tip="Wacht op een tweede lid">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
+  if (tier() !== 'lid' || t === 'wacht') return tierPill(t, true) + wait;
+  return `<select data-tier-of="${m.id}" aria-label="Soort lid van ${esc(m.name)}" data-tip="${esc(TIER_HINT[t])}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
+    `<option value="${x}"${x === t ? ' selected' : ''}>${TIER_NAME[x]}</option>`).join('')}</select>${wait}`;
+}
+
+const TIER_CHOICES: [Tier, string][] = [
+  ['lid', 'Speelt vast mee en beslist mee: alles zien, uitnodigen, goedkeuren.'],
+  ['invaller', 'Valt in of speelt tijdelijk mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.'],
+  ['aanhang', 'Partners, crew, fans: het kanaal Aanhang, de optredens met de titels van de setlijst en opnames die je voor aanhang markeert. Nooit teksten.'],
+];
+
+async function setTier(sel: HTMLSelectElement) {
+  const id = +sel.dataset.tierOf!, m = members.find(x => x.id === id), t = sel.value as Tier;
+  if (!m) return;
+  sel.disabled = true;
+  const r = await api('PUT', `/api/members/${id}/tier`, { tier: t });
+  sel.disabled = false;
+  if (r.status === 202) toast(`${m.name} wordt ${TIER_NAME[t].toLowerCase()} zodra een ander lid het goedkeurt.`, 6000, 'nod');
+  else if (r.ok) { m.tier = t; toast(`${m.name} is nu ${TIER_NAME[t].toLowerCase()}.`, 4000, 'nod') }
+  else toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : r.j?.pending ? 'Beslis eerst over de openstaande goedkeuring.' : 'Wijzigen lukte niet.', 5000, 'shake');
+  refreshAccess();
+  await refreshMembers(true);
 }
 
 function header(me: NonNullable<typeof app.me>) {
@@ -110,13 +139,16 @@ function profilePane(me: NonNullable<typeof app.me>) {
 
 function ledenPane(me: NonNullable<typeof app.me>) {
   return `<div id="requests" aria-live="polite" hidden></div>
+    <div id="approvals" aria-live="polite" hidden></div>
     <h3>Leden</h3>
-    <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.</p>
+    <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
     <ul class="members">${memberRows(me.id)}</ul>
-    <h3>Iemand uitnodigen</h3>
-    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag keurt een bandlid goed door het nummer te vergelijken.</p>
+    <div class="lidonly"><h3>Iemand uitnodigen</h3>
+    <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
+      `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
+    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij). In een band met één lid beslis je alleen.</p>
     <div class="row"><button class="pri" data-b="inv">${icon('link')} Uitnodigingslink</button></div>
-    <div id="bMsg" class="msgbox" role="status" hidden></div>`;
+    <div id="bMsg" class="msgbox" role="status" hidden></div></div>`;
 }
 
 function confPane() {
@@ -169,11 +201,11 @@ function draw() {
   }
 }
 
-async function refreshMembers() {
+async function refreshMembers(force = false) {
   const me = app.me;
   if (!me) return;
   const r = await api<Member[]>('GET', '/api/members');
-  if (!r.ok || me.id !== app.me?.id || JSON.stringify(members) === JSON.stringify(r.j)) return;
+  if (!r.ok || me.id !== app.me?.id || (!force && JSON.stringify(members) === JSON.stringify(r.j))) return;
   members = r.j;
   rememberAvatars(members);
   draw();
@@ -184,7 +216,8 @@ function memberPanel(m: Member) {
   const b = inspector(m.name);
   const me = app.me?.id === m.id, on = online().has(m.id);
   b.innerHTML = `<div class="prof"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
-    <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span></div>
+    <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${tierPill(m.tier, true)}</div>
+    <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
     <h3>Rollen</h3><p>${m.roles?.length ? esc(m.roles.join(', ')) : '<span class="small">Nog geen rollen</span>'}</p>
     ${me ? '<div class="row"><a class="btn" href="/ik">Mijn profiel bewerken</a></div>' : ''}</div>`;
   b.onclick = e => { if ((e.target as HTMLElement).closest('a[href="/ik"]')) { e.preventDefault(); nav('/ik') } };
@@ -196,7 +229,7 @@ function removeMember(rm: HTMLElement) {
   arm(rm, 'Echt verwijderen?', async () => {
     const r = await api('DELETE', '/api/members/' + id);
     if (r.ok) { members = members.filter(m => m.id !== id); draw(); toast('Uit de band gehaald; al die apparaten zijn uitgelogd.', 5000, 'nod') }
-    else toast('Verwijderen lukte niet.');
+    else toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : 'Verwijderen lukte niet.');
   });
 }
 
@@ -222,11 +255,16 @@ export function initBand() {
       ...(me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik') }] : [
         '-' as const,
         { label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Mijn profiel)', off: true, run: () => {} },
-        { label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen onder Leden', run: () => {
+        ...(tier() === 'lid' && m.tier !== 'wacht' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => {
+          if (tab !== 'leden') nav('/band/leden');
+          const sel = document.querySelector<HTMLSelectElement>(`#bLeden [data-tier-of="${m.id}"]`);
+          if (sel) { sel.value = t; setTier(sel) }
+        } })) : []),
+        ...(tier() === 'lid' ? [{ label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen onder Leden', run: () => {
           if (tab !== 'leden') nav('/band/leden');
           const rm = document.querySelector<HTMLElement>(`#bLeden [data-rm="${m.id}"]`);
           if (rm) { removeMember(rm); rm.focus() }
-        } },
+        } }] : []),
       ]),
     ];
   });
@@ -259,6 +297,7 @@ export function initBand() {
   });
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
+    if (t.matches('[data-tier-of]')) { setTier(t as unknown as HTMLSelectElement); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
     if (t.id === 'bLogoFile') {
       const f = t.files?.[0]; t.value = '';

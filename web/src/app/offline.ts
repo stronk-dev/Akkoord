@@ -2,7 +2,7 @@
 // data when the network is gone; this module registers it, shows when you are
 // looking at an offline copy, and keeps the cache warm while online.
 
-import { $, app, on, owner, removeStored, band } from './core.ts';
+import { $, app, on, owner, removeStored, band, full } from './core.ts';
 
 let offline = false;
 /** Called by api(): did this response come from the network? */
@@ -19,7 +19,7 @@ const WARM_KEY = 'akkoord.offline.warm', WARM_EVERY = 6 * 3600 * 1000;
 /** Fetch everything the band has, so the service worker has a copy for the studio. */
 let generation = 0;
 export async function warm(force = false): Promise<number> {
-  if (!app.me || !band() || !navigator.serviceWorker?.controller) return 0;
+  if (!app.me || !band() || !full() || !navigator.serviceWorker?.controller) return 0; // aanhang: no lyrics to keep
   const ticket = generation, who = owner(), key = WARM_KEY + '.' + band() + '.' + who;
   const old = WARM_KEY + '.' + who; // before bands: adopt that opt-in
   if (!localStorage.getItem(key) && localStorage.getItem(old)) { localStorage.setItem(key, localStorage.getItem(old)!); removeStored(old) }

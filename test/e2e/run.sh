@@ -51,6 +51,8 @@ node test/e2e/embed.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-u
 review="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Reviewband)"
 other="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Andereband)"
 node test/e2e/review.mjs "$base" "$review" "$other"
+# Membership tiers: aanhang, invaller, approvals by a second lid (DESIGN §10).
+node test/e2e/tiers.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Tierband)"
 # One person in several bands, and signing in by code (docs/BANDS.md).
 b1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Wolven)"
 b2="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Koperkapel)"
@@ -62,6 +64,12 @@ node test/e2e/bands.mjs "$base" "$b1" "$b2" "$("$tmp/akkoord" invite -direct -da
 played1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Gespeeldband)"
 pws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Gespeeldband'")"
 node test/e2e/played.mjs "$base" "$played1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$pws")"
+# Availability across bands (docs/BANDS.md §13): Sanne in De Wolven and De Kraaien.
+aw="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Wolven")"
+ak="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Kraaien")"
+node test/e2e/availability.mjs "$base" "$aw" "$ak" \
+  "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='De Wolven'")")" \
+  "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='De Kraaien'")")"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"

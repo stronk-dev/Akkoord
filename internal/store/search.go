@@ -98,8 +98,21 @@ func (s *Store) Search(ctx context.Context, ws int64, m Member, q, kind string) 
 		kind string
 		run  func(context.Context, int64, Member, string) ([]SearchHit, error)
 	}
-	for _, g := range []group{{"song", s.searchSongs}, {"setlist", s.searchSetlists}, {"event", s.searchEvents},
-		{"recording", s.searchRecordings}, {"conv", s.searchConvs}, {"collectie", s.searchCollecties}} {
+	groups := []group{{"song", s.searchSongs}, {"setlist", s.searchSetlists}, {"event", s.searchEvents},
+		{"recording", s.searchRecordings}, {"conv", s.searchConvs}, {"collectie", s.searchCollecties}}
+	tier, err := s.MemberTier(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	if !Full(tier) {
+		// Aanhang: no songs (lyrics), setlists, rehearsals, recordings' markers
+		// or collecties; only their conversations and the band's gigs by place.
+		groups = nil
+		if tier == TierAanhang {
+			groups = []group{{"event", s.searchGigs}, {"conv", s.searchConvs}}
+		}
+	}
+	for _, g := range groups {
 		if kind != "" && kind != g.kind {
 			continue
 		}
@@ -264,6 +277,32 @@ func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) 
 		if contains(note, q) && !contains(place, q) {
 			h.Hit = "notitie: " + snippet(note, q)
 		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// searchGigs: the band's gigs by place or day (aanhang; never notes or rehearsals).
+func (s *Store) searchGigs(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
+	like := likeArg(q)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, day, part, coalesce(start, ''), place FROM events
+		WHERE workspace_id = ? AND kind = 'optreden' AND (lower(place) LIKE ?2 ESCAPE '\' OR day LIKE ?2 ESCAPE '\')
+		ORDER BY day DESC LIMIT ?3`, ws, like, SearchLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SearchHit
+	for rows.Next() {
+		var h SearchHit
+		var day, part, start, place string
+		if err := rows.Scan(&h.ID, &day, &part, &start, &place); err != nil {
+			return nil, err
+		}
+		if start == "" {
+			start = part
+		}
+		h.Kind, h.Title, h.Sub, h.Href = "event", joinFacts(eventKindNL["optreden"], place), joinFacts(day, start), "/agenda"
 		out = append(out, h)
 	}
 	return out, rows.Err()
