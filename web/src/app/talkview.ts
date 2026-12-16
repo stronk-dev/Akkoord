@@ -20,7 +20,7 @@ interface Space { id: number; name: string; created_at: number; bands: SpaceBand
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
 interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
+interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number; played?: number; song?: number; left?: number }
 
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'band'; id: number } | { kind: 'home' };
 
@@ -425,9 +425,11 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
   takes: n => `<b>${esc(n.by)}</b> publiceerde ${n.count ?? 0} ${n.count === 1 ? 'take' : 'takes'}${n.rec_name ? ` van ${esc(n.rec_name)}` : n.day ? ` van ${esc(n.day)}` : ''}`,
   comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
+  buma: n => `Buma-setlijst van ${esc(n.rec_name || 'het optreden')}${n.day ? ` (${esc(n.day)})` : ''}: ${n.left ? `nog ${n.left} dag${n.left === 1 ? '' : 'en'} om in te dienen` : 'vandaag de laatste dag om in te dienen'}`,
+  credits: n => `<b>${esc(n.by || 'Iemand')}</b> stelt credits voor bij ${esc(n.rec_name || 'een liedje')}: ben je akkoord?`,
   approval: n => `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
-const NOTICE_ICON: Record<string, string> = { mention: 'chat', reply: 'reply', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
+const NOTICE_ICON: Record<string, string> = { mention: 'chat', reply: 'reply', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users', buma: 'file', credits: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -457,10 +459,11 @@ async function openNotices() {
     closeInspector();
     // A notice from another band of mine opens in that band (a fresh page).
     if (n.home_slug && n.home_slug !== band()) {
-      switchTo(n.home_slug, n.kind === 'connect' ? '/overleg/banden' : n.kind === 'space' && n.space ? `/overleg/ruimte/${n.space}` : n.conv ? `/overleg/${n.conv}` : '/overleg');
+      switchTo(n.home_slug, n.kind === 'buma' || n.kind === 'credits' ? '/band/rechten' : n.kind === 'connect' ? '/overleg/banden' : n.kind === 'space' && n.space ? `/overleg/ruimte/${n.space}` : n.conv ? `/overleg/${n.conv}` : '/overleg');
       return;
     }
-    if (n.kind === 'approval') go('/band/leden');
+    if (n.kind === 'buma' || n.kind === 'credits') go('/band/rechten');
+    else if (n.kind === 'approval') go('/band/leden');
     else if (n.kind === 'connect') go('/overleg/banden');
     else if (n.kind === 'space' && n.space) go(`/overleg/ruimte/${n.space}`);
     else if (n.kind === 'takes' && n.batch) go(`/opnames/sessie/${n.batch}`);

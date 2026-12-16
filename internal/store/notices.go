@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"sort"
 	"strings"
 )
 
@@ -38,6 +39,11 @@ type Notice struct {
 	Subject    string   `json:"subject,omitempty"`   // approval: who would get the tier
 	Tier       string   `json:"tier,omitempty"`      // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`   // approval: a new member waiting to get in
+	// Derived notices (rights.go, buma.go; never stored, negative ids): a
+	// Buma setlist that is due (buma) and credits that wait for you (credits).
+	Played int64 `json:"played,omitempty"` // buma: the played entry
+	Song   int64 `json:"song,omitempty"`   // credits: the song
+	Left   *int  `json:"left,omitempty"`   // buma: days left to file it
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -242,6 +248,8 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		}
 		out = append(out, n)
 	}
+	out = append(out, s.rightsNotices(ctx, m, tier)...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
 	return out, nil
 }
 

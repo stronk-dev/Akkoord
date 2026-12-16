@@ -9,10 +9,11 @@
 // second lid, links.ts shows the approvals), invites pick a tier.
 
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, type Tier } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
+import { showRights, hideRights, goRights } from './rights.ts';
 import { goStats } from './played.ts';
 import { directorySettings } from './talkview.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
@@ -31,9 +32,10 @@ let draftBio: string | null = null; // the bio being edited survives redraws (a 
 const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
-export async function showBand(t: BandTab | 'statistiek' = 'profiel') {
-  if (t === 'statistiek') { await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
-  hideStats($('vBand'));
+export async function showBand(t: BandTab | 'statistiek' | 'rechten' = 'profiel') {
+  if (t === 'statistiek') { hideRights(); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
+  if (t === 'rechten') { await showRights($('vBand')); return }
+  hideStats($('vBand')); hideRights();
   tab = t;
   document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : 'Band') + ' · Akkoord';
   draw();
@@ -134,7 +136,7 @@ function profilePane(me: NonNullable<typeof app.me>) {
       <!-- directory branch: Plaats, Stijl, "vindbaar in de bandgids" go here -->
       <div class="bslot" data-slot="directory-edit" hidden></div>
       <div class="row"><button class="pri">Opslaan</button><button type="button" data-b="noedit">Annuleren</button></div>
-    </form>` : `<div class="row"><button data-b="edit">${icon('pencil')} Profiel bewerken</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button></div>`}
+    </form>` : `<div class="row"><button data-b="edit">${icon('pencil')} Profiel bewerken</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button>${full() ? '<button data-b="rights" data-tip="Wie schreef wat, Buma-registratie en de Buma-setlijsten van optredens">Credits en Buma</button>' : ''}</div>`}
     <h3>Leden</h3>
     <ul class="gallery" id="bGallery">${gallery(me.id)}</ul>`;
 }
@@ -288,6 +290,7 @@ export function initBand() {
     if (rm) { removeMember(rm); return }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     if (a === 'stats') { goStats(); return }
+    if (a === 'rights') { goRights(); return }
     if (a === 'edit' || a === 'noedit') { editing = a === 'edit'; draw(); if (editing) $('bBio')?.focus(); return }
     if (a === 'logo') { $<HTMLInputElement>('bLogoFile').click(); return }
     if (a === 'rmlogo') {
@@ -320,6 +323,6 @@ export function initBand() {
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load() });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });
-  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(tab); else draw() });
+  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/rechten\/?$/.test(location.pathname) ? 'rechten' : /\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
   draw();
 }

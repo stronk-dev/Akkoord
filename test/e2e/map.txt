@@ -81,7 +81,7 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin
+web/src/app/band.ts             band bands tiers social played admin signin rights
 web/src/app/ik.ts               band bands offline embed signin admin
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
@@ -90,7 +90,7 @@ web/src/app/beheer.ts           admin
 web/src/app/tiers.ts            tiers
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band
-internal/store/accounts.go      bands signin admin band
+internal/store/accounts.go      bands signin admin band rights
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
@@ -116,7 +116,7 @@ internal/webauthn/**            signin
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
@@ -139,9 +139,9 @@ web/src/app/practice.ts         practice reeks
 web/src/app/reeks.ts            reeks practice
 web/src/app/batch.ts            reeks practice social review
 web/src/app/search.ts           search
-web/src/app/played.ts           played songs
+web/src/app/played.ts           played songs rights
 web/src/app/playlog.ts          played songs
-web/src/app/stats.ts            played songs
+web/src/app/stats.ts            played songs rights
 internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands
 internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands
 internal/server/sheets.go       band chords reeks practice tiers
@@ -156,9 +156,16 @@ internal/server/setlists.go     songs practice review played recordings tiers so
 internal/store/setlists.go      songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
-internal/server/played.go       played songs
-internal/store/played.go        played songs
+internal/server/played.go       played songs rights
+internal/store/played.go        played songs rights
 internal/store/playednight.go   played
+# Band tools: credits, splits, registration, Buma setlists
+web/src/app/rights.ts           rights
+web/src/app/splits.ts           rights
+internal/server/rights.go       rights tiers
+internal/server/xlsx.go         rights
+internal/store/rights.go        rights bands
+internal/store/buma.go          rights
 internal/server/search.go       search tiers
 internal/store/search.go        search tiers
 web/src/music/beat.ts           play practice embed
@@ -230,7 +237,7 @@ web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers
+web/src/app/talkview.ts         social review bands admin tiers rights
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs
 web/src/app/convcards.ts        social review recordings songrecs player
@@ -247,6 +254,6 @@ internal/server/talk.go         social review bands admin
 internal/server/spaces.go       social review bands
 internal/store/spaces.go        social review bands
 internal/server/cards.go        social review recordings songrecs nightpage
-internal/store/conversations.go social review overleg recordings bands search songrecs
+internal/store/conversations.go social review overleg recordings bands search songrecs rights
 internal/store/messages.go      social review overleg recordings songrecs
-internal/store/notices.go       social bands recordings songrecs
+internal/store/notices.go       social bands recordings songrecs rights
