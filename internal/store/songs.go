@@ -227,7 +227,7 @@ func sheetSnapshot(ctx context.Context, tx *sql.Tx, songID int64) (string, error
 // the kind stays the same and neither carries a label.
 const CoalesceWindow = 10 * time.Minute
 
-// RevisionKinds: what a revision changed (migration 0044).
+// RevisionKinds: what a revision changed (migration 0045).
 var RevisionKinds = []string{"text", "transpose", "grips", "status", "restore", "import"}
 
 // Edit is one band change to a song: its text and, optionally, its grips,
@@ -514,7 +514,7 @@ type Revision struct {
 	Size      int    `json:"size"`
 	Kind      string `json:"kind"`
 	Label     string `json:"label"`
-	Grips     bool   `json:"grips"` // the grips of that time are known (saved since migration 0044)
+	Grips     bool   `json:"grips"` // the grips of that time are known (saved since migration 0045)
 }
 
 func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Revision, error) {
