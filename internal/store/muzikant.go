@@ -46,6 +46,7 @@ type PublicCard struct {
 	About        string     `json:"about,omitempty"`
 	Bands        []CardBand `json:"bands"`
 	Mine         bool       `json:"mine,omitempty"`
+	PlayedWith   bool       `json:"played_with,omitempty"` // "Speelde al met je" (server, samen.go)
 	// Photo: the card-scoped picture URL (server, bandpage.go), when the
 	// person ticked "Foto tonen" and has a picture there. Empty: initials.
 	Photo  string `json:"photo,omitempty"`

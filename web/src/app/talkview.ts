@@ -527,6 +527,11 @@ NOTICE_TEXT['scene-request'] = n => `Iemand wil mee naar <b>${sceneWhat(n)}</b>:
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
 const WBW_NOTICE: Record<string, string> = { expense: 'zette een uitgave met jou erin', payment: 'noteerde een Betaling met jou', klopt: 'zegt dat je Betaling klopt', klopt_niet: 'zegt dat je Betaling niet klopt' };
 NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? 'Wie betaalde wat')}${n.day ? `: ${esc(n.day)}` : ''}`;
+// "Nog eens samen spelen?" (samen.ts): the round opened (n.band: the host,
+// n.count: how many people), or both ticked (n.band: "Naam · Band" of the other).
+NOTICE_TEXT['scene-samen'] = n => n.what === 'mutual'
+  ? `<b>Jullie willen allebei nog eens samen spelen</b>: jij en ${esc(n.band)}`
+  : `<b>Nog eens samen spelen?</b> Je speelde met ${n.count ?? 0} ${n.count === 1 ? 'muzikant' : 'muzikanten'} uit andere bands bij ${esc(n.band)}${n.day ? ` (${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))})` : ''}`;
 NOTICE_TEXT['scene-digest'] = n => `<b>Deze week in de scene</b>: ${[n.count ? `${n.count} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? 'nieuw bericht' : 'nieuwe berichten'} op het prikbord bij je zoekopdrachten` : ''].filter(Boolean).join(' · ')}`;
 // The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
 NOTICE_TEXT['scene-prikbord'] = n => ({
@@ -536,7 +541,7 @@ NOTICE_TEXT['scene-prikbord'] = n => ({
   accepted: `<b>${esc(n.band)}</b> wil kennismaken na je reactie op ${esc(n.day)}`,
   match: `Nieuw op het prikbord: <b>${esc(n.day)}</b>${n.band ? ` van ${esc(n.band)}` : ''}`,
 } as Record<string, string>)[n.what ?? ''] ?? `Prikbord: ${esc(n.day)}`;
-const NOTICE_ICON: Record<string, string> = { 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
+const NOTICE_ICON: Record<string, string> = { 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
