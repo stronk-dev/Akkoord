@@ -265,7 +265,14 @@ web/src/app/recordings.ts       recordings recedit recformats recordingdates rec
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
-web/src/app/nowplaying.ts       player recordings songrecs played
+web/src/app/nowplaying.ts       player playerfull recordings songrecs played
+web/src/app/playerfull.ts       playerfull
+web/src/app/recvisual.ts        playerfull
+web/src/app/recplayer.ts        playerfull
+web/src/app/reccomments.ts      playerfull
+web/src/app/listen.ts           playerfull
+web/src/app/recordings.ts       playerfull
+web/src/music/playline.ts       playerfull
 web/src/music/playline.ts       player recordings songrecs played
 web/src/app/recplayer.ts        recordings recedit recformats recnoff photos played songrecs player nightpage
 web/src/app/capture*.ts         capture

@@ -34,6 +34,15 @@ export function initComments(h: Host) {
 
 const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, body: m.body, deleted: m.deleted, member: m.author, name: m.author_name, created_at: m.created_at, edited: !!m.edited_at });
 
+/** Read-only time index for the full player. The recording page may be
+ * editing a comment on a different recording, so leave its state alone. */
+export async function timedComments(id: number) {
+  const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
+  if (!c.ok || !c.j.length) return [];
+  const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${c.j[0].id}/messages?all=1`, undefined, true);
+  return r.ok ? r.j.messages.filter(m => !m.deleted && m.at != null).map(m => ({ t: m.at!, label: `${m.author_name} · ${m.body}` })) : [];
+}
+
 /** Load the discussion of a recording (again). */
 export async function loadComments(id: number) {
   const ticket = ++request;
