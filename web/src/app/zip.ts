@@ -9,10 +9,21 @@ export interface ZipResult { entries: ZipEntry[]; skipped: { name: string; why: 
 const MAX_ENTRIES = 2000;
 const MAX_TOTAL = 400 * 1024 * 1024; // uncompressed bytes in all
 
-async function inflate(raw: Uint8Array): Promise<Uint8Array> {
+async function inflate(raw: Uint8Array, size: number): Promise<Uint8Array> {
   const ds = new DecompressionStream('deflate-raw');
-  const out = new Response(new Blob([raw as BlobPart]).stream().pipeThrough(ds));
-  return new Uint8Array(await out.arrayBuffer());
+  const reader = new Blob([raw as BlobPart]).stream().pipeThrough(ds).getReader();
+  const out = new Uint8Array(size);
+  let at = 0;
+  try {
+    for (;;) {
+      const {value,done} = await reader.read();
+      if (done) break;
+      out.set(value,at);
+      at += value.length;
+    }
+  } finally { await reader.cancel() }
+  if (at !== size) throw new Error('Afwijkende grootte.');
+  return out;
 }
 
 const utf8 = new TextDecoder('utf-8');
@@ -20,7 +31,7 @@ const utf8 = new TextDecoder('utf-8');
 const cp437 = new TextDecoder('latin1');
 
 /** Every file in the zip (folders, __MACOSX and dot files left out). */
-export async function unzip(buf: ArrayBuffer | Uint8Array): Promise<ZipResult> {
+export async function unzip(buf: ArrayBuffer | Uint8Array, include?: (name:string, bytes:number)=>boolean): Promise<ZipResult> {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   // End of central directory: the last 0x06054b50 within the final 64 KiB + 22.
@@ -34,26 +45,32 @@ export async function unzip(buf: ArrayBuffer | Uint8Array): Promise<ZipResult> {
   if (count === 0xffff || p === 0xffffffff) throw new Error('Dit zip-bestand is te groot (ZIP64). Pak het eerst uit en sleep de map.');
   const res: ZipResult = { entries: [], skipped: [] };
   let total = 0;
-  for (let n = 0; n < count && n < MAX_ENTRIES; n++) {
+  if (count > MAX_ENTRIES) throw new Error('Meer dan 2000 bestanden in de zip. Pak hem uit en kies een kleinere selectie.');
+  for (let n = 0; n < count; n++) {
     if (p + 46 > b.length || v.getUint32(p, true) !== 0x02014b50) throw new Error('Beschadigd zip-bestand.');
     const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true);
     const csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
     const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true);
     const local = v.getUint32(p + 42, true);
+    if (p + 46 + nlen + xlen + clen > b.length || nlen > 4096) throw new Error('Ongeldige bestandsnaam in de zip.');
+    const crc = v.getUint32(p + 16,true);
     const nameBytes = b.subarray(p + 46, p + 46 + nlen);
     const name = (flags & 0x800 ? utf8 : cp437).decode(nameBytes);
     p += 46 + nlen + xlen + clen;
     const base = name.split('/').pop() ?? '';
-    if (name.endsWith('/') || /(^|\/)__MACOSX\//.test(name) || base.startsWith('.') || !base) continue;
+    if (name.endsWith('/') || /(^|\/)__MACOSX\//.test(name) || /(^|\/)\./.test(name) || !base) continue;
     if (flags & 1) { res.skipped.push({ name, why: 'versleuteld' }); continue }
     if (method !== 0 && method !== 8) { res.skipped.push({ name, why: 'onbekende compressie' }); continue }
+    if (include && !include(name,usize)) continue;
     total += usize;
     if (total > MAX_TOTAL) { res.skipped.push({ name, why: 'te groot' }); continue }
     if (local + 30 > b.length || v.getUint32(local, true) !== 0x04034b50) { res.skipped.push({ name, why: 'beschadigd' }); continue }
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
     const raw = b.subarray(start, start + csize);
     try {
-      const data = method === 0 ? raw.slice() : await inflate(raw);
+      if (raw.length !== csize || method === 0 && csize !== usize) throw new Error();
+      const data = method === 0 ? raw.slice() : await inflate(raw,usize);
+      if (crc32(data) !== crc) throw new Error();
       res.entries.push({ name, data });
     } catch { res.skipped.push({ name, why: 'beschadigd' }) }
   }

@@ -229,7 +229,8 @@ web/src/music/share.ts          band chords
 
 # ---- gig pack: bulk import, draaiboek, stage pack, stage plot, tuner ----------
 web/src/app/bulkimport.ts       gig import
-web/src/app/zip.ts              gig
+web/src/app/zip.ts              gig import
+web/src/song/library.ts         import gig
 web/src/app/draaiboek.ts        gig availability
 web/src/app/settimes.ts         gig
 web/src/app/stagepack.ts        gig songs play

@@ -531,7 +531,7 @@ export function bindImport(open: (existing: boolean, file?: File, pasted?: strin
   $('vSongs').addEventListener('drop', e => {
     // A folder, a zip, several files, a PDF or OnSong: Verhuizen naar Akkoord (bulkimport.ts).
     const dt = e.dataTransfer, items = dt ? [...dt.items] : [];
-    if (dt && app.me && (dt.files.length > 1 || items.some(i => (i as any).webkitGetAsEntry?.()?.isDirectory) || [...dt.files].some(f => /\.(zip|pdf|onsong)$/i.test(f.name)))) {
+    if (dt && app.me && (dt.files.length > 1 || items.some(i => (i as any).webkitGetAsEntry?.()?.isDirectory) || [...dt.files].some(f => /\.(zip|pdf|onsong|backup|csv|tsv|setlist|plist)$/i.test(f.name)))) {
       e.preventDefault(); openBulkImport(dt); return;
     }
     const f = e.dataTransfer?.files[0];
