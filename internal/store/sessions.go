@@ -3,9 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"slices"
 )
 
 // Takes for the band (docs/TAKES.md, migration 0023): the publish batch
@@ -157,6 +155,7 @@ func (s *Store) SeenBatch(ctx context.Context, m Member, id int64) error {
 type SongRef struct {
 	Song      int64  `json:"song"`
 	Recording int64  `json:"recording"`
+	Chapter   string `json:"chapter,omitempty"`
 	SetBy     int64  `json:"set_by"`
 	SetByName string `json:"set_by_name"`
 	SetAt     int64  `json:"set_at"` // unix ms
@@ -164,10 +163,12 @@ type SongRef struct {
 
 // SongRefs returns the reference takes of the band that viewer may see (by song).
 func (s *Store) SongRefs(ctx context.Context, ws, viewer int64, song int64) (map[int64]SongRef, error) {
-	q := `SELECT x.song_id, x.recording_id, coalesce(x.set_by, 0), coalesce(m.display_name, ''), x.set_at
+	q := `SELECT x.song_id, x.recording_id, x.chapter, coalesce(x.set_by, 0), coalesce(m.display_name, ''), x.set_at
 		FROM song_refs x JOIN recordings r ON r.id = x.recording_id AND r.workspace_id = x.workspace_id
 		LEFT JOIN members m ON m.id = x.set_by
-		WHERE x.workspace_id = ?1 AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band' AND ` + visibleSQL("?2")
+		WHERE x.workspace_id = ?1 AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band'
+        AND EXISTS (SELECT 1 FROM json_each(r.chapters_json) j WHERE json_extract(j.value,'$.song') = x.song_id
+          AND (x.chapter = '' OR json_extract(j.value,'$.id') = x.chapter)) AND ` + visibleSQL("?2")
 	args := []any{ws, viewer}
 	if song != 0 {
 		q += ` AND x.song_id = ?3`
@@ -181,7 +182,7 @@ func (s *Store) SongRefs(ctx context.Context, ws, viewer int64, song int64) (map
 	out := map[int64]SongRef{}
 	for rows.Next() {
 		var x SongRef
-		if err := rows.Scan(&x.Song, &x.Recording, &x.SetBy, &x.SetByName, &x.SetAt); err != nil {
+		if err := rows.Scan(&x.Song, &x.Recording, &x.Chapter, &x.SetBy, &x.SetByName, &x.SetAt); err != nil {
 			return nil, err
 		}
 		out[x.Song] = x
@@ -192,35 +193,29 @@ func (s *Store) SongRefs(ctx context.Context, ws, viewer int64, song int64) (map
 // SetSongRef makes rec the band's reference take of song. Any lid may; the
 // recording must be one the whole band sees (never a private round) with a
 // chapter of that song.
-func (s *Store) SetSongRef(ctx context.Context, m Member, song, rec int64) error {
+func (s *Store) SetSongRef(ctx context.Context, m Member, song, rec int64, chapter string) error {
 	if tier, err := s.MemberTier(ctx, m); err != nil || tier != TierLid {
 		return errors.Join(err, ErrForbidden)
 	}
-	r, err := s.Recording(ctx, m.Workspace.ID, rec)
+	// Select the precise visible chapter and its version in the write itself.
+	// Older clients omitted chapter and picked the first run-through.
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, version_id, chapter)
+		SELECT r.workspace_id, ?2, r.id, ?4, ?5, coalesce(json_extract(j.value, '$.version'), r.version_id),
+		  coalesce(json_extract(j.value, '$.id'), '')
+		FROM recordings r, json_each(r.chapters_json) j
+		WHERE r.workspace_id = ?1 AND r.id = ?3 AND r.visibility = 'band' AND r.parent_id IS NULL
+		  AND r.state != 'uploading' AND r.kind IN ('session','home') AND json_extract(j.value, '$.song') = ?2
+		  AND (?6 = '' OR json_extract(j.value, '$.id') = ?6) LIMIT 1
+		ON CONFLICT(workspace_id, song_id) DO UPDATE SET recording_id = excluded.recording_id,
+		  set_by = excluded.set_by, set_at = excluded.set_at, version_id = excluded.version_id, chapter = excluded.chapter`,
+		m.Workspace.ID, song, rec, m.ID, nowMS(), chapter)
 	if err != nil {
 		return err
 	}
-	if r.Visibility != "band" || r.Parent != 0 || r.State == "uploading" || (r.Loose() && r.Kind != KindHome) {
-		return ErrNotFound // never a private round, nor a track (Sporen) of the song
-	}
-	var chs []struct {
-		Song int64 `json:"song"`
-	}
-	json.Unmarshal(r.Chapters, &chs)
-	if !slices.ContainsFunc(chs, func(c struct {
-		Song int64 `json:"song"`
-	}) bool {
-		return c.Song == song
-	}) {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	// The version tag: the take's (its chapter on the song), else the loose recording's.
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, version_id) VALUES (?1,?2,?3,?4,?5,
-		(SELECT coalesce((SELECT json_extract(j.value, '$.version') FROM json_each(r.chapters_json) j WHERE json_extract(j.value, '$.song') = ?2 LIMIT 1), r.version_id)
-		 FROM recordings r WHERE r.id = ?3))
-		ON CONFLICT(workspace_id, song_id) DO UPDATE SET recording_id = excluded.recording_id, set_by = excluded.set_by, set_at = excluded.set_at, version_id = excluded.version_id`,
-		m.Workspace.ID, song, rec, m.ID, nowMS())
-	return err
+	return nil
 }
 
 // ClearSongRef removes the song's reference take (any lid).

@@ -20,7 +20,7 @@ import (
 // Notice is one entry of the notice list.
 type Notice struct {
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | comment | approval | event
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -38,6 +38,7 @@ type Notice struct {
 	Count      int      `json:"count,omitempty"`      // takes: how many takes the viewer sees in it
 	Recording  int64    `json:"recording,omitempty"`  // comment: the take; takes: its first take
 	RecName    string   `json:"rec_name,omitempty"`   // comment: the take's name; takes: what the batch was (setlist, event or day)
+	Night      string   `json:"night,omitempty"`      // judge: the session key
 	Day        string   `json:"day,omitempty"`        // takes: the day played
 	At2        *float64 `json:"t,omitempty"`          // comment: its time in the take
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
@@ -220,6 +221,7 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 	if err != nil {
 		return nil, err
 	}
+	var judgeNights map[string]int
 	out := []Notice{}
 	for _, n := range all {
 		if !Full(tier) && (n.Space != 0 || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "event" || n.Kind == "takes" && tier != TierAanhang) {
@@ -241,6 +243,22 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		}
 		if n.Space != 0 {
 			if ok, _ := s.InSpace(ctx, m.Workspace.ID, n.Space); !ok {
+				continue
+			}
+		}
+		if n.Kind == "judge" {
+			if !Full(tier) {
+				continue
+			}
+			if judgeNights == nil {
+				judgeNights, err = s.judgeCounts(ctx, m.Workspace.ID)
+				if err != nil {
+					return nil, err
+				}
+			}
+			n.Night, n.What = n.What, ""
+			n.Count = judgeNights[n.Night]
+			if n.Count == 0 {
 				continue
 			}
 		}

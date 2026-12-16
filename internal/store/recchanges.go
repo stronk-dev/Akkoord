@@ -18,6 +18,9 @@ func snapshotEdit(ctx context.Context, tx *sql.Tx, ws, id, author int64, baselin
  AND (NOT ?4 OR rev>2 OR visibility='band' OR duration>0 AND (chapters_json!='[]' OR skips_json!='[]'))
  ON CONFLICT(recording_id,rev) DO UPDATE SET band=1,edit_json=excluded.edit_json
  WHERE excluded.band=1 AND recording_revisions.band=0`, ws, id, author, baseline)
+	if err == nil && !baseline {
+		return inviteJudge(ctx, tx, ws, id)
+	}
 	return err
 }
 

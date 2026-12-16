@@ -115,7 +115,7 @@ internal/store/accounts.go      bands signin admin band jam samenspelen
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
-internal/store/sessions.go      signin bands band admin nightpage tracks
+internal/store/sessions.go      signin bands band admin nightpage tracks judge
 internal/server/admin.go        jobs admin about trust profile pleinen datarights notify
 internal/store/admin.go         admin trust profile lineup datarights notify
 web/src/app/about.ts            about admin
@@ -179,7 +179,7 @@ web/src/music/volume.ts         tracksplay player recordings embed
 web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played
 web/src/app/player.ts           play embed tracksplay
 web/src/app/metronome.ts        play practice
-web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions widescreen offlinenext
+web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions widescreen offlinenext judge
 web/src/app/sethints.ts         songs played gig
 web/src/app/practice.ts         practice reeks widescreen
 web/src/app/reeks.ts            reeks practice
@@ -244,25 +244,28 @@ internal/server/gig.go          gig availability
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
+internal/store/judge.go         judge
+internal/server/judge.go        judge
+web/src/app/judge.ts            judge
 internal/server/export.go       recchanges
 internal/store/datarights.go    recchanges
 web/src/app/recchanges.ts       recchanges
 web/src/music/recchanges.ts     recchanges
-internal/store/recchanges.go    recchanges datarights
+internal/store/recchanges.go    recchanges datarights judge
 internal/server/recchanges.go   recchanges
-web/src/app/recordings.ts       recchanges
+web/src/app/recordings.ts       recchanges judge
 web/src/app/recstudio.ts        recchanges
-web/src/app/recplayer.ts        recchanges
+web/src/app/recplayer.ts        recchanges judge
 web/src/app/recpeaks.ts         recchanges
 web/src/music/timeline.ts       recchanges
-internal/server/recordings.go   recchanges
+internal/server/recordings.go   recchanges judge
 internal/store/recordings.go    recchanges
 internal/store/takes.go         recchanges
 internal/store/tracks.go        recchanges
-internal/store/versions.go      recchanges
+internal/store/versions.go      recchanges judge
 internal/server/tracks.go       recchanges
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player recordings songrecs played
@@ -282,7 +285,7 @@ web/src/app/takepills.ts        recordings recedit search social songrecs nightp
 web/src/app/media.ts            photos recordings songrecs nightpage
 web/src/app/mediapure.ts        photos nightpage
 web/src/music/recedit.ts        recedit recordings songrecs nightpage
-web/src/music/recmarks.ts       recordings recedit photos songrecs player nightpage
+web/src/music/recmarks.ts       recordings recedit photos songrecs player nightpage judge
 web/src/music/segment.ts        recordings recedit recformats recnoff import songrecs player nightpage
 web/src/music/levels.ts         recordings recedit songrecs player
 web/src/music/viewport.ts       recordings recedit songrecs nightpage
@@ -304,13 +307,13 @@ internal/store/placement.go     jobs recordings datarights
 internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos
 internal/store/jobs.go           jobs recordings recnoff recedit recformats photos
 internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage
-internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage
+internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
-internal/server/takes.go        recordings recedit search songrecs nightpage
+internal/server/takes.go        recordings recedit search songrecs nightpage judge
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
-internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples
+internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples judge
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/prio_*.go       recordings recformats songrecs
@@ -337,7 +340,7 @@ web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
@@ -356,7 +359,7 @@ internal/store/spaces.go        social review bands profile lineup
 internal/server/cards.go        social review recordings songrecs nightpage pleinen tracks
 internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen versions gesprek
 internal/store/messages.go      social review overleg recordings songrecs trust pleinen gesprek
-internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers prikbord gesprek invaller
+internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers prikbord gesprek invaller judge
 
 # ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
 internal/server/trust.go        trust social samenspelen prikbord gesprek
@@ -449,7 +452,7 @@ test/e2e/journeys.mjs SELF
 web/src/app/today.ts journeys
 web/src/app/prepare.ts journeys practice
 web/src/app/choose.ts journeys songs
-web/src/app/destinations.ts journeys notify
+web/src/app/destinations.ts journeys notify judge
 web/src/app/destinations.test.ts NONE
 web/src/app/regionmap.ts journeys prikbord
 web/src/app/regionpoints.ts journeys

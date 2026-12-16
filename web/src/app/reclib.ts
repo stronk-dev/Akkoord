@@ -30,6 +30,8 @@
 // PgUp/PgDn, / searches.
 
 import { esc, api, load, store, app, toast } from './core.ts';
+import { judged, ratingLine, revealButton } from './judge.ts';
+import { rankTakes } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
 import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
@@ -288,9 +290,10 @@ function headHtml() {
   return `<div class="rl-row rl-headrow" role="row">${col('name', 'Naam', 'c-name')}<span class="c-ctx">Context</span>${col('day', 'Datum', 'c-day')}${col('length', 'Lengte', 'c-len')}${col('who', 'Door', 'c-who')}<span class="c-flags">Kenmerken</span></div>`;
 }
 
+export function drawRatings() { if (root && app.me) drawBody() }
 export function drawLibrary() {
   if (!root) return;
-  if (!app.me) { root.innerHTML = '<p class="small pad">Opnames zijn van de band. Meld je aan met een uitnodiging (Band).</p>'; return }
+  if (!app.me) { revealed.clear(); root.innerHTML = '<p class="small pad">Opnames zijn van de band. Meld je aan met een uitnodiging (Band).</p>'; return }
   const focus = document.activeElement?.id;
   root.innerHTML = `${topHtml()}<div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="Opnames"></div></div>`;
   root.classList.toggle('rl-fopen', filtersOpen);
@@ -439,10 +442,21 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
     <div class="rl-sb"${open ? '' : ' inert'}><div class="rl-sbi" role="group">${open ? bodyHtml(k, cur.id) : ''}</div></div>
   </div>`;
 }
+const revealed = new Set<string>();
+function ordered(k: string, rows: LibRow[]) {
+  if (!k.startsWith('s')) return { items: rows, hidden: 0 };
+  return rankTakes(rows, r => {
+    const tally = judged(r.id);
+    return { recording: r.id, day: r.day, tally, reference: tally?.reference ?? r.reference,
+      favourites: tally?.favourites ?? Number(!!r.faved) };
+  }, revealed.has(k));
+}
+
 /** A session's content: each publisher's line with their takes, the takes without one, then the night's other recordings. */
 export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k], recs = o.mode === 'bronnen', hi = 0): string {
   if (k === LOOSE) return rs.map((r, i) => lineHtml(r, i, k, cur, false)).join('') || '<p class="small pad">Niets dat je kunt zien.</p>';
-  const takes = rs.filter(r => r.take), others = rs.filter(r => !r.take), out: string[] = [];
+  const { items: takes, hidden } = ordered(k, rs.filter(r => r.take)), others = rs.filter(r => !r.take), out: string[] = [];
+  if (hidden) out.push(revealButton(hidden, revealed.has(k)));
   const song = k.startsWith('s');
   const bs = g?.batches ?? [];
   if (!song && bs.length) {
@@ -460,7 +474,7 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
   return out.join('') || `<p class="small pad">${others.length ? 'Nog geen takes: de opname staat bovenaan.' : 'Niets dat je kunt zien.'}</p>`;
 }
 function flagsHtml(r: LibRow) {
-  return `${r.reference ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
+  return `${(r.take ? judged(r.id)?.reference ?? r.reference : r.reference) ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
 }
 function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   const h = hits[String(r.id)], found = !!h || q.trim().length >= 2; // a search lists its matches only
@@ -477,6 +491,7 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
     <span class="rl-tp">${pills}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
     <span class="rl-tf">${flagsHtml(r)}</span>
+    ${r.take ? ratingLine(judged(r.id)) : ''}
   </div>`;
 }
 /** A recording of the night that is not a take: the source (Bewerken), or one shared whole (to listen). */
@@ -515,6 +530,7 @@ function rowHtml(r: LibRow, i: number, cur: number) {
     <span class="c-len small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
     <span class="c-who small">${esc(r.uploaded_by)}</span>
     <span class="c-flags">${flagsHtml(r)}</span>
+    ${r.take ? ratingLine(judged(r.id)) : ''}
   </div>`;
 }
 
@@ -606,11 +622,18 @@ async function archiveSession(k: string, on: boolean) {
 /** A session action ([data-sa]) or a line inside a session (also in the night detail). */
 export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] } = { rows: k => rowsBy.get(k) ?? [] }): boolean {
   const t = e.target as HTMLElement;
+  if (t.closest('[data-jshow]')) {
+    const k = t.closest<HTMLElement>('.rl-s')!.dataset.key!;
+    if (revealed.has(k)) revealed.delete(k); else revealed.add(k);
+    drawBody();
+    root.querySelector<HTMLElement>('.rl-s.open [data-jshow]')?.focus({ preventScroll: true });
+    return true;
+  }
   const a = t.closest<HTMLElement>('[data-sa]');
   if (a) {
     e.preventDefault(); e.stopPropagation();
     const k = a.dataset.key ?? a.closest<HTMLElement>('[data-key]')?.dataset.key ?? '';
-    const takes = scope.rows(k).filter(r => r.take || isLoose(r)); // the lines: takes, and loose recordings
+    const takes = ordered(k, scope.rows(k).filter(r => r.take || isLoose(r))).items; // the lines: takes, and loose recordings
     switch (a.dataset.sa) {
       case 'all': host.play(takes.map(r => r.id), 0); break;
       case 'one': { const line = a.closest<HTMLElement>('.rl-t')!; const i = takes.findIndex(r => r.id === +line.dataset.id!); host.play(takes.map(r => r.id), Math.max(0, i)); break }
@@ -704,6 +727,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   });
   el.addEventListener('keydown', e => {
     const t = e.target as HTMLElement;
+    if (t.closest('[data-jshow],[data-judge-key]')) return;
     if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); focusItem(items()[0]); return }
     if (t.id === 'rlQ' && e.key === 'Escape' && t instanceof HTMLInputElement && t.value) { e.preventDefault(); t.value = ''; q = ''; void reloadLibrary(); return }
     const it = t.closest<HTMLElement>('.rl-sh, .rl-t, .rl-card, .rl-item, .rl-archh');
