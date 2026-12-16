@@ -737,7 +737,10 @@ function repropose() {
 }
 
 // ---------- the library (reclib.ts) ----------
-function badge(r: Pick<Rec, 'id' | 'state' | 'unread' | 'kept' | 'take' | 'visibility' | 'uploaded_by' | 'helpers' | 'received' | 'size'>): string {
+/** Voorbeeld: a sample recording (Liedjes, Voorbeeldliedjes), removed with the sample songs. */
+const SAMPLE_BADGE = '<span class="rbadge smpb" data-tip="Voorbeeld: gemaakt bij de voorbeeldliedjes. Weg met Voorbeelden verwijderen in Liedjes.">Voorbeeld</span>';
+function badge(r: Pick<Rec, 'id' | 'state' | 'unread' | 'kept' | 'take' | 'visibility' | 'uploaded_by' | 'helpers' | 'received' | 'size'> & { sample?: boolean }): string {
+  if (r.sample) return SAMPLE_BADGE + (r.unread ? '<span class="rbadge new">Nieuw</span>' : '');
   if (r.state === 'uploading') { const u = ups.get(r.id); return `<span class="rbadge">${u ? (u.failed ? 'Mislukt' : Math.floor((u.sent / u.file.size) * 100) + '%') : recorderBusy(r.id) ? 'Opnemen' : 'Onderbroken'}</span>` }
   return (r.unread ? '<span class="rbadge new">Nieuw</span>' : '') + (r.visibility === 'private' ? `<span class="rbadge own" data-tip="${r.take ? 'Uit de band gehaald: alleen jij ziet deze take' : isMine(r as Rec) ? 'Je eigen bron: alleen jij' : `Eigen ronde van ${esc(r.uploaded_by)}; jij kijkt mee`}${r.helpers.length ? ` (met ${esc(r.helpers.map(memberName).join(', '))})` : ''}">${r.take ? 'Uit de band' : 'Eigen ronde'}</span>` : r.state === 'draft' && !r.take ? '<span class="rbadge">Concept</span>' : '');
 }
@@ -2202,6 +2205,7 @@ const CSS = `${EDITION_CSS}${TRACKS_CSS}
 .rdaytakes a{color:inherit;text-decoration:none}.rdaytakes a:hover .tname{text-decoration:underline}
 .rsong a{min-width:0;flex:1 1 160px}.rchaps .rt .tfacts{display:block}
 .rbadge.ref{background:color-mix(in srgb,#1c7ed6 22%,var(--card))}
+.rbadge.smpb{background:color-mix(in srgb,var(--sup) 18%,var(--card))}
 .rbtext{margin:0;padding:6px 10px;border-left:3px solid var(--acc);background:var(--card);border-radius:0 8px 8px 0;white-space:pre-wrap;max-width:70ch}
 .rbtakes>li .rt{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .rbadge{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,#d9a400 25%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap}

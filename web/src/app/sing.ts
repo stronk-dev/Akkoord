@@ -2,7 +2,9 @@
 // big text, the line being sung highlighted and the next one dimmed, scrolled
 // to the middle; made for the stage or a big screen. The clock is the
 // Meespelen dock's (follow.ts), so the source, loop and slow-down apply here
-// too. Line times come from the song's anchors (song/linetime.ts).
+// too. Line times come from the song's anchors (song/linetime.ts): section
+// stamps, and the cues of a timed lyric import (LRCLIB) when the original plays
+// or the song has no stamps.
 //
 // Lyrics are band-only (AGENTS rule 1): this view only renders text the
 // member already has (the song's body from /api/songs/{id}), and follow.ts only
@@ -22,10 +24,12 @@ export interface SingHost {
   toggle(): void;
   seek(t: number): void;
   source(): string;
+  /** The original recording plays (its YouTube/Spotify link or the Origineel track): imported line times then always apply. */
+  original(): boolean;
 }
 
 let el: HTMLElement | null = null, host: SingHost | null = null, timer = 0;
-let lines: LineTime[] = [], forSong: Song | null = null, cur = -2, back: HTMLElement | null = null;
+let lines: LineTime[] = [], forSong: Song | null = null, forOrig = false, cur = -2, back: HTMLElement | null = null;
 
 /** How many lines there are to sing (0: nothing to offer). */
 export const sungLines = (song: Song) => song.sections.reduce((n, s) => n + s.lines.filter(l => (l.kind === 'pair' || l.kind === 'lyric') && l.lyric.trim()).length, 0);
@@ -33,8 +37,8 @@ export const singOpen = () => !!el;
 
 function build() {
   const h = host!, song = h.song();
-  forSong = song;
-  lines = lineTimeline(song, { bpm: h.bpm(), beats: h.beats() });
+  forSong = song; forOrig = h.original();
+  lines = lineTimeline(song, { bpm: h.bpm(), beats: h.beats(), cues: forOrig ? 'always' : 'fallback' });
   cur = -2;
   const body = el!.querySelector<HTMLElement>('.sg-lines')!;
   body.innerHTML = lines.length
@@ -47,7 +51,7 @@ function build() {
 
 function tick() {
   if (!el || !host) return;
-  if (host.song() !== forSong) build();
+  if (host.song() !== forSong || host.original() !== forOrig) build();
   const t = host.time(), i = lineAt(lines, t);
   el.querySelector('.sg-time')!.textContent = fmtClock(t);
   el.querySelector('.sg-src')!.textContent = host.source();

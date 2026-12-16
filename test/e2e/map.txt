@@ -127,7 +127,7 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples
 internal/store/tiers.go         tiers social band nightpage lineup
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -142,6 +142,11 @@ internal/store/datarights.go    datarights admin
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig
 web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig
+internal/samples/**             samples
+internal/server/samples.go      samples
+internal/store/samples.go       samples
+web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig samples
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig samples
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
@@ -155,8 +160,8 @@ web/src/app/ink.ts              songs lineup
 web/src/app/scat.ts             songs review jam
 web/src/app/grepen.ts           chords reeks practice band songs
 web/src/app/picker.ts           chords reeks songs
-web/src/app/follow.ts           play embed practice songs tracksplay
-web/src/app/sing.ts             tracksplay
+web/src/app/follow.ts           play embed practice songs tracksplay samples
+web/src/app/sing.ts             tracksplay samples
 web/src/app/trackplay.ts        tracksplay
 web/src/music/stems.ts          tracksplay play embed
 web/src/app/player.ts           play embed tracksplay
@@ -172,6 +177,9 @@ web/src/app/playlog.ts          played songs
 web/src/app/stats.ts            played songs
 internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands
 internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands
+web/src/app/stats.ts            played songs
+internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands samples
+internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands samples
 internal/server/sheets.go       band chords reeks practice tiers
 internal/store/sheets.go        band chords reeks practice tiers
 internal/server/chordsearch.go  chords
@@ -223,8 +231,8 @@ internal/server/gig.go          gig availability
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
-web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks
+web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks samples
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples
 web/src/app/tracks.ts           tracks recordings songrecs nightpage
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player recordings songrecs played
@@ -249,8 +257,8 @@ web/src/music/takename.ts       recordings recedit search songrecs nightpage
 web/src/music/containers.ts     recformats recnoff
 web/src/music/export.ts         recordings recedit recformats songrecs player
 web/src/music/edition.ts        recordings recedit songrecs
-internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks
-internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage lineup tracks
+internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks samples
+internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage lineup tracks samples
 internal/server/tracks.go       tracks recordings songrecs social
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
@@ -262,7 +270,7 @@ internal/server/takes.go        recordings recedit search songrecs nightpage
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
-internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks
+internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/prio_*.go       recordings recformats songrecs
