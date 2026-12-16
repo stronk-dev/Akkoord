@@ -38,6 +38,7 @@ import (
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
 //	GET    /api/admin/health                   disk, database, version, uptime, backup age
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
+//	PUT    /api/admin/public-agenda  {on}      the public agenda /uitagenda and its feeds (publicagenda.go)
 //
 // Becoming admin (signed in, any band):
 //
@@ -54,7 +55,8 @@ var adminRoutes = []string{
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
-	"PUT /api/admin/push", // push.go
+	"PUT /api/admin/push",          // push.go
+	"PUT /api/admin/public-agenda", // publicagenda.go
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -74,7 +76,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
-		"PUT /api/admin/push": s.adminPush, // browser notifications (push.go)
+		"PUT /api/admin/push":          s.adminPush,         // browser notifications (push.go)
+		"PUT /api/admin/public-agenda": s.adminPublicAgenda, // the public agenda (publicagenda.go)
 	}
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))

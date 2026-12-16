@@ -29,6 +29,8 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   set [-bands-per-week N] [-pow-bits N]
   set push on|off               browser notifications via the browsers' push services (Web Push);
                                 off: only notifications while Akkoord is open in a tab
+  set public_agenda on|off      the public agenda /uitagenda with its iCal and RSS feeds;
+                                off: they answer 404 and bands cannot mark events Openbaar
 The bar on every page (deploy.sh sets one during a deploy):
   notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
   notice -clear                 take it away
@@ -183,13 +185,17 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, or set public_agenda on|off")
 			}
-			if err := st.SetPush(ctx, a, rest[1] == "on"); err != nil {
+			set := st.SetPush
+			if rest[0] == "public_agenda" {
+				set = st.SetPublicAgenda
+			}
+			if err := set(ctx, a, rest[1] == "on"); err != nil {
 				return err
 			}
-			fmt.Println("push", rest[1])
+			fmt.Println(rest[0], rest[1])
 			return nil
 		}
 		if *perWeek >= 0 {

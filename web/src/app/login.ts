@@ -48,6 +48,8 @@ const CSS = `
 #loginCard .alt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #loginCard .alt button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px}
 #loginAanvraag{display:inline-block;line-height:28px}
+#loginScene{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:10px;padding:10px 12px;font-size:14.5px;line-height:1.4}
+#loginScene .ic{color:var(--accent-text);flex:none;margin-top:1px}
 #loginForm .pri{flex:auto}
 @media(max-width:410px){#loginCard .alt{grid-template-columns:1fr}}
 #loginClose{margin-left:auto;background:none;border-color:transparent;color:var(--mut)}
@@ -145,11 +147,16 @@ let showForm = false;
 /** Show the dialog again (from the Ik menu when signed out). */
 export function openLogin() { asked = true; drawLogin(); $<HTMLInputElement>('loginCode')?.focus() }
 
+/** Signed out on an event page (from the public agenda /uitagenda): say why to sign in. */
+const sceneEvent = () => /^\/overleg\/scene\/\d+\/?$/.test(here());
+
 function drawForm() {
   const el = $('loginCard');
   stopAutofill();
+  const ev = sceneEvent();
   el.innerHTML = `<div class="lc">
-    <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> Inloggen</h2>${gated() ? '' : '<button type="button" data-l="close" id="loginClose">Terug</button>'}</div>
+    <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${ev ? 'Inloggen om je aan te melden' : 'Inloggen'}</h2>${gated() ? '' : '<button type="button" data-l="close" id="loginClose">Terug</button>'}</div>
+    ${ev ? `<div id="loginScene">${icon('calendar')}<p>Log in, dan meld je je meteen aan voor dit evenement: als publiek, of om mee te spelen. Het adres zie je zodra je bent aangemeld.</p></div>` : ''}
     <p class="small">Vul je uitnodigingscode in. Een terugkoppelcode van je band (12 tekens) werkt ook. Al ingelogd op een ander apparaat? Haal daar een code via <b>Ik → Account → Op ander apparaat inloggen</b>.</p>
     <form id="loginForm"><input id="loginCode" aria-label="Code" placeholder="Code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">Inloggen</button></form>
@@ -162,6 +169,7 @@ function drawForm() {
           <button class="pri">Inloggen</button><div id="loginPwMsg" role="alert"></div>
           <p class="small">Wachtwoord vergeten? ${FORGOT}</p></form></details></div>
     <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button></div>
+    ${ev ? `<p class="small" id="loginSceneNew">Nog geen account? Op Akkoord kom je binnen met een uitnodiging van een band of een muzikant die je kent. <a href="/uitagenda">Terug naar de uitagenda</a></p>` : ''}
     ${requestLink()}
     <p id="loginLegal">${policyLinks()}</p>
   </div>`;

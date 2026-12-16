@@ -58,7 +58,7 @@ function draw(el: HTMLElement) {
   const d = doc!, p = d.page, lid = tier() === 'lid';
   const gigs = d.gigs.length ? `<ul class="bplist" id="bpGigs">${d.gigs.map(g => `<li data-gig="${g.event}"><span class="grow"><b>${esc(day(g.day))}</b> · ${esc(g.start || g.part)}${g.place ? `<br><span class="small">${esc(g.place)}</span>` : ''}</span>
       <label class="small"><input type="checkbox" data-bp="gshare"${g.shared ? ' checked' : ''}${lid ? '' : ' disabled'}> Op de bandpagina</label>
-      <label class="small"><input type="checkbox" data-bp="gpub"${g.public ? ' checked' : ''}${lid ? '' : ' disabled'}> Openbaar</label></li>`).join('')}</ul>`
+      <label class="small" data-tip="Iedereen ziet het, ook zonder account: op de openbare bandpagina en op de uitagenda van deze server (die noemt alleen de regio, niet de plaats)"><input type="checkbox" data-bp="gpub"${g.public ? ' checked' : ''}${lid ? '' : ' disabled'}> Openbaar</label></li>`).join('')}</ul>`
     : '<p class="small">Geen bevestigde optredens in de planner.</p>';
   const takes = (d.takes.length ? `<ul class="bplist" id="bpTakes">${d.takes.map(t => `<li data-take="${t.id}"><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>
       <span class="seg bpwho" role="group" aria-label="Wie kan hem afspelen">

@@ -67,6 +67,11 @@ Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, 
 [[als er een proxy voor staat, bijvoorbeeld: "Het verkeer loopt via Cloudflare (VS), dat de verbinding beveiligt en doorgeeft. Cloudflare slaat geen liedjes, teksten of opnames op." Anders: haal deze regel weg.]]
 Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (bedrijf) in (land)"]] en worden [[hoe lang]] bewaard.
 
+## Wat openbaar is (alleen als een band dat aanzet)
+- **Openbare bandpagina**: wat een lid van de band aanzet (de tekst over de band, links, logo, optredens, takes die Openbaar zijn), en de naam van een bandlid alleen als dat lid dat zelf aanzet.
+- **Openbare agenda** (/uitagenda, met een iCal- en een RSS-feed): optredens, open jams en open repetities die de band Openbaar maakt, met soort, band, dag en tijd, regio en de tekst van de band. Nooit het adres, en nooit wie er komen of meespelen. [[haal deze regel weg als je de openbare agenda uitzet met akkoord admin set public_agenda off]]
+Het adres van een evenement zie je pas als je bent ingelogd en je hebt aangemeld.
+
 ## Jouw rechten
 Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
 - **Mijn gegevens downloaden** (Ik → Account) geeft je alles van jou in één zip.

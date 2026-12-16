@@ -99,11 +99,12 @@ type Config struct {
 	Access       string           `json:"access"`
 	BandsPerWeek int              `json:"bands_per_week"`
 	PowBits      int              `json:"pow_bits"`
-	Push         bool             `json:"push"` // Web Push on (push.go); off: only notifications in an open tab
+	Push         bool             `json:"push"`          // Web Push on (push.go); off: only notifications in an open tab
+	PublicAgenda bool             `json:"public_agenda"` // the public agenda /uitagenda and its feeds (publicagenda.go)
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx)}
+	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.Paused(ctx, p)
 		c.Pauses[p] = Pause{On: on, Message: msg}
