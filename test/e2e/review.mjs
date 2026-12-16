@@ -123,8 +123,11 @@ try {
     return /Key: C\\n/.test(t) && !t.includes('C    G') && t.includes('F    C')`),'selection leaves the key and other section untouched');
   await a.ev("const t=document.querySelector('#src');t.setSelectionRange(0,0)");
   check(await a.until("return !document.querySelector('#sTranspose').classList.contains('selection')"),'clearing selection restores song transpose');
-  await a.click('#sUp');
-  check(await a.ev("return !document.querySelector('#src').value.includes('Key: C\\n') && !document.querySelector('#src').value.includes('F    C')"),'whole song transpose moves key and both sections');
+  // Without a selection ± is my own view (E1); Toepassen voor de band makes it the song's.
+  await a.click('#sUp'); await a.click('#sApply');
+  await a.until("return !document.getElementById('tryBar').hidden");
+  await a.click('#tryApply');
+  check(await a.until("return !document.querySelector('#src').value.includes('Key: C\\n') && !document.querySelector('#src').value.includes('F    C')"),'whole song transpose moves key and both sections');
   check(await a.until(`return /Opgeslagen/.test(document.querySelector('#sStatus').textContent)`),'transposed song saved');
   await a.go(song);
 

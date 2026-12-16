@@ -19,7 +19,7 @@ import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
-import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
+import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -27,7 +27,7 @@ import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, add
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
-import { initFollow, playButton, playLink, embedsAllowed, stageSource } from './follow.ts';
+import { initFollow, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord } from '../song/chord.ts';
@@ -42,7 +42,7 @@ import { talkSong, talkDots } from './overleg.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
 
-interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number }
+interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
@@ -412,7 +412,8 @@ function drawHead() {
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
-    (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Link toevoegen'}</button>`) + playButton();
+    (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Link toevoegen'}</button>`) + playButton() +
+    (cur?.kind === 'band' ? karaokeLink(song.title, song.artist) : '');
   if ($('vSongs').classList.contains('active')) document.title = `${t} · Akkoord`;
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
@@ -591,16 +592,18 @@ async function tryApply() {
 function drawList() {
   const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
   const match = (t: string) => !q || t.toLowerCase().includes(q);
-  const item = (key: string, title: string, sub: string, on: boolean, st = '') =>
-    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}</b><span class="small">${esc(sub)}</span></button></li>`;
+  const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false) =>
+    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}</b><span class="small">${esc(sub)}</span></button></li>`;
   let h = '';
   if (app.me) {
     $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter);
     const stale = staleList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bs = stale?.map(x => x.song) ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'nl'));
-    h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status)).join('') ||
-      (band.length ? '<li class="small pad">Niets gevonden.</li>' : '<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>Nog geen liedjes. Maak de eerste!</span></li>')) + '</ul>';
+    h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample)).join('') ||
+      (band.length ? '<li class="small pad">Niets gevonden.</li>' : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>Nog geen liedjes. Maak de eerste!</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="Een paar liedjes uit het publieke domein, met akkoorden, een gegenereerde begeleiding om mee te spelen en te zingen, en een voorbeeldsessie in Opnames. Weg te halen met één klik.">${icon('plus')} Voorbeeldliedjes toevoegen</button>` : ''}</li>`)) + '</ul>';
+    // Samples: one click takes them all out again (lid only, like adding).
+    if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${SAMPLE_PILL} Voorbeeldliedjes uit het publieke domein. <button class="sm" data-smp="remove" data-tip="Haalt alle voorbeeldliedjes, hun begeleiding en de voorbeeldsessie weg">Voorbeelden verwijderen</button></p>`;
   } else $('sFilter').innerHTML = '';
   const ls = local.filter(s => match(s.body.slice(0, 200)));
   if (ls.length || !app.me) {
@@ -1829,8 +1832,37 @@ function chordFromEvent(e: Event): { sym: string; sec: string | null } | null {
   return null;
 }
 
+/** The + Liedje menu: the four ways to add a song. Each runs the button it
+ *  stands for, so availability (signed in: lookup and bulk) stays theirs. */
+function addItems(): CtxItem[] {
+  const via = (id: string) => () => $(id).click();
+  return [
+    ...($('sLookup').hidden ? [] : [{ label: 'Opzoeken', icon: 'search', hint: 'Artiest en titel; tekst en akkoorden ophalen, eerst een voorbeeld', run: via('sLookup') }]),
+    { label: 'Leeg liedblad', icon: 'pencil', hint: 'Zelf schrijven of overtikken', run: via('sNew') },
+    { label: 'Plakken of bestand', icon: 'page', hint: 'Tekst, ChordPro of audio van één liedje', run: via('sImport') },
+    ...($('sBulk').hidden ? [] : [{ label: 'Hele map of zip', icon: 'archive', hint: 'Al je liedjes in één keer naar de band (verhuizen)', run: via('sBulk') }]),
+  ];
+}
+const SAMPLE_PILL = '<span class="smp" data-tip="Voorbeeld: een liedje uit het publieke domein om Akkoord mee te leren kennen">Voorbeeld</span>';
+/** Voorbeeldliedjes: add the curated public-domain set (POST /api/songs/samples) or remove all of them. */
+function samples(what: 'add' | 'remove', btn: HTMLButtonElement) {
+  if (what === 'remove') arm(btn, 'Zeker? Alles van de voorbeelden gaat weg', () => void runSamples(what, btn));
+  else void runSamples(what, btn);
+}
+async function runSamples(what: 'add' | 'remove', btn: HTMLButtonElement) {
+  btn.disabled = true;
+  const r = await api<{ added?: number; tracks?: number; session?: boolean; songs?: number; recordings?: number }>(what === 'add' ? 'POST' : 'DELETE', '/api/songs/samples');
+  btn.disabled = false;
+  if (!r.ok) { toast(r.status === 403 ? 'Alleen leden van de band kunnen voorbeelden toevoegen of weghalen.' : 'Dat lukte niet. Probeer het zo nog eens.', 4000, 'shake'); return }
+  await refreshList();
+  if (what === 'add') toast(`${r.j.added} voorbeeldliedjes toegevoegd${r.j.tracks ? ', met begeleiding om mee te spelen en te zingen' : ''}${r.j.session ? '. In Opnames staat een voorbeeldsessie' : ''}.`, 5000, 'strum');
+  else toast('De voorbeelden zijn weg.', 3000, 'nod');
+}
+
 function bind() {
   $('sList').addEventListener('click', e => {
+    const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
+    if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
     if (!b) return;
     const k = b.dataset.k!;
@@ -1842,6 +1874,7 @@ function bind() {
   });
   $('sFind').addEventListener('input', drawList);
   $('sNew').onclick = () => create(NEW_SONG);
+  $('sAdd').onclick = () => menu($('sAdd'), addItems(), 'Liedje toevoegen');
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); drawPanes();
   bindMatrix();
@@ -2169,7 +2202,8 @@ function typing() {
   typingT = window.setTimeout(idle, 30_000);
 }
 function drawCoEdit() {
-  // Not while on stage: the note changes the sheet's height, which lays the stage's pages out again.
+  // Not while on stage (no DOM writes outside the header's dots there). The note floats and takes no space,
+  // so it never changes the sheet's size either way (that would lay the stage's pages out again).
   if (!$('stage').hidden) return;
   const el = $('coEdit');
   const names = cur?.kind === 'band' && $('vSongs').classList.contains('active') ? editingHere(`/liedjes/${cur.id}`) : [];

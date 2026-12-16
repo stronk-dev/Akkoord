@@ -577,6 +577,30 @@ export function nav(path: string) {
   dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** A .tabs bar that scrolls sideways when it does not fit: never cut off.
+ *  It fades at the edge that has more (.fade-l / .fade-r) and keeps the
+ *  current tab (a.on) in view. Call after each redraw of the bar. */
+export function fitTabs(bar: HTMLElement) {
+  const edges = () => {
+    const more = bar.scrollWidth - bar.clientWidth > 1;
+    bar.classList.toggle('fade-l', more && bar.scrollLeft > 1);
+    bar.classList.toggle('fade-r', more && bar.scrollLeft < bar.scrollWidth - bar.clientWidth - 1);
+  };
+  if (!bar.dataset.fit) {
+    bar.dataset.fit = '1';
+    bar.addEventListener('scroll', edges, { passive: true });
+    new ResizeObserver(() => { keep(); edges() }).observe(bar);
+  }
+  const keep = () => {
+    const on = bar.querySelector<HTMLElement>('a.on');
+    if (!on || bar.scrollWidth <= bar.clientWidth) return;
+    const l = on.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft, r = l + on.offsetWidth;
+    if (l < bar.scrollLeft + 24) bar.scrollLeft = l - 24;
+    else if (r > bar.scrollLeft + bar.clientWidth - 24) bar.scrollLeft = r - bar.clientWidth + 24;
+  };
+  keep(); edges();
+}
+
 /** Two-click confirm on a button (no modal dialogs). */
 export function arm(btn: HTMLElement, label: string, run: () => void) {
   if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label!; run(); return }

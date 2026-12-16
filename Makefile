@@ -1,4 +1,4 @@
-.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean screenshots release corpus deploy invite admin clean
+.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots release corpus deploy invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -60,6 +60,12 @@ e2e:
 BASE ?= master
 e2e-changed:
 	test/e2e/run.sh --changed $(BASE) $(ARGS)
+
+# Sample songs' backing tracks and the Voorbeeld-sessie (internal/samples):
+# rendered from each song's chords, sections and tempo, encoded with the local
+# ffmpeg (FFMPEG=...), committed. Rewrites the songs' section stamps to match.
+samples:
+	node internal/samples/samplegen.ts $(FFMPEG)
 
 # Kill headless browsers and servers left behind by e2e runs that are gone.
 e2e-clean:

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSong } from './parse.ts';
 import { lineTimeline, lineAt, lineProgress } from './linetime.ts';
+import { readImport, planImport, savedVocals, lineTimes } from './import.ts';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
@@ -59,4 +60,44 @@ test('lineAt and lineProgress', () => {
   assert.equal(lineAt(l, 99), 2);
   assert.ok(near(lineProgress(l, 0, 2.5), 0.5));
   assert.equal(lineProgress(l, 0, 99), 1);
+});
+
+// LRCLIB timings (docs/DESIGN.md §4): the cues of syncedLyrics are kept as the
+// derived "Line times:" field of the text, and Meezingen reads them back.
+const LRCLIB = JSON.stringify({
+  trackName: 'Wolkenlied', artistName: 'De Testband', duration: 30,
+  syncedLyrics: '[00:03.50]wolken drijven over\n[00:07.25]het dak van ons huis\n[00:12.00]de regen komt later\n[00:16.75]wij blijven thuis',
+});
+
+test('LRCLIB cues: stored as Line times on a new song and read back (round trip)', () => {
+  const data = readImport(LRCLIB);
+  assert.deepEqual(data.cues.map(c => c.at), [3.5, 7.25, 12, 16.75]);
+  assert.match(data.body, /^Line times: 3\.5 7\.25 12 16\.75$/m);
+  const song = parseSong(data.body);
+  assert.deepEqual(lineTimes(song, 4), [3.5, 7.25, 12, 16.75]);
+  assert.deepEqual(savedVocals(data.body).cues.map(c => c.at), [3.5, 7.25, 12, 16.75]);
+  // Meezingen: every line starts at its cue, all timed.
+  const l = lineTimeline(song);
+  assert.deepEqual(l.map(x => [x.start, x.timed]), [[3.5, true], [7.25, true], [12, true], [16.75, true]]);
+  // A changed line count drops the cues instead of shifting them (rule 3: the text decides).
+  assert.equal(lineTimes(parseSong(data.body + '\nnog een regel'), 5), undefined);
+});
+
+test('LRCLIB cues: merged into an existing sheet with chords, kept and used', () => {
+  const sheet = 'Title: Wolkenlied\nTempo: 120\n\n[Couplet]\nC        G\nwolken drijven over\nAm       F\nhet dak van ons huis\n\n[Refrein]\nF        G\nde regen komt later\nC\nwij blijven thuis\n';
+  const body = planImport(sheet, readImport(LRCLIB), { replace: true }).body;
+  assert.match(body, /^Line times: 3\.5 7\.25 12 16\.75$/m);
+  const l = lineTimeline(parseSong(body), { bpm: 120, beats: 4 });
+  assert.deepEqual(l.map(x => x.start), [3.5, 7.25, 12, 16.75]);
+});
+
+test('line times: cues "fallback" (a backing track plays) yields to section stamps, "always" (the original) wins', () => {
+  const stamped = 'Line times: 5 9.5 21\n\n[Zang 1 @0:04]\nC\neen\nG\ntwee\n\n[Zang 2 @0:20]\nAm\ndrie\n';
+  const always = lineTimeline(parseSong(stamped), { cues: 'always' });
+  assert.deepEqual(always.map(x => x.start), [5, 9.5, 21]);
+  const fallback = lineTimeline(parseSong(stamped), { cues: 'fallback' });
+  assert.deepEqual(fallback.map(x => x.start), [4, 12, 20]); // the stamps, interpolated by bars
+  // Without stamps the cues are the only timing there is: used in either mode.
+  const bare = 'Line times: 5 9.5 21\n\n[Zang 1]\nC\neen\nG\ntwee\n\n[Zang 2]\nAm\ndrie\n';
+  assert.deepEqual(lineTimeline(parseSong(bare), { cues: 'fallback', bpm: 120 }).map(x => [x.start, x.timed]), [[5, true], [9.5, true], [21, true]]);
 });

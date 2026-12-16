@@ -72,7 +72,8 @@ try {
   check(await A.until(`return /Gebruikt in Brug/.test(${card('Brug')}.textContent)`), 'partial: used in Brug');
   check(JSON.stringify(await picks('Brug')) === JSON.stringify(['C:-1.3.5.5.5.3', 'D:-1.5.7.7.7.5', 'G:3.5.5.4.3.3']), 'partial: G, D and C picked for Brug, never Am', await picks('Brug'));
   const after = await doc();
-  check(after.body === before.body && after.rev === before.rev, 'song text and revision untouched');
+  // Since grips are kept in revisions (E2), picking grips is a revision of kind grips; the text stays.
+  check(after.body === before.body && (await A.ev(`return (await fetch('/api/songs/${song.id}/revisions')).json()`))[0]?.kind === 'grips', 'song text untouched; the picks are a grips revision');
   await A.ev(`${card('Brug')}.querySelector('[data-rk=undo]').click()`);
   check(await A.until(`return /Teruggezet/.test(${card('Brug')}.textContent)`), 'undo');
   check((await picks('Brug')).length === 0, 'undo: Brug picks gone again', await picks('Brug'));
@@ -150,7 +151,7 @@ try {
   const nd = await A.ev(`return (await fetch('/api/songs/${nid}')).json()`);
   check(/^Titel: Vier rond\n\n\[Couplet\]\n\| G \. \. \. \| % \| D \. \. \. \| % \|\n\| Em/.test(nd.body), 'seed: chord-only text', nd.body);
   check(nd.sheet?.chords?.length === 4 && nd.sheet.chords.every(g => g.s === 'Couplet'), 'seed: grips as Couplet picks', nd.sheet);
-  check(await revs(nid) === 1, 'seed: one revision');
+  check(await revs(nid) <= 2, 'seed: the text, and the grips as their own revision', await revs(nid));
 
   // ---------- C: a section in the editor ----------
   await A.go(`/liedjes/${song.id}`);
