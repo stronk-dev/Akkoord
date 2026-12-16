@@ -419,6 +419,10 @@ func (s *Store) copySongInto(ctx context.Context, src SongDoc, fromBand string, 
 		if _, err := tx.ExecContext(ctx, `UPDATE songs SET voicing_sheet_id = ? WHERE id = ?`, sid, nid); err != nil {
 			return SongDoc{}, err
 		}
+		// The copy's first revision carries its grips too.
+		if _, err := tx.ExecContext(ctx, `UPDATE revisions SET sheet_json = ? WHERE id = (SELECT head_revision_id FROM songs WHERE id = ?)`, string(src.Sheet.Body), nid); err != nil {
+			return SongDoc{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return SongDoc{}, err

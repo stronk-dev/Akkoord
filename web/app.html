@@ -153,6 +153,17 @@ summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:2px}
 .hist button{width:100%;display:flex;justify-content:space-between;border:0;background:none;text-align:left}
 .hist button:hover,.hist button.cur{background:var(--card)}
+.hist .hk{color:var(--accent-text)}.hist .hk.k-text{color:inherit}
+.hdiff{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:8px;overflow:auto;margin:6px 0}
+.hdiff .dl{white-space:pre;padding:0 8px;min-height:1.45em}
+.hdiff .d-eq{color:var(--mut)}.hdiff .d-gap{color:var(--mut);text-align:center}
+.hdiff .d-add{background:light-dark(#e3f5e6,#16301c)}.hdiff .d-del{background:light-dark(#fbe4e1,#3a1a16);text-decoration:line-through}
+.hdiff .d-chg{background:light-dark(#fff6dc,#302810)}.hdiff .d-chord{font-weight:700}
+.hdiff ins{text-decoration:none;background:light-dark(#bfe8c6,#245a31)}.hdiff del{background:light-dark(#f6c4bd,#6a2a22)}
+.dgrips{list-style:none;padding:0;margin:4px 0;display:grid;gap:2px;font-size:14px}
+.dgrips code{font-size:12.5px}.dgrips .g-add b{color:light-dark(#1d7a33,#7fd892)}.dgrips .g-del b{color:var(--accent-text);text-decoration:line-through}
+#histNote.trybar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:light-dark(#fff6dc,#302810)}
+#histNote.trybar .tryt{flex:1 1 200px}
 .chk{display:flex;gap:8px;align-items:center;margin:8px 0;min-height:24px}
 label.devonly{display:inline-flex;align-items:center;gap:6px;min-height:24px}
 @media(pointer:coarse),(max-width:900px){
@@ -168,6 +179,8 @@ textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--lin
 body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body:has(#inbox:not([hidden])) #insp{grid-row:3}
 #toast{position:fixed;left:var(--safe-center);bottom:calc(22px + var(--safe-end));pointer-events:none;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,calc(var(--safe-w) - 24px));overflow-wrap:anywhere;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
+#toast.act{pointer-events:auto;display:flex;gap:12px;align-items:center}#toast.act[hidden]{display:none}
+#toast .undo{background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--bg) 45%,transparent);border-radius:9px;padding:4px 10px;display:inline-flex;gap:6px;align-items:center;font:inherit;cursor:pointer;white-space:nowrap}#toast .undo svg{width:15px;height:15px}
 
 /* ---- liedjes ---- */
 #net{margin-left:auto;margin-right:4px;background:#d9a400;color:#1d1a17;font-weight:700;font-size:12px;border-radius:20px;padding:3px 10px}
@@ -222,7 +235,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .litems .t{flex:1 1 200px;min-width:0;min-height:30px;display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;position:relative;padding-left:14px}
 .litems .t .dot{top:calc(50% - 4px);left:0}.litems .t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.litems .t:hover b{text-decoration:underline}
 .litems .key{min-width:70px;font-size:13px;color:var(--mut)}.litems .key b{color:var(--accent-text)}
-.litems .tr{display:inline-flex;align-items:center;gap:2px}.litems .tr b{min-width:2.6em;text-align:center;font-size:13px}
+.litems .tr{display:inline-flex;align-items:center;gap:2px}.litems .tr b{min-width:2.6em;text-align:center;font-size:13px}.litems .tr .scope{font-size:11px;color:var(--mut);margin-left:4px;white-space:nowrap}
 .litems button{min-height:30px;padding:0 7px;font-size:13px}.litems .mv{display:inline-flex;gap:2px}
 .litems .cp{font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}.litems .cp select{min-height:30px;font-size:13px}
 .litems input[data-a=note]{flex:1 1 160px;min-height:30px;font-size:13px}
@@ -390,6 +403,12 @@ textarea#src[readonly]{caret-color:transparent}
 #srcHl .h-b.h-hot::after{content:"";position:absolute;left:50%;top:-.4em;width:.6em;height:.3em;margin-left:-.3em;background:radial-gradient(currentColor 35%,transparent 40%) 0 0/.2em .15em}
 #srcHl .h-s.h-hot::before{content:"";position:absolute;left:-.8em;top:50%;width:.45em;height:.9em;margin-top:-.45em;background:radial-gradient(currentColor 35%,transparent 40%) 0 0/.22em .22em;opacity:.8}
 #srcHl .h-drag{opacity:.45}
+#srcHl .h-dif{background:color-mix(in srgb,#d9a400 30%,transparent);border-radius:3px;box-shadow:0 0 0 1px color-mix(in srgb,#d9a400 55%,transparent)}
+.minechip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:999px;background:color-mix(in srgb,var(--acc) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);font-size:13px;white-space:nowrap}.minechip[hidden]{display:none}
+.minechip button{border:0;background:transparent;padding:0 6px;font-size:16px;line-height:1;min-height:0;cursor:pointer;color:inherit}
+.trybar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px 12px;background:color-mix(in srgb,#d9a400 18%,var(--bg));border-bottom:1px solid color-mix(in srgb,#d9a400 50%,transparent)}.trybar[hidden]{display:none}
+.trybar #tryT{flex:1;min-width:0}
+#vSongs.trying #pages{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:-3px}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #srcHl .h-a{background:linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text)))}
 .edtools #edFollow[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -1215,13 +1234,15 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
         <button id="sActions" class="sm" aria-expanded="false" aria-label="Liedacties, status en luisterlinks"><span data-ic="down"></span></button>
         <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst."></button>
         <div id="sTranspose" role="group" aria-label="Transponeren">
-        <button id="sDn" class="sm" data-tip="Transponeer het liedje een halve toon omlaag (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" data-tip="Transponeer het liedje een halve toon omhoog (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omhoog">+½</button>
+        <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)">−½</button><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)">+½</button>
         </div>
+        <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt">Toepassen voor de band…</button>
+        <span class="sp"></span>
         <div class="seg panes" role="group" aria-label="Panelen">
-          <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen"><span data-ic="chords"></span></button>
-          <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen"><span data-ic="sidebar"></span></button>
-          <button id="pEdit" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen"><span data-ic="editor"></span></button>
-          <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen"><span data-ic="page"></span></button>
+          <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)"><span data-ic="chords"></span></button>
+          <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen (alleen op dit apparaat)"><span data-ic="sidebar"></span></button>
+          <button id="pEdit" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)"><span data-ic="editor"></span></button>
+          <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)"><span data-ic="page"></span></button>
         </div>
         <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch">Podium</button>
         <div class="song-tools"><span id="sLinks"></span><span id="sFiles"></span>
@@ -1231,6 +1252,8 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
       </div>
       <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>
       <div class="note" id="histNote" hidden></div>
+      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden><button id="tryBack"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri">Toepassen voor de band</button></div>
+      <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Klik er een om een andere te kiezen; onder Bewerken → Grepen zie je ook de afwijkingen per sectie."></div>
       <div class="sbody">
@@ -1253,9 +1276,9 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
         <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
-          <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Schermindeling: bladeren of doorlopend lezen">Scherm</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt">Papier</button></span>
+          <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Schermindeling: bladeren of doorlopend lezen (alleen op dit apparaat)">Scherm</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt (alleen op dit apparaat)">Papier</button></span>
           <select id="pLayout" aria-label="Podiumindeling" data-tip="Auto: scrollen in een smal venster en bladeren op een breed scherm"><option value="auto">Auto</option><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option></select>
-          <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's">Breedte</button></span>
+          <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span>
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
           <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
           <span role="group" aria-label="Lettergrootte" class="seg"><button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters">A+</button></span></span></div><div id="pages"></div></div>
@@ -1338,7 +1361,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 <div id="stage" role="region" aria-label="Podium" tabindex="-1" hidden></div>
 <div id="stageBar" hidden><i></i></div>
 <div id="stageNav" hidden><div id="stageTools"><span id="stageP" aria-hidden="true"></span><div id="stageDots" hidden></div><akkoord-mascot id="stageMascot"></akkoord-mascot>
-  <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
+  <span class="grp" title="Even transponeren, alleen op dit scherm (bovenop jouw weergave)"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
   <span id="stageQ"></span><button id="stageInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad"></button>

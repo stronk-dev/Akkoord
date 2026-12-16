@@ -65,7 +65,9 @@ func (s *server) getSong(w http.ResponseWriter, r *http.Request) {
 }
 
 // putSong saves a new revision on top of base (the head revision the client
-// edited). A stale base answers 409 with the current document.
+// edited). With sheet, the grips are saved in the same revision (id 0
+// creates the song's grepenset). A stale base or sheet rev answers 409 with
+// the current document; nothing is written.
 func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -75,6 +77,8 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		Body       string `json:"body"`
 		Base       int64  `json:"base"`
 		Checkpoint bool   `json:"checkpoint"`
+		Kind       string `json:"kind"`
+		Label      string `json:"label"`
 		Sheet      *struct {
 			ID     int64  `json:"id"`
 			Rev    int64  `json:"rev"`
@@ -84,17 +88,27 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) || !validSongBody(w, req.Body) {
 		return
 	}
+	if req.Kind != "" && !slices.Contains(store.RevisionKinds, req.Kind) {
+		writeErr(w, http.StatusBadRequest, "unknown kind")
+		return
+	}
 	m := member(r)
-	var sheet *store.Sheet
+	e := store.Edit{Body: req.Body, Checkpoint: req.Checkpoint, Kind: req.Kind, Label: req.Label}
 	if sh := req.Sheet; sh != nil {
 		_, body, msg := (&sheetReq{Chords: sh.Chords}).validate()
 		if msg != "" {
 			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}
-		sheet = &store.Sheet{ID: sh.ID, Rev: sh.Rev, Body: body}
+		e.Sheet = &store.Sheet{ID: sh.ID, Rev: sh.Rev, Body: body}
 	}
-	d, err := s.st.SaveSongWithSheet(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body, req.Checkpoint, sheet)
+	d, err := s.st.SaveSongEdit(r.Context(), m.Workspace.ID, id, req.Base, m.ID, e)
+	writeSave(w, d, err, nil)
+}
+
+// writeSave answers a song save: 409 with the current document on a stale
+// base, else the saved one (plus extra fields).
+func writeSave(w http.ResponseWriter, d store.SongDoc, err error, extra map[string]any) {
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": songOut(d)})
@@ -103,8 +117,37 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverErr(w, err)
 	default:
-		writeJSON(w, http.StatusOK, songOut(d))
+		out := songOut(d)
+		for k, v := range extra {
+			out[k] = v
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
+}
+
+// restoreRevision saves an old revision, text and grips, as the new head on
+// top of base: a "restore" revision with a label. Revisions from before the
+// grips were kept restore the text only ("grips_known": false).
+func (s *server) restoreRevision(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	rid, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var req struct {
+		Base  int64  `json:"base"`
+		Label string `json:"label"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	d, known, err := s.st.RestoreRevision(r.Context(), m.Workspace.ID, id, rid, req.Base, m.ID, req.Label)
+	writeSave(w, d, err, map[string]any{"grips_known": known})
 }
 
 func (s *server) deleteSong(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +190,7 @@ func (s *server) getRevision(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	body, err := s.st.RevisionBody(r.Context(), member(r).Workspace.ID, id, rid)
+	d, err := s.st.RevisionAt(r.Context(), member(r).Workspace.ID, id, rid)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
@@ -156,7 +199,18 @@ func (s *server) getRevision(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": rid, "body": body})
+	// chords: the grips of that time; null when unknown (before migration 0046).
+	var chords any
+	if d.Sheet != nil {
+		var b sheetBody
+		json.Unmarshal(d.Sheet, &b)
+		if b.Chords == nil {
+			b.Chords = []Grip{}
+		}
+		chords = b.Chords
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": rid, "body": d.Body, "chords": chords, "kind": d.Kind, "label": d.Label,
+		"author": d.Author, "created_at": d.CreatedAt, "parent_id": d.ParentID})
 }
 
 // songOut flattens the embedded sheet like the sheets API does.
@@ -200,4 +254,63 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, songOut(d))
+}
+
+// getMyView: the member's own view of a song (Bekijken): {semis, capo}.
+func (s *server) getMyView(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	v, err := s.st.MySongView(r.Context(), m.Workspace.ID, m.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// putMyView stores the member's own view of a song; {semis: 0} clears it.
+// Nobody else sees it and the song itself never changes.
+func (s *server) putMyView(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req store.SongView
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Semis < -11 || req.Semis > 11 || (req.Capo != nil && (*req.Capo < 0 || *req.Capo > 12)) {
+		writeErr(w, http.StatusBadRequest, "semis -11..11, capo 0..12")
+		return
+	}
+	req.Song = 0
+	m := member(r)
+	err := s.st.SetMySongView(r.Context(), m.Workspace.ID, m.ID, id, req)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+// listMyViews: all of the member's song views in this band (setlists add them on stage).
+func (s *server) listMyViews(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out, err := s.st.MySongViews(r.Context(), m.Workspace.ID, m.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

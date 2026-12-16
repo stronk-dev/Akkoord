@@ -3,7 +3,7 @@ import { batch } from './batch.ts';
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, esc, api, app, load, store, owner, removeStored, toast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
@@ -80,13 +80,26 @@ async function save() {
     c.rev = r.j.rev; c.updated_at = r.j.updated_at;
     if (version !== serial) { queueSave(0); return }
     if (JSON.stringify(load(key, null)) === snapshot) removeStored(key);
-    dirty = false; $('lState').textContent = 'Opgeslagen.'; drawList();
+    dirty = false; $('lState').textContent = 'Opgeslagen voor de band.'; drawList();
   } else if (r.status === 409) { conflict = r.j.current; drawMain() }
   else {
     queueSave(5000);
     $('lState').textContent = checkpoint(c) ? 'Lokaal bewaard. Ik probeer het opnieuw.' : 'Opslaan mislukt. Houd de pagina open.';
   }
 }
+
+/** A band change to the open setlist with an undo toast: undo saves the items as they were (a new rev). */
+function bandEdit(label: string, change: (c: SetDoc) => void) {
+  const c = cur;
+  if (!c) return;
+  const before = JSON.stringify(c.items);
+  change(c); queueSave(); drawMain();
+  undoToast(label, () => {
+    if (cur !== c) { toast('Kan niet meer: een andere setlijst is open.'); return }
+    c.items = JSON.parse(before); queueSave(); drawMain(); toast('Ongedaan gemaakt.', 2500);
+  });
+}
+const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || 'Liedje' : 'Pauze');
 
 // ---------- list ----------
 function drawList() {
@@ -114,7 +127,7 @@ function rowHtml(it: Item, i: number, n: number) {
   return `<li draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
     <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}</span></a>
     <span class="key" data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>
-    <span class="tr" data-tip="Alleen voor deze setlijst transponeren; het liedje zelf blijft zoals het is"><button data-a="dn" aria-label="Halve toon omlaag">−½</button><b>${tr ? (tr > 0 ? '+' : '') + tr : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog">+½</button></span>
+    <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b>${tr ? (tr > 0 ? '+' : '') + tr : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button><small class="scope">voor dit optreden</small></span>
     <label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
     ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}</li>`;
 }
@@ -146,7 +159,7 @@ function drawMain() {
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
       </div>
-      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen.'}</span></p>
+      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span></p>
     </div>
     <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
       <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>
@@ -184,11 +197,13 @@ function addSong(id: number) {
 
 async function entries(from = 0): Promise<SetEntry[]> {
   const c = cur!;
-  await loadDocs(c.items.flatMap(it => it.song ? [it.song] : []));
+  // Gig plus personal: each member's own view of a song (Bekijken) adds to the gig transpose on stage.
+  const [, my] = await Promise.all([loadDocs(c.items.flatMap(it => it.song ? [it.song] : [])), app.me ? api<{ song: number; semis: number; capo: number | null }[]>('GET', '/api/myviews', undefined, true) : null]);
+  const mine = new Map((my?.ok ? my.j : []).map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
   return c.items.slice(from).flatMap((it): SetEntry[] => {
     if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
     const d = docs.get(it.song!), s = songOf(it.song);
-    return d ? [{ kind: 'song', id: it.song, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' }] : [];
+    return d ? [{ kind: 'song', id: it.song, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
   });
 }
 
@@ -244,7 +259,10 @@ function bind() {
   });
   m.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
-    if (cur && t.dataset.a === 'capo') { const it = cur.items[+t.closest<HTMLElement>('[data-i]')!.dataset.i!]; if (t.value === '') delete it.capo; else it.capo = +t.value; queueSave() }
+    if (cur && t.dataset.a === 'capo') {
+      const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = t.value;
+      bandEdit(`${titleOf(cur.items[i])}: ${v === '' ? 'capo van het liedje' : +v ? `capo ${v}` : 'geen capo'} voor dit optreden.`, c => { const it = c.items[i]; if (v === '') delete it.capo; else it.capo = +v });
+    }
   });
   m.addEventListener('focusin', e => { if ((e.target as HTMLElement).id === 'lAdd') drawResults() });
   m.addEventListener('focusout', e => { if ((e.target as HTMLElement).id === 'lAdd') setTimeout(() => { const b = document.getElementById('lAddRes'); if (b && document.activeElement !== $('lAdd')) b.hidden = true }, 150) });
@@ -272,9 +290,13 @@ function bind() {
         b.innerHTML = `${open ? 'Minder' : 'Meer'} ${icon('down')}`;
         break;
       }
-      case 'up': case 'dn': it.transpose = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1))); if (!it.transpose) delete it.transpose; queueSave(); drawMain(); break;
+      case 'up': case 'dn': {
+        const n = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1)));
+        bandEdit(`${titleOf(it)}: ${n ? (n > 0 ? '+' : '−') + Math.abs(n) : 'originele toonsoort'} voor dit optreden.`, c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
+        document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] [data-a="${b.dataset.a}"]`)?.focus(); break;
+      }
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (j < 0 || j >= c.items.length) return; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; queueSave(); drawMain(); document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break }
-      case 'rm': c.items.splice(i, 1); queueSave(); drawMain(); break;
+      case 'rm': bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
       case 'play': { const before = c.items.slice(0, i).filter(x => !x.song || docs.has(x.song)).length; playSet(await entries(), before); break }
       case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es); break }
@@ -311,8 +333,9 @@ function bind() {
     const li = (e.target as HTMLElement).closest<HTMLElement>('#lItems [data-i]');
     if (!li || from < 0 || !cur) return;
     e.preventDefault();
-    const to = +li.dataset.i!, [x] = cur.items.splice(from, 1);
-    cur.items.splice(to, 0, x); from = -1; queueSave(); drawMain();
+    const to = +li.dataset.i!, f = from;
+    from = -1;
+    bandEdit(`${titleOf(cur.items[f])} verplaatst.`, c => { const [x] = c.items.splice(f, 1); c.items.splice(to, 0, x) });
   });
   m.addEventListener('dragend', () => { from = -1; document.querySelectorAll('#lItems .drag,#lItems .over').forEach(x => x.classList.remove('drag', 'over')) });
   $('lBack').onclick = () => openSet(null);
@@ -321,7 +344,7 @@ function bind() {
   onCtx(m, t => {
     const li = t.closest<HTMLElement>('#lItems [data-i]'); if (!li || !cur) return null;
     const c = cur, i = +li.dataset.i!, it = c.items[i], n = c.items.length;
-    const move = (j: number) => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x); queueSave(); drawMain() };
+    const move = (j: number) => bandEdit(`${titleOf(it)} verplaatst.`, c => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x) });
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
       { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
@@ -329,7 +352,7 @@ function bind() {
     items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
       { label: 'Naar beneden', icon: 'down', off: i === n - 1, run: () => move(n - 1) },
       { label: 'Pauze hierna', icon: 'pause', run: () => { c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
-    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => { c.items.splice(i + 1, 0, { ...it }); queueSave(); drawMain() } });
+    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => bandEdit(`${titleOf(it)} nog een keer op de setlijst.`, c => { c.items.splice(i + 1, 0, { ...it }) }) });
     items.push('-', { label: 'Weghalen', icon: 'x', danger: true, run: () => act(i, 'rm') });
     return items;
   });

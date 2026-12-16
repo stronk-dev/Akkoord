@@ -69,8 +69,11 @@ try {
   await A.click('#sState'); await A.click('.smenu [data-status=oefenen]');
   check(await A.until(`return (await (await fetch('/api/songs')).json())[0].status==='oefenen'`), 'status saved');
 
-  // Transpose: text, key, and the movable section grip move along.
-  await A.click('#sUp');
+  // Transpose for the band (−½/+½ is a personal view; Toepassen voor de band applies it):
+  // text, key, and the movable section grip move along.
+  await A.click('#sUp'); await A.click('#sApply');
+  await A.until(`return !document.getElementById('tryBar').hidden`);
+  await A.click('#tryApply');
   const t = await A.until(`const v=document.getElementById('src').value;return v.includes('Key: Bbm')&&v`);
   check(t && /Bbm7\s+Ebmaj7/.test(t), 'transpose +½ rewrites key and chords (flat spelling)');
   d = await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet.chords.some(g=>g.n==='Gb'||g.n==='F#')&&d`);
@@ -100,6 +103,7 @@ try {
   await A.ev(`[...document.querySelectorAll('#inspB [data-r]')].find(b=>b.textContent.includes('Bas')).click()`);
   check(await A.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'viewing an old revision shows its text');
   await A.click('#histNote [data-h=restore]');
+  await A.click('#histNote [data-h=apply]'); // the Proberen bar: Terugzetten voor de band
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Tempo: 96')`), 'restore saved the old version as new head');
   await B.pull();
   check(await B.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'member B sees the restored version');
@@ -405,7 +409,7 @@ try {
 
   // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
   await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
-  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen.'`); await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="sounding"]');
+  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen voor de band.'`); await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="sounding"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'capo sounding: sheet shows sounding chords',
     await A.ev(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent)`));
@@ -428,7 +432,9 @@ try {
   await A.go(`/liedjes/${id}`);
   const capoSrc = await srcVal(A);
   await setSrc(A, 'Title: Capo\nCapo: 2\n[Riff]\nC\ne|-------0-|\nB|-----1---|\nG|---0-----|\nD|-9-------|\nA|---------|\nE|---------|\n'); await sleep(300);
-  await A.click('#sUp'); await A.click('#sUp');
+  await A.click('#sUp'); await A.click('#sUp'); await A.click('#sApply');
+  await A.until(`return !document.getElementById('tryBar').hidden`);
+  await A.click('#tryApply');
   check(await A.until(`return document.getElementById('src').value.includes('e|--------2-|\\nB|------3---|\\nG|----2-----|\\nD|-11-------|')`), 'transpose +2 moves tab frets and re-pads the staff', await srcVal(A));
   await setSrc(A, capoSrc); await sleep(1500);
 

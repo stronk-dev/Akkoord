@@ -18,6 +18,9 @@ type Sheet struct {
 	Body      json.RawMessage `json:"body"`
 	UpdatedAt int64           `json:"updated_at"`
 	Owner     int64           `json:"-"` // 0: the band's; else the account whose personal collectie it is
+	// A song's grepenset saved through the sheet API: the song head it was
+	// saved on and the "grips" revision it made (0: none).
+	SongBase, SongRev int64 `json:"-"`
 }
 
 // visible: a sheet of the band (not personal), or a personal collectie of the
@@ -111,14 +114,22 @@ func (s *Store) CreateSheet(ctx context.Context, workspaceID, owner int64, name 
 // UpdateSheet saves only if baseRev is still current; otherwise ErrStale and
 // the current sheet are returned. Only sheets the member may see are found;
 // A personal collectie stays personal (sharing makes a copy: CopySheetToBand).
-func (s *Store) UpdateSheet(ctx context.Context, workspaceID, acct, id, baseRev int64, name string, body []byte) (Sheet, error) {
+// A song's grepenset change is also a "grips" revision of that song by
+// author (a member id), in the same transaction: SongBase/SongRev say which
+// head it was saved on and the new one.
+func (s *Store) UpdateSheet(ctx context.Context, workspaceID, acct, author, id, baseRev int64, name string, body []byte) (Sheet, error) {
 	cur, err := s.SheetFor(ctx, workspaceID, acct, id)
 	if err != nil {
 		return Sheet{}, err
 	}
 	owner := cur.Owner
 	t := time.Now().Unix()
-	res, err := s.DB.ExecContext(ctx, `
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Sheet{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE voicing_sheets SET name = ?, body_json = ?, rev = rev + 1, updated_at = ?
 		WHERE id = ? AND rev = ? AND `+visibleSheet,
 		name, string(body), t, id, baseRev, workspaceID, acct)
@@ -126,13 +137,20 @@ func (s *Store) UpdateSheet(ctx context.Context, workspaceID, acct, id, baseRev 
 		return Sheet{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		tx.Rollback()
 		cur, err := s.SheetFor(ctx, workspaceID, acct, id)
 		if err != nil {
 			return Sheet{}, err
 		}
 		return cur, ErrStale
 	}
-	return Sheet{ID: id, Name: name, Rev: baseRev + 1, Body: body, UpdatedAt: t, Owner: owner}, nil
+	out := Sheet{ID: id, Name: name, Rev: baseRev + 1, Body: body, UpdatedAt: t, Owner: owner}
+	if string(cur.Body) != string(body) && owner == 0 {
+		if out.SongBase, out.SongRev, err = songSheetRevision(ctx, tx, workspaceID, id, author); err != nil {
+			return Sheet{}, err
+		}
+	}
+	return out, tx.Commit()
 }
 
 // DeleteSheet deletes a sheet and its share links. baseRev < 0 skips the check.
@@ -201,7 +219,8 @@ var ErrExists = errors.New("already exists")
 
 // CreateSongSheet creates the song's own sheet and links it. If the song
 // already has one, it returns that sheet and ErrExists.
-func (s *Store) CreateSongSheet(ctx context.Context, workspaceID, songID int64, body []byte) (Sheet, error) {
+// The grips are recorded as a "grips" revision by author (a member id).
+func (s *Store) CreateSongSheet(ctx context.Context, workspaceID, songID, author int64, body []byte) (Sheet, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Sheet{}, err
@@ -235,8 +254,14 @@ func (s *Store) CreateSongSheet(ctx context.Context, workspaceID, songID int64, 
 	if _, err := tx.ExecContext(ctx, `UPDATE songs SET voicing_sheet_id = ? WHERE id = ?`, id, songID); err != nil {
 		return Sheet{}, err
 	}
+	out := Sheet{ID: id, Rev: 1, Body: body, UpdatedAt: t}
+	if string(body) != emptySheet {
+		if out.SongBase, out.SongRev, err = songSheetRevision(ctx, tx, workspaceID, id, author); err != nil {
+			return Sheet{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return Sheet{}, err
 	}
-	return Sheet{ID: id, Rev: 1, Body: body, UpdatedAt: t}, nil
+	return out, nil
 }
