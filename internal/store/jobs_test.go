@@ -176,3 +176,39 @@ func TestJobRetryAndDelete(t *testing.T) {
 		t.Fatal(jobs, err)
 	}
 }
+
+// A band can have a recording and video with identical numeric IDs.
+func TestJobMediaPriorityAndScope(t *testing.T) {
+	ctx := context.Background()
+	s, r, _ := jobFixture(t)
+	if _, err := s.DB.Exec(`INSERT INTO media(workspace_id,day,kind,size,created_at,updated_at)
+ VALUES(1,'2026-01-02','video',42,1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	r.Kinds = append(r.Kinds, "mprep")
+	video := mustJob(t, s, JobSpec{Workspace: 1, Media: 1, Kind: "mprep"})
+	audio := mustJob(t, s, JobSpec{Workspace: 1, Recording: 1, Kind: "proxy"})
+	if _, err := s.EnqueueJob(ctx, JobSpec{Workspace: 2, Recording: 1, Kind: "peaks"}); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("cross-band enqueue", err)
+	}
+	c, err := r.Claim(ctx)
+	if err != nil || c.ID != audio.ID {
+		t.Fatal("audio should run first", c, err)
+	}
+	if err := r.Complete(ctx, c, 0); err != nil {
+		t.Fatal(err)
+	}
+	c, err = r.Claim(ctx)
+	if err != nil || c.ID != video.ID {
+		t.Fatal("media missing", c, err)
+	}
+	if _, err := s.DB.Exec("DELETE FROM media"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveProcessedMedia(WithLease(ctx, c), Media{ID: 1}, func(*Media) error {
+		t.Fatal("installed a deleted video's outputs")
+		return nil
+	}); !errors.Is(err, ErrLease) {
+		t.Fatal(err)
+	}
+}

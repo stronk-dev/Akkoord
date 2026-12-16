@@ -230,7 +230,9 @@ type AdminJob struct {
 }
 
 func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt
+	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt,
+ j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
+ EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
  ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`)
 	if err != nil {
@@ -240,7 +242,7 @@ func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
 	js := []AdminJob{}
 	for rows.Next() {
 		var j AdminJob
-		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt); err != nil {
+		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt, &j.Retry); err != nil {
 			return nil, err
 		}
 		js = append(js, j)
