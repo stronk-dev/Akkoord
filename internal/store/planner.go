@@ -848,6 +848,19 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE pot_entries SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE OR IGNORE pot_shares SET member_id = ?2 WHERE member_id = ?1`,
 		`DELETE FROM pot_shares WHERE member_id = ?1`,
+		// Wie betaalde wat: expenses, parts (a part of both adds up), Betalingen, the log.
+		`UPDATE wbw_expenses SET payer = ?2 WHERE payer = ?1`,
+		`UPDATE wbw_expenses SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE wbw_expenses SET updated_by = ?2 WHERE updated_by = ?1`,
+		`UPDATE wbw_expenses SET deleted_by = ?2 WHERE deleted_by = ?1`,
+		`UPDATE wbw_parts SET amount = amount + (SELECT f.amount FROM wbw_parts f WHERE f.expense_id = wbw_parts.expense_id AND f.member_id = ?1)
+			WHERE member_id = ?2 AND expense_id IN (SELECT expense_id FROM wbw_parts WHERE member_id = ?1)`,
+		`UPDATE OR IGNORE wbw_parts SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM wbw_parts WHERE member_id = ?1`,
+		`UPDATE wbw_payments SET from_member = ?2 WHERE from_member = ?1`,
+		`UPDATE wbw_payments SET to_member = ?2 WHERE to_member = ?1`,
+		`UPDATE wbw_payments SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE wbw_log SET by_member = ?2 WHERE by_member = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

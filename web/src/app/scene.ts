@@ -11,6 +11,7 @@ import { icon } from './icons.ts';
 import { switchTo } from './bands.ts';
 import { showScat, type Scat } from './scat.ts';
 import { reportButton } from './report.ts';
+import { costsSlot, fillCosts } from './wbw.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -145,6 +146,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${rsvpHtml(p)}
       ${jam && insider ? poolHtml(p) + lineupHtml(p) : ''}
       ${insider && p.takes?.length ? takesHtml(p) : ''}
+      ${costsSlot(e.id, 'h3').replace('class="wbwcosts"', 'class="scsec wbwcosts" id="scCosts"')}
       ${p.acting ? hostHtml(p) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
@@ -154,6 +156,7 @@ async function showEvent(main: HTMLElement, id: number) {
   if (fb) fb.onclick = click;
   if (p.acting) loadHostSongs();
   else loadOwnSongs();
+  fillCosts(main);
 }
 
 function whoHtml(p: Page) {
