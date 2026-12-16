@@ -767,6 +767,60 @@ body:has(#stage:not([hidden])) #dock.dk-min{left:-10000px;opacity:0;pointer-even
 @media (prefers-reduced-motion:reduce){#sing .sg-l{transition:none}}
 #pages .ak-sh,#stage .ak-sh{cursor:default}body:has(#dock) .ak-b[data-seq] .ak-sh{cursor:pointer}
 #stagePlayAlong .ic{width:18px;height:18px;vertical-align:-3px}
+/* ---- gig pack (docs/UX.md §4b3): Podiumlicht, lock, clock, volgende, pedal, tuner, bulk import, overtypen, draaiboek, podiumplan ---- */
+#stage:is([data-light=amber],[data-light=red]),#stageNav:is([data-light=amber],[data-light=red]){filter:invert(1) url(#akAmber)}
+#stage[data-light=red],#stageNav[data-light=red]{filter:invert(1) url(#akRed)}
+body:is([data-stagelight=amber],[data-stagelight=red]) :is(#stageClock,#stageNext,#stageLock button){background:#000;color:#ff9a3c;border-color:#5a2a00}
+body[data-stagelight=red] :is(#stageClock,#stageNext,#stageLock button){color:#d22;border-color:#400}
+#stageLockBtn[aria-pressed=true]{background:var(--acc);color:#fff}
+#stageLock{position:fixed;inset:0;z-index:60;background:transparent;touch-action:none;display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(var(--safe-end) + 10px)}
+#stageLock button{position:relative;overflow:hidden;border-radius:22px;padding:10px 18px;background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;font-size:14px;user-select:none;-webkit-user-select:none;touch-action:none}
+#stageLock .ul-ring{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:#e2462c33}
+#stageLock button.holding .ul-ring{transform:scaleX(1);transition:transform 1.5s linear}
+#stageClock{position:fixed;left:calc(var(--safe-l) + 8px);top:calc(var(--safe-y) + 8px);z-index:51;background:#f6f3efe6;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:4px 10px;font:500 14px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+#stageClock[data-pace=over]{border-color:#e2462c;box-shadow:inset 3px 0 0 #e2462c}#stageClock[data-pace=under]{box-shadow:inset 3px 0 0 #2e9d57}
+#stageNext{position:fixed;left:calc(var(--safe-l) + 8px);bottom:calc(var(--safe-end) + 62px);z-index:51;max-width:min(70vw,520px);background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:6px 12px;font:15px/1.35 Inter,system-ui,sans-serif;pointer-events:none}
+#stageNext .sn-k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b645c}#stageNext .sn-key{font-weight:700;color:#c33620}#stageNext span{margin-left:4px}
+dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet){color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 12px 60px #0004;max-height:calc(var(--safe-h) - 24px);overflow:auto}
+dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet)::backdrop{background:#15100c88}
+dialog.pedal{width:min(520px,95vw)}dialog.tuner{width:min(420px,95vw)}dialog.bulk{width:min(760px,96vw)}dialog.gigsheet{width:min(720px,96vw)}
+dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet) h2{margin:0;font-size:18px;display:flex;gap:6px;align-items:center}
+.pd-test{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;margin:8px 0;font-size:16px}
+.pd-map{width:100%;border-collapse:collapse}.pd-map th{text-align:left;font-weight:500}.pd-map td,.pd-map th{padding:5px 4px;border-bottom:1px solid var(--line)}
+.pd-key{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;padding:1px 2px 1px 8px;font-weight:600}.pd-key button{border:0;padding:2px;min-width:0}
+.tu-strings{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.tu-strings button.on{background:var(--acc);color:#fff}
+.tu-ask{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.tu-dial{display:block;width:min(280px,80%);margin:6px auto 0;color:var(--ink)}#tuNeedle{transition:transform .08s linear}
+.tu-read{text-align:center;font:800 34px Archivo,Inter,system-ui,sans-serif}#tuHz{text-align:center}
+dialog.tuner[data-state=ok] .tu-read{color:#2e9d57}
+.bi-drop{display:grid;gap:8px;border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;margin:10px 0;font-weight:600}.bi-drop.over{border-color:var(--acc);background:#e2462c0d}.bi-drop .row{justify-content:center}
+.bi-list{list-style:none;margin:8px 0;padding:0;max-height:min(52vh,560px);overflow:auto;border:1px solid var(--line);border-radius:12px}
+.bi-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}.bi-row:last-child{border-bottom:0}
+.bi-row[data-verdict=overslaan]{opacity:.7}.bi-ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.bi-badge{display:inline-block;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;margin-right:6px;background:#2e9d5722;color:light-dark(#1f6e3c,#7fd49d)}.bi-badge.dup{background:#e8a3202b;color:light-dark(#8a5a00,#f0c060)}.bi-badge.skip{background:var(--card);color:var(--mut)}
+.bi-file{overflow-wrap:anywhere}.bi-pre{grid-column:1/-1;max-height:260px;overflow:auto;margin:0;background:var(--card);border-radius:8px;padding:8px;font-size:12px}
+dialog.pdfsplit{width:96vw;height:calc(var(--safe-h) - 24px);display:flex;flex-direction:column;gap:8px}
+dialog.pdfsplit:not([open]){display:none}
+.ps-panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}.ps-panes iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+.ps-ed{display:flex;flex-direction:column;gap:6px;min-height:0}.ps-ed textarea{flex:1;font:13px/1.45 var(--mono,ui-monospace,Menlo,monospace);resize:none;min-height:200px}
+@media (max-width:760px){.ps-panes{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+.pldb{border:1px solid var(--line);border-radius:10px;padding:6px 8px;display:grid;gap:6px}.pldb legend{font-weight:600;font-size:13px;padding:0 4px}
+.pldb .tm{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:4px 8px}.pldb label{display:grid;gap:2px}
+.pltimes{font-variant-numeric:tabular-nums}
+.gs-time{list-style:none;padding:0;margin:8px 0;display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-variant-numeric:tabular-nums}.gs-time b{font-weight:700}
+.gs-warn{color:light-dark(#a11e18,#ff9789);font-weight:600}
+.gs-songs{columns:2;font-size:14px;padding-left:22px}.gs-songs li{break-inside:avoid}.gs-songs li.brk{list-style:none}.gs-songs .t{color:var(--mut);font-variant-numeric:tabular-nums;margin-right:6px}
+.gs-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0}.gs-grid dt{color:var(--mut)}.gs-grid dd{margin:0;white-space:pre-wrap}
+#print .gsprint{font:12pt/1.4 Inter,system-ui,sans-serif;color:#141210;padding:16mm}#print .gsprint h1{font:800 20pt Archivo,Inter,sans-serif;margin:0}
+#print .gsprint .gs-songs{columns:2}#print .ppprint{font:11pt/1.4 Inter,system-ui,sans-serif;color:#141210;padding:14mm}
+.ppwrap{max-width:1000px;margin:0 auto;padding:12px 16px;display:grid;gap:12px}
+.ppgrid,.ppprint .ppgrid{position:relative;aspect-ratio:5/3;border:2px solid var(--ink);border-radius:8px;background:repeating-linear-gradient(0deg,#0000 0 19px,color-mix(in srgb,var(--ink) 6%,transparent) 19px 20px),repeating-linear-gradient(90deg,#0000 0 19px,color-mix(in srgb,var(--ink) 6%,transparent) 19px 20px);touch-action:none;user-select:none}
+.ppfront{text-align:center;font-weight:700;letter-spacing:.2em;color:var(--mut);font-size:12px}
+.ppit{position:absolute;transform:translate(-50%,-50%);border:1.5px solid var(--ink);border-radius:8px;background:var(--bg);padding:3px 8px;font-size:12px;text-align:center;white-space:nowrap;cursor:grab}
+.ppit b{display:block;font-size:10px;text-transform:uppercase;color:var(--mut);letter-spacing:.05em}.ppit.sel{outline:2px solid var(--acc);outline-offset:2px}.ppit.k-drums{border-radius:50%}.ppit.k-stroom{border-style:dashed}
+.pppal{display:flex;flex-wrap:wrap;gap:4px}
+.pptab{width:100%;border-collapse:collapse}.pptab th,.pptab td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:left}.pptab input{width:100%;min-width:60px}.pptab td.ch input{width:52px;min-width:0}
+.pplinks{padding-left:0;list-style:none}.pplinks li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ppwrap>label{display:grid;gap:4px}.ppwrap #ppUrl{flex:1;min-width:0}
 #print{display:none}
 @page{size:A4;margin:0}
 @media print{body>*:not(#print){display:none!important}body{display:block;overflow:visible;background:#fff}#print{display:block}
@@ -997,6 +1051,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 <style id="pagecss"></style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
 <header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="here" hidden></div><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde"></button><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><span class="row" id="inbA"></span></div></div>
 
@@ -1020,6 +1075,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
       <button class="pri" id="sNew">Nieuw liedje</button>
       <button id="sLookup" hidden><span data-ic="search"></span> Liedje zoeken</button>
       <button id="sImport"><span data-ic="upload"></span> Importeren</button>
+      <button id="sBulk" hidden data-tip="Een map of zip met ChordPro, OnSong, tekst en PDF’s in één keer naar de band"><span data-ic="upload"></span> Verhuizen naar Akkoord</button>
       <input id="sFind" placeholder="Zoeken…" aria-label="Zoek liedje" autocomplete="off">
       <div class="row" id="sFilter"></div>
       <div id="sList"></div>
@@ -1028,7 +1084,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
     <section class="song" aria-label="Liedje">
       <div class="sbar">
         <button id="sBack" aria-label="Terug naar de lijst"><span data-ic="back"></span></button>
-        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span><span id="sLinks"></span></div>
+        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span><span id="sLinks"></span><span id="sFiles"></span></div>
         <button id="sActions" class="sm" aria-expanded="false" aria-label="Liedacties, status en luisterlinks">Acties<span data-ic="down"></span></button>
         <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst."></button>
         <button id="sDn" class="sm" data-tip="Transponeer het liedje een halve toon omlaag (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omlaag">−½</button><button id="sUp" class="sm" data-tip="Transponeer het liedje een halve toon omhoog (past de tekst aan; ongedaan te maken via geschiedenis)" aria-label="Transponeer halve toon omhoog">+½</button>
@@ -1151,7 +1207,8 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
   <span class="grp" title="Alleen op dit scherm transponeren"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
-  <span id="stageQ"></span><button id="stageInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad"></button></div><button id="stageX" aria-label="Sluiten">Sluiten (Esc)</button></div>
+  <span id="stageQ"></span><button id="stageInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad"></button>
+  <button id="stageLight" data-tip="Podiumlicht: normaal, amber of rood op zwart" aria-label="Podiumlicht"></button><button id="stageLockBtn" aria-pressed="false" data-tip="Vergrendelen: tikken doet niets meer, het pedaal werkt wel. Houd het slot vast om te ontgrendelen" aria-label="Vergrendelen"><span data-ic="lock"></span></button><button id="stagePedal" data-tip="Pedaal testen en instellen" aria-label="Pedaal"><span data-ic="key"></span></button><button id="stageTune" data-tip="Stemmen met de microfoon" aria-label="Stemmen"><span data-ic="note"></span></button></div><button id="stageX" aria-label="Sluiten">Sluiten (Esc)</button></div>
 <div id="inkBar" hidden></div>
 <div id="print"></div>
 <script src="/assets/app.js"></script>

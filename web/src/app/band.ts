@@ -18,6 +18,7 @@ import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts'
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
 import { showRights, hideRights, goRights } from './rights.ts';
+import { showPlot, hidePlot } from './plot.ts';
 import { goStats } from './played.ts';
 import { directorySettings } from './talkview.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
@@ -40,10 +41,12 @@ let draftBio: string | null = null; // the bio being edited survives redraws (a 
 const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
-export async function showBand(t: BandTab | 'statistiek' | 'rechten' = 'profiel') {
-  if (t === 'statistiek') { hideRights(); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
-  if (t === 'rechten') { await showRights($('vBand')); return }
+export async function showBand(t: BandTab | 'statistiek' | 'rechten' | 'podiumplan' = 'profiel') {
+  if (t === 'statistiek') { hideRights(); hidePlot($('vBand')); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
+  if (t === 'rechten') { hidePlot($('vBand')); await showRights($('vBand')); return }
+  if (t === 'podiumplan') { hideStats($('vBand')); hideRights(); await showPlot($('vBand')); return }
   hideStats($('vBand')); hideRights();
+  hidePlot($('vBand'));
   tab = t;
   document.title = TAB_TITLE[t] + ' · Akkoord';
   draw();
@@ -146,6 +149,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band/kroniek" data-tab="kroniek">${icon('calendar')} Kroniek</a>
       ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">Pot</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen">${icon('sliders')} Bandinstellingen</a>
+      <a href="/band/podiumplan" data-tab="podiumplan" class="fullonly">${icon('layout')} Podiumplan</a>
     </nav>`;
 }
 
@@ -365,6 +369,6 @@ export function initBand() {
   on('band', () => { if (open()) lineupPane() });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });
-  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/rechten\/?$/.test(location.pathname) ? 'rechten' : /\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
+  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/rechten\/?$/.test(location.pathname) ? 'rechten' : /\/band\/podiumplan\/?$/.test(location.pathname) ? 'podiumplan' : /\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
   draw();
 }

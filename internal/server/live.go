@@ -208,7 +208,7 @@ func topicOf(path string) string {
 		return "settings" // the member's other devices pick up the change (clients filter by member)
 	}
 	switch t {
-	case "band", "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda":
+	case "band", "songs", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda", "stageplot":
 		return t
 	case "approvals":
 		return "members" // a tier changed: member lists show it

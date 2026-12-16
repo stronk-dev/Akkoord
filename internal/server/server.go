@@ -97,7 +97,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/pot", "/band/rechten", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/aanvragen"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/pot", "/band/rechten", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/aanvragen"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -127,6 +127,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /api/join", limits.limit(s.join))
 	mux.HandleFunc("GET /api/s/{token}", limits.limit(s.getShared))
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
+	mux.HandleFunc("GET /podiumplan/{token}", limits.limit(s.publicPlot))
 
 	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
 	mux.HandleFunc("GET /koppel/{code}", s.page(s.app)) // pairing: the URL in the QR on the waiting device
@@ -187,6 +188,14 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
 	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
 	mux.Handle("PUT /api/planner/events/{id}/state", s.auth(s.putEventState))
+	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
+	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))
+	mux.Handle("POST /api/stageplot/links", s.auth(s.createPlotLink))
+	mux.Handle("DELETE /api/stageplot/links/{ref}", s.auth(s.revokePlotLink))
+	mux.Handle("GET /api/songs/{id}/files", s.auth(s.listSongFiles))
+	mux.Handle("POST /api/songs/{id}/files", s.auth(s.addSongFile))
+	mux.Handle("GET /api/songs/{id}/files/{fid}", s.auth(s.getSongFile))
+	mux.Handle("DELETE /api/songs/{id}/files/{fid}", s.auth(s.deleteSongFile))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	s.potRoutes(mux) // pot.go: the band pot, shared costs, shared rooms
