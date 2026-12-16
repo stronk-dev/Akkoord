@@ -8,7 +8,7 @@ import "embed"
 
 // Files contains the static frontend.
 //
-//go:embed app.html sw.js dist brand/*.svg brand/*.png brand/*.ico fonts/*.woff2
+//go:embed app.html sw.js dist brand/*.svg brand/*.png brand/*.ico fonts/*.woff2 notices.txt contributors.txt changelog.json
 var Files embed.FS
 
 // App is the single-page app shell, served for every app route.

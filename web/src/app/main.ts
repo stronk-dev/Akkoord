@@ -25,8 +25,8 @@ import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht' | 'beheer' | 'aanvragen';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', beheer: 'vAdmin', aanvragen: 'vAanvraag' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht' | 'beheer' | 'aanvragen' | 'over';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
@@ -38,6 +38,7 @@ import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
 import { showAanvraag } from './aanvraag.ts';
 import { refusedText } from './badges.ts';
+import { initAbout, showOver, type OverTab } from './about.ts';
 
 async function route() {
   const p = here();
@@ -58,6 +59,7 @@ async function route() {
   else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
   else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
+  else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
   const tv = tierView(v);
@@ -97,6 +99,7 @@ async function route() {
   if (v === 'wacht') await showWait();
   if (v === 'beheer') await showBeheer();
   if (v === 'aanvragen') await showAanvraag(); // a full page: no Inloggen dialog over it
+  if (v === 'over') await showOver(sub as OverTab); // readable signed out (/over, /afspraken, /nieuw)
 }
 
 // Signed out on a band page: the page's shape in grey blocks under the
@@ -287,6 +290,7 @@ initTiers();
 initSecurity();
 initReclaims();
 initBeheer();
+initAbout();
 // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
 initNowPlaying();
 on('me', drawWho);
@@ -306,7 +310,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|band|ik|agenda|beheer|aanvragen)(\/|$|\?)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?)/.test(h)) return;
   e.preventDefault();
   if (here() !== h) history.pushState(null, '', h);
   route();

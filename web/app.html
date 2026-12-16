@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#2a1d16">
+<meta name="akkoord-build" content="__BUILD__">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Akkoord">
 <link rel="preload" href="/assets/inter.woff2" as="font" type="font/woff2" crossorigin>
@@ -594,7 +595,7 @@ textarea#src:focus-visible{outline:none}
 #requests h3{margin-top:4px}
 #requests{border-left:3px solid var(--acc);padding-left:12px;margin:6px 0}
 
-#vBand,#vIk{overflow:auto;width:100%}
+#vBand,#vIk,#vOver{overflow:auto;width:100%}
 /* Band and Ik: one readable column of cards, tabs on top (also on a phone) */
 .pagewrap{padding:18px;display:grid;gap:14px;max-width:880px;width:100%;align-content:start;align-self:flex-start;margin:0 auto}
 .pagewrap>section{background:var(--card);border-radius:16px;padding:18px;display:grid;gap:8px;align-content:start}
@@ -1070,6 +1071,14 @@ body:is([data-tier=aanhang],[data-tier=wacht]) .fullonly{display:none!important}
   <div class="view" id="vLanding"></div>
   <div class="view" id="vAanvraag"><div class="aqwrap" id="aqWrap"></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
+  <div class="view" id="vOver"><div class="pagewrap">
+    <nav class="tabs" id="ovTabs" aria-label="Over Akkoord">
+      <a href="/over" data-tab="over"><span data-ic="info"></span> Over Akkoord</a>
+      <a href="/afspraken" data-tab="afspraken"><span data-ic="check"></span> Onze afspraken</a>
+      <a href="/nieuw" data-tab="nieuw"><span data-ic="star"></span> Wat is nieuw</a>
+    </nav>
+    <div id="ovBody" class="ovbody"></div>
+  </div></div>
   <div class="view" id="vIk"><div class="pagewrap">
     <nav class="tabs" id="ikTabs" aria-label="Ik">
       <a href="/ik" data-tab="profiel"><span data-ic="user"></span> Mijn profiel</a>

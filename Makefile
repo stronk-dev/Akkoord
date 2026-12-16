@@ -1,21 +1,32 @@
-.PHONY: web run build build-linux test test-go test-web vet e2e e2e-changed e2e-clean corpus deploy invite admin clean
+.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean corpus deploy invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
 ADDR ?= 127.0.0.1:8080
+# The version in the binary (internal/version): the nearest tag, or the commit
+# date plus a short hash (deploy/version.sh). /healthz and Over Akkoord show it.
+VERSION ?= $(shell deploy/version.sh)
+LDFLAGS := -X github.com/stronk-dev/akkoord/internal/version.Version=$(VERSION)
 
 # Bundle web/src -> web/dist (esbuild via Go, no npm). Commit the result.
 web:
 	go run ./cmd/webbuild
 
 run: web
-	go run ./cmd/akkoord -addr $(ADDR) -data $(DATA)
+	go run -ldflags "$(LDFLAGS)" ./cmd/akkoord -addr $(ADDR) -data $(DATA)
 
 build: web
-	CGO_ENABLED=0 go build -trimpath -o $(BIN) ./cmd/akkoord
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/akkoord
 
 build-linux: web
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o $(BIN)-linux-amd64 ./cmd/akkoord
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w $(LDFLAGS)" -o $(BIN)-linux-amd64 ./cmd/akkoord
+
+# Third-party licence notices of everything linked into the binary (Go
+# modules, the Go runtime, embedded fonts) -> web/notices.txt, served at
+# /licenties; also the contributors for Over Akkoord. Commit the result: a Go
+# test fails when go.mod changed since.
+notices:
+	go run ./cmd/notices
 
 test: test-go test-web
 

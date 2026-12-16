@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 	"github.com/stronk-dev/akkoord/internal/webauthn"
 	"github.com/stronk-dev/akkoord/web"
 )
@@ -27,6 +28,7 @@ const sessionCookie = "ak_s"
 type server struct {
 	st     *store.Store
 	app    []byte
+	build  string // the bundle's identity (about.go buildID), in the page and /api/status
 	assets *assets
 	hub    *hub
 	// recordings (recordings.go): "" disables them
@@ -72,7 +74,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		panic("embedded app missing: " + err.Error())
 	}
 	a := loadAssets()
-	s := &server{st: &store.Store{DB: db}, app: a.rewrite(page), assets: a, hub: newHub()}
+	s := &server{st: &store.Store{DB: db}, assets: a, hub: newHub(), build: buildID(page, a)}
+	s.app = []byte(strings.Replace(string(a.rewrite(page)), "__BUILD__", s.build, 1))
 	for _, o := range opts {
 		o(s)
 	}
@@ -107,7 +110,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Write([]byte("ok\n"))
+		w.Write([]byte("ok " + version.Version + "\n"))
 	})
 
 	// Public API (no session).
@@ -218,6 +221,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)
 	s.adminRoutes(mux, limits)
+	s.aboutRoutes(mux)
 	s.requestRoutes(mux, limits)
 	go s.sweepReclaims()
 

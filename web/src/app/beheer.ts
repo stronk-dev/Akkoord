@@ -1,6 +1,6 @@
 // Server admin (/beheer, DESIGN §6.4): pauses, access (open or only allowed
 // bands) and plans, the Band aanvragen queue, bands (plan, allowlist, pause,
-// badges), admins, and the audit log. The server answers 404 to anyone who
+// badges), admins, the broadcast and Over deze server (about.ts), and the audit log. The server answers 404 to anyone who
 // is not an admin and asks for a fresh sign-in (reauth). Also here: the
 // "Beheerder worden" box in Ik → Account and the bar in a band whose plan runs
 // out or that is read-only.
@@ -9,6 +9,7 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
+import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number }
@@ -20,7 +21,7 @@ interface ABand { id: number; name: string; slug: string; members: number; stora
 interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number }
 interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
 
-const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['bands', 'Bands'], ['beheerders', 'Beheerders'], ['logboek', 'Logboek']] as const;
+const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['bands', 'Bands'], ['beheerders', 'Beheerders'], ['server', 'Mededeling en server'], ['logboek', 'Logboek']] as const;
 type Tab = typeof TABS[number][0];
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
@@ -33,6 +34,7 @@ const ACTION: Record<string, string> = {
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
+  about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
 };
 
 const CSS = `
@@ -112,6 +114,7 @@ async function drawTab() {
   if (tab === 'aanvragen') await drawRequests(body);
   if (tab === 'bands') await drawBands(body);
   if (tab === 'beheerders') await drawAdmins(body);
+  if (tab === 'server') await drawServerTab(body, adm, saved);
   if (tab === 'logboek') await drawLog(body);
 }
 
