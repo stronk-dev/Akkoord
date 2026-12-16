@@ -45,7 +45,7 @@ import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
 import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '../music/recedit.ts';
-import { onPeaks, drawPeaks, envelope, forgetPeaks } from './recpeaks.ts';
+import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './takepills.ts';
 import { initLibrary, drawRatings, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
@@ -197,7 +197,7 @@ const shortOf = (r: Rec) => r.short && r.short.state !== 'uploading' ? { id: r.s
 const toP = (r: Rec): P.PRec => ({ id: r.id, name: takeLine(nameOf(r)), pills: r.take || r.visibility === 'band' ? pillsOf(r, ['kept', 'faved', 'uploader']) : '',
   day: r.day, duration: r.duration, chapters: r.chapters.map((c, i) => ({ ...c, title: takeLine(chName(c, `Nummer ${i + 1}`)) })), skips: r.skips, short: editing && r === cur ? null : shortOf(r), proxy: !!r.proxy,
   gain: r.gain ?? 0, recNorm: r.norm !== false, normDb: recNormDb(r),
-  uploadedBy: r.uploaded_by, take: !!r.take, song: r.song, part: r.part, event: r.event, peaks: r.peaks });
+  uploadedBy: r.uploaded_by, band: r.visibility === 'band', take: !!r.take, song: r.song, part: r.part, event: r.event, peaks: r.peaks });
 const normCache = new Map<string, number>();
 /**
  * The browser's normalising gain (dB) for the original file: from the peaks
@@ -2632,6 +2632,10 @@ export function initRecordings() {
       const j = e.data as Job, js = (jobsOf.get(j.recording) ?? (cur?.id === j.recording ? cur.jobs ?? [] : [])).filter(x => x.id !== j.id);
       jobsOf.set(j.recording, [...js, j].sort((a, b) => a.id - b.id));
       if (cur?.id === j.recording && active()) drawJobs();
+      if (j.kind === 'peaks' && j.state === 'done') {
+        forgetPeaks(j.recording);
+        if (P.playing()?.id === j.recording) void levelsOf(j.recording);
+      }
       if (j.state === 'done' && j.kind === 'chapter' && cur?.id === j.recording) exportJobDone(j.chapter!);
       if (j.kind === 'publish' && publishing.has(j.recording)) {
         if (j.state === 'done') await publishedDone(j.recording);
@@ -2643,7 +2647,7 @@ export function initRecordings() {
     listAt = 0;
     if (!app.me) return;
     if (e.path === '/api/recordings/judge') { await loadJudge(true); return }
-    if (!e.path?.includes('/comments') && (active() || document.querySelector('#judge[open],#sRecs [data-judge-key]'))) void loadJudge(true);
+    if (!e.path?.includes('/comments') && (active() || document.querySelector('#judge[open],#sRecs [data-judge-key],#playerFull[open]'))) void loadJudge(true);
     if (e.path && /^\/api\/recordings\/\d+\/share$/.test(e.path) && e.member !== app.me.id) {
       const r = await api<Rec>('GET', e.path.replace(/\/share$/, ''), undefined, true);
       if (r.ok && r.j.visibility === 'band') {

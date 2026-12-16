@@ -25,22 +25,43 @@ let conv = 0; // the recording's conversation, 0 until someone writes
 let timedOnly = false;
 let composer: { at?: number; parent?: number; edit?: number } | null = null;
 let focus = 0;
+let player: { path: string; recording: number; refresh(): void } | undefined;
 
 export const comments = () => list;
 export function initComments(h: Host) {
   host = h;
-  onLive(e => { if (e.type === 'changed' && e.topic === 'talk' && conv && e.path === `/api/convs/${conv}`) commentsChanged(forRec) });
+  onLive(e => {
+    if (e.type !== 'changed') return;
+    if (e.topic === 'talk' && conv && e.path === `/api/convs/${conv}`) commentsChanged(forRec);
+    if (player && e.path && (e.path === player.path || e.path === `/api/recordings/${player.recording}/conv` || e.path === `/api/recordings/${player.recording}/share`)) player.refresh();
+  });
 }
 
 const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, body: m.body, deleted: m.deleted, member: m.author, name: m.author_name, created_at: m.created_at, edited: !!m.edited_at });
 
 /** Read-only time index for the full player. The recording page may be
  * editing a comment on a different recording, so leave its state alone. */
-export async function timedComments(id: number) {
-  const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
-  if (!c.ok || !c.j.length) return [];
-  const r = await api<{ messages: Msg[] }>('GET', `/api/convs/${c.j[0].id}/messages?all=1`, undefined, true);
-  return r.ok ? r.j.messages.filter(m => !m.deleted && m.at != null).map(m => ({ t: m.at!, label: `${m.author_name} · ${m.body}` })) : [];
+export function watchTimedComments(id: number, ready: (rows: { t: number; label: string }[]) => void) {
+  let serial = 0;
+  const watch = { path: '', recording: id, refresh };
+  async function refresh() {
+    if (document.hidden) return;
+    const stamp = ++serial;
+    const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
+    if (stamp !== serial) return;
+    if (!c.ok || !c.j.length) { watch.path = ''; ready([]); return }
+    watch.path = `/api/convs/${c.j[0].id}`;
+    const r = await api<{ messages: Msg[] }>('GET', watch.path + '/messages?all=1', undefined, true);
+    if (stamp === serial) ready(r.ok ? r.j.messages.filter(m => !m.deleted && m.at != null).map(m => ({ t: m.at!, label: `${m.author_name} · ${m.body}` })) : []);
+  }
+  player = watch;
+  document.addEventListener('visibilitychange', refresh);
+  void refresh();
+  return () => {
+    ++serial;
+    if (player === watch) player = undefined;
+    document.removeEventListener('visibilitychange', refresh);
+  };
 }
 
 /** Load the discussion of a recording (again). */

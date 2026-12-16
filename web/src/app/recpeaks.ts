@@ -13,7 +13,7 @@ const blocks = new Map<string, Int8Array | 'loading'>();
 const subs: (() => void)[] = [];
 const onLoad = () => { for (const f of subs) f() };
 
-/** Redraw when a block arrives. */
+/** Redraw when a level index or block arrives. */
 export function onPeaks(f: () => void) { subs.push(f) }
 
 /** The levels of recording id (once per session; null when the server has none). */
@@ -22,7 +22,13 @@ export function levelsOf(id: number): Promise<Info | null> {
   if (!p) {
     p = fetch(`/api/recordings/${id}/peaks`, { credentials: 'same-origin' })
       .then(r => r.ok ? r.json() as Promise<Info> : null).catch(() => null)
-      .then(i => { known.set(id, i && i.levels.length ? i : null); return known.get(id)! });
+      .then(i => {
+        if (infos.get(id) !== p) return null;
+        const info = i?.levels.length ? i : null;
+        known.set(id, info);
+        if (info) onLoad(); // a static waveform can now request its first block
+        return info;
+      });
     infos.set(id, p);
   }
   return p;
