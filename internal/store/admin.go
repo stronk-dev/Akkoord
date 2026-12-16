@@ -588,18 +588,22 @@ func (s *Store) GrowthRefused(ctx context.Context, ws int64) (reason string, err
 	return "", nil
 }
 
-// MediaUse is the hook for media quotas (session photos and videos): the
-// bytes a band's media take. Nil until media exist.
-var MediaUse func(ctx context.Context, db *sql.DB, ws int64) int64
-
-// BandStorage: the bytes a band's recordings (and media) take on disk.
+// BandStorage: the bytes a band's recordings and media (photos, videos and
+// their derived files) take on disk: what the plan's storage limit counts.
 func (s *Store) BandStorage(ctx context.Context, ws int64) int64 {
 	var n int64
 	s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(size), 0) FROM recordings WHERE workspace_id = ?`, ws).Scan(&n)
-	if MediaUse != nil {
-		n += MediaUse(ctx, s.DB, ws)
+	m, _ := s.BandMediaBytes(ctx, ws)
+	return n + m
+}
+
+// MediaQuota is the band's own limit for media: the plan's media MB when
+// set, else def (the server's -media-band-quota); 0 is no limit.
+func (s *Store) MediaQuota(ctx context.Context, ws, def int64) int64 {
+	if l, err := s.BandLimits(ctx, ws); err == nil && l.Plan.MediaMB > 0 {
+		return l.Plan.MediaMB << 20
 	}
-	return n
+	return def
 }
 
 // StorageRefused: would adding size bytes go over the band's plan?

@@ -21,7 +21,8 @@ import (
 //     return: the planner (gigs only, setlist titles, no notes or answers),
 //     recordings (store.CanSee / visibleSQL: takes marked for aanhang),
 //     conversations (the audience rule: the Aanhang channel and private ones
-//     without anchors), cards (no band material), search (gigs and their
+//     without anchors), photos and videos (mayViewMedia: nights marked for
+//     aanhang), cards (no band material), search (gigs and their
 //     conversations), notices, the live channel (liveFor).
 //   - wacht: only the person's own things (personalRoutes) until a second
 //     lid approves.
@@ -74,6 +75,9 @@ var aanhangRoutes = []string{
 	"GET /api/recordings", "GET /api/recordings/library", "GET /api/recordings/unread", "GET /api/recordings/caps",
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks", "POST /api/recordings/{id}/seen",
 	"GET /api/sessies", "GET /api/sessies/{id}", "POST /api/sessies/{id}/seen",
+	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
+	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
+	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
 }
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
@@ -138,7 +142,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	switch ev.Topic {
 	case "band", "members", "settings", "bands":
 		return true
-	case "planner", "recordings", "notices", "talk":
+	case "planner", "recordings", "notices", "talk", "media": // media: its own audience (mediaAudience) decides further
 		return tier == store.TierAanhang
 	}
 	return false

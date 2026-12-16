@@ -8,6 +8,7 @@ import { icon } from './icons.ts';
 import { clock } from './convtext.ts';
 import { loadRec, seek, play, setUntil, playQueue, type PRec } from './recplayer.ts';
 import { showScat } from './scat.ts';
+import { cardMediaHtml } from './media.ts';
 import { takePills, songFacts, type TakeCtx, type SongFacts } from './takepills.ts';
 
 export interface Card {
@@ -16,6 +17,7 @@ export interface Card {
   songs?: number; titles?: string[]; event_kind?: string; day?: string; part?: string; start?: string; place?: string; rsvp?: boolean; answer?: string;
   answers?: Record<string, number>; duration?: number; audio?: string; wave?: number[]; chapter?: { id: string; title: string; start: number; end: number }; take?: boolean;
   comments?: number; by?: string; takes?: { id: number; title: string; subtitle?: string; duration: number; comments: number }[]; // a take's comment count; a sessie's takes
+  media?: string[]; media_count?: number; night?: string; // a sessie: up to 4 thumbnails of the night's photos (only what the viewer may see)
   subtitle?: string; ctx?: TakeCtx; song_meta?: SongFacts; // a recording: its subtitle, context pills (band cards only) and its song's key facts
 }
 
@@ -79,7 +81,7 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       break;
     case 'sessie':
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="Alle takes afspelen" data-tip="Alles afspelen">${icon('play')}</button>`;
-      more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}${t.subtitle ? ` <span class="tsub">${esc(t.subtitle)}</span>` : ''}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>`;
+      more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}${t.subtitle ? ` <span class="tsub">${esc(t.subtitle)}</span>` : ''}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>${cardMediaHtml(c)}`;
       break;
   }
   return `<div class="cvcard k-${c.kind}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}

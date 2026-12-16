@@ -42,10 +42,17 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
+		mediaDir := flag.String("media", "", "directory for session photos and videos (default: media/ next to the database)")
+		mediaMax := flag.Int64("media-max-file", server.DefaultMediaMaxMB, "largest photo or video upload in MB (0: no limit)")
+		mediaQuota := flag.Int64("media-band-quota", server.DefaultMediaQuotaGB, "photos and videos per band in GB (0: no limit; lids are warned at 80%)")
+		mediaURL := flag.String("media-url", "", "separate media origin that bypasses the CDN, e.g. https://media.example (off by default; media URLs get signed short-lived tokens)")
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
 		flag.Parse()
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
+		}
+		if *mediaDir == "" {
+			*mediaDir = filepath.Join(filepath.Dir(*dataPath), "media")
 		}
 		if *check {
 			err = db.CheckUpgrade(context.Background(), *dataPath)
@@ -56,7 +63,8 @@ func main() {
 			} else {
 				slog.Info("ffmpeg found: recordings get proxies, peaks and server renders", "ffmpeg", ff, "ffprobe", fp)
 			}
-			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL))
+			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL))
 		}
 	}
 	if err != nil {

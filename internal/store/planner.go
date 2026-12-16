@@ -831,6 +831,9 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 			AND NOT EXISTS (SELECT 1 FROM recordings r WHERE r.id = h.recording_id AND r.uploaded_by = ?2)`,
 		`DELETE FROM recording_helpers WHERE member_id = ?2 AND recording_id IN (SELECT id FROM recordings WHERE uploaded_by = ?2)`,
 		`INSERT OR IGNORE INTO recording_seen(member_id, recording_id, seen_at) SELECT ?2, recording_id, seen_at FROM recording_seen WHERE member_id = ?1`,
+		// Photos and videos (their tray too) and the clock nudges.
+		`UPDATE media SET client_key = '' WHERE uploader_id = ?1 AND client_key IN (SELECT client_key FROM media WHERE uploader_id = ?2)`,
+		`UPDATE media SET uploader_id = ?2 WHERE uploader_id = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

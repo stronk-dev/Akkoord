@@ -707,3 +707,42 @@ func TestAdminOffer(t *testing.T) {
 	}
 	want(t, a.do("POST", "/api/account/admin-offer", map[string]bool{"accept": true}, nil), 404) // once
 }
+
+// Plans and media (photos and videos): the plan's media MB replaces the
+// server's -media-band-quota for that band, and the plan's storage limit
+// counts recordings and media together.
+func TestPlanStorageCoversMedia(t *testing.T) {
+	ts, st, _ := setupMedia(t, 64<<20, 0) // no server-wide media quota
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws, "Anna")
+	const night = "n2026-12-12__0"
+	up := upload(t, a, night, "p1", photoJPEG(t, 200, 150, 1), nil)
+	a.do("POST", "/api/media/share", map[string]any{"ids": []int64{up.ID}}, nil)
+	media, _ := st.BandMediaBytes(ctx, ws)
+	if media == 0 || st.BandStorage(ctx, ws) != media {
+		t.Fatalf("storage %d, media %d", st.BandStorage(ctx, ws), media)
+	}
+	if l, _ := list(a, night); l.Quota == nil || l.Quota.Max != 0 {
+		t.Fatalf("no plan media limit: %+v", l.Quota)
+	}
+	// The plan's media MB is the band's media quota.
+	st.SavePlan(ctx, store.CLI, store.Plan{Key: "foto", Label: "Foto", MediaMB: 1, MayInvite: true})
+	st.SetBandPlan(ctx, store.CLI, ws, "foto")
+	if l, _ := list(a, night); l.Quota == nil || l.Quota.Max != 1<<20 {
+		t.Fatalf("plan media limit: %+v", l.Quota)
+	}
+	var e map[string]any
+	want(t, a.do("POST", "/api/media", map[string]any{"night": night, "size": 1 << 20, "client_key": "big"}, &e), 507)
+	// The plan's storage counts recordings and media together.
+	st.SavePlan(ctx, store.CLI, store.Plan{Key: "foto", Label: "Foto", StorageMB: 1, MayInvite: true})
+	want(t, a.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-12", "part": "avond", "size": (1 << 20) - media - 1000, "type": "audio/mpeg"}, nil), 201)
+	e = nil
+	want(t, a.do("POST", "/api/media", map[string]any{"night": night, "size": 5000, "client_key": "over"}, &e), 507)
+	if e["plan"] != true || e["max"] != float64(1<<20) {
+		t.Fatalf("plan storage: %v", e)
+	}
+	want(t, a.do("POST", "/api/media", map[string]any{"night": night, "size": 500, "client_key": "fits"}, nil), 201)
+	e = nil
+	want(t, a.do("POST", "/api/recordings", map[string]any{"name": "Meer", "day": "2026-12-12", "part": "avond", "size": 5000, "type": "audio/mpeg"}, &e), 507)
+}

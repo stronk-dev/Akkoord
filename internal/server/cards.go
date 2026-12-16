@@ -272,6 +272,11 @@ func (s *server) batchCard(r *http.Request, id int64) map[string]any {
 		}
 		if i == 0 {
 			out["day"], out["part"], out["event_kind"], out["title"] = rec.Day, partLabel[rec.Part], rec.EventKind, rec.SetName
+			// The night's photos and videos, only what this viewer may see (media.go).
+			n := store.Night{Day: rec.Day, Part: rec.Part, Event: rec.Event}
+			if thumbs, count := s.nightThumbs(r, n, 4); count > 0 {
+				out["media"], out["media_count"], out["night"] = thumbs, count, n.Key()
+			}
 		}
 		takes = append(takes, map[string]any{"id": rec.ID, "title": rec.Name, "subtitle": rec.Subtitle, "duration": rec.Duration, "comments": s.st.RecCommentCount(ctx, rec.ID)})
 	}
