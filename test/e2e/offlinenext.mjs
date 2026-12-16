@@ -1,0 +1,149 @@
+// Browser test of offline by default (DESIGN §9d): without any setting, the
+// next gig's setlist, its songs and the planner are kept on the device and
+// say "Klaar voor offline"; a song browsed but not planned is pruned again;
+// with the network off (CDP, page and service worker) the setlist, Podium and
+// the planner work; the device switch turns it off and wipes the copies; and
+// sign-out clears everything.
+// usage: node test/e2e/offlinenext.mjs <baseURL> <invite>   (SHOTS=dir for screenshots)
+import { page as newPage, sleep, check, finish, browserSend, sessionSend } from './cdp.mjs';
+const [BASE, INV] = process.argv.slice(2);
+const SHOTS = process.env.SHOTS;
+const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j}})()`;
+const pad = n => String(n).padStart(2, '0');
+const day = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` };
+// Band-relative paths in this member's offline bucket.
+const CACHED = `const ks=(await caches.keys()).filter(k=>k.startsWith('akkoord-data-member-'));
+  return (await Promise.all(ks.map(async k=>(await (await caches.open(k)).keys()).map(q=>{const u=new URL(q.url);return u.pathname.replace(RegExp('^/api/b/[a-z0-9-]+/'),'/api/')+u.search})))).flat()`;
+
+/** Poll the cached paths until f(paths) holds. */
+const cachedUntil = async (A, f, ms = 10000) => { const end = Date.now() + ms; let p = []; while (Date.now() < end) { p = await A.ev(CACHED); if (f(p)) return true; await sleep(250) } return false };
+
+try {
+  const A = await newPage(BASE);
+  await A.join(INV, 'Olga');
+  await A.size(1440, 900);
+  const mk = async body => (await A.ev(req('POST', '/api/songs', { body }))).j.id;
+  const s1 = await mk('Title: Eerste stap\nKey: C\nDuur: 3:10\n\n[Couplet]\nC       G\nla la lente\n');
+  const s2 = await mk('Title: Tweede ronde\nKey: Am\n\n[Refrein]\nAm      F\nhey ho zomer\n');
+  const s3 = await mk('Title: Oude meuk\n\n[Couplet]\nD\nna na herfst\n');
+  const s4 = await mk('Title: Los liedje\n\n[Couplet]\nE\nwinter tralala\n');
+  const GIG = day(5), REP = day(2), PAST = day(-3);
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café de Zon', date: GIG, place: 'Utrecht', items: [{ song: s1 }, { break: true, note: '15 min' }, { song: s2 }] }))).j;
+  const old = (await A.ev(req('POST', '/api/setlists', { name: 'Vorige week', date: PAST, items: [{ song: s3 }] }))).j;
+  const gig = (await A.ev(req('POST', '/api/planner/events', { day: GIG, part: 'avond', kind: 'optreden', start: '21:00', place: 'Café de Zon', setlist: set.id, details: { load_in: '18:00', address: 'Markt 1, Utrecht' } }))).j;
+  const rep = (await A.ev(req('POST', '/api/planner/events', { day: REP, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenhok' }))).j;
+  await A.ev(req('POST', '/api/planner/events', { day: PAST, part: 'avond', kind: 'optreden', place: 'Vorige zaal', setlist: old.id }));
+  check(!!gig?.id && !!rep?.id, 'setup: a gig with a setlist, a rehearsal and a past gig', [gig, rep]);
+
+  // No setting: the next gig's setlist says it is ready.
+  await A.go(`/setlijsten/${set.id}`);
+  check(await A.until(`return !!navigator.serviceWorker.controller`, 8000), 'service worker controls the page');
+  check(await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.dataset.st==='klaar'`, 20000), 'setlist: Klaar voor offline without any setting',
+    await A.ev(`return document.querySelector('#lMain [data-off]')?.outerHTML`));
+  check(await A.ev(`return document.querySelector('#lMain [data-off="set:${set.id}"]').textContent.includes('Klaar voor offline')`), 'setlist: the badge reads Klaar voor offline');
+  check(await A.ev(`return document.querySelector('#lList [data-off="set:${set.id}"]')?.dataset.st==='klaar' && !document.querySelector('#lList [data-off="set:${old.id}"]')?.dataset.st`), 'setlist list: a small mark on the kept set, none on the past one');
+  let paths = await A.ev(CACHED);
+  check([`/api/songs/${s1}`, `/api/songs/${s2}`, `/api/setlists/${set.id}`, `/api/songs/${s1}/myview`, `/api/agenda/${rep.id}`, '/api/sheets'].every(p => paths.includes(p)) && paths.some(p => p.startsWith('/api/planner?from=')),
+    'cache: the set, its songs, my view, the rehearsal agenda, grips and the planner month', paths);
+  check(!paths.includes(`/api/songs/${s3}`) && !paths.includes(`/api/setlists/${old.id}`) && !paths.some(p => /recordings|tracks|audio|convs|notices/.test(p)), 'cache: not the past gig, never audio or talk', paths);
+  check(await A.ev(`const k=Object.keys(localStorage).filter(k=>k.startsWith('akkoord.offline.warm.')&&k.endsWith('.next'));return k.length===1&&!/lente|zomer|Utrecht|Markt/.test(localStorage.getItem(k[0]))`), 'device note: ids and days only, no lyrics or places');
+  if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-setlist-1440.png`) }
+
+  // The planner event carries the badge too.
+  await A.go(`/planner/${GIG.slice(0, 7)}?dag=${GIG}`);
+  check(await A.until(`return document.querySelector('.plev [data-off="ev:${gig.id}"]')?.dataset.st==='klaar'`, 10000), 'planner: the gig says Klaar voor offline',
+    await A.ev(`return document.querySelector('.plev')?.outerHTML?.slice(0,400)`));
+  if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-planner-1440.png`) }
+  await A.go('/ik/instellingen');
+  check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Klaar voor offline: 1 optreden, 1 repetitie, 2 liedjes')`, 8000), 'Ik: the summary names what is kept', await A.ev(`return document.getElementById('ikOff')?.textContent`));
+  check(await A.ev(`return document.querySelector('[data-ik=autoOn]').classList.contains('on')&&!document.querySelector('[data-ik=offline]').classList.contains('on')`), 'Ik: on by default; all songs off');
+  if (SHOTS) { await A.ev(`document.querySelector('.ikoff').scrollIntoView({block:'center'})`); await sleep(300); await A.shot(`${SHOTS}/offline-settings-1440.png`) }
+
+  // A song browsed but not planned is pruned on the next refresh.
+  await A.go(`/liedjes/${s4}`);
+  await A.until(`return document.getElementById('src').value.includes('winter')`);
+  check((await A.ev(CACHED)).includes(`/api/songs/${s4}`), 'browsed song is cached while open');
+  await A.ev(`dispatchEvent(new Event('online'))`);
+  check(await cachedUntil(A, p => !p.includes(`/api/songs/${s4}`) && p.includes(`/api/songs/${s1}`)), 'eviction: a song that is not on what is next is dropped again', await A.ev(CACHED));
+
+  // Phone width.
+  await A.size(390, 844);
+  await A.go(`/setlijsten/${set.id}`);
+  await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.dataset.st==='klaar'`, 10000);
+  if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-setlist-390.png`) }
+  await A.go(`/planner/${GIG.slice(0, 7)}?dag=${GIG}`);
+  await A.until(`return document.querySelector('.plev [data-off="ev:${gig.id}"]')?.dataset.st==='klaar'`, 10000);
+  if (SHOTS) { await A.ev(`document.querySelector('.plev [data-off]').scrollIntoView({block:'center'})`); await sleep(300); await A.shot(`${SHOTS}/offline-planner-390.png`) }
+  await A.go('/ik/instellingen');
+  if (SHOTS) { await A.until(`return document.getElementById('ikOff')?.textContent.includes('Klaar')`, 8000); await A.ev(`document.querySelector('.ikoff').scrollIntoView({block:'start'})`); await sleep(300); await A.shot(`${SHOTS}/offline-settings-390.png`) }
+  await A.size(1440, 900);
+
+  // Network off for the page and its service worker.
+  const swSessions = new Map(); // targetId → session: emulation stays per session
+  const net = async (off, latency = 0) => {
+    const cond = { offline: off, latency, downloadThroughput: -1, uploadThroughput: -1 };
+    await A.send('Network.enable'); await A.send('Network.emulateNetworkConditions', cond);
+    const { targetInfos } = await browserSend('Target.getTargets');
+    for (const t of targetInfos.filter(t => t.type === 'service_worker' && t.url.startsWith(BASE))) {
+      if (!swSessions.has(t.targetId)) swSessions.set(t.targetId, (await browserSend('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId);
+      const sessionId = swSessions.get(t.targetId);
+      await sessionSend(sessionId, 'Network.enable'); await sessionSend(sessionId, 'Network.emulateNetworkConditions', cond);
+    }
+  };
+  await net(true);
+  check(!(await A.ev(`try{await fetch('/healthz',{cache:'no-store'});return true}catch{return false}`)), 'offline: the network is off');
+  await A.go(`/setlijsten/${set.id}`);
+  check(await A.until(`return document.querySelectorAll('#lItems li').length===3&&document.getElementById('lItems').textContent.includes('Tweede ronde')`, 10000), 'offline: the next gig\'s setlist opens', await A.ev(`return document.getElementById('lMain')?.textContent.slice(0,200)`));
+  check(await A.until(`return !document.getElementById('net').hidden`), 'offline: the Offline pill shows');
+  check(await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.textContent.includes('Offline beschikbaar')`, 8000), 'offline: the badge says Offline beschikbaar',
+    await A.ev(`return document.querySelector('#lMain [data-off]')?.outerHTML`));
+  if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-setlist-offline-1440.png`) }
+  await A.click('[data-a=playall]');
+  check(await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stage').textContent.includes('lente')`, 8000), 'offline: Podium plays the first song');
+  check(await A.until(`return document.getElementById('stageQ').textContent.includes('volgende: Tweede ronde')`), 'offline: Podium knows the next song', await A.ev(`return document.getElementById('stageQ').textContent`));
+  await A.click('#stageX');
+  await A.click('#lItems [data-i="2"] [data-a=play]');
+  check(await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stage').textContent.includes('zomer')`, 8000), 'offline: Podium opens the second song');
+  await A.click('#stageX');
+  await A.go(`/liedjes/${s1}`);
+  check(await A.until(`return document.getElementById('src').value.includes('lente')`, 8000), 'offline: a kept song opens on its own');
+  await A.go(`/planner/${GIG.slice(0, 7)}?dag=${GIG}`);
+  check(await A.until(`return !!document.querySelector('.plev [data-off="ev:${gig.id}"]')&&document.querySelector('.plev').textContent.includes('Café de Zon')`, 10000), 'offline: the planner shows the gig with its badge');
+  // A song that did not make it (evicted by the browser, say): the badge says so, with the reason.
+  await A.go(`/setlijsten/${set.id}`);
+  await A.ev(`for(const k of (await caches.keys()).filter(k=>k.startsWith('akkoord-data-member-'))){const c=await caches.open(k);for(const q of await c.keys())if(new URL(q.url).pathname.endsWith('/songs/${s2}'))await c.delete(q)}`);
+  await A.go(`/setlijsten/${set.id}`);
+  check(await A.until(`const b=document.querySelector('#lMain [data-off="set:${set.id}"]');return b?.dataset.st==='deels'&&b.textContent.includes('Niet alles offline')&&b.textContent.includes('1 liedje nog niet bewaard')`, 10000), 'offline: a missing song gives Niet alles offline with the reason',
+    await A.ev(`return document.querySelector('#lMain [data-off]')?.textContent`));
+  check(await A.ev(`return document.querySelector('#lList [data-off="set:${set.id}"]')?.dataset.st==='deels'`), 'offline: the list marks it too');
+  if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-partial-1440.png`); await A.size(390, 844); await sleep(400); await A.shot(`${SHOTS}/offline-partial-390.png`); await A.size(1440, 900) }
+  // Back online, slowly: Bezig… while it fills in, then ready again.
+  await net(false, 1500);
+  await A.ev(`dispatchEvent(new Event('online'))`);
+  check(await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.dataset.st==='bezig'`, 8000), 'back online: Bezig… while it is kept again');
+  if (SHOTS) await A.shot(`${SHOTS}/offline-busy-1440.png`);
+  check(await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.dataset.st==='klaar'`, 30000), 'back online: Klaar voor offline again');
+  await net(false);
+
+  // The switch: off wipes this band's copies, on brings them back.
+  await A.go('/ik/instellingen');
+  await A.click('[data-ik=autoOff]');
+  check(await cachedUntil(A, p => !p.some(x => x.startsWith('/api/songs/'))), 'switch off: the copies are wiped', await A.ev(CACHED));
+  check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Uit op dit apparaat')`), 'switch off: Ik says so');
+  await A.go(`/setlijsten/${set.id}`);
+  await sleep(4000);
+  check(await A.ev(`return !document.querySelector('#lMain [data-off]')?.dataset.st`), 'switch off: no badge');
+  await A.go('/ik/instellingen');
+  await A.click('[data-ik=autoOn]');
+  check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Klaar voor offline')`, 15000), 'switch on: kept again', await A.ev(`return [document.getElementById('ikOff')?.textContent, document.getElementById('who').textContent, localStorage.getItem('akkoord.offline.auto'), location.pathname, navigator.onLine, (await fetch('/api/me')).status]`));
+  check(await cachedUntil(A, p => p.includes(`/api/songs/${s2}`)), 'switch on: the songs are back in the cache');
+
+  // Sign-out clears it.
+  await A.go('/ik/account');
+  await A.until(`return !!document.querySelector('[data-b=out]')`);
+  await A.click('[data-b=out]');
+  check(await A.until(`return document.getElementById('who').textContent.includes('Niet aangemeld')`), 'sign-out');
+  check(await A.until(`return !(await caches.keys()).some(k=>k.startsWith('akkoord-data'))||!(await Promise.all((await caches.keys()).filter(k=>k.startsWith('akkoord-data')).map(async k=>(await (await caches.open(k)).keys()).length))).some(n=>n)`, 8000), 'sign-out: no band data left in the browser caches');
+  check(await A.ev(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.offline.warm'))`), 'sign-out: the device note is gone');
+} catch (e) { check(false, 'exception ' + (e.stack || e).toString().split('\n')[0]) }
+finish();

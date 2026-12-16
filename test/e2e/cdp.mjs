@@ -51,6 +51,8 @@ ws.onmessage = ev => {
 const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) });
 /** A browser-level CDP command (e.g. Browser.grantPermissions). */
 export const browserSend = (method, params = {}) => send(method, params);
+/** A CDP command to another attached target (a service worker, say), by its session. */
+export const sessionSend = (sessionId, method, params = {}) => send(method, params, sessionId);
 
 // opts.with: another page whose browser context (cookies, storage, service
 // worker) this one shares, like a second tab of the same browser; or

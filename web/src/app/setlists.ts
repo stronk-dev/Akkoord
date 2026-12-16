@@ -7,6 +7,7 @@ import { batch } from './batch.ts';
 
 import { $, esc, api, app, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
+import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { listenSongs } from './recordings.ts';
@@ -117,7 +118,7 @@ const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || 'Liedje' : 
 // ---------- list ----------
 function drawList() {
   $('lList').innerHTML = app.me
-    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || 'Naamloos')}</b><span class="small">${esc([fmtDate(s.date), s.place, `${s.items.filter(i => i.song).length} liedjes`].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
+    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || 'Naamloos')}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, `${s.items.filter(i => i.song).length} liedjes`].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
       : '<p class="small pad">Nog geen setlijsten.</p>')
     : '<p class="small pad">Setlijsten zijn van de band. Meld je aan met een uitnodiging (Band).</p>';
   $('lNew').hidden = !app.me;
@@ -186,7 +187,7 @@ function drawMain() {
         const label = esc((songOf(it.song)?.title || 'Liedje') + ' · ' + length);
         return `<button data-a="jump" data-pos="${i}" style="flex-grow:${sec || 0}" data-tip="${label}" aria-label="${label}">${sec ? length : '?'}</button>`;
       }).join('')}</div>` : ''}
-      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span></p>
+      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span> ${offBadge('set', c.id)}</p>
     </div>
     <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
       <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>

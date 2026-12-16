@@ -66,6 +66,10 @@ const P: Record<string, string> = {
   zoom: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M8 11h6M11 8v6"/>',
   image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/>',
   device: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  // Offline by default (offline.ts): kept on this device, being kept, not all kept.
+  devok: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M9.25 12.25l2 2 3.5-4"/>',
+  devdl: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M12 7.5v6.5M9.5 11.5L12 14l2.5-2.5"/>',
+  devpart: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M12 8v4.5"/><path d="M12 16h.01"/>',
   // Chords over a lyric with a guide: the Uitlijnen mode.
   align: '<rect x="4" y="4" width="5" height="5" rx="1"/><rect x="14" y="4" width="5" height="5" rx="1"/><path d="M6.5 9v5M16.5 9v5"/><path d="M3 18h18"/>',
   redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
