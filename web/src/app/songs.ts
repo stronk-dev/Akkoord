@@ -18,7 +18,7 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
-import { originLine, otherBands, copyItems } from './bands.ts';
+import { originLine, otherBands, copyItems, copyMenu } from './bands.ts';
 import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
@@ -1453,6 +1453,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     '-',
     { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id, at.x, at.y) },
     { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + '/liedjes/' + id).then(() => toast('Link gekopieerd.')) },
+    ...copyMenu(id),
   ];
 }
 function chordCtx(sym: string, sec: string | null): CtxItem[] {

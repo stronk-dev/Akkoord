@@ -6,7 +6,7 @@
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
-import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, nav, load, store, type Settings, SCREEN_KEYS } from './core.ts';
+import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
 import { showProfile, initProfile } from './profile.ts';
@@ -35,10 +35,8 @@ const active = () => $('vIk').classList.contains('active');
 
 // ---------- header: your picture opens the Ik menu ----------
 export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
-  const r = anchor.getBoundingClientRect();
-  const x = at?.x ?? r.right - 220, y = at?.y ?? r.bottom + 6;
   const me = app.me;
-  ctxMenu(x, y, me ? [
+  const items: CtxItem[] = me ? [
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
     { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
@@ -52,7 +50,8 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
     { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
     { label: 'Bij een band aansluiten', icon: 'users', run: () => nav('/band') },
-  ]);
+  ];
+  if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');
 }
 
 // ---------- Instellingen ----------

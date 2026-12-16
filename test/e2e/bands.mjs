@@ -10,6 +10,7 @@
 // usage: node test/e2e/bands.mjs <baseURL> <inviteBand1> <inviteBand2> <directBand2> <inviteBand1b> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { WIDTHS, THEMES, key, theme, menuState, checkMenu, checkKeys, checkDismiss, checkModal } from './menus.mjs';
 const [BASE, INV1, INV2, DIRECT2, INV1B, DB] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -44,15 +45,62 @@ try {
   await A.click('#sInfo');
   check(await A.until(`return !!document.querySelector('#inspB [data-a=copyto][data-to=koperkapel]')`), 'song: "Kopie naar Koperkapel" offered');
   await A.click('#inspB [data-a=copyto][data-to=koperkapel]');
-  check(await A.until(`return document.querySelector('dialog.bandDlg')?.textContent.includes('zelf verantwoordelijk voor de rechten')`), 'song copy: rights notice');
-  await A.ev(`document.querySelector('dialog.bandDlg form').requestSubmit()`);
+  check(await A.until(`return document.querySelector('dialog.dlg')?.textContent.includes('zelf verantwoordelijk voor de rechten')`), 'song copy: rights notice');
+  await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   const copied = await A.until(`const l=await (await fetch('/api/b/koperkapel/songs')).json();return l.find(s=>s.title==='Huilen naar de maan')`);
   check(copied && copied.origin === 'Wolven' && copied.id !== s1.id, 'song copy: in the other band, origin kept', copied);
   await A.click('#inspB [data-a=copyto][data-to=koperkapel]');
-  check(await A.until(`const l=await (await fetch('/api/b/koperkapel/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===2`) && !(await A.ev(`return !!document.querySelector('dialog.bandDlg')`)), 'song copy: the notice shows once');
+  check(await A.until(`const l=await (await fetch('/api/b/koperkapel/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===2`) && !(await A.ev(`return !!document.querySelector('dialog.dlg')`)), 'song copy: the notice shows once');
   await A.go(`/b/koperkapel/liedjes/${copied.id}`);
   await A.click('#sInfo');
   check(await A.until(`return document.querySelector('#inspB .origin')?.textContent.includes('Gekopieerd uit Wolven')`), 'song copy: origin shown (no link)');
+
+  // ---------- the menus and modals: one primitive, anchored, themed, keyboard ----------
+  // The band chip, Ik and Meer menus, the song menu's "Kopie naar" submenu, and
+  // the band modals, at three widths in both themes.
+  const pick = async (P, text) => P.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`);
+  await A.go(`/b/wolven/liedjes/${s1.id}`);
+  for (const [W, H, w] of WIDTHS) for (const t of THEMES) {
+    await A.size(W, H); await theme(A, t); await sleep(150);
+    const s = await checkMenu(A, 'band menu', '#bandBtn', () => A.click('#bandBtn'), { w, t });
+    if (s) {
+      const rows = await A.ev(`return [...document.querySelectorAll('.pop.ctx button')].slice(0,2).map(b=>({mark:!!b.querySelector('.mi-i .bmark'),kbd:b.querySelector('kbd')?.textContent,on:b.classList.contains('on'),check:!!b.querySelector('.mi-r .ic')}))`);
+      check(rows[0].mark && rows[0].kbd === 'Alt+1' && rows[1].kbd === 'Alt+2' && rows[0].on && rows[0].check && !rows[1].on, `band menu (${w}, ${t}): band marks, Alt+n hints, the current band ticked`, rows);
+      await checkKeys(A, `band menu (${w}, ${t})`, '#bandBtn');
+    }
+    if (await checkMenu(A, 'Ik menu', '#whoBtn', () => A.click('#whoBtn'), { align: 'end', w, t })) await checkKeys(A, `Ik menu (${w}, ${t})`, '#whoBtn');
+    if (w === 'phone') { // the rail's Meer: at the bottom of the screen, so the menu opens above it
+      const m = await checkMenu(A, 'Meer menu', '#railMore', () => A.click('#railMore'), { align: 'end', w, t });
+      const a = await A.ev(`return document.getElementById('railMore').getBoundingClientRect().top`);
+      check(m && m.box.b <= a, `Meer menu (${w}, ${t}): opens above the tab bar`, [m?.box, a]);
+      await key(A, 'Escape');
+    }
+    // Modals from the band menu: cancelled, focus back on the chip.
+    await A.click('#bandBtn'); await A.until(`return !!document.querySelector('.pop.ctx')`); await pick(A, 'Nieuwe band beginnen');
+    await checkModal(A, 'Nieuwe band beginnen', { w, t, back: '#bandBtn' });
+    await A.click('#bandBtn'); await A.until(`return !!document.querySelector('.pop.ctx')`); await pick(A, 'andere band aansluiten');
+    await checkModal(A, 'Bij een andere band aansluiten', { w, t, back: '#bandBtn' });
+  }
+  await A.size(1440, 900); await theme(A, 'dark');
+  await checkDismiss(A, 'band menu', '#bandBtn', () => A.click('#bandBtn'));
+  // A submenu: Kopie naar ▸ my other band, beside its row; ArrowRight opens, ArrowLeft goes back.
+  for (const [W, H, w] of WIDTHS) {
+    await A.size(W, H); await A.go('/b/wolven/liedjes'); await sleep(200);
+    await A.ev(`const e=document.querySelector('#sList [data-k^=b]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10}))`);
+    await A.until(`return !!document.querySelector('.pop.ctx')`);
+    await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Kopie naar')).focus()`);
+    await key(A, 'ArrowRight');
+    const sub = await menuState(A);
+    const row = await A.ev(`const r=[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Kopie naar')).getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom}`);
+    const beside = sub && (sub.box.l >= row.r - 4 || sub.box.r <= row.l + 4 || sub.box.t >= row.b - 1);
+    check(sub && sub.n === 2 && sub.focus === 0 && beside && sub.box.l >= 0 && sub.box.r <= sub.vw && sub.box.b <= sub.vh, `song menu (${w}): Kopie naar opens a submenu beside it, focused, in the viewport`, [sub, row]);
+    check(await A.ev(`return [...document.querySelectorAll('.pop.ctx')][1].textContent.includes('Koperkapel')`), `song menu (${w}): the submenu lists my other band`);
+    await key(A, 'ArrowLeft');
+    check(await A.ev(`return document.querySelectorAll('.pop.ctx').length===1&&document.activeElement.textContent.startsWith('Kopie naar')&&document.activeElement.getAttribute('aria-expanded')==='false'`), `song menu (${w}): ArrowLeft closes the submenu, focus back on its row`);
+    await key(A, 'Escape');
+    check(!(await A.ev(`return !!document.querySelector('.pop.ctx')`)), `song menu (${w}): Esc closes`);
+  }
+  await A.send('Emulation.clearDeviceMetricsOverride'); await A.ev(`delete document.documentElement.dataset.theme`);
 
   // ---------- personal things follow the person; band things stay ----------
   const B = await page();
@@ -153,9 +201,9 @@ try {
   await D.go('/ik/account');
   await D.until(`return !!document.querySelector('[data-b=linkUse]')`);
   await D.click('[data-b=linkUse]');
-  await D.until(`return !!document.querySelector('dialog.bandDlg input')`);
-  await D.type('dialog.bandDlg input', lcode);
-  await D.ev(`document.querySelector('dialog.bandDlg form').requestSubmit()`);
+  await D.until(`return !!document.querySelector('dialog.dlg input')`);
+  await D.type('dialog.dlg input', lcode);
+  await D.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   check(await D.until(`return document.getElementById('linkMsg')?.textContent.includes('Gekoppeld')`), 'link: done', await D.ev(`return [document.getElementById('linkMsg')?.textContent, document.getElementById('toast')?.textContent]`));
   const cm = (await call(C, 'GET', '/api/me')).j, dm = (await call(D, 'GET', '/api/me')).j;
   check(cm.account === dm.account && dm.bands.length === 2, 'link: one account, both bands on both devices', [cm, dm]);
@@ -194,18 +242,18 @@ try {
   await A.go('/ik/account');
   await A.until(`return !!document.querySelector('[data-b=approve]')`);
   await A.click('[data-b=approve]');
-  await A.until(`return !!document.querySelector('dialog.bandDlg input')`);
-  await A.type('dialog.bandDlg input', shown.toLowerCase());
-  await A.ev(`document.querySelector('dialog.bandDlg form').requestSubmit()`);
+  await A.until(`return !!document.querySelector('dialog.dlg input')`);
+  await A.type('dialog.dlg input', shown.toLowerCase());
+  await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   await G.send('Page.bringToFront');
   check(await G.until(`return location.pathname.startsWith('/b/')&&document.body.dataset.ready==='1'&&(await (await fetch('/api/me')).json()).name==='Anna'`, 12000), 'pairing: the waiting device is signed in as Anna', await path(G));
   check((await call(G, 'GET', '/api/bands')).j.length === 1, 'pairing: with all her bands');
   // A wrong approval code.
   await A.send('Page.bringToFront');
   await A.click('[data-b=approve]');
-  await A.until(`return !!document.querySelector('dialog.bandDlg input')`);
-  await A.type('dialog.bandDlg input', 'K7QM-3XPA');
-  await A.ev(`document.querySelector('dialog.bandDlg form').requestSubmit()`);
+  await A.until(`return !!document.querySelector('dialog.dlg input')`);
+  await A.type('dialog.dlg input', 'K7QM-3XPA');
+  await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   check(await A.until(`return [...document.querySelectorAll('.toast,#toast')].some(t=>t.textContent.includes('klopt niet'))`), 'pairing: a wrong code is refused');
 
   // ---------- start a band from the menu ----------
@@ -214,9 +262,9 @@ try {
   await A.click('#bandBtn');
   await A.until(`return !!document.querySelector('.pop.ctx')`);
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Nieuwe band beginnen')).click()`);
-  await A.until(`return !!document.querySelector('dialog.bandDlg input')`);
-  await A.type('dialog.bandDlg input', 'Derde Band');
-  await A.ev(`document.querySelector('dialog.bandDlg form').requestSubmit()`);
+  await A.until(`return !!document.querySelector('dialog.dlg input')`);
+  await A.type('dialog.dlg input', 'Derde Band');
+  await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   check(await A.until(`return location.pathname==='/b/derde-band/band/leden'&&document.body.dataset.ready==='1'&&document.querySelector('#bandBtn .bn')?.textContent==='Derde Band'`, 10000), 'new band: started from the menu, you are in it', await path(A));
   check((await call(A, 'GET', '/api/bands')).j.length === 2, 'new band: your other band stays');
 

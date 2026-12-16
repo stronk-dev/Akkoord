@@ -18,7 +18,7 @@
 // Bodies are plain text: convtext.ts escapes them. Who may read what is
 // decided on the server (Store.CanSeeConversation).
 
-import { esc, api, app, owner, toast, copy, onCtx, ctxMenu, nav, type CtxItem } from './core.ts';
+import { esc, api, app, owner, toast, copy, onCtx, menu, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
@@ -472,7 +472,7 @@ class View implements ConvView {
       case 'noreply': this.replyTo = null; this.drawCtx(); return;
       case 'reply': if (m) this.reply(m); return;
       case 'reactpick': if (m) emojiPicker(b, em => this.react(m, em, true), 'Reageren met een emoji'); return;
-      case 'more': if (m) { const r = b.getBoundingClientRect(); ctx(this, m, r.left, r.bottom) } return;
+      case 'more': if (m) menu(b, items(this, m), 'Bericht', 'end'); return;
       case 'jump': this.jump(+b.dataset.to!); return;
       case 'cedit': if (m) this.edit(m); return;
       case 'ccancel': this.editing = 0; this.redraw(true); this.ta()?.focus(); return;
@@ -631,7 +631,6 @@ function items(v: View, m: Msg): CtxItem[] {
   return out;
 }
 
-const ctx = (v: View, m: Msg, x: number, y: number) => ctxMenu(x, y, items(v, m));
 
 function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
