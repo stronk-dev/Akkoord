@@ -17,6 +17,7 @@ import { convCss } from './convcss.ts';
 import { reportButton, blockPerson } from './report.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 import { showScene, sceneSide, sceneLive } from './scene.ts';
+import { showPrikbord, prikRoute, type PrikRoute } from './prikbord.ts';
 import { loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[] }
@@ -29,10 +30,10 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number }
+interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number }
 
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'band'; id: number } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'home' }
-  | { kind: 'pleinen' } | { kind: 'plein'; id: number };
+  | { kind: 'pleinen' } | { kind: 'plein'; id: number } | PrikRoute;
 
 let route: Route = { kind: 'home' };
 let chans: Chan[] = [];
@@ -57,6 +58,8 @@ function parse(p: string): Route {
   if ((m = /^\/overleg\/ruimte\/(\d+)\/?$/.exec(p))) return { kind: 'space', id: +m[1] };
   if (/^\/overleg\/banden\/?$/.test(p)) return { kind: 'bands' };
   if ((m = /^\/overleg\/band\/(\d+)\/?$/.exec(p))) return { kind: 'band', id: +m[1] };
+  const pk = prikRoute(p);
+  if (pk) return pk;
   if (/^\/overleg\/scene\/?$/.test(p)) return { kind: 'scene' };
   if ((m = /^\/overleg\/scene\/(\d+)\/?$/.exec(p))) return { kind: 'sceneEvent', id: +m[1] };
   if ((m = /^\/overleg\/nieuw(?:\/(\d+))?\/?$/.exec(p))) return { kind: 'new', space: m[1] ? +m[1] : 0 };
@@ -92,7 +95,7 @@ function sideHtml() {
   const topicsUnread = (counts?.topics ?? 0) > 0;
   const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
     ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
-  const scene = sceneSide(route.kind === 'scene' || route.kind === 'sceneEvent'); // the hub agenda (scene.ts)
+  const scene = sceneSide(route.kind === 'scene' || route.kind === 'sceneEvent' ? 'agenda' : route.kind === 'prikbord' || route.kind === 'prikPost' ? 'prikbord' : ''); // the hub agenda (scene.ts)
   const pleinen = pleinSide({ plein: route.kind === 'plein' ? route.id : 0, all: route.kind === 'pleinen' });
   const anyUnread = (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length > 0;
   const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="Alles gelezen" aria-label="Alles gelezen">${icon('check')}</button>` : '';
@@ -151,6 +154,7 @@ export async function showTalk() {
     case 'band': return showBandCard(main, route.id);
     case 'new': return showNew(main, route.space);
     case 'scene': case 'sceneEvent': return showScene(main, route);
+    case 'prikbord': case 'prikPost': return showPrikbord(main, route);
     case 'pleinen': document.title = 'Pleinen · Akkoord'; return showPleinen(main, drawSide);
     case 'plein': return showPlein(main, route.id, drawSide);
   }
@@ -523,8 +527,16 @@ NOTICE_TEXT['scene-request'] = n => `Iemand wil mee naar <b>${sceneWhat(n)}</b>:
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
 const WBW_NOTICE: Record<string, string> = { expense: 'zette een uitgave met jou erin', payment: 'noteerde een Betaling met jou', klopt: 'zegt dat je Betaling klopt', klopt_niet: 'zegt dat je Betaling niet klopt' };
 NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? 'Wie betaalde wat')}${n.day ? `: ${esc(n.day)}` : ''}`;
-NOTICE_TEXT['scene-digest'] = n => `<b>Deze week in de scene</b>: ${n.count ?? 0} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt`;
-const NOTICE_ICON: Record<string, string> = { 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
+NOTICE_TEXT['scene-digest'] = n => `<b>Deze week in de scene</b>: ${[n.count ? `${n.count} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? 'nieuw bericht' : 'nieuwe berichten'} op het prikbord bij je zoekopdrachten` : ''].filter(Boolean).join(' · ')}`;
+// The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
+NOTICE_TEXT['scene-prikbord'] = n => ({
+  reaction: `<b>${esc(n.band)}</b> reageerde op ${esc(n.day)}`,
+  interest: `<b>Een band</b> heeft interesse in je bericht ${esc(n.day)}`,
+  mutual: `<b>${esc(n.band)}</b> en jij hebben allebei interesse (${esc(n.day)}): er is een ruimte geopend`,
+  accepted: `<b>${esc(n.band)}</b> wil kennismaken na je reactie op ${esc(n.day)}`,
+  match: `Nieuw op het prikbord: <b>${esc(n.day)}</b>${n.band ? ` van ${esc(n.band)}` : ''}`,
+} as Record<string, string>)[n.what ?? ''] ?? `Prikbord: ${esc(n.day)}`;
+const NOTICE_ICON: Record<string, string> = { 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -558,6 +570,7 @@ async function openNotices() {
       return;
     }
     if (n.kind === 'scene-wbw') { go('/ik/wiebetaaldwat'); return }
+    if (n.kind === 'scene-prikbord') { go(n.post ? `/overleg/prikbord/${n.post}` : '/overleg/prikbord'); return }
     if (n.kind.startsWith('scene-')) go(n.event ? `/overleg/scene/${n.event}` : '/overleg/scene');
     if (n.kind === 'event') { go(n.day ? `/planner/${n.day.slice(0, 7)}` : '/planner'); return }
     if (n.kind === 'approval') go(n.one_lid ? '/band/instellingen' : '/band/leden');

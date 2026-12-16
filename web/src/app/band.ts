@@ -28,6 +28,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 import { showPot } from './pot.ts';
+import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
@@ -118,7 +119,7 @@ async function load() {
   if (ms.ok) { members = ms.j; rememberAvatars(members) }
   if (b.ok) { band = b.j; setSecondLid(!!band.second_lid) }
   draw();
-  if (tab === 'leden') refreshReclaims();
+  if (tab === 'leden') { refreshReclaims(); const pk = document.getElementById('lnPrikbord'); if (pk) ledenPrikbord(pk) }
 }
 
 /** Logo: the uploaded picture, else the band's initials on a colour of its own. */
@@ -225,6 +226,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     <h3>Leden</h3>
     <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
     <ul class="members">${memberRows(me.id)}</ul>
+    <section id="lnPrikbord" class="lnprik" hidden></section>
     <div class="lidonly"><h3>Iemand uitnodigen</h3>
     <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
       `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>

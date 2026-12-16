@@ -92,7 +92,7 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers lineup
-web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord
 web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw notify
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
@@ -277,6 +277,12 @@ internal/server/prio_*.go       recordings recformats songrecs
 internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 
+# ---- prikbord ----------------------------------------------------------------
+web/src/app/prikbord.ts         prikbord
+internal/server/prikbord.go     prikbord
+internal/store/prikbord.go      prikbord
+test/e2e/prikbord.mjs           SELF
+
 # ---- pleinen ------------------------------------------------------------------
 web/src/app/pleinen.ts          pleinen
 web/src/app/pleinregions.ts     pleinen
@@ -291,7 +297,7 @@ web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage versions
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify prikbord
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
@@ -310,18 +316,18 @@ internal/store/spaces.go        social review bands profile lineup
 internal/server/cards.go        social review recordings songrecs nightpage pleinen tracks
 internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen versions
 internal/store/messages.go      social review overleg recordings songrecs trust pleinen
-internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers
+internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers prikbord
 
 # ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
-internal/server/trust.go        trust social
-internal/store/trust.go         trust social
+internal/server/trust.go        trust social prikbord
+internal/store/trust.go         trust social prikbord
 web/src/app/report.ts           trust social
 web/src/app/privacy.ts          trust songs notify
 test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
-web/src/app/muzikant.ts         profile
+web/src/app/muzikant.ts         profile prikbord
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social
 internal/server/publicpage.go   profile
@@ -330,9 +336,9 @@ internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile
 
 # ---- social events and open jams ----------------------------------------------
-web/src/app/scene.ts            jam wbw
+web/src/app/scene.ts            jam wbw prikbord
 internal/server/social.go       jam
-internal/store/social.go        jam notify
+internal/store/social.go        jam notify prikbord
 internal/store/lineup.go        jam
 
 # ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------

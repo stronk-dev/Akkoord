@@ -10,6 +10,7 @@ import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { regionOptions, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
+import { cardPrikbord } from './prikbord.ts';
 
 export interface PublicCard { id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string; bands: { id: number; name: string }[]; mine?: boolean; photo?: string }
 interface MyCard { on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean }
@@ -56,7 +57,9 @@ export async function showCardEditor() {
       <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
       <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>Foto tonen<span class="small">Je foto uit de eerste band die je hierboven aanvinkt. Uit: je beginletters. <a href="/ik" id="mkPhotoSet">Foto kiezen of maken</a> doe je in Mijn profiel.</span></span></label>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
-    </form>`;
+    </form>
+    <section id="mkPrikbord" class="mkprik" hidden></section>`;
+  cardPrikbord($('mkPrikbord'));
   $('mkForm').onsubmit = async e => {
     e.preventDefault();
     const f = e.target as HTMLFormElement, v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
@@ -64,5 +67,6 @@ export async function showCardEditor() {
       availability: v('availability'), about: v('about'), bands: [...f.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value), photo: $<HTMLInputElement>('mkPhoto').checked };
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
+    if (s.ok) cardPrikbord($('mkPrikbord'));
   };
 }
