@@ -347,7 +347,7 @@ func (s *server) getProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
-// getBandCard: another band's profile page (/overleg/band/{id}), with how the
+// getBandCard: another band's profile page (/scene/bands/{id}), with how the
 // two bands stand (none | sent | received | connected | blocked).
 func (s *server) getBandCard(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)

@@ -1,7 +1,7 @@
 // Tiers in the client (docs/UX.md §4i). The server decides what each tier
 // may see (internal/server/tiers.go); this module only shapes the shell:
 //   - body[data-tier] slims the rail (CSS in app.html): aanhang gets
-//     Overleg, Agenda, Opnames and Ik; someone waiting only Ik;
+//     Overleg, Scene (its agenda), Agenda, Opnames and Ik; someone waiting only Ik;
 //   - Agenda (/agenda): aanhang's list of gigs with the setlist's titles;
 //   - the waiting screen for a member whose invite still needs a second lid;
 //   - an oud-lid gets only their farewell page (/afscheid, lineup.ts) and Ik;
@@ -22,7 +22,7 @@ export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wa
   if (t === 'oud-lid') return v === 'ik' ? v : 'afscheid';
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';
-    return ['overleg', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
+    return ['overleg', 'scene', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
   }
   return v === 'agenda' ? 'planner' as V : v;
 }

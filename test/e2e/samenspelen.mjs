@@ -49,7 +49,7 @@ try {
   await call(L, 'POST', `/api/scene/events/${ev.id}/pool`, { title: 'Stormy Monday' });
 
   // ---------- the day after: the card and one prompt in the bell ----------
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   check(await S.until(`return !!document.getElementById('scSamen')`), 'Sanne: the card "Nog eens samen spelen?" on the jam page');
   check(await S.ev(`return document.querySelector('#scSamen h3').textContent.includes('Nog eens samen spelen?')`), 'card: the question as its title');
   check(await S.ev(`return [...document.querySelectorAll('#scSamen .smwho b')].map(b=>b.textContent).sort().join()`) === 'Anna,Piet', 'card: the people she shared a line-up with');
@@ -60,7 +60,7 @@ try {
   check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].filter(l=>l.textContent.includes('Nog eens samen spelen?')).length===1`), 'bell: one prompt');
   check(await S.ev(`return [...document.querySelectorAll('#inspB .ntl li')].find(l=>l.textContent.includes('Nog eens samen spelen?')).textContent.includes('2 muzikanten')`), 'bell: how many people, no names');
   await S.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Nog eens samen spelen?')).click()`);
-  check(await S.until(`return location.pathname.endsWith('/overleg/scene/${ev.id}')&&!!document.getElementById('scSamen')`), 'bell: the prompt opens the jam page');
+  check(await S.until(`return location.pathname.endsWith('/scene/${ev.id}')&&!!document.getElementById('scSamen')`), 'bell: the prompt opens the jam page');
 
   // ---------- a one-sided tick is invisible ----------
   const before = JSON.stringify((await call(P, 'GET', `/api/scene/events/${ev.id}`)).j);
@@ -70,7 +70,7 @@ try {
   await new Promise(r => setTimeout(r, 300));
   check(JSON.stringify((await call(P, 'GET', `/api/scene/events/${ev.id}`)).j) === before, "Piet's page (API) is byte for byte the same after Sanne's tick");
   check((await call(P, 'GET', '/api/notices')).j.length === pietBell, 'Piet: no notice from a one-sided tick');
-  await P.go(`/b/${U}/overleg/scene/${ev.id}`);
+  await P.go(`/b/${U}/scene/${ev.id}`);
   await P.until(`return !!document.getElementById('scSamen')`);
   check(await P.ev(`return ${row('Sanne')}.querySelector('[data-sm=tick]').getAttribute('aria-pressed')==='false'&&!document.querySelector('#scSamen .smboth')`), 'Piet: Sanne unticked, nothing mutual');
   check(!(await P.ev(`return document.body.textContent.includes('Speelde al met je')`)), 'Piet: no hint yet');
@@ -83,7 +83,7 @@ try {
   await S.until(`return ${row('Anna')}.querySelector('[data-sm=tick]').getAttribute('aria-pressed')==='true'`);
   await press(S, 'Anna', 'tick');
   check(await S.until(`return ${row('Anna')}.querySelector('[data-sm=tick]').getAttribute('aria-pressed')==='false'`), 'Sanne withdraws her tick of Anna');
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   check(await S.until(`return ${row('Anna')}?.querySelector('[data-sm=tick]').getAttribute('aria-pressed')==='false'`), 'withdrawn: stays withdrawn after a reload');
 
   // ---------- mutual ----------
@@ -105,12 +105,12 @@ try {
   await P.ev(`document.getElementById('inspX').click()`);
 
   // ---------- Speelde al met je ----------
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   await S.until(`return !!document.getElementById('scPeople')`);
   const pill = (p, name) => p.ev(`return [...document.querySelectorAll('#scPeople li')].find(l=>l.textContent.startsWith(${JSON.stringify(name)}))?.querySelector('.smhint')?.textContent||''`);
   check(await pill(S, 'Piet') === 'Speelde al met je', 'Wie komt er: "Speelde al met je" next to Piet');
   check(!(await pill(S, 'Anna')), 'Wie komt er: not next to Anna');
-  await A.go(`/b/${V}/overleg/scene/${ev.id}`);
+  await A.go(`/b/${V}/scene/${ev.id}`);
   await A.until(`return !!document.getElementById('scPeople')`);
   check(!(await A.ev(`return !!document.querySelector('#scPeople .smhint')`)), 'Anna: no hints at all');
   await shot(S, 1440, 1100, 'samen-mutual-card-1440.png');
@@ -121,7 +121,7 @@ try {
   await shot(S, 390, 844, 'samen-hint-390.png');
   await S.size(1280, 900);
   for (const [p, n, i] of [[P, 'Piet', 'bas'], [A, 'Anna', 'zang']]) await call(p, 'PUT', '/api/me/muzikantkaart', { on: true, name: n, instruments: [i], region: 'utrecht', genres: ['blues'] });
-  await S.go(`/b/${K}/overleg/banden`);
+  await S.go(`/b/${K}/scene/muzikanten`);
   check(await S.until(`return [...document.querySelectorAll('#mkList .mkcard')].some(c=>c.textContent.includes('Piet')&&c.querySelector('.smhint'))`), 'Muzikantkaart list: "Speelde al met je" on Piet\'s card');
   check(!(await S.ev(`return [...document.querySelectorAll('#mkList .mkcard')].find(c=>c.textContent.includes('Anna'))?.querySelector('.smhint')`)), 'Muzikantkaart list: not on Anna\'s');
   await S.ev(`document.getElementById('tMuz').scrollIntoView()`);
@@ -129,7 +129,7 @@ try {
   await S.size(1280, 900);
 
   // ---------- getting in touch: no request step ----------
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   await S.until(`return !!${row('Piet')}?.querySelector('[data-sm=contact]')`);
   await press(S, 'Piet', 'contact');
   check(await S.until(`return !!document.querySelector('#smContact textarea')`), 'Contact opnemen: a message form');
@@ -141,12 +141,12 @@ try {
   check(JSON.stringify((await call(P, 'GET', '/api/spaces')).j ?? '').includes('Koperkapel'), 'Piet: the space is there for him');
 
   // ---------- hiding the hint: for yourself only ----------
-  await P.go(`/b/${U}/overleg/scene/${ev.id}`);
+  await P.go(`/b/${U}/scene/${ev.id}`);
   await P.until(`return !!${row('Sanne')}?.querySelector('[data-sm=hide]')`);
   check(await P.until(`return !!document.querySelector('#scPeople .smhint')`), 'Piet: the hint next to Sanne');
   await press(P, 'Sanne', 'hide');
   check(await P.until(`return ${row('Sanne')}?.querySelector('[data-sm=hide]')?.textContent==='Hint tonen'&&!document.querySelector('#scPeople .smhint')`), 'Piet hides the hint: gone for him');
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   await S.until(`return !!document.getElementById('scPeople')`);
   check(await pill(S, 'Piet') === 'Speelde al met je', 'Sanne still sees it');
   finish();

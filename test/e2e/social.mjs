@@ -286,30 +286,30 @@ try {
   check(await A.until(`return document.querySelector('#vTalk .tkh')?.textContent==='Gear'&&document.querySelector('#vTalk .tkmain header').textContent.includes('Alleen leden')`), 'channel: made, audience shown');
 
   // Directory: off by default; Xena's band opts in; Anna asks; Xena accepts.
-  await A.go('/overleg/banden');
+  await A.go('/scene/bands');
   check(await A.until(`return document.querySelector('#tDir')?.textContent.includes('Nog geen andere bands')`), 'directory: nobody listed by default');
-  await X.go('/overleg/banden');
+  await X.go('/scene/bands');
   await X.until(`return !!document.querySelector('#tProfile [name=listed]')`);
   await X.ev(`document.querySelector('#tProfile [name=listed]').checked=true`);
   await X.type('#tProfile [name=city]', 'Zwolle');
   await X.type('#tProfile [name=style]', 'Folk');
   await X.ev(`document.querySelector('#tProfile').requestSubmit()`);
   check(await X.until(`return (await (await fetch('/api/directory/profile')).json()).listed`), 'directory: Xena lists her band');
-  await A.go('/overleg/banden');
+  await A.go('/scene/bands');
   check(await A.until(`return document.querySelector('#tDir [data-a=connect]')&&document.querySelector('#tDir').textContent.includes('Zwolle')`), 'directory: Anna sees the band');
   await A.click('#tDir [data-a=connect]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await A.type('.tkask input', 'Samen een avond?');
   await A.ev(`document.querySelector('.tkask').requestSubmit()`);
   check(await A.until(`return document.querySelector('#tDir')?.textContent.includes('Gevraagd')`), 'connect: request sent');
-  await X.go('/overleg/banden');
+  await X.go('/scene/bands');
   check(await X.until(`return document.querySelector('#noticeBtn .nb')`), 'connect: Xena gets a notice', await X.ev(`return fetch('/api/notices').then(r=>r.json())`));
   await X.until(`return !!document.querySelector('#tConns [data-accept="1"]')`);
   await X.click('#tConns [data-accept="1"]');
   check(await X.until(`return /^\\/overleg\\/ruimte\\/\\d+$/.test(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''))&&document.querySelectorAll('#vTalk .tkcards li').length>=2`), 'connect: accepted, a shared space');
 
   // A space by invite link: Anna makes it, Xena accepts on behalf of her band.
-  await A.go('/overleg/banden');
+  await A.go('/overleg');
   await A.click('#vTalk [data-a=newspace]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await A.type('.tkask input', 'Samen spelen');
@@ -325,11 +325,11 @@ try {
   check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/ruimte/${sp}'&&document.querySelector('#vTalk .tkcards')?.textContent.includes('geaccepteerd door Xena')`), 'invite: accepted, who accepted is recorded');
 
   // Forms: every Overleg settings screen fits a phone and its fields share one left edge.
-  const aligned = `const out=[];for(const f of document.querySelectorAll('#vTalk .form, #bConf .form')){if(!f.offsetParent)continue;
+  const aligned = `const out=[];for(const f of document.querySelectorAll('#vTalk .form, #vScene .form, #bConf .form')){if(!f.offsetParent)continue;
       const xs=[...f.querySelectorAll(':scope>.field>input,:scope>.field>textarea,:scope>.field>select,:scope>.field>.inline,:scope>.field>.checks:not(.cols)>.check,:scope>.check,:scope>.field>span,:scope>.field>legend,:scope>.field>label,:scope>.actions')].filter(e=>e.offsetParent).map(e=>Math.round(e.getBoundingClientRect().left));
       out.push(xs)}return out`;
   const formOk = async (P, what) => {
-    const r = await P.ev(`const forms=(()=>{${aligned}})();return {sw:document.documentElement.scrollWidth,iw:innerWidth,wide:[...document.querySelectorAll('#vTalk *,#bConf *')].filter(e=>e.offsetParent&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.tagName+'.'+e.className).slice(0,3),forms}`);
+    const r = await P.ev(`const forms=(()=>{${aligned}})();return {sw:document.documentElement.scrollWidth,iw:innerWidth,wide:[...document.querySelectorAll('#vTalk *,#vScene *,#bConf *')].filter(e=>e.offsetParent&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.tagName+'.'+e.className).slice(0,3),forms}`);
     check(r.sw <= r.iw && !r.wide.length && r.forms.length > 0 && r.forms.every(xs => xs.length > 1 && xs.every(x => Math.abs(x - xs[0]) <= 1)), `forms (390px): ${what} fits and lines up`, r);
   };
   await A.size(390, 800);
@@ -341,10 +341,12 @@ try {
   await A.go(`/overleg/nieuw/${sp}`);
   await A.until(`return !!document.querySelector('#tNew [name=title]')`);
   await formOk(A, 'new space channel');
-  await A.go('/overleg/banden');
+  await A.go('/scene/bands');
   await A.until(`return !!document.querySelector('#tProfile [name=listed]')`);
   await formOk(A, 'directory listing');
   await A.shot(`${process.env.SHOTS || '/tmp'}/form-bands-phone.png`).catch(() => {});
+  await A.go('/overleg');
+  await A.until(`return !!document.querySelector('#vTalk [data-a=newspace]')`);
   await A.click('#vTalk [data-a=newspace]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await formOk(A, 'new space (inline ask)');
@@ -394,7 +396,7 @@ try {
   await X.go(`/overleg/ruimte/${sp}`);
   check(await X.until(`return !!document.querySelector('[data-a=block]')`), 'reload: a space page opens directly');
   await X.click('[data-a=block]'); await X.click('[data-a=block]');
-  check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/banden'&&(await (await fetch('/api/spaces')).json()).length===0`), 'block: Xena\'s band left every shared space');
+  check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/scene/bands'&&(await (await fetch('/api/spaces')).json()).length===0`), 'block: Xena\'s band left every shared space');
   check(await X.until(`return (await fetch('/api/convs/${sc}')).status===404`), 'block: Xena cannot read the space any more');
   check(await A.until(`const s=await (await fetch('/api/spaces/${sp}')).json();return s.space.bands.length===1`), 'block: Anna\'s band is alone in the space');
   check((await call(X, 'POST', '/api/connections', { band: (await call(A, 'GET', '/api/me')).j.workspace.id })).status === 404, 'block: a blocked band cannot ask again');

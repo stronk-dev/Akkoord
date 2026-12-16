@@ -27,7 +27,7 @@ import (
 // /agenda is taken (aanhang's view in the app), hence /uitagenda. Off (404)
 // when the admin switched it off (akkoord admin set public_agenda off, Beheer)
 // or the server runs with -public-pages=false. Under the public pages' rate
-// limiter. Aanmelden goes to the app's event page /overleg/scene/{id}, which
+// limiter. Aanmelden goes to the app's event page /scene/{id}, which
 // asks to sign in first.
 
 func (s *server) publicAgendaRoutes(mux *http.ServeMux, lim *rateLimit) {
@@ -535,7 +535,7 @@ footer a{font-weight:600}
 <h3>{{if .Slug}}<a href="/p/{{.Slug}}">{{.Band}}</a>{{else}}{{.Band}}{{end}}</h3>
 <p class="meta"><span class="sr">{{.Date}}, </span>{{.Time}}{{if .Region}} · Regio: {{.Region}}{{end}}</p>
 {{if .Text}}<p class="text">{{.Text}}</p>{{end}}
-{{if not .Cancelled}}<div class="acts">{{if .Scene}}<a class="btn" href="/overleg/scene/{{.ID}}">{{if eq .KindKey "gig"}}Aanmelden{{else}}Aanmelden of meespelen{{end}}</a>{{else if .Slug}}<a class="btn ghost" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
+{{if not .Cancelled}}<div class="acts">{{if .Scene}}<a class="btn" href="/scene/{{.ID}}">{{if eq .KindKey "gig"}}Aanmelden{{else}}Aanmelden of meespelen{{end}}</a>{{else if .Slug}}<a class="btn ghost" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
 </div></article>
 {{end}}</section>
 {{else}}<section class="empty" id="empty"><img src="/brand/akkoord-logo.svg" alt=""><div><b>Er staat {{if .Region}}in {{.Region}} {{end}}nog niets op de uitagenda.</b>

@@ -173,7 +173,7 @@ func TestPublicAgenda(t *testing.T) {
 		t.Fatalf("page = %d", code)
 	}
 	for _, want := range []string{"Open jam", "De Wolven", "Regio: Utrecht e.o.", "Blues en funk, iedereen welkom", "20:30",
-		`href="/overleg/scene/` + itoa(jam.ID) + `"`, `href="/uitagenda.ics?id=` + itoa(jam.ID) + `"`, "Optreden", "Regio: Amsterdam e.o.",
+		`href="/scene/` + itoa(jam.ID) + `"`, `href="/uitagenda.ics?id=` + itoa(jam.ID) + `"`, "Optreden", "Regio: Amsterdam e.o.",
 		`property="og:title"`, `property="og:description"`, `name="description"`, "<title>Uitagenda · Akkoord</title>", "/uitagenda.rss", "Abonneer in je agenda-app"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
@@ -258,7 +258,7 @@ func TestPublicAgenda(t *testing.T) {
 	if j2["UID"] != j0["UID"] || j2["STATUS"] != "CANCELLED" || j2["SEQUENCE"] <= j1["SEQUENCE"] {
 		t.Fatalf("cancelled: %v", j2)
 	}
-	if _, body := page("?regio=utrecht"); !strings.Contains(body, "Afgelast") || strings.Contains(body, `href="/overleg/scene/`) {
+	if _, body := page("?regio=utrecht"); !strings.Contains(body, "Afgelast") || strings.Contains(body, `href="/scene/`) {
 		t.Errorf("cancelled on the page: %s", body)
 	}
 

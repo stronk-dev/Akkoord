@@ -48,7 +48,7 @@ try {
   await L.click(`.pday[data-day="${TODAY}"] .dn`);
   check(await L.until(`return !!document.querySelector('#inspB [data-scene="${ev.id}"]')`), 'planner: the event has a Scene link');
   await L.click(`#inspB [data-scene="${ev.id}"]`);
-  check(await L.until(`return location.pathname.endsWith('/overleg/scene/${ev.id}')&&!!document.getElementById('scHost')`), 'Scene link opens the event page with the host form');
+  check(await L.until(`return location.pathname.endsWith('/scene/${ev.id}')&&!!document.getElementById('scHost')`), 'Scene link opens the event page with the host form');
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';
     f.querySelector('[name=region]').value='utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
   check(await L.until(`return !!document.querySelector('#scHost [name=instruments]')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
@@ -64,8 +64,8 @@ try {
   check(await L.until(`return document.querySelector('#scPool [data-sc=orig]')?.checked`), 'host: the first is marked "eigen nummer"');
 
   // ---------- a musician of another band signs up on guitar ----------
-  await S.go(`/b/${K}/overleg/scene`);
-  check(await S.until(`return !!document.querySelector('#tScene')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
+  await S.go(`/b/${K}/scene`);
+  check(await S.until(`return !!document.querySelector('#scAgenda')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
   check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht e.o.')`), 'agenda: region shown (its label from the one list)');
   check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
   await S.click(`#scList [data-ev="${ev.id}"]`);
@@ -80,7 +80,7 @@ try {
   check(await S.until(`return document.querySelectorAll('#scPool [data-sc=vote]')[1]?.getAttribute('aria-pressed')==='true'`), 'Sanne: votes for a song');
   check(await S.until(`return document.getElementById('scLineup')?.textContent.includes('gitaar: Sanne · Koperkapel')`), 'line-up: Sanne on guitar', await S.ev(`return document.getElementById('scLineup')?.textContent`));
   check(await S.ev(`return document.querySelector('#scLineup tr th')?.textContent.includes('Waterweg')`), 'line-up: the voted song first');
-  if (process.env.SHOTS) { await S.size(1280, 1400); await S.shot(`${process.env.SHOTS}/jam-sanne.png`); await L.size(1280, 1800); await L.go(`/b/${W}/overleg/scene/${ev.id}`); await L.shot(`${process.env.SHOTS}/jam-host.png`); await S.go(`/b/${K}/overleg/scene`); await S.shot(`${process.env.SHOTS}/jam-agenda.png`); await S.go(`/b/${K}/overleg/scene/${ev.id}`) }
+  if (process.env.SHOTS) { await S.size(1280, 1400); await S.shot(`${process.env.SHOTS}/jam-sanne.png`); await L.size(1280, 1800); await L.go(`/b/${W}/scene/${ev.id}`); await L.shot(`${process.env.SHOTS}/jam-host.png`); await S.go(`/b/${K}/scene`); await S.shot(`${process.env.SHOTS}/jam-agenda.png`); await S.go(`/b/${K}/scene/${ev.id}`) }
 
   // ---------- chords and scat, never the words ----------
   await S.ev(`document.querySelectorAll('#scPool [data-sc=open]')[0].click()`);
@@ -91,9 +91,9 @@ try {
   check(!l.dom && !l.net.length, 'no lyrics in the HTML or any JSON Sanne got', l);
 
   // ---------- aanhang: publiek ----------
-  await G.go(`/b/${W}/overleg/scene`);
+  await G.go(`/b/${W}/scene`);
   check(await G.until(`return !!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Joris (aanhang): the agenda lists the jam');
-  await G.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await G.go(`/b/${W}/scene/${ev.id}`);
   await G.until(`return !!document.getElementById('scRsvp')`);
   check(await G.ev(`return document.querySelector('#scRsvp [name=cat][value=meespelen]').disabled`), 'aanhang: meespelen is not offered');
   await G.ev(`const f=document.getElementById('scRsvp');f.querySelector('[name=cat][value=publiek]').click();f.requestSubmit()`);
@@ -104,7 +104,7 @@ try {
   check(await S.until(`return document.getElementById('scCounts')?.textContent.includes('1 publiek')`, 8000), 'Sanne: the count shows publiek live');
 
   // ---------- a non-participant ----------
-  await Kp.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await Kp.go(`/b/${K}/scene/${ev.id}`);
   await Kp.until(`return !!document.getElementById('scEvent')`);
   const kt = await Kp.ev(`return document.getElementById('scEvent').textContent`);
   const kj = JSON.stringify((await call(Kp, 'GET', `/api/scene/events/${ev.id}`)).j);
@@ -114,7 +114,7 @@ try {
   // ---------- the host shares the words of their own original ----------
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=share_lyrics]').checked=true;f.requestSubmit()`);
   await L.until(`return document.querySelector('#scHost [name=share_lyrics]')?.checked`);
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   await S.until(`return document.querySelectorAll('#scPool [data-sc=open]').length===2`);
   await S.ev(`document.querySelectorAll('#scPool [data-sc=open]')[0].click()`);
   check(await S.until(`return document.getElementById('scLyrics')?.textContent.includes('${ORIG}')`), 'shared original: Sanne sees its words');
@@ -140,14 +140,14 @@ try {
     await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:h});
     await fetch('/api/recordings/'+r.id+'/share',{method:'POST',headers:h,body:JSON.stringify({band:true})});
     return r.id`);
-  await L.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await L.go(`/b/${W}/scene/${ev.id}`);
   await L.until(`return document.querySelectorAll('#scPool [data-sc=open]').length===2`);
   await L.ev(`document.querySelectorAll('#scPool [data-sc=open]')[1].click()`);
   check(await L.until(`return !!document.querySelector('#scJamTracks [data-jt="${bt}"]')`, 8000), 'host: the pool song offers the band\'s backing track to share');
   await L.ev(`document.querySelector('#scJamTracks [data-jt="${bt}"]').click()`);
   check(await L.until(`return !!document.querySelector('#scJamTracks [data-jt="${bt}"]:checked')&&!!document.querySelector('#scJamTracks audio')`), 'host: shared with the players');
   await L.ev(`document.getElementById('scatX').click()`);
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   await S.until(`return document.querySelectorAll('#scPool [data-sc=open]').length===2`);
   await S.ev(`document.querySelectorAll('#scPool [data-sc=open]')[1].click()`);
   check(await S.until(`return !!document.querySelector('#scatView .pages .ak-page')&&document.querySelector('#scJamTracks audio')?.getAttribute('src')?.endsWith('/tracks/${bt}/audio')`), 'Sanne (playing): the backing track plays in the scat sheet');
@@ -165,7 +165,7 @@ try {
   // (16 Dec — the sweep: an event's
   // time was only in the planner.) Sanne, signed up, hears it moved.
   await L.send('Page.bringToFront');
-  await L.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await L.go(`/b/${W}/scene/${ev.id}`);
   await L.until(`return !!document.querySelector('#scHost [name=start]')`);
   check(await L.ev(`const f=document.getElementById('scHost');return f.elements.day.value===${JSON.stringify(TODAY)}&&f.elements.start.value==='20:30'&&f.elements.part.value==='avond'`), 'host form: the date, day part and start of the event');
   await L.ev(`const f=document.getElementById('scHost');f.elements.start.value='21:15';f.elements.blurb.value='Blues, funk en soul';f.elements.address.value='Kerkstraat 14';f.requestSubmit()`);
@@ -178,7 +178,7 @@ try {
   // ---------- Volgen: followed bands first, no counts ----------
   await S.click('#scFollow');
   check(await S.until(`return document.getElementById('scFollow')?.textContent.includes('Volgend')`), 'Sanne follows De Wolven');
-  await S.go(`/b/${K}/overleg/scene`);
+  await S.go(`/b/${K}/scene`);
   check(await S.until(`return document.querySelector('#scList h3')?.textContent.includes('Bands die je volgt')`), 'agenda: followed bands first');
   check(!JSON.stringify((await call(L, 'GET', `/api/scene/events/${ev.id}`)).j).includes('follow_count'), 'the host sees no follower count');
   finish();

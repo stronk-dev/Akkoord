@@ -148,7 +148,7 @@ let showForm = false;
 export function openLogin() { asked = true; drawLogin(); $<HTMLInputElement>('loginCode')?.focus() }
 
 /** Signed out on an event page (from the public agenda /uitagenda): say why to sign in. */
-const sceneEvent = () => /^\/overleg\/scene\/\d+\/?$/.test(here());
+const sceneEvent = () => /^\/(?:overleg\/)?scene\/\d+\/?$/.test(here());
 
 function drawForm() {
   const el = $('loginCard');
