@@ -1551,6 +1551,8 @@ body.has-recmini .rl-body{padding-bottom:110px}
 #vRec.has-rec .rlib.rl-fopen .rl-filters{display:flex}
 #vRec.has-rec .rl-q{flex-basis:100%;max-width:none;order:5}
 #vRec.has-rec .rl-sa .lbl{display:none}
+#vRec.has-rec .rl-sh{grid-template-columns:14px minmax(0,1fr);align-items:start}#vRec.has-rec .rl-sh .rl-chev{margin-top:3px}#vRec.has-rec .rl-sa{grid-column:2;flex-wrap:wrap}
+#vRec.has-rec .rl-sm,#vRec.has-rec .rl-rm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vRec.has-rec .rl-t{grid-template-columns:30px minmax(0,1fr) 42px auto}#vRec.has-rec .rl-tp{display:none}
 #vRec.has-rec .rl-sbi{padding-left:10px}
 #vRec.has-rec .rl-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
