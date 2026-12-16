@@ -110,6 +110,14 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
 	q("push_subscriptions", `SELECT device, substr(endpoint, 1, instr(substr(endpoint, 9), '/') + 7) AS push_service, kinds, created_at, last_ok_at
 		FROM push_subscriptions WHERE account_id = ? ORDER BY id`, acct)
+	// The prikbord (prikbord.go): posts I placed, my reactions, my band's Interesse I tapped, my saved searches.
+	q("prikbord_posts", `SELECT p.id, p.kind, coalesce(w.name, '') AS band, p.commitments, p.instruments_json AS instruments, p.region, p.genres_json AS genres, p.title, p.body,
+		p.rhythm, p.gigs, p.trial, p.visibility, p.federable, p.created_at, p.expires_at, p.closed_at, p.outcome
+		FROM prikbord_posts p LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.account_id = ? ORDER BY p.id`, acct)
+	q("prikbord_reactions", `SELECT post_id AS post, body, state, created_at FROM prikbord_reactions WHERE account_id = ? AND state != 'dropped' ORDER BY id`, acct)
+	q("prikbord_interest", `SELECT i.post_id AS post, w.name AS band, i.state, i.created_at, i.mutual_at FROM prikbord_interest i JOIN workspaces w ON w.id = i.workspace_id
+		WHERE i.account_id = ? AND i.state != 'dropped' ORDER BY i.id`, acct)
+	q("prikbord_searches", `SELECT kind, commitment, instrument, region, genre, paused, created_at FROM prikbord_searches WHERE account_id = ? ORDER BY id`, acct)
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		m.created_at AS joined, m.removed_at AS left_at
@@ -128,18 +136,6 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE r.uploaded_by IN `+mine+` AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
 	q("media", `SELECT m.id, w.name AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
 		FROM media m JOIN workspaces w ON w.id = m.workspace_id WHERE m.uploader_id IN `+mine+` AND m.state = 'ready' ORDER BY m.id`, acct)
-	// "Nog eens samen spelen" (samen.go): the ticks this person made and the
-	// mutual ones. Never a tick someone else made that did not become mutual.
-	q("samen_spelen_ticks", `SELECT e.day, w.name AS host_band, m.display_name || ' · ' || mw.name AS person, t.created_at
-		FROM samen_ticks t JOIN events e ON e.id = t.event_id JOIN workspaces w ON w.id = e.workspace_id
-		JOIN samen_pairs p ON p.event_id = t.event_id AND ((p.a = t.from_account AND p.b = t.to_account) OR (p.b = t.from_account AND p.a = t.to_account))
-		JOIN members m ON m.id = CASE WHEN p.a = t.to_account THEN p.a_member ELSE p.b_member END JOIN workspaces mw ON mw.id = m.workspace_id
-		WHERE t.from_account = ? ORDER BY t.created_at`, acct)
-	q("samen_spelen_mutual", `SELECT x.day, x.band_name AS host_band, coalesce((SELECT m.display_name || ' · ' || w.name FROM samen_pairs p JOIN members m
-			ON m.id = CASE WHEN p.a = ?1 THEN p.b_member ELSE p.a_member END JOIN workspaces w ON w.id = m.workspace_id
-			WHERE p.event_id = x.event_id AND p.a = x.a AND p.b = x.b), '') AS person,
-		CASE WHEN x.a = ?1 THEN x.a_hidden ELSE x.b_hidden END AS hint_hidden, x.made_at
-		FROM samen_matches x WHERE x.a = ?1 OR x.b = ?1 ORDER BY x.made_at`, acct)
 	if err != nil {
 		return x, err
 	}
@@ -358,6 +354,10 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
+			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
+			`DELETE FROM prikbord_posts WHERE account_id = ? AND workspace_id IS NULL`,
+			`DELETE FROM prikbord_searches WHERE account_id = ?`,
+			`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
 			`DELETE FROM push_marks WHERE account_id = ?`,
 			`DELETE FROM sessions WHERE account_id = ?`,
 			`DELETE FROM passkeys WHERE account_id = ?`,
@@ -366,12 +366,6 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM account_alerts WHERE account_id = ?`,
 			`DELETE FROM account_settings WHERE account_id = ?`,
 			`DELETE FROM join_requests WHERE account_id = ?`,
-			// "Nog eens samen spelen" (samen.go): ticks both ways, pairs,
-			// matches, and the bell notices about this person.
-			`DELETE FROM samen_ticks WHERE from_account = ? OR to_account = ?`,
-			`DELETE FROM samen_pairs WHERE a = ? OR b = ?`,
-			`DELETE FROM samen_matches WHERE a = ? OR b = ?`,
-			`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
 		} {
 			args := []any{acct}
 			if strings.Count(q, "?") == 2 {

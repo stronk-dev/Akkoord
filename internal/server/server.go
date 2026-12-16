@@ -268,7 +268,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)
 	s.dataRoutes(mux)
-	s.pushRoutes(mux) // browser notifications (push.go)
+	s.pushRoutes(mux)     // browser notifications (push.go)
+	s.prikbordRoutes(mux) // the prikbord and saved searches (prikbord.go)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs, push: s.push}
