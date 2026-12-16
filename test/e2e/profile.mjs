@@ -2,7 +2,9 @@
 // 2026: "a walled garden for SIGNED IN. but some public features like a public profile, with specific
 // recordings, or links to spotify"): a lid edits the profile in Band → Profiel (bio, region, genres, links),
 // marks a confirmed gig public, switches on the public page and marks a published take Openbaar (own work,
-// with the sung-words warning). A visitor without an account opens /p/{slug}: the server page, the take plays,
+// with the sung-words warning). Takes on the band page (16 Dec):
+// the editor lists only the chosen takes, "Take kiezen…" searches the published ones and adds one, and a
+// take's own menu in Opnames puts it on or off the page; Openbaar asks for "Eigen werk" wherever. A visitor without an account opens /p/{slug}: the server page, the take plays,
 // the lyrics are nowhere in the HTML. Revoking the take kills its URL; switching the page off gives a 404.
 // Another band (signed in) sees the band page with the pinned take. The Muzikantkaart: off by default,
 // opted in under Ik → Muzikantkaart, visible to another band's member under Bands zoeken, gone when off;
@@ -12,6 +14,7 @@ import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
+const SHOTS = process.env.SHOTS; // optional folder for screenshots
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
 
@@ -81,18 +84,34 @@ try {
   const url = await A.until(`return document.querySelector('#bpUrl a')?.getAttribute('href')`);
   check(/^\/p\/[a-z0-9-]+$/.test(url ?? ''), 'switched on: the page has its address', url);
 
-  // The take: Openbaar asks first (own work, sung words audible).
-  await A.until(`return document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]')`);
-  await A.ev(`document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]').click()`);
-  check(await A.until(`return /Gezongen woorden zijn te horen/.test(document.getElementById('bpAsk')?.textContent)`), 'Openbaar warns that sung words are audible');
+  // Takes: the editor lists only what is on the page; nothing yet, so one sentence and "Take kiezen…".
+  check(await A.until(`return document.getElementById('bpNoTakes')&&!document.getElementById('bpTakes')&&document.querySelector('[data-bp=tpick]')`), 'the editor lists no takes until one is chosen');
+  check((await A.ev(req('GET', '/api/band/page'))).j?.takes?.length === 0, 'the editor JSON has only the takes on the page (none)');
+  await A.click('[data-bp=tpick]');
+  check(await A.until(`return document.getElementById('bpPick')?.open&&document.querySelector('#bpPickList [data-pick="${take.id}"]')`), 'Take kiezen: the picker lists the published take');
+  await A.type('#bpPickQ', 'zzz');
+  check(await A.until(`return /Geen gepubliceerde take gevonden/.test(document.getElementById('bpPickList')?.textContent)`), 'a search without hits says so');
+  await A.type('#bpPickQ', 'lantaarn');
+  check(await A.until(`return document.querySelector('#bpPickList [data-pick="${take.id}"]')&&document.querySelectorAll('#bpPickList [data-pick]').length===1`), 'searching by song finds it');
+  if (SHOTS) await A.shot(`${SHOTS}/bp-takes-picker.png`);
+  await A.click(`#bpPickList [data-pick="${take.id}"]`);
+  check(await A.until(`return !document.getElementById('bpPick')&&document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tbands].on')`), 'picked: on the page for signed-in bands');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.pinned&&!t.public`), 'pinned, not public');
+  await A.click('[data-bp=tpick]');
+  check(await A.until(`return document.querySelector('#bpPickList [data-pick="${take.id}"]:disabled')&&/Staat erop/.test(document.getElementById('bpPickList').textContent)`), 'the picker marks a take already on the page');
+  await A.click('[data-bp=pickno]');
+  await A.until(`return !document.getElementById('bpPick')`);
+
+  // Openbaar asks first (own work, sung words audible).
+  await A.click(`#bpTakes [data-take="${take.id}"] [data-bp=tpub]`);
+  check(await A.until(`return document.getElementById('bpAsk')?.open&&/Gezongen woorden zijn te horen/.test(document.getElementById('bpAsk').textContent)`), 'Openbaar warns that sung words are audible');
   await A.click('[data-bp=pubok]');
   check(await A.until(`return /eigen werk/.test(document.getElementById('toast')?.textContent)`), 'not without ticking "eigen werk / we mogen dit delen"');
   check(!(await A.ev(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.public`)), 'the take is still not public');
   await A.click('#bpOwn'); await A.click('[data-bp=pubok]');
-  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.public`), 'the take is Openbaar');
-  await A.until(`return document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]')?.checked`);
-  await A.ev(`document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=pin]').click()`);
-  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.pinned`), 'and pinned for signed-in bands');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.public&&t.pinned`), 'the take is Openbaar (and still there for signed-in bands)');
+  check(await A.until(`return document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub].on')`), 'the line shows Openbaar');
+  if (SHOTS) { await A.ev(`document.querySelector('#bpTakes').scrollIntoView({block:'center'})`); await sleep(200); await A.shot(`${SHOTS}/bp-takes-editor.png`) }
 
   // ----- a visitor without an account -----
   const V = await newPage(BASE);
@@ -122,14 +141,38 @@ try {
 
   // ----- revoke: the take, then the page -----
   await A.send('Page.bringToFront');
-  await A.ev(`document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]').click()`);
-  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.public===false`), 'Openbaar off');
+  await A.click(`#bpTakes [data-take="${take.id}"] [data-bp=tbands]`);
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.public===false&&t.pinned`), 'Openbaar off: back to signed-in bands only');
   check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)})).status`) === 404, 'the revoked take\'s URL is gone (404)');
   await A.until(`return document.getElementById('bpOn')?.checked`);
   await A.click('#bpOn');
   check(await A.until(`return !document.getElementById('bpUrl')`), 'the public page is off');
   await visit(V, url);
   check(await V.ev(`return (await fetch(location.href)).status`) === 404 && /bestaat niet/.test(await V.ev(`return document.body.textContent`)), 'signed out, /p/{slug} is now 404');
+
+  // ----- from the take itself: its menu in Opnames -----
+  await A.go(`/opnames/${take.id}`);
+  check(await A.until(`return /Op de bandpagina/.test(document.getElementById('rBandPage')?.textContent)`, 10000), 'the take says it is on the band page');
+  await A.click('#rMain [data-a=more]');
+  await A.until(`return document.querySelector('#rMain [data-a=bpdel]')`);
+  await A.click('#rMain [data-a=bpdel]');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.length===0&&!document.getElementById('rBandPage')`), 'Van de bandpagina halen: off the page');
+  if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=bpadd]')`))) await A.click('#rMain [data-a=more]');
+  await A.until(`return document.querySelector('#rMain [data-a=bpadd]')`);
+  await A.click('#rMain [data-a=bpadd]');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.pinned&&!t.public&&/Op de bandpagina/.test(document.getElementById('rBandPage')?.textContent)`), 'Op de bandpagina zetten: on it for signed-in bands');
+  if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=bppub]')`))) await A.click('#rMain [data-a=more]');
+  await A.until(`return document.querySelector('#rMain [data-a=bppub]')`);
+  await A.click('#rMain [data-a=bppub]');
+  check(await A.until(`return document.getElementById('bpAsk')?.open&&/Gezongen woorden/.test(document.getElementById('bpAsk').textContent)`), 'Openbaar from the take menu asks the same');
+  await A.click('[data-bp=pubok]');
+  check(await A.until(`return /eigen werk/.test(document.getElementById('toast')?.textContent)`), 'and needs "Eigen werk" there too');
+  await A.click('[data-bp=pubno]');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return !document.getElementById('bpAsk')&&d.takes.find(t=>t.id===${take.id})?.public===false`), 'cancelled: not public');
+  await A.go('/band');
+  check(await A.until(`return document.querySelector('#bpTakes [data-take="${take.id}"]')&&document.querySelectorAll('#bpTakes [data-take]').length===1`, 8000), 'the editor lists the take put on from Opnames');
+  await A.click(`#bpTakes [data-take="${take.id}"] [data-bp=tdel]`);
+  check(await A.until(`return document.getElementById('bpNoTakes')`), 'the editor\'s remove button takes it off');
 
   // ----- the Muzikantkaart: off by default, visible to another band when on -----
   await X.go('/overleg/banden');

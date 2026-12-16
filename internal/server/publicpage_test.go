@@ -347,3 +347,100 @@ func TestRegionsInStep(t *testing.T) {
 		}
 	}
 }
+
+// The band page editor's take picker searches only the band's own published
+// takes (never another band's, never a private or unpublished recording), is
+// lid only, and the editor lists only the takes on the page.
+func TestPageTakeSearch(t *testing.T) {
+	f := newTakeFixture(t)
+	a, b := f.a, f.b
+	f.publish(t)
+	take := f.takes(t)[f.src.Chapters[0].ID].Take
+	if take == 0 {
+		t.Fatal("no take")
+	}
+	ctx := context.Background()
+	// Another band with a copy of the take (published, same name).
+	ws2, _ := f.st.CreateWorkspace(ctx, "Two")
+	var other int64
+	if err := f.st.DB.QueryRowContext(ctx, `SELECT max(id) + 1 FROM recordings`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`CREATE TEMP TABLE rx AS SELECT * FROM recordings WHERE id = ?`, `UPDATE rx SET id = ?, workspace_id = ?, batch_id = NULL, source_chapter = source_chapter + 1000`, `INSERT INTO recordings SELECT * FROM rx`} {
+		var err error
+		switch {
+		case strings.HasPrefix(q, "CREATE"):
+			_, err = f.st.DB.ExecContext(ctx, q, take)
+		case strings.HasPrefix(q, "UPDATE"):
+			_, err = f.st.DB.ExecContext(ctx, q, other, ws2)
+		default:
+			_, err = f.st.DB.ExecContext(ctx, q)
+		}
+		if err != nil {
+			t.Fatal(q, err)
+		}
+	}
+
+	type hit struct {
+		ID     int64
+		Name   string
+		Pinned bool
+	}
+	search := func(q string) []hit {
+		t.Helper()
+		var out []hit
+		if code := a.do("GET", "/api/band/page/takes?limit=50&q="+q, nil, &out); code != 200 {
+			t.Fatalf("search %q = %d", q, code)
+		}
+		return out
+	}
+	all := search("")
+	if len(all) != 1 || all[0].ID != take || all[0].Name != "Een" || all[0].Pinned {
+		t.Fatalf("search = %+v, want only take %d", all, take)
+	}
+	for _, q := range []string{"een", "december", "12-12", "12+december+2026"} {
+		if got := search(q); len(got) != 1 || got[0].ID != take {
+			t.Errorf("search %q = %+v", q, got)
+		}
+	}
+	for _, q := range []string{"repetitie", "geheim", "twee", "januari", "een+november"} {
+		if got := search(q); len(got) != 0 {
+			t.Errorf("search %q = %+v, want nothing (source, omitted chapters, wrong date)", q, got)
+		}
+	}
+
+	// Lid only.
+	if _, err := f.st.DB.ExecContext(ctx, `UPDATE members SET tier = 'invaller' WHERE display_name = 'Bas'`); err != nil {
+		t.Fatal(err)
+	}
+	if code := b.do("GET", "/api/band/page/takes", nil, nil); code != 403 {
+		t.Fatalf("an invaller searching = %d, want 403", code)
+	}
+
+	// The editor lists only what is on the page; picking pins it.
+	var doc struct{ Takes []hit }
+	a.do("GET", "/api/band/page", nil, &doc)
+	if len(doc.Takes) != 0 {
+		t.Fatalf("editor takes before = %+v", doc.Takes)
+	}
+	if code := a.do("PUT", "/api/band/page/takes/"+itoa(other), map[string]any{"pinned": true}, nil); code != 404 {
+		t.Fatalf("pinning another band's take = %d, want 404", code)
+	}
+	if code := a.do("PUT", "/api/band/page/takes/"+itoa(take), map[string]any{"pinned": true}, nil); code != 204 {
+		t.Fatalf("pin = %d", code)
+	}
+	a.do("GET", "/api/band/page", nil, &doc)
+	if len(doc.Takes) != 1 || doc.Takes[0].ID != take || !doc.Takes[0].Pinned {
+		t.Fatalf("editor takes after = %+v", doc.Takes)
+	}
+	if got := search(""); len(got) != 1 || !got[0].Pinned {
+		t.Fatalf("search marks it = %+v", got)
+	}
+	var rec struct {
+		BandPage string `json:"band_page"`
+	}
+	a.do("GET", "/api/recordings/"+itoa(take), nil, &rec)
+	if rec.BandPage != "bands" {
+		t.Fatalf("the take says band_page %q", rec.BandPage)
+	}
+}
