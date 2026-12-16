@@ -124,3 +124,55 @@ func TestPartsReplacementFences(t *testing.T) {
 		t.Fatal("replaced generations not retired", retired)
 	}
 }
+
+func TestPartsRetroactiveAndFreshPriority(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := jobFixture(t)
+	r := LocalRunner{Store: s, ID: "stems", Limit: 1}
+	// One band with both a historic track and a full session.
+	if _, err := s.DB.Exec("DELETE FROM recordings WHERE id>2;UPDATE recordings SET duration=120,kind='original' WHERE id=1; UPDATE recordings SET duration=3600 WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	schedule := func(id int64) {
+		t.Helper()
+		if err := s.ScheduleParts(ctx, id, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	schedule(0)
+	schedule(0)
+	var count int
+	if err := s.DB.QueryRow("SELECT count(*) FROM jobs WHERE kind='parts'").Scan(&count); err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+	if _, err := s.DB.Exec("INSERT INTO recordings(workspace_id,day,state,size,duration) VALUES(1,'2026-01-03','draft',500,0)"); err != nil {
+		t.Fatal(err)
+	}
+	var latest int64
+	if err := s.DB.QueryRow("SELECT max(id) FROM recordings").Scan(&latest); err != nil {
+		t.Fatal(err)
+	}
+	schedule(latest)
+	schedule(0)
+	j, err := r.ClaimParts(ctx, true)
+	if err != nil || j.Recording != 1 {
+		t.Fatal(j, err)
+	}
+	if err = r.Complete(ctx, j, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.ClaimParts(ctx, true); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("short window claimed long or unknown input", err)
+	}
+	j, err = r.ClaimParts(ctx, false)
+	if err != nil || j.Recording != latest || j.Attempt != 1 {
+		t.Fatal(j, err)
+	}
+	if err = r.Complete(ctx, j, 0); err != nil {
+		t.Fatal(err)
+	}
+	j, err = r.ClaimParts(ctx, false)
+	if err != nil || j.Recording != 2 || j.Attempt != 1 {
+		t.Fatal(j, err)
+	}
+}

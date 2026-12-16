@@ -66,7 +66,12 @@ test/*.ts                       NONE
 # if it is stale).
 web/dist/**                     NONE
 internal/catalog/build.py       NONE
-tools/stems/**                  NONE
+tools/stems/**                  partijen jobs
+cmd/akkoord-stems/**            partijen jobs
+internal/stemload/**            jobs
+internal/server/stems.go        partijen jobs
+internal/server/stemoutput.go   partijen jobs
+web/src/app/stemload.ts         jobs
 test/e2e/map_test.go            NONE
 test/e2e/README.md              NONE
 Makefile                        band

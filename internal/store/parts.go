@@ -15,7 +15,8 @@ const partsModelSQL = `, coalesce((SELECT model_set FROM recording_parts WHERE r
 func (s *Store) ScheduleParts(ctx context.Context, id, gen int64) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,kind,spec_json,created_at,updated_at,priority)
  SELECT r.workspace_id,r.id,'parts',json_object('gen',?3),?1,?1,
- CASE WHEN rp.gen IS NOT NULL THEN -1 WHEN r.source_rev>0 OR r.kind!='session' THEN 5000000000
+ CASE WHEN rp.gen IS NOT NULL THEN -1 WHEN ?2!=0 THEN 6000000000+r.created_at
+ WHEN r.source_rev>0 OR r.kind!='session' THEN 5000000000
  ELSE r.created_at END
  FROM recordings r LEFT JOIN recording_parts rp ON rp.recording_id=r.id
  WHERE (?2=0 OR r.id=?2) AND `+originalsSQL+` AND coalesce(rp.gen,0)<?3
@@ -163,4 +164,17 @@ func (s *Store) FinishRetiredPart(ctx context.Context, key string, deleted bool)
 	}
 	_, err := s.DB.ExecContext(ctx, q, key)
 	return err
+}
+
+// PartsQueue counts all bands, independent of the admin job list's 50-row
+// limit. Never include a filename, an uploader or a recording identifier.
+func (s *Store) PartsQueue(ctx context.Context) (map[string]int64, error) {
+	var queued, running, done, failed int64
+	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE state='queued'),
+ count(*) FILTER(WHERE state='leased'),count(*) FILTER(WHERE state='done'),
+ count(*) FILTER(WHERE state='failed') FROM jobs WHERE kind='parts'`).Scan(&queued, &running, &done, &failed)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]int64{"queued": queued, "running": running, "done": done, "failed": failed}, nil
 }

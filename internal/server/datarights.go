@@ -452,11 +452,21 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 			backup["stale"], backup["missing"] = true, true
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	health := map[string]any{
 		"version": appVersion(), "go": strings.TrimPrefix(goVersion(), "go"), "started": started.Unix(), "uptime": int64(time.Since(started).Seconds()),
 		"db": db, "recordings": rec, "media": med, "bands": usage, "backup": backup,
 		"open_problems": s.st.OpenProblems(ctx), "ffmpeg": s.ffEnabled(),
-	})
+	}
+	if s.stems != nil {
+		health["stems"] = s.stems.status()
+		totals, err := s.st.PartsQueue(ctx)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		health["stems_queue"] = totals
+	}
+	writeJSON(w, http.StatusOK, health)
 }
 
 func goVersion() string {

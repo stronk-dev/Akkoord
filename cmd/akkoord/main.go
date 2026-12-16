@@ -51,6 +51,8 @@ func main() {
 		region := flag.String("s3-region", os.Getenv("AKKOORD_S3_REGION"), "S3 signing region")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
+		stemsListen := flag.String("stems-listen", os.Getenv("AKKOORD_STEMS_LISTEN"), "optional private Partijen runner address (loopback only)")
+		stemsToken := flag.String("stems-token-file", os.Getenv("AKKOORD_STEMS_TOKEN_FILE"), "Partijen runner secret file")
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
 		mediaDir := flag.String("media", "", "directory for session photos and videos (default: media/ next to the database)")
@@ -92,7 +94,12 @@ func main() {
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
 			}
-			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
+			stems, e := server.StemsOption(*stemsListen, *stemsToken, *fakeParts)
+			if e != nil {
+				slog.Error("invalid Partijen configuration", "err", e)
+				os.Exit(1)
+			}
+			err = serve(*addr, *dataPath, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
 				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp))
 		}
 	}
@@ -119,8 +126,13 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 		IdleTimeout:       120 * time.Second,
 	}
 
+	closed := make(chan struct{})
 	if c, ok := srv.Handler.(interface{ Close() }); ok {
-		srv.RegisterOnShutdown(c.Close) // end live streams
+		// RegisterOnShutdown runs asynchronously. Keep SQLite open until
+		// workers have stopped and the active Partijen lease has been released.
+		srv.RegisterOnShutdown(func() { defer close(closed); c.Close() })
+	} else {
+		close(closed)
 	}
 	errc := make(chan error, 1)
 	go func() {
@@ -139,7 +151,15 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	select {
+	case <-closed:
+		return nil
+	case <-shutdownCtx.Done():
+		return shutdownCtx.Err()
+	}
 }
 
 // invite prints an invite link, creating the workspace if asked. This is how

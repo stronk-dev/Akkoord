@@ -46,6 +46,7 @@ type server struct {
 	ff        tools
 	jobs      *jobRunner
 	parts     *jobRunner
+	stems     *stemsBridge
 	fakeParts bool
 	fakeDelay time.Duration
 	posts     postLimit // message posting rate (talk.go)
