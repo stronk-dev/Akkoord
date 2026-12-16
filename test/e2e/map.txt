@@ -81,8 +81,8 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin
-web/src/app/ik.ts               band bands offline embed signin admin
+web/src/app/band.ts             band bands tiers social played admin signin gig
+web/src/app/ik.ts               band bands offline embed signin admin gig
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
@@ -108,20 +108,20 @@ internal/store/links.go         band bands signin
 internal/store/invites.go       band bands signin admin
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage
+internal/server/tiers.go        tiers social band nightpage gig
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player
+web/src/song/**                 songs align anchor chords import play embed practice reeks gig
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player gig
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
-web/src/app/import.ts           import
+web/src/app/import.ts           import gig
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
@@ -134,10 +134,10 @@ web/src/app/follow.ts           play embed practice songs
 web/src/app/player.ts           play embed
 web/src/app/metronome.ts        play practice
 web/src/app/setlists.ts         songs practice review played recordings songrecs
-web/src/app/sethints.ts         songs played
+web/src/app/sethints.ts         songs played gig
 web/src/app/practice.ts         practice reeks
 web/src/app/reeks.ts            reeks practice
-web/src/app/batch.ts            reeks practice social review
+web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
 web/src/app/played.ts           played songs
 web/src/app/playlog.ts          played songs
@@ -176,8 +176,20 @@ web/src/music/find.ts           chords songs
 web/src/music/grips.ts          chords reeks practice
 web/src/music/theory.ts         chords reeks practice songs
 web/src/music/instrument.ts     chords reeks practice songs band
-web/src/music/tuning.ts         chords practice songs
+web/src/music/tuning.ts         chords practice songs gig
 web/src/music/share.ts          band chords
+
+# ---- gig pack: bulk import, draaiboek, stage pack, stage plot, tuner ----------
+web/src/app/bulkimport.ts       gig import
+web/src/app/zip.ts              gig
+web/src/app/draaiboek.ts        gig availability
+web/src/app/settimes.ts         gig
+web/src/app/stagepack.ts        gig songs play
+web/src/app/tuner.ts            gig
+web/src/app/plot.ts             gig band
+web/src/music/pitch.ts          gig
+internal/server/gig.go          gig availability
+internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage
@@ -224,7 +236,7 @@ internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage gig
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
@@ -239,8 +251,8 @@ web/src/app/convpop.ts          social review
 web/src/app/convtext.ts         social review recordings songrecs
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
-internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage
-internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs
+internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage gig
+internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs gig
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin

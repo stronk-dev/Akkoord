@@ -334,6 +334,13 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue
 		}
 		e.Note, e.CreatedBy = "", ""
+		if e.Details != nil { // times and place, not the contact person (gig.go)
+			if d := e.Details.Public(); !d.Empty() {
+				e.Details = &d
+			} else {
+				e.Details = nil
+			}
+		}
 		if e.Setlist != 0 {
 			if sl, err := s.st.Setlist(r.Context(), member(r).Workspace.ID, e.Setlist); err == nil {
 				for _, x := range s.setlistSongs(r.Context(), member(r).Workspace.ID, sl) {

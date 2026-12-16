@@ -13,6 +13,7 @@ import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp
 import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
+import { showPlot, hidePlot } from './plot.ts';
 import { goStats } from './played.ts';
 import { directorySettings } from './talkview.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
@@ -31,9 +32,11 @@ let draftBio: string | null = null; // the bio being edited survives redraws (a 
 const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
-export async function showBand(t: BandTab | 'statistiek' = 'profiel') {
-  if (t === 'statistiek') { await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
+export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' = 'profiel') {
+  if (t === 'statistiek') { hidePlot($('vBand')); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
+  if (t === 'podiumplan') { hideStats($('vBand')); await showPlot($('vBand')); return }
   hideStats($('vBand'));
+  hidePlot($('vBand'));
   tab = t;
   document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : 'Band') + ' · Akkoord';
   draw();
@@ -119,6 +122,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band" data-tab="profiel">${icon('users')} Profiel</a>
       <a href="/band/leden" data-tab="leden">Leden<span class="tabn" id="bReqN" hidden></span></a>
       <a href="/band/instellingen" data-tab="instellingen">${icon('sliders')} Bandinstellingen</a>
+      <a href="/band/podiumplan" data-tab="podiumplan" class="fullonly">${icon('layout')} Podiumplan</a>
     </nav>`;
 }
 
