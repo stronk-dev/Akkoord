@@ -404,3 +404,16 @@ internal/store/push.go          notify
 internal/webpush/**             notify
 web/src/app/notify.ts           notify
 test/e2e/notify.mjs             SELF
+# ---- moment cards (DESIGN §10.12) ---------------------------------------------
+web/src/app/moments.ts          moments
+internal/server/moments.go      moments
+internal/store/moments.go       moments
+test/e2e/moments.mjs            SELF
+web/src/app/ik.ts               moments
+web/src/app/band.ts             moments
+web/src/app/prikbord.ts         moments
+web/src/app/planner.ts          moments
+web/src/app/invaller.ts         moments
+internal/store/invaller.go      moments
+internal/store/datarights.go    moments
+internal/server/datarights.go   moments

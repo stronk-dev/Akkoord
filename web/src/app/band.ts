@@ -312,7 +312,11 @@ function draw() {
     refreshAccess();
     // The band directory opt-in (Scene → Bands) also lives in Bandinstellingen.
     const dir = $('bConf').querySelector<HTMLElement>('[data-slot="directory-settings"]');
-    if (dir && dir.hidden && tab === 'instellingen') { dir.hidden = false; directorySettings(dir) }
+    if (dir && dir.hidden && tab === 'instellingen') {
+      dir.hidden = false;
+      // From a moment card (moments.ts): /band/instellingen#bandgids lands on the listing.
+      directorySettings(dir).then(() => { if (location.hash === '#bandgids') { history.replaceState(null, '', location.pathname); dir.scrollIntoView({ block: 'start', behavior: 'smooth' }); dir.querySelector<HTMLInputElement>('[name=listed]')?.focus({ preventScroll: true }) } });
+    }
     const rep = $('bConf').querySelector<HTMLElement>('[data-slot="repertoire-settings"]');
     if (rep && rep.hidden && !rep.dataset.bound && tab === 'instellingen') { rep.dataset.bound = '1'; bandRepertoire(rep) }
   }
