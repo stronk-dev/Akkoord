@@ -531,11 +531,35 @@ function drawPausedBar() {
   el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${bandStateText(p)}${p.note ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`;
 }
 
+// The header button for admins (16 Dec): a lock icon
+// left of search, with a count of what waits (requests, reports, held invites). Only for admins.
+let admBtn: HTMLButtonElement | null = null;
+async function drawAdmBtn() {
+  const b = admBtn; if (!b) return;
+  const on_ = !!app.me?.admin;
+  b.hidden = !on_;
+  b.setAttribute('aria-current', location.pathname.replace(/^\/b\/[^/]+/, '').startsWith('/beheer') ? 'page' : 'false');
+  if (!on_) return;
+  const r = await api<{ open_requests?: number; open_reports?: number; held_invites?: number }>('GET', '/api/admin', undefined, true);
+  const n = r.ok ? (r.j.open_requests ?? 0) + (r.j.open_reports ?? 0) + (r.j.held_invites ?? 0) : 0;
+  b.querySelector('.nb')?.remove();
+  if (n) b.insertAdjacentHTML('beforeend', `<span class="nb" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
+  b.setAttribute('aria-label', n ? `Beheer: ${n} ${n === 1 ? 'ding wacht' : 'dingen wachten'}` : 'Beheer');
+}
 export function initBeheer() {
   style();
-  on('me', () => { drawPausedBar(); drawAdminBox() });
+  admBtn = Object.assign(document.createElement('button'), { id: 'admBtn', hidden: true, type: 'button' });
+  admBtn.dataset.tip = 'Beheer van deze server: aanvragen, meldingen, bands, pauzes';
+  admBtn.setAttribute('aria-label', 'Beheer');
+  admBtn.innerHTML = icon('lock');
+  (document.getElementById('srchBtn') ?? $('noticeBtn')).before(admBtn);
+  admBtn.onclick = () => nav('/beheer');
+  addEventListener('popstate', () => void drawAdmBtn());
+  setInterval(() => { if (!document.hidden) void drawAdmBtn() }, 60000);
+  on('me', () => { drawPausedBar(); drawAdminBox(); void drawAdmBtn() });
   onLive(e => {
     if (e.type !== 'changed') return;
+    if (e.topic === 'admin') void drawAdmBtn();
     if (e.topic === 'admin' && $('vAdmin')?.classList.contains('active')) drawTab();
     if (e.topic === 'band' || e.topic === 'security') refreshMe();
   });

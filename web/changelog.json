@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-16-beheerknop",
+    "date": "2026-12-16",
+    "title": "Beheer bovenin",
+    "items": [
+      "Beheerders zien nu een slotje bovenin, naast zoeken. Het getal laat zien hoeveel aanvragen en meldingen er wachten."
+    ]
+  },
+  {
     "id": "2026-12-16-fotos",
     "date": "2026-12-16",
     "title": "Foto's in de pleinen",
