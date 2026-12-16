@@ -105,7 +105,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/aanvragen"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/aanvragen"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -268,7 +268,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)
 	s.dataRoutes(mux)
-	s.pushRoutes(mux) // browser notifications (push.go)
+	s.pushRoutes(mux)     // browser notifications (push.go)
+	s.prikbordRoutes(mux) // the prikbord and saved searches (prikbord.go)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs, push: s.push}

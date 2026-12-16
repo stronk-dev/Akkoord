@@ -306,12 +306,12 @@ func TestSamenRoundAndPrivacy(t *testing.T) {
 	if again.Space != out.Space {
 		t.Fatalf("the second contact uses the same space: %d %d", again.Space, out.Space)
 	}
-	var state string
-	j.st.DB.QueryRow(`SELECT state FROM contact_requests WHERE from_member = ?`, j.ids["Sanne"]).Scan(&state)
+	var reqs int
+	j.st.DB.QueryRow(`SELECT count(*) FROM contact_requests WHERE state = 'pending'`).Scan(&reqs)
 	var msgs int
 	j.st.DB.QueryRow(`SELECT count(*) FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.space_id = ? AND m.body = 'Zin in een sessie?'`, out.Space).Scan(&msgs)
-	if state != "accepted" || msgs != 1 {
-		t.Fatalf("pre-accepted contact: %q, %d messages", state, msgs)
+	if reqs != 0 || msgs != 1 {
+		t.Fatalf("no request step: %d pending, %d messages", reqs, msgs)
 	}
 	_, body, _ = j.piet.raw("GET", "/api/account/export", nil, nil)
 	if f := string(unzip(t, body)["samen-spelen.json"]); !strings.Contains(f, "Sanne · Koperkapel") {
@@ -413,6 +413,19 @@ func TestSamenWindowBlocksMinorsDeletion(t *testing.T) {
 	}
 	if p, _ := j.page(j.sanne); p.Samen != nil {
 		t.Fatalf("Sanne's card after Piet left: %+v", p.Samen)
+	}
+}
+
+// 0053 rebuilt scene_notices: the prikbord's kind and post_id (0052) survive.
+func TestSamenKeepsPrikbordNotices(t *testing.T) {
+	j := newSamenJam(t)
+	for _, k := range []string{"prikbord", "samen", "wbw", "digest"} {
+		if _, err := j.st.DB.Exec(`INSERT INTO scene_notices(account_id, kind, post_id, created_at) VALUES ((SELECT min(id) FROM accounts), ?, NULL, 1)`, k); err != nil {
+			t.Fatalf("kind %s: %v", k, err)
+		}
+	}
+	if _, err := j.st.DB.Exec(`INSERT INTO scene_notices(account_id, kind, created_at) VALUES ((SELECT min(id) FROM accounts), 'nope', 1)`); err == nil {
+		t.Fatal("an unknown kind is refused")
 	}
 }
 

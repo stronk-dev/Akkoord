@@ -28,6 +28,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 import { showPot } from './pot.ts';
+import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
@@ -118,7 +119,7 @@ async function load() {
   if (ms.ok) { members = ms.j; rememberAvatars(members) }
   if (b.ok) { band = b.j; setSecondLid(!!band.second_lid) }
   draw();
-  if (tab === 'leden') refreshReclaims();
+  if (tab === 'leden') { refreshReclaims(); const pk = document.getElementById('lnPrikbord'); if (pk) ledenPrikbord(pk) }
 }
 
 /** Logo: the uploaded picture, else the band's initials on a colour of its own. */
@@ -225,6 +226,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     <h3>Leden</h3>
     <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
     <ul class="members">${memberRows(me.id)}</ul>
+    <section id="lnPrikbord" class="lnprik" hidden></section>
     <div class="lidonly"><h3>Iemand uitnodigen</h3>
     <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
       `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
@@ -240,7 +242,7 @@ function secondLidPane() {
   const on = !!band?.second_lid;
   const opt = (v: boolean, title: string, hint: string) => `<label><input type="radio" name="secondLid" value="${v ? 1 : 0}"${on === v ? ' checked' : ''}><b>${title}</b><span class="small">${hint}</span></label>`;
   return `<h3 id="nieuweLeden">Nieuwe leden en invallers</h3>
-    <fieldset class="tiersel" id="secondLid"><legend class="small">Wie laat iemand toe als lid of invaller, of maakt iemand lid of invaller?</legend>
+    <fieldset class="tiersel" id="secondLid"><legend class="small">Wie laat iemand toe als lid of invaller?</legend>
     ${opt(false, 'Wie uitnodigt, beslist', 'Eén lid is genoeg: een uitnodiging laat iemand meteen binnen, een andere soort geldt meteen.')}
     ${opt(true, 'Een tweede lid keurt goed', 'Beschermt tegen één overgenomen account dat zomaar iemand binnenlaat. Terugzetten vraagt ook een tweede lid.')}</fieldset>
     <div id="oneLidReq" aria-live="polite" hidden></div>
@@ -255,7 +257,7 @@ function confPane() {
     <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
-    <p class="small">Nieuwe leden komen binnen met een uitnodigingslink en wachten tot een bandlid ze toelaat (onder <a href="/band/leden">Leden</a>). Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
+    <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
     <h3>Actieve links</h3>
     <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
     <div id="activeLinks"></div>

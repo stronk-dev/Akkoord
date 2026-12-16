@@ -63,11 +63,13 @@ CREATE INDEX samen_matches_b ON samen_matches(b);
 --          mutual  you both ticked (band_name: "Naam · Band" of the other,
 --                  about_account: the other, so it goes with their account)
 -- about_account is new: the person a notice is about (NULL for other kinds).
+-- Keeps everything 0052 (prikbord) added: kind prikbord and post_id.
 CREATE TABLE scene_notices_new (
   id            INTEGER PRIMARY KEY,
   account_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  kind          TEXT    NOT NULL CHECK (kind IN ('rsvp', 'event', 'request', 'digest', 'wbw', 'samen')),
+  kind          TEXT    NOT NULL CHECK (kind IN ('rsvp', 'event', 'request', 'digest', 'wbw', 'prikbord', 'samen')),
   event_id      INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  post_id       INTEGER REFERENCES prikbord_posts(id) ON DELETE SET NULL,
   band_name     TEXT    NOT NULL DEFAULT '',
   day           TEXT    NOT NULL DEFAULT '',
   what          TEXT    NOT NULL DEFAULT '',
@@ -76,8 +78,8 @@ CREATE TABLE scene_notices_new (
   read_at       INTEGER,
   about_account INTEGER REFERENCES accounts(id) ON DELETE CASCADE
 );
-INSERT INTO scene_notices_new(id, account_id, kind, event_id, band_name, day, what, count, created_at, read_at)
-  SELECT id, account_id, kind, event_id, band_name, day, what, count, created_at, read_at FROM scene_notices;
+INSERT INTO scene_notices_new(id, account_id, kind, event_id, post_id, band_name, day, what, count, created_at, read_at)
+  SELECT id, account_id, kind, event_id, post_id, band_name, day, what, count, created_at, read_at FROM scene_notices;
 DROP TABLE scene_notices;
 ALTER TABLE scene_notices_new RENAME TO scene_notices;
 CREATE INDEX scene_notices_account ON scene_notices(account_id, id);

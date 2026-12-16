@@ -5,7 +5,7 @@
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, toast, inspector, tier } from './core.ts';
+import { $, esc, api, toast, inspector, tier, full } from './core.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { switchTo } from './bands.ts';
@@ -13,6 +13,7 @@ import { showScat, type Scat } from './scat.ts';
 import { reportButton } from './report.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { samenHtml, samenClick, playedHint, type Samen } from './samen.ts';
+import { sceneTabs } from './prikbord.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -102,6 +103,7 @@ async function showAgenda(main: HTMLElement) {
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
   };
   main.innerHTML = `<header>${back('/overleg', 'Terug naar kanalen')}${icon('calendar')}<h2>Scene-agenda</h2></header>
+    ${full() ? sceneTabs('agenda') : ''}
     <div class="tkpanel scwrap" id="scAgenda">
       <p class="small">Wat bands op deze server delen: optredens, open jams en open repetities. Alleen voor wie is ingelogd. Bands die je volgt staan bovenaan; niemand ziet wie wie volgt.</p>
       <div class="scfilter" role="group" aria-label="Soort">
@@ -400,8 +402,9 @@ async function submit(e: SubmitEvent) {
 }
 
 /** Overleg's side list: the Scene section. */
-export const sceneSide = (on: boolean) => `<h4>Scene</h4>
-  <a class="tch${on ? ' on' : ''}" href="/overleg/scene" id="tScene">${icon('calendar')}<span class="grow">Scene-agenda</span></a>`;
+export const sceneSide = (on: 'agenda' | 'prikbord' | '') => `<h4>Scene</h4>
+  <a class="tch${on === 'agenda' ? ' on' : ''}" href="/overleg/scene" id="tScene">${icon('calendar')}<span class="grow">Scene-agenda</span></a>
+  ${full() ? `<a class="tch${on === 'prikbord' ? ' on' : ''}" href="/overleg/prikbord" id="tPrikbord">${icon('flag')}<span class="grow">Prikbord</span></a>` : ''}`;
 
 /** Live: an event page that changed reloads (unless someone is typing in it). */
 export function sceneLive(path: string | undefined) {

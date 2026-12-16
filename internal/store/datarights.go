@@ -110,6 +110,14 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
 	q("push_subscriptions", `SELECT device, substr(endpoint, 1, instr(substr(endpoint, 9), '/') + 7) AS push_service, kinds, created_at, last_ok_at
 		FROM push_subscriptions WHERE account_id = ? ORDER BY id`, acct)
+	// The prikbord (prikbord.go): posts I placed, my reactions, my band's Interesse I tapped, my saved searches.
+	q("prikbord_posts", `SELECT p.id, p.kind, coalesce(w.name, '') AS band, p.commitments, p.instruments_json AS instruments, p.region, p.genres_json AS genres, p.title, p.body,
+		p.rhythm, p.gigs, p.trial, p.visibility, p.federable, p.created_at, p.expires_at, p.closed_at, p.outcome
+		FROM prikbord_posts p LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.account_id = ? ORDER BY p.id`, acct)
+	q("prikbord_reactions", `SELECT post_id AS post, body, state, created_at FROM prikbord_reactions WHERE account_id = ? AND state != 'dropped' ORDER BY id`, acct)
+	q("prikbord_interest", `SELECT i.post_id AS post, w.name AS band, i.state, i.created_at, i.mutual_at FROM prikbord_interest i JOIN workspaces w ON w.id = i.workspace_id
+		WHERE i.account_id = ? AND i.state != 'dropped' ORDER BY i.id`, acct)
+	q("prikbord_searches", `SELECT kind, commitment, instrument, region, genre, paused, created_at FROM prikbord_searches WHERE account_id = ? ORDER BY id`, acct)
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		m.created_at AS joined, m.removed_at AS left_at
@@ -358,6 +366,10 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
+			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
+			`DELETE FROM prikbord_posts WHERE account_id = ? AND workspace_id IS NULL`,
+			`DELETE FROM prikbord_searches WHERE account_id = ?`,
+			`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
 			`DELETE FROM push_marks WHERE account_id = ?`,
 			`DELETE FROM sessions WHERE account_id = ?`,
 			`DELETE FROM passkeys WHERE account_id = ?`,

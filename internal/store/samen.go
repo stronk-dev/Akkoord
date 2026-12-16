@@ -405,10 +405,11 @@ func (s *Store) SamenTarget(ctx context.Context, e SceneEvent, acct, member int6
 	return p.myMember, p.Member, p.account, p.Space, nil
 }
 
-// SamenContact: a mutual pair gets in touch. Both already said yes, so the
-// contact request is made and accepted in one go: a space between their
-// bands (or one they already share) with text as the first message, written
-// by acct's profile at the event. Returns the space.
+// SamenContact: a mutual pair gets in touch. Both already said yes, so
+// there is no request step: openPairSpace (trust.go, also the prikbord's
+// reveal) opens a space between their bands (or uses one they share) with
+// text as the first message, written by acct's profile at the event.
+// Returns the space.
 func (s *Store) SamenContact(ctx context.Context, e SceneEvent, acct, member int64, text string) (int64, error) {
 	mine, theirs, other, space, err := s.SamenTarget(ctx, e, acct, member)
 	if err != nil {
@@ -421,15 +422,9 @@ func (s *Store) SamenContact(ctx context.Context, e SceneEvent, acct, member int
 			return space, nil
 		}
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, created_at) VALUES (?,?,?,?,?, 'pending', ?)`,
-		mine, acct, theirs, other, text, s.clock())
+	// The single reveal point shared with the prikbord (trust.go).
+	space, err = s.openPairSpace(ctx, mine, theirs, text)
 	if err != nil {
-		return 0, err
-	}
-	id, _ := res.LastInsertId()
-	space, err = s.DecideContact(ctx, other, id, "accept")
-	if err != nil {
-		s.DB.ExecContext(ctx, `DELETE FROM contact_requests WHERE id = ?`, id)
 		return 0, err
 	}
 	a, b := order(acct, other)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -897,7 +898,7 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(n.event_id, 0), n.what, n.count, n.day, n.band_name
+	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(n.event_id, 0), n.what, n.count, n.day, n.band_name, coalesce(n.post_id, 0)
 		FROM scene_notices n WHERE n.account_id = ? ORDER BY n.id DESC LIMIT 60`, acct)
 	if err != nil {
 		return nil, err
@@ -906,11 +907,11 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	out := []BandNotice{}
 	for rows.Next() {
 		var n Notice
-		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band); err != nil {
+		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post); err != nil {
 			return nil, err
 		}
 		n.ID = -n.ID
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord
 		out = append(out, BandNotice{Notice: n})
 	}
 	return out, rows.Err()
@@ -956,9 +957,15 @@ func (s *Store) MaybeDigest(ctx context.Context, acct int64, now time.Time) (boo
 			n++
 		}
 	}
-	if n == 0 {
+	// The prikbord's saved searches add a line (what: how many matches).
+	matches := s.prikMatchesSince(ctx, acct, last)
+	if n == 0 && matches == 0 {
 		return false, nil
 	}
-	s.AddSceneNotice(ctx, acct, "digest", SceneEvent{}, "", n)
+	what := ""
+	if matches > 0 {
+		what = strconv.Itoa(matches)
+	}
+	s.AddSceneNotice(ctx, acct, "digest", SceneEvent{}, what, n)
 	return true, nil
 }

@@ -153,6 +153,16 @@ func alertOf(n store.BandNotice) *Alert {
 		// Never the expense's description: no user-written text goes through
 		// a push service (band leader, 16 Dec 2026). The app shows it.
 		a.Body = n.Band + " " + what
+	case "scene-prikbord":
+		// Saved-search matches are quiet: a bell notice, never a push
+		// (DISCOVERY decision 4). The rest falls under "requests". Never the
+		// text of a post or a reaction; the title comes from typed fields.
+		body := map[string]string{"reaction": "Nieuwe reactie op jullie bericht", "interest": "Een band heeft interesse in je bericht",
+			"mutual": "Jullie hebben allebei interesse", "accepted": "Een band wil kennismaken na je reactie"}[n.What]
+		if body == "" {
+			return nil
+		}
+		a.Kind, a.Title, a.Body, a.Path = "requests", "Prikbord", body+" ("+n.Day+")", "/overleg/prikbord/"+strconv.FormatInt(n.Post, 10)
 	default:
 		return nil
 	}
