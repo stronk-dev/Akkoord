@@ -25,5 +25,5 @@ export function byKind<T extends { kind: string }>(ps: T[]): [label: string, ite
   return PLEIN_KINDS.map(([k, , g]) => [g, ps.filter(p => p.kind === k)] as [string, T[]]).filter(([, xs]) => xs.length > 0);
 }
 
-/** "Sanne · De Wolven" (never a picture, never another band). */
+/** "Sanne · De Wolven" (never another band). */
 export const hat = (name: string, band: string) => band ? `${name} · ${band}` : name;

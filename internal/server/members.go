@@ -451,11 +451,22 @@ func readImage(w http.ResponseWriter, r *http.Request) ([]byte, string, bool) {
 // serveImage answers with a stored picture: immutable when asked for by its
 // version (?v=), else revalidated by ETag. Private: it needs the session.
 func serveImage(w http.ResponseWriter, r *http.Request, mime string, b []byte, v int64) {
+	serveImageFor(w, r, mime, b, v, "private, max-age=31536000, immutable")
+}
+
+// serveSocialImage: a picture shown in a social place (a plein, a
+// Muzikantkaart). Cached privately for a short while only, so that a block
+// or switching the photo off takes effect soon.
+func serveSocialImage(w http.ResponseWriter, r *http.Request, mime string, b []byte, v int64) {
+	serveImageFor(w, r, mime, b, v, "private, max-age=300")
+}
+
+func serveImageFor(w http.ResponseWriter, r *http.Request, mime string, b []byte, v int64, versioned string) {
 	ver := strconv.FormatInt(v, 10)
 	h := w.Header()
 	h.Set("ETag", `"`+ver+`"`)
 	if r.URL.Query().Get("v") == ver {
-		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+		h.Set("Cache-Control", versioned)
 	} else {
 		h.Set("Cache-Control", "private, no-cache")
 	}
