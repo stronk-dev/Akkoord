@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Band transitions (migration 0038, docs/DESIGN.md §10.2b, docs/BANDS.md §21):
+// Band transitions (migration 0039, docs/DESIGN.md §10.2b, docs/BANDS.md §21):
 //
 //   - Overdracht: a member leaves. A lid starts "Lid vertrekt…" (or the member
 //     does). The leaver chooses per song with their ink: keep it as a band

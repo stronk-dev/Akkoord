@@ -10,7 +10,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Loose recordings and song tracks ("Sporen", docs/TRACKS.md, migration 0039).
+// Loose recordings and song tracks ("Sporen", docs/TRACKS.md, migration 0040).
 //
 //	POST /api/recordings {…, kind, song, stem_group, stem_label, own_work}  a loose recording (recordings.go)
 //	PUT  /api/recordings/{id}/track {name?, kind, song, stem_group, stem_label, own_work}  what it is (uploader and helpers)

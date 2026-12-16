@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-// Loose recordings and song tracks ("Sporen", migration 0039, docs/TRACKS.md).
+// Loose recordings and song tracks ("Sporen", migration 0040, docs/TRACKS.md).
 //
 // A loose recording is any recording that is not a night's (kind != session):
 // a home take of ours, or a track of a song (the original, an instrumental, a
