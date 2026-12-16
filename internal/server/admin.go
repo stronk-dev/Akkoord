@@ -49,6 +49,7 @@ var adminRoutes = []string{
 	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
+	"GET /api/admin/storage", "PUT /api/admin/storage",
 	"GET /api/admin/jobs", "POST /api/admin/jobs/{id}/retry",
 	"GET /api/admin/log", "POST /api/account/admin-claim", "POST /api/account/admin-offer",
 	"GET /api/admin/about", "PUT /api/admin/about", "PUT /api/admin/notice", // about.go
@@ -64,6 +65,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /beheer", s.adminPage)
 	mux.HandleFunc("GET /b/{slug}/beheer", s.adminPage)
 	h := map[string]http.HandlerFunc{
+		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage,
 		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob,
 		"GET /api/admin": s.adminOverview, "PUT /api/admin/pauses/{what}": s.adminPause, "PUT /api/admin/access": s.adminAccess,
 		"PUT /api/admin/numbers": s.adminNumbers, "GET /api/admin/requests": s.adminRequests, "POST /api/admin/requests/{id}": s.adminDecide,

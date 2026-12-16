@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
@@ -45,6 +46,9 @@ func main() {
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
 		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
+		endpoint := flag.String("s3-endpoint", os.Getenv("AKKOORD_S3_ENDPOINT"), "optional S3 endpoint for recording placement")
+		bucket := flag.String("s3-bucket", os.Getenv("AKKOORD_S3_BUCKET"), "private S3 bucket")
+		region := flag.String("s3-region", os.Getenv("AKKOORD_S3_REGION"), "S3 signing region")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
@@ -76,7 +80,15 @@ func main() {
 				slog.Info("ffmpeg found: recordings get proxies, peaks and server renders", "ffmpeg", ff, "ffprobe", fp)
 			}
 			slog.Info("akkoord", "version", version.Version)
-			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
+			var remote *recstore.S3
+			if *endpoint != "" {
+				remote, err = recstore.NewS3(recstore.Config{Endpoint: *endpoint, Bucket: *bucket, Region: *region, Access: os.Getenv("AKKOORD_S3_ACCESS_KEY"), Secret: os.Getenv("AKKOORD_S3_SECRET_KEY")})
+				if err != nil {
+					slog.Error("invalid S3 configuration")
+					os.Exit(1)
+				}
+			}
+			err = serve(*addr, *dataPath, server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
 				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp))
 		}
 	}

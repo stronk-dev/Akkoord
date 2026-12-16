@@ -294,6 +294,9 @@ internal/server/tracks.go       tracks recordings songrecs social jam
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
+internal/recstore/*.go           jobs recordings recnoff
+internal/server/placement.go    jobs recordings datarights
+internal/store/placement.go     jobs recordings datarights
 internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos
 internal/store/jobs.go           jobs recordings recnoff recedit recformats photos
 internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage
