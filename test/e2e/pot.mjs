@@ -11,7 +11,6 @@ const [BASE, NEW_W, NEW_K, D1, D2, D3] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const YEAR = String(new Date().getFullYear()), DAY = `${YEAR}-01-14`, JAM = `${YEAR}-01-20`;
-const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
 const bal = (p, id) => p.ev(`return document.querySelector('#potBal li[data-m="${id}"]')?.textContent.replace(/\\s+/g,' ').trim()??''`);
 const submitForm = p => p.ev(`document.getElementById('potForm').requestSubmit()`);
 const newEntry = async (p, kind) => { await p.click(`[data-p=new][data-kind=${kind}]`); await p.until(`return !!document.getElementById('potForm')`) };
@@ -19,11 +18,11 @@ const entries = p => p.ev(`return document.querySelectorAll('#potList > li').len
 const openPot = async p => { await p.go('/band/pot'); await p.until(`return !!document.querySelector('#potBal')`, 15000) };
 
 try {
-  const S = await page(); await visible(S); await S.join(NEW_W, 'Sanne');
+  const S = await page(); await S.join(NEW_W, 'Sanne');
   const J = await page(); await J.join(D1, 'Jan');
   const E = await page(); await E.join(D2, 'Eva');
   const B = await page(); await B.join(D3, 'Bas');
-  const K = await page(); await visible(K); await K.join(NEW_K, 'Kees');
+  const K = await page(); await K.join(NEW_K, 'Kees');
   const id = async p => (await call(p, 'GET', '/api/me')).j.id;
   const [sanne, jan, eva, bas, kees] = [await id(S), await id(J), await id(E), await id(B), await id(K)];
 
@@ -92,6 +91,8 @@ try {
   // Eva (lid) sees the same; nothing for another band.
   await openPot(E);
   check((await bal(E, eva)).includes('krijgt nog € 60,80'), 'Eva sees her balance');
+  // Done with Jan, Eva and Bas: their tabs go, so their live streams don't hold the browser's connections to the server.
+  for (const p of [J, E, B]) await p.closeTab();
   const kp = (await call(K, 'GET', `/api/pot?year=${YEAR}`)).j;
   check(kp.entries.length === 0 && !JSON.stringify(kp).includes('Ster'), 'De Kraaien never see De Wolven\'s pot', kp);
 

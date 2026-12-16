@@ -41,7 +41,6 @@ let events: Ev[] = [];
 let avail: Avail[] = [];
 let form: { kind: string; entry?: Entry } | null = null;
 let accepting = 0;
-let seq = 0;
 
 const lid = () => tier() === 'lid';
 const name = (id: number) => id === 0 ? 'De pot' : pot?.names[String(id)] ?? (id < 0 ? 'iemand anders' : 'oud lid');
@@ -56,18 +55,27 @@ export async function showPot(el: HTMLElement) {
   await load();
 }
 
+// One load at a time: a call while one is in flight asks for one more after
+// it (two identical requests at once can stall each other in the browser).
+let inflight = false, again = false;
 async function load() {
-  const my = ++seq, box = host;
-  if (!box || !app.me) return;
-  const [p, pl] = await Promise.all([
-    api<Pot>('GET', `/api/pot?year=${year}`),
-    lid() ? api<{ events: Ev[]; availability: Avail[] }>('GET', `/api/planner?from=${year}-01-01&to=${year}-12-31`) : Promise.resolve(null),
-  ]);
-  if (my !== seq || !p.ok) { if (my === seq && box.isConnected) box.innerHTML = '<p class="small">De pot laden lukte niet.</p>'; return }
-  pot = p.j;
-  events = (pl?.ok ? pl.j.events : []).filter(e => e.state !== 'geschrapt');
-  avail = pl?.ok ? pl.j.availability : [];
-  draw();
+  if (!host || !app.me) return;
+  if (inflight) { again = true; return }
+  inflight = true;
+  try {
+    const [p, pl] = await Promise.all([
+      api<Pot>('GET', `/api/pot?year=${year}`),
+      lid() ? api<{ events: Ev[]; availability: Avail[] }>('GET', `/api/planner?from=${year}-01-01&to=${year}-12-31`) : Promise.resolve(null),
+    ]);
+    if (!p.ok) { if (!again && host?.isConnected) host.innerHTML = '<p class="small">De pot laden lukte niet.</p>'; return }
+    pot = p.j;
+    events = (pl?.ok ? pl.j.events : []).filter(e => e.state !== 'geschrapt');
+    avail = pl?.ok ? pl.j.availability : [];
+    if (!again) draw();
+  } finally {
+    inflight = false;
+    if (again) { again = false; load() }
+  }
 }
 
 function draw() {
