@@ -248,6 +248,7 @@ type RSVP struct {
 	ShowName   bool   `json:"show_name"`
 	Note       string `json:"note,omitempty"`
 	CreatedAt  int64  `json:"created_at"`
+	PlayedWith bool   `json:"played_with,omitempty"` // "Speelde al met je" for the viewer (server, samen.go)
 	Account    int64  `json:"-"`
 }
 

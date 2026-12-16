@@ -10,8 +10,9 @@ import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { regionOptions, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
+import { playedHint } from './samen.ts';
 
-export interface PublicCard { id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string; bands: { id: number; name: string }[]; mine?: boolean; photo?: string }
+export interface PublicCard { id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string; bands: { id: number; name: string }[]; mine?: boolean; photo?: string; played_with?: boolean }
 interface MyCard { on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean }
 
 /** A card as others see it (the photo when ticked, else initials). */
@@ -19,7 +20,7 @@ export function musicianCard(c: PublicCard) {
   const facts = [c.instruments.join(', '), c.region_name, c.genres.join(', ')].filter(Boolean).join(' · ');
   return `<div class="mkcard" data-card="${c.id}">${c.photo ? `<img class="av mkav" src="${esc(bp(c.photo))}" alt="" width="40" height="40" style="--s:40px" decoding="async" draggable="false">`
     : `<span class="av mkav" aria-hidden="true" style="--s:40px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>`}
-    <span class="grow"><b>${esc(c.name)}</b>${c.mine ? ' <span class="small">(jij)</span>' : ''}${facts ? `<br><span class="small">${esc(facts)}</span>` : ''}
+    <span class="grow"><b>${esc(c.name)}</b>${c.mine ? ' <span class="small">(jij)</span>' : ''}${playedHint(c.played_with)}${facts ? `<br><span class="small">${esc(facts)}</span>` : ''}
     ${c.availability ? `<br><span class="small">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<br><span class="small">${esc(c.about)}</span>` : ''}
     ${c.bands.length ? `<br><span class="small">Speelt in ${c.bands.map(b => `<a href="/overleg/band/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine ? '' : `<span class="acts">${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
 }

@@ -88,6 +88,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("collecties.json", x.Docs["collecties"])
 	o.json("opnames.json", x.Docs["recordings"])
 	o.json("fotos-en-videos.json", x.Docs["media"])
+	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
 	if err := o.close(); err != nil {
 		slog.Error("my export", "account", m.Account, "err", err)
 	}
@@ -114,6 +115,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        onder opnames/.
   fotos-en-videos.json je eigen foto's en video's, originelen onder
                        fotos-en-videos/.
+  samen-spelen.json    "Nog eens samen spelen" na een jam: wie jij
+                       aanvinkte, en met wie het van beide kanten kwam.
+                       Nooit wie jou aanvinkte als jij dat niet deed.
   profiel/             je profielfoto per band.
 
 Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-
