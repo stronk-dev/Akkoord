@@ -211,7 +211,8 @@ func (s *Store) PersonBlocks(ctx context.Context, acct int64) ([]PersonBlock, er
 // KnowsMember: may acct (through any of its bands) point at member at all?
 // Its band is listed in the directory, shares a space with one of acct's
 // bands or is one of them, the two exchanged a contact request, or they
-// shared a line-up at a jam (samen.go: so a co-player can be blocked). Anything
+// shared a line-up at a jam (samen.go: so a co-player can be blocked), or
+// they have a 1-on-1 (gesprekken.go). Anything
 // else answers like a missing member (no probing of member ids).
 func (s *Store) KnowsMember(ctx context.Context, acct, member int64) bool {
 	var ok bool
@@ -220,7 +221,8 @@ func (s *Store) KnowsMember(ctx context.Context, acct, member int64) bool {
 			OR EXISTS(SELECT 1 FROM members x WHERE x.account_id = ?1 AND x.removed_at IS NULL AND (x.workspace_id = t.workspace_id
 				OR EXISTS(SELECT 1 FROM space_bands sx JOIN space_bands sy ON sy.space_id = sx.space_id WHERE sx.workspace_id = x.workspace_id AND sy.workspace_id = t.workspace_id)))
 			OR EXISTS(SELECT 1 FROM contact_requests c WHERE (c.from_account = ?1 AND c.to_member = t.id) OR (c.to_account = ?1 AND c.from_member = t.id))
-			OR EXISTS(SELECT 1 FROM samen_pairs p WHERE (p.a = ?1 AND p.b_member = t.id) OR (p.b = ?1 AND p.a_member = t.id))))`, acct, member).Scan(&ok)
+			OR EXISTS(SELECT 1 FROM samen_pairs p WHERE (p.a = ?1 AND p.b_member = t.id) OR (p.b = ?1 AND p.a_member = t.id))
+			OR EXISTS(SELECT 1 FROM direct_pairs d WHERE (d.a_account = ?1 AND d.b_member = t.id) OR (d.b_account = ?1 AND d.a_member = t.id))))`, acct, member).Scan(&ok)
 	return ok
 }
 
@@ -328,6 +330,7 @@ type Contact struct {
 	Text     string `json:"text"`
 	State    string `json:"state"`
 	Space    int64  `json:"space,omitempty"`
+	Conv     int64  `json:"conv,omitempty"` // accepted as a 1-on-1 ("Alleen wij tweeën", gesprekken.go)
 	At       int64  `json:"at"`
 	Incoming bool   `json:"incoming"`
 }
@@ -372,7 +375,7 @@ func (s *Store) CreateContact(ctx context.Context, from Member, to int64, body s
 func (s *Store) Contacts(ctx context.Context, acct int64) (in, out []Contact, err error) {
 	in, out = []Contact{}, []Contact{}
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, coalesce(fm.display_name || ' · ' || fw.name, ''), coalesce(fm.workspace_id, 0), coalesce(tm.display_name || ' · ' || tw.name, ''),
-			c.body, c.state, coalesce(c.space_id, 0), c.created_at, c.to_account = ?1
+			c.body, c.state, coalesce(c.space_id, 0), coalesce(c.conv_id, 0), c.created_at, c.to_account = ?1
 		FROM contact_requests c LEFT JOIN members fm ON fm.id = c.from_member LEFT JOIN workspaces fw ON fw.id = fm.workspace_id
 		LEFT JOIN members tm ON tm.id = c.to_member LEFT JOIN workspaces tw ON tw.id = tm.workspace_id
 		WHERE (c.to_account = ?1 AND c.state = 'pending') OR (c.from_account = ?1 AND c.state != 'withdrawn' AND (c.state = 'accepted' OR c.created_at > ?2))
@@ -383,7 +386,7 @@ func (s *Store) Contacts(ctx context.Context, acct int64) (in, out []Contact, er
 	defer rows.Close()
 	for rows.Next() {
 		var c Contact
-		if err := rows.Scan(&c.ID, &c.From, &c.FromBand, &c.To, &c.Text, &c.State, &c.Space, &c.At, &c.Incoming); err != nil {
+		if err := rows.Scan(&c.ID, &c.From, &c.FromBand, &c.To, &c.Text, &c.State, &c.Space, &c.Conv, &c.At, &c.Incoming); err != nil {
 			return nil, nil, err
 		}
 		if c.Incoming {
@@ -392,7 +395,7 @@ func (s *Store) Contacts(ctx context.Context, acct int64) (in, out []Contact, er
 		}
 		// The sender never learns an ignore, a block or a drop.
 		if c.State != "accepted" {
-			c.State, c.Space = "pending", 0
+			c.State, c.Space, c.Conv = "pending", 0, 0
 		}
 		c.From, c.FromBand = "", 0
 		out = append(out, c)
@@ -411,75 +414,95 @@ func (s *Store) contactFor(ctx context.Context, acct, id int64) (fromMember, fro
 }
 
 // DecideContact: the recipient (acct) accepts, ignores or blocks. Accept
-// opens a space between the two bands (or uses one they already share),
-// with the request as the first message in its Algemeen; it returns the space.
-func (s *Store) DecideContact(ctx context.Context, acct, id int64, action string) (int64, error) {
+// goes through openPair with the recipient's choice (mode): a 1-on-1 between
+// the two people ("Alleen wij tweeën", the default) or a space between the
+// two bands; either way the request is the first message. The requester
+// sees which (Contacts: Conv or Space).
+func (s *Store) DecideContact(ctx context.Context, acct, id int64, action, mode string) (Pair, error) {
 	fromMember, fromAcct, toMember, state, body, err := s.contactFor(ctx, acct, id)
 	if err != nil {
-		return 0, err
+		return Pair{}, err
 	}
 	if state != "pending" {
-		return 0, ErrConflict
+		return Pair{}, ErrConflict
 	}
 	now := s.clock()
 	switch action {
 	case "ignore":
 		_, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'ignored', decided_at = ? WHERE id = ? AND state = 'pending'`, now, id)
-		return 0, err
+		return Pair{}, err
 	case "block":
 		if fromMember == 0 {
 			_, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'blocked', decided_at = ? WHERE id = ?`, now, id)
-			return 0, err
+			return Pair{}, err
 		}
 		_, err := s.BlockPerson(ctx, acct, fromMember)
-		return 0, err
+		return Pair{}, err
 	case "accept":
 	default:
-		return 0, ErrBadChoice
+		return Pair{}, ErrBadChoice
 	}
 	if fromMember == 0 || toMember == 0 {
-		return 0, ErrNotFound // the sender left that band meanwhile
+		return Pair{}, ErrNotFound // the sender left that band meanwhile
 	}
 	_ = fromAcct
-	space, err := s.openPairSpace(ctx, fromMember, toMember, body)
+	p, err := s.openPair(ctx, fromMember, toMember, body, mode)
 	if err != nil {
-		return 0, err
+		return Pair{}, err
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'accepted', decided_at = ?, space_id = ? WHERE id = ?`, now, space, id); err != nil {
-		return 0, err
+	if _, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'accepted', decided_at = ?, space_id = ?, conv_id = ? WHERE id = ?`,
+		now, nullable(p.Space), nullable(p.directConv()), id); err != nil {
+		return Pair{}, err
 	}
-	return space, nil
+	return p, nil
 }
 
-// openPairSpace: an accepted first contact between two people (a contact
-// request, a prikbord reaction, mutual Interesse). It opens a space between
-// their two bands (or uses one they already share) with body as the first
-// message of its Algemeen, written by fromMember, and returns the space.
-// toMember's band makes the space. ErrBlocked when the bands blocked each
-// other; ErrNotFound when either left their band.
-func (s *Store) openPairSpace(ctx context.Context, fromMember, toMember int64, body string) (int64, error) {
-	var fromWS, toWS int64
-	var fromName, toName, fromBand, toBand string
-	if err := s.DB.QueryRowContext(ctx, `SELECT f.workspace_id, f.display_name, fw.name, t.workspace_id, t.display_name, tw.name
-		FROM members f JOIN workspaces fw ON fw.id = f.workspace_id, members t JOIN workspaces tw ON tw.id = t.workspace_id
-		WHERE f.id = ? AND t.id = ? AND f.removed_at IS NULL AND t.removed_at IS NULL`, fromMember, toMember).Scan(&fromWS, &fromName, &fromBand, &toWS, &toName, &toBand); err != nil {
-		return 0, ErrNotFound
+// directConv: the 1-on-1 of a Pair (0 for a space).
+func (p Pair) directConv() int64 {
+	if p.Mode == PairOnly {
+		return p.Conv
 	}
-	if bl, err := s.blocked(ctx, fromWS, toWS); err != nil || bl {
-		return 0, errors.Join(err, ErrBlocked)
+	return 0
+}
+
+// openPair: an accepted first contact between two people (a contact
+// request, a prikbord reaction, mutual Interesse, a samen-spelen match):
+// the single reveal point. The person who takes the step picks the mode:
+//
+//   - PairOnly ("Alleen wij tweeën", also for ""): the 1-on-1 between the
+//     two accounts (gesprekken.go), opened or reused, with body as its
+//     message by fromMember. No band member reads it.
+//   - PairBands ("Met onze bands"): a space between their two bands (or
+//     one they already share) with body as the first message of its
+//     Algemeen, written by fromMember. toMember's band makes the space.
+//
+// ErrBlocked when the bands blocked each other; ErrNotFound when either
+// left their band.
+func (s *Store) openPair(ctx context.Context, fromMember, toMember int64, body, mode string) (Pair, error) {
+	from, to, err := s.pairMembers(ctx, fromMember, toMember)
+	if err != nil {
+		return Pair{}, err
 	}
+	switch mode {
+	case "", PairOnly:
+		conv, err := s.openDirect(ctx, from, to, body)
+		return Pair{Conv: conv, Mode: PairOnly}, err
+	case PairBands:
+	default:
+		return Pair{}, ErrBadChoice
+	}
+	fromWS, toWS := from.Workspace.ID, to.Workspace.ID
 	var space int64
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return Pair{}, err
 	}
 	defer tx.Rollback()
 	tx.QueryRowContext(ctx, `SELECT x.space_id FROM space_bands x JOIN space_bands y ON y.space_id = x.space_id WHERE x.workspace_id = ? AND y.workspace_id = ? ORDER BY x.space_id LIMIT 1`, toWS, fromWS).Scan(&space)
 	if space == 0 {
-		me := Member{ID: toMember, DisplayName: toName, Workspace: Workspace{ID: toWS, Name: toBand}}
-		space, err = s.createSpace(ctx, tx, me, cut(fromName+" · "+fromBand+" & "+toName+" · "+toBand, 80), fromWS, Member{ID: fromMember, DisplayName: fromName})
+		space, err = s.createSpace(ctx, tx, to, cut(from.DisplayName+" · "+from.Workspace.Name+" & "+to.DisplayName+" · "+to.Workspace.Name, 80), fromWS, from)
 		if err != nil {
-			return 0, err
+			return Pair{}, err
 		}
 	}
 	// The first contact opens the conversation, written by its sender.
@@ -488,17 +511,17 @@ func (s *Store) openPairSpace(ctx context.Context, fromMember, toMember int64, b
 	if conv != 0 {
 		ms := nowMS()
 		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, body, created_at, updated_at) VALUES (?,?,?,?,?,?)`, conv, fromWS, fromMember, body, ms, ms); err != nil {
-			return 0, err
+			return Pair{}, err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET last_at = ? WHERE id = ?`, ms, conv); err != nil {
-			return 0, err
+			return Pair{}, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return Pair{}, err
 	}
-	s.notifyBands(ctx, space, Member{ID: toMember, Workspace: Workspace{ID: toWS}}, "space", map[string]int64{"space_id": space})
-	return space, nil
+	s.notifyBands(ctx, space, to, "space", map[string]int64{"space_id": space})
+	return Pair{Space: space, Conv: conv, Mode: PairBands}, nil
 }
 
 // WithdrawContact: the sender takes a request back.

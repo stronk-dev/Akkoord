@@ -91,6 +91,7 @@ type Post struct {
 	Interested bool  `json:"interested,omitempty"` // my band showed Interesse
 	Mutual     bool  `json:"mutual,omitempty"`     // and it is mutual
 	Space      int64 `json:"space,omitempty"`      // the space it opened (mutual or accepted)
+	Conv       int64 `json:"conv,omitempty"`       // or the 1-on-1 (gesprekken.go), when the viewer is one of its two
 
 	acct, member int64
 }
@@ -339,22 +340,22 @@ func (s *Store) ownerView(ctx context.Context, p *Post) {
 func (s *Store) viewerState(ctx context.Context, p *Post, v Member) {
 	if p.Band != 0 {
 		p.Full = s.openReactions(ctx, p.ID) >= ReactionCap
-		var space sql.NullInt64
+		var space, conv sql.NullInt64
 		var state string
-		if s.DB.QueryRowContext(ctx, `SELECT state, space_id FROM prikbord_reactions WHERE post_id = ? AND account_id = ? AND state != 'withdrawn'`, p.ID, v.Account).Scan(&state, &space) == nil {
+		if s.DB.QueryRowContext(ctx, `SELECT state, space_id, conv_id FROM prikbord_reactions WHERE post_id = ? AND account_id = ? AND state != 'withdrawn'`, p.ID, v.Account).Scan(&state, &space, &conv) == nil {
 			p.Reacted = true
 			if state == "accepted" {
-				p.Space = space.Int64
+				p.Space, p.Conv = space.Int64, s.directFor(ctx, conv.Int64, v.Account)
 			}
 		}
 		return
 	}
 	var state string
-	var space sql.NullInt64
-	if s.DB.QueryRowContext(ctx, `SELECT state, space_id FROM prikbord_interest WHERE post_id = ? AND workspace_id = ? AND state != 'withdrawn'`, p.ID, v.Workspace.ID).Scan(&state, &space) == nil {
+	var space, conv sql.NullInt64
+	if s.DB.QueryRowContext(ctx, `SELECT state, space_id, conv_id FROM prikbord_interest WHERE post_id = ? AND workspace_id = ? AND state != 'withdrawn'`, p.ID, v.Workspace.ID).Scan(&state, &space, &conv) == nil {
 		p.Interested = true
 		if state == "mutual" {
-			p.Mutual, p.Space = true, space.Int64
+			p.Mutual, p.Space, p.Conv = true, space.Int64, s.directFor(ctx, conv.Int64, v.Account)
 		}
 	}
 }
@@ -508,6 +509,8 @@ type PostReaction struct {
 	Text   string `json:"text"`
 	State  string `json:"state"` // open | accepted
 	Space  int64  `json:"space,omitempty"`
+	Conv   int64  `json:"conv,omitempty"`   // accepted as a 1-on-1: its id, for the two people in it only
+	Direct bool   `json:"direct,omitempty"` // accepted as a 1-on-1 (whoever looks)
 	At     int64  `json:"at"`
 }
 
@@ -559,7 +562,7 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 	if err != nil || p.Band == 0 {
 		return nil, ErrNotFound
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.member_id, 0), coalesce(m.display_name || ' · ' || w.name, ''), r.body, r.state, coalesce(r.space_id, 0), r.created_at, r.account_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.member_id, 0), coalesce(m.display_name || ' · ' || w.name, ''), r.body, r.state, coalesce(r.space_id, 0), coalesce(r.conv_id, 0), r.created_at, r.account_id
 		FROM prikbord_reactions r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id
 		WHERE r.post_id = ? AND r.state IN ('open', 'accepted') ORDER BY r.id`, id)
 	if err != nil {
@@ -572,7 +575,7 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 	var all []row
 	for rows.Next() {
 		var x row
-		if err := rows.Scan(&x.ID, &x.Member, &x.Who, &x.Text, &x.State, &x.Space, &x.At, &x.acct); err != nil {
+		if err := rows.Scan(&x.ID, &x.Member, &x.Who, &x.Text, &x.State, &x.Space, &x.Conv, &x.At, &x.acct); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -584,50 +587,53 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 		if s.MinorAccount(ctx, x.acct) || s.BlockedBy(ctx, v.Account, x.acct) {
 			continue
 		}
+		x.Direct = x.Conv != 0
+		x.Conv = s.directFor(ctx, x.Conv, v.Account)
 		out = append(out, x.PostReaction)
 	}
 	return out, nil
 }
 
-// DecideReaction: a lid of the post's band accepts (a space opens between
-// the two bands with the reaction as its first message, recorded as an
-// accepted contact request) or ignores it (silent; frees a slot).
-func (s *Store) DecideReaction(ctx context.Context, v Member, id int64, action string) (int64, error) {
+// DecideReaction: a lid of the post's band accepts (openPair with the lid's
+// choice: a 1-on-1 between the lid and the reactor, or a space between the
+// two bands; the reaction is its first message, recorded as an accepted
+// contact request) or ignores it (silent; frees a slot).
+func (s *Store) DecideReaction(ctx context.Context, v Member, id int64, action, mode string) (Pair, error) {
 	var post, member, acct int64
 	var state, body string
 	if err := s.DB.QueryRowContext(ctx, `SELECT post_id, coalesce(member_id, 0), account_id, state, body FROM prikbord_reactions WHERE id = ?`, id).Scan(&post, &member, &acct, &state, &body); err != nil {
-		return 0, ErrNotFound
+		return Pair{}, ErrNotFound
 	}
 	p, err := s.ownedPost(ctx, v, post)
 	if err != nil || p.Band == 0 || state == "dropped" || state == "withdrawn" {
-		return 0, ErrNotFound
+		return Pair{}, ErrNotFound
 	}
 	if state != "open" {
-		return 0, ErrConflict
+		return Pair{}, ErrConflict
 	}
 	now := s.clock()
 	switch action {
 	case "ignore":
 		_, err := s.DB.ExecContext(ctx, `UPDATE prikbord_reactions SET state = 'ignored', decided_at = ? WHERE id = ? AND state = 'open'`, now, id)
-		return 0, err
+		return Pair{}, err
 	case "accept":
 	default:
-		return 0, ErrBadChoice
+		return Pair{}, ErrBadChoice
 	}
 	if member == 0 {
-		return 0, ErrNotFound // the reactor left that band meanwhile
+		return Pair{}, ErrNotFound // the reactor left that band meanwhile
 	}
-	space, err := s.openPairSpace(ctx, member, v.ID, body)
+	pr, err := s.openPair(ctx, member, v.ID, body, mode)
 	if err != nil {
-		return 0, err
+		return Pair{}, err
 	}
-	s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, space_id, created_at, decided_at) VALUES (?,?,?,?,?,'accepted',?,?,?)`,
-		member, acct, v.ID, v.Account, body, space, now, now)
-	if _, err := s.DB.ExecContext(ctx, `UPDATE prikbord_reactions SET state = 'accepted', decided_at = ?, space_id = ? WHERE id = ?`, now, space, id); err != nil {
-		return 0, err
+	s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, space_id, conv_id, created_at, decided_at) VALUES (?,?,?,?,?,'accepted',?,?,?,?)`,
+		member, acct, v.ID, v.Account, body, nullable(pr.Space), nullable(pr.directConv()), now, now)
+	if _, err := s.DB.ExecContext(ctx, `UPDATE prikbord_reactions SET state = 'accepted', decided_at = ?, space_id = ?, conv_id = ? WHERE id = ?`, now, nullable(pr.Space), nullable(pr.directConv()), id); err != nil {
+		return Pair{}, err
 	}
 	s.prikNotice(ctx, acct, "accepted", p.BandName, p)
-	return space, nil
+	return pr, nil
 }
 
 // WithdrawReaction: the reactor takes theirs back (it frees a slot).
@@ -656,6 +662,7 @@ type Interest struct {
 	Band       string   `json:"band,omitempty"`  // mutual only
 	Who        string   `json:"who,omitempty"`   // mutual only: "Naam · Band" who tapped
 	Space      int64    `json:"space,omitempty"`
+	Conv       int64    `json:"conv,omitempty"` // mutual as a 1-on-1 (gesprekken.go)
 	At         int64    `json:"at"`
 }
 
@@ -725,7 +732,7 @@ func (s *Store) Interests(ctx context.Context, v Member, id int64) ([]Interest, 
 	if err != nil || p.Band != 0 {
 		return nil, ErrNotFound
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.state, i.workspace_id, w.name, coalesce(m.display_name || ' · ' || w.name, ''), i.account_id, coalesce(i.about_post, 0), coalesce(i.space_id, 0), i.created_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.state, i.workspace_id, w.name, coalesce(m.display_name || ' · ' || w.name, ''), i.account_id, coalesce(i.about_post, 0), coalesce(i.space_id, 0), coalesce(i.conv_id, 0), i.created_at
 		FROM prikbord_interest i JOIN workspaces w ON w.id = i.workspace_id LEFT JOIN members m ON m.id = i.member_id
 		WHERE i.post_id = ? AND i.state IN ('open', 'mutual') ORDER BY i.id`, id)
 	if err != nil {
@@ -738,7 +745,7 @@ func (s *Store) Interests(ctx context.Context, v Member, id int64) ([]Interest, 
 	var all []row
 	for rows.Next() {
 		var x row
-		if err := rows.Scan(&x.ID, &x.State, &x.ws, &x.Band, &x.Who, &x.acct, &x.about, &x.Space, &x.At); err != nil {
+		if err := rows.Scan(&x.ID, &x.State, &x.ws, &x.Band, &x.Who, &x.acct, &x.about, &x.Space, &x.Conv, &x.At); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -762,8 +769,9 @@ func (s *Store) Interests(ctx context.Context, v Member, id int64) ([]Interest, 
 				it.About = &a
 			}
 		}
+		it.Conv = s.directFor(ctx, it.Conv, v.Account)
 		if it.State != "mutual" {
-			it.Band, it.Who, it.Space = "", "", 0
+			it.Band, it.Who, it.Space, it.Conv = "", "", 0, 0
 		} else if it.About != nil {
 			it.About.Band, it.About.BandName = x.ws, x.Band
 		}
@@ -773,28 +781,29 @@ func (s *Store) Interests(ctx context.Context, v Member, id int64) ([]Interest, 
 }
 
 // AnswerInterest: the person taps Interesse back on interest id, speaking
-// from their member hat (one of their bands). Now it is mutual: a space opens
-// between the two bands (the band's first message, recorded as an accepted
-// contact request) and both sides see names. It returns the space.
-func (s *Store) AnswerInterest(ctx context.Context, v Member, id, hat int64) (int64, error) {
+// from their member hat (one of their bands). Now it is mutual: openPair with
+// the person's choice opens a 1-on-1 with the band member who tapped
+// Interesse, or a space between the two bands (the band's first message,
+// recorded as an accepted contact request), and both sides see names.
+func (s *Store) AnswerInterest(ctx context.Context, v Member, id, hat int64, mode string) (Pair, error) {
 	var post, ws, member, acct, to int64
 	var state string
 	if err := s.DB.QueryRowContext(ctx, `SELECT post_id, workspace_id, coalesce(member_id, 0), account_id, to_account, state FROM prikbord_interest WHERE id = ?`, id).
 		Scan(&post, &ws, &member, &acct, &to, &state); err != nil || to != v.Account || (state != "open" && state != "mutual") {
-		return 0, ErrNotFound
+		return Pair{}, ErrNotFound
 	}
 	p, err := s.ownedPost(ctx, v, post)
 	if err != nil || p.Band != 0 {
-		return 0, ErrNotFound
+		return Pair{}, ErrNotFound
 	}
 	if state == "mutual" {
-		return 0, ErrConflict
+		return Pair{}, ErrConflict
 	}
 	if !p.Live(s.clock()) {
-		return 0, ErrPostClosed
+		return Pair{}, ErrPostClosed
 	}
 	if s.BlockedBy(ctx, v.Account, acct) || s.BlockedBy(ctx, acct, v.Account) || member == 0 {
-		return 0, ErrNotFound
+		return Pair{}, ErrNotFound
 	}
 	if hat == 0 {
 		hat = v.ID
@@ -802,18 +811,18 @@ func (s *Store) AnswerInterest(ctx context.Context, v Member, id, hat int64) (in
 	var ok bool
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND account_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller'))`, hat, v.Account).Scan(&ok)
 	if !ok {
-		return 0, ErrBadChoice
+		return Pair{}, ErrBadChoice
 	}
 	body := "Hoi! We hebben elkaar gevonden via het prikbord (" + PostTitle(p) + ")."
-	space, err := s.openPairSpace(ctx, member, hat, body)
+	pr, err := s.openPair(ctx, member, hat, body, mode)
 	if err != nil {
-		return 0, err
+		return Pair{}, err
 	}
 	now := s.clock()
-	s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, space_id, created_at, decided_at) VALUES (?,?,?,?,?,'accepted',?,?,?)`,
-		member, acct, hat, v.Account, body, space, now, now)
-	if _, err := s.DB.ExecContext(ctx, `UPDATE prikbord_interest SET state = 'mutual', mutual_at = ?, space_id = ? WHERE id = ?`, now, space, id); err != nil {
-		return 0, err
+	s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, space_id, conv_id, created_at, decided_at) VALUES (?,?,?,?,?,'accepted',?,?,?,?)`,
+		member, acct, hat, v.Account, body, nullable(pr.Space), nullable(pr.directConv()), now, now)
+	if _, err := s.DB.ExecContext(ctx, `UPDATE prikbord_interest SET state = 'mutual', mutual_at = ?, space_id = ?, conv_id = ? WHERE id = ?`, now, nullable(pr.Space), nullable(pr.directConv()), id); err != nil {
+		return Pair{}, err
 	}
 	var bandName string
 	s.DB.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id = ?`, ws).Scan(&bandName)
@@ -824,7 +833,7 @@ func (s *Store) AnswerInterest(ctx context.Context, v Member, id, hat int64) (in
 			s.prikNotice(ctx, a, "mutual", c.Name, p)
 		}
 	}
-	return space, nil
+	return pr, nil
 }
 
 // ---------- saved searches ----------

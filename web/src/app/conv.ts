@@ -45,7 +45,11 @@ export interface Msg {
   as_band?: boolean; hidden_reason?: string; // pleinen: posted as the band; why a moderator hid it (the author sees it)
   pic?: string; // pleinen: the author's picture (or the band logo), a message-scoped URL
 }
-export interface ConvInfo { id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number; plein?: number }
+export interface ConvInfo {
+  id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number; plein?: number;
+  /** A 1-on-1 across bands (scope direct): my hat there (the member I speak as, in every band), the other's "Naam · Band" and hat, the space opened later, the other left Akkoord. */
+  self?: number; other?: string; other_member?: number; band_space?: number; gone?: boolean;
+}
 export interface Person { id: number; name: string; band?: string; avatar?: number }
 
 export interface ConvOpts {
@@ -134,6 +138,8 @@ class View implements ConvView {
 
   conv() { return this.info }
   messages() { return this.list }
+  /** Who "me" is here: my hat in a 1-on-1 (the same in every band), else the band member. */
+  meId() { return this.info?.self || app.me?.id || 0 }
   ta() { return this.el.querySelector<HTMLTextAreaElement>('.cvf textarea') }
 
   async reload() {
@@ -161,14 +167,14 @@ class View implements ConvView {
   }
 
   shell() {
-    const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang' && full(); // aanhang cards nothing
+    const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang' && c.scope !== 'direct' && full(); // aanhang cards nothing; a 1-on-1 is text only (band material stays in the band)
     const draft = (() => { try { return localStorage.getItem(this.draftKey) ?? '' } catch { return '' } })();
     this.el.innerHTML = `<div class="cv" data-conv="${c.id}">
       <div class="cvtop"></div>
       <ol class="cvl" role="log" aria-label="Berichten" tabindex="0"></ol>
       <div class="cvdock">
         <button type="button" class="cvjump" data-a="latest" hidden>${icon('down')} <span>Naar nieuwste</span></button>
-        ${closed ? `<p class="small cvclosed">${icon('archive')} Gearchiveerd: er kan niets meer bij.</p>` : `<form class="cvf" aria-label="Bericht schrijven">
+        ${closed ? `<p class="small cvclosed">${icon('archive')} ${c.gone ? 'Deze persoon gebruikt Akkoord niet meer: er kan niets meer bij.' : 'Gearchiveerd: er kan niets meer bij.'}</p>` : `<form class="cvf" aria-label="Bericht schrijven">
           ${this.o.composerTop?.() ?? ''}
           <div class="cvctx" hidden></div>
           <div class="cvbox">
@@ -213,7 +219,7 @@ class View implements ConvView {
     this.pending = false;
     const top = this.el.querySelector<HTMLElement>('.cvtop')!;
     top.innerHTML = this.more ? `<button type="button" class="sm cvmore" data-a="older">Oudere berichten</button>` : '';
-    const nu = firstUnread(this.list, this.readAt, app.me?.id ?? 0);
+    const nu = firstUnread(this.list, this.readAt, this.meId());
     const focused = f && ul.contains(f) ? (f.closest<HTMLElement>('li[data-c]')?.dataset.c ?? '') : '';
     let out = '', day = '';
     this.list.forEach((m, i) => {
@@ -252,12 +258,12 @@ class View implements ConvView {
 
   mentionsMe(m: Msg) {
     const me = app.me;
-    if (!me || m.author === me.id || m.deleted) return false;
+    if (!me || m.author === this.meId() || m.deleted) return false;
     return new RegExp('(^|[^\\p{L}\\p{N}])@' + me.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu').test(m.body);
   }
 
   msgHtml(m: Msg, cont: boolean): string {
-    const me = app.me?.id ?? 0, mine = m.author === me && !m.deleted;
+    const me = this.meId(), mine = m.author === me && !m.deleted;
     const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
@@ -328,7 +334,7 @@ class View implements ConvView {
     if (!r.ok) { if (r.status === 404) this.reload(); return }
     if (!r.j.messages.length) return;
     const atEnd = this.nearEnd();
-    const fresh = r.j.messages.filter(m => !this.list.some(x => x.id === m.id) && m.author !== app.me?.id && m.id > (this.list.at(-1)?.id ?? 0)).length;
+    const fresh = r.j.messages.filter(m => !this.list.some(x => x.id === m.id) && m.author !== this.meId() && m.id > (this.list.at(-1)?.id ?? 0)).length;
     this.list = mergeMessages(this.list, r.j.messages);
     this.track(r.j.messages);
     this.redraw();
@@ -363,7 +369,7 @@ class View implements ConvView {
     const q = mentionQuery(ta.value, caret);
     if (!q) { if (this.ac) { this.ac = null; this.drawAc() } return }
     const ps = await this.loadPeople();
-    const list = mentionMatches(ps.filter(p => p.id !== app.me?.id), q.q);
+    const list = mentionMatches(ps.filter(p => p.id !== this.meId()), q.q);
     this.ac = list.length ? { kind: 'mention', ...q, list, i: 0 } : null;
     this.drawAc();
   }
@@ -455,7 +461,7 @@ class View implements ConvView {
     if (e.key === 'Escape' && (this.replyTo || this.card)) { e.preventDefault(); this.replyTo = null; this.card = null; this.drawCtx(); return }
     // Up in an empty composer edits your last message (Slack, Discord).
     if (e.key === 'ArrowUp' && !ta.value && !mod && !e.shiftKey) {
-      const last = [...this.list].reverse().find(m => m.author === app.me?.id && !m.deleted);
+      const last = [...this.list].reverse().find(m => m.author === this.meId() && !m.deleted);
       if (last) { e.preventDefault(); this.edit(last); return }
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (!touch() || mod)) {
@@ -523,7 +529,7 @@ class View implements ConvView {
     if (e.key === 'Escape') { e.preventDefault(); this.ta()?.focus(); return }
     if (!m || t !== cur) return;
     if (e.key === 'r' || e.key === 'Enter') { e.preventDefault(); this.reply(m) }
-    else if (e.key === 'e' && m.author === app.me?.id && !m.deleted) { e.preventDefault(); this.edit(m) }
+    else if (e.key === 'e' && m.author === this.meId() && !m.deleted) { e.preventDefault(); this.edit(m) }
   }
 
   edit(m: Msg) {
@@ -636,7 +642,7 @@ class View implements ConvView {
 
 /** The message menu (right click, long press, or the ⋯ button). */
 function items(v: View, m: Msg): CtxItem[] {
-  const mine = m.author === app.me?.id;
+  const mine = m.author === v.meId();
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
   const out: CtxItem[] = [
     { label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), 'Reageren met een emoji') } },

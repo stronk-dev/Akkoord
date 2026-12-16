@@ -103,6 +103,13 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 		refs["space_id"] = c.Space
 	}
 	done := map[int64]bool{m.ID: true}
+	if c.Scope == ScopeDirect { // a 1-on-1: someone who blocked the writer no longer has it (gesprekken.go)
+		for _, p := range people {
+			if a := s.MemberAccount(ctx, p.ID); a != 0 && s.BlockedBy(ctx, a, m.Account) {
+				done[p.ID] = true
+			}
+		}
+	}
 	var out []int64
 	for _, id := range Mentions(msg.Body, people) {
 		if !done[id] {

@@ -225,6 +225,7 @@ type SamenPerson struct {
 	Mutual     bool   `json:"mutual"`
 	Hidden     bool   `json:"hidden,omitempty"` // acct hid the hint for themselves
 	Space      int64  `json:"space,omitempty"`  // their contact's space (mutual only)
+	Conv       int64  `json:"conv,omitempty"`   // or their 1-on-1 (gesprekken.go), when that is how they got in touch
 	account    int64
 	myMember   int64
 }
@@ -274,11 +275,11 @@ func (s *Store) SamenPeople(ctx context.Context, e SceneEvent, acct int64) ([]Sa
 		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM samen_ticks WHERE event_id = ? AND from_account = ? AND to_account = ?)`, e.ID, acct, p.account).Scan(&p.Ticked)
 		a, b := order(acct, p.account)
 		var ah, bh bool
-		var space sql.NullInt64
-		if err := s.DB.QueryRowContext(ctx, `SELECT a_hidden, b_hidden, space_id FROM samen_matches WHERE a = ? AND b = ?`, a, b).Scan(&ah, &bh, &space); err == nil {
+		var space, conv sql.NullInt64
+		if err := s.DB.QueryRowContext(ctx, `SELECT a_hidden, b_hidden, space_id, conv_id FROM samen_matches WHERE a = ? AND b = ?`, a, b).Scan(&ah, &bh, &space, &conv); err == nil {
 			p.Mutual = true
 			p.Hidden = map[bool]bool{true: ah, false: bh}[a == acct]
-			p.Space = space.Int64
+			p.Space, p.Conv = space.Int64, conv.Int64
 		}
 		out = append(out, p)
 	}
@@ -392,44 +393,57 @@ func (s *Store) SamenHide(ctx context.Context, e SceneEvent, acct, member int64,
 }
 
 // SamenTarget: the other side of a mutual pair at e, for getting in touch:
-// acct's profile at the event, the other's member and account, and the
-// space their contact already opened (0: none yet).
-func (s *Store) SamenTarget(ctx context.Context, e SceneEvent, acct, member int64) (mine, theirs, other, space int64, err error) {
+// acct's profile at the event, the other's member and account, and where
+// their contact already went (a space or a 1-on-1; zero: not yet).
+func (s *Store) SamenTarget(ctx context.Context, e SceneEvent, acct, member int64) (mine, theirs, other int64, went Pair, err error) {
 	p, err := s.samenPerson(ctx, e, acct, member)
 	if err != nil {
-		return 0, 0, 0, 0, err
+		return 0, 0, 0, Pair{}, err
 	}
 	if !p.Mutual {
-		return 0, 0, 0, 0, ErrNotFound
+		return 0, 0, 0, Pair{}, ErrNotFound
 	}
-	return p.myMember, p.Member, p.account, p.Space, nil
+	went = Pair{Space: p.Space, Mode: PairBands}
+	if p.Conv != 0 {
+		went = Pair{Conv: p.Conv, Mode: PairOnly}
+	}
+	return p.myMember, p.Member, p.account, went, nil
 }
 
 // SamenContact: a mutual pair gets in touch. Both already said yes, so
-// there is no request step: openPairSpace (trust.go, also the prikbord's
-// reveal) opens a space between their bands (or uses one they share) with
-// text as the first message, written by acct's profile at the event.
-// Returns the space.
-func (s *Store) SamenContact(ctx context.Context, e SceneEvent, acct, member int64, text string) (int64, error) {
-	mine, theirs, other, space, err := s.SamenTarget(ctx, e, acct, member)
+// there is no request step: openPair (trust.go, also the prikbord's reveal
+// and accepted contact requests) opens what acct picked (mode): a 1-on-1
+// or a space between their bands, with text as the first message, written
+// by acct's profile at the event. When they already got in touch, that
+// place is returned as it is.
+func (s *Store) SamenContact(ctx context.Context, e SceneEvent, acct, member int64, text, mode string) (Pair, error) {
+	mine, theirs, other, went, err := s.SamenTarget(ctx, e, acct, member)
 	if err != nil {
-		return 0, err
+		return Pair{}, err
 	}
-	if space != 0 {
+	if went.Conv != 0 {
+		if hat, ok := s.DirectHat(ctx, went.Conv, acct); ok {
+			if _, err := s.Conv(ctx, hat, went.Conv); err == nil {
+				return went, nil
+			}
+		}
+	}
+	if went.Space != 0 {
 		var ok bool
-		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM space_bands x JOIN members m ON m.workspace_id = x.workspace_id WHERE x.space_id = ? AND m.id = ? AND m.removed_at IS NULL)`, space, mine).Scan(&ok)
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM space_bands x JOIN members m ON m.workspace_id = x.workspace_id WHERE x.space_id = ? AND m.id = ? AND m.removed_at IS NULL)`, went.Space, mine).Scan(&ok)
 		if ok {
-			return space, nil
+			s.DB.QueryRowContext(ctx, `SELECT id FROM conversations WHERE space_id = ? AND kind = 'channel' AND archived_at IS NULL ORDER BY id LIMIT 1`, went.Space).Scan(&went.Conv)
+			return went, nil
 		}
 	}
 	// The single reveal point shared with the prikbord (trust.go).
-	space, err = s.openPairSpace(ctx, mine, theirs, text)
+	p, err := s.openPair(ctx, mine, theirs, text, mode)
 	if err != nil {
-		return 0, err
+		return Pair{}, err
 	}
 	a, b := order(acct, other)
-	s.DB.ExecContext(ctx, `UPDATE samen_matches SET space_id = ? WHERE a = ? AND b = ?`, space, a, b)
-	return space, nil
+	s.DB.ExecContext(ctx, `UPDATE samen_matches SET space_id = ?, conv_id = ? WHERE a = ? AND b = ?`, nullable(p.Space), nullable(p.directConv()), a, b)
+	return p, nil
 }
 
 // PlayedWith: the accounts acct has a mutual "nog eens samen spelen" with,

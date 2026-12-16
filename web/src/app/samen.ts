@@ -8,8 +8,9 @@ import { esc, api, toast, inspector, closeInspector, band, here } from './core.t
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { switchTo } from './bands.ts';
+import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 
-export interface SamenPerson { member: number; name: string; band: string; instrument?: string; ticked: boolean; mutual: boolean; hidden?: boolean; space?: number }
+export interface SamenPerson { member: number; name: string; band: string; instrument?: string; ticked: boolean; mutual: boolean; hidden?: boolean; space?: number; conv?: number }
 export interface Samen { open: boolean; closes?: string; people: SamenPerson[] }
 
 const CSS = `
@@ -58,7 +59,7 @@ function row(p: SamenPerson, open: boolean) {
   let acts: string;
   if (p.mutual) {
     acts = `<span class="smboth">${icon('check')} Jullie allebei</span>
-      <button class="sm${p.space ? '' : ' pri'}" data-sm="contact" data-m="${p.member}">${icon('chat')} ${p.space ? 'Naar het gesprek' : 'Contact opnemen'}</button>
+      <button class="sm${p.space || p.conv ? '' : ' pri'}" data-sm="contact" data-m="${p.member}">${icon(p.space && !p.conv ? 'space' : 'chat')} ${p.conv ? 'Naar het gesprek' : p.space ? 'Naar de ruimte' : 'Contact opnemen'}</button>
       <button class="smlink" data-sm="hide" data-m="${p.member}" data-on="${p.hidden ? 0 : 1}" title="${p.hidden ? 'Toon' : 'Verberg'} &quot;Speelde al met je&quot; bij ${esc(p.name)}, alleen voor jou">${p.hidden ? 'Hint tonen' : 'Hint verbergen'}</button>`;
   } else {
     acts = `<button class="sm smtick" data-sm="tick" data-m="${p.member}" aria-pressed="${p.ticked}"${open ? '' : ' disabled'}><span class="box">${icon('check')}</span>Nog eens samen spelen</button>`;
@@ -112,10 +113,11 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
       return true;
     }
     case 'contact': {
-      if (p.space) { await contact(ev, p, ''); return true }
+      if (p.space || p.conv) { await contact(ev, p, '', 'pair'); return true }
       const box = inspector(`Contact met ${p.name}`);
       box.innerHTML = `<form class="form" id="smContact">
-        <p class="small">Jullie vinkten elkaar allebei aan, dus er is geen verzoek nodig. Er opent meteen een gedeelde ruimte tussen jouw band en ${esc(p.band)}, met jouw bericht als eerste. De leden en invallers van beide bands kunnen meelezen.</p>
+        <p class="small">Jullie vinkten elkaar allebei aan, dus er is geen verzoek nodig. Jouw bericht staat er als eerste in.</p>
+        ${pairFields({ other: `${p.name} · ${p.band}`, mine: 'jouw band', theirs: p.band })}
         <label class="field">Bericht <textarea name="text" rows="4" maxlength="500" required>Leuk gespeeld bij de jam! Zin om nog eens samen te spelen?</textarea></label>
         <div class="actions"><button class="pri" type="submit">${icon('send')} Versturen</button></div></form>`;
       const f = box.querySelector<HTMLFormElement>('#smContact')!;
@@ -123,7 +125,7 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
         e.preventDefault();
         const text = (f.elements.namedItem('text') as HTMLTextAreaElement).value.trim();
         if (!text) return;
-        await contact(ev, p, text);
+        await contact(ev, p, text, pairOf(f));
       };
       return true;
     }
@@ -131,14 +133,14 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
   return true;
 }
 
-async function contact(ev: number, p: SamenPerson, text: string) {
-  const r = await api<{ space: number; conv: number; band: string }>('POST', `/api/scene/events/${ev}/samen/${p.member}/contact`, { text: text || 'Hoi!' });
+async function contact(ev: number, p: SamenPerson, text: string, mode: 'pair' | 'bands') {
+  const r = await api<PairRes & { band: string }>('POST', `/api/scene/events/${ev}/samen/${p.member}/contact`, { text: text || 'Hoi!', mode });
   if (!r.ok) {
     toast(r.j?.message ?? (r.j?.band_blocked ? 'Dat lukt niet tussen jullie bands.' : 'Dat lukte niet.'), 5000, 'shake');
     return;
   }
   closeInspector();
-  const to = r.j.conv ? `/overleg/${r.j.conv}` : `/overleg/ruimte/${r.j.space}`;
+  const to = r.j.mode === 'bands' && r.j.conv ? `/overleg/${r.j.conv}` : pairPath(r.j); // a space: straight into its Algemeen
   if (r.j.band && r.j.band !== band()) switchTo(r.j.band, to);
   else go(to);
 }

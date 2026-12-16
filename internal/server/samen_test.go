@@ -298,7 +298,7 @@ func TestSamenRoundAndPrivacy(t *testing.T) {
 	if code := j.anna.do("POST", "/api/scene/events/"+itoa(j.ev.ID)+"/samen/"+itoa(j.ids["Sanne"])+"/contact", map[string]any{"text": "hoi"}, nil); code != 404 {
 		t.Fatalf("contact without a mutual = %d", code)
 	}
-	if code := j.sanne.do("POST", "/api/scene/events/"+itoa(j.ev.ID)+"/samen/"+itoa(j.ids["Piet"])+"/contact", map[string]any{"text": "Zin in een sessie?"}, &out); code != 200 || out.Space == 0 || out.Band == "" {
+	if code := j.sanne.do("POST", "/api/scene/events/"+itoa(j.ev.ID)+"/samen/"+itoa(j.ids["Piet"])+"/contact", map[string]any{"text": "Zin in een sessie?", "mode": "bands"}, &out); code != 200 || out.Space == 0 || out.Band == "" {
 		t.Fatalf("contact = %d %+v", code, out)
 	}
 	var again struct{ Space int64 }

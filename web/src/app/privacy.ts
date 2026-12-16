@@ -7,14 +7,15 @@
 // you do there (presence detail, live.ts; on by default). And the devices that
 // get browser notifications through a push service (notify.ts, push.go), each
 // removable.
-import { api, app, esc, toast, nav, arm } from './core.ts';
+import { api, app, esc, toast, arm } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, whereChanged } from './live.ts';
 import { KIND_LABEL, forgetDevice } from './notify.ts';
+import { choosePair, goPair, type PairRes } from './gesprek.ts';
 
 interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; minor?: boolean; probation_until?: number; frozen_until?: number }
 interface Block { member: number; name: string; at: number }
-interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; at: number; incoming: boolean }
+interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; conv?: number; at: number; incoming: boolean }
 interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[] }
 interface PushDevice { id: number; device: string; service: string; kinds: string[]; created_at: number; last_ok_at?: number; this?: boolean }
 
@@ -42,12 +43,12 @@ export async function showPrivacy(el: HTMLElement) {
     <h3>In je band</h3>
     <label class="pvsw"><input type="checkbox" id="pvWhere"${p.show_where ? ' checked' : ''}> <span><b>Laat mijn band zien waar ik ben in Akkoord</b><br><span class="small">Bovenin zien je bandgenoten welke pagina je open hebt (een liedje, setlijst, opname of kanaal, alleen als ze dat zelf ook kunnen openen) en of je bewerkt, meespeelt, opneemt of luistert. Staat dit uit, dan zien ze alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.</span></span></label>
     <h3>Verzoeken voor jou (${incoming.length})</h3>
-    ${incoming.length ? `<p class="small">Accepteren opent een gedeelde ruimte tussen jullie bands, met dit bericht als eerste: de leden en invallers van beide bands lezen mee.</p>` : ''}
-    <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}"><div class="grow"><b>${esc(c.from ?? '')}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span><p class="pvtext">${esc(c.text)}</p></div>
+    ${incoming.length ? `<p class="small">Bij Accepteren kies je: een gesprek met alleen jullie twee, of een gedeelde ruimte tussen jullie bands. Dit bericht staat er als eerste in.</p>` : ''}
+    <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}" data-from="${esc(c.from ?? '')}" data-to="${esc(c.to)}"><div class="grow"><b>${esc(c.from ?? '')}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span><p class="pvtext">${esc(c.text)}</p></div>
       <span class="acts"><button class="sm pri" data-pv="accept" data-id="${c.id}">Accepteren</button><button class="sm" data-pv="ignore" data-id="${c.id}">Negeren</button><button class="sm danger" data-pv="block" data-id="${c.id}">Blokkeren</button></span></li>`).join('') || '<li class="small">Geen open verzoeken.</li>'}</ul>
     <h3>Door jou verstuurd</h3>
     <ul class="tkcards" id="pvOut">${outgoing.map(c => `<li data-contact="${c.id}" data-state="${c.state}"><div class="grow"><b>${esc(c.to)}</b> <span class="small">${day(c.at)} · ${c.state === 'accepted' ? 'geaccepteerd' : 'verstuurd'}</span><p class="pvtext">${esc(c.text)}</p></div>
-      <span class="acts">${c.state === 'accepted' && c.space ? `<a class="btn sm" href="/overleg/ruimte/${c.space}">${icon('space')} Naar de ruimte</a>` : `<button class="sm" data-pv="withdraw" data-id="${c.id}">Intrekken</button>`}</span></li>`).join('') || '<li class="small">Nog niets verstuurd.</li>'}</ul>
+      <span class="acts">${c.state === 'accepted' && c.conv ? `<a class="btn sm" href="/overleg/${c.conv}">${icon('chat')} Naar het gesprek</a>` : c.state === 'accepted' && c.space ? `<a class="btn sm" href="/overleg/ruimte/${c.space}">${icon('space')} Naar de ruimte</a>` : c.state === 'accepted' ? '' : `<button class="sm" data-pv="withdraw" data-id="${c.id}">Intrekken</button>`}</span></li>`).join('') || '<li class="small">Nog niets verstuurd.</li>'}</ul>
     <h3>Meldingen via een pushdienst (${devices.length})</h3>
     <p class="small">Apparaten die een melding krijgen als Akkoord dicht is. Die gaat versleuteld via de pushdienst van de browsermaker: die ziet dat er iets binnenkomt, niet wat. Aanzetten doe je per apparaat onder Ik → Instellingen.</p>
     <ul class="tkcards" id="pvPush">${devices.map(d => `<li data-push="${d.id}"><span class="grow">${icon('bell')} <b>${esc(d.device || 'Browser')}</b>${d.this ? ' <span class="small">(dit apparaat)</span>' : ''}<br><span class="small">via ${esc(d.service)} · sinds ${new Date(d.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })} · ${esc(d.kinds.map(k => KIND_LABEL[k] ?? k).join(', '))}</span></span>
@@ -83,12 +84,15 @@ export function initPrivacy(visible: () => boolean) {
     const redraw = () => { if (root) showPrivacy(root) };
     switch (b.dataset.pv) {
       case 'accept': {
+        const li = b.closest<HTMLElement>('li'), from = li?.dataset.from ?? '', band = (s: string) => s.split(' · ').slice(1).join(' · ');
+        const mine = band(li?.dataset.to ?? '') || 'jouw band', theirs = band(from);
+        const mode = await choosePair({ title: `Verzoek van ${from} accepteren`, other: from, mine, theirs, ok: 'Accepteren' });
+        if (!mode) return;
         b.disabled = true;
-        const r = await api<{ space: number }>('POST', `/api/contact/${id}`, { action: 'accept' });
+        const r = await api<PairRes>('POST', `/api/contact/${id}`, { action: 'accept', mode });
         b.disabled = false;
         if (!r.ok) { toast(r.status === 409 && r.j?.band_blocked ? 'Jullie bands hebben elkaar geblokkeerd.' : 'Accepteren lukte niet.', 5000, 'shake'); redraw(); return }
-        toast('Geaccepteerd: jullie hebben nu een gedeelde ruimte.', 5000, 'nod');
-        nav(`/overleg/ruimte/${r.j.space}`);
+        goPair(r.j, toast);
         return;
       }
       case 'ignore': {
