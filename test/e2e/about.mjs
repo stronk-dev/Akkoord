@@ -167,6 +167,7 @@ try {
   check(await A.until(`return document.getElementById('vIk').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')`), 'phone: Meer → Ik opens Ik (Meer lit)', await A.ev(path));
   await A.go('/ik/agenda'); await A.until(`return document.querySelector('#ikTabs a.on')?.dataset.tab==='agenda'`);
   check(await A.ev(`return document.getElementById('vIk').scrollWidth<=document.getElementById('vIk').clientWidth+1`), 'phone: the Ik page fits the width');
+  check(await A.ev(`const t=document.querySelector('#whoBtn .whot'),b=document.querySelector('#bandBtn');return !!t&&!t.offsetWidth&&b.scrollWidth<=b.clientWidth+1&&document.getElementById('whoBtn').getAttribute('aria-label').startsWith('Ik: ')`), 'phone: header shows your picture without your name, so the band name is not cut off');
   await shot(A, 'ik-agenda-390');
   await A.size(1440, 900);
 
