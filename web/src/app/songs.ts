@@ -148,7 +148,7 @@ interface MyView { semis: number; capo: number | null }
 let mine: MyView = { semis: 0, capo: null };
 const mineOn = () => !!mine.semis || mine.capo !== null;
 /** Proberen: a band transpose being tried. The editor shows `after` (read-only) until Terug or Toepassen. */
-let trying: { semis: number; before: string; after: string; chords: Grip[] } | null = null;
+let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab } } | null = null;
 const fmtSemis = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
 const bandKind = () => cur?.kind === 'band' && !!app.me;
 
@@ -542,14 +542,17 @@ async function tryStart() {
   const chords = sheet.chords.length ? transposeSheet(sheet.chords, parseSong(before).chords, parseSong(after).chords, mine.semis) : sheet.chords;
   trying = { semis: mine.semis, before, after, chords };
   src().value = after;
-  if (!view.edit || view.tab !== 'text') setPanes({ edit: true, tab: 'text' });
+  // The trial opens the editor; Terug and Toepassen give back the panes from before.
+  if (!view.edit || view.tab !== 'text') { trying.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
   setDiff(before); rerender(); drawMine();
   $('tryApply').focus({ preventScroll: true });
 }
 function tryEnd() {
   if (!trying) return;
+  const panes = trying.panes;
   src().value = trying.before; trying = null;
   setDiff(null); rerender(); drawMine();
+  if (panes) setPanes(panes);
 }
 /** Toepassen: one labelled revision with text and grips, my view back to 0, and an undo toast. */
 async function tryApply() {
@@ -557,6 +560,7 @@ async function tryApply() {
   if (!t || !c) return;
   const label = `Getransponeerd ${fmtSemis(t.semis)}`, beforeChords = sheet.chords;
   trying = null; setDiff(null);
+  if (t.panes) setPanes(t.panes);
   src().value = t.after; dirty = true;
   const keep = mine.capo;
   if (c.kind === 'local') {
