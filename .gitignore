@@ -7,6 +7,9 @@
 /akkoord-brand.zip
 .claude/
 /local-tools/
+/tools/stems/__pycache__/
+/tools/stems/*.onnx
+/tools/stems/.venv/
 
 /internal/catalog/data/lmd.tsv.gz
 /internal/catalog/data/lmd.tsv.tmp
