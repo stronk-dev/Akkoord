@@ -29,14 +29,14 @@ func TestPlayedLog(t *testing.T) {
 	a.do("POST", "/api/setlists", map[string]any{"name": "Café de Zon", "items": []map[string]any{{"song": s1.ID}}}, &sl)
 
 	body := map[string]any{"day": "2026-12-20", "kind": "optreden", "place": "Utrecht", "note": "geluid was matig\nencore: Winterzon", "setlist": sl.ID,
-		"items": []map[string]any{{"song": s1.ID, "transpose": -2, "capo": 3}, {"song": s2.ID, "encore": true}}}
+		"items": []map[string]any{{"song": s1.ID, "transpose": -2, "capo": 3}, {"song": s2.ID}}}
 	var p store.Played
 	if code := a.do("POST", "/api/played", body, &p); code != 201 {
 		t.Fatalf("create = %d", code)
 	}
 	if p.Day != "2026-12-20" || p.Kind != "optreden" || p.SetlistName != "Café de Zon" || p.CreatedBy != "Anna" || len(p.Items) != 2 ||
 		p.Items[0].Title != "Zomerregen" || p.Items[0].Key != "Am" || p.Items[0].Revision != s1.Rev || p.Items[0].Transpose != -2 ||
-		p.Items[0].Capo == nil || *p.Items[0].Capo != 3 || !p.Items[1].Encore || p.Items[1].Capo != nil {
+		p.Items[0].Capo == nil || *p.Items[0].Capo != 3 || p.Items[1].Capo != nil {
 		t.Fatalf("entry = %+v", p)
 	}
 	path := "/api/played/" + itoa(p.ID)
@@ -122,6 +122,8 @@ func TestPlayedLog(t *testing.T) {
 		{"day": "2026-12-20", "kind": "feest", "items": []map[string]any{{"song": s1.ID}}},
 		{"day": "2026-12-20", "kind": "optreden", "items": []map[string]any{}},
 		{"day": "2026-12-20", "kind": "optreden", "items": []map[string]any{{"song": 0}}},
+		{"day": "2026-12-20", "kind": "optreden", "items": []map[string]any{{"song": 0, "title": "  "}}},
+		{"day": "2026-12-20", "kind": "optreden", "items": []map[string]any{{"song": -1, "title": "X"}}},
 		{"day": "2026-12-20", "kind": "optreden", "items": []map[string]any{{"song": s1.ID, "transpose": 12}}},
 		{"day": "2026-12-20", "kind": "optreden", "items": []map[string]any{{"song": s1.ID, "capo": 13}}},
 		{"day": "2026-12-20", "kind": "optreden", "setlist": 9999, "items": []map[string]any{{"song": s1.ID}}},

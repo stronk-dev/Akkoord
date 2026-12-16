@@ -51,9 +51,10 @@ async function draw() {
 function page(log: Played[], songs: BandSong[]) {
   const year = +today().slice(0, 4), y = yearSummary(log, year), ach = achievements(log, songs.length);
   const most = mostPlayed(log, 10), least = leastPlayed(log, songs, 5), never = neverLive(songs, log);
-  const live = new Map(mostPlayed(log, 1e6, 'optreden').map(c => [c.song, c.n]));
+  const ck = (c: { song: number; title: string }) => c.song ? `#${c.song}` : `t:${c.title.trim().toLowerCase()}`;
+  const live = new Map(mostPlayed(log, 1e6, 'optreden').map(c => [ck(c), c.n]));
   const months = gigsPerMonth(log, today(), 12);
-  const songLink = (id: number, title: string) => songs.some(s => s.id === id) ? `<a href="/liedjes/${id}">${esc(title || 'Naamloos')}</a>` : `<span>${esc(title || 'Naamloos')}</span> <span class="small">(verwijderd)</span>`;
+  const songLink = (id: number, title: string) => !id ? `<span>${esc(title)}</span> <span class="small">los nummer</span>` : songs.some(s => s.id === id) ? `<a href="/liedjes/${id}">${esc(title || 'Naamloos')}</a>` : `<span>${esc(title || 'Naamloos')}</span> <span class="small">(verwijderd)</span>`;
   return `
   <div class="sthead row"><button class="sm stback" data-st="back">${icon('back')} Band</button><h2>Statistiek</h2><span class="sp"></span>
     <button class="pri" data-st="mark" data-tip="Een repetitie of optreden vastleggen zonder setlijst">${icon('plus')} Gespeeld markeren</button></div>
@@ -65,13 +66,13 @@ function page(log: Played[], songs: BandSong[]) {
     <ul class="stach">${ach.map(a => `<li class="${a.done ? 'done' : ''}">${icon(a.done ? 'check' : 'open')} ${esc(a.label)}${a.done && a.day ? ` <span class="small">${esc(fmtDay(a.day, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</li>`).join('')}</ul></div>
   </section>
   <section class="stcard stwide"><h3 id="stGigsT">Optredens per maand</h3>${barChart(months)}</section>
-  <section class="stcard"><h3>Meest gespeeld</h3>${most.length ? `<ol class="stlist">${most.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">${live.get(c.song) ?? 0}× live</span></li>`).join('')}</ol>` : '<p class="small">Nog niets gespeeld.</p>'}</section>
+  <section class="stcard"><h3>Meest gespeeld</h3>${most.length ? `<ol class="stlist">${most.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">${live.get(ck(c)) ?? 0}× live</span></li>`).join('')}</ol>` : '<p class="small">Nog niets gespeeld.</p>'}</section>
   <section class="stcard"><h3>Minst gespeeld (live)</h3>${least.length ? `<ol class="stlist">${least.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">laatst ${esc(fmtDay(c.last, { day: 'numeric', month: 'short', year: 'numeric' }))}</span></li>`).join('')}</ol>` : '<p class="small">Nog geen optredens.</p>'}
     <h3>Nog nooit live</h3>${never.length ? `<p class="stnever">${never.slice(0, 30).map(s => `<a href="/liedjes/${s.id}" class="stchip"><i class="sd st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>${esc(s.title || 'Naamloos')}</a>`).join('')}${never.length > 30 ? ` <span class="small">en nog ${never.length - 30}</span>` : ''}</p>` : '<p class="small">Alles is al eens live gespeeld.</p>'}</section>
   <section class="stcard"><h3>Gemiddelde set</h3><p id="stAvg">${avgHtml(averageSet(log, () => 0))}</p></section>
   <section class="stcard stwide" id="stRep"><h3>Toonsoorten en akkoorden</h3><p class="small">Liedjes laden…</p></section>
   <section class="stcard stwide"><h3>Logboek</h3>${log.length ? `<ul class="stlog">${log.map(p => `<li data-id="${p.id}">
-      <span class="stlday">${esc(fmtDay(p.day))}</span><b>${KIND_NL[p.kind]}</b><span class="small">${esc([p.place, p.setlist_name, `${p.items.length} liedje${p.items.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '))}</span>
+      <span class="stlday">${esc(fmtDay(p.day))}</span><b>${KIND_NL[p.kind]}</b><span class="small">${esc([p.place, p.setlist_name, `${p.items.length} liedje${p.items.length === 1 ? '' : 's'}`, p.auto ? 'uit de opname' : ''].filter(Boolean).join(' · '))}</span>
       <span class="sp"></span><button class="sm" data-st="edit" data-tip="Datum, plaats of liedjes aanpassen">${icon('pencil')}<span class="sr"> Aanpassen</span></button><button class="sm" data-st="del">Verwijderen</button>
       ${p.note ? `<div class="small stnote">${esc(p.note)}</div>` : ''}</li>`).join('')}</ul>` : '<p class="small">Leeg. Markeer een setlijst als gespeeld om te beginnen.</p>'}</section>`;
 }

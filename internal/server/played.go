@@ -12,12 +12,15 @@ import (
 
 // Played log ("Gespeeld"): what the band actually played at a gig or
 // rehearsal, frozen at the time. Stats are computed client-side from the list.
+// A planner event's entry fills itself from that night's recordings
+// (store/playednight.go) until someone edits its songs by hand.
 
+// playedItemReq is a band song, or (song 0) a title-only song ("los nummer").
 type playedItemReq struct {
-	Song      int64 `json:"song"`
-	Transpose int   `json:"transpose"`
-	Capo      *int  `json:"capo"`
-	Encore    bool  `json:"encore"`
+	Song      int64  `json:"song"`
+	Title     string `json:"title"`
+	Transpose int    `json:"transpose"`
+	Capo      *int   `json:"capo"`
 }
 
 type playedReq struct {
@@ -59,13 +62,17 @@ func (q playedReq) played() (store.Played, string) {
 	p := store.Played{Day: q.Day, Kind: q.Kind, Place: cleanName(q.Place, 120), Note: cleanNote(q.Note), Setlist: q.Setlist, Event: q.Event,
 		Items: make([]store.PlayedItem, 0, len(q.Items))}
 	for _, it := range q.Items {
-		if it.Song <= 0 {
-			return store.Played{}, "item needs a song"
+		title := cleanName(it.Title, 120)
+		if it.Song < 0 || (it.Song == 0 && title == "") {
+			return store.Played{}, "item needs a song or a title"
+		}
+		if it.Song > 0 {
+			title = ""
 		}
 		if it.Transpose < -11 || it.Transpose > 11 || (it.Capo != nil && (*it.Capo < 0 || *it.Capo > 12)) {
 			return store.Played{}, "transpose or capo out of range"
 		}
-		p.Items = append(p.Items, store.PlayedItem{Song: it.Song, Transpose: it.Transpose, Capo: it.Capo, Encore: it.Encore})
+		p.Items = append(p.Items, store.PlayedItem{Song: it.Song, Title: title, Transpose: it.Transpose, Capo: it.Capo})
 	}
 	return p, ""
 }
@@ -81,17 +88,22 @@ func playedErr(w http.ResponseWriter, err error) {
 	}
 }
 
-// listPlayed: ?song=ID&from=YYYY-MM-DD&to=YYYY-MM-DD, all optional.
+// listPlayed: ?song=ID&event=ID&from=YYYY-MM-DD&to=YYYY-MM-DD, all optional.
 func (s *server) listPlayed(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var f store.PlayedFilter
-	if v := q.Get("song"); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n <= 0 {
-			writeErr(w, http.StatusBadRequest, "bad song")
-			return
+	for _, d := range []struct {
+		k   string
+		dst *int64
+	}{{"song", &f.Song}, {"event", &f.Event}} {
+		if v := q.Get(d.k); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n <= 0 {
+				writeErr(w, http.StatusBadRequest, "bad "+d.k)
+				return
+			}
+			*d.dst = n
 		}
-		f.Song = n
 	}
 	for _, d := range []struct {
 		v   string
@@ -135,6 +147,10 @@ func (s *server) createPlayed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.st.CreatePlayed(r.Context(), member(r), p)
+	if errors.Is(err, store.ErrPlayedExists) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "exists", "current": p})
+		return
+	}
 	if err != nil {
 		playedErr(w, err)
 		return
@@ -184,4 +200,52 @@ func (s *server) deletePlayed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// resetPlayed ("Terug naar opname"): the event's entry follows its
+// recordings again; 204 when they hold no songs (the entry is gone).
+func (s *server) resetPlayed(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.st.ResetPlayed(r.Context(), member(r).Workspace.ID, id)
+	if err != nil {
+		playedErr(w, err)
+		return
+	}
+	if p.ID == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// adoptPlayed ("Maak er een liedje van"): {title} of a title-only song in
+// the entry becomes a band song (status uitzoeken) and the entry points at it.
+func (s *server) adoptPlayed(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Title string `json:"title"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	title := cleanName(req.Title, 120)
+	if title == "" {
+		writeErr(w, http.StatusBadRequest, "title required")
+		return
+	}
+	m := member(r)
+	song, p, err := s.st.AdoptPlayed(r.Context(), m, id, title)
+	if err != nil {
+		playedErr(w, err)
+		return
+	}
+	// The band's song list changed too (the played topic is announced by auth).
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "songs", Path: "/api/songs/" + strconv.FormatInt(song, 10), By: m.DisplayName, Member: m.ID, Client: clientID(r)})
+	writeJSON(w, http.StatusOK, map[string]any{"song": song, "entry": p})
 }

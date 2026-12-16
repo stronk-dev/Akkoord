@@ -55,7 +55,6 @@ type job struct {
 	jobView
 	ws, by  int64
 	rev     int64 // publish: the source revision that was selected
-	media   int64 // a photo or video job (media.go), not a recording's
 	ended   time.Time
 	lastPub time.Time
 	cancel  context.CancelFunc
@@ -88,11 +87,7 @@ func (s *server) ffEnabled() bool { return s.ff.ffmpeg != "" && s.recDir != "" }
 // start runs the worker and queues what existing recordings still miss.
 func (j *jobRunner) start() {
 	go j.work()
-	go j.s.deriveMedia()
 	go func() {
-		if !j.s.ffEnabled() {
-			return
-		}
 		j.s.sweepRenders()
 		us, err := j.s.st.UnderivedRecordings(j.ctx)
 		if err != nil {
@@ -134,48 +129,21 @@ func (j *jobRunner) addRev(ws, rec, by, rev int64, kind, chapter string) jobView
 	return q.jobView
 }
 
-// addMedia queues a photo or video job unless the same one is waiting.
-func (j *jobRunner) addMedia(ws, id int64, kind string) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	for _, q := range j.queue {
-		if q.media == id && q.Kind == kind {
-			return
-		}
-	}
-	j.next++
-	j.queue = append(j.queue, &job{jobView: jobView{ID: j.next, Kind: kind, State: "queued"}, ws: ws, media: id})
-	select {
-	case j.wake <- struct{}{}:
-	default:
-	}
-}
-
-// forgetMedia drops the waiting jobs of an item and stops its running one.
-func (j *jobRunner) forgetMedia(id int64) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.queue = slices.DeleteFunc(j.queue, func(q *job) bool { return q.media == id })
-	if j.cur != nil && j.cur.media == id && j.cur.cancel != nil {
-		j.cur.cancel()
-	}
-}
-
 // of lists the jobs of a recording: waiting, running and recently finished.
 func (j *jobRunner) of(rec int64) []jobView {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	var out []jobView
 	for _, q := range j.done {
-		if q.Recording == rec && q.media == 0 {
+		if q.Recording == rec {
 			out = append(out, q.jobView)
 		}
 	}
-	if j.cur != nil && j.cur.Recording == rec && j.cur.media == 0 {
+	if j.cur != nil && j.cur.Recording == rec {
 		out = append(out, j.cur.jobView)
 	}
 	for _, q := range j.queue {
-		if q.Recording == rec && q.media == 0 {
+		if q.Recording == rec {
 			out = append(out, q.jobView)
 		}
 	}
@@ -186,8 +154,8 @@ func (j *jobRunner) of(rec int64) []jobView {
 func (j *jobRunner) forget(rec int64) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.queue = slices.DeleteFunc(j.queue, func(q *job) bool { return q.Recording == rec && q.media == 0 })
-	if j.cur != nil && j.cur.Recording == rec && j.cur.media == 0 && j.cur.cancel != nil {
+	j.queue = slices.DeleteFunc(j.queue, func(q *job) bool { return q.Recording == rec })
+	if j.cur != nil && j.cur.Recording == rec && j.cur.cancel != nil {
 		j.cur.cancel()
 	}
 }
@@ -224,15 +192,8 @@ func (j *jobRunner) work() {
 		j.cur = q
 		j.mu.Unlock()
 
-		if q.media == 0 {
-			j.s.publishJob(q, true)
-		}
-		var err error
-		if q.media != 0 {
-			err = j.s.runMediaJob(ctx, q)
-		} else {
-			err = j.s.runJob(ctx, q)
-		}
+		j.s.publishJob(q, true)
+		err := j.s.runJob(ctx, q)
 		cancel()
 
 		j.mu.Lock()
@@ -245,7 +206,7 @@ func (j *jobRunner) work() {
 		default:
 			q.State, q.Error = "failed", jobError(err)
 			if j.ctx.Err() == nil && !errors.Is(err, context.Canceled) { // cancelled: the recording was deleted
-				slog.Warn("job failed", "recording", q.Recording, "media", q.media, "kind", q.Kind, "err", err)
+				slog.Warn("recording job failed", "recording", q.Recording, "kind", q.Kind, "err", err)
 			}
 		}
 		j.done = append(j.done, q)
@@ -254,13 +215,9 @@ func (j *jobRunner) work() {
 		if j.ctx.Err() != nil {
 			return
 		}
-		if q.media != 0 {
-			j.s.mediaJobDone(q, err)
-		} else {
-			j.s.publishJob(q, true)
-			if err == nil {
-				j.s.publishChanged(q.ws, q.Recording)
-			}
+		j.s.publishJob(q, true)
+		if err == nil {
+			j.s.publishChanged(q.ws, q.Recording)
 		}
 		j.s.sweepRenders()
 	}

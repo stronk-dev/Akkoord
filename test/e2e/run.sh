@@ -60,16 +60,16 @@ ws1="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Wolven'")"
 ws2="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Koperkapel'")"
 node test/e2e/bands.mjs "$base" "$b1" "$b2" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws2")" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws1")" "$tmp/db"
+# Gespeeld from the night's recording (its own band; ws id looked up, not counted).
+played1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Gespeeldband)"
+pws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Gespeeldband'")"
+node test/e2e/played.mjs "$base" "$played1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$pws")"
 # Availability across bands (docs/BANDS.md §13): Sanne in De Wolven and De Kraaien.
 aw="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Wolven")"
 ak="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Kraaien")"
 node test/e2e/availability.mjs "$base" "$aw" "$ak" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='De Wolven'")")" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='De Kraaien'")")"
-# Session photos and videos (docs/SESSION_PHOTOS.md), in a band of their own.
-fb="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Fotoband)"
-fbws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Fotoband'")"
-node test/e2e/photos.mjs "$base" "$fb" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$fbws")"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"

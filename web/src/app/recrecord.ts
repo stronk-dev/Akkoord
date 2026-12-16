@@ -9,7 +9,6 @@
 
 import { esc, api, toast, clientId, here } from './core.ts';
 import { icon } from './icons.ts';
-import { setClock } from './media.ts';
 import { Analyzer, Resampler, type Analysis } from '../music/segment.ts';
 
 interface Host { opened(id: number): Promise<void>; analysed(id: number, a: Analysis, duration: number): void; complete(id: number): Promise<void>; redraw(): void }
@@ -130,7 +129,6 @@ async function start(meta: Meta) {
     try { await putChunk(c) } catch { l.err = 'Bewaren op dit apparaat lukte niet; de upload gaat gewoon door.' }
   };
   mr.start(SLICE);
-  setClock(id, Date.now(), 'start'); // photos of the night land on this recording's waveform
   l.timer = window.setInterval(() => pump(), UPLOAD_EVERY);
   await wakeLock(l);
   leftovers.add(id);

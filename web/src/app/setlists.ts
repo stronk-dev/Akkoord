@@ -137,7 +137,7 @@ function drawMain() {
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
         ${app.me ? `<button data-a="listen" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} Luisteren: band-takes</button>` : ''}
         <button data-a="options" aria-expanded="false">Meer opties</button>
-        <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen liedjes, toegift)">${icon('check')} Gespeeld</button>
+        <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen en extra liedjes)">${icon('check')} Gespeeld</button>
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>

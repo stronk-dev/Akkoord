@@ -1,0 +1,355 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// Gespeeld from the night's recordings (DESIGN §9, "Played log from the
+// recording"). A planner event's played entry fills itself from the band's
+// recordings of that night: every chapter linked to a band song counts as
+// played, in recorded order, with the band's published take of it; an
+// unlinked chapter with a real title ("Superstition", not "Nummer 3") is a
+// title-only song. The entry is derived (auto) until someone edits its list
+// by hand; it is brought up to date whenever the log is read, so tagging,
+// retagging or removing a segment shows up without a confirmation step.
+//
+// Privacy: only recordings the whole band sees feed it (visibility 'band':
+// a shared source or a published take). A private round never does, not even
+// for its uploader, and its unpublished chapters stay out of the log.
+
+// nightEvent is a planner event as the played log needs it.
+type nightEvent struct {
+	ID          int64
+	Day, Part   string
+	Kind, Place string
+	Setlist     int64
+	SetlistName string
+	State       string
+}
+
+// One sync at a time per process: two concurrent reads must not both create
+// an event's entry.
+var nightMu sync.Mutex
+
+// bandNightRec: a recording of this night that the whole band sees.
+const bandNightRec = `r.workspace_id = e.workspace_id AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band'
+	AND (r.event_id = e.id OR (r.event_id IS NULL AND r.day = e.day AND (r.part = e.part OR (r.part IS NULL
+		AND (SELECT count(*) FROM events o WHERE o.workspace_id = e.workspace_id AND o.day = e.day) = 1))))`
+
+// syncNights brings the entries of the band's events (or only event `only`)
+// in line with their recordings and returns each event's derived songs.
+func (s *Store) syncNights(ctx context.Context, ws, only int64) (map[int64][]PlayedItem, error) {
+	nightMu.Lock()
+	defer nightMu.Unlock()
+	q := `SELECT e.id, e.day, e.part, e.kind, e.place, coalesce(e.setlist_id, 0), coalesce(l.name, ''), e.state
+		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
+		WHERE e.workspace_id = ?`
+	args := []any{ws}
+	if only > 0 {
+		q += ` AND e.id = ?`
+		args = append(args, only)
+	}
+	q += ` AND (EXISTS (SELECT 1 FROM recordings r WHERE ` + bandNightRec + `)
+		OR EXISTS (SELECT 1 FROM played p WHERE p.workspace_id = e.workspace_id AND p.event_id = e.id AND p.auto = 1))`
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	var evs []nightEvent
+	for rows.Next() {
+		var e nightEvent
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Place, &e.Setlist, &e.SetlistName, &e.State); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		evs = append(evs, e)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := map[int64][]PlayedItem{}
+	for _, e := range evs {
+		var items []PlayedItem
+		if e.State == "bevestigd" { // never for a proposal, an option or a cancelled plan
+			if items, err = s.nightItems(ctx, ws, e); err != nil {
+				return nil, err
+			}
+		}
+		if items, err = s.reconcile(ctx, ws, e, items); err != nil {
+			return nil, err
+		}
+		out[e.ID] = items
+	}
+	return out, nil
+}
+
+// autoTitle: a title the analysis or the editor gave, not a name for a song.
+var autoTitle = regexp.MustCompile(`(?i)^(nummer( \d+)?|pauze)?$`)
+
+type nightChapter struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Song  int64  `json:"song"`
+}
+
+// nightItems: the songs of event e's night, in recorded order, each with the
+// band's take of it when one is published.
+func (s *Store) nightItems(ctx context.Context, ws int64, e nightEvent) ([]PlayedItem, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.source_id, 0), r.source_rev, r.chapters_json,
+		coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j
+			WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 0)
+		FROM recordings r, events e WHERE e.workspace_id = ? AND e.id = ? AND `+bandNightRec+` ORDER BY r.id`, ws, e.ID)
+	if err != nil {
+		return nil, err
+	}
+	type rec struct {
+		id, source, sourceRev int64
+		chapters              []nightChapter
+		pos                   int
+	}
+	var recs []rec
+	in := map[int64]bool{}
+	for rows.Next() {
+		var r rec
+		var ch string
+		if err := rows.Scan(&r.id, &r.source, &r.sourceRev, &ch, &r.pos); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		json.Unmarshal([]byte(ch), &r.chapters)
+		recs = append(recs, r)
+		in[r.id] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(recs) == 0 {
+		return nil, err
+	}
+	// The band's takes of these sources' chapters (a source chapter has at
+	// most one published take).
+	type chKey struct {
+		source int64
+		ch     string
+	}
+	takes := map[chKey]int64{}
+	trows, err := s.DB.QueryContext(ctx, `SELECT id, source_id, source_chapter FROM recordings
+		WHERE workspace_id = ? AND source_id IS NOT NULL AND source_rev > 0 AND visibility = 'band' AND state = 'published' AND parent_id IS NULL`, ws)
+	if err != nil {
+		return nil, err
+	}
+	for trows.Next() {
+		var id, src int64
+		var ch string
+		if err := trows.Scan(&id, &src, &ch); err != nil {
+			trows.Close()
+			return nil, err
+		}
+		if in[src] {
+			takes[chKey{src, ch}] = id
+		}
+	}
+	trows.Close()
+
+	type keyed struct {
+		root int64
+		pos  int
+		it   PlayedItem
+	}
+	var all []keyed
+	item := func(c nightChapter) (PlayedItem, bool) {
+		if c.Song > 0 {
+			return PlayedItem{Song: c.Song}, true
+		}
+		t := strings.TrimSpace(c.Title)
+		if autoTitle.MatchString(t) {
+			return PlayedItem{}, false
+		}
+		return PlayedItem{Title: t}, true
+	}
+	for _, r := range recs {
+		if r.sourceRev > 0 { // a published take
+			if in[r.source] || len(r.chapters) == 0 {
+				continue // its source is the band's too: counted there
+			}
+			it, ok := item(r.chapters[0])
+			if !ok {
+				continue
+			}
+			it.Take = r.id
+			root := r.source
+			if root == 0 {
+				root = r.id
+			}
+			all = append(all, keyed{root, r.pos, it})
+			continue
+		}
+		for i, c := range r.chapters {
+			it, ok := item(c)
+			if !ok {
+				continue
+			}
+			it.Take = takes[chKey{r.id, c.ID}]
+			all = append(all, keyed{r.id, i, it})
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].root != all[j].root {
+			return all[i].root < all[j].root
+		}
+		return all[i].pos < all[j].pos
+	})
+	items := make([]PlayedItem, 0, len(all))
+	for _, k := range all {
+		items = append(items, k.it)
+	}
+
+	// A title-only song named like a band song is that song.
+	byTitle := map[string]int64{}
+	srows, err := s.DB.QueryContext(ctx, `SELECT id, title FROM songs WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY id DESC`, ws)
+	if err != nil {
+		return nil, err
+	}
+	for srows.Next() {
+		var id int64
+		var t string
+		if err := srows.Scan(&id, &t); err != nil {
+			srows.Close()
+			return nil, err
+		}
+		if t = strings.ToLower(strings.TrimSpace(t)); t != "" {
+			byTitle[t] = id // the oldest song wins
+		}
+	}
+	srows.Close()
+	for i := range items {
+		if items[i].Song == 0 {
+			if id, ok := byTitle[strings.ToLower(items[i].Title)]; ok {
+				items[i] = PlayedItem{Song: id, Take: items[i].Take}
+			}
+		}
+	}
+
+	// The gig's transpose and capo from the event's setlist.
+	if e.Setlist > 0 {
+		var body string
+		if err := s.DB.QueryRowContext(ctx, `SELECT body_json FROM setlists WHERE workspace_id = ? AND id = ?`, ws, e.Setlist).Scan(&body); err == nil {
+			var sl struct {
+				Items []struct {
+					Song      int64 `json:"song"`
+					Transpose int   `json:"transpose"`
+					Capo      *int  `json:"capo"`
+				} `json:"items"`
+			}
+			json.Unmarshal([]byte(body), &sl)
+			for i := range items {
+				for _, x := range sl.Items {
+					if x.Song > 0 && x.Song == items[i].Song {
+						items[i].Transpose, items[i].Capo = x.Transpose, x.Capo
+						break
+					}
+				}
+			}
+		} else if err != sql.ErrNoRows {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+// reconcile writes event e's entry: created from its recording, rewritten
+// while it follows the recording, removed when the recording holds no songs
+// any more; an entry edited by hand is left as it is. Returns the derived
+// songs (with takes) of the night.
+func (s *Store) reconcile(ctx context.Context, ws int64, e nightEvent, derived []PlayedItem) ([]PlayedItem, error) {
+	var id int64
+	var auto bool
+	var day, kind, place string
+	var setlist int64
+	err := s.DB.QueryRowContext(ctx, `SELECT id, auto, day, kind, place, coalesce(setlist_id, 0) FROM played
+		WHERE workspace_id = ? AND event_id = ? ORDER BY id LIMIT 1`, ws, e.ID).Scan(&id, &auto, &day, &kind, &place, &setlist)
+	if err == sql.ErrNoRows {
+		id = 0
+	} else if err != nil {
+		return nil, err
+	}
+	if id > 0 && !auto {
+		return derived, nil
+	}
+	var prev []PlayedItem
+	if id > 0 {
+		p, err := s.playedRow(ctx, ws, id)
+		if err != nil {
+			return nil, err
+		}
+		prev = p.Items
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	items, err := freezeItems(ctx, tx, ws, append([]PlayedItem(nil), derived...), prev, false)
+	if err != nil {
+		return nil, err
+	}
+	t := now()
+	switch {
+	case id == 0 && len(items) == 0:
+		return derived, nil
+	case id == 0:
+		res, err := tx.ExecContext(ctx, `INSERT INTO played(workspace_id, day, kind, place, note, setlist_id, setlist_name, event_id, auto, created_at, updated_at)
+			VALUES (?,?,?,?,'',?,?,?,1,?,?)`, ws, e.Day, e.Kind, e.Place, nullable(e.Setlist), e.SetlistName, e.ID, t, t)
+		if err != nil {
+			return nil, err
+		}
+		id, _ = res.LastInsertId()
+	case len(items) == 0:
+		if _, err := tx.ExecContext(ctx, `DELETE FROM played WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+		return derived, tx.Commit()
+	case sameItems(items, prev) && day == e.Day && kind == e.Kind && place == e.Place && setlist == e.Setlist:
+		return derived, nil
+	default:
+		name := e.SetlistName
+		if _, err := tx.ExecContext(ctx, `UPDATE played SET day = ?, kind = ?, place = ?, setlist_id = ?, setlist_name = ?, rev = rev + 1, updated_at = ? WHERE id = ?`,
+			e.Day, e.Kind, e.Place, nullable(e.Setlist), name, t, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := writeItems(ctx, tx, id, items); err != nil {
+		return nil, err
+	}
+	return derived, tx.Commit()
+}
+
+// attachTakes links each item of an event's entry to its take of that night:
+// the first derived song (or title) not yet used, in order.
+func attachTakes(ps []Played, nights map[int64][]PlayedItem) {
+	for i := range ps {
+		p := &ps[i]
+		d, ok := nights[p.Event]
+		if p.Event == 0 || !ok {
+			continue
+		}
+		p.Recorded = len(d)
+		used := make([]bool, len(d))
+		for k := range p.Items {
+			it := &p.Items[k]
+			for j, x := range d {
+				if used[j] || x.Song != it.Song || (it.Song == 0 && !strings.EqualFold(x.Title, strings.TrimSpace(it.Title))) {
+					continue
+				}
+				used[j] = true
+				it.Take = x.Take
+				break
+			}
+		}
+	}
+}

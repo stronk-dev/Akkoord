@@ -5,8 +5,10 @@
 import { parseSong, parseClock } from '../song/parse.ts';
 
 export type Kind = 'optreden' | 'repetitie';
-export interface PlayedItem { song: number; revision?: number; title: string; artist?: string; key?: string; transpose?: number; capo?: number; encore?: boolean }
-export interface Played { id: number; day: string; kind: Kind; place: string; note: string; setlist?: number; setlist_name?: string; event?: number; created_by?: string; rev: number; items: PlayedItem[] }
+/** song 0: not a band song ("los nummer"), logged by title. take: that night's take (derived on read). */
+export interface PlayedItem { song: number; revision?: number; title: string; artist?: string; key?: string; transpose?: number; capo?: number; take?: number }
+/** auto: the songs come from the night's recording; recorded: how many songs it holds (event entries). */
+export interface Played { id: number; day: string; kind: Kind; place: string; note: string; setlist?: number; setlist_name?: string; event?: number; created_by?: string; rev: number; items: PlayedItem[]; auto?: boolean; recorded?: number }
 export interface SongLite { id: number; title: string; status: string; key?: string }
 
 /** Whole months between two YYYY-MM-DD days (b after a), by calendar date. */
@@ -20,7 +22,7 @@ export function durationOf(body: string): number {
   return Math.round(parseClock(parseSong(body).meta.duration || '') ?? 0);
 }
 
-export interface Occurrence { id: number; day: string; kind: Kind; place: string; setlist_name: string; encore: boolean }
+export interface Occurrence { id: number; day: string; kind: Kind; place: string; setlist_name: string }
 export interface SongHistory { gigs: number; rehearsals: number; last: Occurrence | null; lastGig: Occurrence | null; occurrences: Occurrence[] }
 
 /** One song's history; a song played twice in one entry counts once. */
@@ -28,7 +30,7 @@ export function songHistory(log: Played[], id: number): SongHistory {
   const occ: Occurrence[] = [];
   for (const p of log) {
     const its = p.items.filter(i => i.song === id);
-    if (its.length) occ.push({ id: p.id, day: p.day, kind: p.kind, place: p.place, setlist_name: p.setlist_name ?? '', encore: its.some(i => i.encore) });
+    if (its.length) occ.push({ id: p.id, day: p.day, kind: p.kind, place: p.place, setlist_name: p.setlist_name ?? '' });
   }
   occ.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
   return {
@@ -43,7 +45,7 @@ export function songHistory(log: Played[], id: number): SongHistory {
 /** Song id -> last day played (any kind). */
 export function lastPlayed(log: Played[]): Map<number, string> {
   const m = new Map<number, string>();
-  for (const p of log) for (const it of p.items) if ((m.get(it.song) ?? '') < p.day) m.set(it.song, p.day);
+  for (const p of log) for (const it of p.items) if (it.song && (m.get(it.song) ?? '') < p.day) m.set(it.song, p.day);
   return m;
 }
 
@@ -58,17 +60,21 @@ export function staleSongs<S extends SongLite>(songs: S[], log: Played[], today:
     .sort((a, b) => (a.last ?? '').localeCompare(b.last ?? '') || a.song.title.localeCompare(b.song.title, 'nl'));
 }
 
+/** What counts as "the same song": a band song by id, a los nummer by its title (case aside). */
+export const songKey = (i: PlayedItem) => i.song ? `#${i.song}` : `t:${i.title.trim().toLowerCase()}`;
+
+/** song 0: a los nummer, counted as a one-off by its title. */
 export interface Count { song: number; title: string; n: number; last: string }
 /** Play counts per song (once per entry), optionally only gigs or rehearsals; title is the latest snapshot. */
 export function counts(log: Played[], kind?: Kind): Count[] {
-  const m = new Map<number, Count>();
+  const m = new Map<string, Count>();
   for (const p of [...log].sort((a, b) => a.day.localeCompare(b.day))) {
     if (kind && p.kind !== kind) continue;
-    for (const id of new Set(p.items.map(i => i.song))) {
-      const it = p.items.find(i => i.song === id)!;
-      const c = m.get(id) ?? { song: id, title: it.title, n: 0, last: '' };
+    for (const k of new Set(p.items.map(songKey))) {
+      const it = p.items.find(i => songKey(i) === k)!;
+      const c = m.get(k) ?? { song: it.song, title: it.title, n: 0, last: '' };
       c.n++; c.title = it.title; c.last = p.day;
-      m.set(id, c);
+      m.set(k, c);
     }
   }
   return [...m.values()];
@@ -135,7 +141,7 @@ export function yearSummary(log: Played[], year: number): Year {
   const top = mostPlayed(ys, 1)[0] ?? null;
   return {
     year, gigs: gigs.length, rehearsals: ys.length - gigs.length,
-    songs: new Set(ys.flatMap(p => p.items.map(i => i.song))).size,
+    songs: new Set(ys.flatMap(p => p.items.map(songKey))).size,
     plays: ys.reduce((a, p) => a + p.items.length, 0),
     places: new Set(gigs.map(p => p.place.trim().toLowerCase()).filter(Boolean)).size,
     top, firstGig: gigs.map(p => p.day).sort()[0] ?? null,

@@ -9,6 +9,7 @@ import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
 import { songHistory, staleSongs, lastPlayed, type Played, type Kind, type SongLite } from './playlog.ts';
 import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
+import { playQueue, type PRec } from './recplayer.ts';
 
 export interface BandSong extends SongLite { artist: string; key: string }
 export interface SetLike { id: number; name: string; date: string; place: string; items: { song?: number; break?: boolean; transpose?: number; capo?: number }[] }
@@ -57,6 +58,8 @@ function initPlayed() {
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'played') { log = null; changed() }
+    // A recording tagged, shared or published can change a night's entry (derived on the server).
+    if (e.topic === 'recordings') { log = null; changed(); if (draft?.event && !busy && !$('inspB').contains(document.activeElement)) reopen() }
     if (e.topic === 'songs') { songs = null; const id = /\/api\/songs\/(\d+)/.exec(e.path ?? '')?.[1]; if (id) bodies.delete(+id) }
   });
   if (!document.getElementById('playedCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'playedCss', textContent: CSS }));
@@ -68,112 +71,261 @@ export function goStats() {
   dispatchEvent(new PopStateEvent('popstate'));
 }
 
-// ---------- mark as played (inspector form) ----------
-interface Row { song: number; title: string; transpose?: number; capo?: number; encore?: boolean; on: boolean; gone?: boolean }
-interface Draft { id?: number; rev?: number; day: string; kind: Kind; place: string; note: string; setlist: number; event: number; rows: Row[] }
-let draft: Draft | null = null;
+// ---------- Gespeeld: a review of what was played (inspector) ----------
+// A planner event's entry fills itself from that night's recordings (server:
+// store/playednight.go): the songs as tagged, in recorded order, each with its
+// take. This panel shows that list; changing it (remove, add, reorder) saves
+// at once and marks it "aangepast" until "Terug naar opname". Without an
+// event (a setlist, or by hand from Statistiek) it is a small form that is
+// saved with Vastleggen, after which it works the same way.
+interface Row { song: number; title: string; transpose?: number; capo?: number; take?: number; gone?: boolean }
+interface Draft {
+  id?: number; rev?: number; day: string; kind: Kind; place: string; note: string; setlist: number; setName: string; event: number;
+  rows: Row[]; auto: boolean; recorded: number;
+  plan: { song: number; title: string }[]; // the setlist's songs, to show what was not played
+}
+let draft: Draft | null = null, busy = false;
 
-/** Open the "Gespeeld markeren" form for a setlist, a planner event, an existing entry, or nothing (pick songs by hand). */
+const rowsOf = (items: Played['items']): Row[] => items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, take: i.take }));
+function fromEntry(e: Played, base: Partial<Draft> = {}): Draft {
+  return { plan: [], ...base, id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0,
+    setName: e.setlist_name || base.setName || '', event: e.event ?? 0, rows: rowsOf(e.items), auto: !!e.auto, recorded: e.recorded ?? 0 };
+}
+
+/** Open Gespeeld for a planner event, a setlist, an existing entry, or nothing (songs by hand). */
 export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; entry?: Played } = {}) {
   const all = await bandSongs();
   const title = (id: number) => all.find(s => s.id === id)?.title;
   let { setlist, event } = src;
+  if (src.entry?.event && !event) event = { id: src.entry.event, day: src.entry.day, kind: src.entry.kind, place: src.entry.place, setlist: src.entry.setlist };
   if (event?.setlist && !setlist) { const r = await api<SetLike>('GET', `/api/setlists/${event.setlist}`); if (r.ok) setlist = r.j }
-  const e = src.entry;
-  draft = e
-    ? { id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0, event: e.event ?? 0,
-        rows: e.items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, encore: i.encore, on: true })) }
-    : {
-        day: event?.day ?? (setlist?.date && setlist.date <= today() ? setlist.date : today()),
-        kind: event?.kind ?? 'optreden', place: event?.place || setlist?.place || '', note: '',
-        setlist: setlist?.id ?? 0, event: event?.id ?? 0,
-        rows: (setlist?.items ?? []).flatMap(it => it.song ? [{ song: it.song, title: title(it.song) ?? 'Verwijderd liedje', transpose: it.transpose, capo: it.capo, on: !!title(it.song), gone: !title(it.song) }] : []),
-      };
-  const b = inspector(e ? 'Gespeeld aanpassen' : 'Gespeeld markeren', () => { draft = null });
-  b.onclick = formClick; b.onchange = formChange; b.oninput = formInput; b.onsubmit = ev => { ev.preventDefault(); savePlayed() };
-  drawForm(setlist?.name ?? e?.setlist_name ?? '');
+  const plan = (setlist?.items ?? []).flatMap(it => it.song ? [{ song: it.song, title: title(it.song) ?? 'Verwijderd liedje' }] : []);
+  let entry = src.entry;
+  if (event) {
+    const r = await api<Played[]>('GET', `/api/played?event=${event.id}`, undefined, true);
+    entry = r.ok ? r.j[0] : undefined;
+  }
+  const base = { plan, setName: setlist?.name ?? '' };
+  draft = entry ? fromEntry(entry, base) : {
+    ...base, day: event?.day ?? (setlist?.date && setlist.date <= today() ? setlist.date : today()),
+    kind: event?.kind ?? 'optreden', place: event?.place || setlist?.place || '', note: '',
+    setlist: setlist?.id ?? 0, event: event?.id ?? 0, auto: false, recorded: 0,
+    // Marking a setlist as played starts from the set; an event starts empty (its recording fills it).
+    rows: event ? [] : (setlist?.items ?? []).flatMap(it => it.song && title(it.song) ? [{ song: it.song, title: title(it.song)!, transpose: it.transpose, capo: it.capo }] : []),
+  };
+  const b = inspector('Gespeeld', () => { draft = null });
+  b.onclick = formClick; b.onchange = formChange; b.oninput = formInput; b.onkeydown = formKey;
+  b.onsubmit = ev => { ev.preventDefault(); save() };
+  drawForm();
 }
 
-function drawForm(setName = $('inspB').dataset.setName ?? '') {
+/** Saved already (or an event, which saves on the first change): every change is stored at once. */
+const live = (d: Draft) => !!d.id || !!d.event;
+const trOf = (r: Row) => [r.transpose ? (r.transpose > 0 ? '+' : '') + r.transpose : '', r.capo !== undefined && r.capo !== null ? (r.capo ? `capo ${r.capo}` : 'geen capo') : ''].filter(Boolean).join(' · ');
+const keyOf = (r: { song: number; title: string }) => r.song ? `#${r.song}` : `t:${r.title.trim().toLowerCase()}`;
+
+function drawForm() {
   const d = draft, b = $('inspB');
   if (!d) return;
-  b.dataset.setName = setName;
-  const n = d.rows.filter(r => r.on).length;
-  const tr = (r: Row) => [r.transpose ? (r.transpose > 0 ? '+' : '') + r.transpose : '', r.capo !== undefined ? (r.capo ? `capo ${r.capo}` : 'geen capo') : ''].filter(Boolean).join(' · ');
-  const opts = (songs ?? []).slice().sort((a, b) => a.title.localeCompare(b.title, 'nl')).map(s => `<option value="${s.id}">${esc(s.title || 'Naamloos')}</option>`).join('');
-  b.innerHTML = `<form class="pform" id="pfForm">
-    ${setName ? `<p class="small">Setlijst: <b>${esc(setName)}</b>. Wat je hier vastlegt blijft zo staan, ook als de setlijst of de liedjes later veranderen.</p>` : '<p class="small">Wat je hier vastlegt blijft zo staan, ook als de liedjes later veranderen.</p>'}
-    <div class="seg" role="group" aria-label="Soort">${(['optreden', 'repetitie'] as const).map(k => `<button type="button" data-kind="${k}" class="${d.kind === k ? 'on' : ''}" aria-pressed="${d.kind === k}">${KIND_NL[k]}</button>`).join('')}</div>
+  const keep = document.activeElement?.id === 'pfAdd' ? ($('pfAdd') as HTMLInputElement).value : null;
+  const played = new Set(d.rows.map(keyOf));
+  const notPlayed = d.plan.filter((p, i) => !played.has(keyOf(p)) && d.plan.findIndex(q => q.song === p.song) === i);
+  const takes = d.rows.filter(r => r.take).length;
+  const head = d.event
+    ? `<p class="pfev">${icon('calendar')} <b>${KIND_NL[d.kind]}</b> <span>${esc([fmtDay(d.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), d.place].filter(Boolean).join(' · '))}</span>${d.setName ? `<span class="small">Setlijst: ${d.setlist ? `<a href="/setlijsten/${d.setlist}">${esc(d.setName)}</a>` : esc(d.setName)}</span>` : ''}</p>`
+    : `<div class="seg" role="group" aria-label="Soort">${(['optreden', 'repetitie'] as const).map(k => `<button type="button" data-kind="${k}" class="${d.kind === k ? 'on' : ''}" aria-pressed="${d.kind === k}">${KIND_NL[k]}</button>`).join('')}</div>
     <div class="row"><input type="date" name="day" value="${esc(d.day)}" required aria-label="Datum"><input name="place" maxlength="120" value="${esc(d.place)}" placeholder="Plaats, bv. Café de Zon" aria-label="Plaats"></div>
+    ${d.setName ? `<p class="small">Setlijst: <b>${esc(d.setName)}</b></p>` : ''}`;
+  const src = !d.event ? ''
+    : d.id && d.auto ? `<p class="pfsrc" data-src="auto">${icon('rec')} <span><b>Uit de opname</b> <span class="small">Volgt de getagde liedjes van deze avond. Tag je de opname anders, dan past dit zich aan.</span></span></p>`
+    : d.id && d.recorded ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>Aangepast</b> <span class="small">De opname heeft ${d.recorded} liedje${d.recorded === 1 ? '' : 's'}; deze lijst volgt hem niet meer.</span></span><button type="button" class="sm" data-a="reset">${icon('undo')} Terug naar opname</button></p>`
+    : `<p class="pfsrc" data-src="none">${icon('mic')} <span class="small">Nog geen gedeelde opname met getagde liedjes van deze avond. Die vult dit vanzelf; <a href="/opnames?dag=${esc(d.day)}">opname toevoegen</a>. Of zet hieronder zelf wat jullie speelden.</span></p>`;
+  b.innerHTML = `<form class="pform" id="pfForm">
+    ${head}${src}
+    <div class="pfh"><h3>Gespeeld <span class="small">${d.rows.length} liedje${d.rows.length === 1 ? '' : 's'}</span></h3>${takes > 1 ? `<button type="button" class="sm" data-a="playall">${icon('play')} Alles afspelen</button>` : ''}</div>
+    <ol class="pfitems" id="pfItems">${d.rows.map((r, i) => `<li data-i="${i}"${r.song ? '' : ' class="los"'}>
+      ${r.take ? `<button type="button" class="sm pfplay" data-a="play" aria-label="${esc(r.title)} afspelen" data-tip="Take van deze avond afspelen">${icon('play')}</button>` : `<span class="pfn" aria-hidden="true">${i + 1}</span>`}
+      <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || 'Naamloos')}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || 'Naamloos')}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="Een liedje van de band maken (status uitzoeken)">${icon('plus')} Maak er een liedje van</button>`}</span>
+      <span class="pfact"><button type="button" class="sm" data-a="up" aria-label="Omhoog"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="Niet gespeeld">${icon('x')}</button></span></li>`).join('')}</ol>
+    ${d.rows.length ? '' : `<p class="small pfempty">Nog geen liedjes.${notPlayed.length ? ' Tik + bij wat jullie van de setlijst speelden, of zoek hieronder.' : ' Zoek hieronder een liedje of typ een titel.'}</p>`}
+    ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="Niet gespeeld van de setlijst">${notPlayed.map(p => `<li data-song="${p.song}"><span class="pft">${esc(p.title)}</span><span class="small">niet gespeeld</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="Toch gespeeld">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
+    <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="Liedje toevoegen: zoek of typ een titel" aria-label="Liedje toevoegen" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
     <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. geluid was matig" aria-label="Notitie">${esc(d.note)}</textarea>
-    <h3>Gespeeld <span class="small">${n} van ${d.rows.length}</span></h3>
-    <p class="small">Vink uit wat je oversloeg; schuif als de volgorde anders was.</p>
-    <ol class="pfitems" id="pfItems">${d.rows.map((r, i) => `<li data-i="${i}" class="${r.on ? '' : 'off'}">
-      <label><input type="checkbox" data-on${r.on ? ' checked' : ''}${r.gone ? ' disabled' : ''}> <span>${esc(r.title || 'Naamloos')}</span>${tr(r) ? ` <span class="small">${esc(tr(r))}</span>` : ''}</label>
-      <span class="sp"></span>
-      <button type="button" class="sm${r.encore ? ' on' : ''}" data-a="enc" aria-pressed="${!!r.encore}" data-tip="Als toegift gespeeld">Toegift</button>
-      <button type="button" class="sm" data-a="up" aria-label="Omhoog">${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag">${icon('down')}</button>
-      ${d.id || !d.setlist ? `<button type="button" class="sm" data-a="rm" aria-label="Weghalen">${icon('x')}</button>` : ''}</li>`).join('') || '<li class="small">Nog geen liedjes. Voeg ze hieronder toe.</li>'}</ol>
-    <div class="row"><select id="pfAdd" aria-label="Liedje toevoegen"><option value="">${d.rows.length ? 'Toegift of extra liedje…' : 'Liedje toevoegen…'}</option>${opts}</select></div>
-    <div class="row"><button class="pri" type="submit">${icon('check')} Vastleggen</button><button type="button" data-a="cancel">Annuleren</button>
-      ${d.id ? '<span class="sp"></span><button type="button" data-a="del">Verwijderen</button>' : ''}</div>
+    <div class="row">${live(d)
+      ? `<button type="button" class="pri" data-a="cancel">${icon('check')} Klaar</button>${d.id && d.rows.length ? '<span class="sp"></span><button type="button" data-a="del" data-tip="Deze avond niet in het logboek">Uit het logboek</button>' : ''}`
+      : `<button class="pri" type="submit">${icon('check')} Vastleggen</button><button type="button" data-a="cancel">Annuleren</button>`}</div>
   </form>`;
+  if (keep !== null) { const i = $('pfAdd') as HTMLInputElement; i.value = keep; i.focus(); suggest() }
 }
+
+// ---------- adding: band songs, or any title as a los nummer ----------
+let sugs: { song: number; title: string }[] = [], sugAt = 0;
+function suggest() {
+  const i = document.getElementById('pfAdd') as HTMLInputElement | null, box = document.getElementById('pfSug');
+  if (!i || !box) return;
+  const q = i.value.trim(), ql = q.toLowerCase();
+  if (!q) { box.hidden = true; sugs = []; return }
+  const fold = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const qf = fold(q);
+  const hits = (songs ?? []).filter(s => fold(s.title).includes(qf))
+    .sort((a, b) => +!fold(a.title).startsWith(qf) - +!fold(b.title).startsWith(qf) || a.title.localeCompare(b.title, 'nl')).slice(0, 6);
+  sugs = hits.map(s => ({ song: s.id, title: s.title }));
+  if (!hits.some(s => s.title.trim().toLowerCase() === ql)) sugs.push({ song: 0, title: q });
+  sugAt = Math.min(sugAt, sugs.length - 1);
+  box.innerHTML = sugs.map((s, k) => `<button type="button" role="option" data-sug="${k}" class="${k === sugAt ? 'on' : ''}" aria-selected="${k === sugAt}">${s.song ? esc(s.title) : `${icon('plus')} ‘${esc(s.title)}’ toevoegen <span class="small">los nummer</span>`}</button>`).join('');
+  box.hidden = false;
+}
+function addRow(r: Row) {
+  const d = draft;
+  if (!d) return;
+  d.rows.push(r);
+  sugs = []; sugAt = 0;
+  const i = document.getElementById('pfAdd') as HTMLInputElement | null;
+  if (i) i.value = '';
+  drawForm();
+  if (live(d)) persist();
+}
+
 function formInput(e: Event) {
   const t = e.target as HTMLInputElement;
   if (!draft) return;
+  if (t.id === 'pfAdd') { sugAt = 0; suggest(); return }
   if (t.name === 'day') draft.day = t.value;
   if (t.name === 'place') draft.place = t.value;
   if (t.name === 'note') draft.note = t.value;
 }
 function formChange(e: Event) {
-  const t = e.target as HTMLInputElement;
-  if (!draft) return;
-  if (t.matches('[data-on]')) { draft.rows[+t.closest<HTMLElement>('[data-i]')!.dataset.i!].on = t.checked; drawForm() }
-  if (t.id === 'pfAdd' && t.value) {
-    const s = songs?.find(x => x.id === +t.value);
-    if (s) draft.rows.push({ song: s.id, title: s.title, on: true, encore: draft.rows.length > 0 });
-    drawForm();
-    $('pfAdd').focus();
-  }
+  const t = e.target as HTMLInputElement, d = draft;
+  if (!d || !live(d) || !d.id) return;
+  if (t.name === 'note' || t.name === 'day' || t.name === 'place') persist();
+}
+function formKey(e: KeyboardEvent) {
+  const t = e.target as HTMLElement;
+  if (t.id !== 'pfAdd' || !sugs.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sugAt = (sugAt + (e.key === 'ArrowDown' ? 1 : sugs.length - 1)) % sugs.length; suggest() }
+  else if (e.key === 'Enter') { e.preventDefault(); const s = sugs[sugAt]; if (s) addRow({ song: s.song, title: s.title }) }
+  else if (e.key === 'Escape') { e.stopPropagation(); (t as HTMLInputElement).value = ''; suggest() }
 }
 function formClick(e: MouseEvent) {
   const t = e.target as HTMLElement, d = draft;
   if (!d) return;
   const k = t.closest<HTMLElement>('[data-kind]');
-  if (k) { d.kind = k.dataset.kind as Kind; drawForm(); return }
+  if (k) { d.kind = k.dataset.kind as Kind; drawForm(); if (d.id) persist(); return }
+  const sg = t.closest<HTMLElement>('[data-sug]');
+  if (sg) { const s = sugs[+sg.dataset.sug!]; if (s) addRow({ song: s.song, title: s.title }); return }
   const b = t.closest<HTMLElement>('[data-a]');
   if (!b) return;
   const i = +(b.closest<HTMLElement>('[data-i]')?.dataset.i ?? -1);
   switch (b.dataset.a) {
-    case 'enc': d.rows[i].encore = !d.rows[i].encore; drawForm(); break;
     case 'up': case 'dn': {
       const j = i + (b.dataset.a === 'up' ? -1 : 1);
       if (j < 0 || j >= d.rows.length) return;
       [d.rows[i], d.rows[j]] = [d.rows[j], d.rows[i]]; drawForm();
-      document.querySelector<HTMLElement>(`#pfItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break;
+      document.querySelector<HTMLElement>(`#pfItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus();
+      if (live(d)) persist(); break;
     }
-    case 'rm': d.rows.splice(i, 1); drawForm(); break;
+    case 'rm': d.rows.splice(i, 1); drawForm(); if (live(d)) persist(); break;
+    case 'addplan': {
+      const song = +b.closest<HTMLElement>('[data-song]')!.dataset.song!, p = d.plan.find(x => x.song === song);
+      if (p) addRow({ song, title: p.title }); break;
+    }
+    case 'play': case 'playall': playTakes(b.dataset.a === 'play' ? d.rows[i].take! : 0); break;
+    case 'adopt': adopt(i, b); break;
+    case 'reset': reset(); break;
     case 'cancel': closeInspector(); break;
-    case 'del': arm(b, 'Echt verwijderen?', async () => {
+    case 'del': arm(b, 'Echt uit het logboek?', async () => {
       const r = await api('DELETE', `/api/played/${d.id}`);
       if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.', 5000, 'shake'); return }
-      log = null; closeInspector(); changed(); toast('Uit het logboek gehaald.');
+      log = null; changed(); toast('Uit het logboek gehaald.');
+      if (d.event) reopen(); else closeInspector();
     }); break;
   }
 }
-async function savePlayed() {
+
+/** Play the night's takes in the mini player, from `from` (a take id; 0: the first). */
+async function playTakes(from: number) {
+  const ids = (draft?.rows ?? []).flatMap(r => r.take ? [r.take] : []);
+  const rs = (await Promise.all(ids.map(id => api<PRec>('GET', `/api/recordings/${id}`, undefined, true)))).flatMap(g => g.ok ? [g.j] : []);
+  if (!rs.length) { toast('Deze takes kun je niet (meer) afspelen.'); return }
+  playQueue(rs, Math.max(0, rs.findIndex(r => r.id === from)));
+}
+
+/** Read the event's entry again (after a delete or reset) and redraw. */
+async function reopen() {
+  const d = draft;
+  if (!d?.event) return;
+  const r = await api<Played[]>('GET', `/api/played?event=${d.event}`, undefined, true);
+  if (!r.ok || draft !== d) return;
+  const e = r.j[0];
+  draft = e ? fromEntry(e, d) : { ...d, id: undefined, rev: undefined, rows: [], auto: false, recorded: 0 };
+  drawForm();
+}
+async function reset() {
+  const d = draft;
+  if (!d?.id) return;
+  const r = await api<Played>('POST', `/api/played/${d.id}/reset`);
+  if (!r.ok) { toast('Terugzetten lukte niet.', 5000, 'shake'); return }
+  log = null; changed();
+  if (r.status === 204 || draft !== d) { reopen(); return }
+  draft = fromEntry(r.j, d); drawForm();
+  toast('Weer uit de opname.', 3000, 'nod');
+}
+async function adopt(i: number, b: HTMLElement) {
+  const d = draft, row = d?.rows[i];
+  if (!d || !row || row.song) return;
+  (b as HTMLButtonElement).disabled = true;
+  if (d.id) {
+    const r = await api<{ song: number; entry: Played }>('POST', `/api/played/${d.id}/adopt`, { title: row.title });
+    if (!r.ok) { toast('Liedje maken lukte niet.', 5000, 'shake'); (b as HTMLButtonElement).disabled = false; return }
+    songs = null; await bandSongs(); log = null; changed();
+    if (draft === d) { draft = fromEntry(r.j.entry, d); drawForm() }
+  } else {
+    const r = await api<{ id: number }>('POST', '/api/songs', { body: `Title: ${row.title}\n` });
+    if (!r.ok) { toast('Liedje maken lukte niet.', 5000, 'shake'); (b as HTMLButtonElement).disabled = false; return }
+    songs = null; await bandSongs();
+    for (const x of d.rows) if (!x.song && x.title.trim().toLowerCase() === row.title.trim().toLowerCase()) x.song = r.j.id;
+    drawForm();
+  }
+  toast(`‘${row.title}’ staat nu bij de liedjes (uitzoeken).`, 5000, 'nod');
+}
+
+function body(d: Draft) {
+  return { day: d.day, kind: d.kind, place: d.place, note: d.note, setlist: d.setlist, event: d.event, rev: d.rev,
+    items: d.rows.filter(r => !r.gone).map(r => r.song ? { song: r.song, transpose: r.transpose ?? 0, capo: r.capo ?? null } : { title: r.title }) };
+}
+/** Store the open entry now (a saved entry, or an event's first change). */
+async function persist() {
+  const d = draft;
+  if (!d || busy) return;
+  if (!d.rows.length) {
+    if (d.id) { // nothing left: the night is not in the log
+      const r = await api('DELETE', `/api/played/${d.id}`);
+      if (r.ok) { log = null; changed() }
+      if (d.event) reopen();
+    }
+    return;
+  }
+  if (!d.day) { toast('Kies een datum.', 4000, 'shake'); return }
+  busy = true;
+  const r = await api<Played>(d.id ? 'PUT' : 'POST', d.id ? `/api/played/${d.id}` : '/api/played', body(d));
+  busy = false;
+  if (r.status === 409) { toast('Iemand anders heeft dit intussen aangepast; dit is de nieuwe stand.', 6000, 'shake'); log = null; changed(); reopen(); return }
+  if (!r.ok) { toast('Opslaan lukte niet.', 5000, 'shake'); return }
+  log = null; changed();
+  if (draft !== d) return;
+  draft = fromEntry(r.j, d);
+  drawForm();
+}
+async function save() {
   const d = draft;
   if (!d) return;
-  const items = d.rows.filter(r => r.on && !r.gone).map(r => ({ song: r.song, transpose: r.transpose ?? 0, capo: r.capo ?? null, encore: !!r.encore }));
-  if (!items.length) { toast('Vink minstens één liedje aan.', 4000, 'shake'); return }
+  if (live(d)) { closeInspector(); return }
+  if (!d.rows.length) { toast('Voeg minstens één liedje toe.', 4000, 'shake'); return }
   if (!d.day) { toast('Kies een datum.', 4000, 'shake'); return }
-  const body = { day: d.day, kind: d.kind, place: d.place, note: d.note, setlist: d.setlist, event: d.event, items, rev: d.rev };
-  const r = await api<Played>(d.id ? 'PUT' : 'POST', d.id ? `/api/played/${d.id}` : '/api/played', body);
-  if (r.status === 409) { toast('Iemand anders heeft dit intussen aangepast. Open het opnieuw.', 6000, 'shake'); log = null; closeInspector(); changed(); return }
+  const r = await api<Played>('POST', '/api/played', body(d));
   if (!r.ok) { toast('Vastleggen lukte niet.', 5000, 'shake'); return }
   log = null; closeInspector(); changed();
-  toast(d.id ? 'Aangepast.' : `${KIND_NL[d.kind]} vastgelegd: ${items.length} liedje${items.length === 1 ? '' : 's'} gespeeld.`, 5000, 'nod');
+  toast(`${KIND_NL[d.kind]} vastgelegd: ${d.rows.length} liedje${d.rows.length === 1 ? '' : 's'} gespeeld.`, 5000, 'nod');
 }
 
 // ---------- per song (song's Meer panel) ----------
@@ -185,7 +337,7 @@ export async function playedInto(el: HTMLElement, id: number) {
   el.innerHTML = `<h3>Gespeeld</h3>` + (total ? `
     <p class="pfcount"><b>${total}× gespeeld</b> <span class="small">${[h.gigs ? `${h.gigs}× live` : '', h.rehearsals ? `${h.rehearsals}× op repetitie` : ''].filter(Boolean).join(', ')}</span></p>
     <p class="small">Laatst: ${esc([fmtDay(h.last!.day), h.last!.place].filter(Boolean).join(', '))}${h.lastGig && h.lastGig !== h.last ? ` · laatste optreden ${esc(fmtDay(h.lastGig.day))}` : ''}</p>
-    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li><span>${esc(fmtDay(o.day))}</span> <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name, o.encore ? 'toegift' : ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul></details>`
+    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li><span>${esc(fmtDay(o.day))}</span> <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul></details>`
     : '<p class="small">Nog niet gespeeld. Markeer een setlijst als gespeeld (Setlijsten of Planner).</p>') +
     `<p><button class="sm" data-stats>Statistiek van de band</button></p>`;
   el.querySelector<HTMLElement>('[data-stats]')!.onclick = e => { e.stopPropagation(); closeInspector(); goStats() };
@@ -226,21 +378,32 @@ export async function suggestFill(minutes: number, onSet: number[], have: number
 
 const CSS = `
 .pform{display:grid;gap:8px}.pform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
-.pform h3{margin:8px 0 0}.pform input[name=place]{flex:1}
+.pform h3{margin:0}.pform input[name=place]{flex:1}
+.pfev{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.pfev .ic{width:16px;height:16px;color:var(--acc)}.pfev .small{flex-basis:100%}
+.pfsrc{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.pfsrc>span{flex:1;min-width:12em;display:grid;gap:1px}.pfsrc>.ic{flex:none;width:18px;height:18px;color:var(--mut)}
+.pfsrc[data-src=auto]>.ic{color:var(--acc)}.pfsrc[data-src=none]>span{display:block}
+.pfh{display:flex;align-items:center;gap:8px;margin-top:6px}.pfh h3{flex:1}
 .pfitems{list-style:none;margin:0;padding:0;display:grid;gap:3px}
-.pfitems li{display:flex;align-items:center;gap:4px;padding:3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card)}
-.pfitems li.off label span{text-decoration:line-through;color:var(--mut)}
-.pfitems label{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}.pfitems label>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pfitems li{display:flex;align-items:center;gap:6px;padding:3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card);min-height:40px}
 .pfitems button{min-height:32px;padding:0 6px;flex:none}
-.pfitems input[type=checkbox]{flex:none;width:18px;height:18px}
-.pfitems label{flex:1}
-.pfitems .sp{display:none}
+.pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
+.pfplay{width:32px;justify-content:center;color:var(--acc)}
+.pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit}
+.pfbadge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
+.pfact{display:flex;gap:2px;flex:none}
+.pfnot li{background:none;border-style:dashed;color:var(--mut)}
+.pfitems li.los .pft{white-space:normal}
+.pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--acc);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
+.pfadopt:hover{text-decoration:underline}
+.pfempty{margin:0}
+.pfadd{position:relative}.pfadd input{width:100%}
+.pfsug{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 2px);display:grid;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.pfsug button{color:var(--ink);justify-content:flex-start;text-align:left;border:0;background:none;min-height:34px;padding:0 8px;border-radius:7px;display:flex;align-items:center;gap:6px}
+.pfsug button.on,.pfsug button:hover{background:var(--bg);color:var(--ink)}.pfsug .ic{color:var(--acc)}.pfsug .small{margin-left:auto}
 @media(max-width:700px){
   .pfitems button{min-height:36px;min-width:36px}
-  .pfitems label>span:first-of-type{overflow-wrap:anywhere;white-space:normal}
-  .pfitems li{flex-wrap:wrap;justify-content:flex-end;gap:6px;padding-block:6px}
-  .pfitems label{flex-basis:100%}
-  .pform .row select{max-width:100%}
+  .pft{white-space:normal;overflow-wrap:anywhere}
 }
 .pfcount{margin:0}.pfocc ul{margin:6px 0;padding-left:18px}.pfocc li{margin:2px 0}
 .litems>li.lhint{background:none;border:0;padding:0 8px 0 44px;font-size:12px;color:var(--mut);gap:10px}
