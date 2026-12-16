@@ -354,7 +354,7 @@ async function submit(e: SubmitEvent) {
 
 /** Overleg's side list: the Scene section. */
 export const sceneSide = (on: boolean) => `<h4>Scene</h4>
-  <a class="tch${on ? ' on' : ''}" href="/overleg/scene" id="tScene">${icon('calendar')}<span class="grow">Agenda</span></a>`;
+  <a class="tch${on ? ' on' : ''}" href="/overleg/scene" id="tScene">${icon('calendar')}<span class="grow">Scene-agenda</span></a>`;
 
 /** Live: an event page that changed reloads (unless someone is typing in it). */
 export function sceneLive(path: string | undefined) {
