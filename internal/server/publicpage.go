@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"html/template"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -129,7 +128,7 @@ type publicView struct {
 	Name, Slug, Bio, Initials, Region, Desc, URL, Image string
 	Genres                                              []string
 	Links                                               [][2]string
-	Logo, Indexable                                     bool
+	Logo, Indexable, Agenda                             bool
 	Gigs                                                []publicGig
 	Takes                                               []publicTake
 	Names                                               []store.PublicName
@@ -208,11 +207,20 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	if v.Logo {
 		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
 	}
+	v.Agenda = s.publicAgendaOn(r)
+	if v.Image == "" {
+		v.Image = base + "/brand/icon-512.png"
+	}
 	v.Desc = v.Bio
 	if v.Desc == "" {
-		v.Desc = strings.TrimSpace(strings.Join(append([]string{v.Region}, v.Genres...), " · "))
+		parts := []string{v.Name}
+		if v.Region != "" {
+			parts = append(parts, v.Region)
+		}
+		v.Desc = strings.Join(append(parts, v.Genres...), " · ")
 	}
-	if rs := []rune(strings.ReplaceAll(v.Desc, "\n", " ")); len(rs) > 200 {
+	v.Desc = strings.Join(strings.Fields(v.Desc), " ")
+	if rs := []rune(v.Desc); len(rs) > 200 {
 		v.Desc = string(rs[:199]) + "…"
 	}
 	h := w.Header()
@@ -302,57 +310,3 @@ func (s *server) publicTake(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Robots-Tag", "noindex")
 	s.serveTakeFile(w, r, rec)
 }
-
-var publicTmpl = template.Must(template.New("p").Parse(`<!DOCTYPE html>
-<html lang="nl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Name}} · Akkoord</title>
-{{if not .Indexable}}<meta name="robots" content="noindex, nofollow">
-{{end}}<meta name="description" content="{{.Desc}}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Akkoord">
-<meta property="og:locale" content="nl_NL">
-<meta property="og:title" content="{{.Name}}">
-<meta property="og:description" content="{{.Desc}}">
-<meta property="og:url" content="{{.URL}}">
-{{if .Image}}<meta property="og:image" content="{{.Image}}">
-{{end}}<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
-{{if .Gigs}}<link rel="alternate" type="text/calendar" title="Optredens" href="/p/{{.Slug}}/agenda.ics">
-{{end}}<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff7ec,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#ffffff,#1c1a18);--acc:#e2462c;--wood:#2a1d16}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:720px;margin:0 auto;padding:24px 18px 40px;display:grid;gap:22px}
-.top{background:var(--wood);color:#f4ece4}
-.top div{max-width:720px;margin:0 auto;padding:28px 18px;display:flex;gap:18px;align-items:center}
-.logo{width:96px;height:96px;border-radius:22px;object-fit:cover;flex:none;background:var(--acc);color:#fff;display:grid;place-items:center;font:800 36px/1 system-ui,sans-serif}
-h1{margin:0;font-size:30px;line-height:1.1;font-weight:800}
-h2{margin:0 0 8px;font-size:18px}
-.meta{color:#cbbdb0;font-size:14px;margin-top:6px}
-.bio{white-space:pre-line;margin:0}
-section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.links{display:flex;flex-wrap:wrap;gap:8px}
-.links a{display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600}
-.links a:hover{border-color:var(--acc)}
-.small{color:var(--mut);font-size:14px}
-audio{width:100%;margin-top:4px}
-footer{max-width:720px;margin:0 auto;padding:0 18px 32px;display:flex;align-items:center;gap:12px;color:var(--mut);font-size:14px}
-footer img{width:44px;height:44px}
-footer a{color:var(--acc);font-weight:700}
-</style></head>
-<body>
-<header class="top"><div>{{if .Logo}}<img class="logo" src="/p/{{.Slug}}/logo" alt="">{{else}}<span class="logo" aria-hidden="true">{{.Initials}}</span>{{end}}
-<div><h1>{{.Name}}</h1>{{if or .Region .Genres}}<p class="meta">{{.Region}}{{if and .Region .Genres}} · {{end}}{{range $i, $g := .Genres}}{{if $i}}, {{end}}{{$g}}{{end}}</p>{{end}}</div></div></header>
-<main>
-{{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
-{{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{index . 1}}" rel="noopener nofollow" target="_blank">{{index . 0}}</a>{{end}}</nav>{{end}}
-{{if .Gigs}}<section id="gigs"><h2>Optredens</h2><ul>{{range .Gigs}}<li><b>{{.Date}}</b> · {{.Time}}{{if .Place}}<br><span class="small">{{.Place}}</span>{{end}}</li>{{end}}</ul>
-<p class="small"><a href="/p/{{.Slug}}/agenda.ics">In je agenda zetten (.ics)</a></p></section>{{end}}
-{{if .Takes}}<section id="takes"><h2>Opnames</h2><ul>{{range .Takes}}<li><b>{{.Name}}</b> <span class="small">{{.Date}}</span>
-<audio controls preload="none" src="{{.Src}}"></audio></li>{{end}}</ul></section>{{end}}
-{{if .Names}}<section id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{.Name}}{{if .Roles}} <span class="small">{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}</span>{{end}}</li>{{end}}</ul></section>{{end}}
-</main>
-<footer><img src="/brand/akkoord-logo.svg" alt=""><span>Een bandpagina op Akkoord. <a href="/" id="login">Muzikant? Log in</a></span></footer>
-</body></html>
-`))

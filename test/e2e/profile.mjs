@@ -80,10 +80,15 @@ try {
 
   // The public page on.
   await A.until(`return document.getElementById('bpOn')`);
+  await A.type('#bpForm input[name=instagram]', 'https://instagram.com/voorbeeld');
   await A.click('#bpOn');
   const url = await A.until(`return document.querySelector('#bpUrl a')?.getAttribute('href')`);
   check(/^\/p\/[a-z0-9-]+$/.test(url ?? ''), 'switched on: the page has its address', url);
 
+  check(await A.ev(`return document.querySelector('#bpForm [name=instagram]').value==='https://instagram.com/voorbeeld'&&!!document.querySelector('#bpUrl [data-bp=copy]')`), 'publishing keeps unsaved links separate and offers a copy action');
+  await A.ev(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.bpCopied=text}},configurable:true});document.querySelector('#bpUrl [data-bp=copy]').click()`);
+  check(await A.until(`return window.bpCopied===location.origin+'${url}'`),'copy uses the public address without a band or invite token');
+  await A.ev(`delete navigator.clipboard`);
   // Takes: the editor lists only what is on the page; nothing yet, so one sentence and "Take kiezen…".
   check(await A.until(`return document.getElementById('bpNoTakes')&&!document.getElementById('bpTakes')&&document.querySelector('[data-bp=tpick]')`), 'the editor lists no takes until one is chosen');
   check((await A.ev(req('GET', '/api/band/page'))).j?.takes?.length === 0, 'the editor JSON has only the takes on the page (none)');
@@ -122,6 +127,13 @@ try {
   const pageText = await V.ev(`return document.body.innerText`);
   check(/folk uit de polder/.test(pageText) && /Utrecht e\.o\./.test(pageText) && /Café De Kroeg/.test(pageText) && /Lantaarn/.test(pageText), 'bio, region, the public gig and the take are on it', pageText);
   check(await V.ev(`return !!document.querySelector('a[href="https://open.spotify.com/artist/abc"]')&&/Muzikant\\? Log in/.test(document.body.textContent)&&document.querySelector('meta[name=robots]')?.content.includes('noindex')&&!!document.querySelector('meta[property="og:title"]')`), 'the Spotify link, "Muzikant? Log in", noindex and OpenGraph tags');
+  check(await V.ev(`return !document.querySelector('form, [href^="/i/"], [href^="/aanvragen"]')&&document.querySelector('#aanhang').textContent.includes('op uitnodiging')&&!!document.querySelector('.art .label')&&!document.querySelector('a[href*="instagram"]')`),'invitation-only Aanhang and initials with no unpublished links');
+  check(await V.ev(`return document.querySelector('meta[property="og:image"]').content.startsWith(location.origin+'/')&&document.querySelector('meta[property="og:description"]').content.includes('folk uit de polder')`),'local share preview uses public information');
+  for (const w of [1440,390]) {
+    await V.size(w,w===390?844:1000);
+    check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth && ['#takes','#gigs'].every(id=>document.querySelector('a[href="'+id+'"]')&&document.querySelector(id)) && document.querySelector('audio').offsetWidth>220 && document.querySelector('.calendar').href.endsWith('/agenda.ics')`), 'public poster, featured audio and calendar fit at '+w);
+    if (SHOTS) { await sleep(120); await V.shot(`${SHOTS}/poster-${w}.png`) }
+  }
   const html = await V.ev(`return await (await fetch(location.href)).text()`);
   check(!html.includes(LYRIC) && !html.includes('geheime regel') && !html.includes('Geheime notitie') && !html.includes('Anna') && !html.includes('Bas'), 'the raw HTML has no lyrics, notes or member names');
   await V.send('Page.bringToFront');
@@ -144,6 +156,23 @@ try {
   await A.click(`#bpTakes [data-take="${take.id}"] [data-bp=tbands]`);
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.public===false&&t.pinned`), 'Openbaar off: back to signed-in bands only');
   check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)})).status`) === 404, 'the revoked take\'s URL is gone (404)');
+  for (const key of ['gigs','bio','links']) {
+    await A.until(`return !!document.querySelector('#bpOn:enabled')`);
+    await A.ev(`document.querySelector('[data-show="${key}"]').click()`);
+    check(await A.until(`return !!document.querySelector('[data-show="${key}"]:enabled:not(:checked)') && !(await (await fetch('/api/band/page')).json()).page.public.${key}`),'visibility saved for '+key);
+  }
+  await visit(V,url);
+  check(await V.ev(`return !document.querySelector('.program,.actions,.links,#bio,audio')&&!document.documentElement.outerHTML.includes('folk uit de polder')&&!!document.querySelector('#aanhang')`),'sparse profile omits disabled sections and private preview fields');
+  for (const w of [390,1440]) {
+    await V.size(w,w===390?844:1000);
+    check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth&&!!document.querySelector('h1')`),'sparse poster fits at '+w);
+    if (SHOTS) { await sleep(100); await V.shot(`${SHOTS}/minimal-${w}.png`) }
+    await A.size(w,w===390?844:1000);
+    await A.ev(`document.querySelector('.bpPublic').scrollIntoView({block:'center'})`);
+    check(await A.ev(`const c=document.querySelector('.bpPublic');return c.scrollWidth<=c.clientWidth+1&&c.getBoundingClientRect().right<=innerWidth+1`),'publishing controls fit at '+w);
+    if (SHOTS) { await A.send('Page.bringToFront'); await sleep(150); await A.shot(`${SHOTS}/publisher-${w}.png`); await V.send('Page.bringToFront') }
+  }
+  await A.send('Page.bringToFront');
   await A.until(`return document.getElementById('bpOn')?.checked`);
   await A.click('#bpOn');
   check(await A.until(`return !document.getElementById('bpUrl')`), 'the public page is off');
