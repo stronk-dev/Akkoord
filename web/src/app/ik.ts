@@ -1,17 +1,19 @@
-// Ik: everything personal, behind your picture in the header (a menu, also on
-// right click). Three pages with their own routes:
-//   /ik                 Mijn profiel   (profile.ts)
-//   /ik/instellingen    Instellingen   (here: display and music settings)
-//   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
-//   /ik/privacy         Privacy        (privacy.ts: contact requests, blocks, findable)
-//   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
+// Ik: everything personal, a rail item of its own (at the bottom, apart from
+// the band's work; on a phone under Meer). One page with tabs and routes:
+//   /ik                 Profiel        (profile.ts)
+//   /ik/agenda          Agenda         (bands.ts: all your bands' plans)
 //   /ik/wiebetaaldwat   Wie betaalde wat (wbw.ts: my balances with people across bands)
+//   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
+//   /ik/privacy         Privacy        (privacy.ts: contact requests, blocks, findable)
+//   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
+//   /ik/instellingen    Instellingen   (here: display and music settings)
+// Your picture in the header is a short menu of quick things (whoMenu).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
 import { openPedal } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
-import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
+import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
 import { showProfile, initProfile } from './profile.ts';
@@ -24,16 +26,23 @@ import { showPrivacy, initPrivacy } from './privacy.ts';
 import { showCardEditor } from './muzikant.ts';
 import { showWbw } from './wbw.ts';
 import { reportProblem } from './datarights.ts';
+import { hasNews } from './about.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
 const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda', privacy: 'Privacy', muzikantkaart: 'Muzikantkaart', wiebetaaldwat: 'Wie betaalde wat' };
+const SIGNED_OUT: IkTab[] = ['account', 'instellingen'];
 let tab: IkTab = 'profiel';
 
 export function showIk(t: IkTab) {
   tab = t;
   for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== t;
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) { const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
+  // Signed out only Instellingen (this device) and Account (herstellen) work here.
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) {
+    const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    a.hidden = !app.me && !SIGNED_OUT.includes(a.dataset.tab as IkTab);
+  }
+  fitTabs($('ikTabs'));
   document.title = TITLES[t] + ' · Akkoord';
   if (t === 'profiel') showProfile();
   if (t === 'instellingen') drawSettings();
@@ -45,21 +54,16 @@ export function showIk(t: IkTab) {
 }
 const active = () => $('vIk').classList.contains('active');
 
-// ---------- header: your picture opens the Ik menu ----------
+// ---------- header: your picture opens a short menu of quick things ----------
+// The rest of Ik is its rail item; Beheer is the header lock; Over Akkoord is
+// at the bottom of the Ik page (and /over).
 export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
-  const me = app.me;
+  const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
-    { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
-    { label: 'Mijn agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat, met botsingen', run: () => nav('/ik/agenda') },
-    { label: 'Wie betaalde wat', icon: 'euro', hint: 'Wat je met anderen voorschoot of deelde, over alle bands heen', run: () => nav('/ik/wiebetaaldwat') },
-    { label: 'Privacy', icon: 'lock', hint: 'Contactverzoeken, geblokkeerde mensen, vindbaar zijn', run: () => nav('/ik/privacy') },
-    { label: 'Muzikantkaart', icon: 'note', hint: 'Wat je speelt, waar en wanneer: voor andere muzikanten (standaard uit)', run: () => nav('/ik/muzikantkaart') },
-    { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },
-    ...(me.admin ? [{ label: 'Beheer', icon: 'lock', hint: 'Deze server: pauzes, aanvragen, bands, beheerders', run: () => nav('/beheer') }] : []),
-    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw, steun', run: () => nav('/over') },
     { label: 'Probleem melden', icon: 'flag', hint: 'Naar de beheerder van deze server', run: () => reportProblem() },
+    { label: 'Wat is nieuw', icon: 'star', hint: news ? 'Nieuw sinds je laatst keek' : 'Wat er veranderd is in Akkoord', dot: news, run: () => nav('/nieuw') },
     '-',
     { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
   ] : [
@@ -67,9 +71,8 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Inloggen', icon: 'key', hint: 'Met een code van je andere apparaat', run: () => { nav('/liedjes'); openLogin() } },
     { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
     { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
-    { label: 'Bij een band aansluiten', icon: 'users', run: () => nav('/band') },
-    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw', run: () => nav('/over') },
     '-',
+    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw', run: () => nav('/over') },
     { label: 'Privacy en huisregels', icon: 'lock', hint: 'Wat deze server bewaart, en de afspraken', run: () => { location.href = '/privacy' } },
   ];
   if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');

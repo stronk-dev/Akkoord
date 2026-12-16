@@ -99,15 +99,15 @@ try {
   check(await a.ev(`const b=document.querySelector('[data-sv=paper]'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
-  check(await a.ev("return document.querySelectorAll('.ctx button').length===4"),'all secondary routes available under Meer');
+  check(await a.ev("return document.querySelectorAll('.ctx button').length===5&&document.querySelector('.ctx button:last-of-type')?.textContent.trim().endsWith('Ik')"),'all secondary routes available under Meer, Ik last');
 
   await a.size(320,640);
   await a.go('/band/leden');
   check(await a.until(`const n=document.querySelector('.members .mname b');
     return n && n.offsetHeight<=parseFloat(getComputedStyle(n).fontSize)*2 && n.offsetWidth>=30`),'phone: member name stays on one line beside role controls');
   await a.go('/ik/account');
-  check(await a.ev(`const tabs=document.querySelector('#ikTabs');return tabs.scrollWidth<=tabs.clientWidth+1 &&
-    [...tabs.querySelectorAll('a')].every(e=>e.getBoundingClientRect().right<=innerWidth)`),'phone: all personal tabs including Account are in view');
+  check(await a.until(`const tabs=document.querySelector('#ikTabs'),on=tabs.querySelector('a.on'),r=on?.getBoundingClientRect();
+    return on?.dataset.tab==='account'&&r.left>=0&&r.right<=innerWidth&&(tabs.scrollWidth<=tabs.clientWidth+1||tabs.matches('.fade-l,.fade-r'))`),'phone: the personal tabs scroll (with a fade), Account in view');
   await a.go(song);
   check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle');
     return b?.offsetWidth && b.getBoundingClientRect().top<=title.getBoundingClientRect().bottom &&

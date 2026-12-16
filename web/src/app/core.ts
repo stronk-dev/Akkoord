@@ -408,7 +408,7 @@ export function anchorPopup(el: HTMLElement, r: DOMRect, opts: { align?: 'start'
  *  sub is a heading; '-' is a divider. Rows: icon (or lead, raw HTML) | label
  *  with an optional hint line | badge and key hint (kbd), or a chevron when
  *  the item opens a submenu. */
-export type CtxItem = '-' | { label: string; icon?: string; lead?: string; hint?: string; kbd?: string; badge?: string | number; run?: () => void; sub?: CtxItem[]; on?: boolean; danger?: boolean; off?: boolean };
+export type CtxItem = '-' | { label: string; icon?: string; lead?: string; hint?: string; kbd?: string; badge?: string | number; dot?: boolean; run?: () => void; sub?: CtxItem[]; on?: boolean; danger?: boolean; off?: boolean };
 type MenuAt = { x: number; y: number } | { anchor: HTMLElement; align?: 'start' | 'end' };
 let ctxClose: (() => void) | null = null;
 let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
@@ -422,7 +422,7 @@ function menuEl(items: CtxItem[], label: string) {
     : `<button type="button" role="menuitem" tabindex="-1" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.on ? ' aria-current="true"' : ''}${it.sub ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it.off ? ' disabled' : ''}>`
       + `<span class="mi-i" aria-hidden="true">${it.lead ?? (it.icon ? icon(it.icon) : '')}</span>`
       + `<span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span>`
-      + `<span class="mi-r">${it.badge ? `<span class="mi-b">${esc(it.badge)}</span>` : ''}${it.on && it.lead ? icon('check') : ''}${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}${it.sub ? icon('right') : ''}</span></button>`).join('');
+      + `<span class="mi-r">${it.dot ? '<span class="mi-dot" role="img" aria-label="nieuw"></span>' : ''}${it.badge ? `<span class="mi-b">${esc(it.badge)}</span>` : ''}${it.on && it.lead ? icon('check') : ''}${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}${it.sub ? icon('right') : ''}</span></button>`).join('');
   return m;
 }
 

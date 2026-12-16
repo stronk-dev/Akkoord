@@ -101,6 +101,8 @@ akkoord-mascot{display:inline-block;width:64px}
 }
 #whoBtn{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;padding:2px 2px 2px 8px;min-height:0;border-radius:22px;font-weight:400;line-height:1.2}
 #whoBtn:hover,#whoBtn[aria-expanded=true]{background:#ffffff18}
+.whoav{position:relative;display:inline-flex;flex:none}
+#who.news .whoav::after{content:'';position:absolute;top:-1px;right:-1px;width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--wood)}
 .top :focus-visible{outline-color:#a9b9ff}
 .whot{display:flex;flex-direction:column;align-items:flex-end}
 /* avatars (avatar.ts): picture or initials on a per-member colour */
@@ -118,6 +120,15 @@ nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding
 nav.rail a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.rail a:hover{color:var(--ink)}
 nav.rail a.on{background:var(--bg);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--line)}
+/* Ik: yours, not the band's work; at the bottom, apart (UX §3) */
+nav.rail a[data-nav=ik]{margin-top:auto;position:relative}
+nav.rail a[data-nav=ik]::before{content:'';position:absolute;left:12px;right:12px;top:-5px;border-top:1px solid var(--line)}
+nav.rail .railav{display:grid;place-items:center;width:24px;height:24px}
+nav.rail .railav .av{--s:24px;width:24px;height:24px;font-size:10px!important}
+nav.rail .railav .ic{width:24px;height:24px}
+nav.rail a.on .railav .av{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent-text)}
+body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a[data-nav=ik]{margin-top:0}
+body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a[data-nav=ik]::before{display:none}
 main{grid-row:2;min-height:0;overflow:hidden;position:relative}
 .view{display:none;height:100%}
 .view.active{display:flex}
@@ -480,6 +491,7 @@ body>.pop:is(.wide,.cvpop,.smenu,.linkpop,.ctx){max-width:min(var(--pop-max,100v
 .ctx .mi-r{display:flex;align-items:center;gap:6px;justify-self:end;color:var(--mut);font-size:11.5px}.ctx .mi-r:empty{display:none}
 .ctx .mi-r .ic{width:14px;height:14px}.ctx button.on .mi-r .ic{color:var(--accent-text)}
 .ctx kbd{font:inherit;font-size:11px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:5px;padding:0 5px;line-height:17px;background:var(--bg);color:var(--mut)}
+.ctx .mi-dot{width:8px;height:8px;border-radius:50%;background:var(--acc)}
 .ctx .mi-b{background:var(--acc);color:#fff;border-radius:9px;min-width:18px;padding:0 5px;line-height:17px;text-align:center;font-weight:600;font-size:11px}
 .ctx .ctxi{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;align-items:center;padding:6px 8px;min-height:32px;font-size:13px;font-weight:500;color:var(--ink)}
 .ctx hr{border:0;border-top:1px solid var(--line);margin:3px 2px}.ctx .ctxh{font-size:11px;color:var(--mut);padding:5px 8px 2px;font-weight:600}
@@ -720,6 +732,7 @@ textarea#src:focus-visible{outline:none}
 .tabs a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:9px 12px;color:var(--mut);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--accent-text);border-bottom-color:var(--accent-text)}
 .tabs .ic{width:17px;height:17px}
+#ikTabs{gap:0}#ikTabs a{padding-inline:8px;gap:5px} /* seven tabs: in one line from a laptop up */
 .tabs.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
 .tabs.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
 .tabs.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
@@ -768,6 +781,8 @@ textarea#src:focus-visible{outline:none}
 a.btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:inherit;text-decoration:none;font-weight:500;white-space:nowrap}
 a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:var(--mut)}
 .ikpane h2{margin-bottom:2px}
+.ikfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:6px 0 4px}
+.ikfoot a{color:var(--mut);text-decoration:none}.ikfoot a:hover{color:var(--ink);text-decoration:underline}
 .ikSync{display:flex;gap:6px;align-items:center}.ikSync .ic{width:16px;height:16px;flex:none}
 .field.local{border-left:3px solid var(--sup);padding-left:9px}
 .devtag{color:var(--sup);font-size:12px;font-weight:600;display:inline-flex;gap:3px;align-items:center}.devtag .ic{width:13px;height:13px}
@@ -1106,7 +1121,7 @@ dialog.pdfsplit:not([open]){display:none}
 }
 @media(max-width:700px) and (max-height:500px){
   body nav.rail :is(a,#railMore){min-height:38px;flex-direction:row;font-size:11px;gap:2px}
-  body nav.rail :is(a,#railMore) svg{display:none}
+  body nav.rail :is(a,#railMore) :is(svg,.railav){display:none}
 }
 :root{--ak-chord:#c33620}
 
@@ -1120,9 +1135,6 @@ dialog.pdfsplit:not([open]){display:none}
   .tabs .ic,.tabs [data-ic]{display:none}
   #bTabs a{flex:1 0 auto}
   #bTabs .tlong{display:none}#bTabs .tshort{display:inline}
-  #ikTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
-  #ikTabs a{min-width:0;padding:5px 2px;font-size:clamp(12px,3.55vw,14px);border:0;margin:0;min-height:36px;border-radius:7px;white-space:normal;overflow-wrap:anywhere}
-  #ikTabs a.on{background:var(--card);box-shadow:inset 0 -2px var(--accent-text)}
   .setl{padding:8px 10px 24px}
   .lhead .row,#lOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .lhead .row>input{min-width:0}
@@ -1147,7 +1159,8 @@ dialog.pdfsplit:not([open]){display:none}
   .lres{width:calc(var(--safe-w,100vw) - 30px);max-height:40dvh}
   .lres button{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;white-space:normal;overflow-wrap:anywhere;min-height:42px;padding-block:6px}
   nav.rail a,#railMore{font-size:clamp(10px,2.95vw,12px);padding:5px 0;min-height:50px}
-  nav.rail a:is([data-nav=oefenen],[data-nav=overleg],[data-nav=grepen],[data-nav=band]){display:none}
+  nav.rail a:is([data-nav=oefenen],[data-nav=overleg],[data-nav=grepen],[data-nav=band],[data-nav=ik]){display:none}
+  nav.rail a[data-nav=ik]{margin-top:0}nav.rail a[data-nav=ik]::before{display:none}
   #railMore{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1;background:none;color:var(--mut);border:0;font-weight:600;position:relative}
   #railMore svg{width:24px;height:24px}
   #railMore.on{background:var(--bg);color:var(--ink)}
@@ -1160,7 +1173,7 @@ dialog.pdfsplit:not([open]){display:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 /* ---- tiers (docs/UX.md §Tiers): aanhang gets a slim rail, someone waiting only Ik ---- */
-nav.rail a:is([data-nav=agenda],[data-nav=ik]){display:none}
+nav.rail a[data-nav=agenda]{display:none}
 body[data-tier=aanhang] nav.rail a:is([data-nav=liedjes],[data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=grepen],[data-nav=band]){display:none}
 body[data-tier=aanhang] nav.rail a:is([data-nav=overleg],[data-nav=opnames],[data-nav=agenda],[data-nav=ik]){display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a{display:none}
@@ -1233,8 +1246,8 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
   <a href="/overleg" data-nav="overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
   <a href="/grepen" data-nav="grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
   <a href="/agenda" data-nav="agenda"><span data-ic="calendar"></span>Agenda<span id="gigBadge" hidden></span></a>
-  <a href="/ik" data-nav="ik"><span data-ic="user"></span>Ik</a>
   <a href="/band" data-nav="band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
+  <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik: profiel, agenda, account en instellingen"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
   <button id="railMore" aria-haspopup="menu" aria-label="Meer onderdelen"><span data-ic="dots"></span>Meer</button>
 </nav>
 
@@ -1370,13 +1383,13 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
   </div></div>
   <div class="view" id="vIk"><div class="pagewrap">
     <nav class="tabs" id="ikTabs" aria-label="Ik">
-      <a href="/ik" data-tab="profiel"><span data-ic="user"></span> Mijn profiel</a>
-      <a href="/ik/instellingen" data-tab="instellingen"><span data-ic="sliders"></span> Instellingen</a>
-      <a href="/ik/agenda" data-tab="agenda"><span data-ic="calendar"></span> Mijn agenda</a>
+      <a href="/ik" data-tab="profiel"><span data-ic="user"></span> Profiel</a>
+      <a href="/ik/agenda" data-tab="agenda"><span data-ic="calendar"></span> Agenda</a>
       <a href="/ik/wiebetaaldwat" data-tab="wiebetaaldwat"><span data-ic="euro"></span> Wie betaalde wat</a>
-      <a href="/ik/privacy" data-tab="privacy"><span data-ic="lock"></span> Privacy</a>
       <a href="/ik/muzikantkaart" data-tab="muzikantkaart"><span data-ic="note"></span> Muzikantkaart</a>
+      <a href="/ik/privacy" data-tab="privacy"><span data-ic="lock"></span> Privacy</a>
       <a href="/ik/account" data-tab="account"><span data-ic="key"></span> Account</a>
+      <a href="/ik/instellingen" data-tab="instellingen"><span data-ic="sliders"></span> Instellingen</a>
     </nav>
     <section id="ikProfile" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
@@ -1385,6 +1398,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
     <section id="ikPrivacy" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
+    <footer class="ikfoot small" id="ikFoot"><a href="/over">Over Akkoord</a><a href="/afspraken">Onze afspraken</a><a href="/nieuw">Wat is nieuw</a></footer>
   </div></div>
 </main>
 
