@@ -1,0 +1,39 @@
+[Unit]
+Description=Akkoord Partijen worker
+After=akkoord.service
+Wants=akkoord.service
+
+[Service]
+Type=exec
+ExecStart=/opt/akkoord-stems/akkoord-stems -token-file %d/stems-token -python /opt/akkoord-stems/env/bin/python -devices ${STEMS_DEVICES}
+Environment=STEMS_DEVICES=cpu
+LoadCredential=stems-token:/etc/akkoord-stems/token
+DynamicUser=yes
+StateDirectory=akkoord-stems
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/akkoord-stems
+InaccessiblePaths=-/var/lib/akkoord
+Restart=on-failure
+RestartSec=60
+TimeoutStopSec=30
+Nice=15
+CPUQuota=150%
+MemoryMax=16G
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
