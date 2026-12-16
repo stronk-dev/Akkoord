@@ -29,6 +29,7 @@ process.chdir(ROOT);
 // server: extra server flags; host: the host in the base URL.
 // ---------------------------------------------------------------------------
 const JOBS = {
+  identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },

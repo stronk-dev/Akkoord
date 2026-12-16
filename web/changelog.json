@@ -1,12 +1,11 @@
 [
   {
-    "id": "2026-12-16-offline-bibliotheek",
+    "id": "2026-12-16-serveridentiteit",
     "date": "2026-12-16",
-    "title": "De hele liedjesbibliotheek offline",
+    "title": "Een eigen sleutel voor elke server",
     "items": [
-      "Ook als je zonder setlijst repeteert, kun je alle liedjes, versies, grepen en aantekeningen zonder internet openen. Dat geldt voor elke band waar je lid of invaller bent.",
-      "Je setlijsten, planner, repetitieagenda’s en draaiboeken gaan ook mee. Opnames, foto's en gesprekken blijven online.",
-      "Kijk bij Ik → Instellingen → Dit apparaat hoeveel er is bewaard. Daar kun je de kopieën bijwerken of offline bewaren voor al je bands uitzetten."
+      "Elke Akkoord-server heeft nu een eigen digitale handtekening. Daarmee kan een apparaat straks controleren van welke server een opdracht komt.",
+      "Op de openbare serverpagina staan de publieke sleutel, de versie en de gegevens van de beheerder die al in Over Akkoord staan. Akkoord deelt geen bandgegevens met andere servers."
     ]
   },
   {
