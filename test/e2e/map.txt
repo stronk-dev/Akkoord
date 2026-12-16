@@ -91,7 +91,7 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers lineup
-web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot lineup datarights gig
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig
 web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
@@ -100,7 +100,7 @@ web/src/app/beheer.ts           admin about trust profile pleinen lineup datarig
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band datarights
-internal/store/accounts.go      bands signin admin band jam rights
+internal/store/accounts.go      bands signin admin band jam
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
@@ -131,7 +131,7 @@ internal/store/tiers.go         tiers social band nightpage lineup
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
-# Data rights and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
+# Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
 web/src/app/datarights.ts       datarights admin signin bands band
 internal/server/datarights.go   datarights admin
 internal/server/export.go       datarights
@@ -140,7 +140,7 @@ internal/store/datarights.go    datarights admin
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights tracksplay gig
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
@@ -166,9 +166,9 @@ web/src/app/practice.ts         practice reeks
 web/src/app/reeks.ts            reeks practice
 web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
-web/src/app/played.ts           played songs rights
+web/src/app/played.ts           played songs
 web/src/app/playlog.ts          played songs
-web/src/app/stats.ts            played songs rights
+web/src/app/stats.ts            played songs
 internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands
 internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands
 internal/server/sheets.go       band chords reeks practice tiers
@@ -186,16 +186,9 @@ internal/server/setlists.go     songs practice review played recordings tiers so
 internal/store/setlists.go      songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
-internal/server/played.go       played songs rights
-internal/store/played.go        played songs rights
+internal/server/played.go       played songs
+internal/store/played.go        played songs
 internal/store/playednight.go   played tracks
-# Band tools: credits, splits, registration, Buma setlists
-web/src/app/rights.ts           rights
-web/src/app/splits.ts           rights
-internal/server/rights.go       rights tiers
-internal/server/xlsx.go         rights
-internal/store/rights.go        rights bands
-internal/store/buma.go          rights
 internal/server/search.go       search tiers
 internal/store/search.go        search tiers
 web/src/music/beat.ts           play practice embed
@@ -289,7 +282,7 @@ web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen rights
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
@@ -306,9 +299,9 @@ internal/server/talk.go         social review bands admin trust jam pleinen
 internal/server/spaces.go       social review bands trust profile tracks
 internal/store/spaces.go        social review bands profile lineup
 internal/server/cards.go        social review recordings songrecs nightpage pleinen tracks
-internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen rights
+internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen
 internal/store/messages.go      social review overleg recordings songrecs trust pleinen
-internal/store/notices.go       social bands recordings songrecs jam pleinen rights
+internal/store/notices.go       social bands recordings songrecs jam pleinen
 
 # ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
 internal/server/trust.go        trust social
