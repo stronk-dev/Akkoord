@@ -37,7 +37,7 @@ import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
 import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '../music/recedit.ts';
-import { onPeaks, levelFor, range as peakRange, envelope, forgetPeaks } from './recpeaks.ts';
+import { onPeaks, drawPeaks, envelope, forgetPeaks } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, type PillKind } from './takepills.ts';
 import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
@@ -170,7 +170,8 @@ const shortOf = (r: Rec) => r.short && r.short.state !== 'uploading' ? { id: r.s
 // The player names chapters as the band does (takename.ts); the pills ride along for the mini player.
 const toP = (r: Rec): P.PRec => ({ id: r.id, name: takeLine(nameOf(r)), pills: r.take || r.visibility === 'band' ? pillsOf(r, ['kept', 'faved', 'uploader']) : '',
   day: r.day, duration: r.duration, chapters: r.chapters.map((c, i) => ({ ...c, title: takeLine(chName(c, `Nummer ${i + 1}`)) })), skips: r.skips, short: editing && r === cur ? null : shortOf(r), proxy: !!r.proxy,
-  gain: r.gain ?? 0, recNorm: r.norm !== false, normDb: recNormDb(r) });
+  gain: r.gain ?? 0, recNorm: r.norm !== false, normDb: recNormDb(r),
+  take: !!r.take, song: r.song, part: r.part, event: r.event, peaks: r.peaks });
 const normCache = new Map<string, number>();
 /**
  * The browser's normalising gain (dB) for the original file: from the peaks
@@ -1298,24 +1299,9 @@ function drawWave() {
   const loop = loopDraft ?? (mine() ? P.currentLoop() : null);
   if (loop) { const a = xOf(loop.start, W), b = xOf(loop.end, W); g.fillStyle = 'rgba(47,158,68,.16)'; g.fillRect(a, top, b - a, bottom - top); g.fillStyle = '#2f9e44'; g.fillRect(a - 1, top, 2, bottom - top); g.fillRect(b - 1, top, 2, bottom - top) }
   // waveform: the stored overview, or a finer server level when zoomed in
-  const pk = cur.peaks, Pn = pk ? pk.length / 2 : 0;
-  const lv = levelFor(cur.id, wb - wa, W, Pn, d);
   const inSkip = (t: number) => cur!.skips.some(s => t >= s.start && t < s.end);
-  for (let x = 0; x < W; x++) {
-    const t0 = tOf(x, W), t1 = tOf(x + 1, W);
-    let lo = 0, hi = 0;
-    const fine = lv ? peakRange(cur.id, lv.spp, Math.max(0, Math.floor(t0 * lv.perSec)), Math.max(Math.floor(t0 * lv.perSec) + 1, Math.ceil(t1 * lv.perSec))) : null;
-    if (fine) [lo, hi] = fine;
-    else if (Pn) {
-      const i0 = Math.max(0, Math.floor((t0 / d) * Pn)), i1 = Math.min(Pn, Math.max(i0 + 1, Math.ceil((t1 / d) * Pn)));
-      for (let i = i0; i < i1; i++) { lo = Math.min(lo, pk![2 * i]); hi = Math.max(hi, pk![2 * i + 1]) }
-    }
-    g.fillStyle = inSkip((t0 + t1) / 2) ? mut : ink;
-    g.globalAlpha = inSkip((t0 + t1) / 2) ? 0.45 : 0.85;
-    const y0 = mid - (hi / 128) * amp, y1 = mid - (lo / 128) * amp;
-    g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
-  }
-  g.globalAlpha = 1;
+  drawPeaks(g, { id: cur.id, peaks: cur.peaks, duration: d, W, mid, amp, seconds: wb - wa, at: x => [tOf(x, W), tOf(x + 1, W)],
+    paint: t => { const k = inSkip(t); g.fillStyle = k ? mut : ink; g.globalAlpha = k ? 0.45 : 0.85 } });
   // chapters lane
   g.font = '600 12px Inter, system-ui, sans-serif'; g.textBaseline = 'middle';
   cur.chapters.forEach((c, i) => {

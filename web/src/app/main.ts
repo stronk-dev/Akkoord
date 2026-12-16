@@ -15,6 +15,7 @@ import { initSets, showSets } from './setlists.ts';
 import { initPlanner, showPlanner } from './planner.ts';
 import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings, leaveEditor } from './recordings.ts';
+import { initNowPlaying } from './nowplaying.ts';
 import { initMedia } from './media.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
@@ -261,6 +262,8 @@ initTiers();
 initSecurity();
 initReclaims();
 initBeheer();
+// Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
+initNowPlaying();
 on('me', drawWho);
 // The band's name or logo changed: the chip (and the list of bands) follows.
 on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });

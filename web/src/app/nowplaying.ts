@@ -1,0 +1,449 @@
+// "Nu speelt": the mini player, expanded. Tap the mini player's chevron (or,
+// on a phone, the mini player itself) and it grows into a panel docked where
+// the mini player was (desktop) or a bottom sheet (phone, swipe down or Esc to
+// collapse). It works on every page; the one <audio> element (recplayer.ts)
+// keeps playing while you navigate.
+//
+// Everything here works on the playing context's *line* (playline.ts): one
+// chapter's line is only that chapter (an overview strip above shows the whole
+// recording; tap another chapter to make it the context), a whole session's
+// line has its skips taken out (chapter marks with names; ±s crosses chapter
+// edges, never into a skip), a take is its own timeline, the condensed
+// version its own. The time shown is line time; the recording's own time is in
+// the tooltip.
+//
+// Also here: the mini player's bar (a real scrubber), the player keys that
+// work anywhere (space, ←/→, J/K/L, [ ], , .) and double-tap ±10 s on the
+// expanded waveform.
+
+import { $, esc, inspectorOpen } from './core.ts';
+import { icon } from './icons.ts';
+import * as P from './recplayer.ts';
+import { toV, toR, markAt, type Line } from '../music/playline.ts';
+import { drawPeaks, onPeaks } from './recpeaks.ts';
+import { nightKey } from './mediapure.ts';
+import { studioOpen } from './recstudio.ts';
+
+const clock = P.clock;
+const SPEEDS = [0.75, 1, 1.25];
+/** The keys, for the help in the panel (and docs/UX.md). */
+export const NP_KEYS: [string, string][] = [
+  ['Spatie', 'Afspelen / pauzeren'],
+  ['← / →', '5 seconden terug / vooruit'],
+  ['Shift + ← / →', '15 seconden terug / vooruit'],
+  ['J / L', '10 seconden terug / vooruit'],
+  ['K', 'Pauzeren'],
+  [', / .', '1 seconde terug / vooruit'],
+  ['[ / ]', 'Vorig / volgend hoofdstuk (of take in de rij)'],
+  ['Esc', 'Nu speelt kleiner maken'],
+  ['Dubbeltik', 'Op de golfvorm: links 10 s terug, rechts 10 s vooruit (vaker tikken telt op)'],
+];
+
+let open = false, help = false;
+let el: HTMLElement, wave: HTMLElement, cv: HTMLCanvasElement, bub: HTMLElement;
+let drag: { v: number; host: 'wave' | 'mini' } | null = null;
+let bubT = 0;
+let abA: number | null = null; // A set (recording time), waiting for B
+let waveKey = '';
+const phone = matchMedia('(max-width:700px)');
+
+export const nowOpen = () => open;
+
+// ---------- the context, in words ----------
+const dayText = (d: string) => { const x = new Date(d + 'T12:00'); return isNaN(+x) ? d : x.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) };
+const chTitle = (r: P.PRec, i: number) => r.chapters[i]?.title || `Nummer ${i + 1}`;
+const recName = (r: P.PRec) => r.name || (r.day ? `Opname ${dayText(r.day)}` : 'Opname');
+
+/** The context line ("Hoofdstuk 7 van Repetitie vr 12 dec"), the title and the links (take or recording, sessie, song). */
+function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: string } {
+  const kind = P.ctxKind(), v = toV(l, P.pos()), mk = l.marks[markAt(l, v)], here = mk ? chTitle(r, mk.ch) : '';
+  const q = P.queueState(), inQ = q.at >= 0 && q.items.length > 1;
+  const recLink = r.id > 0 ? `<a href="/opnames/${r.id}" data-np="go">${esc(recName(r))}</a>` : esc(recName(r));
+  let ctx = '', title = recName(r);
+  switch (kind) {
+    case 'take': ctx = `Take${r.day ? ` · ${esc(dayText(r.day))}` : ''}`; break;
+    case 'chapter': {
+      const i = P.boundChapter();
+      ctx = i >= 0 ? `Hoofdstuk ${i + 1} van ${recLink}` : `Een stuk van ${recLink}`;
+      title = i >= 0 ? chTitle(r, i) : here || title;
+      break;
+    }
+    case 'session': ctx = `Hele sessie, zonder overgeslagen stukken · ${recLink}`; title = here || title; break;
+    case 'short': ctx = `Ingekorte versie · ${recLink}`; title = here || title; break;
+    default: ctx = `${r.skips.length ? 'Hele opname, ook de overgeslagen stukken' : 'Hele opname'}${r.chapters.length ? ` · ${recLink}` : ''}`; title = here && here !== title ? here : title;
+  }
+  if (inQ) ctx = `${q.at + 1} van ${q.items.length} in de rij · ` + ctx;
+  const links: string[] = [];
+  if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? 'Naar de take' : 'Naar de opname'}</a>`);
+  if (r.id > 0 && r.day && kind !== 'take') links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} Sessie</a>`);
+  const song = kind === 'chapter' ? (r.chapters[P.boundChapter()] as { song?: number } | undefined)?.song : kind === 'take' ? r.song : undefined;
+  if (song) links.push(`<a href="/liedjes/${song}" data-np="go">${icon('note')} Liedje</a>`);
+  return { ctx, title, links: links.join('') };
+}
+
+// ---------- drawing ----------
+/** Shown: expanded, and the mini player would show (not on the recording's own page, something played). */
+const wanted = () => open && !!P.playing() && P.loaded() && !$('recMini').hidden;
+function draw() {
+  const r = P.playing();
+  if (!el) return;
+  if (!r || !wanted()) { el.hidden = true; document.body.classList.remove('np-open'); syncMiniBtn(); return }
+  el.hidden = false; document.body.classList.add('np-open');
+  if (!drag) { clearTimeout(bubT); bub.hidden = true }
+  const l = P.line(), kind = P.ctxKind(), d = describe(r, l), q = P.queueState(), inQ = q.at >= 0 && q.items.length > 1;
+  const ov = kind === 'chapter' && r.chapters.length > 1 && P.duration() > 0;
+  const loop = P.currentLoop(), sp = P.playSpeed();
+  const speeds = SPEEDS.includes(sp) ? SPEEDS : [...SPEEDS, sp].sort((a, b) => a - b);
+  const unit = inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
+  // A redraw keeps the keyboard focus on the same control.
+  const f = document.activeElement as HTMLElement | null;
+  const fk = f && el.contains(f) ? (f.classList.contains('np-wave') ? '.np-wave' : f.dataset.n ? `[data-n="${f.dataset.n}"]${f.dataset.i ? `[data-i="${f.dataset.i}"]` : ''}${f.dataset.v ? `[data-v="${f.dataset.v}"]` : ''}` : '') : '';
+  el.innerHTML = `<div class="np-grab" aria-hidden="true"></div>
+    <header class="np-h">
+      <div class="np-t"><span class="np-ctx">${d.ctx}</span><b class="np-title">${esc(d.title)}</b>${r.pills ? `<span class="np-pills">${r.pills}</span>` : ''}</div>
+      <button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>
+      <button class="sm" data-n="collapse" aria-label="Nu speelt kleiner maken" data-tip="Kleiner (Esc)">${icon('down')}</button>
+    </header>
+    ${ov ? `<div class="np-ov" role="group" aria-label="Hoofdstukken van ${esc(recName(r))}">${r.chapters.map((c, i) => {
+      const D = P.duration(), a = (c.start / D) * 100, w = Math.max(0.8, ((c.end - c.start) / D) * 100), cur = i === P.boundChapter();
+      return `<button class="np-ovc${cur ? ' on' : ''}" data-n="ch" data-i="${i}" style="left:${a}%;width:${w}%" aria-label="Hoofdstuk ${i + 1}: ${esc(chTitle(r, i))}"${cur ? ' aria-current="true"' : ''} data-tip="${i + 1}. ${esc(chTitle(r, i))}"></button>`;
+    }).join('')}<i class="np-ovh"></i></div>` : ''}
+    <div class="np-wave" role="slider" tabindex="0" aria-label="Positie${kind === 'chapter' ? ' in het hoofdstuk' : ''}" aria-valuemin="0">
+      <canvas></canvas><i class="np-played"></i><i class="np-loop" hidden></i><div class="np-marks">${l.marks.map(m => `<span class="np-mk" style="left:${l.length ? (m.v / l.length) * 100 : 0}%" data-ch="${m.ch}"><b>${esc(chTitle(r, m.ch))}</b></span>`).join('')}</div><i class="np-head"></i>
+    </div>
+    <div class="np-time"><span class="np-pos" data-tip=""></span><span class="np-len"></span><span class="np-rem"></span></div>
+    <div class="np-ctl">
+      <button data-n="prev" aria-label="${unit ? `Vorige ${unit}` : 'Naar het begin'}" data-tip="${unit ? `Vorige ${unit}` : 'Naar het begin'} ([)">${icon('prev')}</button>
+      <button data-n="b15" aria-label="15 seconden terug" data-tip="15 seconden terug (Shift+←)">${icon('rew')}<small>15</small></button>
+      <button data-n="b5" aria-label="5 seconden terug" data-tip="5 seconden terug (←)">${icon('rew')}<small>5</small></button>
+      <button class="pri np-play" data-n="play" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauzeren (spatie)">${icon(P.isPlaying() ? 'pause' : 'play')}</button>
+      <button data-n="f5" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit (→)">${icon('ffw')}<small>5</small></button>
+      <button data-n="f15" aria-label="15 seconden vooruit" data-tip="15 seconden vooruit (Shift+→)">${icon('ffw')}<small>15</small></button>
+      <button data-n="next" aria-label="${unit ? `Volgende ${unit}` : 'Volgende'}" data-tip="${unit ? `Volgende ${unit}` : 'Volgende'} (])"${unit ? '' : ' disabled'}>${icon('next')}</button>
+    </div>
+    <div class="np-opts">
+      <span class="np-speed" role="group" aria-label="Snelheid">${speeds.map(v => `<button class="sm" data-n="speed" data-v="${v}" aria-pressed="${v === sp}" data-tip="Snelheid ${String(v).replace('.', ',')}× (de toonhoogte blijft gelijk)">${String(v).replace('.', ',')}×</button>`).join('')}</span>
+      <span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="Herhalen uitzetten">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} uit</button>`
+        : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? 'Herhalen: zet A op deze plek, daarna B' : 'Zet B: herhaal van A tot hier'}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="A wissen">${icon('x')}</button>` : ''}`}</span>
+      ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
+    </div>
+    ${d.links ? `<nav class="np-links small" aria-label="Naar">${d.links}</nav>` : ''}
+    ${help ? `<dl class="np-help small">${NP_KEYS.map(([k, t]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd>`).join('')}</dl>` : ''}`;
+  wave = el.querySelector('.np-wave')!;
+  if (fk) el.querySelector<HTMLElement>(fk)?.focus({ preventScroll: true });
+  cv = wave.querySelector('canvas')!;
+  bindWave();
+  waveKey = '';
+  drawWave();
+  tick();
+  syncMiniBtn();
+}
+
+function syncMiniBtn() { document.querySelector('#recMini [data-m=expand]')?.setAttribute('aria-expanded', String(open)) }
+
+/** The waveform of the line (static; the played part, head and loop are elements on top). */
+function drawWave() {
+  const r = P.playing();
+  if (!open || !r || !cv?.isConnected) return;
+  const l = P.line(), W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (!W || !H) return;
+  const key = `${r.id}|${l.lo}|${l.hi}|${l.length}|${l.gaps.length}|${W}x${H}|${r.peaks?.length ?? 0}`;
+  if (key === waveKey) return;
+  waveKey = key;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d')!;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  if (!l.length) return;
+  const cs = getComputedStyle(cv), ink = cs.color, x = (v: number) => (v / l.length) * W;
+  // chapters on the line: alternating bands
+  l.marks.forEach((m, k) => {
+    const a = x(m.v), b = x(l.marks[k + 1]?.v ?? l.length);
+    g.fillStyle = m.ch % 2 ? '#2f6fd6' : '#e2462c'; g.globalAlpha = 0.08; g.fillRect(a, 0, b - a, H);
+  });
+  g.globalAlpha = 1;
+  g.fillStyle = ink;
+  const step = l.length / W;
+  drawPeaks(g, { id: r.id, peaks: r.peaks, duration: P.duration(), W, mid: H / 2, amp: H / 2 - 4, seconds: l.length,
+    at: c => { const t0 = toR(l, c * step); return [t0, t0 + step] } });
+  // where skips were taken out: a short dotted seam
+  g.fillStyle = cs.borderTopColor || ink; g.globalAlpha = 0.7;
+  for (const gp of l.gaps) { const sx = Math.round(x(toV(l, gp.start))); if (sx <= 0 || sx >= W) continue; for (let y = 2; y < H; y += 6) g.fillRect(sx, y, 1, 3) }
+  g.globalAlpha = 1;
+}
+
+/** Position, time, head, played part, the mini bar: every tick. */
+function tick() {
+  const r = P.playing();
+  if (!r) return;
+  const l = P.line(), v = drag ? drag.v : toV(l, P.pos()), L = l.length || 0, f = L ? Math.max(0, Math.min(1, v / L)) : 0;
+  const mk = l.marks[markAt(l, v)], name = mk ? chTitle(r, mk.ch) : '';
+  const text = `${clock(v)} van ${clock(L)}${name ? `, ${name}` : ''}`;
+  const real = toR(l, v);
+  // the mini player's bar
+  const mb = document.querySelector<HTMLElement>('#recMini .rmbar');
+  if (mb) {
+    mb.style.setProperty('--f', String(f));
+    mb.setAttribute('aria-valuemin', '0'); mb.setAttribute('aria-valuemax', String(Math.round(L))); mb.setAttribute('aria-valuenow', String(Math.round(v)));
+    mb.setAttribute('aria-valuetext', text);
+  }
+  if (!open || el.hidden || !wave?.isConnected) return;
+  wave.style.setProperty('--f', String(f));
+  wave.setAttribute('aria-valuemax', String(Math.round(L))); wave.setAttribute('aria-valuenow', String(Math.round(v))); wave.setAttribute('aria-valuetext', text);
+  const loop = P.currentLoop(), lp = el.querySelector<HTMLElement>('.np-loop')!;
+  if (loop && L) { lp.hidden = false; lp.style.left = (toV(l, loop.start) / L) * 100 + '%'; lp.style.width = ((toV(l, loop.end) - toV(l, loop.start)) / L) * 100 + '%' }
+  else if (abA !== null && L) { lp.hidden = false; lp.style.left = (toV(l, abA) / L) * 100 + '%'; lp.style.width = '2px' }
+  else lp.hidden = true;
+  const pe = el.querySelector<HTMLElement>('.np-pos')!;
+  pe.textContent = clock(v);
+  const tip = `In de opname: ${clock(real)} van ${clock(P.duration())}`;
+  pe.dataset.tip = tip; pe.title = tip;
+  el.querySelector('.np-len')!.textContent = ` van ${clock(L)}`;
+  el.querySelector('.np-rem')!.textContent = `−${clock(L - v)}`;
+  const t = el.querySelector('.np-title');
+  if (t && P.ctxKind() !== 'chapter' && P.ctxKind() !== 'take') { const want = name || recName(r); if (t.textContent !== want) t.textContent = want }
+  const pb = el.querySelector('.np-play');
+  if (pb && pb.getAttribute('data-p') !== String(P.isPlaying())) { pb.setAttribute('data-p', String(P.isPlaying())); pb.innerHTML = icon(P.isPlaying() ? 'pause' : 'play') }
+  const oh = el.querySelector<HTMLElement>('.np-ovh');
+  if (oh && P.duration()) oh.style.left = (P.pos() / P.duration()) * 100 + '%';
+  el.querySelectorAll<HTMLElement>('.np-mk').forEach(m => m.classList.toggle('on', !!mk && +m.dataset.ch! === mk.ch));
+}
+
+// ---------- scrubbing ----------
+function bubble(text: string, x: number, y: number) {
+  bub.textContent = text; bub.hidden = false;
+  const w = bub.offsetWidth;
+  bub.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + 'px';
+  bub.style.top = Math.max(6, y - 40) + 'px';
+}
+const hideBubble = (ms = 0) => { clearTimeout(bubT); bubT = window.setTimeout(() => { bub.hidden = true }, ms) };
+
+/** Drag to scrub on a bar (the waveform or the mini player's bar): a time bubble while dragging, the audio follows on release. */
+function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
+  let taps: { at: number; side: number; acc: number; from: number } | null = null, single = 0;
+  host.onpointerdown = e => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const box = host.getBoundingClientRect(), l = P.line(), x0 = e.clientX, touch = e.pointerType !== 'mouse';
+    const vAt = (cx: number) => Math.max(0, Math.min(1, (cx - box.left) / box.width)) * l.length;
+    let moved = false;
+    host.setPointerCapture?.(e.pointerId);
+    const show = (cx: number) => {
+      drag = { v: vAt(cx), host: kind };
+      const mk = l.marks[markAt(l, drag.v)], r = P.playing();
+      bubble(`${clock(drag.v)}${mk && r ? ` · ${chTitle(r, mk.ch)}` : ''}`, cx, box.top);
+      tick();
+    };
+    if (!touch) show(e.clientX);
+    host.onpointermove = m => {
+      if (Math.abs(m.clientX - x0) > 6) moved = true;
+      if (moved || !touch) show(m.clientX);
+    };
+    host.onpointerup = host.onpointercancel = u => {
+      host.onpointermove = host.onpointerup = host.onpointercancel = null;
+      if (u.type === 'pointercancel') { drag = null; hideBubble(); tick(); return }
+      if (touch && !moved && kind === 'wave') { drag = null; tap(u.clientX, box, vAt(u.clientX)); return }
+      const v = drag?.v ?? vAt(u.clientX);
+      drag = null; hideBubble(500);
+      P.seekLine(v); tick();
+    };
+  };
+  // Double-tap (touch): left half −10 s, right half +10 s; more taps add up. A single tap seeks there
+  // (after a moment; a second tap counts from where the first one found the player).
+  function tap(cx: number, box: DOMRect, v: number) {
+    const now = performance.now(), side = cx < box.left + box.width / 2 ? -1 : 1;
+    if (taps && now - taps.at < 500 && taps.side === side) {
+      clearTimeout(single);
+      taps = { ...taps, at: now, acc: taps.acc + 10 };
+      const l = P.line();
+      P.seekLine(toV(l, taps.from) + side * taps.acc);
+      bubble(`${side < 0 ? '−' : '+'}${taps.acc} s`, box.left + box.width * (side < 0 ? 0.25 : 0.75), box.top + box.height / 2);
+      hideBubble(800); tick();
+      return;
+    }
+    taps = { at: now, side, acc: 0, from: P.pos() };
+    clearTimeout(single);
+    single = window.setTimeout(() => { P.seekLine(v); tick() }, 300);
+  }
+  host.onkeydown = e => {
+    const l = P.line();
+    const go: Record<string, () => void> = {
+      ArrowLeft: () => P.skipBy(e.shiftKey ? -15 : -5), ArrowDown: () => P.skipBy(e.shiftKey ? -15 : -5),
+      ArrowRight: () => P.skipBy(e.shiftKey ? 15 : 5), ArrowUp: () => P.skipBy(e.shiftKey ? 15 : 5),
+      PageDown: () => P.skipBy(-30), PageUp: () => P.skipBy(30),
+      Home: () => P.seekLine(0), End: () => P.seekLine(Math.max(0, l.length - 0.01)),
+    };
+    if (!go[e.key] || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault(); e.stopPropagation();
+    go[e.key](); tick();
+  };
+}
+function bindWave() { if (wave) scrubber(wave, 'wave') }
+
+// ---------- open / close ----------
+export function expand() {
+  if (!P.loaded()) return;
+  open = true; draw();
+  el.querySelector<HTMLElement>('[data-n=collapse]')?.focus({ preventScroll: true });
+}
+export function collapse() {
+  const had = el.contains(document.activeElement);
+  open = false; help = false; abA = null; draw();
+  if (had) document.querySelector<HTMLElement>('#recMini [data-m=expand]')?.focus({ preventScroll: true });
+}
+
+function act(n: string, b: HTMLElement) {
+  const l = P.line();
+  switch (n) {
+    case 'collapse': collapse(); return;
+    case 'keys': help = !help; draw(); return;
+    case 'play': P.toggle(); break;
+    case 'b5': P.skipBy(-5); break;
+    case 'b15': P.skipBy(-15); break;
+    case 'f5': P.skipBy(5); break;
+    case 'f15': P.skipBy(15); break;
+    case 'prev': P.stepCtx(-1); break;
+    case 'next': P.stepCtx(1); break;
+    case 'ch': P.playChapter(+b.dataset.i!); break;
+    case 'speed': P.setSpeed(+b.dataset.v!); break;
+    case 'ab':
+      if (abA === null) abA = P.pos();
+      else { const a = abA, z = P.pos(); abA = null; P.setLoop(rangeIn(l, a, z)) }
+      draw(); return;
+    case 'abx': abA = null; P.setLoop(null); draw(); return;
+  }
+  tick();
+}
+/** A loop from two points on the line, kept inside the context. */
+function rangeIn(l: Line, a: number, b: number) {
+  const s = Math.min(a, b), e = Math.max(a, b);
+  if (toV(l, e) - toV(l, s) < 1) return null;
+  return { start: Math.max(l.lo, s), end: Math.min(l.hi, e) };
+}
+
+// ---------- keys anywhere ----------
+/**
+ * The player keys, anywhere something is loaded. They come after every other
+ * handler (registered last, and only when nothing took the key): never while
+ * typing (song editor, fields), on a focused slider, tab or menu, in a dialog,
+ * on the stage (it pages with these keys), in the recording editor or on the
+ * Opnames page of a recording (both have their own keys for the same player).
+ */
+function globalKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !P.loaded()) return;
+  if (document.querySelector('dialog[open],.pop.ctx') || !$('stage').hidden || studioOpen() || P.viewingRec()) return;
+  const t = e.target as HTMLElement;
+  if (t?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=slider],[role=tab],[role=menu],[role=menuitem],[role=listbox],[role=option],[role=radiogroup],[role=separator],.vgrip')) return;
+  if ((e.key === ' ' || e.key === 'Enter') && t?.closest?.('button,a,summary,label,[role=button]')) return;
+  const k = e.key;
+  const run = (f: () => void) => { e.preventDefault(); f(); tick() };
+  if (k === ' ') run(() => P.toggle());
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') run(() => P.skipBy((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 15 : 5)));
+  else if (k === 'j' || k === 'J') run(() => P.skipBy(-10));
+  else if (k === 'l' || k === 'L') run(() => P.skipBy(10));
+  else if (k === 'k' || k === 'K') run(() => P.pause());
+  else if (k === ',' || k === '.') run(() => P.skipBy(k === ',' ? -1 : 1));
+  else if (k === '[' || k === ']') run(() => { P.stepCtx(k === '[' ? -1 : 1) });
+  else if (k === 'Escape' && open && !inspectorOpen()) run(() => collapse()); // one Esc closes one thing: the side panel first
+  else if (k === '?' && open) run(() => { help = !help; draw() });
+}
+
+const CSS = `
+#recNow{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:calc(var(--safe-h) - 84px);overflow:auto;overscroll-behavior:contain;
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;gap:10px;animation:npIn .16s ease-out}
+@keyframes npIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+body.np-open #recMini{display:none!important}
+body:has(#dock) #recNow{bottom:auto;top:calc(64px + var(--safe-y))}
+#recNow .np-grab{display:none}
+#recNow .np-h{display:flex;align-items:flex-start;gap:6px}
+#recNow .np-t{flex:1;display:grid;gap:1px;min-width:0}
+#recNow .np-ctx{color:var(--accent-text);font-weight:600;font-size:12px;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recNow .np-ctx a{color:inherit}
+#recNow .np-title{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recNow .np-pills .tpills{flex-wrap:nowrap;overflow:hidden}
+#recNow .np-h button{min-height:34px;padding:0 9px}
+#recNow .np-ov{position:relative;height:16px;border-radius:5px;background:var(--card);border:1px solid var(--line)}
+#recNow .np-ovc{position:absolute;top:2px;bottom:2px;min-height:0;padding:0;border:0;border-radius:3px;background:var(--mut);opacity:.45;cursor:pointer}
+#recNow .np-ovc:hover,#recNow .np-ovc:focus-visible{opacity:.8}#recNow .np-ovc.on{background:var(--acc);opacity:1}
+#recNow .np-ov::before{content:"";position:absolute;inset:-8px 0}
+#recNow .np-ovh{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none}
+#recNow .np-wave{position:relative;height:104px;margin:14px 0 0;touch-action:none;cursor:pointer;border-radius:8px;background:var(--card);outline-offset:3px}
+#recNow .np-wave canvas{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);border-color:var(--mut)}
+#recNow .np-played{position:absolute;left:0;top:0;bottom:0;width:calc(var(--f,0)*100%);background:var(--acc);opacity:.2;border-radius:8px 0 0 8px;pointer-events:none}
+#recNow .np-head{position:absolute;top:-6px;bottom:-6px;left:calc(var(--f,0)*100%);width:2px;margin-left:-1px;background:var(--acc);pointer-events:none}
+#recNow .np-head::after{content:"";position:absolute;top:-5px;left:-5px;width:12px;height:12px;border-radius:50%;background:var(--acc)}
+#recNow .np-loop{position:absolute;top:0;bottom:0;background:rgba(47,158,68,.22);border-left:2px solid #2f9e44;border-right:2px solid #2f9e44;pointer-events:none}
+#recNow .np-marks{position:absolute;inset:0;pointer-events:none}
+#recNow .np-mk{position:absolute;top:-15px;bottom:0;border-left:1px solid var(--mut);padding-left:3px;font-size:11px;line-height:13px;color:var(--mut);max-width:30%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#recNow .np-mk b{font-weight:600}#recNow .np-mk.on{color:var(--ink);border-color:var(--ink)}
+#recNow .np-time{display:flex;gap:4px;font-variant-numeric:tabular-nums;font-size:13px;color:var(--mut)}
+#recNow .np-pos{color:var(--ink);font-weight:600;cursor:help}#recNow .np-rem{margin-left:auto}
+#recNow .np-ctl{display:flex;justify-content:center;align-items:center;gap:6px}
+#recNow .np-ctl button{min-height:44px;min-width:44px;padding:0 8px;display:inline-flex;align-items:center;gap:2px;border-radius:22px}
+#recNow .np-ctl small{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+#recNow .np-ctl .np-play{min-width:56px;min-height:56px;border-radius:28px}
+#recNow .np-opts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+#recNow .np-speed{display:inline-flex;gap:2px}#recNow .np-opts button{min-height:32px}
+#recNow .np-ab .on{background:rgba(47,158,68,.16);border-color:#2f9e44}
+#recNow .np-links{display:flex;flex-wrap:wrap;gap:4px 14px}#recNow .np-links a{display:inline-flex;align-items:center;gap:4px;color:var(--mut)}
+#recNow .np-links a:hover{color:var(--ink)}
+#recNow .np-help{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;padding:8px 10px;background:var(--card);border-radius:8px}#recNow .np-help dd{margin:0}
+#recMini .rmbar{position:absolute;left:10px;right:10px;bottom:0;height:16px;cursor:pointer;touch-action:none}
+#recMini .rmbar::before{content:"";position:absolute;left:0;right:0;bottom:5px;height:3px;border-radius:2px;background:var(--line)}
+#recMini .rmfill{position:absolute;left:0;bottom:5px;height:3px;border-radius:2px;width:calc(var(--f,0)*100%);background:var(--acc)}
+#recMini .rmknob{position:absolute;bottom:2px;left:calc(var(--f,0)*100%);width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--acc);opacity:0;transition:opacity .1s}
+#recMini .rmbar:hover .rmknob,#recMini .rmbar:focus-visible .rmknob{opacity:1}
+#recMini .rmup{border:0;background:none;color:var(--mut)}
+#npBub{position:fixed;z-index:70;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;padding:4px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+@media (max-width:700px){
+  #recNow{left:var(--safe-l);right:var(--safe-r);bottom:0;width:auto;max-height:calc(var(--safe-h) - 24px);border-radius:18px 18px 0 0;border-bottom:0;padding:4px calc(14px + var(--safe-r)) calc(16px + var(--safe-end)) calc(14px + var(--safe-l));z-index:62;animation-name:npUp}
+  body:has(#dock) #recNow{top:auto;bottom:0}
+  #recNow .np-grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 2px;touch-action:none}
+  #recNow .np-h{touch-action:none}
+  #recNow .np-wave{height:120px}
+  #recNow .np-ctl{gap:4px}#recNow .np-ctl button{min-width:42px;padding:0 6px}
+}
+@keyframes npUp{from{transform:translateY(40%)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){#recNow{animation:none}}
+@media print{#recNow,#npBub{display:none!important}}`;
+
+export function initNowPlaying() {
+  el = Object.assign(document.createElement('section'), { id: 'recNow', hidden: true });
+  el.setAttribute('aria-label', 'Nu speelt');
+  bub = Object.assign(document.createElement('div'), { id: 'npBub', hidden: true });
+  bub.setAttribute('aria-hidden', 'true');
+  document.body.append(el, bub);
+  document.head.append(Object.assign(document.createElement('style'), { id: 'recNowCss', textContent: CSS }));
+  el.addEventListener('click', e => {
+    const t = e.target as HTMLElement, b = t.closest<HTMLElement>('[data-n]');
+    if (t.closest('[data-np=go]') && phone.matches) { open = false; queueMicrotask(draw) } // a link on the phone: the sheet steps aside
+    if (!b || b.matches('input')) return;
+    act(b.dataset.n!, b);
+  });
+  el.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.n === 'all') { P.setAll(t.checked); draw() } });
+  el.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); collapse() } });
+  // Swipe down on the sheet's handle or header (phone) collapses it.
+  el.addEventListener('pointerdown', e => {
+    if (!phone.matches || !(e.target as HTMLElement).closest('.np-grab,.np-h') || (e.target as HTMLElement).closest('button,a')) return;
+    const y0 = e.clientY;
+    const mv = (m: PointerEvent) => { const dy = Math.max(0, m.clientY - y0); el.style.transform = dy ? `translateY(${dy}px)` : '' };
+    const up = (u: PointerEvent) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); el.style.transform = ''; if (u.type === 'pointerup' && u.clientY - y0 > 60) collapse() };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+  // The mini player: its chevron expands; on a phone the whole bar does (the panel has the links).
+  const mini = $('recMini');
+  mini.addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-m=expand]') || (phone.matches && t.closest('.rmt') && !t.closest('.tpill'))) { e.preventDefault(); e.stopPropagation(); expand() }
+  }, true);
+  P.setMiniHook(shown => {
+    const bar = mini.querySelector<HTMLElement>('.rmbar');
+    if (bar && !bar.onpointerdown) scrubber(bar, 'mini');
+    if (!P.playing()) { open = false; help = false; abA = null }
+    if ((open && shown) === el.hidden) draw(); else tick();
+  });
+  P.onPlayer(ev => { if (ev === 'state') { if (open) draw(); else tick() } else { tick(); if (open) drawWave() } });
+  onPeaks(() => { waveKey = ''; drawWave() });
+  addEventListener('resize', () => { waveKey = ''; drawWave() });
+  addEventListener('keydown', globalKey);
+}

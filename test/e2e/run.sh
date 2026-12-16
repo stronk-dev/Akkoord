@@ -69,6 +69,8 @@ node test/e2e/played.mjs "$base" "$played1" "$("$tmp/akkoord" invite -direct -da
 # A song's Opnames panel in Liedjes (its own band; ws id looked up, not counted).
 sr1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Liedopnameband)"
 node test/e2e/songrecs.mjs "$base" "$sr1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Liedopnameband'")")"
+# Nu speelt: the expanded mini player, its context timeline and the player keys (its own band).
+node test/e2e/player.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Spelerband)"
 # Availability across bands (docs/BANDS.md §13): Sanne in De Wolven and De Kraaien.
 aw="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Wolven")"
 ak="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Kraaien")"

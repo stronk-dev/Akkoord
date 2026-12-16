@@ -100,3 +100,40 @@ export async function coarse(id: number): Promise<{ amp: Float32Array; step: num
   for (const p of parts) for (let i = 0; i + 1 < p.length; i += 2) amp[k++] = Math.min(1, Math.max(Math.abs(p[i]), Math.abs(p[i + 1])) / 128);
   return { amp, step: l.spp / info.rate };
 }
+
+/** What drawPeaks draws: recording id, its stored overview (pairs) and duration, the canvas columns. */
+export interface PeakDraw {
+  id: number; peaks?: ArrayLike<number> | null; duration: number;
+  W: number; mid: number; amp: number;
+  /** Seconds shown across W (picks the server level). */
+  seconds: number;
+  /** The recording span [t0, t1) of column x. */
+  at: (x: number) => [number, number];
+  /** Set the fill and alpha for a column (at its middle time); default: ink at 0.85. */
+  paint?: (t: number) => void;
+}
+
+/**
+ * The waveform, one 1-px column at a time: a finer server level when zoomed in
+ * (blocks load on demand; onPeaks redraws), else the stored overview. Used by
+ * the Opnames waveform and the Nu speelt scrubber.
+ */
+export function drawPeaks(g: CanvasRenderingContext2D, o: PeakDraw) {
+  const pk = o.peaks, Pn = pk ? pk.length / 2 : 0, d = o.duration;
+  if (!d) return;
+  const lv = levelFor(o.id, o.seconds, o.W, Pn, d);
+  for (let x = 0; x < o.W; x++) {
+    const [t0, t1] = o.at(x);
+    let lo = 0, hi = 0;
+    const fine = lv ? range(o.id, lv.spp, Math.max(0, Math.floor(t0 * lv.perSec)), Math.max(Math.floor(t0 * lv.perSec) + 1, Math.ceil(t1 * lv.perSec))) : null;
+    if (fine) [lo, hi] = fine;
+    else if (Pn) {
+      const i0 = Math.max(0, Math.floor((t0 / d) * Pn)), i1 = Math.min(Pn, Math.max(i0 + 1, Math.ceil((t1 / d) * Pn)));
+      for (let i = i0; i < i1; i++) { lo = Math.min(lo, pk![2 * i]); hi = Math.max(hi, pk![2 * i + 1]) }
+    }
+    if (o.paint) o.paint((t0 + t1) / 2); else g.globalAlpha = 0.85;
+    const y0 = o.mid - (hi / 128) * o.amp, y1 = o.mid - (lo / 128) * o.amp;
+    g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+  }
+  g.globalAlpha = 1;
+}
