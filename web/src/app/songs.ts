@@ -381,7 +381,7 @@ function drawHead() {
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
     (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Luisteren: link toevoegen'}</button>`) + playButton();
-  document.title = `${t} · Akkoord`;
+  if ($('vSongs').classList.contains('active')) document.title = `${t} · Akkoord`;
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
   st.hidden = !info;

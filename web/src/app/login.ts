@@ -1,10 +1,14 @@
-// Signing in on a device (docs/BANDS.md §15). Signed out, every page shows
-// one "Inloggen" card with a single Code field: a pairing code from another
-// device (K7QM-3XPA), an invitation code, or a pasted link. The other way
+// Signing in on a device (docs/BANDS.md §15). Signed out, the app shell
+// renders the requested page as skeleton blocks (skeleton.ts) and one modal
+// "Inloggen" dialog sits over it (docs/UX.md §3): a single Code field (a
+// pairing code from another device (K7QM-3XPA), an invitation code, a
+// reclaim code or a pasted link), passkeys and a password. The other way
 // round, "Koppel dit apparaat" shows a code (and a QR) to type on a device
 // that is signed in. Recovery words stay behind "Herstelcode gebruiken".
+// The dialog cannot be dismissed: Esc only closes a sub-step. Pages that work
+// signed out (OPEN) stay full pages without it.
 
-import { $, esc, api, app, toast, mascot, here, type Me } from './core.ts';
+import { $, esc, api, app, toast, mascot, here, band, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { qrSvg } from './qr.ts';
@@ -29,19 +33,22 @@ export function reclaimCode(s: string): string {
 }
 
 const CSS = `
-#loginCard{grid-column:1/-1;grid-row:2;display:flex;justify-content:center;padding:14px 12px;background:var(--bg);border-bottom:1px solid var(--line);max-height:75dvh;overflow:auto;overscroll-behavior:contain}
+#loginCard{position:fixed;inset:0;margin:auto;width:min(540px,calc(var(--safe-w) - 24px));max-width:none;max-height:calc(var(--safe-h) - 24px);overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
 #loginCard[hidden]{display:none}
-#loginCard .lc{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+#loginCard::backdrop{background:light-dark(#15100c55,#0000006e);backdrop-filter:blur(1.5px)}
+#loginCard .lc{display:grid;gap:10px;padding:18px}
 #loginCard p{margin:0}
 #loginCard h2{margin:0;font-size:20px;display:flex;align-items:center;gap:10px}#loginCard h2 .ic{color:var(--accent-text)}
+#loginCard h2 akkoord-mascot{width:40px;flex:none;margin:-4px 0}
 #loginCard form{display:flex;gap:8px;flex-wrap:wrap}
 #loginCode{flex:1 1 220px;min-height:52px;font-size:24px;letter-spacing:.08em;font-family:ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;min-width:0}
 #loginCard form .pri{font-size:16px;padding:0 20px;min-height:52px}
 #loginCard .alt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-#loginCard .alt [data-l=later]{margin-left:auto;background:none;border-color:transparent;color:var(--mut)}
+#loginClose{margin-left:auto;background:none;border-color:transparent;color:var(--mut)}
 #loginMsg,#loginPwMsg{color:var(--accent-text);font-size:14px}#loginMsg:empty,#loginPwMsg:empty{display:none}
 #loginCard .ways{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 #loginCard .ways>button{justify-self:start}
+#loginPw{border-top:0;padding-top:0;margin-top:0}
 #loginPw summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
 #loginPwForm{display:grid!important;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:6px}
 #loginPwForm input{min-height:44px;font-size:16px}
@@ -49,50 +56,92 @@ const CSS = `
 #reclaimWait .due{font-size:18px;font-weight:700}
 .pairCode{font:700 40px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-align:center;margin:4px 0;user-select:all}
 .pairQr{display:flex;justify-content:center}.pairQr svg{border-radius:8px;max-width:60vw;height:auto}
-@media(max-width:700px){#loginCard{padding:8px}#loginCard .lc{padding:12px;gap:8px}#loginCard h2{font-size:18px}#loginCard .lc>p.small:first-of-type{font-size:12.5px}#loginCode{font-size:20px;min-height:46px}#loginCard form .pri{min-height:46px}}
+@media(max-width:700px){#loginCard{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:18px 18px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+  #loginCard .lc{padding:14px 12px calc(14px + var(--safe-b,0px));gap:8px}#loginCard h2{font-size:18px}#loginCard .lc>p.small:first-of-type{font-size:12.5px}#loginCode{font-size:20px;min-height:46px}#loginCard form .pri{min-height:46px}}
 `;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
-let dismissed = false;
 let pairing: { ticket: string; stop: boolean } | null = null;
 
-/** Show or hide the card: signed out, not on a link page, not dismissed. */
+/** Pages that work signed out and stay full pages, without the Inloggen dialog
+ *  (docs/UX.md §3): invite, device and space links, share links, /aanvragen,
+ *  the chord library (share-code imports land there) and Ik → Instellingen /
+ *  Account (device settings, Account herstellen). */
+export const OPEN = /^\/(i|d|s|p|ruimte|koppel)\/|^\/(aanvragen|grepen|ik\/instellingen|ik\/account)\/?$/;
+const shareHash = () => /^#(ak2|AK1)/.test(decodeURIComponent(location.hash));
+/** Signed out at `/`: the landing page (landing.ts); the dialog only when asked for. */
+export const landing = () => !app.me && here() === '/' && !shareHash();
+/** Signed out on a band page: skeletons behind the Inloggen dialog. */
+export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash();
+/** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
+let asked = false;
+
+const BEHIND = ['header.top', 'nav.rail', 'main', '#insp'];
+function inertBehind(on: boolean) { for (const s of BEHIND) { const e = document.querySelector<HTMLElement>(s); if (e) e.inert = on } }
+
+/** Show or hide the dialog: signed out, on a band page, no link banner open. */
 export function drawLogin() {
   style();
-  let el = document.getElementById('loginCard');
-  const show = !app.me && !dismissed && !/^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$/.test(here()) && $('inbox').hidden;
-  if (!show) { if (el) el.hidden = true; stopAutofill(); if (!app.me && pairing) stopPairing(); return }
+  let el = document.getElementById('loginCard') as HTMLDialogElement | null;
+  if (!landing()) asked = false;
+  const show = (gated() || asked) && $('inbox').hidden;
+  if (!show) {
+    if (el) { el.hidden = true; if (el.open) el.close() }
+    inertBehind(false); stopAutofill(); if (!app.me && pairing) stopPairing(); return;
+  }
   if (!el) {
-    el = document.createElement('section');
-    el.id = 'loginCard'; el.setAttribute('aria-labelledby', 'loginH');
-    $('inbox').after(el);
+    el = document.createElement('dialog');
+    el.id = 'loginCard'; el.setAttribute('aria-labelledby', 'loginH'); el.setAttribute('closedby', 'none'); el.tabIndex = -1;
+    document.body.append(el);
     el.addEventListener('submit', e => { e.preventDefault(); submit(e.target as HTMLFormElement) });
     el.addEventListener('click', e => {
       const a = (e.target as HTMLElement).closest<HTMLElement>('[data-l]')?.dataset.l;
       if (a === 'pair') startPairing();
       if (a === 'unpair') { stopPairing(); drawForm() }
-      if (a === 'later') { dismissed = true; drawLogin() }
-      if (a === 'restore') { dismissed = true; drawLogin(); history.pushState(null, '', '/ik/account'); dispatchEvent(new PopStateEvent('popstate')) }
+      if (a === 'restore') { history.pushState(null, '', '/ik/account'); dispatchEvent(new PopStateEvent('popstate')) }
       if (a === 'passkey') passkeyLogin();
       if (a === 'form') { showForm = true; drawForm() }
       if (a === 'forget') { forgetReclaim(); drawForm() }
+      if (a === 'close') { asked = false; drawLogin() }
     });
+    // Not dismissable: there is nothing behind it to use. Esc only steps back.
+    el.addEventListener('cancel', e => { e.preventDefault(); back() });
+    el.addEventListener('close', () => { if ((gated() || asked) && $('inbox').hidden) queueMicrotask(drawLogin) });
   }
   el.hidden = false;
-  if (pairing) return;
-  if (waiting() && !showForm) { if (!el.querySelector('#reclaimWait')) drawWait() }
-  else if (!el.querySelector('#loginForm')) drawForm();
+  inertBehind(true);
+  const opened = !el.open;
+  if (opened) el.showModal();
+  if (!pairing) {
+    if (waiting() && !showForm) { if (!el.querySelector('#reclaimWait')) drawWait() }
+    else if (!el.querySelector('#loginForm')) drawForm();
+  }
+  // A keyboard on a phone would cover the sheet: focus the field only with a fine pointer.
+  if (opened) { const c = $<HTMLInputElement>('loginCode'); if (c && matchMedia('(pointer:fine)').matches) c.focus({ preventScroll: true }); else el.focus({ preventScroll: true }) }
+}
+// closedby=none: Esc fires no cancel event, so it is caught here (focus may be anywhere in or on the dialog).
+document.addEventListener('keydown', e => {
+  const d = document.getElementById('loginCard') as HTMLDialogElement | null;
+  if (e.key === 'Escape' && d?.open) { e.preventDefault(); e.stopImmediatePropagation(); back() }
+}, true);
+/** Esc in the dialog: close a sub-step (pairing, the password form), never the dialog. */
+function back() {
+  if (pairing) { stopPairing(); drawForm(); return }
+  const pw = document.getElementById('loginPw') as HTMLDetailsElement | null;
+  if (pw?.open) { pw.open = false; $<HTMLInputElement>('loginCode')?.focus(); return }
+  if (showForm && waiting()) { showForm = false; drawWait(); return }
+  if (!gated() && asked) { asked = false; drawLogin() } // over the landing page: Esc closes it
 }
 let showForm = false;
-/** Open the card again (from the menu when signed out). */
-export function openLogin() { dismissed = false; drawLogin(); $<HTMLInputElement>('loginCode')?.focus() }
+/** Show the dialog again (from the Ik menu when signed out). */
+export function openLogin() { asked = true; drawLogin(); $<HTMLInputElement>('loginCode')?.focus() }
 
 function drawForm() {
   const el = $('loginCard');
   stopAutofill();
   el.innerHTML = `<div class="lc">
-    <h2 id="loginH">${icon('key')} Inloggen</h2>
+    <h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> Inloggen</h2>
     <p class="small">Al ingelogd op een ander apparaat? Kies daar <b>Ik → Account → Op ander apparaat inloggen</b> en typ de code hier. Nieuw in een band? Vul je uitnodigingscode in. Een terugkoppelcode van je band (12 tekens) kan hier ook.</p>
     <form id="loginForm"><input id="loginCode" aria-label="Code" placeholder="Code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">Inloggen</button></form>
@@ -104,7 +153,7 @@ function drawForm() {
           <label for="loginPass" class="small">Wachtwoord</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
           <button class="pri">Inloggen</button><div id="loginPwMsg" role="alert"></div>
           <p class="small">Wachtwoord vergeten? ${FORGOT}</p></form></details></div>
-    <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button><button type="button" data-l="later">Niet nu</button></div>
+    <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button>${gated() ? '' : '<button type="button" data-l="close" id="loginClose">Terug</button>'}</div>
     ${requestLink()}
   </div>`;
   passkeyWays();
@@ -235,9 +284,15 @@ async function submit(form?: HTMLFormElement) {
   mascot('shake');
 }
 
-/** Signed in: a fresh page in the band this device starts in. */
+/** Signed in: the page that was asked for loads again, now with the band's data.
+ *  A bare deep link (/opnames/sessie/…) opens in the band that has it (main.ts);
+ *  a band in the URL that is not one of theirs falls back to their own band. */
 function signedIn(me: Me) {
+  if (!me?.workspace) { location.reload(); return }
   sessionStorage.setItem('akkoord.hello', `Ingelogd als ${me.name}.`);
+  const mine = (me.bands ?? [me.workspace]).some(b => b.slug === band());
+  const deep = here() !== '/' && !OPEN.test(here());
+  if (deep && (!band() || mine)) { location.assign(location.pathname + location.search + location.hash); return }
   location.assign(me.workspace.slug ? '/b/' + me.workspace.slug + '/liedjes' : '/liedjes');
 }
 
@@ -260,7 +315,7 @@ async function startPairing() {
     if (p.stop) return;
     const c = await api<Me>('POST', '/api/pair/claim', { ticket: p.ticket }, true);
     if (p.stop) return;
-    if (c.ok) { pairing = null; signedIn(c.j); return }
+    if (c.status === 200) { pairing = null; signedIn(c.j); return }
     if (c.status === 404) { pairing = null; drawForm(); say('De code is verlopen. Probeer het opnieuw.'); return }
     setTimeout(poll, c.status === 429 ? 30000 : 2000);
   };

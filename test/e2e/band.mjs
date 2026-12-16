@@ -10,7 +10,7 @@ try {
   const A = await page(), B = await page(), C = await page();
 
   await A.go('/band');
-  check(await A.until(`return document.getElementById('bBand').textContent.includes('Niet aangemeld')`), 'logged out: band view says not in a band');
+  check(await A.until(`const d=document.getElementById('loginCard');return d?.open&&d.matches(':modal')&&document.getElementById('vSkel').classList.contains('active')`), 'logged out: /band is a skeleton under the Inloggen dialog');
   await A.go('/grepen');
   check((await A.setNames()).length === 1, 'logged out: sample collectie present');
 
@@ -343,7 +343,7 @@ try {
   await A.click('[data-b=out]');
   check(await A.until(`return document.getElementById('who').textContent.includes('Niet aangemeld')&&!!document.querySelector('#ikAccount #restoreForm')`), 'logout: back to logged out, Account offers recovery');
   await A.go('/band');
-  check(await A.until(`return document.getElementById('bBand').textContent.includes('Niet aangemeld')`), 'logout: band view says not in a band');
+  check(await A.until(`return document.getElementById('loginCard')?.open&&!document.getElementById('vBand').classList.contains('active')`), 'logout: /band is behind the Inloggen dialog');
   await A.go('/grepen');
   check(!(await A.setNames()).some(n => n.startsWith('Versie')), 'logout: band collecties removed from device', await A.setNames());
   check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'logout: session gone');
