@@ -222,6 +222,8 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
       <input type="checkbox" class="ivtg" role="switch" id="ivLast"${o.last_minute ? ' checked' : ''}${!any || blocked ? ' disabled' : ''} aria-label="Ook last-minute, binnen 48 uur"></label></li></ul>
     <p class="ivfine">Per vraag worden hoogstens ${res.ask_max} muzikanten gevraagd, en een band vraagt voor hoogstens 3 dagen per week. Akkoord bewaart niet of je vrij was; je antwoorden verdwijnen als de vraag voorbij is. Uitzetten kan altijd.</p>
   </section>`;
+  // From a moment card (moments.ts): /ik/muzikantkaart#invallerlijst lands here.
+  if (location.hash === '#invallerlijst') { history.replaceState(null, '', location.pathname); requestAnimationFrame(() => document.getElementById('ivList')?.scrollIntoView({ block: 'start', behavior: 'smooth' })) }
   const save = async (next: Partial<OptIn>, msg: (o: OptIn) => string) => {
     const body: OptIn = { ...o, ...next };
     const s = await api<OptIn>('PUT', '/api/me/invaller', body);
@@ -262,6 +264,14 @@ export function invalSlot(id: number, missing: string[] = []) {
 }
 
 const state = new Map<number, { res?: BandRes; open?: boolean; picked: Set<string>; extra: string[]; region?: string; note?: string }>();
+
+/** Open Invaller zoeken on event id with insts on, before its slot loads (a moment card's link). */
+export function presetInval(id: number, insts: string[]) {
+  const st = state.get(id) ?? { picked: new Set<string>(), extra: [] };
+  st.open = true;
+  for (const x of insts) { st.picked.add(x); if (!COMMON.includes(x) && !st.extra.includes(x)) st.extra.push(x) }
+  state.set(id, st);
+}
 
 /** Fill every Invaller slot under root. */
 export function fillInval(root: ParentNode) {

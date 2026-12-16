@@ -161,6 +161,12 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 			WHERE p.event_id = x.event_id AND p.a = x.a AND p.b = x.b), '') AS person,
 		CASE WHEN x.a = ?1 THEN x.a_hidden ELSE x.b_hidden END AS hint_hidden, x.made_at
 		FROM samen_matches x WHERE x.a = ?1 OR x.b = ?1 ORDER BY x.made_at`, acct)
+	// Moment cards (moments.go): which cards were shown and what became of
+	// them, the kinds muted with Niet nu, and the switch.
+	q("moment_cards", `SELECT kind, subject, shown_at, done_at, how FROM moment_cards WHERE account_id = ? ORDER BY shown_at`, acct)
+	q("moment_mutes", `SELECT kind, until FROM moment_mutes WHERE account_id = ?`, acct)
+	q("moment_switch", `SELECT CASE WHEN EXISTS(SELECT 1 FROM moment_off WHERE account_id = ?1) THEN 'uit' ELSE 'aan' END AS tips_op_het_juiste_moment,
+		(SELECT at FROM moment_off WHERE account_id = ?1) AS off_since`, acct)
 	if err != nil {
 		return x, err
 	}
@@ -402,6 +408,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM samen_pairs WHERE a = ? OR b = ?`,
 			`DELETE FROM samen_matches WHERE a = ? OR b = ?`,
 			`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
+			// Moment cards (moments.go): what was shown, the mutes, the switch.
+			momentsGone[0], momentsGone[1], momentsGone[2],
 		} {
 			args := []any{acct}
 			if strings.Count(q, "?") == 2 {

@@ -272,6 +272,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.prikbordRoutes(mux) // the prikbord and saved searches (prikbord.go)
 	s.gesprekRoutes(mux)  // 1-on-1s across bands (gesprekken.go)
 	s.invallerRoutes(mux) // Invaller zoeken, the invallerlijst, the jam-oproep (invaller.go)
+	s.momentRoutes(mux)   // moment cards (moments.go)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs, push: s.push}

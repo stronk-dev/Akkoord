@@ -15,6 +15,7 @@ import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
 import { initPlanner, showPlanner } from './planner.ts';
+import { fillMoment } from './moments.ts';
 import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings, leaveEditor } from './recordings.ts';
 import { initNowPlaying } from './nowplaying.ts';
@@ -94,7 +95,7 @@ async function route() {
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
-  if (v === 'liedjes') await showSongs(id);
+  if (v === 'liedjes') { await showSongs(id); fillMoment() }
   if (v === 'setlijsten') await showSets(id);
   if (v === 'planner') await showPlanner(month);
   if (v === 'oefenen') await showPractice();

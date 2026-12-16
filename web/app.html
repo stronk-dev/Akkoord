@@ -1258,6 +1258,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 <main>
   <div class="view" id="vSongs" data-mode="read">
     <aside class="slist" aria-label="Liedjes">
+      <div id="sMoment" hidden></div><!-- moment cards (moments.ts): one calm tip, a day after a moment -->
       <div class="song-create">
       <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map"><span data-ic="plus"></span> Liedje</button>
       <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->

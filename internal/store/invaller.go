@@ -43,7 +43,7 @@ const (
 	InvalLastMinuteHours   = 48 // within this many hours of the start: the Invallerlijn
 	InvalLastMinutePerWeek = 1  // Invallerlijn requests per band in 7 days (06 §3)
 	InvalNoteMax           = 200
-	invalKeepDays          = 30 // request rows (no people in them) are kept this long for the limits
+	invalKeepDays          = 60 // request rows (no people in them) are kept this long: the limits, and the demand moment cards look for (moments.go)
 )
 
 // Errors of the invaller flow.

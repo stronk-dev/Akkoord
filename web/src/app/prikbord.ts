@@ -504,6 +504,13 @@ async function showForm(main: HTMLElement, id: number) {
   let asBand = edit ? !!edit.band : kind !== 'beschikbaar';
   document.title = `${edit ? 'Bewerken' : 'Plaatsen'} · Prikbord · Akkoord`;
   const v = edit ?? { commitments: [] as string[], instruments: [] as string[], region: '', genres: [] as string[], title: '', text: '', rhythm: '', gigs: 0, trial: '' } as Partial<Post>;
+  // A draft from elsewhere (a moment card, moments.ts): ?inst=basgitaar,zang&vorm=vast prefill the form; nothing is placed until Plaatsen.
+  if (!edit) {
+    const q = new URLSearchParams(location.search);
+    v.instruments = (q.get('inst') ?? '').split(',').filter(x => board.instruments.includes(x));
+    const vorm = q.get('vorm') ?? '';
+    if (board.commitments.includes(vorm)) v.commitments = [vorm];
+  }
   const draw = () => {
     const bandOnly = kind === 'gezocht' || kind === 'support' || kind === 'ruimte', personOnly = kind === 'beschikbaar';
     if (bandOnly) asBand = true;
