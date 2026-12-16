@@ -122,6 +122,10 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     if (identity && identity !== owner()) return { ok:false, status:401, j:null as T };
     if (r.status === 401 && app.me) { app.me = null; emit('me') }
     if (r.status === 404 && j?.band === false && bandSlug && app.me) bandLost(bandSlug);
+    if (method !== 'GET' && r.ok && /^\/api\/(?:songs|setlists|ink|agenda|sheets|planner)(?:\/|$)/.test(path)) {
+      // The live stream drops this tab's echoes.
+      dispatchEvent(new Event('akkoord-library-changed'));
+    }
     netHook(!r.headers.get('X-Akkoord-Offline'));
     return { ok: r.ok, status: r.status, j };
   } catch { netHook(false); return { ok: false, status: 0, j: null as T } }

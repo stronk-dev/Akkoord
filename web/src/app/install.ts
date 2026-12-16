@@ -22,6 +22,10 @@ export function installHtml() {
   return eligible() ? `<button data-ik="install">${icon('download')} Akkoord installeren</button>` : '';
 }
 
+export function safariAdvice() {
+  return apple && eligible() ? `<p class="small" data-ios-offline>Safari kan de kopieën na zeven dagen zonder gebruik wissen. <button class="sm" data-ik="install">Zet Akkoord op je beginscherm</button></p>` : '';
+}
+
 function hideTip() {
   $('sInstall').hidden = true;
   store(HIDDEN, true);
@@ -41,7 +45,7 @@ function instructions() {
       <li>Kies <b>Installeren en snelkoppeling maken</b> of <b>Toevoegen aan startscherm</b>.</li>
       <li>Tik op <b>Installeren</b> en volg de stappen.</li>`}
     </ol>
-    ${app.me && full() ? '<p class="small">Ook zonder internet lezen? Open Akkoord via het nieuwe icoon en kies <b>Ik → Instellingen → Offline bewaren</b>.</p>' : ''}
+    ${app.me && full() ? '<p class="small">Open Akkoord via het nieuwe icoon met internet. Controleer daarna <b>Ik → Instellingen → Wat er komt offline</b>.</p>' : ''}
     <div class="dlga"><button class="pri">Begrepen</button></div>
   </form>`;
   d.onclose = () => d.remove();
@@ -64,8 +68,7 @@ export function initInstall(settings: HTMLElement) {
   if (!mobile) return;
   const refresh = () => {
     $('sInstall').hidden = !eligible() || !app.me || !full() || load(HIDDEN, false);
-    const button = settings.querySelector<HTMLElement>('[data-ik=install]');
-    if (button) button.hidden = !eligible();
+    for (const item of settings.querySelectorAll<HTMLElement>('[data-ik=install],[data-ios-offline]')) item.hidden = !eligible();
   };
   on('me', refresh);
   standalone.addEventListener('change', refresh);

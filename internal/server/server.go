@@ -232,6 +232,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/played/{id}", s.auth(s.deletePlayed))
 	mux.Handle("POST /api/played/{id}/reset", s.auth(s.resetPlayed))
 	mux.Handle("POST /api/played/{id}/adopt", s.auth(s.adoptPlayed))
+	mux.Handle("GET /api/offline", s.auth(s.offlineIndex))
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/chord-search", s.auth(searchChords))
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
