@@ -295,6 +295,15 @@ try {
   await X.type('#tProfile [name=style]', 'Folk');
   await X.ev(`document.querySelector('#tProfile').requestSubmit()`);
   check(await X.until(`return (await (await fetch('/api/directory/profile')).json()).listed`), 'directory: Xena lists her band');
+  const xBand = await X.ev(`return fetch('/api/directory').then(()=>fetch('/api/directory/profile')).then(r=>r.json()).then(p=>p.band)`);
+  await X.go(`/scene/bands/${xBand}`);
+  check(await X.until(`return document.getElementById('tCardOwn')?.textContent.includes('eigen band')&&!document.querySelector('#tCardConnect')&&!/bestaat niet/.test(document.querySelector('#vScene').textContent)`), 'own band card: shows how others see it (no "bestaat niet", no contact button)');
+  // Overleg → Nieuwe ruimte met een andere band: its own page, the band picked from the bandgids.
+  await A.go('/overleg');
+  await A.until(`return !!document.querySelector('#tNewSpace')`);
+  await A.click('#tNewSpace');
+  check(await A.until(`return /\\/overleg\\/ruimte\\/nieuw$/.test(location.pathname)&&document.querySelector('#vTalk .tkmain h2')?.textContent.includes('Nieuwe ruimte')&&!document.querySelector('#vTalk .tkmain #tConv')&&document.querySelector('#tNewSpDir [data-a=connect]')&&document.querySelector('#tNewSpDir').textContent.includes('Zwolle')`), 'new space: its own page (not inside a chat), the listed band to pick with "Ruimte vragen"');
+  if (process.env.SHOT_DIR) { await A.shot(`${process.env.SHOT_DIR}/newspace-1440.png`); }
   await A.go('/scene/bands');
   check(await A.until(`return document.querySelector('#tDir [data-a=connect]')&&document.querySelector('#tDir').textContent.includes('Zwolle')`), 'directory: Anna sees the band');
   await A.click('#tDir [data-a=connect]');
@@ -309,8 +318,10 @@ try {
   check(await X.until(`return /^\\/overleg\\/ruimte\\/\\d+$/.test(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''))&&document.querySelectorAll('#vTalk .tkcards li').length>=2`), 'connect: accepted, a shared space');
 
   // A space by invite link: Anna makes it, Xena accepts on behalf of her band.
-  await A.go('/overleg');
-  await A.click('#vTalk [data-a=newspace]');
+  await A.go('/overleg/ruimte/nieuw');
+  await A.until(`return !!document.querySelector('#tNewSp [data-a=newspace]')`);
+  check(await A.ev(`return document.querySelector('#tNewSpDir')?.textContent.includes('Verbonden')||document.querySelector('#tNewSpDir')?.textContent.includes('Al verbonden')`), 'new space: a connected band shows as such');
+  await A.click('#tNewSp [data-a=newspace]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await A.type('.tkask input', 'Samen spelen');
   await A.ev(`document.querySelector('.tkask').requestSubmit()`);
@@ -345,9 +356,9 @@ try {
   await A.until(`return !!document.querySelector('#tProfile [name=listed]')`);
   await formOk(A, 'directory listing');
   await A.shot(`${process.env.SHOTS || '/tmp'}/form-bands-phone.png`).catch(() => {});
-  await A.go('/overleg');
-  await A.until(`return !!document.querySelector('#vTalk [data-a=newspace]')`);
-  await A.click('#vTalk [data-a=newspace]');
+  await A.go('/overleg/ruimte/nieuw');
+  await A.until(`return !!document.querySelector('#tNewSp [data-a=newspace]')`);
+  await A.click('#tNewSp [data-a=newspace]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await formOk(A, 'new space (inline ask)');
   await A.go(`/overleg/ruimte/${sp}`);

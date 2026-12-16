@@ -56,7 +56,7 @@ try {
   check(await A.until(`return !!document.getElementById('tDir')&&!!document.getElementById('tDirProfile')&&!document.getElementById('tMuz')`) && (await path(A)) === '/scene/bands', 'Bands: the band directory at /scene/bands (Muzikanten has its own tab)');
   // Overleg keeps the band's talk, spaces and Pleinen; the scene left its side list.
   await A.go('/overleg');
-  check(await A.until(`const s=document.querySelector('#vTalk .tkside');return s&&s.querySelector('[data-a=newspace]')&&!s.querySelector('#tScene,#tPrikbord,#tBands')&&!/Scene-agenda|Prikbord|Bands zoeken/.test(s.textContent)`), 'Overleg: no Scene section or directory link in the side list', await A.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
+  check(await A.until(`const s=document.querySelector('#vTalk .tkside');return s&&s.querySelector('#tNewSpace')&&!s.querySelector('#tScene,#tPrikbord,#tBands')&&!/Scene-agenda|Prikbord|Bands zoeken/.test(s.textContent)`), 'Overleg: no Scene section or directory link in the side list', await A.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
   // Old routes redirect to their new place.
   for (const [from, to] of [['/overleg/scene', '/scene'], ['/overleg/prikbord', '/scene/prikbord'], ['/overleg/prikbord/zoekopdrachten', '/scene/prikbord/zoekopdrachten'], ['/overleg/banden', '/scene/bands']]) {
     await A.go(from);

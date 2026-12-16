@@ -553,6 +553,11 @@ func TestDirectoryConnectionsBlocks(t *testing.T) {
 	if code := x.do("PUT", "/api/directory/profile", map[string]any{"listed": true, "city": "Utrecht", "style": "Funk", "about": "Wij spelen <b>hard</b>"}, &p); code != 200 || !p.Listed {
 		t.Fatalf("profile = %d %+v", code, p)
 	}
+	// Your own band's card: how others see it, not "does not exist".
+	var own store.Profile
+	if code := x.do("GET", "/api/directory/"+itoa(ws2), nil, &own); code != 200 || own.State != "own" || own.Name != "Twee" || own.City != "Utrecht" {
+		t.Fatalf("own band card = %d %+v", code, own)
+	}
 	a.do("GET", "/api/directory", nil, &dir)
 	if len(dir) != 1 || dir[0].Name != "Twee" || dir[0].City != "Utrecht" || dir[0].State != "none" {
 		t.Fatalf("directory = %+v", dir)

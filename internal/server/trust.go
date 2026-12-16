@@ -486,6 +486,9 @@ func (s *server) resolveReport(r *http.Request, kind string, id int64, earlier [
 		}
 		return reportTarget{Account: acct, Member: id, Band: ws, Label: label, Snapshot: []store.SnapItem{{ID: id, Who: label, Text: text, Reported: true}}}, nil
 	case "band":
+		if id == m.Workspace.ID {
+			return reportTarget{}, store.ErrNotFound // not your own band
+		}
 		p, err := s.st.BandCard(ctx, m, id)
 		if err != nil {
 			return reportTarget{}, err
