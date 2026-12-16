@@ -30,7 +30,7 @@ import {
   assignSetlist as assignSetlist0, sensitivity, proposeOpts, DEFAULT_SENS, type Chapter, type Span, type Region, type Analysis, type Sensitivity,
 } from '../music/segment.ts';
 import { reanchor, closeEdges, type Doc as TDoc } from '../music/timeline.ts';
-import { addMark, removeMark, stepMark, snapPoints, snap, loopRange, orderTakes, takeKey, votesByTake, LOOP_SPEEDS, type TakeVote, type Mark } from '../music/recmarks.ts';
+import { addMark, removeMark, stepMark, snapPoints, snap, loopRange, orderTakes, orderSongTakes, takeKey, votesByTake, LOOP_SPEEDS, type TakeVote, type Mark } from '../music/recmarks.ts';
 import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from './recdecode.ts';
 import * as P from './recplayer.ts';
 import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
@@ -1660,7 +1660,7 @@ async function livePublished(recs: Rec[], all: Rec[]): Promise<Map<number, Map<s
   }));
   return out;
 }
-/** The song's Opnames panel: its takes on a timeline (oldest first), the band's reference, A/B. */
+/** The song's Opnames panel: its versions (the reference, favourites, then newest first) with date and sessie, A/B. */
 export async function songRecordings(el: HTMLElement, songId: number) {
   if (!app.me) return;
   listAt = 0;
@@ -1682,33 +1682,52 @@ export async function songRecordings(el: HTMLElement, songId: number) {
   if (!all.length) { el.innerHTML = '<p class="small">Nog geen opnames van dit liedje. Publiceer takes uit een sessie (Opnames) en ze verschijnen hier.</p>'; return }
   type Hit = (typeof all)[number];
   const kept = (h: Hit) => !!(h.c.keep || h.r.kept);
-  // A timeline: oldest first, so you hear the song grow.
-  const hits = [...all].sort((a, b) => a.day.localeCompare(b.day) || a.r.id - b.r.id);
-  let looping = -1, ab: number[] = [];
+  const key = (h: Hit) => `${h.r.id}:${h.chapter}`;
+  // The reference on top, then the favourites, then the rest newest first (orderSongTakes); drawn again on a change.
+  let hits: Hit[] = [];
+  let looping = '', ab: string[] = [];
   const canRef = (h: Hit) => !!h.r.take && h.r.visibility === 'band';
-  const newest = () => [...hits].reverse().find(canRef);
-  const label = (h: Hit) => `${esc(fmtDay(h.r.day, { day: 'numeric', month: 'short', year: 'numeric' }))}`;
+  const newest = () => [...all].sort((a, b) => b.day.localeCompare(a.day) || b.r.id - a.r.id).find(canRef);
+  const dayShort = (h: Hit) => esc(fmtDay(h.r.day, { day: 'numeric', month: 'short', year: 'numeric' }));
+  const at = (k: string) => hits.findIndex(h => key(h) === k);
+  // The night (sessie) a version comes from: the same key as the library's (store.NightKey).
+  const night = (r: Rec) => `n${r.day}_${r.part || ''}_${r.event || 0}`;
   const on = (h: Hit) => { const p = P.playing(); return p?.id === h.r.id && P.isPlaying() && P.pos() >= h.c.start - 0.5 && P.pos() <= h.c.end };
+  const lineHtml = (h: Hit, i: number, n: number, mine: boolean, vs: TakeVote[], isL: boolean) => {
+    const isRef = ref?.recording === h.r.id, sub = chName(h.c).subtitle;
+    const what = h.r.take ? '' : `${h.r.visibility === 'private' ? 'Bron' : 'Hele opname'} <b class="tname">${esc(recTitle(h.r))}</b>`;
+    const flags = `${isRef ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${kept(h) ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}`;
+    const pills = h.r.take || h.r.visibility === 'band' ? pillsOf(h.r, ['song', 'sessie', 'kept', 'faved', 'uploader']) : '';
+    const badges = `${h.r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${h.r.state === 'draft' ? '<span class="rbadge">Concept</span>' : ''}`;
+    const tip = `${h.r.take ? 'Take' : recTitle(h.r)} openen`;
+    return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}" data-k="${esc(key(h))}">
+      <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
+      <span class="rl-when"><a href="/opnames/sessie/${esc(night(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${badges}${pills}</span>
+      <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
+      <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span></li>
+      ${isL && looping === key(h) ? `<li class="rsl"><label class="small">Snelheid <select data-rs>${LOOP_SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label><span class="small">de toonhoogte blijft gelijk</span></li>` : ''}`;
+  };
   const draw = () => {
     if (!el.isConnected) return;
+    hits = orderSongTakes(all, votes, ref?.recording);
     const by = votesByTake(votes), lp = P.currentLoop();
-    const ri = ref ? hits.findIndex(h => h.r.id === ref!.recording) : -1, nh = ri < 0 ? newest() : undefined;
-    const head = ri >= 0
-      ? `<p class="rrefh">${icon('flag')} <span><b>Referentie:</b> <a href="/opnames/${hits[ri].r.id}">${label(hits[ri])}</a> <span class="small">gekozen door ${esc(ref!.set_by_name || 'iemand')}, ${esc(new Date(ref!.set_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }))}</span></span></p>`
-      : nh ? `<p class="rrefh small">Nog geen referentie gekozen. De nieuwste take: <a href="/opnames/${nh.r.id}">${label(nh)}</a>.</p>` : '';
-    const abBar = ab.length === 2 ? `<div class="row rab"><b class="small">A/B</b><span class="small">A: ${label(hits[ab[0]])} · B: ${label(hits[ab[1]])}</span><button class="sm pri" data-abx data-tip="Wissel tussen A en B op dezelfde plek in het liedje">${icon('repeat')} Wissel</button><button class="sm" data-abc>Stoppen</button></div>`
-      : ab.length === 1 ? '<p class="small rab">Kies nog een take om te vergelijken (A/B).</p>' : '';
+    const nh = ref && hits.some(h => h.r.id === ref!.recording) ? undefined : newest();
+    const takes = hits.filter(h => h.r.take).length;
+    const head = `<p class="srh small"><span class="srh-n">${hits.length} ${hits.length === 1 ? 'versie' : 'versies'}</span>${takes && takes < hits.length ? `<span>${takes} ${takes === 1 ? 'take' : 'takes'}</span>` : ''}</p>${!nh ? '' : `<p class="rrefh small">${icon('flag')} <span>Nog geen referentie gekozen: Meespelen en Luisteren nemen de nieuwste take, <a href="/opnames/${nh.r.id}">${dayShort(nh)}</a>.</span></p>`}`;
+    const abBar = ab.length === 2 ? `<div class="row rab"><b class="small">A/B</b><span class="small">A: ${dayShort(hits[at(ab[0])])} · B: ${dayShort(hits[at(ab[1])])}</span><button class="sm pri" data-abx data-tip="Wissel tussen A en B op dezelfde plek in het liedje">${icon('repeat')} Wissel</button><button class="sm" data-abc>Stoppen</button></div>`
+      : ab.length === 1 ? '<p class="small rab">Kies nog een versie om te vergelijken (A/B).</p>' : '';
+    const group = (h: Hit) => ref?.recording === h.r.id ? 'ref' : (by.get(takeKey(h))?.length ?? 0) ? 'fav' : 'rest';
+    const grouped = hits.some(h => group(h) !== 'rest');
+    let last = '';
     el.innerHTML = `${head}${abBar}<ol class="rsong rtl">${hits.map((h, i) => {
       const vs = h.chapter ? by.get(takeKey(h)) ?? [] : [], me = vs.some(v => v.member === app.me?.id);
-      const isL = P.playing()?.id === h.r.id && !!lp && Math.abs(lp.start - h.c.start) < 0.01, isRef = ref?.recording === h.r.id;
-      return `<li${isRef ? ' class="isref"' : ''}><button class="sm" data-rp="${i}" aria-label="Afspelen" data-tip="Deze opname van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
-      <a href="/opnames/${h.r.id}?t=${h.c.start}"><b>${label(h)}</b> <span class="small">${esc([h.r.take ? '' : recTitle(h.r), clock(h.c.end - h.c.start), h.r.take ? 'take' : '', h.r.visibility === 'private' ? 'eigen ronde' : '', h.r.state === 'draft' ? 'concept' : ''].filter(Boolean).join(' · '))}</span>${chName(h.c).subtitle ? ` <span class="tsub">${esc(chName(h.c).subtitle)}</span>` : ''}${kept(h) ? ` <span class="rbadge keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${h.r.take || h.r.visibility === 'band' ? pillsOf(h.r, isRef ? ['kept'] : ['song', 'kept']) : isRef ? ' <span class="rbadge ref">Referentie</span>' : ''}</a>
-      <span class="sp"></span>
-      ${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : ''}
-      <button class="sm" data-ab="${i}" aria-pressed="${ab.includes(i)}" data-tip="Vergelijken: kies twee takes (A/B)">${ab[0] === i ? 'A' : ab[1] === i ? 'B' : 'A/B'}</button>
-      ${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${me}" aria-label="Mijn favoriete take" data-tip="${me ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${vs.length ? ` <b>${vs.length}</b>${avatarStack(vs.map(v => ({ id: v.member, name: v.name })), 14, 3)}` : ''}</button>` : ''}
-      <button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></li>
-      ${isL && looping === i ? `<li class="rsl"><label class="small">Snelheid <select data-rs>${LOOP_SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label><span class="small">de toonhoogte blijft gelijk</span></li>` : ''}`;
+      const isL = P.playing()?.id === h.r.id && !!lp && Math.abs(lp.start - h.c.start) < 0.01;
+      const g = group(h), title = grouped && g !== last ? (g === 'ref'
+        ? `<li class="sr-g rrefh">${icon('flag')} <b>Referentie</b><span>gekozen door ${esc(ref!.set_by_name || 'iemand')}, ${esc(new Date(ref!.set_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }))}</span></li>`
+        : g === 'fav' ? `<li class="sr-g">${icon('star')} <b>Favorieten</b></li>` : `<li class="sr-g">${icon('calendar')} <b>Nieuwste eerst</b></li>`) : '';
+      last = g;
+      return title + lineHtml(h, i, vs.length, me, vs, isL);
     }).join('')}</ol>`;
   };
   draw();
@@ -1729,24 +1748,25 @@ export async function songRecordings(el: HTMLElement, songId: number) {
     if (b.dataset.rp) {
       const i = +b.dataset.rp;
       if (on(hits[i])) { P.pause(); return }
-      looping = -1; await start(i, false); return;
+      looping = ''; await start(i, false); return;
     }
     if (b.dataset.rl) {
       const i = +b.dataset.rl, h = hits[i], lp = P.currentLoop();
-      if (P.playing()?.id === h.r.id && lp && Math.abs(lp.start - h.c.start) < 0.01) { P.setLoop(null); looping = -1; draw(); return }
-      looping = i; await start(i, true); draw(); return;
+      if (P.playing()?.id === h.r.id && lp && Math.abs(lp.start - h.c.start) < 0.01) { P.setLoop(null); looping = ''; draw(); return }
+      looping = key(h); await start(i, true); draw(); return;
     }
     if (b.dataset.ab) {
-      const i = +b.dataset.ab;
-      ab = ab.includes(i) ? ab.filter(x => x !== i) : [...ab, i].slice(-2);
+      const k = key(hits[+b.dataset.ab]);
+      ab = ab.includes(k) ? ab.filter(x => x !== k) : [...ab, k].slice(-2);
       draw(); return;
     }
     if (b.dataset.abc !== undefined) { ab = []; draw(); return }
     if (b.dataset.abx !== undefined && ab.length === 2) {
       // Same place in the song: the offset from the playing take's start carries over.
-      const p = P.playing(), side = p && hits[ab[0]].r.id === p.id && P.pos() >= hits[ab[0]].c.start - 0.5 && P.pos() <= hits[ab[0]].c.end ? 0 : p && hits[ab[1]].r.id === p.id ? 1 : -1;
-      const off = side >= 0 ? P.pos() - hits[ab[side]].c.start : 0;
-      await start(ab[side === 0 ? 1 : 0], false, off);
+      const [a, b2] = [at(ab[0]), at(ab[1])];
+      const p = P.playing(), side = p && hits[a].r.id === p.id && P.pos() >= hits[a].c.start - 0.5 && P.pos() <= hits[a].c.end ? 0 : p && hits[b2].r.id === p.id ? 1 : -1;
+      const off = side >= 0 ? P.pos() - hits[side ? b2 : a].c.start : 0;
+      await start(side === 0 ? b2 : a, false, off);
       toast(side === 0 ? 'B' : 'A', 900);
       return;
     }
@@ -1936,8 +1956,32 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .rcmsec{margin-top:10px}
 .rrefh{display:flex;gap:6px;align-items:baseline;margin:0 0 8px;padding:6px 8px;border-radius:8px;background:color-mix(in srgb,#1c7ed6 10%,var(--card))}.rrefh a{color:var(--sup)}
 .rab{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
-.rtl li.isref>a b{color:var(--sup)}
-#sRecs .rsong li{flex-wrap:wrap}
+/* the song's Opnames panel (inspector): lines like the library's (reclib.ts): play, date + part (to the sessie), pills, length, actions */
+#sRecs{container-type:inline-size}
+#sRecs .srh{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;margin:0 0 10px;color:var(--mut)}#sRecs .srh-n{color:var(--ink);font-weight:650}
+#sRecs .rrefh .ic{width:14px;height:14px;flex:none;align-self:center;color:#1c7ed6}
+#sRecs .rtl{display:block;list-style:none;margin:0;padding:0}
+#sRecs li.sr-g{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;margin:14px 0 2px;padding:0 6px;border-radius:0;background:none;font-size:12.5px;color:var(--mut)}
+#sRecs li.sr-g:first-child{margin-top:0}#sRecs li.sr-g b{color:var(--ink);font-weight:650}#sRecs li.sr-g .ic{width:14px;height:14px;flex:none}
+#sRecs li.sr-g.rrefh .ic{color:#1c7ed6}
+#sRecs li.sr-t{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;grid-template-areas:"p w w t" "p i a a";gap:2px 8px;align-items:center;padding:6px;border-radius:8px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+#sRecs li.sr-t:hover,#sRecs li.sr-t.on{background:var(--card)}
+#sRecs li.sr-t.isref{box-shadow:inset 3px 0 0 #1c7ed6}
+#sRecs .sr-t>.rl-play{grid-area:p;align-self:center}
+#sRecs .rl-when{grid-area:w;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0;font-size:13.5px;color:var(--mut)}
+#sRecs .rl-when a{flex:none;color:var(--ink);font-weight:650;text-decoration:none}#sRecs .rl-when a:hover{text-decoration:underline}
+#sRecs .rl-when>span:not(.rl-f)::before{content:"· "}
+#sRecs .rl-when .rl-f{margin:0}
+#sRecs .sr-i{grid-area:i;display:flex;flex-wrap:wrap;gap:3px 6px;align-items:center;min-width:0;font-size:12.5px}
+#sRecs .sr-i .tpills{margin:0}#sRecs .sr-i .rbadge{margin:0}
+#sRecs .sr-o{flex:0 1 auto;color:var(--mut);text-decoration:none;min-width:0;overflow-wrap:anywhere}#sRecs .sr-o:hover{color:var(--ink)}#sRecs .sr-o:hover .rl-kind,#sRecs .sr-o:hover .tname{text-decoration:underline}
+#sRecs .sr-o .tname{color:var(--ink);font-weight:600}#sRecs .sr-o .rl-kind{margin-right:2px}
+#sRecs .sr-t>.rtime{grid-area:t;justify-self:end;color:var(--mut);font-variant-numeric:tabular-nums}
+#sRecs .sr-a{grid-area:a;display:grid;grid-template-columns:30px 38px 36px 30px;gap:4px;justify-self:end}
+#sRecs .sr-a .sm{min-height:30px;min-width:0;width:100%;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:2px;font-size:12px}
+#sRecs .sr-a .ic{width:14px;height:14px}#sRecs .sr-a .rfav b{font-size:11.5px}
+#sRecs li.rsl{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:4px 6px 8px 44px}
+@container (min-width:560px){#sRecs li.sr-t{grid-template-columns:30px minmax(0,1fr) 44px auto;grid-template-areas:"p w t a" "p i t a"}}
 .rbadge.new{background:var(--acc);color:#fff}.rbadge.sel{background:color-mix(in srgb,#2f9e44 22%,var(--card))}.rbadge.keep{background:none;padding:0 2px;color:#c2255c;line-height:0}.rbadge.keep .ic{width:13px;height:13px}.rbadge.own{background:color-mix(in srgb,#7a3fd0 22%,var(--card))}
 .rhelp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:820px}.rhelp .row{flex-basis:100%}
 #rJobs:empty{display:none}#rJobs .ic{vertical-align:-3px}
