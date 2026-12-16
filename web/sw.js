@@ -10,6 +10,10 @@
 //   band's page and a band you leave is wiped on its own. Bare /api/... (the
 //   person's own things, or old pages) is not cached.
 // - Writes are never cached or replayed here; the app keeps drafts itself.
+// - Browser notifications (opt-in per device, notify.ts and server/push.go):
+//   a Web Push message (decrypted by the browser) becomes a notification;
+//   tapping one focuses an open Akkoord page and hands it the path, or opens
+//   one. Nothing about it is cached.
 // The server fills in VERSION and ASSETS when serving this file.
 
 const VERSION = '__VERSION__';
@@ -166,4 +170,43 @@ self.addEventListener('fetch', e => {
       }
     })());
   }
+});
+
+// ---------- browser notifications ----------
+self.addEventListener('push', e => {
+  let a = null;
+  try { a = e.data && e.data.json() } catch { a = null }
+  if (!a || typeof a.title !== 'string') return;
+  const path = typeof a.path === 'string' && a.path.startsWith('/') ? a.path : '/';
+  e.waitUntil(self.registration.showNotification(a.title, {
+    body: String(a.body || ''), tag: String(a.tag || ''), icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', lang: 'nl', data: { path },
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const path = (e.notification.data && e.notification.data.path) || '/';
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const same = all.find(c => new URL(c.url).origin === self.location.origin);
+    if (same) {
+      await same.focus();
+      same.postMessage({ open: path }); // notify.ts openPath: within the app, or to the right band
+      return;
+    }
+    await self.clients.openWindow(path);
+  })());
+});
+
+// The browser renewed the subscription: tell the server (same session cookie).
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    const old = e.oldSubscription, key = old && old.options && old.options.applicationServerKey;
+    const sub = e.newSubscription || (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+    if (!sub) return;
+    const kinds = (await (await fetch('/api/push', { credentials: 'same-origin' })).json().catch(() => ({}))).kinds || [];
+    if (!kinds.length) return;
+    const j = sub.toJSON();
+    await fetch('/api/push', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1' }, body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys, kinds }) });
+  })().catch(() => {}));
 });

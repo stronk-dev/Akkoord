@@ -429,8 +429,10 @@ func (s *Store) wbwNotifyExpense(ctx context.Context, x WbwExpense, by Member) {
 
 // wbwNotice records a bell notice (scene_notices kind wbw) for acct.
 func (s *Store) wbwNotice(ctx context.Context, acct int64, what, who, about string, event int64) {
-	s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, event_id, band_name, day, what, created_at) VALUES (?,?,?,?,?,?,?)`,
-		acct, "wbw", nullable(event), who, about, what, nowMS())
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, event_id, band_name, day, what, created_at) VALUES (?,?,?,?,?,?,?)`,
+		acct, "wbw", nullable(event), who, about, what, nowMS()); err == nil {
+		s.noticed(acct, 0, 0)
+	}
 }
 
 func (s *Store) memberLabel(ctx context.Context, id int64) string {

@@ -47,6 +47,7 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Je beschikbaarheid in de planner**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Mijn apparaten*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
+- **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
 
@@ -61,6 +62,7 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 Alleen als jij er zelf om vraagt:
 - **LRCLIB** krijgt artiest en titel als je in de importer een songtekst opzoekt.
 - **YouTube** (youtube-nocookie.com) en **Spotify** krijgen het nummer van de video of het lied als je op een ingesloten speler drukt. Uit te zetten in Ik → Instellingen.
+- **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je pushmeldingen uitzet met akkoord admin set push off]]
 Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, in (land). Er is geen hostingbedrijf dat de gegevens bewaart." of "De server is gehuurd bij (hostingbedrijf) in (land), dat de gegevens voor ons bewaart."]]
 [[als er een proxy voor staat, bijvoorbeeld: "Het verkeer loopt via Cloudflare (VS), dat de verbinding beveiligt en doorgeeft. Cloudflare slaat geen liedjes, teksten of opnames op." Anders: haal deze regel weg.]]
 Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (bedrijf) in (land)"]] en worden [[hoe lang]] bewaard.

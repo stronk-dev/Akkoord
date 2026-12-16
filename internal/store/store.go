@@ -27,6 +27,17 @@ type Store struct {
 	DB *sql.DB
 	// Now is the clock of the reclaim wait (nil: time.Now); tests skip ahead.
 	Now func() time.Time
+	// Noticed, when set, hears that a notice was recorded for a person
+	// (acct), a member, or the lids of a band (ws); exactly one is non-zero.
+	// The server's push dispatcher (server/push.go) listens; it re-reads the
+	// notice list itself, so the hook carries no content.
+	Noticed func(acct, member, ws int64)
+}
+
+func (s *Store) noticed(acct, member, ws int64) {
+	if s.Noticed != nil {
+		s.Noticed(acct, member, ws)
+	}
 }
 
 // NewToken returns a random URL-safe token (128 bits) and its hash.

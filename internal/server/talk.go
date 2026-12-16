@@ -835,7 +835,7 @@ func (s *server) listNotices(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ns)
+	writeJSON(w, http.StatusOK, withAlerts(ns)) // push.go: what a notification would say
 }
 
 // seenNotices: {ids: [...]} or {} for all.

@@ -871,8 +871,10 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 
 // AddSceneNotice records a notice for a person about event e (zero for the digest).
 func (s *Store) AddSceneNotice(ctx context.Context, acct int64, kind string, e SceneEvent, what string, count int) {
-	s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, event_id, band_name, day, what, count, created_at) VALUES (?,?,?,?,?,?,?,?)`,
-		acct, kind, nullable(e.ID), e.BandName, e.Day, what, count, nowMS())
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, event_id, band_name, day, what, count, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		acct, kind, nullable(e.ID), e.BandName, e.Day, what, count, nowMS()); err == nil {
+		s.noticed(acct, 0, 0)
+	}
 }
 
 // HostAccounts: the accounts of the host band's lids and invallers (host approval notices).

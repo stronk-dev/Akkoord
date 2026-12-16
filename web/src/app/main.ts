@@ -34,6 +34,7 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
+import { initNotify } from './notify.ts';
 import { initSearch } from './search.ts';
 import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
@@ -289,6 +290,7 @@ initPills();
 initGrepen();
 initBand();
 initIk();
+initNotify(); // browser notifications on this device
 initPrefs();
 initTiers();
 initSecurity();

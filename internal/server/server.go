@@ -16,6 +16,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
@@ -59,6 +60,11 @@ type server struct {
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
+	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
+	// pushRetry are for tests (which endpoints, how long between tries)
+	push      *pusher
+	pushAllow func(*url.URL) bool
+	pushRetry []time.Duration
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -67,6 +73,7 @@ type Handler struct {
 	http.Handler
 	hub  *hub
 	jobs *jobRunner
+	push *pusher
 }
 
 func (h Handler) Close() { h.hub.close(); h.jobs.close() }
@@ -84,6 +91,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		o(s)
 	}
 	s.jobs = newJobRunner(s)
+	s.push = newPusher(s)
 	if s.ffEnabled() || s.mediaFF() {
 		s.jobs.start()
 	}
@@ -252,9 +260,10 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)
 	s.dataRoutes(mux)
+	s.pushRoutes(mux) // browser notifications (push.go)
 	go s.sweepReclaims()
 
-	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
+	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache

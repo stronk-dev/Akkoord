@@ -234,7 +234,11 @@ func (s *Store) SetTier(ctx context.Context, m Member, id int64, tier string) (p
 			if _, err := askTier(ctx, tx, m.Workspace.ID, id, tier, m.ID, false); err != nil {
 				return false, err
 			}
-			return true, tx.Commit()
+			if err := tx.Commit(); err != nil {
+				return false, err
+			}
+			s.noticed(0, 0, m.Workspace.ID) // the other lids' approval notices
+			return true, nil
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, tier, id); err != nil {

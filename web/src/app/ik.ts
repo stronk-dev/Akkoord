@@ -1,7 +1,7 @@
 // Ik: everything personal, behind your picture in the header (a menu, also on
 // right click). Three pages with their own routes:
 //   /ik                 Mijn profiel   (profile.ts)
-//   /ik/instellingen    Instellingen   (here: display and music settings)
+//   /ik/instellingen    Instellingen   (here: display and music settings; notify.ts: Meldingen op dit apparaat)
 //   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
 //   /ik/privacy         Privacy        (privacy.ts: contact requests, blocks, findable)
 //   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
@@ -24,6 +24,7 @@ import { showPrivacy, initPrivacy } from './privacy.ts';
 import { showCardEditor } from './muzikant.ts';
 import { showWbw } from './wbw.ts';
 import { reportProblem } from './datarights.ts';
+import { notifyHtml, wireNotify } from './notify.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
@@ -142,7 +143,8 @@ function drawSettings() {
         `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
-    `<h3>Dit apparaat</h3>
+    `<div id="ikNotify">${notifyHtml()}</div>
+    <h3>Dit apparaat</h3>
     <div class="field fullonly"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
     <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
@@ -153,6 +155,7 @@ export function initIk() {
   initAccount();
   initPrivacy(() => active() && tab === 'privacy');
   const root = $('ikSettings');
+  wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   root.addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
     if (!r) return;
