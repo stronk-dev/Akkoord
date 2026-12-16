@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"; port="${PORT:-18091}"; base="http://127.0.0.1:$port"
 noff_pid=
-trap 'kill $pid $noff_pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
+signin_pid=
+trap 'kill $pid $noff_pid $signin_pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
 go build -o "$tmp/akkoord" ./cmd/akkoord
 inv1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Testband)"
 "$tmp/akkoord" -addr "127.0.0.1:$port" -data "$tmp/db" 2>"$tmp/log" & pid=$!
@@ -60,6 +61,10 @@ ws1="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Wolven'")"
 ws2="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Koperkapel'")"
 node test/e2e/bands.mjs "$base" "$b1" "$b2" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws2")" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws1")" "$tmp/db"
+# Gespeeld from the night's recording (its own band; ws id looked up, not counted).
+played1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Gespeeldband)"
+pws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Gespeeldband'")"
+node test/e2e/played.mjs "$base" "$played1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$pws")"
 # Availability across bands (docs/BANDS.md §13): Sanne in De Wolven and De Kraaien.
 aw="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Wolven")"
 ak="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Kraaien")"
@@ -70,6 +75,17 @@ node test/e2e/availability.mjs "$base" "$aw" "$ak" \
 fb="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Fotoband)"
 fbws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Fotoband'")"
 node test/e2e/photos.mjs "$base" "$fb" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$fbws")"
+# Signing in without a device (DESIGN §6.3): passkeys need a domain, so this
+# runs on its own server at localhost with -public-url (its own port and data).
+sp=$((port + 2)); sb="http://localhost:$sp"; mkdir -p "$tmp/signin"; sdb="$tmp/signin/db"
+w1="$("$tmp/akkoord" invite -data "$sdb" -base-url "$sb" -new-workspace Wolven)"
+k1="$("$tmp/akkoord" invite -data "$sdb" -base-url "$sb" -new-workspace Koperkapel)"
+"$tmp/akkoord" -addr "127.0.0.1:$sp" -data "$sdb" -public-url "$sb" 2>"$tmp/signin/log" & signin_pid=$!
+for _ in $(seq 50); do curl -fs "$sb/healthz" >/dev/null && break; sleep 0.1; done
+node test/e2e/signin.mjs "$sb" "$w1" "$("$tmp/akkoord" invite -direct -data "$sdb" -base-url "$sb" -workspace-id 1)" \
+  "$("$tmp/akkoord" invite -direct -data "$sdb" -base-url "$sb" -workspace-id 1)" "$k1" \
+  "$("$tmp/akkoord" invite -direct -data "$sdb" -base-url "$sb" -workspace-id 2)" "$sdb"
+kill $signin_pid 2>/dev/null || true
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"

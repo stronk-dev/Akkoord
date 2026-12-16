@@ -7,6 +7,7 @@
 #   DEPLOY_HOST   ssh target                      (required)
 #   DEPLOY_DIR    where the binary lives          (default /var/www/akkoord)
 #   AKKOORD_ADDR  listen address for the service  (default 127.0.0.1:8080)
+#   AKKOORD_URL   public URL (https://host): passkeys use its host as relying party
 #   GOARCH        target architecture             (default amd64)
 #
 # Creates the system user "akkoord" if missing, installs/updates the systemd
@@ -35,7 +36,7 @@ trap 'rm -rf "$out"' EXIT
 echo "==> building linux/$GOARCH"
 CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" \
   go build -trimpath -ldflags "-s -w" -o "$out/akkoord" ./cmd/akkoord
-sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|g" -e "s|@ADDR@|$AKKOORD_ADDR|g" \
+sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|g" -e "s|@ADDR@|$AKKOORD_ADDR|g" -e "s|@URL@|${AKKOORD_URL:-}|g" \
   deploy/akkoord.service.in > "$out/akkoord.service"
 
 echo "==> uploading to $DEPLOY_HOST:$DEPLOY_DIR"

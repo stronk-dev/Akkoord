@@ -1,0 +1,215 @@
+// Browser test of signing in without a device (DESIGN §6.3), on a server
+// with -public-url http://localhost:PORT (passkeys need a domain, not an IP):
+// - passkey through a CDP WebAuthn virtual authenticator (ctap2, internal,
+//   resident key, user verification): add, the other device's notice, sign
+//   out, sign in with the passkey, remove;
+// - username + password: set, sign out, wrong password, sign in, change with
+//   re-auth (the session is made stale in the database);
+// - Lid terugkoppelen: two lids start it in Leden, the person types the code
+//   on a new device, the old device shows "Dit ben ik niet, stoppen" and stops
+//   it; a second run completes after a clock skip (due_at moved in the
+//   database), and only that band's member moves;
+// - phone layout of the login card and the notice.
+// usage: node test/e2e/signin.mjs <baseURL> <setupBand1> <directBand1> <directBand1> <setupBand2> <directBand2> <db>   (see run.sh)
+import { execFileSync } from 'node:child_process';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, W1, W1B, W1T, K1, K1T, DB] = process.argv.slice(2);
+const page = opts => newPage(BASE, opts);
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
+const route = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
+const signOut = async p => { await call(p, 'POST', '/api/logout'); await p.go('/liedjes'); await p.until(`return !document.getElementById('loginCard')?.hidden&&!!document.getElementById('loginCode')`) };
+const authenticator = async p => {
+  await p.send('WebAuthn.enable', { enableUI: false });
+  return (await p.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId;
+};
+const toastHas = (p, t) => p.until(`return [...document.querySelectorAll('.toast,#toast,[role=status]')].some(e=>e.textContent.includes(${JSON.stringify(t)}))`);
+const inView = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1`);
+
+try {
+  // ================= passkeys =================
+  const A = await page();
+  const auth = await authenticator(A);
+  await A.join(W1, 'Anna');
+  const meA = (await call(A, 'GET', '/api/me')).j;
+  // Anna's second device (a device code): it must hear about new credentials.
+  const A2 = await page();
+  const link = (await call(A, 'POST', '/api/devices')).j;
+  await A2.go('/liedjes');
+  check((await call(A2, 'POST', '/api/join', { token: link.token })).status === 200, 'second device signed in by code');
+  await A2.go('/liedjes');
+
+  await A.send('Page.bringToFront');
+  await A.go('/ik/account');
+  check(await A.until(`return document.getElementById('signinH')?.textContent.includes('Inloggen zonder dit apparaat')`), 'account: "Inloggen zonder dit apparaat" section');
+  check(await A.until(`return !!document.querySelector('[data-b=pkAdd]')`), 'account: Passkey toevoegen offered (server has a public URL)');
+  await A.click('[data-b=pkAdd]');
+  check(await A.until(`return document.querySelectorAll('#pkList .grant').length===1`, 9000), 'passkey: added and listed', await A.ev(`return document.getElementById('pkList')?.textContent`));
+  check(await A.until(`return /Toegevoegd .*nog niet gebruikt/.test(document.querySelector('#pkList .grant').textContent)`), 'passkey: named, with date and "last used"');
+  const creds = await A.send('WebAuthn.getCredentials', { authenticatorId: auth });
+  check(creds.credentials.length === 1 && creds.credentials[0].isResidentCredential, 'passkey: a discoverable credential on the authenticator', creds.credentials.length);
+  // The other device hears it.
+  await A2.send('Page.bringToFront');
+  await A2.pull();
+  check(await A2.until(`return [...document.querySelectorAll('#secAlerts [data-kind=passkey_added]')].some(e=>e.textContent.includes('Er is een passkey toegevoegd'))`, 9000), 'other device: "Er is een passkey toegevoegd…"',
+    await A2.ev(`return document.getElementById('secAlerts')?.textContent`));
+  await A2.ev(`document.querySelector('#secAlerts [data-kind=passkey_added] [data-seen]').click()`);
+  check(await A2.until(`return !document.querySelector('#secAlerts [data-kind=passkey_added]')`), 'other device: notice dismissed with Gezien');
+  // The device that added it does not warn itself.
+  await A.send('Page.bringToFront');
+  await A.go('/liedjes');
+  check(!(await A.ev(`return !!document.querySelector('#secAlerts [data-kind=passkey_added]')`)), 'own device: no notice about its own change');
+
+  // Sign out, sign in with the passkey: the same account, all bands.
+  await signOut(A);
+  check(await A.until(`return !document.getElementById('loginPasskey')?.hidden`), 'login card: "Inloggen met passkey"');
+  // The virtual authenticator may already answer the username field's
+  // autofill (conditional mediation); otherwise the button signs in.
+  await A.ev(`document.getElementById('loginPasskey')?.click()`);
+  check(await A.until(`return location.pathname.endsWith('/liedjes')&&document.body.dataset.ready==='1'&&document.getElementById('loginCard')?.hidden!==false`, 9000), 'passkey: signed in');
+  const back = (await call(A, 'GET', '/api/me')).j;
+  check(back?.id === meA.id && back.account === meA.account, 'passkey: same account and member', back);
+  check((await call(A, 'GET', '/api/account')).j.fresh > 0, 'passkey sign-in makes the session fresh');
+  // Remove it (fresh: no re-auth needed), from Ik → Account.
+  await A.go('/ik/account');
+  await A.until(`return !!document.querySelector('[data-pkrm]')`);
+  check(await A.until(`return /laatst gebruikt/.test(document.querySelector('#pkList .grant')?.textContent)`), 'passkey: "laatst gebruikt" after a sign-in');
+  await A.click('[data-pkrm]');
+  await A.click('[data-pkrm]');
+  check(await A.until(`return document.querySelectorAll('#pkList .grant').length===0`), 'passkey: removed');
+  check((await call(A, 'GET', '/api/account')).j.passkeys.length === 0, 'passkey: gone on the server');
+
+  // ================= username + password =================
+  await A.until(`return !!document.getElementById('pwForm')`);
+  check(await A.ev(`return document.getElementById('pwForm').textContent.includes('Er is geen e-mail')`), 'password: says plainly there is no reset');
+  await A.type('#pwUser', 'Anna.W'); await A.type('#pwNew', 'eerste wachtwoord');
+  await A.ev(`document.getElementById('pwForm').requestSubmit()`);
+  check(await A.until(`return document.getElementById('pwForm')?.textContent.includes('Ingesteld als Anna.W')`), 'password: set (shows the username)');
+  await A2.send('Page.bringToFront'); await A2.pull();
+  check(await A2.until(`return !!document.querySelector('#secAlerts [data-kind=password_set]')`, 9000), 'other device: notice about the new password');
+  await A.send('Page.bringToFront');
+  await signOut(A);
+  await A.ev(`document.getElementById('loginPw').open=true`);
+  await A.type('#loginUser', 'anna.w'); await A.type('#loginPass', 'verkeerd wachtwoord');
+  await A.ev(`document.getElementById('loginPwForm').requestSubmit()`);
+  check(await A.until(`return document.getElementById('loginPwMsg')?.textContent.includes('klopt niet')`), 'password: a wrong one is refused', await A.ev(`return document.getElementById('loginPwMsg')?.textContent`));
+  await A.type('#loginPass', 'eerste wachtwoord');
+  await A.ev(`document.getElementById('loginPwForm').requestSubmit()`);
+  check(await A.until(`return (await fetch('/api/me')).ok`, 8000), 'password: signed in (any case in the username)');
+  check((await call(A, 'GET', '/api/me')).j?.id === meA.id, 'password: same member');
+  // Change it with re-auth: the session is no longer fresh.
+  sql(`UPDATE sessions SET auth_at = unixepoch() - 3600`);
+  await A.go('/ik/account');
+  await A.until(`return !!document.getElementById('pwForm')`);
+  await A.type('#pwNew', 'tweede wachtwoord');
+  await A.ev(`document.getElementById('pwForm').requestSubmit()`);
+  check(await A.until(`return !!document.querySelector('#reauthDlg[open]')`), 're-auth: asks to confirm it is you');
+  await A.ev(`document.querySelector('#reauthDlg input[name=pw]').value='fout fout fout';document.querySelector('#reauthDlg form').requestSubmit()`);
+  check(await A.until(`return document.querySelector('#reauthDlg [data-r=msg]')?.textContent.includes('klopt niet')`), 're-auth: a wrong password is refused');
+  await A.ev(`document.querySelector('#reauthDlg input[name=pw]').value='eerste wachtwoord';document.querySelector('#reauthDlg form').requestSubmit()`);
+  check(await A.until(`return !document.getElementById('reauthDlg')&&/Ingesteld als Anna\\.W sinds/.test(document.getElementById('pwForm')?.textContent)`), 're-auth: confirmed, the change goes through', await A.ev(`return document.getElementById('aSignin')?.textContent.slice(0,300)`));
+  check((await call(A, 'GET', '/api/me')).status === 200, 're-auth: a wrong try does not sign the page out');
+  const X = await page();
+  await X.go('/liedjes');
+  check((await call(X, 'POST', '/api/login', { username: 'anna.w', password: 'eerste wachtwoord' })).status === 401, 'password: the old one no longer works');
+  check((await call(X, 'POST', '/api/login', { username: 'ANNA.W', password: 'tweede wachtwoord' })).status === 200, 'password: the new one works');
+
+  // ================= Lid terugkoppelen =================
+  const B = await page(), T = await page(), P = await page();
+  await B.join(W1B, 'Bas');
+  await T.join(W1T, 'Tessa');
+  await P.join(K1, 'Piet');
+  // Tessa is also in Koperkapel (joined while signed in: the same account).
+  await T.go(K1T.replace(BASE, ''));
+  await T.until(`return !document.getElementById('inbName').hidden||document.getElementById('inbName').value`);
+  await T.type('#inbName', 'Tessa (gitaar)');
+  await T.click('#inbA .pri');
+  await T.until(`return location.pathname.startsWith('/b/koperkapel/')`, 8000);
+  const slug1 = meA.workspace.slug;
+  const tId = (await call(T, 'GET', `/api/b/${slug1}/me`)).j.id;
+  const tAccount = (await call(T, 'GET', '/api/me')).j.account;
+  check((await call(T, 'GET', '/api/me')).j.bands.length === 2, 'Tessa is in two bands');
+
+  const startAndApprove = async () => {
+    await A.send('Page.bringToFront');
+    await A.go(`/b/${slug1}/band/leden`);
+    await A.until(`return !!document.querySelector('#bLeden [data-mid="${tId}"]')`);
+    await A.ev(`const e=document.querySelector('#bLeden li[data-mid="${tId}"]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+20,clientY:r.top+10}))`);
+    const item = await A.until(`return [...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Lid terugkoppelen'))?.textContent`);
+    check(!!item, 'Leden: the member menu has "Lid terugkoppelen"', item);
+    await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Lid terugkoppelen')).click()`);
+    check(await A.until(`return document.querySelector('dialog.dlg')?.textContent.includes('Er gaat alleen de plek in')`), 'start: the dialog says only this band moves');
+    await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
+    check(await A.until(`return document.querySelector('#reclaims [data-state=approving]')?.textContent.includes('Wacht op een tweede lid')`), 'start: waits for a second lid');
+    await B.send('Page.bringToFront');
+    await B.go(`/b/${slug1}/band/leden`);
+    await B.until(`return !!document.querySelector('#reclaims [data-rcok]')`);
+    await B.click('#reclaims [data-rcok]');
+    const code = await B.until(`return document.querySelector('#reclaims [data-code]')?.textContent`);
+    check(/^[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(code || ''), 'approve: the second lid gets the code', code);
+    return code;
+  };
+  const redeemOn = async (N, code) => {
+    await N.send('Page.bringToFront');
+    await N.go('/liedjes');
+    await N.until(`return !!document.getElementById('loginCode')`);
+    await N.type('#loginCode', code.toLowerCase());
+    await N.ev(`document.getElementById('loginForm').requestSubmit()`);
+    check(await N.until(`return document.getElementById('reclaimWait')?.textContent.includes('72 uur')`), 'new device: the code starts the 72-hour wait');
+    check(await N.ev(`const t=document.getElementById('reclaimWait').textContent;return t.includes('alleen je lidmaatschap van')&&t.includes('Niet:')&&t.includes('passkeys en wachtwoord')`), 'new device: the scope is shown plainly');
+  };
+
+  // ---- run 1: stopped from the old device ----
+  let code = await startAndApprove();
+  const N1 = await page();
+  await redeemOn(N1, code);
+  await T.send('Page.bringToFront');
+  await T.go('/liedjes');
+  check(await T.until(`return !!document.querySelector('#secAlerts [data-kind=reclaim_target] [data-stop]')`, 9000), 'old device: the notice with a stop button',
+    await T.ev(`return document.getElementById('secAlerts')?.textContent`));
+  check(await T.ev(`const t=document.querySelector('#secAlerts [data-kind=reclaim_target]').textContent;return t.includes('Dit ben ik niet, stoppen')&&t.includes('je andere bands')`), 'old device: "Dit ben ik niet, stoppen" and the scope');
+  await P.send('Page.bringToFront'); await P.go('/liedjes');
+  check(await P.until(`return document.querySelector('#secAlerts [data-kind=reclaim_peer]')?.textContent.includes('Tessa (gitaar)')`, 9000), 'the other band\'s lid is told too (with their own name for her)');
+  await T.send('Page.bringToFront');
+  await T.click('#secAlerts [data-kind=reclaim_target] [data-stop]');
+  check(await toastHas(T, 'Gestopt'), 'old device: stopped');
+  check(sql(`SELECT state || '/' || ended_how FROM reclaims ORDER BY id LIMIT 1`) === 'cancelled/old_account', 'stopped: recorded as the old account\'s');
+  await N1.send('Page.bringToFront'); await N1.pull();
+  check(await N1.until(`return document.getElementById('loginMsg')?.textContent.includes('gestopt')`, 9000), 'new device: told it was stopped, no access', await N1.ev(`return [document.getElementById('loginCard')?.textContent.slice(0,300), document.hidden]`));
+  check((await call(N1, 'GET', '/api/me')).status === 401, 'new device: not signed in');
+
+  // ---- run 2: nobody stops it; after the wait only that band moves ----
+  code = await startAndApprove();
+  const N2 = await page();
+  await redeemOn(N2, code);
+  sql(`UPDATE reclaims SET due_at = unixepoch() - 1 WHERE state = 'waiting'`); // the clock skip
+  await N2.pull();
+  check(await N2.until(`return (await fetch('/api/me')).ok`, 9000), 'after the wait: the new device is signed in');
+  const n2 = (await call(N2, 'GET', '/api/me')).j;
+  check(n2.id === tId && n2.name === 'Tessa' && n2.bands.length === 1 && n2.account !== tAccount, 'after the wait: the same member, a new account, one band', n2);
+  check((await call(T, 'GET', `/api/b/${slug1}/me`)).status === 404, 'old account: lost Wolven');
+  check((await call(T, 'GET', `/api/b/koperkapel/me`)).status === 200, 'old account: keeps Koperkapel');
+  check((await call(N2, 'GET', '/api/account')).j.first === true, 'new account: no credentials came along');
+  // The audit trail in Leden.
+  await A.send('Page.bringToFront');
+  await A.go(`/b/${slug1}/band/leden`);
+  await A.until(`return !!document.querySelector('#reclaims .rclog')`);
+  await A.ev(`document.querySelector('#reclaims .rclog').open=true`);
+  const log = await A.ev(`return [...document.querySelectorAll('#reclaims .rclog .reclaim')].map(e=>e.textContent.replace(/\\s+/g,' '))`);
+  check(log.length === 2 && log.some(t => t.includes('Overgezet') && t.includes('Gestart door Anna') && t.includes('Bas')) && log.some(t => t.includes('Gestopt') && t.includes('het oude account')), 'Leden: the audit trail (who, approvals, outcome)', log);
+
+  // ================= phone layout =================
+  const M = await page();
+  await M.size(390, 844);
+  await M.go('/liedjes');
+  await M.until(`return !document.getElementById('loginPasskey')?.hidden`);
+  check(await inView(M, '#loginPasskey') && await inView(M, '#loginCode'), 'phone: code field and passkey button on screen');
+  await M.ev(`document.getElementById('loginPw').open=true`);
+  check(await M.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('loginUser').getBoundingClientRect().right<=innerWidth`), 'phone: the password form fits');
+  await T.size(390, 844);
+  await T.go('/liedjes');
+  check(await T.until(`return !!document.querySelector('#secAlerts [data-kind=reclaim_done]')`, 9000), 'old device: told the member moved');
+  check(await inView(T, '#secAlerts'), 'phone: the notice fits on screen');
+  await A.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: auth });
+  finish();
+} catch (e) { finish(e) }

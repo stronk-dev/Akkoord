@@ -416,10 +416,14 @@ function flagsHtml(r: LibRow) {
 function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   const h = hits[String(r.id)], found = !!h || q.trim().length >= 2; // a search lists its matches only
   // Per liedje the song is the heading: the line says when and where; in a night, its song.
-  const pills = takePills(r, song ? ['song', 'kept', 'faved', 'uploader'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
+  // Per liedje every line leads with its date (and part of the day), whatever else it has: a take
+  // without a publish batch has no Sessie pill, and the date is what tells takes of one song apart.
+  const day = song && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
+  const when = !day ? '' : r.batch ? `<a class="small rl-when" href="/opnames/sessie/${r.batch}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
+  const pills = takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
   return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
     <button class="sm rl-play" data-sa="one" aria-label="Afspelen vanaf hier" tabindex="-1">${icon('play')}</button>
-    <span class="rl-tn">${nameHtml(rowName(r))}${host.badge(r)}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
+    <span class="rl-tn">${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
     <span class="rl-tp">${pills}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
     <span class="rl-tf">${flagsHtml(r)}</span>
@@ -713,7 +717,7 @@ export const LIB_CSS = `
 .rl-view .ic{width:14px;height:14px;vertical-align:-2px}
 .rl-grp{display:flex;align-items:center;gap:6px}.rl-grp select{min-height:32px}
 .rl-fb b{color:var(--acc)}
-.rl-filters{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}
+.rl-filters{display:none;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}.rlib.rl-fopen .rl-filters{display:flex}
 .rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:220px;color:var(--ink)}
 .rl-sheet-h{display:none}
 .rl-table{display:flex;flex-direction:column;min-height:0;flex:1}
@@ -739,19 +743,19 @@ body.has-recmini .rl-body{padding-bottom:110px}
 .rl-t.hit{background:color-mix(in srgb,var(--sup) 14%,transparent)}
 .rl-play{min-height:28px;min-width:28px;padding:0;display:inline-grid;place-items:center}.rl-play .ic{width:13px;height:13px}.rl-ic{color:var(--mut)}
 .rl-tn{min-width:0;overflow-wrap:anywhere}.rl-kind{color:var(--mut);text-transform:uppercase;font-size:10px;letter-spacing:.04em}.rl-tn .tname{font-weight:600}.rl-tn .rl-nrs{display:block}
-.rl-tp{min-width:0}.rl-tp .tpills{margin:0}.rl-t .rtime{text-align:right;color:var(--mut)}
+.rl-tp{min-width:0}.rl-tp .tpills{margin:0}.rl-when{display:inline-flex;align-items:center;gap:3px;margin-left:6px;color:var(--mut);text-decoration:none;white-space:nowrap}a.rl-when:hover{color:var(--ink);text-decoration:underline}.rl-when svg{width:12px;height:12px}.rl-t .rtime{text-align:right;color:var(--mut)}
 .rl-tf{display:flex;gap:2px;align-items:center;justify-content:flex-end;min-width:20px}.rl-tf .sm{min-height:28px}
 .rchip{display:inline-block;margin-left:6px;font-size:11px;border:1px solid var(--line);border-radius:20px;padding:0 7px;color:var(--mut);white-space:nowrap}.rchip.warn{border-color:#d9a400;color:var(--ink)}
 .rbadge.arch{background:color-mix(in srgb,var(--mut) 25%,var(--card))}
 .rl-soon{color:var(--mut);display:flex;flex-wrap:wrap;gap:4px;align-items:center}.rl-soon .sm{min-height:26px;padding:0 8px}.rl-soon .ic{width:13px;height:13px}
 /* the grid */
 .rl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:6px 2px}
-.rl-card{display:grid;grid-template-rows:auto 1fr auto;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;background:var(--bg);content-visibility:auto;contain-intrinsic-size:auto 230px}
+.rl-card{display:grid;grid-template-rows:auto 1fr auto;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;background:var(--bg)}
 .rl-card:hover{border-color:var(--mut)}.rl-card.cur{box-shadow:0 0 0 2px var(--acc)}
 .rl-cover{aspect-ratio:16/9;display:grid;place-items:center;background:linear-gradient(135deg,var(--card),color-mix(in srgb,var(--acc) 12%,var(--card)));color:var(--mut)}.rl-cover .ic{width:28px;height:28px;opacity:.5}
 .rl-cover.big{aspect-ratio:auto;height:90px;border-radius:10px;max-width:420px}
 .rl-cb{display:grid;gap:2px;padding:8px 10px;min-width:0}.rl-cb .small{color:var(--mut)}
-.rl-ca{padding:0 8px 8px}.rl-ca:empty{display:none}
+.rl-ca{padding:6px 8px 8px;border-top:1px solid var(--line);justify-content:flex-end;flex-wrap:wrap;min-width:0}.rl-ca:empty{display:none}.rl-ca .lbl{display:none}.rl-ca .sm{min-width:34px;justify-content:center}
 .rl-card.arch,.rl-s.arch>.rl-sh{opacity:.85}
 /* the archive */
 .rl-archs{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
@@ -788,7 +792,6 @@ body.has-recmini .rl-body{padding-bottom:110px}
 @media (max-width:1100px){
   .rl-row{grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 92px 48px 52px}
   .rl-row .c-who,.rl-part{display:none}
-  .rl-filters{display:none}.rlib.rl-fopen .rl-filters{display:flex}
 }
 @media (max-width:700px){
   .rl-top{padding:10px 10px 6px;gap:6px}.rl-h{font-size:18px;flex-basis:100%}

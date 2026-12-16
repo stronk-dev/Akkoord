@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/webauthn"
 	"github.com/stronk-dev/akkoord/web"
 )
 
@@ -45,6 +46,11 @@ type server struct {
 	mediaSecret  []byte
 	mediaLocks   recLocks
 	imgSem       chan struct{} // one photo decoded at a time
+	// sign-in (credentials.go): the passkey relying party (nil: passkeys off),
+	// the public limiter and the password backoff
+	rp      *webauthn.RP
+	limits  *attempts
+	pwFails backoff
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -105,6 +111,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	// Public API (no session).
 	proxy, _ := netip.ParseAddr(os.Getenv("AKKOORD_TRUSTED_PROXY"))
 	limits := &attempts{proxy: proxy}
+	s.limits = limits
 	mux.HandleFunc("GET /api/invites/{token...}", limits.limit(s.getInvite))
 	mux.HandleFunc("POST /api/claim", limits.limit(s.claim))
 	mux.HandleFunc("POST /api/join", limits.limit(s.join))
@@ -178,6 +185,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/played/{id}", s.auth(s.getPlayed))
 	mux.Handle("PUT /api/played/{id}", s.auth(s.putPlayed))
 	mux.Handle("DELETE /api/played/{id}", s.auth(s.deletePlayed))
+	mux.Handle("POST /api/played/{id}/reset", s.auth(s.resetPlayed))
+	mux.Handle("POST /api/played/{id}/adopt", s.auth(s.adoptPlayed))
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/chord-search", s.auth(searchChords))
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
@@ -204,6 +213,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.mediaRoutes(mux)
 
 	s.bandRoutes(mux, limits)
+	s.credentialRoutes(mux, limits)
+	s.reclaimRoutes(mux, limits)
+	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
 }
@@ -301,6 +313,8 @@ func (s *server) ownMember(r *http.Request, m store.Member, owner string) bool {
 	}
 	return false
 }
+
+func contextBG() context.Context { return context.Background() }
 
 func bandOf(r *http.Request) string { v, _ := r.Context().Value(bandKey{}).(string); return v }
 

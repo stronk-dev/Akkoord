@@ -10,8 +10,12 @@ import (
 // ErrBadRef: a played entry names a song, setlist or event the band doesn't have.
 var ErrBadRef = errors.New("unknown song, setlist or event")
 
+// ErrPlayedExists: a planner event already has its played entry (one per event).
+var ErrPlayedExists = errors.New("this event already has a played entry")
+
 // PlayedItem is one song as it was played. Title, artist, key and revision
-// are frozen when the song first enters the entry.
+// are frozen when the song first enters the entry. Song 0 is a song that is
+// not a band song ("los nummer"), logged by its title only.
 type PlayedItem struct {
 	Song      int64  `json:"song"`
 	Revision  int64  `json:"revision,omitempty"`
@@ -20,7 +24,10 @@ type PlayedItem struct {
 	Key       string `json:"key,omitempty"`
 	Transpose int    `json:"transpose,omitempty"`
 	Capo      *int   `json:"capo,omitempty"`
-	Encore    bool   `json:"encore,omitempty"`
+	// Take: the band's published take of this song from that night (a
+	// recording id), derived on read from the recordings the whole band sees
+	// (playednight.go). Never stored.
+	Take int64 `json:"take,omitempty"`
 }
 
 // Played is one gig or rehearsal in the played log.
@@ -38,17 +45,35 @@ type Played struct {
 	CreatedAt   int64        `json:"created_at"`
 	UpdatedAt   int64        `json:"updated_at"`
 	Items       []PlayedItem `json:"items"`
+	// Auto: the songs come from the night's recordings and follow them
+	// (playednight.go); false once someone edited the list by hand.
+	Auto bool `json:"auto"`
+	// Recorded: how many songs the night's band recordings hold (event
+	// entries only), so the app can offer "Terug naar opname".
+	Recorded int `json:"recorded"`
 }
 
-// PlayedFilter narrows the log: entries that contain Song, within [From, To].
+// PlayedFilter narrows the log: entries that contain Song, within [From, To],
+// or the entry of one planner event. Entries without songs (a night taken
+// out of the log by hand) are only listed for their event.
 type PlayedFilter struct {
-	Song     int64
-	From, To string
+	Song, Event int64
+	From, To    string
 }
 
 // PlayedLog lists a band's entries, newest first.
 func (s *Store) PlayedLog(ctx context.Context, ws int64, f PlayedFilter) ([]Played, error) {
+	nights, err := s.syncNights(ctx, ws, f.Event)
+	if err != nil {
+		return nil, err
+	}
 	where, args := []string{"p.workspace_id = ?"}, []any{ws}
+	if f.Event > 0 {
+		where = append(where, "p.event_id = ?")
+		args = append(args, f.Event)
+	} else {
+		where = append(where, "EXISTS (SELECT 1 FROM played_songs i WHERE i.played_id = p.id)")
+	}
 	if f.Song > 0 {
 		where = append(where, "p.id IN (SELECT played_id FROM played_songs WHERE song_id = ?)")
 		args = append(args, f.Song)
@@ -61,10 +86,41 @@ func (s *Store) PlayedLog(ctx context.Context, ws int64, f PlayedFilter) ([]Play
 		where = append(where, "p.day <= ?")
 		args = append(args, f.To)
 	}
-	return s.played(ctx, strings.Join(where, " AND "), args...)
+	ps, err := s.played(ctx, strings.Join(where, " AND "), args...)
+	if err != nil {
+		return nil, err
+	}
+	attachTakes(ps, nights)
+	return ps, nil
 }
 
+// PlayedEntry is one entry, brought up to date with its night's recordings.
 func (s *Store) PlayedEntry(ctx context.Context, ws, id int64) (Played, error) {
+	var ev int64
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(event_id, 0) FROM played WHERE workspace_id = ? AND id = ?`, ws, id).Scan(&ev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Played{}, ErrNotFound
+	}
+	if err != nil {
+		return Played{}, err
+	}
+	var nights map[int64][]PlayedItem
+	if ev > 0 {
+		if nights, err = s.syncNights(ctx, ws, ev); err != nil {
+			return Played{}, err
+		}
+	}
+	p, err := s.playedRow(ctx, ws, id)
+	if err != nil {
+		return Played{}, err
+	}
+	ps := []Played{p}
+	attachTakes(ps, nights)
+	return ps[0], nil
+}
+
+// playedRow reads one entry as stored.
+func (s *Store) playedRow(ctx context.Context, ws, id int64) (Played, error) {
 	ps, err := s.played(ctx, "p.workspace_id = ? AND p.id = ?", ws, id)
 	if err != nil {
 		return Played{}, err
@@ -77,7 +133,7 @@ func (s *Store) PlayedEntry(ctx context.Context, ws, id int64) (Played, error) {
 
 func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT p.id, p.day, p.kind, p.place, p.note, coalesce(p.setlist_id, 0), p.setlist_name,
-		coalesce(p.event_id, 0), coalesce(m.display_name, ''), p.rev, p.created_at, p.updated_at
+		coalesce(p.event_id, 0), coalesce(m.display_name, ''), p.rev, p.created_at, p.updated_at, p.auto
 		FROM played p LEFT JOIN members m ON m.id = p.created_by
 		WHERE `+where+` ORDER BY p.day DESC, p.id DESC`, args...)
 	if err != nil {
@@ -88,7 +144,7 @@ func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played
 	idx := map[int64]int{}
 	for rows.Next() {
 		var p Played
-		if err := rows.Scan(&p.ID, &p.Day, &p.Kind, &p.Place, &p.Note, &p.Setlist, &p.SetlistName, &p.Event, &p.CreatedBy, &p.Rev, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Day, &p.Kind, &p.Place, &p.Note, &p.Setlist, &p.SetlistName, &p.Event, &p.CreatedBy, &p.Rev, &p.CreatedAt, &p.UpdatedAt, &p.Auto); err != nil {
 			return nil, err
 		}
 		p.Items = []PlayedItem{}
@@ -98,7 +154,7 @@ func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	items, err := s.DB.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, i.encore
+	items, err := s.DB.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo
 		FROM played_songs i JOIN played p ON p.id = i.played_id WHERE `+where+` ORDER BY i.played_id, i.pos`, args...)
 	if err != nil {
 		return nil, err
@@ -108,7 +164,7 @@ func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played
 		var pid int64
 		var it PlayedItem
 		var capo sql.NullInt64
-		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo, &it.Encore); err != nil {
+		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo); err != nil {
 			return nil, err
 		}
 		if capo.Valid {
@@ -125,27 +181,51 @@ func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played
 // freeze fills title, artist, key and revision for each item: from the
 // previous snapshot when the song was already in it (history stays put),
 // otherwise from the song as it is now (it must exist and not be deleted).
+// A title-only item (song 0) keeps its title and nothing else.
 func freeze(ctx context.Context, tx *sql.Tx, ws int64, items []PlayedItem, prev []PlayedItem) error {
+	_, err := freezeItems(ctx, tx, ws, items, prev, true)
+	return err
+}
+
+// freezeItems is freeze; with strict false, songs that are gone are left
+// out instead of refused (an entry derived from a recording).
+func freezeItems(ctx context.Context, tx *sql.Tx, ws int64, items []PlayedItem, prev []PlayedItem, strict bool) ([]PlayedItem, error) {
 	old := map[int64]PlayedItem{}
 	for _, it := range prev {
-		old[it.Song] = it
+		if it.Song > 0 {
+			old[it.Song] = it
+		}
 	}
-	for i := range items {
-		it := &items[i]
+	out := items[:0]
+	for _, it := range items {
+		it.Take = 0
+		if it.Song == 0 {
+			it.Revision, it.Artist, it.Key = 0, "", ""
+			if it.Title = strings.TrimSpace(it.Title); it.Title == "" {
+				return nil, ErrBadRef
+			}
+			out = append(out, it)
+			continue
+		}
 		if o, ok := old[it.Song]; ok {
 			it.Revision, it.Title, it.Artist, it.Key = o.Revision, o.Title, o.Artist, o.Key
+			out = append(out, it)
 			continue
 		}
 		err := tx.QueryRowContext(ctx, `SELECT title, artist, key, coalesce(head_revision_id, 0) FROM songs
 			WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`, ws, it.Song).Scan(&it.Title, &it.Artist, &it.Key, &it.Revision)
 		if errors.Is(err, sql.ErrNoRows) {
-			return ErrBadRef
+			if strict {
+				return nil, ErrBadRef
+			}
+			continue
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
+		out = append(out, it)
 	}
-	return nil
+	return out, nil
 }
 
 // refs checks that a linked setlist and event belong to the band and returns
@@ -182,16 +262,26 @@ func writeItems(ctx context.Context, tx *sql.Tx, id int64, items []PlayedItem) e
 		if it.Capo != nil {
 			capo = *it.Capo
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo, encore)
-			VALUES (?,?,?,?,?,?,?,?,?,?)`, id, i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, it.Encore); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo)
+			VALUES (?,?,?,?,?,?,?,?,?)`, id, i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// CreatePlayed logs an entry by hand. A planner event has one entry: when it
+// already has one (also one filled from its recording) the answer is
+// ErrPlayedExists with that entry.
 func (s *Store) CreatePlayed(ctx context.Context, m Member, p Played) (Played, error) {
 	ws := m.Workspace.ID
+	if p.Event > 0 {
+		if cur, err := s.PlayedLog(ctx, ws, PlayedFilter{Event: p.Event}); err != nil {
+			return Played{}, err
+		} else if len(cur) > 0 {
+			return cur[0], ErrPlayedExists
+		}
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Played{}, err
@@ -221,9 +311,26 @@ func (s *Store) CreatePlayed(ctx context.Context, m Member, p Played) (Played, e
 	return s.PlayedEntry(ctx, ws, id)
 }
 
+// sameItems: the same songs (or titles) in the same order with the same
+// transpose and capo.
+func sameItems(a, b []PlayedItem) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := a[i], b[i]
+		if x.Song != y.Song || x.Transpose != y.Transpose || (x.Capo == nil) != (y.Capo == nil) || (x.Capo != nil && *x.Capo != *y.Capo) ||
+			(x.Song == 0 && !strings.EqualFold(strings.TrimSpace(x.Title), strings.TrimSpace(y.Title))) {
+			return false
+		}
+	}
+	return true
+}
+
 // UpdatePlayed saves only on the current rev (else ErrStale with the current
 // entry). Songs already in the entry keep their frozen snapshot, and so does
-// the setlist name while the entry points at the same setlist.
+// the setlist name while the entry points at the same setlist. A different
+// list of songs is a hand edit: the entry stops following its recording.
 func (s *Store) UpdatePlayed(ctx context.Context, m Member, baseRev int64, p Played) (Played, error) {
 	ws := m.Workspace.ID
 	cur, err := s.PlayedEntry(ctx, ws, p.ID)
@@ -249,9 +356,10 @@ func (s *Store) UpdatePlayed(ctx context.Context, m Member, baseRev int64, p Pla
 	if err := freeze(ctx, tx, ws, p.Items, cur.Items); err != nil {
 		return Played{}, err
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE played SET day = ?, kind = ?, place = ?, note = ?, setlist_id = ?, setlist_name = ?, event_id = ?,
+	auto := cur.Auto && sameItems(p.Items, cur.Items)
+	res, err := tx.ExecContext(ctx, `UPDATE played SET day = ?, kind = ?, place = ?, note = ?, setlist_id = ?, setlist_name = ?, event_id = ?, auto = ?,
 		rev = rev + 1, updated_at = ? WHERE workspace_id = ? AND id = ? AND rev = ?`,
-		p.Day, p.Kind, p.Place, p.Note, nullable(p.Setlist), p.SetlistName, nullable(p.Event), now(), ws, p.ID, baseRev)
+		p.Day, p.Kind, p.Place, p.Note, nullable(p.Setlist), p.SetlistName, nullable(p.Event), auto, now(), ws, p.ID, baseRev)
 	if err != nil {
 		return Played{}, err
 	}
@@ -272,13 +380,102 @@ func (s *Store) UpdatePlayed(ctx context.Context, m Member, baseRev int64, p Pla
 	return s.PlayedEntry(ctx, ws, p.ID)
 }
 
+// DeletePlayed takes an entry out of the log. An event whose recordings hold
+// songs keeps an empty entry by hand instead (the night is not logged),
+// otherwise the next read would fill it again; ResetPlayed brings it back.
 func (s *Store) DeletePlayed(ctx context.Context, ws, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM played WHERE workspace_id = ? AND id = ?`, ws, id)
+	cur, err := s.PlayedEntry(ctx, ws, id)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
 	}
-	return nil
+	defer tx.Rollback()
+	if cur.Event > 0 && cur.Recorded > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE played SET auto = 0, rev = rev + 1, updated_at = ? WHERE id = ?`, now(), id); err != nil {
+			return err
+		}
+		if err := writeItems(ctx, tx, id, nil); err != nil {
+			return err
+		}
+	} else if _, err := tx.ExecContext(ctx, `DELETE FROM played WHERE workspace_id = ? AND id = ?`, ws, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ResetPlayed ("Terug naar opname") makes an event's entry follow its
+// recordings again. When they hold no songs the entry goes (ID 0).
+func (s *Store) ResetPlayed(ctx context.Context, ws, id int64) (Played, error) {
+	var ev int64
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(event_id, 0) FROM played WHERE workspace_id = ? AND id = ?`, ws, id).Scan(&ev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Played{}, ErrNotFound
+	}
+	if err != nil {
+		return Played{}, err
+	}
+	if ev == 0 {
+		return Played{}, ErrBadRef
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE played SET auto = 1, rev = rev + 1, updated_at = ? WHERE id = ?`, now(), id); err != nil {
+		return Played{}, err
+	}
+	p, err := s.PlayedEntry(ctx, ws, id)
+	if errors.Is(err, ErrNotFound) {
+		return Played{}, nil // nothing recorded: the entry went
+	}
+	return p, err
+}
+
+// AdoptPlayed ("Maak er een liedje van"): a title-only song of entry id
+// becomes a band song (status uitzoeken, the title as its only text), and
+// every title-only item of the entry with that title points at it. The
+// entry keeps following its recording when it did: an unlinked segment with
+// that title now counts as the song (playednight.go matches titles).
+func (s *Store) AdoptPlayed(ctx context.Context, m Member, id int64, title string) (int64, Played, error) {
+	ws := m.Workspace.ID
+	cur, err := s.PlayedEntry(ctx, ws, id)
+	if err != nil {
+		return 0, Played{}, err
+	}
+	title = strings.TrimSpace(title)
+	found := false
+	for _, it := range cur.Items {
+		found = found || (it.Song == 0 && strings.EqualFold(strings.TrimSpace(it.Title), title))
+	}
+	if !found {
+		return 0, Played{}, ErrBadRef
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, Played{}, err
+	}
+	defer tx.Rollback()
+	song, err := createSong(ctx, tx, ws, m.ID, "Title: "+title+"\n")
+	if err != nil {
+		return 0, Played{}, err
+	}
+	items := append([]PlayedItem(nil), cur.Items...)
+	for i := range items {
+		if items[i].Song == 0 && strings.EqualFold(strings.TrimSpace(items[i].Title), title) {
+			items[i] = PlayedItem{Song: song, Transpose: items[i].Transpose, Capo: items[i].Capo}
+		}
+	}
+	if err := freeze(ctx, tx, ws, items, cur.Items); err != nil {
+		return 0, Played{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE played SET rev = rev + 1, updated_at = ? WHERE id = ?`, now(), id); err != nil {
+		return 0, Played{}, err
+	}
+	if err := writeItems(ctx, tx, id, items); err != nil {
+		return 0, Played{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, Played{}, err
+	}
+	p, err := s.PlayedEntry(ctx, ws, id)
+	return song, p, err
 }

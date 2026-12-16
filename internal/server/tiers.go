@@ -55,6 +55,10 @@ var personalRoutes = []string{
 	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve", "POST /api/logout",
 	"GET /api/bands", "POST /api/bands", "GET /api/live", "POST /api/live", "GET /api/band", "GET /api/band/logo",
 	"GET /api/approvals", "GET /api/requests", "PUT /api/members/{id}/avatar", "DELETE /api/members/{id}/avatar",
+	// Signing in and security (credentials.go, reclaim.go): the person's own.
+	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
+	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
+	"GET /api/account/alerts", "POST /api/account/alerts/seen", "POST /api/reclaims/{id}/cancel",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -86,6 +90,7 @@ var lidOnly = []string{
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
 	"PUT /api/spaces/{id}/items/{item}/copyable",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
+	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 }
 
 var (

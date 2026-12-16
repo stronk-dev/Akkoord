@@ -18,6 +18,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 - One app shell (`web/app.html` + `web/src/app/`), see `docs/UX.md`. Brand (logo, favicons, mascot web component) lives in `web/brand/`; the mascot reacts via `mascot()`/`toast(…, mood)` in `core.ts`.
 - Backups: Litestream (ops concern, not in the binary). It does not cover session recordings (audio files in `recordings/` next to the database): back those up with rsync (DESIGN §9). The same goes for session photos and videos in `media/` (`-media`, DESIGN §9b).
 - Optional server ffmpeg/ffprobe (PATH or `-ffmpeg`/`-ffprobe`, `none` disables) for recording proxies, peaks and renders; everything must keep working without it (DESIGN §9). Recordings are private to their uploader until shared: enforce visibility on the server for every endpoint and live event.
+- Sign-in (DESIGN §6.3): passkeys are verified by our own `internal/webauthn` and need `-public-url` (deploy: `AKKOORD_URL`); passwords are argon2id (`golang.org/x/crypto`, the one non-SQLite dependency). Credential changes need a fresh session; band reclaim moves one member, never an account.
 - Deploy: `make deploy` / `deploy/deploy.sh [user@]host [dir]`. Never commit hostnames; local defaults go in the gitignored `deploy/deploy.env`. Reverse proxy and TLS are not managed by this repo.
 - License: Unlicense (public domain).
 

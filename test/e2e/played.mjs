@@ -1,0 +1,132 @@
+// Browser test of Gespeeld from the recording (AUDIT "Planner gig/jam (16 Dec)"):
+// a gig in the planner with a recording tagged with three band songs and one
+// unlinked segment "Superstition". The event's Gespeeld shows those four by
+// itself, in recorded order, with the takes to play; a hand edit (one song
+// out, a title added as a los nummer) sticks and "Terug naar opname" undoes
+// it; "Maak er een liedje van"; stats count it; Toegift is gone.
+// usage: node test/e2e/played.mjs <baseURL> <invite1> <invite2> [screenshot dir]
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
+const [BASE, INV1, INV2, SHOTS] = process.argv.slice(2);
+const DAY = '2026-12-12';
+const strip = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
+const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();return {status:r.status,j:t?JSON.parse(t):null}})()`;
+// 48 s at 8 kHz mono: four tones of 8 s with quiet between.
+const UPLOAD = (meta) => `
+  const rate=8000, sec=48, n=rate*sec, data=new Int16Array(n);
+  for(let i=0;i<n;i++){const t=i/rate,k=Math.floor(t/12),inSong=t%12>=1&&t%12<9;data[i]=inSong?Math.round(9000*Math.sin(2*Math.PI*(220+k*55)*t)):0}
+  const b=new Uint8Array(44+data.byteLength),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  tag(0,'RIFF');v.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);
+  b.set(new Uint8Array(data.buffer),44);
+  const H={'Content-Type':'application/json','X-Akkoord':'1'};
+  const rec=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({...${JSON.stringify(meta)},size:b.length,type:'audio/wav'})})).json();
+  await fetch('/api/recordings/'+rec.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+  await fetch('/api/recordings/'+rec.id+'/complete',{method:'POST',headers:H});
+  return rec.id;`;
+
+try {
+  const A = await newPage(BASE), B = await newPage(BASE);
+  await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
+  await A.size(1280, 900); await B.size(1280, 900);
+  await A.go('/liedjes');
+  const mk = async t => (await A.ev(req('POST', '/api/songs', { body: `Title: ${t}\n\n[V]\nC G\n` }))).j.id;
+  const een = await mk('Een'), twee = await mk('Twee'), drie = await mk('Drie'), vier = await mk('Vier');
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café de Zon', items: [{ song: een }, { song: twee }, { song: drie }, { song: vier }] }))).j;
+  const ev = (await A.ev(req('POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', place: 'Café de Zon', setlist: set.id }))).j;
+  check(een && vier && set.id && ev.id, 'songs, setlist and gig made');
+
+  // Anna's recording of the gig: Een, Twee, an unlinked "Superstition", Drie.
+  const id = await A.ev(UPLOAD({ name: 'Optreden', day: DAY, part: 'avond', event: ev.id }));
+  const ff = (await A.ev(req('GET', '/api/recordings/caps'))).j?.ffmpeg;
+  const done = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state!=='uploading'&&(!${!!ff}||r.probed)&&r`, 30000);
+  check(done && done.state === 'draft', 'recording uploaded', done && { state: done.state, probed: done.probed });
+  const chapters = [
+    { start: 1, end: 9, title: '', song: een }, { start: 13, end: 21, title: '', song: twee },
+    { start: 25, end: 33, title: 'Superstition', omit: true }, { start: 37, end: 45, title: '', song: drie }];
+  const put = await A.ev(req('PUT', `/api/recordings/${id}`, { name: 'Optreden', day: DAY, part: 'avond', event: ev.id, state: 'draft', duration: 48, rev: done.rev, chapters, skips: [] }));
+  check(put.status === 200, 'chapters tagged', put.status);
+  // Still Anna's own round: the band's Gespeeld knows nothing yet.
+  check((await B.ev(req('GET', `/api/played?event=${ev.id}`))).j.length === 0, 'own round: not in the band\'s played log');
+
+  let takes = {};
+  if (ff) { // the three songs as takes (the server renders them)
+    const pub = await A.ev(req('POST', `/api/recordings/${id}/publish`, { rev: put.j.rev }));
+    check(pub.status === 200, 'three songs published', pub);
+    const pubs = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();const p=(r.published||[]).filter(x=>x.take);return p.length===3&&p`, 60000);
+    for (const p of pubs || []) takes[put.j.chapters.find(c => c.id === p.chapter).song] = p.take;
+    check(Object.keys(takes).length === 3, 'takes made', pubs);
+  } else console.log('note: server without ffmpeg, no takes to link');
+  const cur = (await A.ev(req('GET', `/api/recordings/${id}`))).j;
+  const sh = await A.ev(req('POST', `/api/recordings/${id}/share`, { band: true, rev: cur.rev }));
+  check(sh.status === 200, 'whole recording shared with the band', sh.status);
+
+  // ----- Bas opens the gig in the planner: Gespeeld is already filled -----
+  await B.go('/planner/' + DAY.slice(0, 7));
+  await B.click(`.pday[data-day="${DAY}"] .dn`);
+  await B.until(`return document.querySelector('[data-a=played][data-id="${ev.id}"]')`);
+  await B.click(`[data-a=played][data-id="${ev.id}"]`);
+  const titles = `return [...document.querySelectorAll('#pfItems li .pft')].map(e=>e.childNodes[0].textContent.trim()).join('|')`;
+  check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Twee|Superstition|Drie'`), 'Gespeeld fills itself from the recording, in recorded order', await B.ev(titles));
+  check(await B.ev(`return !!document.querySelector('.pfsrc[data-src=auto]')`), 'marked "Uit de opname"');
+  check(await B.ev(`return document.querySelector('#pfItems li:nth-child(3) .pfbadge')?.textContent==='los nummer'&&!!document.querySelector('#pfItems li:nth-child(3) [data-a=adopt]')`), 'the unlinked segment is a los nummer with "Maak er een liedje van"');
+  check(await B.ev(`return [...document.querySelectorAll('.pfnot li .pft')].map(e=>e.textContent).join('|')==='Vier'`), 'the setlist song not played is shown greyed as niet gespeeld');
+  check(await B.ev(`const t=document.querySelector('.pfev')?.textContent||'';return t.includes('Optreden')&&t.includes('Café de Zon')&&t.includes('12 december 2026')&&!document.querySelector('#pfForm input[type=date]')`), 'date, place and kind come from the event');
+  check(!(await B.ev(`return /toegift/i.test(document.getElementById('inspB').innerHTML)`)), 'no Toegift in the form');
+  if (ff) {
+    check(await B.ev(`return [...document.querySelectorAll('#pfItems li')].map(l=>l.querySelector('[data-a=play]')?'p':'-').join('')==='pp-p'`), 'a play button on each song with a take');
+    check(await B.ev(`return document.querySelector('#pfItems li:first-child .pft a')?.getAttribute('href')==='/opnames/${takes[een]}'`), 'the song links to its take');
+    await B.click('#pfItems li:nth-child(2) [data-a=play]');
+    check(await B.until(`const a=document.getElementById('recAudio');return a&&a.src.includes('/${takes[twee]}/')&&!document.getElementById('recMini').hidden`, 8000), 'play: the take of that song in the mini player',
+      await B.ev(`return [document.getElementById('recAudio')?.src, document.getElementById('recMini')?.hidden, document.getElementById('toast')?.textContent]`));
+  }
+  if (SHOTS) await B.shot(SHOTS + '/after-gespeeld-auto.png');
+
+  // ----- a hand edit: Twee was not played after all, "Valerie" was -----
+  await B.click('#pfItems li:nth-child(2) [data-a=rm]');
+  check(await B.until(`return !!document.querySelector('.pfsrc[data-src=hand]')&&!!document.querySelector('[data-a=reset]')`), 'removing a song marks it "Aangepast" with "Terug naar opname"');
+  await B.ev(`const i=document.getElementById('pfAdd');i.focus();i.value='Valerie';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await B.until(`return [...document.querySelectorAll('#pfSug [data-sug]')].some(b=>b.textContent.includes('‘Valerie’ toevoegen'))`), 'typing a title offers "‘Valerie’ toevoegen (los nummer)"');
+  if (SHOTS) await B.shot(SHOTS + '/after-gespeeld-add.png');
+  await B.ev(`const i=document.getElementById('pfAdd');i.value='twe';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await B.until(`const s=[...document.querySelectorAll('#pfSug [data-sug]')].map(b=>b.textContent);return s[0]==='Twee'&&s[1].includes('‘twe’ toevoegen')`), 'and band songs that match first');
+  await B.ev(`const i=document.getElementById('pfAdd');i.value='Valerie';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await B.ev(`[...document.querySelectorAll('#pfSug [data-sug]')].find(b=>b.textContent.includes('Valerie')).click()`);
+  check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Superstition|Drie|Valerie'`), 'the list after the edit', await B.ev(titles));
+  const hand = await B.until(`const l=await (await fetch('/api/played?event=${ev.id}')).json();return l[0]&&!l[0].auto&&l[0].items.length===4&&l[0]`);
+  check(hand && hand.items[3].song === 0 && hand.items[3].title === 'Valerie', 'saved at once, by hand, Valerie by title only', hand && hand.items);
+  check(await B.ev(`return [...document.querySelectorAll('.pfnot li .pft')].map(e=>e.textContent).join('|')==='Twee|Vier'`), 'Twee now under niet gespeeld');
+  if (SHOTS) await B.shot(SHOTS + '/after-gespeeld-edited.png');
+
+  // Stats count the los nummer as a one-off by its title.
+  await B.go('/band/statistiek');
+  check(await B.until(`const s=document.getElementById('bStats');return s&&[...s.querySelectorAll('.stlist li')].some(l=>l.textContent.includes('Valerie')&&l.textContent.includes('los nummer'))`), 'stats: Valerie counted as a los nummer');
+  check(await B.ev(`const l=document.querySelectorAll('#bStats .stlog li');return l.length===1&&l[0].textContent.includes('4 liedjes')`), 'stats: the gig in the log');
+  check(!(await B.ev(`return /toegift/i.test(document.getElementById('bStats').innerHTML)`)), 'no Toegift on the stats page');
+
+  // ----- Terug naar opname -----
+  await B.go('/planner/' + DAY.slice(0, 7));
+  await B.click(`.pday[data-day="${DAY}"] .dn`);
+  await B.until(`return document.querySelector('[data-a=played][data-id="${ev.id}"]')`);
+  await B.click(`[data-a=played][data-id="${ev.id}"]`);
+  await B.until(`return document.querySelector('[data-a=reset]')`);
+  await B.click('[data-a=reset]');
+  check(await B.until(`return !!document.querySelector('.pfsrc[data-src=auto]')&&(${titles.replace('return ', '')})==='Een|Twee|Superstition|Drie'`), 'Terug naar opname: the recording\'s list again', await B.ev(titles));
+
+  // ----- Maak er een liedje van -----
+  await B.click('#pfItems li:nth-child(3) [data-a=adopt]');
+  const sup = await B.until(`const l=await (await fetch('/api/songs')).json();return l.find(s=>s.title==='Superstition')`);
+  check(sup && sup.status === 'uitzoeken', 'Superstition is a band song now (uitzoeken)', sup);
+  check(await B.until(`const a=document.querySelector('#pfItems li:nth-child(3) .pft a');return a&&!document.querySelector('#pfItems li:nth-child(3) .pfbadge')&&a.getAttribute('href')==='/liedjes/${sup?.id}'`), 'the entry links the new song');
+  const after = (await B.ev(req('GET', `/api/played?event=${ev.id}`))).j[0];
+  check(after?.auto && after.items[2].song === sup?.id, 'still from the recording', after);
+
+  // Retagging the recording updates the night by itself (Drie unlinked).
+  const r2 = (await A.ev(req('GET', `/api/recordings/${id}`))).j;
+  const ch2 = r2.chapters.map(c => c.song === drie ? { ...c, song: undefined, title: 'Nummer' } : c);
+  check((await A.ev(req('PUT', `/api/recordings/${id}`, { name: r2.name, day: DAY, part: 'avond', event: ev.id, state: r2.state, duration: r2.duration, rev: r2.rev, chapters: ch2, skips: r2.skips }))).status === 200, 'Drie untagged in the recording');
+  await B.pull();
+  check(await B.until(`return (${titles.replace('return ', '')})==='Een|Twee|Superstition'`, 8000), 'the open Gespeeld follows the retag', await B.ev(titles));
+  if (SHOTS) { await B.size(390, 844); await sleep(400); await B.shot(SHOTS + '/after-gespeeld-mobile.png'); await B.size(1280, 900) }
+  check(!(await B.ev(`return /toegift/i.test(await (await fetch(document.querySelector('script[src*="app"]').src)).text())`)), 'no Toegift anywhere in the app');
+  finish();
+} catch (e) { finish(e) }
