@@ -87,7 +87,19 @@ bin/akkoord -data akkoord.db
 
 Open the printed link in your browser and you're in your band, at <http://127.0.0.1:8080>. Invite the others from *Band → Leden*.
 
-**Run it for your band:** [SELFHOST.md](SELFHOST.md) covers the reverse proxy and HTTPS, passkeys, backups (Litestream plus the recordings and media folders), upgrades, the optional ffmpeg, and Docker (`docker compose up`, built locally).
+### Run with Docker
+
+Images for amd64 and arm64 are published on every release: `ghcr.io/stronk-dev/akkoord:latest` (with ffmpeg) and `:slim` (distroless, without).
+
+```sh
+curl -O https://raw.githubusercontent.com/stronk-dev/Akkoord/master/compose.yaml
+docker compose up -d
+docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http://localhost:8080 -new-workspace "Mijn band"
+```
+
+compose.yaml has HTTPS with Caddy and database backups with Litestream ready to switch on. [SELFHOST.md](SELFHOST.md#with-docker) explains them, and the alternatives.
+
+**Run it for your band:** [SELFHOST.md](SELFHOST.md) covers the reverse proxy and HTTPS, passkeys, backups (Litestream plus the recordings and media folders), upgrades, the optional ffmpeg, and Docker.
 
 ## Documentation
 
