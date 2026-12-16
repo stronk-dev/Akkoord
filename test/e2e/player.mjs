@@ -7,10 +7,12 @@
 // never in a skip; Alles afspelen makes it the full recording. A take has its
 // own timeline. The player keys work anywhere but not while typing in the song
 // editor. On a phone: a bottom sheet, double-tap ±10 s. Collapsing and
-// expanding keeps playing across a navigation.
+// expanding keeps playing across a navigation. The listening volume in Nu
+// speelt (AUDIT "Player volume (16 Dec)"): its control, ↑/↓ with the focus in
+// the panel (on the scrubber they still seek), the phone's pop-out button.
 // usage: node test/e2e/player.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV, SHOTS] = process.argv.slice(2);
+const [BASE, INV, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const strip = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();return {status:r.status,j:t?JSON.parse(t):null}})()`;
 // 60 s at 8 kHz mono: three songs (tones) at 2–18, 22–38, 42–58, quiet talk between them.
@@ -125,6 +127,21 @@ try {
   check(await A.until(`return !document.querySelector('#recNow .np-loop').hidden&&document.querySelector('#recNow [data-n=abx]')`), 'A–B: a loop set from two points, shown on the waveform');
   await A.click('#recNow [data-n=abx]');
   check(await A.ev(`return document.querySelector('#recNow .np-loop').hidden&&!!document.querySelector('#recNow [data-n=ab]')`), 'A–B cleared');
+
+  // ----- the listening volume (listen.ts) in Nu speelt -----
+  const vkey = async k => { for (const type of ['rawKeyDown', 'keyUp']) await A.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: k === 'ArrowUp' ? 38 : 40 }); await sleep(60) };
+  check(await A.ev(`const v=document.querySelector('#recNow #npVol');return !!v&&!!v.querySelector('[data-lvb][aria-pressed=false]')&&v.querySelector('.vc-r').max==='200'&&getComputedStyle(v.querySelector('.vc-s')).display!=='none'`), 'Nu speelt: the volume control (speaker and a 0–200 % slider)');
+  await A.ev(`document.querySelector('#recNow [data-n=play]').focus()`);
+  await vkey('ArrowUp');
+  check(await A.until(`return akListen.state().vol===1.05&&document.querySelector('#npVol .vc-r').value==='105'`), '↑ with the focus in Nu speelt: the volume 105 %', await A.ev(`return akListen.state()`));
+  await A.ev(`document.querySelector('#recNow .np-wave').focus()`);
+  const tv = await nowT();
+  await vkey('ArrowUp');
+  check(await A.ev(`return akListen.state().vol`) === 1.05 && !near(await nowT(), tv, 1), 'on the scrubber ↑ still seeks (a slider\'s own arrows): the volume stays', [tv, await nowT()]);
+  await vkey('ArrowDown');
+  await A.ev(`document.querySelector('#recNow [data-n=play]').focus()`);
+  await vkey('ArrowDown');
+  check(await A.until(`return akListen.state().vol===1`), '↓: back to 100 %');
 
   // ----- keys: anywhere, but not while typing -----
   const key = async (P, k, code, vk, mods = 0) => {
@@ -243,6 +260,7 @@ try {
   const sheet = await B.ev(`const r=document.getElementById('recNow').getBoundingClientRect(),cs=getComputedStyle(document.getElementById('recNow'));return {l:r.left,r:r.right,b:r.bottom,w:innerWidth,h:innerHeight,pb:cs.paddingBottom}`);
   check(sheet.l <= 1 && sheet.r >= sheet.w - 1 && sheet.b >= sheet.h - 1, 'phone: a bottom sheet over the full width', sheet);
   check(await B.ev(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hoofdstuk 2')`), 'phone: the chapter context');
+  check(await B.ev(`const v=document.querySelector('#recNow #npVol');return !!v&&getComputedStyle(v.querySelector('.vc-s')).display==='none'&&v.querySelector('[data-lvb]').getAttribute('aria-haspopup')==='dialog'`), 'phone: Nu speelt has the speaker button; the slider pops out from it');
   await B.ev(`${au}.pause()`);
   await B.until(`return ${au}.paused`);
   await shot(B, 'phone-chapter');

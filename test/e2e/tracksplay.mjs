@@ -3,10 +3,14 @@
 // the pitch kept and a looped section, the Origineel as the default source and
 // the clock that Markeer stamps, Meezingen (lines scroll with the karaoke
 // track; nothing of it for aanhang), and a stem group's mixer (mute/solo set
-// the gains, stems stay in sync, rate applies to all).
-// usage: node test/e2e/tracksplay.mjs <baseURL> <invite>
+// the gains, stems stay in sync, rate applies to all). The listening volume
+// (AUDIT "Player volume (16 Dec)", listen.ts): Muziek and Klik in the dock,
+// 0–200 % through Web Audio (the master gain and what reaches the output),
+// mute, ↑/↓, double-click to 100 %, remembered after a reload, the stems
+// through their own GainNodes, the control in Meezingen.
+// usage: node test/e2e/tracksplay.mjs <baseURL> <invite> [screenshot dir] (or E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV] = process.argv.slice(2);
+const [BASE, INV, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const WORDS = ['regenboogtrein', 'zeppelinzand', 'wolkenkrabber', 'maanbriefje'];
 const SONG = `Title: Sporenlied
@@ -70,6 +74,11 @@ try {
   await A.join(INV, 'Anna');
   await A.size(1440, 900);
   const tap = sel => A.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)}).click()`, userGesture: true });
+  const shot = async name => { if (SHOTS) { await A.ev(`document.activeElement?.blur()`); await sleep(400); await A.shot(`${SHOTS}/${name}.png`) } };
+  const key = async k => { for (const type of ['rawKeyDown', 'keyUp']) await A.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: k === 'ArrowUp' ? 38 : 40 }) };
+  // What reaches the output (an analyser after the master gain), averaged over a moment.
+  const rms = () => A.ev(`await new Promise(r=>setTimeout(r,300));let m=0;for(let i=0;i<6;i++){m+=await akListen.rms();await new Promise(r=>setTimeout(r,70))}return m/6`);
+  const setVol = p => A.ev(`const r=document.querySelector('#dkMus .vc-r');r.value='${p}';r.dispatchEvent(new Event('input',{bubbles:true}))`);
   const song = (await call(A, 'POST', '/api/songs', { body: SONG })).j.id;
   const ff = (await call(A, 'GET', '/api/recordings/caps')).j?.ffmpeg;
   const up = async (name, hz) => {
@@ -124,6 +133,40 @@ try {
   await tap('#dock [data-a=loop]');
   check(await A.ev(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='false'`), 'loop off');
 
+  // ---- the listening volume: Muziek and Klik, 0–200 % through Web Audio ----
+  const lab = await A.ev(`const d=document.getElementById('dock'),r=d.querySelector('#dkMus .vc-r');return {mus:d.querySelector('#dkMus .vc-l')?.textContent,klik:d.querySelector('.dk-klik .vc-l')?.textContent,btn:!!d.querySelector('#dkMus [data-lvb]'),max:r?.max,v:r?.value,klik2:!!d.querySelector('.dk-klik #dkVol')}`);
+  check(lab.mus === 'Muziek' && lab.klik === 'Klik' && lab.btn && lab.max === '200' && lab.v === '100' && lab.klik2, 'dock: "Muziek" (a speaker and a 0–200 % slider at 100 %) and "Klik" each have their own volume', lab);
+  check(!(await A.ev(`return akListen.probe(document.getElementById('plAudio')).routed`)), 'at 100 % the track plays from the plain element, as before');
+  await setVol(50);
+  check(await A.until(`const s=akListen.state(),p=akListen.probe(document.getElementById('plAudio'));return s.vol===0.5&&p.routed&&s.ctx==='running'&&Math.abs(s.master-0.5)<0.01&&!s.limiter`), '50 %: the track goes through Web Audio, master gain 0.5, no limiter', await A.ev(`return akListen.state()`));
+  // Measured early in the 16 s track (not into its end), playing at normal speed.
+  await A.ev(`const a=document.getElementById('plAudio');a.playbackRate=1;a.currentTime=1;if(a.paused)await a.play()`);
+  await A.until(`const a=document.getElementById('plAudio');return !a.paused&&a.currentTime>1.2`);
+  const r50 = await rms();
+  await setVol(100);
+  const r100 = await rms();
+  await setVol(200);
+  check(await A.until(`const s=akListen.state();return s.vol===2&&s.limiter&&s.master>1.8`), '200 %: +6 dB, through the limiter', await A.ev(`return akListen.state()`));
+  const r200 = await rms();
+  check(r50 > 0.01 && Math.abs(r100 / r50 - 2) < 0.25 && Math.abs(r200 / r100 - 2) < 0.25, 'what reaches the output follows: 50 % is half of 100 %, 200 % twice it (the limiter\'s makeup divided out)', { r50, r100, r200 });
+  check(await A.ev(`const r=document.querySelector('#dkMus .vc-r');return r.getAttribute('aria-valuetext')==='200 % (+6,0 dB)'&&/Volume: 200 %/.test(document.querySelector('#dkMus [data-lvb]').dataset.tip)`), 'the value in % in the slider\'s aria-valuetext and the tooltip', await A.ev(`return document.querySelector('#dkMus .vc-r').getAttribute('aria-valuetext')`));
+  await A.ev(`document.querySelector('#dkMus .vc-r').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+  check(await A.until(`const s=akListen.state();return s.vol===1&&!s.limiter&&document.querySelector('#dkMus .vc-r').value==='100'`), 'double-click: back to 100 %');
+  await tap('#dkMus [data-lvb]');
+  check(await A.until(`const s=akListen.state();return s.muted&&s.master<0.01&&document.querySelector('#dkMus [data-lvb]').getAttribute('aria-pressed')==='true'`), 'the speaker button mutes (master gain 0, the button pressed)');
+  const rm = await rms();
+  check(rm < 0.003, 'muted: silence at the output', rm);
+  await tap('#dkMus [data-lvb]');
+  check(await A.until(`const s=akListen.state();return !s.muted&&s.master>0.99`), 'and unmutes');
+  await A.ev(`document.getElementById('dkPlay').focus()`);
+  await key('ArrowUp');
+  check(await A.until(`return akListen.state().vol===1.05&&document.querySelector('#dkMus .vc-r').value==='105'&&!document.getElementById('lvFlash').hidden`), '↑ with the focus in the dock: 105 %, shown briefly', await A.ev(`return akListen.state().vol`));
+  await key('ArrowDown'); await key('ArrowDown');
+  check(await A.until(`return akListen.state().vol===0.95`), '↓ twice: 95 %');
+  await A.ev(`const r=document.querySelector('#dkMus .vc-r');r.focus()`);
+  await key('ArrowUp');
+  check(await A.until(`return akListen.state().vol===1`), 'on the slider ↑ is a 5 % step too (not the range\'s 1 %)');
+
 
   // ---- anchor against the Origineel: Markeer stamps on its clock ----
   await tap('#dock [data-a=orig]');
@@ -142,6 +185,10 @@ try {
   await tap('#dock [data-a=sing]');
   check(await A.until(`return !!document.getElementById('sing')&&document.querySelectorAll('#sing .sg-l').length===4`), 'Meezingen opens with the four sung lines', await A.ev(`return document.querySelectorAll('#sing .sg-l').length`));
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${ids.karaoke}/audio')`), 'Meezingen plays the Karaoke track');
+  check(await A.until(`return !!document.querySelector('#sing .sg-vol [data-lv] .vc-r')`), 'Meezingen: the volume control in its bar');
+  await key('ArrowUp');
+  check(await A.until(`return akListen.state().vol===1.05&&document.querySelector('#sing .sg-vol .vc-r').value==='105'`), 'Meezingen: ↑ turns the music up 5 %', await A.ev(`return akListen.state().vol`));
+  await key('ArrowDown');
   await A.until(`return document.getElementById('plAudio').duration>15`);
   const onAt = async (t, w) => {
     await A.ev(`const a=document.getElementById('plAudio');a.pause();a.currentTime=${t}`);
@@ -162,25 +209,36 @@ try {
   await sleep(900); // the smooth scroll
   const sizes = await A.ev(`const o=document.querySelector('#sing .sg-l.on'),r=o.getBoundingClientRect(),b=document.querySelector('#sing .sg-lines').getBoundingClientRect();return {font:parseFloat(getComputedStyle(o).fontSize),mid:(r.top+r.bottom)/2-b.top,h:b.height}`);
   check(sizes.font >= 40 && sizes.mid > sizes.h * 0.15 && sizes.mid < sizes.h * 0.75, 'big text, the current line near the middle', sizes);
+  await shot('vol-sing-1440');
+  await A.size(390, 844); await sleep(300); await shot('vol-sing-390');
+  await A.ev(`document.querySelector('#sing .sg-vol [data-lvb]').click()`);
+  check(await A.until(`const p=document.getElementById('lvPop');return p&&p.classList.contains('vc-dark')&&!!p.querySelector('.vc-r')`), 'Meezingen on a phone: the slider pops out from the speaker button');
+  await shot('vol-sing-390-pop');
+  await A.ev(`document.querySelector('#sing .sg-vol [data-lvb]').click()`);
+  await A.size(1440, 900); await sleep(200);
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   check(await A.until(`return !document.getElementById('sing')`), 'Esc closes Meezingen');
 
   // ---- stems: mute/solo changes the gains, in sync, rate on all ----
   await tap('#dkSrc [data-src=gmixgroup1]');
   check(await A.until(`return document.querySelectorAll('#dkMedia audio.pl-stem').length===3&&[...document.querySelectorAll('#dkMedia audio.pl-stem')].every(a=>a.duration>15)`, 8000), 'stems: one player per part');
-  const gains = () => A.ev(`return Object.fromEntries([...document.querySelectorAll('#dkMedia audio.pl-stem')].map(a=>[a.dataset.stem,a.muted?0:a.volume]))`);
+  // A stem's gain: its own GainNode (listen.ts probe), which iOS honours; the element stays at full volume.
+  const gainsJs = `return JSON.stringify(Object.fromEntries([...document.querySelectorAll('#dkMedia audio.pl-stem')].map(a=>{const p=akListen.probe(a);return [a.dataset.stem,Math.round((p.own??(a.muted?0:a.volume))*100)/100]})))`;
+  const gains = async want => (await A.until(`${gainsJs.replace('return ', 'const v=')};return v===${JSON.stringify(want)}&&v`, 2000)) || A.ev(gainsJs);
+  const route = await A.ev(`return [...document.querySelectorAll('#dkMedia audio.pl-stem')].map(a=>akListen.probe(a))`);
+  check(route.length === 3 && route.every(p => p.routed && p.own === 1 && p.volume === 1 && !p.muted), 'stems: every part plays through its own GainNode into the listening volume', route);
   const ui = () => A.ev(`return Object.fromEntries([...document.querySelectorAll('#dkMix .dk-stem')].map(s=>[s.querySelector('b').textContent,+s.dataset.gain]))`);
   check(JSON.stringify(await ui()) === '{"Bas":1,"Drums":1,"Zang":1}', 'mixer: Bas, Drums, Zang at full', await ui());
   await tap('#dkMix .dk-stem[data-i="0"] [data-a=mute]');
-  check(JSON.stringify(await gains()) === '{"Bas":0,"Drums":1,"Zang":1}', 'mute Bas: its gain is 0', await gains());
+  check(await gains('{"Bas":0,"Drums":1,"Zang":1}') === '{"Bas":0,"Drums":1,"Zang":1}', 'mute Bas: its gain is 0', await gains('-'));
   await tap('#dkMix .dk-stem[data-i="2"] [data-a=solo]');
-  check(JSON.stringify(await gains()) === '{"Bas":0,"Drums":0,"Zang":1}', 'solo Zang: only Zang sounds', await gains());
+  check(await gains('{"Bas":0,"Drums":0,"Zang":1}') === '{"Bas":0,"Drums":0,"Zang":1}', 'solo Zang: only Zang sounds', await gains('-'));
   await tap('#dkMix .dk-stem[data-i="0"] [data-a=mute]');
   await tap('#dkMix .dk-stem[data-i="0"] [data-a=solo]');
-  check(JSON.stringify(await gains()) === '{"Bas":1,"Drums":0,"Zang":1}', 'solo Bas too: Bas and Zang', await gains());
+  check(await gains('{"Bas":1,"Drums":0,"Zang":1}') === '{"Bas":1,"Drums":0,"Zang":1}', 'solo Bas too: Bas and Zang', await gains('-'));
   await tap('#dkMix .dk-stem[data-i="2"] [data-a=solo]'); await tap('#dkMix .dk-stem[data-i="0"] [data-a=solo]');
   await A.ev(`const r=document.querySelector('#dkMix [data-vol="1"]');r.value='0.4';r.dispatchEvent(new Event('input',{bubbles:true}))`);
-  check(JSON.stringify(await gains()) === '{"Bas":1,"Drums":0.4,"Zang":1}', 'volume slider: Drums at 40 %', await gains());
+  check(await gains('{"Bas":1,"Drums":0.4,"Zang":1}') === '{"Bas":1,"Drums":0.4,"Zang":1}', 'volume slider: Drums at 40 %', await gains('-'));
   check(JSON.stringify(await ui()) === '{"Bas":1,"Drums":0.4,"Zang":1}', 'the mixer shows the gains', await ui());
   await A.ev(`const s=document.getElementById('dkRate');s.value='0.75';s.dispatchEvent(new Event('change'))`);
   await tap('#dock [data-a=play]');
@@ -188,10 +246,34 @@ try {
   const sync = await A.ev(`const a=[...document.querySelectorAll('#dkMedia audio.pl-stem')];return {t:a.map(x=>x.currentTime),r:a.map(x=>x.playbackRate),p:a.map(x=>x.paused),pp:a.map(x=>x.preservesPitch)}`);
   check(sync.p.every(p => !p) && Math.max(...sync.t) - Math.min(...sync.t) < 0.25 && sync.t[0] > 0.5, 'stems play together, in sync', sync);
   check(sync.r.every(r => Math.abs(r - 0.75) < 0.03) && sync.pp.every(Boolean), 'slow-down applies to every stem (pitch kept)', sync);
+  await shot('vol-dock-stems-1440');
+  await A.size(820, 1180); await sleep(300); await shot('vol-dock-stems-820');
+  await A.size(390, 844); await sleep(300); await shot('vol-dock-stems-390');
+  check(await A.ev(`const r=document.querySelector('#dkMus .vc-s');return getComputedStyle(r).display==='none'`), 'phone: the dock shows the speaker button, not the slider');
+  await A.ev(`document.querySelector('#dkMus [data-lvb]').click()`);
+  const pop = await A.until(`const p=document.getElementById('lvPop');if(!p)return null;const r=p.getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom,w:innerWidth,h:innerHeight}`);
+  check(pop && pop.l >= 0 && pop.r <= pop.w && pop.t >= 0 && pop.b <= pop.h, 'phone: the slider pops out on screen', pop);
+  await shot('vol-dock-stems-390-pop');
+  await A.ev(`document.querySelector('#dkMus [data-lvb]').click()`);
+  check(await A.until(`return !document.getElementById('lvPop')`), 'and closes again');
+  await A.size(1440, 900); await sleep(200);
   await tap(`#pages [data-seq="1"] .ak-sh`);
   await sleep(500);
   const seek = await A.ev(`return [...document.querySelectorAll('#dkMedia audio.pl-stem')].map(x=>x.currentTime)`);
   check(seek.every(t => t >= 7 && t < 8.5), 'a seek moves every stem', seek);
+  await tap('#dock [data-a=close]');
+
+  // ---- remembered on this device ----
+  await A.go(`/liedjes/${song}`);
+  await A.until(`return !!document.querySelector('#sLinks [data-play]')`);
+  await tap('#sLinks [data-play]');
+  await A.until(`return document.querySelector('#dkMus .vc-r')`);
+  await setVol(150);
+  check(await A.ev(`return JSON.parse(localStorage.getItem('akkoord.listen')).v`) === 1.5, 'the volume is stored on this device');
+  await A.go(`/liedjes/${song}`);
+  await tap('#sLinks [data-play]');
+  check(await A.until(`return akListen.state().vol===1.5&&document.querySelector('#dkMus .vc-r')?.value==='150'&&document.querySelector('#dkMus .vc').classList.contains('vc-boost')`), 'after a reload: still 150 % (a boost, shown as such)', await A.ev(`return akListen.state()`));
+  await A.ev(`document.querySelector('#dkMus [data-lvb]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await tap('#dock [data-a=close]');
 
   // ---- aanhang: no Meezingen, no lyrics anywhere ----

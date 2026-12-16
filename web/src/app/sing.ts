@@ -14,6 +14,7 @@ import { esc, app, full } from './core.ts';
 import { icon } from './icons.ts';
 import { fmtClock, type Song } from '../song/parse.ts';
 import { lineTimeline, lineAt, lineProgress, type LineTime } from '../song/linetime.ts';
+import { keyStep } from './listen.ts';
 
 export interface SingHost {
   song(): Song;
@@ -26,6 +27,9 @@ export interface SingHost {
   source(): string;
   /** The original recording plays (its YouTube/Spotify link or the Origineel track): imported line times then always apply. */
   original(): boolean;
+  /** What the listening volume can do for the source (player.ts Source.volume), and its control (listen.ts). */
+  volume(): string;
+  volHtml(): string;
 }
 
 let el: HTMLElement | null = null, host: SingHost | null = null, timer = 0;
@@ -55,6 +59,8 @@ function tick() {
   const t = host.time(), i = lineAt(lines, t);
   el.querySelector('.sg-time')!.textContent = fmtClock(t);
   el.querySelector('.sg-src')!.textContent = host.source();
+  const vb = el.querySelector<HTMLElement>('.sg-vol')!, vk = host.volume() + host.source();
+  if (vb.dataset.k !== vk) { vb.dataset.k = vk; vb.innerHTML = host.volHtml() }
   const pb = el.querySelector<HTMLElement>('[data-sg=play]')!, p = host.playing();
   if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : 'Afspelen') }
   if (i !== cur) {
@@ -81,6 +87,7 @@ const keys = (e: KeyboardEvent) => {
   else if (e.key === ' ' && !(e.target as HTMLElement).closest('button,input,select,textarea')) { e.preventDefault(); host.toggle(); tick() }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); host.seek(host.time() - 5); tick() }
   else if (e.key === 'ArrowRight') { e.preventDefault(); host.seek(host.time() + 5); tick() }
+  else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target as HTMLElement).closest('input,select,textarea')) { e.preventDefault(); keyStep(e.key === 'ArrowUp' ? 1 : -1, el) } // the music's volume (listen.ts)
 };
 
 /** Open Meezingen over the page. Refuses for anyone who may not read lyrics. */
@@ -93,7 +100,7 @@ export function openSing(h: SingHost) {
     el.id = 'sing'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Meezingen');
     el.innerHTML = `<div class="sg-bar"><b class="sg-title"></b><span class="sg-src small"></span><span class="sp"></span>
         <button class="sm" data-sg="back" aria-label="5 seconden terug">−5</button><button class="pri" data-sg="play" aria-label="Afspelen"></button><button class="sm" data-sg="fwd" aria-label="5 seconden vooruit">+5</button>
-        <span class="sg-time"></span>
+        <span class="sg-time"></span><span class="sg-vol"></span>
         <button class="sm" data-sg="close" aria-label="Meezingen sluiten" data-tip="Sluiten (Esc); de muziek speelt door">${icon('x')}</button></div>
       <p class="sg-hint small" hidden>De regels zijn geschat uit de akkoorden. Zet tijden met Markeer in Meespelen of [Sectie @m:ss] voor een betere timing.</p>
       <div class="sg-lines"></div>`;

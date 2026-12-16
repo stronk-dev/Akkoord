@@ -8,6 +8,7 @@ import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
+import { volHtml } from './listen.ts';
 import { LINKS } from './bandpage.ts';
 import { musicianList } from './muzikant.ts';
 import { onLive } from './live.ts';
@@ -300,7 +301,7 @@ async function showBandCard(main: HTMLElement, id: number) {
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}
       ${p.links && LINKS.some(([k]) => p.links![k]) ? `<p class="small" id="tCardLinks">${LINKS.filter(([k]) => p.links![k]).map(([k, l]) => `<a href="${esc(p.links![k])}" target="_blank" rel="noopener nofollow">${esc(l)}</a>`).join(' · ')}</p>` : ''}
       ${p.gigs?.length ? `<h3>Optredens</h3><ul class="bplist" id="tCardGigs">${p.gigs.map(g => `<li><span class="grow"><b>${esc(new Date(g.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}</b> · ${esc(g.start || g.part)}${g.place ? `<br><span class="small">${esc(g.place)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}
-      ${p.takes?.length ? `<h3>Vastgepinde takes</h3><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span><audio controls preload="none" src="${esc(bp(t.audio))}"></audio></span></li>`).join('')}</ul>` : ''}
+      ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Vastgepinde takes</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span><audio controls preload="none" src="${esc(bp(t.audio))}"></audio></span></li>`).join('')}</ul>` : ''}
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
       ${act}
       <div id="tCardPeople"></div>
