@@ -158,6 +158,7 @@ type Conv struct {
 	SetlistName   string  `json:"setlist_name,omitempty"`
 	Event         int64   `json:"event,omitempty"`
 	EventDay      string  `json:"event_day,omitempty"`
+	EventKind     string  `json:"event_kind,omitempty"`
 	Item          string  `json:"item,omitempty"`
 	Recording     int64   `json:"recording,omitempty"`
 	RecordingName string  `json:"recording_name,omitempty"`
@@ -354,7 +355,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
 		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
 		coalesce(c.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = c.version_id AND v.deleted_at IS NULL), ''),
-		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), c.item,
+		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), coalesce(e.kind, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
 		coalesce(c.archived_at, 0), coalesce(pl.id, 0), coalesce(pl.audience, ''), coalesce(pl.state, ''), dp.space_id IS NOT NULL,
@@ -382,7 +383,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		var last string
 		var direct bool
 		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
-			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
+			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
 			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
 			&c.Messages, &c.Unread, &last); err != nil {
 			rows.Close()

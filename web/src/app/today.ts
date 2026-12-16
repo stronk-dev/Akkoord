@@ -65,13 +65,15 @@ export async function showToday() {
     $('jdLearn').innerHTML = (learn.length ? link('/band/leerlijst','Mijn leerlijst',learn.map(it=>it.title).join(' · ')) : '') + work ||
       empty(w.ok && (l.ok || l.status===404) ? 'Voeg een liedje of sectie toe aan je werklijst.' : 'Werklijst niet bereikbaar.');
   });
-  const updates = Promise.all([get<Notice[]>('/api/notices'), get<{id:number;band:string;instrument:string;day:string;answer:string;picked:boolean}[]>('/api/invaller/vragen')]).then(([r,q])=>{
+  const updates = Promise.all([get<Notice[]>('/api/notices'), get<{id:number;band:string;instrument:string;day:string;answer:string;picked:boolean}[]>('/api/invaller/vragen'),get<{incoming:unknown[]}>('/api/me/privacy')]).then(([r,q,privacy])=>{
     if (!active()) return;
     const notices = r.ok ? r.j : [];
     const requests = notices.filter(n=>!n.read && ['approval','scene-request','connect','scene-wbw'].includes(n.kind));
     const list = (items:Notice[]) => items.slice(0,5).map(n=>`<button class="jdrow" data-notice="${n.id}"><span>${noticeHtml(n)}<small>${esc([n.home,ago(Date.now()-n.at)].filter(Boolean).join(' · '))}</small></span>${icon('right')}</button>`).join('');
     const asks = q.ok ? q.j.filter(i=>!i.answer && !i.picked).map(i=>link('/ik/muzikantkaart?vraag='+i.id,i.band+' · '+i.instrument,i.day)).join('') : '';
-    $('jdRequests').innerHTML = asks + list(requests) || empty(r.ok && q.ok ? 'Geen nieuwe verzoeken.' : 'Verzoeken niet bereikbaar.');
+    const count = privacy.ok ? privacy.j.incoming?.length || 0 : 0;
+    const contacts = count ? link('/ik/privacy#pvIn', count === 1 ? '1 contactverzoek' : count + ' contactverzoeken','Beantwoorden in Privacy') : '';
+    $('jdRequests').innerHTML = contacts + asks + list(requests) || empty(r.ok && q.ok && privacy.ok ? 'Geen nieuwe verzoeken.' : 'Verzoeken niet bereikbaar.');
     $('jdRecent').innerHTML = list(notices.filter(n=>!requests.includes(n))) || empty(r.ok ? 'Nog geen meldingen.' : 'Meldingen niet bereikbaar.');
     root.querySelectorAll<HTMLButtonElement>('[data-notice]').forEach(b=>b.onclick=()=>{
       const n = notices.find(n=>n.id===Number(b.dataset.notice));

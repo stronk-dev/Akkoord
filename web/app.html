@@ -1032,12 +1032,21 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar:not(:has(:is(#sRecBtn,#sTalk):not([hidden]))) :is(.strow,.ssub){grid-column-end:7}
   #sTalk .tkn,#sRecBtn .tkn{position:absolute;top:-3px;right:-2px}
   #sActions{display:inline-flex;grid-area:1/7;align-items:center}
-  #sActions .ic{width:20px;height:20px}
+  #sActions{flex-direction:column;gap:0}
+  #sActions::before{content:'Meer';font-size:11px}
+  #sActions .ic{width:16px;height:16px}
   #sActions[aria-expanded=true] [data-ic]{transform:rotate(180deg)}
   #sTranspose{grid-area:2/1/3/3;gap:4px}#sTranspose button{flex:1;padding:0;min-width:0;min-height:38px}
   .sbar .panes{grid-area:2/3/3/6}.sbar .panes button{min-width:0;flex:1;padding:0}
   #sStage{grid-area:2/6/3/8;font-size:14px}
-  #sState{grid-area:3/1/4/5}#sPractice{grid-area:3/5}#sTrain{grid-area:3/6}#sInfo{grid-area:3/7}
+  #sState{grid-area:3/1/4/4}#sPractice{grid-area:3/4/4/6}#sTrain{grid-area:3/6/4/8}#sInfo{grid-area:5/5/6/8}
+  #sPractice::after{content:"Werklijst"}#sTrain::after{content:"Oefenen"}#sInfo::after{content:"Liedacties"}
+  #sPractice,#sTrain,#sInfo{font-size:12px}
+  #sPractice .ic,#sTrain .ic{display:none}
+  .sbar:has(#sActions[aria-expanded=true]) #sLinks{grid-row:4/6}
+  .sbar:has(#sActions[aria-expanded=false]):has(#sRecBtn[data-audio=true]) #sLinks{display:flex;grid-area:3/1/4/8;margin:0}
+  .sbar:has(#sActions[aria-expanded=false]) #sLinks>:not([data-play]){display:none}
+  .sbar:has(#sActions[aria-expanded=false]) #sLinks [data-play]{min-height:36px;width:100%;margin:0;justify-content:center}
   #sLinks{grid-column:1/5;grid-row:4}
   #sLinks a{white-space:normal;overflow-wrap:anywhere;min-height:30px}
   .sbar:has(#sActions[aria-expanded=false]) :is(#sLinks,#sState,#sInfo,#sTrain,#sPractice,#sPrint){display:none}
@@ -1055,7 +1064,7 @@ dialog.pdfsplit:not([open]){display:none}
   #edMore[aria-expanded=true]{background:var(--ink);color:var(--bg)}
   #edTools :is(#edSec,#edAlign,#edFollow,#edMore){order:-1}
   .ptabs [role=tablist]{gap:0;flex-wrap:nowrap}
-  #edTools:has(#edMore[aria-expanded=false]) :is(#edNote,#edField){display:none}
+  #edTools:has(#edMore[aria-expanded=false]) :is(#edNote,#edField,#edLookup){display:none}
   textarea#src,#srcHl{font-size:16px;padding:8px}
   .gm{padding:6px}
   .gmHelp{display:inline-block;vertical-align:middle;margin:0 6px 6px 0}
@@ -1252,7 +1261,17 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 #vToday .jdrow{color:var(--ink)}.jdwrap .jhead a{font-size:14px;min-height:36px;display:flex;align-items:center}
 .jdwrap .jlinks{margin:0}.jdwrap .jdstart{padding:10px 0}
 #inspB .plday>.plev{margin-block:0 12px}
-#inspB .plev .row:has([data-a="del"]){gap:6px}
+#inspB .plactions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px;margin-top:6px}
+#inspB .plactions :is(button,.btn){width:100%;min-height:40px;white-space:normal;justify-content:center}
+#scHostSec label:has([data-sc=attach]:focus){outline:2px solid var(--acc);outline-offset:3px}
+.rehProgress{display:flex;align-items:center;gap:12px}
+.rehProgress progress{flex:1;min-width:0;height:10px;accent-color:var(--acc)}
+.setTimes{display:flex;gap:3px;overflow-x:auto;min-width:0;padding:3px}
+.setTimes button{display:inline-flex;justify-content:center;align-items:center;min-height:40px;min-width:46px;font-variant-numeric:tabular-nums;font-size:13px;border-radius:6px;padding:4px;background:color-mix(in srgb,var(--sup) 12%,var(--card));border-bottom:3px solid var(--sup)}
+.setTimes button:nth-child(even){border-bottom-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--card))}
+.setTimes button:hover,.setTimes button:focus-visible{border-color:var(--ink)}
+.setTimes>span{border-left:2px dashed var(--mut);margin:4px}
+.lhead:has(.setTimes){grid-template-columns:minmax(0,1fr)}
 #inspB .plev [data-a="del"]{color:var(--mut);margin-inline-start:auto}
 #inspB .plev [data-a="del"][data-armed]{color:var(--accent-text)}
 #vBand .members button.mem{padding:4px;text-align:left;background:none;border:0;white-space:normal;justify-content:flex-start}
@@ -1267,10 +1286,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail [data-nav=vandaag]{display:none}
 @media(max-width:700px){nav.rail a[data-nav=vandaag]{display:none}}
 @media(min-width:701px){
- nav.rail a[data-nav=grepen]{order:3}nav.rail a[data-nav=oefenen]{order:4}
- nav.rail a[data-nav=planner],nav.rail a[data-nav=opnames]{order:5}
- nav.rail a[data-nav=overleg],nav.rail a[data-nav=scene]{order:6}
- nav.rail a[data-nav=band],nav.rail a[data-nav=ik]{order:7}
  nav.rail a:is([data-nav=planner],[data-nav=overleg],[data-nav=band]){border-top:1px solid var(--line);border-radius:3px 3px 12px 12px}
 }
 @media(min-width:701px) and (max-height:820px){nav.rail a{padding-block:5px}}
@@ -1300,12 +1315,12 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/vandaag" data-nav="vandaag"><span data-ic="star"></span>Vandaag</a>
   <a href="/liedjes" data-nav="liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
   <a href="/setlijsten" data-nav="setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
-  <a href="/planner" data-nav="planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
+  <a href="/grepen" data-nav="grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
   <a href="/oefenen" data-nav="oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen</a>
+  <a href="/planner" data-nav="planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
   <a href="/opnames" data-nav="opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
   <a href="/overleg" data-nav="overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
   <a href="/scene" data-nav="scene" data-tip="Scene: agenda, prikbord, muzikanten en bands op deze server"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>Scene</a>
-  <a href="/grepen" data-nav="grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
   <a href="/agenda" data-nav="agenda"><span data-ic="calendar"></span>Agenda<span id="gigBadge" hidden></span></a>
   <a href="/band" data-nav="band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
   <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik: profiel, agenda, account en instellingen"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
@@ -1335,7 +1350,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <div class="sbar">
         <button id="sBack" aria-label="Terug naar de lijst"><span data-ic="back"></span></button>
         <div class="stitle"><span class="strow"><span id="sTitle"></span><button id="sVer" class="verchip" hidden aria-haspopup="menu"></button></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
-        <button id="sActions" class="sm" aria-expanded="false" aria-label="Liedacties, status en luisterlinks"><span data-ic="down"></span></button>
+        <button id="sActions" class="sm" data-tip="Liedacties" aria-expanded="false" aria-label="Liedacties, status en luisterlinks"><span data-ic="down"></span></button>
         <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst."></button>
         <div id="sTranspose" role="group" aria-label="Transponeren">
         <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)">−½</button><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)">+½</button>
@@ -1351,7 +1366,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch">Podium</button>
         <div class="song-tools"><span id="sLinks"></span><span id="sFiles"></span>
         <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier">Afdrukken</button>
-        <button id="sInfo" aria-label="Meer: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen"><span data-ic="dots"></span></button>
+        <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen"><span data-ic="dots"></span></button>
         </div>
       </div>
       <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>

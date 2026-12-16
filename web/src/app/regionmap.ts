@@ -13,7 +13,7 @@ const styles = `
 .rmtools button[aria-pressed=true],.rmpick button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .rmgrid{margin-bottom:14px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(195px,1fr);align-items:start;gap:12px}
 .rmwindow{border:1px solid var(--line);border-radius:16px;overflow:auto;background:light-dark(#e2f1f3,#162630);position:relative;max-height:min(480px,58dvh);overscroll-behavior:contain}
-.rmland{position:relative;aspect-ratio:480/560;margin:auto}
+.rmland{position:relative;max-width:min(410px,49dvh);aspect-ratio:480/560;margin:auto}
 .rmland svg{display:block;width:100%;height:100%;fill:light-dark(#fdfbf4,#313e37);stroke:light-dark(#bdc9c1,#536159);stroke-width:1.3;stroke-linejoin:round}
 .rmland .water{fill:light-dark(#e2f1f3,#162630);stroke:none}
 .rmland text{fill:light-dark(#526d70,#9bb4b7);stroke:none;font-size:15px;letter-spacing:1px;font-style:italic}
@@ -81,6 +81,7 @@ export function viewSwitch(box:HTMLElement, entries:Located[], render:(mode:Mode
     const win=land.parentElement!;
     const pick=grid.querySelector<HTMLElement>('.rmpick')!;
     const drawPins=()=>{
+      land.style.maxWidth=zoom===1?'':'none';
       land.style.width=zoom*100+'%';
       const groups=pins(areas,44*480/Math.max(1,land.clientWidth));
       land.querySelector('.rmpins')!.innerHTML=groups.map((g,i)=>{
@@ -119,8 +120,16 @@ export function viewSwitch(box:HTMLElement, entries:Located[], render:(mode:Mode
     pick.onclick=e=>{const b=(e.target as Element).closest<HTMLElement>('[data-region]');if(b)select(b.dataset.region!)};
     grid.querySelector<HTMLButtonElement>('[data-clear]')!.onclick=()=>select('');
     drawPins();drawPick();
+    // A compact rail changes the available width on rotation and resize.
+    const resize = new ResizeObserver(() => {
+      if (!land.isConnected || grid.hidden) { resize.disconnect(); return }
+      if (land.clientWidth !== measured) { measured = land.clientWidth; drawPins() }
+    });
+    let measured = land.clientWidth;
+    resize.observe(land);
   }
   box.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(b=>b.onclick=()=>{
+    if (mode===b.dataset.mode) return;
     mode=b.dataset.mode as Mode; cluster=[];selected='';remember();update();
   });
   update();

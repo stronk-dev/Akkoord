@@ -34,9 +34,9 @@ import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, membe
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
-const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podium' };
+const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan' };
 /** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
-const SECTION_TAB: Record<string, BandTab> = { uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
+const SECTION_TAB: Record<string, BandTab> = { bPageBox:'profiel', bGids:'instellingen', uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
 
 let members: Member[] = [];
@@ -70,7 +70,7 @@ export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroni
   draw();
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
-  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podium · Akkoord' }
+  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
   await load();
   if (tt === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
   await lineupPane();
@@ -190,7 +190,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band" data-tab="profiel">${icon('mic')} Profiel</a>
       <a href="/band/leden" data-tab="leden" data-tip="Wie er in de band zit, de bandafspraken en leerlijsten">${icon('people')} Leden<span class="tabn" id="bReqN" hidden></span></a>
       ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
-      <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podium</a>` : ''}
+      <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} <span class="tlong">Bandinstellingen</span><span class="tshort">Instellingen</span></a>
     </nav>`;
 }
@@ -214,6 +214,10 @@ function profilePane(me: NonNullable<typeof app.me>) {
       <div class="bslot" data-slot="directory-edit" hidden></div>
       <div class="row"><button class="pri">Opslaan</button><button type="button" data-b="noedit">Annuleren</button></div>
     </form>` : `<div class="row"><button data-b="edit">${icon('pencil')} Profiel bewerken</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button></div>`}
+    <nav class="jlinks" aria-label="Waar is de band zichtbaar?">
+      <a href="/band#bPageBox">Bandpagina en openbare agenda</a>
+      <a href="/band/instellingen#bGids">Vermelding in de bandgids</a>
+    </nav>
     <h3>Leden</h3>
     <ul class="gallery" id="bGallery">${gallery(me.id)}</ul>`;
 }
@@ -257,7 +261,7 @@ function confPane() {
   return `<h3><label for="bNameIn">Bandnaam</label></h3>
     <div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>
-    <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
+    <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
     <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>

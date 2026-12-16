@@ -375,7 +375,10 @@ async function drawWissel() {
     const q = splitWork(data.work).open;
     bronSel = q.length ? 'lijst' : songs[0] ? 'song:' + songs[0].id : '';
   }
-  el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>
+  const origin = /^(song|setlist):(\d+)$/.exec(bronSel);
+  const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">Liedblad</a>`
+    : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}">Setlijst</a>` : '';
+  el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>${back}
     ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || 'zonder naam')}</span><button class="sm" data-a="whole" data-tip="Het hele liedje">${icon('x')}</button>` : ''}
     <span class="sp"></span><button class="sm" id="prFind" hidden data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen gebruiken, of een nieuw liedje ermee beginnen">Waar zit deze reeks?</button><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
     <p class="small" id="prBronNote">Grepen zoeken…</p>
@@ -643,6 +646,7 @@ export function practiceSong(id: number | null, sections: () => string[]) {
   if (id !== barSong) { const b = document.getElementById('prBar'); if (b) b.hidden = true }
   barSong = app.me ? id : null;
   const q = new URLSearchParams(location.search);
+  if (barSong && q.get('sectie')) scrollTo(q.get('sectie')!);
   if (barSong && q.has('oefen')) {
     const sec = q.get('oefen') ?? '';
     openBar(sec);

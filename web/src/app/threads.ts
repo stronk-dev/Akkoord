@@ -1,3 +1,4 @@
+import { eventPath } from './destinations.ts';
 // Overleg logic without DOM: thread and proposal types as the server sends
 // them, votes grouped per choice, a proposal's state, anchors as links, and
 // the list filters. Unit-tested in threads.test.ts.
@@ -10,7 +11,7 @@ export interface Thread {
   id: number; kind: Kind; title: string;
   song?: number; song_title?: string; song_status?: string; song_archived?: boolean; section?: string;
   version?: number; version_name?: string; // the song version it is about (DESIGN §4b)
-  setlist?: number; setlist_name?: string; event?: number; event_day?: string; item?: string;
+  setlist?: number; setlist_name?: string; event?: number; event_day?: string; event_kind?: string; item?: string;
   recording?: number; recording_name?: string; // a take's (or band recording's) comments
   artist?: string; link?: string;
   created_by: number; creator: string; created_at: number; last_at: number; last_by?: string; last_body?: string;
@@ -57,10 +58,15 @@ const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL
 /** The thread's anchors as chips/links. withSong=false: on the song's own page. */
 export function anchors(t: Thread, withSong = true): Anchor[] {
   const out: Anchor[] = [];
-  if (t.song && withSong) out.push({ kind: 'song', label: t.song_title || 'Liedje', href: `/liedjes/${t.song}` });
-  if (t.section) out.push({ kind: 'section', label: t.section });
+  const song = t.song ? `/liedjes/${t.song}${t.version ? '?versie='+t.version : ''}` : '';
+  if (song && withSong) out.push({ kind:'song', label:t.song_title || 'Liedje', href:song });
+  if (t.section) out.push({kind:'section', label:t.section, href:song ? song+(t.version?'&':'?')+'sectie='+encodeURIComponent(t.section) : undefined});
   if (t.setlist) out.push({ kind: 'setlist', label: t.setlist_name || 'Setlijst', href: `/setlijsten/${t.setlist}` });
-  if (t.event) out.push({ kind: 'event', label: `Repetitie ${t.event_day ? shortDay(t.event_day) : ''}`.trim(), href: `/repetitie/${t.event}` });
+  if (t.event) {
+    const gig = t.event_kind === 'optreden';
+    out.push({ kind:'event', label:`${gig ? 'Optreden' : 'Repetitie'} ${t.event_day ? shortDay(t.event_day) : ''}`.trim(),
+      href: gig ? eventPath(t.event_day, t.event) : `/repetitie/${t.event}` });
+  }
   if (t.recording) out.push({ kind: 'recording', label: `Opname: ${t.recording_name || 'take'}`, href: `/opnames/${t.recording}` });
   return out;
 }

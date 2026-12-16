@@ -4,6 +4,7 @@
 // booking calendar shows each band's slots with clashes marked.
 
 import { esc, api, toast, arm, copy } from './core.ts';
+import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
 
@@ -22,10 +23,15 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
   if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
   const r = await api<Room[]>('GET', '/api/rooms');
   if (!r.ok || !el.isConnected) return;
-  const from = new Date(), to = new Date(); from.setDate(from.getDate() - 7); to.setMonth(to.getMonth() + 3);
+  const q = new URLSearchParams(location.search);
+  const target = location.hash === '#potRooms' && /^\d{4}-\d{2}-\d{2}$/.test(q.get('dag') || '') ? q.get('dag')! : '';
+  const time = q.get('start') || '';
+  const base = target ? new Date(target+'T12:00') : new Date();
+  const from = new Date(base), to = new Date(base); from.setDate(from.getDate() - 7); to.setMonth(to.getMonth() + 3);
   const rooms = await Promise.all(r.j.map(async x => (await api<Room>('GET', `/api/rooms/${x.id}?from=${iso(from)}&to=${iso(to)}`)).j ?? x));
   if (!el.isConnected) return;
-  el.innerHTML = `<h4>Gedeelde oefenruimte</h4><a href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>
+  el.innerHTML = `<h4>Gedeelde oefenruimte</h4>
+    ${target ? `<p>Voor ${fmtDay(target)} · <a href="${eventPath(target, Number(q.get('event')))}">Terug naar de repetitie</a></p>` : ''}<a href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>
     <p class="small">Een ruimte die jullie met andere banden huren: de maandhuur verdeeld naar afgesproken deel, en een agenda wie wanneer speelt. Een andere band komt erbij met een code die jij aan een lid van die band geeft.</p>
     ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : ''}
     <div class="row">
@@ -36,6 +42,20 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
       <details><summary>${icon('key')} Code van een andere band</summary><form id="roomJoin" class="row">
         <input name="code" placeholder="ABCD-EFGH" maxlength="12" aria-label="Code"><button class="pri">Meedoen</button></form></details>
     </div>`;
+  if (target) {
+    for (const f of el.querySelectorAll<HTMLFormElement>('.roomBook')) {
+      f.querySelector<HTMLInputElement>('[name=day]')!.value = target;
+      if (/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+        f.querySelector<HTMLInputElement>('[name=start]')!.value = time;
+        const end = f.querySelector<HTMLInputElement>('[name=until]')!;
+        if (time >= end.value) end.value = '';
+      }
+    }
+  }
+  if (location.hash === '#potRooms' && el.dataset.opened !== location.href) {
+    el.dataset.opened = location.href;
+    el.scrollIntoView({block:'start'});
+  } else if (location.hash !== '#potRooms') delete el.dataset.opened;
 }
 
 function roomHtml(r: Room) {

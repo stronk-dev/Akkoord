@@ -31,7 +31,7 @@ interface Ev { id: number; day: string; kind: string }
 type Pane =
   | { kind: 'song'; song: SongDoc; threads: Thread[] }
   | { kind: 'thread'; thread: Thread; song: SongDoc | null; back: number | null }
-  | { kind: 'new'; type: Kind; song: SongDoc | null; back: number | null };
+  | { kind: 'new'; type: Kind; song: SongDoc | null; back: number | null; target?: {value:string; label:string} };
 
 let counts: Record<string, Talk> = {};
 let unreadAll = 0; // threads with something unread, band-wide
@@ -166,7 +166,7 @@ function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
     <div class="small tkkind">${icon(kindIcon(t.kind))} ${KIND_LABEL[t.kind]}</div>
     ${renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="Onderwerp"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="noren">Annuleren</button></form>`
       : `<h3 class="tkh">${esc(t.title)} <button class="sm" data-a="rename" aria-label="Onderwerp wijzigen" data-tip="Onderwerp wijzigen (mag iedereen)">${icon('pencil')}</button></h3>`}
-    ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${a.href}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
+    ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${esc(a.href)}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
     <p class="small">Gestart door ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}</p>
     ${t.kind !== 'topic' ? proposalHtml(t) : ''}
     <div class="tkconv"></div>
@@ -181,9 +181,11 @@ function newHtml(p: Extract<Pane, { kind: 'new' }>) {
   const actions = `<div class="row"><button class="pri">${p.type === 'topic' ? 'Starten' : 'Voorstel doen'}</button><button type="button" data-a="cancel">Annuleren</button></div>`;
   const opts = (xs: { v: string; l: string }[], label: string) => xs.length ? `<optgroup label="${label}">${xs.map(x => `<option value="${x.v}">${esc(x.l)}</option>`).join('')}</optgroup>` : '';
   if (p.type === 'topic') {
-    const over = song
+    const over = p.target
+      ? `<p class="small">Over ${esc(p.target.label)}</p><input type="hidden" name="anchor" value="${esc(p.target.value)}">`
+      : song
       ? `<label>Over <select name="section"><option value="">Hele liedje</option>${sectionNames(song.body).map(s => `<option>${esc(s)}</option>`).join('')}</select></label>`
-      : `<label>Over <select name="anchor"><option value="">De hele band</option>${opts(pk.songs.map(s => ({ v: 's' + s.id, l: s.title || 'Naamloos' })), 'Liedje')}${opts(pk.setlists.map(s => ({ v: 'l' + s.id, l: s.name })), 'Setlijst')}${opts(pk.events.map(e => ({ v: 'e' + e.id, l: 'Repetitie ' + dayLabel(e.day) })), 'Repetitie')}</select></label>`;
+      : `<label>Over <select name="anchor"><option value="">De hele band</option>${opts(pk.songs.map(s => ({ v: 's' + s.id, l: s.title || 'Naamloos' })), 'Liedje')}${opts(pk.setlists.map(s => ({ v: 'l' + s.id, l: s.name })), 'Setlijst')}${opts(pk.events.map(e => ({ v: 'e' + e.id, l: (e.kind === 'optreden' ? 'Optreden ' : 'Repetitie ') + dayLabel(e.day) })), 'Afspraak')}</select></label>`;
     return `<form class="tkform tknew" data-type="topic">${back}<h3>Nieuw onderwerp${song ? ` over ${esc(song.title)}` : ''}</h3>
       <label>Onderwerp <input name="title" maxlength="120" required placeholder="bv. Intro tempo, Wie zingt het tweede couplet"></label>
       ${over}
@@ -262,7 +264,7 @@ async function loadPicks() {
   const from = new Date(Date.now() - 30 * 864e5), to = new Date(Date.now() + 120 * 864e5);
   const [s, l, p] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
     api<{ events: Ev[] }>('GET', `/api/planner?from=${isoLocal(from)}&to=${isoLocal(to)}`)]);
-  picks = { songs: s.ok ? s.j : [], setlists: l.ok ? l.j : [], events: p.ok ? (p.j.events ?? []).filter(e => e.kind === 'repetitie') : [] };
+  picks = { songs: s.ok ? s.j : [], setlists: l.ok ? l.j : [], events: p.ok ? (p.j.events ?? []).filter(e => e.kind === 'repetitie' || e.kind === 'optreden') : [] };
 }
 
 function openInspector() {
@@ -292,10 +294,27 @@ export async function openThread(id: number, back: number | null = null) {
   if (st === 200) { draw(true); refreshCounts(); drawBand() }
   else b.innerHTML = `<p class="small">${st === 404 ? 'Dit onderwerp bestaat niet (meer).' : 'Laden lukte niet.'}</p>`;
 }
-async function openNew(type: Kind, song: SongDoc | null, back: number | null) {
+/** Read and start topics without losing the originating set or date. */
+export async function discuss(kind: 'event' | 'setlist', id: number, label: string) {
+  const box = openInspector(), loading = box.firstElementChild!;
+  const result = await api<Thread[]>('GET', `/api/convs?kind=topic&${kind}=${id}`);
+  if (!loading.isConnected) return;
+  if (!result.ok) { box.textContent = 'Gesprekken laden lukte niet.'; return }
+  box.innerHTML = `<section class="tk"><h3>${esc(label)}</h3>
+    <p class="small">Overleg met de band</p>
+    <ul class="tkl">${result.j.map(t => rowHtml(t, false)).join('')}</ul>
+    <button class="pri" data-topic>${icon('plus')} Nieuw onderwerp</button></section>`;
+  box.onclick = e => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    if (b.dataset.open) void openThread(+b.dataset.open);
+    if (b.hasAttribute('data-topic')) void openNew('topic', null, null, {value:(kind === 'event' ? 'e' : 'l') + id, label});
+  };
+}
+async function openNew(type: Kind, song: SongDoc | null, back: number | null, target?: {value:string; label:string}) {
   if (!inspectorMine()) openInspector();
-  await loadPicks();
-  pane = { kind: 'new', type, song, back };
+  if (!target) await loadPicks();
+  pane = { kind: 'new', type, song, back, target };
   draw(true);
   document.querySelector<HTMLElement>('#inspB .tknew select[name=song]:not([required]),#inspB .tknew [name=title],#inspB .tknew select')?.focus();
 }

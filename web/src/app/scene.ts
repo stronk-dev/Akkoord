@@ -165,6 +165,7 @@ async function showEvent(main: HTMLElement, id: number) {
     main.innerHTML = `<header>${back('/scene', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
   }
+  const firstVisit = !main.querySelector(`#scEvent[data-id="${id}"]`);
   const draft = main.querySelector<HTMLFormElement>(`#scEvent[data-id="${id}"] #scHost[data-dirty]`);
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
@@ -177,7 +178,7 @@ async function showEvent(main: HTMLElement, id: number) {
         <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Planner</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
+        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
       </div>
       ${samenHtml(p.samen, e.band_name)}
       ${whoHtml(p)}
@@ -200,6 +201,11 @@ async function showEvent(main: HTMLElement, id: number) {
     form.oninput = () => { form.dataset.dirty = '1' };
     form.onchange = () => { form.dataset.dirty = '1'; kindFields(form) };
   }
+  const visibility = wrap.querySelector<HTMLButtonElement>('[data-to-host]');
+  if (visibility) visibility.onclick = () => {
+    wrap.querySelector('#scHostSec')?.scrollIntoView({block:'start'});
+    wrap.querySelector<HTMLInputElement>('#scHost [name=vis]:checked')?.focus({preventScroll:true});
+  };
   wrap.onclick = click;
   wrap.onsubmit = submit;
   // Openbaar only goes with Scene: the tick shows when Scene is chosen.
@@ -212,6 +218,12 @@ async function showEvent(main: HTMLElement, id: number) {
   if (p.acting) loadHostSongs();
   else loadOwnSongs();
   fillCosts(main);
+  const take = Number(new URLSearchParams(location.search).get('take'));
+  if (firstVisit && p.acting && take > 0) {
+    const field = wrap.querySelector<HTMLInputElement>(`[data-sc=attach][data-id="${take}"]`);
+    if (field) { field.focus({preventScroll:true}); field.scrollIntoView({block:'center'}) }
+    else toast('Deze take is hier niet beschikbaar. Controleer de datum en de publicatie voor de band.');
+  }
 }
 
 function whoHtml(p: Page) {
@@ -319,7 +331,7 @@ function hostHtml(p: Page) {
 function publicHtml(p: Page) {
   const e = p.event;
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
-  return `${p.page_gig ? '<p class="small" id="scPageGig">Ook openbaar via de <a href="/band">bandpagina</a>. Pas daar de publicatie aan om het optreden te verbergen.</p>' : ''}
+  return `${p.page_gig ? '<p class="small" id="scPageGig">Ook openbaar via de <a href="/band#bPageBox">bandpagina</a>. Pas daar de publicatie aan om het optreden te verbergen.</p>' : ''}
     <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
       <span class="small">Ook zichtbaar voor mensen zonder account, op de <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> van deze server. Met soort, band, dag, regio en de tekst; nooit het adres of wie er komen.</span></span></label>
     </div>`;

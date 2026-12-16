@@ -44,6 +44,7 @@ import { initBeheer, showBeheer } from './beheer.ts';
 import { initReport } from './report.ts';
 import { showAanvraag } from './aanvraag.ts';
 import { refusedText } from './badges.ts';
+import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route() {
@@ -105,7 +106,7 @@ async function route() {
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album);
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
-  if (v === 'band') showBand(sub as Parameters<typeof showBand>[0]);
+  if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
   if (v === 'overleg') await showTalk();
   if (v === 'scene') await showSceneView();
@@ -353,11 +354,15 @@ const fixHref = (e: Event) => {
   if (a && h && !a.hasAttribute('download') && !a.hasAttribute('data-band-link')) { const p = pagePath(h); if (p !== h) a.setAttribute('href', p) }
 };
 for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.addEventListener(t, fixHref, true);
-addEventListener('popstate', route);
+addEventListener('popstate', async e => {
+  const restore = e.isTrusted ? returning() : null;
+  await route();
+  if (restore) requestAnimationFrame(restore);
+});
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda');
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda' && (a.dataset.nav !== 'vandaag' || !!app.me));
   const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
   // The band's work first; Ik (yours) apart at the bottom, as in the rail.
   menu(b, links.flatMap((a): CtxItem[] => [...(['overleg','band','ik'].includes(a.dataset.nav!) ? ['-' as const] : []), {

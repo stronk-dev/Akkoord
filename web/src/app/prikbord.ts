@@ -238,9 +238,14 @@ function query() {
 
 function placeMenu(b: Board): CtxItem[] {
   const items: CtxItem[] = [];
+  const reasons = new Set<string>();
   for (const k of b.kinds) {
     const who = k === 'beschikbaar' ? b.can.person : (k === 'gezocht' || k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
-    items.push({ label: KIND[k], icon: k === 'beschikbaar' ? 'user' : 'users', hint: who.ok ? KIND_HINT[k] : who.message, off: !who.ok, run: () => go(`/scene/prikbord/nieuw?soort=${k}`) });
+    if (!who.ok && who.message && !reasons.has(who.message)) {
+      reasons.add(who.message);
+      items.push({ label: who.message, off:true, run: () => {} });
+    }
+    items.push({ label: KIND[k], icon: k === 'beschikbaar' ? 'user' : 'users', hint: who.ok ? KIND_HINT[k] : undefined, off: !who.ok, run: () => go(`/scene/prikbord/nieuw?soort=${k}`) });
   }
   return items;
 }
@@ -248,7 +253,7 @@ function placeMenu(b: Board): CtxItem[] {
 async function showBoard(main: HTMLElement) {
   document.title = 'Prikbord · Akkoord';
   main.innerHTML = `<header>${icon('flag')}<h2>Prikbord</h2><span class="sp"></span>
-      <span class="tkacts"><button class="sm pri" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span class="lbl"> Plaatsen</span></button></span></header>
+      <span class="tkacts"><button class="sm pri" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> Plaatsen</span></button></span></header>
     <div class="pkwrap" id="pkBoard"><p class="small">Laden…</p></div>`;
   const [r] = await Promise.all([api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
   const wrap = $('pkBoard');

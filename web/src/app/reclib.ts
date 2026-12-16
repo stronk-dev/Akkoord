@@ -317,7 +317,12 @@ function drawBody() {
   el.setAttribute('role', grouped() ? 'tree' : 'grid');
   const head = grouped() ? '' : headHtml();
   const empty = !(grouped() ? keys.length : rows.length);
-  el.innerHTML = `${noticeHtml()}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
+  // Only surface sources returned for this member and current library filters.
+  const unfinished = o.mode === 'bronnen' ? (grouped() ? keys.flatMap(k => rowsBy.get(k) || []) : rows).filter(r => !r.take && !r.sample && !r.archived &&
+    (r.state === 'uploading' || r.state === 'draft' || groups[r.group]?.recordings?.some(x=>x.id===r.id && (x.unpublished || x.changed)))) : [];
+  const resume = unfinished.length ? `<details class="rl-resume"><summary>Verder werken · ${unfinished.length} in deze selectie</summary>
+    ${unfinished.map(r=>`<a href="/opnames/${r.id}${r.state === 'uploading' ? '' : '/bewerken'}"><span>${esc(r.name)} · ${esc(r.day)}</span>${host.badge(r)}</a>`).join('')}</details>` : '';
+  el.innerHTML = `${noticeHtml()}${resume}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
   if (empty) {
     el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : archN ? 'Alles staat in het archief (hieronder).' : 'Nog geen opnames van de band.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
   }
@@ -428,7 +433,7 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
   return `<div class="rl-s${open ? ' open' : ''}${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" role="none">
     <div class="rl-sh" role="treeitem" tabindex="-1" aria-expanded="${open}" data-key="${esc(k)}">
       <span class="rl-chev">${icon('right')}</span>
-      <span class="rl-st"><span class="rl-stt"><b>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
+      <span class="rl-st"><span class="rl-stt"><b${k.startsWith('n') ? ' data-tip="Sessie bekijken" class="rl-jump"' : ''}>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
       <span class="rl-sa">${sessActions(g, k)}</span>
     </div>
     <div class="rl-sb"${open ? '' : ' inert'}><div class="rl-sbi" role="group">${open ? bodyHtml(k, cur.id) : ''}</div></div>
@@ -664,7 +669,13 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const card = t.closest<HTMLElement>('.rl-card');
     if (card) { focusItem(card); host.openNight(card.dataset.key!); return }
     const sh = t.closest<HTMLElement>('.rl-sh');
-    if (sh) { focusItem(sh); toggle(sh.dataset.key!); return }
+    if (sh) {
+      focusItem(sh);
+      const key = sh.dataset.key!;
+      if (key.startsWith('n') && t.closest('.rl-stt b')) host.openNight(key);
+      else toggle(key);
+      return;
+    }
     const row = t.closest<HTMLElement>('.rl-item');
     if (row) { const r = rows[+row.dataset.i!]; if (r) { focusItem(row); host.open(r) } }
   });
@@ -791,6 +802,9 @@ body.has-recmini .rl-body{padding-bottom:110px}
 .rl-s.cur>.rl-sh{box-shadow:inset 3px 0 0 var(--acc)}
 .rl-chev{display:inline-flex;color:var(--mut);transition:transform .16s ease}.rl-chev .ic{width:14px;height:14px}
 .rl-s.open .rl-chev,.rl-archs.open .rl-archh>.ic{transform:rotate(90deg)}
+.rl-jump:hover{text-decoration:underline;text-underline-offset:3px}
+.rl-resume{margin:8px 12px 12px;padding:10px;border:1px solid var(--line);border-radius:12px}
+.rl-resume summary{cursor:pointer;font-weight:600}.rl-resume a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;overflow-wrap:anywhere}
 .rl-st{display:grid;gap:1px;min-width:0}.rl-stt{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;overflow-wrap:anywhere}.rl-stt b{margin-right:2px}
 .rl-sm{color:var(--mut)}
 .rl-sa,.rl-ca{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.rl-sa .sm,.rl-ca .sm{min-height:30px;white-space:nowrap}
