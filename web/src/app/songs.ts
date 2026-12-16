@@ -517,11 +517,15 @@ function setMine(v: MyView, remember = true, say = true) {
   if (!bandKind()) { status(cur?.kind === 'local' ? 'Alleen op dit apparaat.' : ''); return }
   const id = (cur as { id: number }).id, body = { semis: v.semis, capo: v.capo };
   clearTimeout(mineT);
-  mineT = window.setTimeout(async () => {
-    const r = await api('PUT', `/api/songs/${id}/myview`, body);
-    if (cur?.kind === 'band' && cur.id === id && (say || !r.ok)) status(r.ok ? 'Alleen voor jou bewaard.' : 'Je weergave bewaren lukte niet (offline?).', !r.ok);
+  mineT = window.setTimeout(() => {
+    // One PUT at a time, in order: a quick −½ then × must not land as −½.
+    minePut = minePut.then(async () => {
+      const r = await api('PUT', `/api/songs/${id}/myview`, body);
+      if (cur?.kind === 'band' && cur.id === id && (say || !r.ok)) status(r.ok ? 'Alleen voor jou bewaard.' : 'Je weergave bewaren lukte niet (offline?).', !r.ok);
+    }).catch(() => {});
   }, 350);
 }
+let minePut: Promise<void> = Promise.resolve();
 async function loadMine(id: number): Promise<MyView> {
   if (!app.me) return { semis: 0, capo: null };
   const r = await api<MyView>('GET', `/api/songs/${id}/myview`, undefined, true);
