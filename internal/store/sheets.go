@@ -191,23 +191,24 @@ type ShareLink struct {
 	Rights      string
 	Expires     int64  // unix seconds; 0 = until revoked
 	Ref         string // set by ResolveShareLink; secret from link holders, random per link
+	Version     int64  // a song link pinned to a version of the song (0: the Bandversie)
 }
 
 func (s *Store) CreateShareLink(ctx context.Context, l ShareLink, createdBy int64) (Issued, error) {
 	var ref string
 	tok := invite.Share()
 	err := s.DB.QueryRowContext(ctx, `
-		INSERT INTO share_links(token_hash, workspace_id, kind, target_id, rights, created_by, expires_at, ref)
-		VALUES (?,?,?,?,?,?,nullif(?,0),lower(hex(randomblob(12)))) RETURNING ref`, HashToken(tok), l.WorkspaceID, l.Kind, l.TargetID, l.Rights, createdBy, l.Expires).Scan(&ref)
+		INSERT INTO share_links(token_hash, workspace_id, kind, target_id, rights, created_by, expires_at, ref, version_id)
+		VALUES (?,?,?,?,?,?,nullif(?,0),lower(hex(randomblob(12))),nullif(?,0)) RETURNING ref`, HashToken(tok), l.WorkspaceID, l.Kind, l.TargetID, l.Rights, createdBy, l.Expires, l.Version).Scan(&ref)
 	return Issued{tok, ref}, err
 }
 
 func (s *Store) ResolveShareLink(ctx context.Context, token string) (ShareLink, error) {
 	var l ShareLink
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT workspace_id, kind, target_id, rights, coalesce(expires_at,0), ref FROM share_links
+		SELECT workspace_id, kind, target_id, rights, coalesce(expires_at,0), ref, coalesce(version_id,0) FROM share_links
 		WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)`,
-		HashToken(token), now()).Scan(&l.WorkspaceID, &l.Kind, &l.TargetID, &l.Rights, &l.Expires, &l.Ref)
+		HashToken(token), now()).Scan(&l.WorkspaceID, &l.Kind, &l.TargetID, &l.Rights, &l.Expires, &l.Ref, &l.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}
@@ -226,6 +227,9 @@ func (s *Store) CreateSongSheet(ctx context.Context, workspaceID, songID, author
 		return Sheet{}, err
 	}
 	defer tx.Rollback()
+	if songID, err = contentRow(ctx, tx, workspaceID, songID); err != nil {
+		return Sheet{}, err
+	}
 	var cur sql.NullInt64
 	err = tx.QueryRowContext(ctx, `SELECT voicing_sheet_id FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`,
 		workspaceID, songID).Scan(&cur)
@@ -259,6 +263,9 @@ func (s *Store) CreateSongSheet(ctx context.Context, workspaceID, songID, author
 		if out.SongBase, out.SongRev, err = songSheetRevision(ctx, tx, workspaceID, id, author); err != nil {
 			return Sheet{}, err
 		}
+	}
+	if err := syncBand(ctx, tx, songID); err != nil {
+		return Sheet{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Sheet{}, err

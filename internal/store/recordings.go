@@ -85,6 +85,10 @@ type Recording struct {
 	StemGroup string `json:"stem_group"`
 	StemLabel string `json:"stem_label"`
 	OwnWork   bool   `json:"own_work"`
+	// The song version a loose recording belongs to (migration 0049; 0:
+	// untagged) and its name while the version exists.
+	Version     int64  `json:"version,omitempty"`
+	VersionName string `json:"version_name,omitempty"`
 	// A sample recording ("Voorbeeld", migration 0045, samples.go).
 	Sample bool `json:"sample,omitempty"`
 }
@@ -181,7 +185,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 		AND s.id = json_extract(r.chapters_json, '$[0].song')), '') ELSE '' END, r.for_aanhang,
 	r.kind, coalesce(r.song_id, 0), coalesce(r.stem_group, ''), r.stem_label, r.own_work,
 	CASE WHEN r.song_id IS NOT NULL THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL AND s.id = r.song_id), '') ELSE '' END,
-	r.sample IS NOT NULL`
+	r.sample IS NOT NULL, coalesce(r.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = r.version_id AND v.deleted_at IS NULL), '')`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -197,7 +201,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
 		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
-		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.Sample}, extra...)...)
+		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.Sample, &r.Version, &r.VersionName}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -443,11 +447,11 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 		r.Kind = KindSession
 	}
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
-		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
 		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
 		r.Gain, r.Norm || r.SourceRev == 0, // uploads start normalised; a take has its source's levels
-		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now())
+		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version))
 	if err != nil {
 		return Recording{}, err
 	}
@@ -547,7 +551,7 @@ func (s *Store) AbandonedUploads(ctx context.Context, before int64) ([]Abandoned
 
 // SongIDs returns the ids of a band's songs (to validate chapter links).
 func (s *Store) SongIDs(ctx context.Context, ws int64) (map[int64]bool, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM songs WHERE workspace_id = ? AND deleted_at IS NULL`, ws)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND version_of IS NULL`, ws)
 	if err != nil {
 		return nil, err
 	}

@@ -24,6 +24,9 @@ type PlayedItem struct {
 	Key       string `json:"key,omitempty"`
 	Transpose int    `json:"transpose,omitempty"`
 	Capo      *int   `json:"capo,omitempty"`
+	// Version: the song version played (migration 0049); a new entry gets
+	// the Bandversie of that moment.
+	Version int64 `json:"version,omitempty"`
 	// Take: the band's published take of this song from that night (a
 	// recording id), derived on read from the recordings the whole band sees
 	// (playednight.go). Never stored.
@@ -154,7 +157,7 @@ func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	items, err := s.DB.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo
+	items, err := s.DB.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, coalesce(i.version_id, 0)
 		FROM played_songs i JOIN played p ON p.id = i.played_id WHERE `+where+` ORDER BY i.played_id, i.pos`, args...)
 	if err != nil {
 		return nil, err
@@ -164,7 +167,7 @@ func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played
 		var pid int64
 		var it PlayedItem
 		var capo sql.NullInt64
-		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo); err != nil {
+		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo, &it.Version); err != nil {
 			return nil, err
 		}
 		if capo.Valid {
@@ -209,11 +212,25 @@ func freezeItems(ctx context.Context, tx *sql.Tx, ws int64, items []PlayedItem, 
 		}
 		if o, ok := old[it.Song]; ok {
 			it.Revision, it.Title, it.Artist, it.Key = o.Revision, o.Title, o.Artist, o.Key
+			if it.Version == 0 || !isVersionOf(ctx, tx, it.Version, it.Song) {
+				it.Version = o.Version
+			}
 			out = append(out, it)
 			continue
 		}
-		err := tx.QueryRowContext(ctx, `SELECT title, artist, key, coalesce(head_revision_id, 0) FROM songs
-			WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`, ws, it.Song).Scan(&it.Title, &it.Artist, &it.Key, &it.Revision)
+		var band int64
+		err := tx.QueryRowContext(ctx, `SELECT title, artist, key, coalesce(head_revision_id, 0), coalesce(band_row, 0) FROM songs
+			WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL AND version_of IS NULL`, ws, it.Song).Scan(&it.Title, &it.Artist, &it.Key, &it.Revision, &band)
+		if err == nil && it.Version != 0 && it.Version != band {
+			// A pinned version (a setlist item): its own head.
+			if !isVersionOf(ctx, tx, it.Version, it.Song) {
+				it.Version = band
+			} else if err = tx.QueryRowContext(ctx, `SELECT coalesce(head_revision_id, 0) FROM songs WHERE id = ?`, it.Version).Scan(&it.Revision); err != nil {
+				return nil, err
+			}
+		} else if err == nil {
+			it.Version = band
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			if strict {
 				return nil, ErrBadRef
@@ -262,8 +279,8 @@ func writeItems(ctx context.Context, tx *sql.Tx, id int64, items []PlayedItem) e
 		if it.Capo != nil {
 			capo = *it.Capo
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo)
-			VALUES (?,?,?,?,?,?,?,?,?)`, id, i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo, version_id)
+			VALUES (?,?,?,?,?,?,?,?,?,?)`, id, i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, nullable(it.Version)); err != nil {
 			return err
 		}
 	}

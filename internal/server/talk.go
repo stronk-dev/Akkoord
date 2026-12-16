@@ -32,7 +32,6 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("PUT /api/convs/{id}/archived", s.auth(s.archiveConv))
 	mux.Handle("DELETE /api/convs/{id}", s.auth(s.deleteConv))
 	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.seenConv))
-	mux.Handle("POST /api/convs/seen", s.auth(s.seenAllConvs))
 	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.postMessage))
 	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.vote))
 	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.applyProposal))
@@ -192,6 +191,7 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 		Kind     string  `json:"kind"`
 		Title    string  `json:"title"`
 		Song     int64   `json:"song"`
+		Version  int64   `json:"version"` // a version of song (migration 0049); 0: the song as a whole
 		Section  string  `json:"section"`
 		Setlist  int64   `json:"setlist"`
 		Event    int64   `json:"event"`
@@ -208,7 +208,7 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "" {
 		req.Kind = store.KindTopic
 	}
-	t := store.Conv{Kind: req.Kind, Title: cleanName(req.Title, 120), Song: req.Song, Section: cleanName(req.Section, 80),
+	t := store.Conv{Kind: req.Kind, Title: cleanName(req.Title, 120), Song: req.Song, Version: req.Version, Section: cleanName(req.Section, 80),
 		Setlist: req.Setlist, Event: req.Event, Space: req.Space, Artist: cleanName(req.Artist, 120)}
 	switch req.Audience {
 	case "", store.ScopeBand:
@@ -505,25 +505,6 @@ func (s *server) deleteConv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pingConv(r, c)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// seenAllConvs: Overleg's "Alles gelezen": every conversation I can read
-// (the band's and its spaces'), and their notices.
-func (s *server) seenAllConvs(w http.ResponseWriter, r *http.Request) {
-	m := member(r)
-	ids, err := s.st.UnreadConvs(r.Context(), m)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	for _, id := range ids {
-		if err := s.st.MarkRead(r.Context(), m, id); err != nil {
-			storeErr(w, err)
-			return
-		}
-		s.st.SeenConvNotices(r.Context(), m, id)
-	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

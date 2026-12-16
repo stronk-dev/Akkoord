@@ -11,7 +11,7 @@ import (
 
 // SampleSongs maps the band's live sample songs' keys to their ids.
 func (s *Store) SampleSongs(ctx context.Context, ws int64) (map[string]int64, error) {
-	return sampleKeys(ctx, s.DB, `SELECT sample, id FROM songs WHERE workspace_id = ? AND sample IS NOT NULL AND deleted_at IS NULL`, ws)
+	return sampleKeys(ctx, s.DB, `SELECT sample, id FROM songs WHERE workspace_id = ? AND sample IS NOT NULL AND deleted_at IS NULL AND version_of IS NULL`, ws)
 }
 
 // SampleRecordings maps the band's sample recordings' keys to their ids.
@@ -106,10 +106,16 @@ func (s *Store) RemoveSamples(ctx context.Context, ws int64) (songs int, recs []
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `DELETE FROM share_links WHERE workspace_id = ? AND kind = 'song'
-		AND target_id IN (SELECT id FROM songs WHERE workspace_id = ? AND sample IS NOT NULL AND deleted_at IS NULL)`, ws, ws); err != nil {
+		AND target_id IN (SELECT id FROM songs WHERE workspace_id = ? AND sample IS NOT NULL AND version_of IS NULL AND deleted_at IS NULL)`, ws, ws); err != nil {
 		return 0, recs, err
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE songs SET deleted_at = ? WHERE workspace_id = ? AND sample IS NOT NULL AND deleted_at IS NULL`, now(), ws)
+	// A sample's versions go with it; a sample merged into a song of the
+	// band (a version of it now) is the band's and stays.
+	if _, err := tx.ExecContext(ctx, `UPDATE songs SET deleted_at = ?1 WHERE workspace_id = ?2 AND deleted_at IS NULL
+		AND version_of IN (SELECT id FROM songs WHERE workspace_id = ?2 AND sample IS NOT NULL AND version_of IS NULL)`, now(), ws); err != nil {
+		return 0, recs, err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE songs SET deleted_at = ? WHERE workspace_id = ? AND sample IS NOT NULL AND version_of IS NULL AND deleted_at IS NULL`, now(), ws)
 	if err != nil {
 		return 0, recs, err
 	}

@@ -90,6 +90,16 @@ type SongInfo struct {
 	OriginAt int64  `json:"origin_at,omitempty"`
 	// A sample song ("Voorbeeld", migration 0045, samples.go): removed together.
 	Sample bool `json:"sample,omitempty"`
+	// Versions (migration 0049, versions.go). On a song: Versions counts its
+	// versions that are not under Oude versies (0 without versions) and
+	// BandVersion is the version row that is the Bandversie. On a version:
+	// VersionOf is its song, VersionName its name, VersionOld when it moved
+	// under Oude versies.
+	Versions    int    `json:"versions,omitempty"`
+	BandVersion int64  `json:"band_version,omitempty"`
+	VersionOf   int64  `json:"version_of,omitempty"`
+	VersionName string `json:"version_name,omitempty"`
+	VersionOld  int64  `json:"version_old,omitempty"`
 }
 
 type SongDoc struct {
@@ -103,18 +113,21 @@ var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar"}
 
 const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
-	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0), s.origin_band, coalesce(s.origin_at, 0), s.sample IS NOT NULL`
+	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0), s.origin_band, coalesce(s.origin_at, 0), s.sample IS NOT NULL,
+	CASE WHEN s.band_row IS NULL THEN 0 ELSE (SELECT count(*) FROM songs v WHERE v.version_of = s.id AND v.deleted_at IS NULL AND v.version_old IS NULL) END,
+	coalesce(s.band_row, 0), coalesce(s.version_of, 0), s.version_name, coalesce(s.version_old, 0)`
 
 func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
 	var s SongInfo
-	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt, &s.Sample}, extra...)...)
+	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt, &s.Sample,
+		&s.Versions, &s.BandVersion, &s.VersionOf, &s.VersionName, &s.VersionOld}, extra...)...)
 	return s, err
 }
 
 // Songs lists the band's repertoire; archived: only the songs taken out of it.
 func (s *Store) Songs(ctx context.Context, workspaceID int64, archived bool) ([]SongInfo, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+songCols+` FROM songs s
-		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND (s.archived_at IS NOT NULL) = ? ORDER BY s.title COLLATE NOCASE, s.id`, workspaceID, archived)
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL AND (s.archived_at IS NOT NULL) = ? ORDER BY s.title COLLATE NOCASE, s.id`, workspaceID, archived)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +218,32 @@ func setHead(ctx context.Context, tx *sql.Tx, songID, rid int64, body string, t 
 	m := ExtractMeta(body)
 	_, err := tx.ExecContext(ctx, `UPDATE songs SET head_revision_id = ?, title = ?, artist = ?, key = ?, capo = ?, updated_at = ? WHERE id = ?`,
 		rid, m.Title, m.Artist, m.Key, m.Capo, t, songID)
+	if err != nil {
+		return err
+	}
+	return syncBand(ctx, tx, songID)
+}
+
+// syncBand: if row is a song's Bandversie, the song row mirrors its head,
+// grips and cached metadata (migration 0049), in the same transaction.
+func syncBand(ctx context.Context, tx *sql.Tx, row int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE songs SET head_revision_id = v.head_revision_id, voicing_sheet_id = v.voicing_sheet_id,
+		title = v.title, artist = v.artist, key = v.key, capo = v.capo, updated_at = max(songs.updated_at, v.updated_at)
+		FROM songs v WHERE v.id = ? AND songs.band_row = v.id`, row)
 	return err
+}
+
+// contentRow: the row that holds the text of song id: its Bandversie once it
+// has versions, else itself (a version row is its own content).
+func contentRow(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, workspaceID, id int64) (int64, error) {
+	var row int64
+	err := q.QueryRowContext(ctx, `SELECT coalesce(band_row, id) FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`, workspaceID, id).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return row, err
 }
 
 // emptySheet is the snapshot of a song without a grepenset.
@@ -231,6 +269,11 @@ const CoalesceWindow = 10 * time.Minute
 
 // RevisionKinds: what a revision changed (migration 0046).
 var RevisionKinds = []string{"text", "transpose", "grips", "status", "restore", "import"}
+
+// VersionKinds: revision kinds of versions (migration 0049), written by the
+// versions API only: fork (Nieuwe versie), version (Maak dit de bandversie,
+// Oude versies) and merge (Samenvoegen als versies).
+var VersionKinds = []string{"fork", "version", "merge"}
 
 // Edit is one band change to a song: its text and, optionally, its grips,
 // saved as one revision.
@@ -369,6 +412,10 @@ func (s *Store) SaveSongEdit(ctx context.Context, workspaceID, id, base, authorI
 		return SongDoc{}, err
 	}
 	defer tx.Rollback()
+	song := id
+	if id, err = contentRow(ctx, tx, workspaceID, id); err != nil {
+		return SongDoc{}, err
+	}
 	h, err := readHead(ctx, tx, workspaceID, id)
 	if err != nil {
 		return SongDoc{}, err
@@ -382,7 +429,7 @@ func (s *Store) SaveSongEdit(ctx context.Context, workspaceID, id, base, authorI
 	}
 	if stale {
 		tx.Rollback()
-		cur, err := s.Song(ctx, workspaceID, id)
+		cur, err := s.Song(ctx, workspaceID, song)
 		if err != nil {
 			return SongDoc{}, err
 		}
@@ -403,10 +450,13 @@ func (s *Store) SaveSongEdit(ctx context.Context, workspaceID, id, base, authorI
 			return SongDoc{}, err
 		}
 	}
+	if err := syncBand(ctx, tx, id); err != nil {
+		return SongDoc{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return SongDoc{}, err
 	}
-	return s.Song(ctx, workspaceID, id)
+	return s.Song(ctx, workspaceID, song)
 }
 
 // songSheetRevision records a grips change made through the sheet API
@@ -415,7 +465,9 @@ func (s *Store) SaveSongEdit(ctx context.Context, workspaceID, id, base, authorI
 // the head before and after (0, 0 for a sheet that is not a song's).
 func songSheetRevision(ctx context.Context, tx *sql.Tx, workspaceID, sheetID, authorID int64) (before, after int64, err error) {
 	var songID sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT s.id FROM songs s WHERE s.voicing_sheet_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL`, sheetID, workspaceID).Scan(&songID)
+	// A song with versions shares its Bandversie's sheet: the version row owns it.
+	err = tx.QueryRowContext(ctx, `SELECT s.id FROM songs s WHERE s.voicing_sheet_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL
+		ORDER BY s.version_of IS NULL LIMIT 1`, sheetID, workspaceID).Scan(&songID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, nil
 	}
@@ -443,6 +495,10 @@ func (s *Store) RestoreRevision(ctx context.Context, workspaceID, id, revID, bas
 		return SongDoc{}, false, err
 	}
 	defer tx.Rollback()
+	song := id
+	if id, err = contentRow(ctx, tx, workspaceID, id); err != nil {
+		return SongDoc{}, false, err
+	}
 	h, err := readHead(ctx, tx, workspaceID, id)
 	if err != nil {
 		return SongDoc{}, false, err
@@ -458,7 +514,7 @@ func (s *Store) RestoreRevision(ctx context.Context, workspaceID, id, revID, bas
 	}
 	if h.id != base {
 		tx.Rollback()
-		cur, err := s.Song(ctx, workspaceID, id)
+		cur, err := s.Song(ctx, workspaceID, song)
 		if err != nil {
 			return SongDoc{}, false, err
 		}
@@ -489,20 +545,26 @@ func (s *Store) RestoreRevision(ctx context.Context, workspaceID, id, revID, bas
 			return SongDoc{}, false, err
 		}
 	}
+	if err := syncBand(ctx, tx, id); err != nil {
+		return SongDoc{}, false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return SongDoc{}, false, err
 	}
-	doc, err = s.Song(ctx, workspaceID, id)
+	doc, err = s.Song(ctx, workspaceID, song)
 	return doc, grips.Valid, err
 }
 
 func (s *Store) DeleteSong(ctx context.Context, workspaceID, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET deleted_at = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`, now(), workspaceID, id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET deleted_at = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL AND version_of IS NULL`, now(), workspaceID, id)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE songs SET deleted_at = ? WHERE workspace_id = ? AND version_of = ? AND deleted_at IS NULL`, now(), workspaceID, id); err != nil {
+		return err
 	}
 	_, err = s.DB.ExecContext(ctx, `DELETE FROM share_links WHERE workspace_id = ? AND kind = 'song' AND target_id = ?`, workspaceID, id)
 	return err
@@ -520,6 +582,13 @@ type Revision struct {
 }
 
 func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Revision, error) {
+	songID, err := contentRow(ctx, s.DB, workspaceID, songID)
+	if errors.Is(err, ErrNotFound) {
+		return []Revision{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body), r.kind, r.label, r.sheet_json IS NOT NULL
 		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
 		WHERE s.workspace_id = ? AND s.id = ? ORDER BY r.id DESC LIMIT 500`, workspaceID, songID)
@@ -553,7 +622,11 @@ func (s *Store) RevisionBody(ctx context.Context, workspaceID, songID, revID int
 func (s *Store) RevisionAt(ctx context.Context, workspaceID, songID, revID int64) (RevisionDoc, error) {
 	var d RevisionDoc
 	var sheet sql.NullString
-	err := s.DB.QueryRowContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body), r.kind, r.label, r.sheet_json IS NOT NULL, r.body, r.sheet_json
+	songID, err := contentRow(ctx, s.DB, workspaceID, songID)
+	if err != nil {
+		return d, err
+	}
+	err = s.DB.QueryRowContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body), r.kind, r.label, r.sheet_json IS NOT NULL, r.body, r.sheet_json
 		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
 		WHERE s.workspace_id = ? AND s.id = ? AND r.id = ?`, workspaceID, songID, revID).
 		Scan(&d.ID, &d.ParentID, &d.Author, &d.CreatedAt, &d.Size, &d.Kind, &d.Label, &d.Grips, &d.Body, &sheet)
