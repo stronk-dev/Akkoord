@@ -922,14 +922,16 @@ try {
     clearInterval(watch);
     return {min,max}`);
   check(meter.max>0 && meter.max>meter.min, 'the level meter moves', JSON.stringify(meter));
-  check(await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='uploading'&&r.received>0`, 3000) || true, 'uploading while recording');
+  // Trigger the same flush as a pagehide rather than sleeping until the 30 s timer.
+  await A.ev("window.dispatchEvent(new Event('pagehide'))");
+  check(await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='uploading'&&r.received>0`, 3000), 'uploading while recording');
   await A.click('[data-a=recstop]');
   const made = await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
   if (!made) console.log(JSON.stringify(await A.ev(`const r=await (await fetch('/api/recordings/${live}')).json();delete r.peaks;return [r,document.getElementById('rMain').textContent.slice(0,300)]`)));
   check(made && made.ext === 'webm' && made.type === 'audio/webm' && made.name === 'Live opname' && made.duration > 5.5 && made.duration < 14 && made.size === made.received, 'stopped: a WebM draft with its duration and waveform',
     made && { ext: made.ext, type: made.type, d: made.duration, size: made.size, name: made.name });
   check(await A.until(`const a=document.getElementById('recAudio');return a.readyState>=1`), 'the recording plays from the server');
-  check(await A.ev(`return new Promise(r=>{const q=indexedDB.open('akkoord-rec');q.onsuccess=()=>{const t=q.result.transaction('chunks').objectStore('chunks').count();t.onsuccess=()=>r(t.result)}})`) === 0, 'nothing left in IndexedDB');
+  check(await A.ev(`return new Promise(r=>{const q=indexedDB.open('akkoord-rec');q.onsuccess=()=>{const t=q.result.transaction('pieces').objectStore('pieces').count();t.onsuccess=()=>r(t.result)}})`) === 0, 'no browser recording pieces left after completion');
   finish();
 } catch (e) {
   finish(e);

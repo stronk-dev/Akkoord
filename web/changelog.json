@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-16-opname-herstellen",
+    "date": "2026-12-16",
+    "title": "Verder met je eigen opname",
+    "items": [
+      "Tijdens het opnemen zie je hoeveel geluid is opgenomen, lokaal bewaard en op de server aangekomen.",
+      "Geen verbinding bij het stoppen? Wacht tot de opname lokaal is bewaard. Ga later in dezelfde browser en band naar Opnames → Opname toevoegen om verder te uploaden.",
+      "Bij een opslagfout stopt de microfoon. Bewaar de beschikbare audio meteen, voordat je het tabblad sluit."
+    ]
+  },
+  {
     "id": "2026-12-16-setlijst-zoeken",
     "date": "2026-12-16",
     "title": "Liedjes zoeken in een setlijst",

@@ -268,6 +268,10 @@ web/src/app/recstudio.ts        recordings recedit recformats recordingdates rec
 web/src/app/nowplaying.ts       player recordings songrecs played
 web/src/music/playline.ts       player recordings songrecs played
 web/src/app/recplayer.ts        recordings recedit recformats recnoff photos played songrecs player nightpage
+web/src/app/capture*.ts         capture
+web/src/app/recupload.ts        capture recordings
+web/src/app/recordings.ts       capture
+web/src/app/recrecord.ts        capture
 web/src/app/recrecord.ts        recordings recnoff songrecs nightpage tracks
 web/src/app/recdecode.ts        recordings recedit recformats recnoff import songrecs nightpage
 web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player nightpage
