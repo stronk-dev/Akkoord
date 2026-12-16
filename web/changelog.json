@@ -1,5 +1,23 @@
 [
   {
+    "id": "2026-12-16-tweede-lid",
+    "date": "2026-12-16",
+    "title": "Wie laat nieuwe leden toe?",
+    "items": [
+      "Een invaller of lid uitnodigen of iemand een andere soort geven hoeft niet meer langs een tweede lid: wie uitnodigt, beslist. Dat geldt voor elke band.",
+      "Liever vier ogen? Kies onder Band → Bandinstellingen → Nieuwe leden en invallers voor Een tweede lid keurt goed. Dat beschermt tegen één overgenomen account dat zomaar iemand binnenlaat.",
+      "Aanzetten gaat meteen. Weer uitzetten vraagt het akkoord van een ander lid; wat dan nog op goedkeuring wacht, gaat door."
+    ]
+  },
+  {
+    "id": "2026-12-16-opname-vanavond",
+    "date": "2026-12-16",
+    "title": "Opgelost: opname van vanavond",
+    "items": [
+      "Een opname die je vanavond in de browser start, komt nu bij de repetitie of het optreden van vanavond in de planner (optie of bevestigd), ook na middernacht. Staan er meer, dan die waarvan de begintijd het dichtst bij ligt. Foto's die je tijdens de opname maakt, gaan mee naar dat album."
+    ]
+  },
+  {
     "id": "2026-12-16-ik",
     "date": "2026-12-16",
     "title": "Ik in de zijbalk",

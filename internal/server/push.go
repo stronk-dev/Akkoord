@@ -115,6 +115,11 @@ func alertOf(n store.BandNotice) *Alert {
 		a.Kind, a.Body, a.Path = "talk", n.By+" stuurde je een bericht", conv
 	case "approval":
 		tier := map[bool]string{true: "invaller", false: "lid"}[n.Tier == store.TierInvaller]
+		if n.OneLid {
+			a.Body = n.Subject + " wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?"
+			a.Kind, a.Path = "requests", "/band/instellingen"
+			break
+		}
 		if n.Joining {
 			a.Body = n.Subject + " wil erbij als " + tier + ": keur je het goed?"
 		} else {

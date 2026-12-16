@@ -272,6 +272,7 @@ try {
   const recId = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(${bare});return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
   check(recId > 0, 'recording in the browser');
   const recNight = await A.ev(`const r=await (await fetch('/api/recordings/${recId}')).json();return 'n'+r.day+'_'+(r.part||'')+'_'+(r.event||0)`);
+  check(recNight === EVN, 'a browser recording started tonight lands on tonight\'s planner event, not the plain day night', recNight);
   check(await A.until(`const b=document.querySelector('#rMain .rrec [data-m=shot]');return b&&b.dataset.night==='${recNight}'&&b.previousElementSibling?.dataset.a==='recstop'`), 'while recording: Foto/video next to Stoppen, for the recording\'s night',
     await A.ev(`return document.querySelector('#rMain .rrec')?.innerHTML.slice(-600)`));
   check(await A.ev(`return !document.querySelector('#rnHead [data-m=shot]')`), 'while recording: only once on the screen');
@@ -281,7 +282,7 @@ try {
   await A.until(`return window.__clicked.includes('mShot')`);
   const before = await A.ev(tray(recNight));
   await A.ev(SHOOT('rec1', 300));
-  check(await A.until(`${tray(recNight)}===${before + 1}`, 15000), 'a shot while recording lands in the recording\'s night', recNight);
+  check(await A.until(`${tray(recNight)}===${before + 1}`, 15000) && before === 2, 'a shot while recording lands in the recording\'s night: tonight\'s album, with the planner\'s two', recNight);
   await A.click('[data-a=recstop]');
   await A.until(`const r=await (await fetch('/api/recordings/${recId}')).json();return r.state==='draft'`, 30000);
   check(await A.until(`const b=document.querySelector('#rnHead [data-m=shot]');return b&&b.dataset.night==='${recNight}'`, 10000), 'just after: Foto/video in the night\'s header (tonight)',

@@ -69,6 +69,7 @@ func TestBandStartRules(t *testing.T) {
 	ws, _ := st.CreateWorkspace(ctx, "Wolven")
 	a := joined(t, ts, st, ws, "Anna")
 	b := joined(t, ts, st, ws, "Bas")
+	fourEyes(t, a)
 	// Yuri waits for approval (an invaller let in by the inviter).
 	y := newClient(t, ts.URL)
 	if got := inviteAs(t, a, a, y, "invaller", "Yuri"); got != store.TierWacht {

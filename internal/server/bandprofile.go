@@ -66,8 +66,9 @@ func (s *server) getBand(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name *string `json:"name"`
-		Bio  *string `json:"bio"`
+		Name      *string `json:"name"`
+		Bio       *string `json:"bio"`
+		SecondLid *bool   `json:"second_lid"` // "Een tweede lid keurt goed"; off may answer 202 {pending}
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -88,6 +89,22 @@ func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.UpdateBand(r.Context(), ws, req.Name, req.Bio); err != nil {
 		serverErr(w, err)
 		return
+	}
+	if req.SecondLid != nil {
+		pending, settled, err := s.st.SetSecondLid(r.Context(), member(r), *req.SecondLid)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, id := range settled {
+			s.retier(r, id, false)
+		}
+		s.pingLids(r)
+		s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "band"})
+		if pending {
+			writeJSON(w, http.StatusAccepted, map[string]any{"pending": true})
+			return
+		}
 	}
 	s.getBand(w, r)
 }
