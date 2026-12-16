@@ -450,11 +450,12 @@ func rewriteJSONLinks(ctx context.Context, tx *sql.Tx, song int64, f func(o map[
 	}
 	type rec struct {
 		id       int64
+		ws       int64
 		chapters string
 		spec     string
 		take     bool
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, chapters_json, source_spec, source_rev > 0 FROM recordings
+	rows, err := tx.QueryContext(ctx, `SELECT id, workspace_id, chapters_json, source_spec, source_rev > 0 FROM recordings
 		WHERE EXISTS (SELECT 1 FROM json_each(chapters_json) j WHERE json_extract(j.value, '$.song') = ?1)
 		   OR (source_spec != '' AND json_valid(source_spec) AND json_extract(source_spec, '$.s') = ?1)`, song)
 	if err != nil {
@@ -463,7 +464,7 @@ func rewriteJSONLinks(ctx context.Context, tx *sql.Tx, song int64, f func(o map[
 	var recs []rec
 	for rows.Next() {
 		var r rec
-		if err := rows.Scan(&r.id, &r.chapters, &r.spec, &r.take); err != nil {
+		if err := rows.Scan(&r.id, &r.ws, &r.chapters, &r.spec, &r.take); err != nil {
 			rows.Close()
 			return err
 		}
@@ -496,7 +497,15 @@ func rewriteJSONLinks(ctx context.Context, tx *sql.Tx, song int64, f func(o map[
 			continue
 		}
 		b, _ := json.Marshal(chs)
-		if _, err := tx.ExecContext(ctx, `UPDATE recordings SET chapters_json = ?, source_spec = ?, rev = rev + 1 WHERE id = ?`, string(b), spec, r.id); err != nil {
+		// Song merges and version removal may also rewrite a recording.
+		// Do not attribute an automatic rewrite to its uploader.
+		if err := snapshotEdit(ctx, tx, r.ws, r.id, 0, true); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE recordings SET chapters_json = ?, source_spec = ?, rev = rev + 1, updated_at = ? WHERE id = ?`, string(b), spec, now(), r.id); err != nil {
+			return err
+		}
+		if err := snapshotEdit(ctx, tx, r.ws, r.id, -1, false); err != nil {
 			return err
 		}
 		touched.Recordings = append(touched.Recordings, r.id)

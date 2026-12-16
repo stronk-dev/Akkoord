@@ -81,7 +81,6 @@ type liveConn struct {
 }
 
 type hub struct {
-	stage   stageLeads
 	mu      sync.Mutex
 	conns   map[*liveConn]struct{}
 	closing chan struct{}

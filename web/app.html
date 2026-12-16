@@ -886,10 +886,6 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 #stageDots span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #stageDots button:after{content:'';border:1px solid #8a8078;border-radius:50%;width:9px;height:9px}
 #stageDots button.on:after{background:var(--acc)}
-#setLead{display:flex;align-items:center;gap:4px;padding-right:6px;border-right:1px solid #ccc}
-#setLead span{max-width:min(36vw,190px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:13px;font-weight:650;color:#443831}
-#stageNav #setLead button{min-height:38px;padding-inline:9px}
-#stageNav #setLead button:first-of-type{background:#1b433d;color:white;border:0}
 #stageP{white-space:nowrap;font-variant-numeric:tabular-nums}#stageP:empty,#stageQ:empty{display:none}
 #stageNav button{white-space:nowrap}
 #stageTools:focus-within button:focus-visible{outline-offset:-3px}
@@ -976,17 +972,9 @@ body[data-stagelight=red] :is(#stageClock,#stageNext,#stageLock button){color:#d
 #stageLock button{position:relative;overflow:hidden;border-radius:22px;padding:10px 18px;background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;font-size:14px;user-select:none;-webkit-user-select:none;touch-action:none}
 #stageLock .ul-ring{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:#e2462c33}
 #stageLock button.holding .ul-ring{transform:scaleX(1);transition:transform 1.5s linear}
-#stage.in-set{top:calc(var(--safe-y) + 40px)}
-#stageStatus{position:fixed;left:calc(var(--safe-l) + 8px);right:calc(var(--safe-r) + 8px);top:calc(var(--safe-y) + 6px);z-index:51;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
-#stageClock,#stageNext{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#stageClock{flex:none;max-width:100%;background:#f6f3efe6;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:4px 10px;font:500 14px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+#stageClock{position:fixed;left:calc(var(--safe-l) + 8px);top:calc(var(--safe-y) + 8px);z-index:51;background:#f6f3efe6;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:4px 10px;font:500 14px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
 #stageClock[data-pace=over]{border-color:#e2462c;box-shadow:inset 3px 0 0 #e2462c}#stageClock[data-pace=under]{box-shadow:inset 3px 0 0 #2e9d57}
-#stageNext{background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:4px 10px;font:14px/1.25 Inter,system-ui,sans-serif;pointer-events:none}
-@media(max-width:740px){
-  #stage.in-set.has-next{top:calc(var(--safe-y) + 64px)}
-  #stageStatus{align-items:flex-start;flex-direction:column;gap:4px}
-  #stageClock,#stageNext{max-width:100%;padding:3px 8px;font-size:13px}
-}
+#stageNext{position:fixed;left:calc(var(--safe-l) + 8px);bottom:calc(var(--safe-end) + 62px);z-index:51;max-width:min(70vw,520px);background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:6px 12px;font:15px/1.35 Inter,system-ui,sans-serif;pointer-events:none}
 #stageNext .sn-k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b645c}#stageNext .sn-key{font-weight:700;color:#c33620}#stageNext span{margin-left:4px}
 dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet){color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 12px 60px #0004;max-height:calc(var(--safe-h) - 24px);overflow:auto}
 dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet)::backdrop{background:#15100c88}
@@ -1003,9 +991,6 @@ dialog.tuner[data-state=ok] .tu-read{color:#2e9d57}
 .bi-drop{display:grid;gap:8px;border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;margin:10px 0;font-weight:600}.bi-drop.over{border-color:var(--acc);background:#e2462c0d}.bi-drop .row{justify-content:center}
 .bi-list{list-style:none;margin:8px 0;padding:0;max-height:min(52vh,560px);overflow:auto;border:1px solid var(--line);border-radius:12px}
 .bi-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}.bi-row:last-child{border-bottom:0}
-#biList{margin:0;padding:0;list-style:none}#biSets:not(:empty){border-bottom:1px solid var(--line);background:var(--card)}
-.bi-main,.bi-order{overflow-wrap:anywhere}.bi-order{grid-column:1/-1;margin:4px 0;padding-inline-start:24px}.bi-order span{font-size:12px;color:var(--mut);margin-left:6px}
-@media(max-width:680px){dialog.bulk{padding:12px;max-height:calc(var(--safe-h) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}dialog.bulk .bi-row{grid-template-columns:minmax(0,1fr);gap:8px}dialog.bulk .bi-ctl{justify-content:start}dialog.bulk #biReview>.row{display:grid;grid-template-columns:minmax(0,1fr)}dialog.bulk #biReview>.row .sp{display:none}dialog.bulk #biGo{grid-row:1;white-space:normal}}
 .bi-row[data-verdict=overslaan]{opacity:.7}.bi-ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .bi-badge{display:inline-block;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;margin-right:6px;background:#2e9d5722;color:light-dark(#1f6e3c,#7fd49d)}.bi-badge.dup{background:#e8a3202b;color:light-dark(#8a5a00,#f0c060)}.bi-badge.skip{background:var(--card);color:var(--mut)}
 .bi-file{overflow-wrap:anywhere}.bi-pre{grid-column:1/-1;max-height:260px;overflow:auto;margin:0;background:var(--card);border-radius:8px;padding:8px;font-size:12px}
@@ -1534,7 +1519,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 <div id="toast" role="status" hidden></div>
 <div id="stage" role="region" aria-label="Podium" tabindex="-1" hidden></div>
 <div id="stageBar" hidden><i></i></div>
-<div id="stageNav" hidden><div id="stageTools"><div id="setLead" hidden role="group" aria-label="Samen bladeren"></div><span id="stageP" aria-hidden="true"></span><div id="stageDots" hidden></div><akkoord-mascot id="stageMascot"></akkoord-mascot>
+<div id="stageNav" hidden><div id="stageTools"><span id="stageP" aria-hidden="true"></span><div id="stageDots" hidden></div><akkoord-mascot id="stageMascot"></akkoord-mascot>
   <span class="grp" title="Even transponeren, alleen op dit scherm (bovenop jouw weergave)"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>

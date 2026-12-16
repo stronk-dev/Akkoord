@@ -102,6 +102,8 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/recordings/takes", s.auth(s.recEnabled(s.clearTake)))
 	mux.Handle("POST /api/recordings/{id}/share", s.auth(s.recEnabled(s.shareRecording)))
 	mux.Handle("PUT /api/recordings/{id}/helpers", s.auth(s.recEnabled(s.setHelpers)))
+	mux.Handle("GET /api/recordings/{id}/changes", s.auth(s.recEnabled(s.recordingChanges)))
+	mux.Handle("POST /api/recordings/{id}/changes/seen", s.auth(s.recEnabled(s.reviewRecording)))
 	mux.Handle("POST /api/recordings/{id}/seen", s.auth(s.recEnabled(s.recordingSeen)))
 	mux.Handle("GET /api/recordings/unread", s.auth(s.recEnabled(s.unreadRecordings)))
 	mux.Handle("GET /api/recordings/caps", s.auth(s.recEnabled(s.recCaps)))
@@ -1014,7 +1016,14 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		rec = marksOnly(old, rec)
 		lv = store.Levels{}
 	}
-	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, q.Rev, rec, lv)
+	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, m.ID, q.Rev, rec, lv)
+	if err == nil || errors.Is(err, store.ErrStale) {
+		if visible, e := s.st.CanSee(r.Context(), m.Workspace.ID, cur, m.ID); e != nil {
+			err = e
+		} else if !visible {
+			err = store.ErrNotFound
+		}
+	}
 	switch {
 	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
 		writeErr(w, http.StatusConflict, "upload not complete")

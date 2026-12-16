@@ -253,7 +253,7 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 		"format": "akkoord-band-export", "version": 1, "exported_at": time.Now().Unix(), "exported_by": m.DisplayName,
 		"band": first(x.Docs["band"]), "members": x.Docs["members"], "songs": songs, "revisions": x.Docs["revisions"],
 		"setlists": x.Docs["setlists"], "events": x.Docs["events"], "played": x.Docs["played"],
-		"recordings": x.Docs["recordings"], "media": x.Docs["media"],
+		"recordings": x.Docs["recordings"], "recording_revisions": x.Docs["recording_revisions"], "media": x.Docs["media"],
 		"agreement": agreement, "resting": s.st.Resting(r.Context(), m.Workspace.ID),
 	})
 	if err := o.close(); err != nil {

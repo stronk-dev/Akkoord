@@ -80,6 +80,9 @@ func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Rec
 	if err != nil {
 		return 0, err
 	}
+	if err := snapshotEdit(ctx, tx, ws, id, by, false); err != nil {
+		return 0, err
+	}
 	if err := install(id); err != nil {
 		return 0, err
 	}
@@ -112,7 +115,7 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 		}
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',
-		peaks_json = ?, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
+		peaks_json = ?, audio_rev = rev + 1, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading'`,
 		t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take)
 	if err != nil {
@@ -122,6 +125,9 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 		return ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE recording_id=?`, take); err != nil {
+		return err
+	}
+	if err := snapshotEdit(ctx, tx, ws, take, 0, false); err != nil {
 		return err
 	}
 	if err := shiftMessages(ctx, tx, take, shift, t.Duration); err != nil {
@@ -166,16 +172,35 @@ func shiftMessages(ctx context.Context, tx *sql.Tx, rec int64, shift, length flo
 // UpdateTakeMeta saves a take's new name and chapter (title, song, markers)
 // when only those changed at the source: no new audio, rev + 1.
 func (s *Store) UpdateTakeMeta(ctx context.Context, ws, take int64, t Recording) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, chapters_json = ?, source_rev = ?, source_spec = ?, rev = rev + 1, updated_at = ?
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := snapshotEdit(ctx, tx, ws, take, 0, true); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE recordings SET name = ?, chapters_json = ?, source_rev = ?, source_spec = ?, rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND source_rev > 0`, t.Name, string(t.Chapters), t.SourceRev, t.SourceSpec, now(), ws, take)
-	return err
+	if err != nil {
+		return err
+	}
+	if err := snapshotEdit(ctx, tx, ws, take, 0, false); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // PublishTake shares a take uploaded from the browser with the band once it
 // is complete (a take is published the moment it exists).
 func (s *Store) PublishTake(ctx context.Context, ws, id int64) error {
 	t := now()
-	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET state = 'published', visibility = 'band', shared_at = ?, updated_at = ?,
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE recordings SET state = 'published', visibility = 'band', shared_at = ?, updated_at = ?,
 		batch_id = coalesce(batch_id, (SELECT b.id FROM publish_batches b WHERE b.source_id = recordings.source_id))
 		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state = 'draft'`, t, t, ws, id)
 	if err != nil {
@@ -184,7 +209,10 @@ func (s *Store) PublishTake(ctx context.Context, ws, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrConflict
 	}
-	return nil
+	if err := snapshotEdit(ctx, tx, ws, id, 0, false); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetKept marks a recording "Bewaard" (or not). Not part of the edit

@@ -37,6 +37,7 @@ import { reanchor, closeEdges, type Doc as TDoc } from '../music/timeline.ts';
 import { addMark, removeMark, stepMark, snapPoints, snap, loopRange, orderTakes, orderSongTakes, takeKey, votesByTake, LOOP_SPEEDS, type TakeVote, type Mark } from '../music/recmarks.ts';
 import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from './recdecode.ts';
 import * as P from './recplayer.ts';
+import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
 import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
@@ -996,6 +997,7 @@ function playerHtml(r: Rec) {
   const marks = (r.take || loose) && ch0 ? marksHtml(ch0, 0) : '';
   return `
     <div class="rhead">
+      <div class="rc-badge"></div>
       <h2>${nameHtml(nameOf(r), 'span')}${loose ? ` ${kindChip(r)}${r.visibility === 'private' ? ' <span class="rbadge own">Eigen ronde</span>' : ''}${r.own_work ? ' <span class="rchip" data-tip="Eigen werk: de band maakte dit zelf">Eigen werk</span>' : ''}` : src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}${r.take && r.aanhang && full() ? ' <span class="rbadge" id="rAanhang">Voor aanhang</span>' : ''}${r.take && r.band_page ? ` <span class="rbadge" id="rBandPage" data-tip="Staat op de bandpagina (Band, Profiel)">${r.band_page === 'public' ? 'Openbaar op de bandpagina' : 'Op de bandpagina'}</span>` : ''}</h2>
       <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
       ${loose ? `<p class="small">${r.song ? `${icon('note')} Hoort bij <a href="/liedjes/${r.song}">${esc(songTitle(r.song) || r.song_title || 'het liedje')}</a>` : 'Nog bij geen liedje.'}${factsOf(r.song) ? ` · ${esc(factsOf(r.song))}` : ''}</p>` : ''}
@@ -1170,7 +1172,36 @@ function drawJobs() { const el = document.getElementById('rJobs'); if (el && cur
 
 const exRec = (r: Rec): ExRec => ({ id: r.id, name: takeLine(nameOf(r)), day: r.day, size: r.size, type: r.type, duration: dur(), chapters: r.chapters.map(c => ({ ...c, title: takeLine(chName(c)) })), skips: r.skips, short: r.short ?? null, file: ups.get(r.id)?.file, srv: caps.ffmpeg });
 
+// Only a clean, still-current head may be reverted. The regular PUT validates
+// permissions, marker bounds, links and the revision. Never offer to force a
+// failed inverse through a conflict dialog.
+function mountReview() {
+  checkReview();
+  const el=document.querySelector<HTMLElement>('#rnRec .rc-badge'), r=cur;
+  if (!el || !r) return;
+  const who=owner();
+  const current=()=>cur===r && active() && owner()===who;
+  const canReview=()=>!saving && !dirty && !unresolved;
+  void changeBadge(el,r,{
+    current,canReview,title:songTitle,
+    play:doc=>toP({...r,...doc}),
+    save:async (doc,rev)=>{
+      if(!current() || !canReview() || rev!==r.rev)return false;
+      const res=await api<Rec>('PUT','/api/recordings/'+r.id,bodyOf({...r,...doc,rev},false),true);
+      if(!res.ok){
+        toast(res.status===409?'De opname is intussen gewijzigd. Open de wijzigingen opnieuw.':'Terugzetten is niet gelukt. Controleer of de wijzigingen nog bij elkaar passen.',6500);
+        return false;
+      }
+      if(current() && canReview() && r.rev===rev){
+        Object.assign(r,res.j,{peaks:res.j.peaks?.length?res.j.peaks:r.peaks});
+        resetHistory();redraw();libChanged();
+      }
+      return true;
+    }
+  });
+}
 function drawMain() {
+  checkReview();
   const m = document.getElementById('rMain');
   if (!m) return;
   $('vRec').classList.toggle('has-rec', !!(cur || newForm || nightCur || albumKey));
@@ -1214,10 +1245,11 @@ function drawNight(m: HTMLElement) {
   const slot = $('rnRec');
   slot.hidden = !cur;
   if (!cur) { slot.innerHTML = ''; return }
-  if (editing) { const ed = $('recEd'); if (ed.parentElement !== slot) { slot.innerHTML = ''; slot.append(ed); requestAnimationFrame(() => slot.scrollIntoView({ block: 'start' })) } return }
+  if (editing) { mountReview(); const ed = $('recEd'); if (ed.parentElement !== slot) { slot.innerHTML = ''; slot.append(ed); requestAnimationFrame(() => slot.scrollIntoView({ block: 'start' })) } return }
   slot.innerHTML = `${recBarHtml(cur, nightCur)}<div class="rn-body" id="rnBody">${cur.state === 'uploading' ? uploadingHtml(cur) : playerHtml(cur)}</div>`;
   if (cur.state === 'uploading') { const u = ups.get(cur.id); if (u) upProgress(u); anProgress(cur.id); return }
   anProgress(cur.id);
+  mountReview();
   setupCanvas();
   tickUI();
   const mf = m.querySelector<HTMLInputElement>('[data-mkf] input'); if (mf) mf.focus();
@@ -1302,6 +1334,7 @@ function showEditor() {
   if (!cur) return;
   if (!dayEvents.has(cur.day)) void fillEvents(cur);
   openStudio();
+  mountReview();
 }
 /** The planner's events for r's day reach the editor's Afspraak list, unless the day changed meanwhile. */
 async function fillEvents(r: Rec) {
@@ -2167,7 +2200,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   }
 }
 
-const CSS = `${EDITION_CSS}${TRACKS_CSS}
+const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 #sRecs .sp-box{margin-top:18px}#sRecs .sp-l{display:block;list-style:none;margin:0;padding:0}
 #sRecs .sp-t .sr-a{display:flex;justify-content:flex-end}#sRecs .sp-t .sr-a .sm{width:auto;padding:0 8px}
 .rl-grid>.rl-s{grid-column:1/-1}
@@ -2514,6 +2547,7 @@ export function initRecordings() {
       for (const u of ups.values()) { u.failed = true; URL.revokeObjectURL(u.url) }
       ups.clear(); list = []; cur = null; nightCur = null; nightUrl = false; groupHi = 0; libFor = ''; P.closePlayer(); closeStudio();
       document.querySelectorAll<HTMLDialogElement>('.rec-decision').forEach(d => d.close());
+      checkReview();
       if (active()) { drawMain(); drawLibrary(); libFor = owner(); void reloadLibrary() }
     }
     identity = owner(); refreshRecBadge();
@@ -2531,7 +2565,7 @@ export function initRecordings() {
       }
       return;
     }
-    if (e.type !== 'changed' || e.topic !== 'recordings') return;
+    if (e.type !== 'changed' || e.topic !== 'recordings' || e.path?.endsWith('/changes/seen')) return;
     listAt = 0;
     if (!app.me) return;
     if (e.path && /^\/api\/recordings\/\d+\/share$/.test(e.path) && e.member !== app.me.id) {

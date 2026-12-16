@@ -34,7 +34,7 @@ type TrackMeta struct {
 // eigen-werk tick, its name) and links its chapters to the song for a home
 // take (unlinks them for a track). A session keeps its chapters. The song
 // must be checked by the caller; rev + 1.
-func (s *Store) SetTrack(ctx context.Context, ws, id int64, t TrackMeta) (Recording, error) {
+func (s *Store) SetTrack(ctx context.Context, ws, id, author int64, t TrackMeta) (Recording, error) {
 	cur, err := s.Recording(ctx, ws, id)
 	if err != nil {
 		return cur, err
@@ -66,11 +66,30 @@ func (s *Store) SetTrack(ctx context.Context, ws, id int64, t TrackMeta) (Record
 	if t.Kind != KindSession {
 		part, event, setlist = nil, nil, nil // a loose recording is no night's
 	}
-	_, err = s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, kind = ?, song_id = ?, stem_group = ?, stem_label = ?, own_work = ?,
-		chapters_json = ?, part = ?, event_id = ?, setlist_id = ?, rev = rev + 1, updated_at = ?, version_id = ?
-		WHERE workspace_id = ? AND id = ? AND parent_id IS NULL AND source_rev = 0`,
-		t.Name, t.Kind, nullable(t.Song), nullable(t.StemGroup), t.StemLabel, t.OwnWork, chapters, part, event, setlist, now(), nullable(t.Version), ws, id)
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
+		return cur, err
+	}
+	defer tx.Rollback()
+	if err := snapshotEdit(ctx, tx, ws, id, 0, true); err != nil {
+		return cur, err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, kind = ?, song_id = ?, stem_group = ?, stem_label = ?, own_work = ?,
+		chapters_json = ?, part = ?, event_id = ?, setlist_id = ?, rev = rev + 1, updated_at = ?, version_id = ?
+		WHERE workspace_id = ? AND id = ? AND parent_id IS NULL AND source_rev = 0 AND rev=?`,
+		t.Name, t.Kind, nullable(t.Song), nullable(t.StemGroup), t.StemLabel, t.OwnWork, chapters, part, event, setlist, now(), nullable(t.Version), ws, id, cur.Rev)
+	if err != nil {
+		return cur, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return cur, err
+	} else if n != 1 {
+		return cur, ErrStale
+	}
+	if err := snapshotEdit(ctx, tx, ws, id, author, false); err != nil {
+		return cur, err
+	}
+	if err := tx.Commit(); err != nil {
 		return cur, err
 	}
 	return s.Recording(ctx, ws, id)

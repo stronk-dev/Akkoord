@@ -9,21 +9,12 @@
     ]
   },
   {
-    "id": "2026-12-16-podium-volgen",
+    "id": "2026-12-16-opnamewijzigingen",
     "date": "2026-12-16",
-    "title": "Samen door de setlijst",
+    "title": "Hoor wat er in een opname is veranderd",
     "items": [
-      "Open dezelfde setlijst in Podium. Eén muzikant kiest Leiden en de rest kan volgen met de eigen weergave en transpositie.",
-      "Blader zelf om het volgen te pauzeren. Kies Weer volgen om terug te springen naar waar de band is."
-    ]
-  },
-  {
-    "id": "2026-12-16-liedjes-verhuizen",
-    "date": "2026-12-16",
-    "title": "Neem je setlijsten mee naar Akkoord",
-    "items": [
-      "Ga naar Liedjes → + Liedje → Hele map of zip. Kies een BandHelper-tabel als CSV of tabbestand, of de losse liedjes en lijsten in een OnSong-back-up. Wat alleen in de OnSong-database staat, moet je apart exporteren.",
-      "Bekijk de volgorde en controleer welke nummers al bij de band staan. Jij kiest wat je toevoegt. Als een nummer niet eenduidig te koppelen is, slaan we de hele setlijst over."
+      "Kies Wijzigingen bekijken bij de opname of in de editor. Je ziet wie een grens verschoof, een stuk oversloeg of een liedje anders noemde. Met Voor en Na beluister je hetzelfde stukje zoals het toen en nu klinkt.",
+      "Zet één wijziging terug zonder de andere te verliezen. Met Klaar of Alles gezien werk je je eigen lijst bij. Als je het venster alleen sluit, kun je er later op terugkomen."
     ]
   },
   {
