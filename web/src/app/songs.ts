@@ -20,7 +20,7 @@ import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
 import { rightsInto } from './rights.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
-import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
+import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -1548,6 +1548,18 @@ function chordFromEvent(e: Event): { sym: string; sec: string | null } | null {
   return null;
 }
 
+/** The + Liedje menu: the four ways to add a song. Each runs the button it
+ *  stands for, so availability (signed in: lookup and bulk) stays theirs. */
+function addItems(): CtxItem[] {
+  const via = (id: string) => () => $(id).click();
+  return [
+    ...($('sLookup').hidden ? [] : [{ label: 'Opzoeken', icon: 'search', hint: 'Artiest en titel; tekst en akkoorden ophalen, eerst een voorbeeld', run: via('sLookup') }]),
+    { label: 'Leeg liedblad', icon: 'pencil', hint: 'Zelf schrijven of overtikken', run: via('sNew') },
+    { label: 'Plakken of bestand', icon: 'page', hint: 'Tekst, ChordPro of audio van één liedje', run: via('sImport') },
+    ...($('sBulk').hidden ? [] : [{ label: 'Hele map of zip', icon: 'archive', hint: 'Al je liedjes in één keer naar de band (verhuizen)', run: via('sBulk') }]),
+  ];
+}
+
 function bind() {
   $('sList').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
@@ -1561,6 +1573,7 @@ function bind() {
   });
   $('sFind').addEventListener('input', drawList);
   $('sNew').onclick = () => create(NEW_SONG);
+  $('sAdd').onclick = () => menu($('sAdd'), addItems(), 'Liedje toevoegen');
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); drawPanes();
   bindMatrix();

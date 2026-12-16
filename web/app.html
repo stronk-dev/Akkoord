@@ -302,9 +302,8 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 .dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
 .st-suggestie{background:#d9a400}.st-oefenen{background:var(--sup)}.st-klaar{background:#2f9e44}.st-uitzoeken{background:var(--mut)}
 .song{display:flex;flex-direction:column;min-height:0}
-.song-create{display:flex;gap:5px;flex-wrap:wrap}
-.song-create button{flex:1;min-width:0;padding:4px;font-size:13px}
-.song-create #sLookup{flex-basis:100%;font-size:15px}
+.song-create{display:flex}
+.song-create #sAdd{flex:1;justify-content:center;gap:6px;font-size:15px}
 .slist #sFind{flex:none}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .stitle{display:flex;flex-direction:column;flex:1;min-width:0}
@@ -1177,11 +1176,15 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 <main>
   <div class="view" id="vSongs" data-mode="read">
     <aside class="slist" aria-label="Liedjes">
-      <div class="song-create" role="group" aria-label="Liedje toevoegen">
+      <div class="song-create">
+      <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map"><span data-ic="plus"></span> Liedje</button>
+      <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->
+      <span hidden>
       <button class="pri" id="sLookup" hidden data-tip="Begin met artiest en titel. Bekijk het voorbeeld voordat je iets bewaart."><span data-ic="search"></span> Liedje zoeken</button>
       <button id="sNew" data-tip="Begin met een leeg liedblad">Zelf schrijven</button>
       <button id="sImport" data-tip="Plak tekst of kies een tekst- of audiobestand">Importeren</button>
       <button id="sBulk" hidden data-tip="Een map of zip met ChordPro, OnSong, tekst en PDF’s in één keer naar de band"><span data-ic="upload"></span> Verhuizen naar Akkoord</button>
+      </span>
       </div>
       <input id="sFind" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off">
       <div class="row" id="sFilter"></div>
