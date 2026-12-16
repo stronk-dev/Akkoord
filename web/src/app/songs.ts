@@ -1327,8 +1327,9 @@ const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'l
 function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
-  if (e) return { key: songKey(), body: e.body, editable: false };
-  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined };
+  const st = !$('stage').hidden ? viewSemis : 0; // the stage's own transpose: the audio is not shifted (Meespelen says so)
+  if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, semis: e.transpose + st };
+  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined, semis: st };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number) {
