@@ -327,31 +327,51 @@ func (s *Store) DecidePlein(ctx context.Context, a Actor, id int64, approve bool
 	return s.PleinByID(ctx, id)
 }
 
-// UpdatePlein: an admin changes a plein's title, about, audience or state
-// (open / gesloten). Empty strings keep the current value.
-func (s *Store) UpdatePlein(ctx context.Context, a Actor, id int64, in PleinIn, state string) (Plein, error) {
+// EditPlein saves a plein's title, about, kind, region, audience and state
+// as given (the caller merged them with the current values and checked who
+// may change what: server/pleinen.go). State may only move between open and
+// gesloten, or stay. Every change is a line in the plein's log ("titel
+// gewijzigd van X naar Y"); audit also writes the admin log.
+func (s *Store) EditPlein(ctx context.Context, a Actor, id int64, in PleinIn, state string, audit bool) (Plein, error) {
 	p, err := s.PleinByID(ctx, id)
 	if err != nil {
 		return p, err
 	}
-	if in.Title == "" {
-		in.Title = p.Title
-	}
-	if in.Audience == "" {
-		in.Audience = p.Audience
-	}
 	if state == "" {
 		state = p.State
 	}
-	in.Kind, in.Region = p.Kind, p.Region
-	if in.About == "" {
-		in.About = p.About
-	}
-	if err := validPlein(in); err != nil || (state != PleinOpen && state != PleinClosed && state != p.State) {
+	if err := validPlein(in); err != nil || (state != p.State && (state != PleinOpen && state != PleinClosed || (p.State != PleinOpen && p.State != PleinClosed))) {
 		return p, ErrPlein
 	}
+	var changes []string
+	if in.Title != p.Title {
+		changes = append(changes, "titel gewijzigd van “"+p.Title+"” naar “"+in.Title+"”")
+	}
+	if in.About != p.About {
+		switch {
+		case in.About == "":
+			changes = append(changes, "omschrijving weggehaald")
+		case p.About == "":
+			changes = append(changes, "omschrijving: “"+in.About+"”")
+		default:
+			changes = append(changes, "omschrijving gewijzigd van “"+p.About+"” naar “"+in.About+"”")
+		}
+	}
+	if in.Kind != p.Kind || in.Region != p.Region {
+		changes = append(changes, "soort gewijzigd naar "+strings.TrimSpace(in.Kind+" "+in.Region))
+	}
+	if in.Audience != p.Audience {
+		changes = append(changes, "voor "+in.Audience+" (was "+p.Audience+")")
+	}
+	if state != p.State {
+		changes = append(changes, map[bool]string{true: "gesloten", false: "weer geopend"}[state == PleinClosed])
+	}
+	if len(changes) == 0 {
+		return p, nil
+	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE pleinen SET title = ?, about = ?, audience = ?, state = ? WHERE id = ?`, in.Title, in.About, in.Audience, state, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE pleinen SET title = ?, about = ?, kind = ?, region = ?, audience = ?, state = ? WHERE id = ?`,
+			in.Title, in.About, in.Kind, in.Region, in.Audience, state, id); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE space_id = ?`, in.Title, p.space); err != nil {
@@ -360,11 +380,14 @@ func (s *Store) UpdatePlein(ctx context.Context, a Actor, id int64, in PleinIn, 
 		if _, err := tx.ExecContext(ctx, `UPDATE spaces SET name = ? WHERE id = ?`, in.Title, p.space); err != nil {
 			return err
 		}
-		detail := in.Audience + " " + state
+		detail := strings.Join(changes, "; ")
 		if err := s.logPlein(ctx, tx, id, a.Account, a.Name, "bijgewerkt", 0, detail, ""); err != nil {
 			return err
 		}
-		return s.logTx(ctx, tx, a, "plein-update", in.Title, detail)
+		if audit {
+			return s.logTx(ctx, tx, a, "plein-update", in.Title, detail)
+		}
+		return nil
 	})
 	if err != nil {
 		return p, err
