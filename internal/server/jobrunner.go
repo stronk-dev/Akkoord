@@ -49,7 +49,13 @@ func newJobRunner(s *server) *jobRunner {
 		timeout: func(d float64) time.Duration { return jobBaseTimeout + 2*time.Duration(d*float64(time.Second)) }}
 }
 
-func (j *jobRunner) close() { j.stop(); j.wg.Wait() }
+func (j *jobRunner) close() {
+	j.stop()
+	if j == j.s.jobs && j.s.parts != nil {
+		j.s.parts.close()
+	}
+	j.wg.Wait()
+}
 func (j *jobRunner) signal() {
 	select {
 	case j.wake <- struct{}{}:
@@ -110,7 +116,12 @@ func (j *jobRunner) of(id int64) []jobView {
 
 // Foreign keys remove queue entries on subject deletion. When audio is
 // replaced the store removes the old entries inside the replacement tx.
-func (j *jobRunner) forget(rec int64)     { j.cancelSubject(rec, 0) }
+func (j *jobRunner) forget(rec int64) {
+	j.cancelSubject(rec, 0)
+	if j == j.s.jobs && j.s.parts != nil {
+		j.s.parts.cancelSubject(rec, 0)
+	}
+}
 func (j *jobRunner) forgetMedia(id int64) { j.cancelSubject(0, id) }
 func (j *jobRunner) cancelSubject(rec, media int64) {
 	j.mu.Lock()
@@ -126,10 +137,11 @@ func (j *jobRunner) work() {
 	// between claims so a slow bucket cannot monopolize the worker.
 	var nextSweep time.Time
 	for j.ctx.Err() == nil {
-		if j.s.remote != nil && time.Now().After(nextSweep) {
+		if j == j.s.jobs && j.s.remote != nil && time.Now().After(nextSweep) {
 			nextSweep = time.Now().Add(time.Minute)
 			j.place(0)
 			j.s.cleanRetired(j.ctx)
+			j.s.cleanRetiredParts(j.ctx, true)
 		}
 		claim, err := j.runner.Claim(j.ctx)
 		if err == nil {
@@ -185,6 +197,8 @@ func (j *jobRunner) execute(c store.Job) {
 	var err error
 	if q.Kind == "storage" {
 		err = j.s.runStorage(ctx, q)
+	} else if q.Kind == "parts" {
+		err = j.s.runParts(ctx, c, q)
 	} else if q.media != 0 {
 		err = j.s.runMediaJob(ctx, q)
 	} else {
@@ -202,9 +216,16 @@ func (j *jobRunner) execute(c store.Job) {
 		j.mu.Lock()
 		q.State, q.Progress = "done", 1
 		j.mu.Unlock()
+	} else if q.Kind == "parts" && errors.Is(err, store.ErrStale) {
+		// A policy move won the race to install. Re-read the current
+		// placement on the next attempt without charging a model failure.
+		finish = j.runner.Yield(j.ctx, c, time.Second)
+		j.mu.Lock()
+		q.State, q.Progress = "queued", 0
+		j.mu.Unlock()
 	} else {
 		msg := jobError(err)
-		retry := !errors.Is(err, errGone) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, store.ErrLease) && !errors.Is(err, store.ErrStale)
+		retry := !errors.Is(err, errFakeInput) && !errors.Is(err, errGone) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, store.ErrLease) && !errors.Is(err, store.ErrStale)
 		finish = j.runner.Fail(j.ctx, c, msg, retry)
 		if finish == nil {
 			j.mu.Lock()
@@ -229,11 +250,21 @@ func (j *jobRunner) execute(c store.Job) {
 		j.s.mediaJobDone(q, err)
 	} else {
 		j.s.publishJob(q, true)
+		if q.Kind == "parts" {
+			return
+		}
 		if err == nil {
 			j.s.publishChanged(q.ws, q.Recording)
 		}
 	}
 	j.s.sweepRenders()
+}
+
+func (s *server) retryKinds() []string {
+	if s.parts != nil {
+		return append(slices.Clone(s.jobs.kinds), "parts")
+	}
+	return s.jobs.kinds
 }
 
 func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
@@ -242,8 +273,9 @@ func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	kinds := s.retryKinds()
 	for i := range rows {
-		rows[i].Retry = rows[i].Retry && slices.Contains(s.jobs.kinds, rows[i].Kind)
+		rows[i].Retry = rows[i].Retry && slices.Contains(kinds, rows[i].Kind)
 	}
 	writeJSON(w, http.StatusOK, rows)
 }
@@ -253,7 +285,7 @@ func (s *server) adminRetryJob(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := s.st.RetryJob(r.Context(), id, s.actor(r), s.jobs.kinds)
+	err := s.st.RetryJob(r.Context(), id, s.actor(r), s.retryKinds())
 	if errors.Is(err, store.ErrStale) {
 		writeErr(w, 409, "cannot retry")
 		return
@@ -263,6 +295,9 @@ func (s *server) adminRetryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.jobs.signal()
+	if s.parts != nil {
+		s.parts.signal()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

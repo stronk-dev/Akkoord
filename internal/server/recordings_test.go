@@ -47,8 +47,9 @@ func setupRec(t *testing.T, max int64) (*httptest.Server, *store.Store, string) 
 	}
 	t.Cleanup(func() { conn.Close() })
 	dir := filepath.Join(t.TempDir(), "recordings")
-	ts := httptest.NewServer(New(conn, WithRecordings(dir, max)))
-	t.Cleanup(ts.Close)
+	h := New(conn, WithRecordings(dir, max)).(Handler)
+	ts := httptest.NewServer(h)
+	t.Cleanup(func() { ts.Close(); h.Close() })
 	return ts, &store.Store{DB: conn}, dir
 }
 

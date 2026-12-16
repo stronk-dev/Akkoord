@@ -21,6 +21,7 @@ type JobSpec struct {
 type JobInput struct {
 	By  int64 `json:"by,omitempty"`
 	Rev int64 `json:"rev,omitempty"`
+	Gen int64 `json:"gen,omitempty"`
 }
 type Job struct {
 	JobSpec
@@ -40,6 +41,7 @@ type Runner interface {
 	Heartbeat(context.Context, Job) error
 	Complete(context.Context, Job, int64) error
 	Fail(context.Context, Job, string, bool) error
+	Yield(context.Context, Job, time.Duration) error
 }
 
 type LocalRunner struct {
@@ -123,7 +125,7 @@ func (r LocalRunner) Claim(ctx context.Context) (Job, error) {
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2)<?4
  AND q.kind IN (`+kinds+`)
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
- q.media_id IS NOT NULL, q.created_at,q.id LIMIT 1) RETURNING `+jobColumns, args...))
+ q.priority DESC, q.media_id IS NOT NULL, q.created_at,q.id LIMIT 1) RETURNING `+jobColumns, args...))
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return j, err
 	}
@@ -157,6 +159,12 @@ func (r LocalRunner) Complete(ctx context.Context, j Job, result int64) error {
 }
 func (r LocalRunner) Fail(ctx context.Context, j Job, msg string, retry bool) error {
 	return r.finish(ctx, j, failJob, msg, retry, MaxJobAttempts)
+}
+
+// Yield releases a lease without charging a failure. The next claim still
+// has a new attempt number, fencing a late completion by this worker.
+func (r LocalRunner) Yield(ctx context.Context, j Job, delay time.Duration) error {
+	return r.finish(ctx, j, `updated_at=?1,state='queued',runner_id='',lease_until=0,not_before=?1+?2,error=''`, max(0, delay.Milliseconds()))
 }
 
 type leaseKey struct{}
@@ -201,7 +209,7 @@ func CommitJobOutput(ctx context.Context, db *sql.DB, apply func(*sql.Tx) error)
 }
 
 func (s *Store) RecordingJobs(ctx context.Context, id, after int64) ([]Job, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE recording_id=? AND kind!='storage' AND (updated_at>=? OR state IN ('queued','leased')) ORDER BY id`, id, after)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE recording_id=? AND kind NOT IN ('storage','parts') AND (updated_at>=? OR state IN ('queued','leased')) ORDER BY id`, id, after)
 	if err != nil {
 		return nil, err
 	}
