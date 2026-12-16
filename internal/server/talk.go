@@ -258,6 +258,10 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	people := slices.DeleteFunc(slices.Clone(req.People), func(id int64) bool { return id == m.ID })
+	// In a space other bands read along: the trust rules apply (trust.go).
+	if req.Space != 0 && !s.st.BeheerSpace(r.Context(), req.Space) && !s.allowSocialText(w, r, t.Title+"\n"+text) {
+		return
+	}
 	if !s.allowPost(w, m) {
 		return
 	}
@@ -581,6 +585,10 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		msg.Card = raw
 	}
+	// In a space other bands read along: the trust rules apply (trust.go).
+	if c.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), c.Space) && !s.allowSocialText(w, r, text) {
+		return
+	}
 	if !s.allowPost(w, m) {
 		return
 	}
@@ -642,6 +650,11 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "text required")
 		return
+	}
+	if old, err := s.st.Message(r.Context(), member(r), id); err == nil {
+		if cv, err := s.st.Conv(r.Context(), member(r), old.Conv); err == nil && cv.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), cv.Space) && !s.allowSocialText(w, r, text) {
+			return
+		}
 	}
 	c, err := s.st.EditMessage(r.Context(), member(r), id, text)
 	if err != nil {

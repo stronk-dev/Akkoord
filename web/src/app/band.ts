@@ -19,7 +19,7 @@ import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number }
 export type BandTab = 'profiel' | 'leden' | 'instellingen';
 
@@ -75,7 +75,7 @@ function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><span class="mem">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
       <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></span>
-    <span class="mtier" data-slot="tier">${tierControl(m)}</span>
+    <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
     ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
 }
 
@@ -306,6 +306,13 @@ export function initBand() {
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.matches('[data-tier-of]')) { setTier(t as unknown as HTMLSelectElement); return }
+    if (t.matches('[data-minor-of]')) {
+      const id = +t.dataset.minorOf!, m = members.find(x => x.id === id);
+      const r = await api('PUT', `/api/members/${id}/minor`, { on: t.checked });
+      if (!r.ok) { t.checked = !t.checked; toast('Wijzigen lukte niet.', 4000, 'shake'); return }
+      if (m) { m.minor = t.checked; toast(t.checked ? `${m.name} staat nu als jonger dan 16: niet vindbaar en geen contact van buiten jullie bands.` : `${m.name} staat niet meer als jonger dan 16.`, 5000, 'nod') }
+      return;
+    }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
     if (t.id === 'bLogoFile') {
       const f = t.files?.[0]; t.value = '';

@@ -59,6 +59,9 @@ var personalRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen", "POST /api/reclaims/{id}/cancel",
+	// Ik → Privacy (trust.go): the person's own blocks, contact settings and requests.
+	"GET /api/me/privacy", "PUT /api/me/privacy", "GET /api/person-blocks", "POST /api/person-blocks", "DELETE /api/person-blocks/{member}",
+	"GET /api/contact", "DELETE /api/contact/{id}",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -78,6 +81,8 @@ var aanhangRoutes = []string{
 	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
 	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
+	// Melden (trust.go): what aanhang can read, they can report.
+	"POST /api/reports",
 }
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
@@ -91,6 +96,7 @@ var lidOnly = []string{
 	"PUT /api/spaces/{id}/items/{item}/copyable",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
+	"PUT /api/members/{id}/minor", // "jonger dan 16" (trust.go)
 }
 
 var (

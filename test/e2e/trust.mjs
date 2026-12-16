@@ -1,0 +1,158 @@
+// Browser test of the trust layer (docs/DESIGN.md §10.5, docs/social/04):
+// contact requests (a new account is refused; beheer lifts the probation in
+// /beheer; a request is accepted into a shared space, another ignored, a third
+// blocked, none of which the sender can tell apart); a new account cannot post
+// a link in a shared space; Melden with picked earlier messages → the report in
+// /beheer → Verbergen → the author gets the explanation and the message shows
+// as hidden; the "jonger dan 16" mark on Band → Leden takes a member off the
+// band card; admin routes are 404 for others.
+// usage: node test/e2e/trust.mjs <baseURL> <Wolven invite> <Kraaien invite> <Uilen invite> <Wolven direct> <Wolven direct> <akkoord binary> <db>
+import { execFileSync } from 'node:child_process';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, INV_W, INV_K, INV_U, DIR_W1, DIR_W2, BIN, DB] = process.argv.slice(2);
+const page = () => newPage(BASE);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
+const toast = (p, re) => p.until(`const t=document.getElementById('toast');return t&&${re}.test(t.textContent)&&t.textContent`);
+const privacy = p => p.ev(`return (await fetch('/api/me/privacy')).json()`);
+
+/** Open the Wolven band card and send a contact request to `who` from the UI. */
+async function contact(p, band, who, text) {
+  await p.go(`/overleg/band/${band}`);
+  await p.until(`return [...document.querySelectorAll('#tCardPeople [data-person]')].some(li=>li.textContent.includes(${JSON.stringify(who)}))`);
+  await p.ev(`[...document.querySelectorAll('#tCardPeople [data-person]')].find(li=>li.textContent.includes(${JSON.stringify(who)})).querySelector('[data-a=contact]').click()`);
+  await p.until(`return !!document.querySelector('#tContact textarea')`);
+  await p.type('#tContact textarea', text);
+  await p.ev(`document.getElementById('tContact').requestSubmit()`);
+}
+
+try {
+  const A = await page(), J = await page(), M = await page(), K = await page(), U = await page();
+  await A.join(INV_W, 'Anna');
+  await J.join(DIR_W1, 'Joris');
+  await M.join(DIR_W2, 'Mia');
+  await K.join(INV_K, 'Kees');
+  await U.join(INV_U, 'Uma');
+  cli('grant', '-account', acct('Anna'));
+
+  // ---- Wolven is listed; Joris, Mia and Anna choose to be findable ----
+  check((await call(A, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk' })).status === 200, 'setup: Wolven is in the band directory');
+  await J.go('/ik/privacy');
+  check(await J.until(`return document.getElementById('vIk').classList.contains('active')&&!!document.getElementById('pvFind')`), 'Ik → Privacy opens at /ik/privacy');
+  check(await J.ev(`return !!document.getElementById('pvProbation')`), 'Privacy: a new account sees its probation');
+  await J.ev(`const c=document.getElementById('pvFind');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await J.until(`return (await (await fetch('/api/me/privacy')).json()).privacy.findable`), 'Privacy: Joris makes himself findable');
+  await call(M, 'PUT', '/api/me/privacy', { findable: true });
+  await call(A, 'PUT', '/api/me/privacy', { findable: true });
+
+  // ---- probation: Kees (new) cannot send a request; beheer lifts it in /beheer ----
+  await contact(K, 1, 'Joris', 'Hoi Joris, wij zoeken een bassist.');
+  check(await toast(K, /proeftijd/), 'probation: a new account cannot send a contact request (it says why)', await K.ev(`return document.getElementById('toast')?.textContent`));
+  check((await privacy(J)).incoming.length === 0, 'probation: nothing reached Joris');
+  await A.go('/beheer');
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=beheerders]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=beheerders]').click()`);
+  await A.until(`return !!document.getElementById('admAcctQ')`);
+  await A.type('#admAcctQ [name=q]', 'Kees');
+  await A.ev(`document.getElementById('admAcctQ').requestSubmit()`);
+  check(await A.until(`return !!document.querySelector('#admAccts [data-lift]')&&document.querySelector('#admAccts [data-trust]')?.textContent.includes('proeftijd')`), 'beheer: the account shows its probation', await A.ev(`return document.getElementById('admAccts')?.textContent`));
+  await A.ev(`document.querySelector('#admAccts [data-lift]').click()`);
+  check(await A.until(`return !document.querySelector('#admAccts [data-lift]')`), 'beheer: Proeftijd opheffen');
+
+  // ---- request → accept: a shared space with the request as first message ----
+  await contact(K, 1, 'Joris', 'Hoi Joris, wij zoeken een bassist.');
+  check(await toast(K, /Verstuurd/), 'contact: Kees sends Joris a request');
+  await J.go('/ik/privacy');
+  check(await J.until(`return document.querySelector('#pvIn')?.textContent.includes('Kees · Kraaien')&&document.querySelector('#pvIn').textContent.includes('bassist')`), 'contact: Joris sees the request under Ik → Privacy');
+  check(await J.until(`return [...document.querySelectorAll('#secAlerts [data-kind=contact_request]')].length>0`), 'contact: Joris gets a notice');
+  await J.ev(`document.querySelector('#pvIn [data-pv=accept]').click()`);
+  const sp = await J.until(`return /^\\/overleg\\/ruimte\\/(\\d+)/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
+  check(!!sp, 'accept: Joris lands in a new shared space', await J.ev(`return location.pathname`));
+  const conv = await J.until(`return (await (await fetch('/api/convs?space=${sp}&kind=channel')).json())?.[0]?.id`);
+  const first = await J.until(`return (await (await fetch('/api/convs/${conv}/messages')).json()).messages?.[0]?.body`);
+  check(/bassist/.test(first || ''), 'accept: the request is the first message of the space', first);
+
+  // ---- probation: Joris (still new) cannot post a link in the shared space ----
+  await J.go(`/overleg/${conv}`);
+  await J.until(`return !!document.querySelector('.cvf textarea')`);
+  await J.type('.cvf textarea', 'Kijk eens https://example.com/demo');
+  await J.ev(`document.querySelector('.cvf').requestSubmit()`);
+  check(await toast(J, /proeftijd/), 'probation: a new account cannot post a link in a shared space', await J.ev(`return document.getElementById('toast')?.textContent`));
+  const msgs = await J.ev(`return (await (await fetch('/api/convs/${conv}/messages')).json()).messages.map(m=>m.body)`);
+  check(!msgs.some(b => b.includes('example.com')), 'probation: the link was not posted', msgs);
+
+  // ---- ignore: Uma asks Anna; Anna ignores; Uma's side looks unchanged ----
+  cli('trust', '-account', acct('Uma'), '-lift-probation');
+  await contact(U, 1, 'Anna', 'Hallo Anna, zin in een jam?');
+  check(await toast(U, /Verstuurd/), 'contact: Uma sends Anna a request');
+  await A.go('/ik/privacy');
+  await A.until(`return !!document.querySelector('#pvIn [data-pv=ignore]')`);
+  await A.ev(`document.querySelector('#pvIn [data-pv=ignore]').click()`);
+  check(await A.until(`return !document.querySelector('#pvIn [data-pv=ignore]')`), 'ignore: the request is gone for Anna');
+  const uo = (await privacy(U)).outgoing;
+  check(uo.length === 1 && uo[0].state === 'pending', 'ignore: Uma cannot tell (still "verstuurd")', uo);
+
+  // ---- block: Uma asks Joris; Joris blocks; Uma cannot tell; listed under Geblokkeerd ----
+  await contact(U, 1, 'Joris', 'Hoi Joris, speel je ook in de zomer?');
+  check(await toast(U, /Verstuurd/), 'contact: Uma sends Joris a request');
+  await J.go('/ik/privacy');
+  await J.until(`return [...document.querySelectorAll('#pvIn [data-contact]')].some(li=>li.textContent.includes('Uma'))`);
+  await J.ev(`const b=[...document.querySelectorAll('#pvIn [data-contact]')].find(li=>li.textContent.includes('Uma')).querySelector('[data-pv=block]');b.click();b.click()`);
+  check(await J.until(`return document.querySelector('#pvBlocks')?.textContent.includes('Uma')`), 'block: Uma is under Geblokkeerd');
+  const uo2 = (await privacy(U)).outgoing;
+  check(uo2.length === 2 && uo2.every(c => c.state === 'pending'), 'block: Uma cannot tell (both still "verstuurd")', uo2);
+  await U.go('/overleg/band/1');
+  check(await U.until(`return [...document.querySelectorAll('#tCardPeople [data-person]')].find(li=>li.textContent.includes('Joris'))?.textContent.includes('Verzoek verstuurd')`), 'block: Uma still sees Joris on the band card, "Verzoek verstuurd"');
+  check((await privacy(J)).incoming.length === 0, 'block: nothing more reaches Joris');
+
+  // ---- Melden: Kees posts spam; Joris reports with an earlier message picked ----
+  await call(K, 'POST', `/api/convs/${conv}/messages`, { text: 'Hoi allemaal' });
+  const spam = await call(K, 'POST', `/api/convs/${conv}/messages`, { text: 'Koop nu 1000 volgers via https://volgers.example' });
+  check(spam.status === 201 || spam.status === 200, 'setup: Kees (probation lifted) posts a link', spam);
+  await J.go(`/overleg/${conv}`);
+  await J.until(`return !!document.getElementById('m${spam.j.id}')`);
+  await J.ev(`const el=document.querySelector('#m${spam.j.id} .cvmb')||document.getElementById('m${spam.j.id}');const r=el.getBoundingClientRect();el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
+  const items = await J.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
+  check(items?.some(t => t.startsWith('Melden')) && items.some(t => t.startsWith('Blokkeren')), 'Melden: the message menu offers Melden and Blokkeren', items);
+  await J.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Melden')).click()`);
+  check(await J.until(`return !!document.querySelector('#reportDlg [name=ctx]')`), 'Melden: the dialog offers earlier messages to send along');
+  await J.ev(`document.querySelector('#reportDlg [name=cat][value=spam]').checked=true;const c=[...document.querySelectorAll('#reportDlg .rpm')].find(l=>l.textContent.includes('Hoi allemaal'));c.querySelector('input').checked=true;document.querySelector('#reportDlg textarea').value='Reclame'`);
+  await J.ev(`document.getElementById('reportSend').click()`);
+  check(await toast(J, /Gemeld/), 'Melden: sent');
+
+  // ---- /beheer → Meldingen: only the snapshot; Verbergen; Kees gets the explanation ----
+  check((await call(J, 'GET', '/api/admin/reports')).status === 404, 'admin routes: 404 for a non-admin');
+  await A.go('/beheer');
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=meldingen]')`);
+  check(await A.ev(`return document.querySelector('#admWrap [data-tab=meldingen]').textContent.includes('1')`), 'beheer: Meldingen shows a count');
+  await A.ev(`document.querySelector('#admWrap [data-tab=meldingen]').click()`);
+  const card = await A.until(`return document.querySelector('#admReports [data-report-card]')?.textContent`);
+  check(/volgers/.test(card) && /Hoi allemaal/.test(card) && !/bassist/.test(card), 'beheer: the report shows the reported message and the picked one, nothing else', card);
+  check(/Spam/.test(card) && /Joris/.test(card), 'beheer: category and reporter', card);
+  await A.type('#admReports [data-why]', 'Reclame voor volgers');
+  await A.ev(`document.querySelector('#admReports [data-act=hide]').click()`);
+  check(await A.until(`return document.getElementById('admModLog')?.textContent.includes('verborgen')`), 'beheer: the hide is in the moderation log');
+  check(await A.until(`return !document.querySelector('#admReports [data-report-card]')`), 'beheer: the report is handled');
+  await K.go('/');
+  const note = await K.until(`return document.querySelector('#secAlerts [data-kind=mod_action]')?.textContent`);
+  check(/Beheer heeft/.test(note || '') && /Spam/i.test(note) && /Reclame voor volgers/.test(note) && /bezwaar|niet mee eens/i.test(note) && !/Joris/.test(note), 'explanation: Kees gets what, why, the rule and how to object (not who reported)', note);
+  await J.go(`/overleg/${conv}`);
+  check(await J.until(`return document.querySelector('#m${spam.j.id}')?.textContent.includes('Verborgen door beheer')`), 'hidden: the message shows as hidden by beheer');
+
+  // ---- jonger dan 16: Anna marks Mia on Band → Leden; Mia leaves the band card ----
+  const before = await U.ev(`return (await (await fetch('/api/directory/1/people')).json()).map(x=>x.name)`);
+  check(before.includes('Mia'), 'minor: Mia is on the band card before', before);
+  await A.go('/band/leden');
+  const mia = await A.until(`return (await (await fetch('/api/members')).json()).find(m=>m.name==='Mia')?.id`);
+  await A.until(`return !!document.querySelector('[data-minor-of="${mia}"]')`);
+  await A.ev(`const c=document.querySelector('[data-minor-of="${mia}"]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await toast(A, /jonger dan 16/), 'minor: Anna marks Mia as jonger dan 16');
+  const after = await U.ev(`return (await (await fetch('/api/directory/1/people')).json()).map(x=>x.name)`);
+  check(!after.includes('Mia'), 'minor: Mia is off the band card', after);
+  const drop = await call(U, 'POST', '/api/contact', { to: mia, text: 'Hoi Mia' });
+  check(drop.status === 201 && (await privacy(M)).incoming.length === 0, 'minor: a request to Mia is dropped (the sender cannot tell)', drop);
+  await M.go('/ik/privacy');
+  check(await M.until(`return !!document.getElementById('pvMinor')`), 'minor: Mia sees why under Ik → Privacy');
+} catch (e) { finish(e) }
+finish();

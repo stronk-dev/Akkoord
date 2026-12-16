@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -93,3 +94,49 @@ func TestAdminCLI(t *testing.T) {
 		}
 	}
 }
+
+// The moderation CLI: the queue, an action with its statement of reasons and
+// mod_log, lifting probation and a freeze.
+func TestModerationCLI(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "t.db")
+	conn, err := db.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &store.Store{DB: conn}
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	conn.Exec(`INSERT INTO accounts(id) VALUES (7), (8)`)
+	conn.Exec(`INSERT INTO members(id, workspace_id, display_name, account_id) VALUES (70, ?, 'Anna', 7), (80, ?, 'Bas', 8)`, ws, ws)
+	id, err := st.AddReport(ctx, store.Report{Kind: "member", Target: 80, TargetLabel: "Bas · Wolven", Reporter: "Anna · Wolven", Category: "spam", TargetAccount: 8, TargetMember: 80, TargetWS: ws, ReporterAcct: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	run := func(args ...string) error { return admin(append(args, "-data", path)) }
+	for _, args := range [][]string{{"reports"}, {"report", "-id", itoa(id), "-action", "freeze", "-days", "3", "-why", "reclame"},
+		{"modlog"}, {"trust", "-account", "8", "-lift-probation", "-unfreeze"}, {"invites"}} {
+		if err := run(args...); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	if err := run("report", "-id", itoa(id)); err == nil {
+		t.Fatal("report without -action accepted")
+	}
+	conn, _ = db.Open(ctx, path)
+	defer conn.Close()
+	st = &store.Store{DB: conn}
+	if st.FrozenUntil(ctx, 8) != 0 || st.ProbationUntil(ctx, 8) != 0 {
+		t.Fatal("trust -lift-probation -unfreeze did nothing")
+	}
+	log, _ := st.ModLog(ctx, 10)
+	if len(log) != 3 || log[2].Action != "freeze" || log[2].Actor != "CLI" || log[2].Reason != "reclame" {
+		t.Fatalf("modlog = %+v", log)
+	}
+	alerts, _ := st.Alerts(ctx, 8, "")
+	if len(alerts) == 0 || alerts[len(alerts)-1].Kind != "mod_action" {
+		t.Fatalf("alerts = %+v", alerts)
+	}
+}
+
+func itoa(n int64) string { return fmt.Sprint(n) }
