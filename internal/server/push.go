@@ -317,12 +317,12 @@ func (p *pusher) enqueue(acct, member, ws int64) {
 func (p *pusher) run() {
 	for {
 		select {
-		case <-p.s.hub.closing:
+		case <-p.s.streams.closing:
 			return
 		case <-p.kick:
 		}
 		select {
-		case <-p.s.hub.closing:
+		case <-p.s.streams.closing:
 			return
 		case <-time.After(p.delay):
 		}
@@ -382,7 +382,7 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 	p.s.st.SetPushMarks(ctx, acct, nb, nsc)
 	for _, sub := range subs {
 		// A device with Akkoord open shows it itself (notify.ts), from the live channel.
-		if p.s.hub.sessionOpen(string(sub.Session)) {
+		if p.s.streams.sessionOpen(string(sub.Session)) {
 			continue
 		}
 		for _, a := range alerts {
@@ -429,7 +429,7 @@ func (p *pusher) send(sub store.PushSub, a *Alert) {
 			return
 		}
 		select {
-		case <-p.s.hub.closing:
+		case <-p.s.streams.closing:
 			return
 		case <-time.After(p.retry[try]):
 		}

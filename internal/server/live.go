@@ -80,6 +80,22 @@ type liveConn struct {
 	revoked chan struct{}
 }
 
+// liveFanout is the global/cell delivery boundary. The local hub delivers
+// to this process's SSE streams. A future relay must keep audience checks
+// at the source, including private recording filters, and propagate every
+// revocation. Presence, open session checks and socket lifetime stay local.
+type liveFanout interface {
+	publish(ws int64, ev liveEvent)
+	publishTo(ws int64, ev liveEvent, allow func(member int64) bool)
+	publishAll(ev liveEvent)
+	publishMembers(ids []int64, ev liveEvent)
+	publishAccount(acct int64, ev liveEvent)
+	disconnect(id int64)
+	disconnectAccount(acct int64)
+	setShowWhere(acct int64, show bool)
+	retier(id int64, tier string)
+}
+
 type hub struct {
 	mu      sync.Mutex
 	conns   map[*liveConn]struct{}
@@ -221,6 +237,16 @@ func (h *hub) disconnect(id int64) {
 	}
 }
 
+func (h *hub) retier(id int64, tier string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.pres.Member == id {
+			c.tier = tier
+		}
+	}
+}
+
 // presence sends band ws who has a page open. Full members (lid, invaller)
 // get where each page is and what it is doing; aanhang only who is there,
 // as before presence detail (liveFor keeps wacht out altogether).
@@ -339,19 +365,19 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	}
 	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
-	s.hub.mu.Lock()
-	if len(s.hub.conns) >= liveMaxConns {
-		s.hub.mu.Unlock()
+	s.streams.mu.Lock()
+	if len(s.streams.conns) >= liveMaxConns {
+		s.streams.mu.Unlock()
 		writeErr(w, http.StatusServiceUnavailable, "too many live connections")
 		return
 	}
-	s.hub.conns[c] = struct{}{}
-	s.hub.mu.Unlock()
+	s.streams.conns[c] = struct{}{}
+	s.streams.mu.Unlock()
 	defer func() {
-		s.hub.mu.Lock()
-		delete(s.hub.conns, c)
-		s.hub.mu.Unlock()
-		s.hub.presence(c.ws)
+		s.streams.mu.Lock()
+		delete(s.streams.conns, c)
+		s.streams.mu.Unlock()
+		s.streams.presence(c.ws)
 	}()
 
 	// Revocation could have raced initial authentication and registration.
@@ -366,7 +392,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, "retry: 3000\n\n")
 	fl.Flush()
-	s.hub.presence(c.ws)
+	s.streams.presence(c.ws)
 
 	beat := time.NewTicker(liveHeartbeat)
 	defer beat.Stop()
@@ -387,7 +413,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-end:
 			return
-		case <-s.hub.closing:
+		case <-s.streams.closing:
 			return
 		case <-r.Context().Done():
 			return
@@ -416,8 +442,8 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Where != nil || in.Doing != nil { // presence update: where this page is now, what it does
 		changed := false
-		s.hub.mu.Lock()
-		for c := range s.hub.conns {
+		s.streams.mu.Lock()
+		for c := range s.streams.conns {
 			if c.ws != m.Workspace.ID || c.pres.Client != client || client == "" || c.pres.Member != m.ID {
 				continue
 			}
@@ -435,9 +461,9 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 				c.pres, changed = p, true
 			}
 		}
-		s.hub.mu.Unlock()
+		s.streams.mu.Unlock()
 		if changed {
-			s.hub.presence(m.Workspace.ID)
+			s.streams.presence(m.Workspace.ID)
 		}
 	}
 	if len(in.Data) > 0 && store.Full(m.Tier) { // relays (stage follow, ink) are band material

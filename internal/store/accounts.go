@@ -26,6 +26,10 @@ type MyBand struct {
 
 // Bands lists the account's bands, oldest membership first.
 func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
+	return s.cells().bands(ctx, acct)
+}
+
+func (s localCells) bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), coalesce(l.updated_at, 0), m.id, m.instrument,
 		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL), m.tier
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id LEFT JOIN workspace_logos l ON l.workspace_id = w.id
@@ -47,6 +51,10 @@ func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
 
 // AccountMembers returns the account's active members, each with its band.
 func (s *Store) AccountMembers(ctx context.Context, acct int64) ([]Member, error) {
+	return s.cells().accountMembers(ctx, acct)
+}
+
+func (s localCells) accountMembers(ctx context.Context, acct int64) ([]Member, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier FROM members m
 		JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
 	if err != nil {
@@ -147,9 +155,7 @@ type MyEvent struct {
 	State   string `json:"state"` // voorstel | optie | bevestigd | geschrapt
 }
 
-// MyAgenda lists the events of all the account's bands between from and to
-// (YYYY-MM-DD, inclusive), by day.
-func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
+func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
@@ -166,10 +172,16 @@ func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]My
 		}
 		out = append(out, a)
 	}
-	if err := rows.Err(); err != nil {
+	return out, rows.Err()
+}
+
+// MyAgenda lists the events of all the account's bands between from and to
+// (YYYY-MM-DD, inclusive), by day.
+func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
+	out, err := s.cells().bandAgenda(ctx, acct, from, to)
+	if err != nil {
 		return nil, err
 	}
-	rows.Close()
 	// Only the account's own accepted RSVPs. Never join through to a host's
 	// private planner fields. A band member's own event wins over its RSVP.
 	guests, err := s.DB.QueryContext(ctx, `SELECT e.id,e.day,e.part,se.hub_kind,coalesce(e.start,''),w.name,e.state
@@ -239,7 +251,7 @@ func (s *Store) AccountNotices(ctx context.Context, acct int64) ([]BandNotice, e
 	out := []BandNotice{}
 	seenMsg := map[int64]bool{}
 	for _, m := range ms {
-		ns, err := s.Notices(ctx, m)
+		ns, err := s.cells().Notices(ctx, m)
 		if err != nil {
 			return nil, err
 		}
@@ -268,6 +280,10 @@ func (s *Store) AccountNotices(ctx context.Context, acct int64) ([]BandNotice, e
 // SeenAccountNotices marks notices of any of the account's members read
 // (ids; all when empty).
 func (s *Store) SeenAccountNotices(ctx context.Context, acct int64, ids []int64) error {
+	return s.cells().seenAccountNotices(ctx, acct, ids)
+}
+
+func (s localCells) seenAccountNotices(ctx context.Context, acct int64, ids []int64) error {
 	const mine = `member_id IN (SELECT id FROM members WHERE account_id = ?)`
 	// Reading a notice reads its conversation too (the Overleg dots), for the
 	// member the notice was for: before the notices are marked.

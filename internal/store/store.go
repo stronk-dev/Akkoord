@@ -32,6 +32,8 @@ type Store struct {
 	// The server's push dispatcher (server/push.go) listens; it re-reads the
 	// notice list itself, so the hook carries no content.
 	Noticed func(acct, member, ws int64)
+	// Optional override for the global/cell boundary. Nil runs on this node.
+	cross cellBoundary
 }
 
 func (s *Store) noticed(acct, member, ws int64) {
@@ -173,6 +175,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 		return m, false, err
 	}
 	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier FROM members m JOIN workspaces w ON w.id = m.workspace_id
+		JOIN band_cells bc ON bc.workspace_id = w.id AND bc.cell_id = 'local'
 		WHERE m.account_id = ? AND m.removed_at IS NULL`
 	if slug != "" {
 		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
