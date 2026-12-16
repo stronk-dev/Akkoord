@@ -38,6 +38,8 @@ try {
   await A.join(INV, 'Anna');
   await A.size(1440, 900);
   const song = await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Title: Zachte ballade\\n\\n[Intro]\\nC G\\n'})})).json()`);
+  const arrangement = await A.ev(`return (await fetch('/api/songs/${song.id}/versions',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Akoestisch',base:${song.rev}})})).json()`);
+  check(arrangement.id>0, 'an alternate arrangement to tag');
   await A.go('/opnames');
   await A.click('#rNew');
   await A.until(`return document.getElementById('rFile')`);
@@ -91,6 +93,15 @@ try {
   check(l0 && l0[0] === 'Titel van het nummer', 'an unlinked segment: the field is the song\'s title', l0);
   await A.ev(`const s=document.getElementById('reSong');s.value='${song.id}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`const r=${R};return r.chapters[1].song===${song.id}&&r.chapters[1].title===''`, 8000), 'Koppelen: the song is linked; it names the segment, no subtitle');
+  check(await A.until(`return document.querySelector('#reVersion')?.options.length===2`), 'a linked song offers both versions');
+  await A.ev(`const s=document.querySelector('#reVersion');s.value='${arrangement.id}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`return ${R}.chapters[1].version===${arrangement.id}`,8000), 'the chosen arrangement is saved on the chapter');
+  for (const w of [390,1440]) {
+    await A.size(w,w===390?844:900);
+    await A.ev(`document.querySelector('#reVersion').scrollIntoView({block:'center'})`);
+    check(await A.ev(`const v=document.querySelector('#reVersion');return v.getBoundingClientRect().right<=innerWidth+1&&v.value==='${arrangement.id}'`),'the chosen version fits at '+w);
+    if(process.env.SHOTS) { await sleep(180); await A.shot(process.env.SHOTS+'/chapter-version-'+w+'.png') }
+  }
   const l1 = await A.until(`const l=document.getElementById('reTitleL');return l&&l.firstChild.textContent.trim()==='Ondertitel'&&[l.querySelector('input').placeholder,l.querySelector('input').value,document.querySelector('#reSide .re-songh b')?.textContent]`);
   check(l1 && l1[0].includes('eerste poging') && l1[1] === '' && l1[2] === 'Zachte ballade', 'linked: the song is the heading and the field becomes "Ondertitel (bv. eerste poging, warming-up)"', l1);
   await key('Delete');
