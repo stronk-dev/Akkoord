@@ -158,7 +158,8 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       try {
         const res = await withTimeout(fetch(req), TIMEOUT);
-        if (res.ok) (await caches.open(SHELL)).put(SHELL_URL, res.clone());
+        // The policy pages (/privacy, /huisregels, /cookies) are server pages, not the app shell.
+        if (res.ok && !/^\/(privacy|huisregels|cookies)\/?$/.test(new URL(req.url).pathname)) (await caches.open(SHELL)).put(SHELL_URL, res.clone());
         return res;
       } catch {
         return (await caches.match(SHELL_URL)) || Response.error();

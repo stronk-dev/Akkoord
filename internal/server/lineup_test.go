@@ -255,7 +255,7 @@ func TestLeerlijst(t *testing.T) {
 }
 
 // zipNames reads a zip body into name → content.
-func zipNames(t *testing.T, body []byte) map[string]string {
+func zipFiles(t *testing.T, body []byte) map[string]string {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
@@ -355,7 +355,7 @@ func TestRustendAndExport(t *testing.T) {
 	if code != 200 || hdr.Get("Content-Type") != "application/zip" {
 		t.Fatalf("export = %d %v", code, hdr)
 	}
-	files := zipNames(t, body)
+	files := zipFiles(t, body)
 	var names []string
 	for n := range files {
 		names = append(names, n)
@@ -387,7 +387,7 @@ func TestRustendAndExport(t *testing.T) {
 	}
 	// The other band's export has nothing of this one.
 	_, body, _ = x.raw("GET", "/api/export", nil, nil)
-	for n, c := range zipNames(t, body) {
+	for n, c := range zipFiles(t, body) {
 		if strings.Contains(n, "havenlicht") || strings.Contains(c, "versie") || strings.Contains(c, "Wolven") {
 			t.Errorf("Kraaien's export leaks %s", n)
 		}

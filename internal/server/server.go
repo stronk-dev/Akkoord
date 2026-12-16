@@ -57,6 +57,8 @@ type server struct {
 	reqGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff bool
+	// data rights and health (datarights.go): the file the backup job touches
+	backupStamp string
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -233,6 +235,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
 	s.sceneRoutes(mux) // social events and open jams (social.go)
+	s.dataRoutes(mux)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
