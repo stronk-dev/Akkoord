@@ -98,6 +98,10 @@ try {
   await A.click(`#inspB [data-open="${t1.id}"]`);
   check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Couplet iets langzamer?')&&document.querySelector('#inspB .tkh')?.textContent.includes('Couplet tempo')`), 'thread: opens with its title and message');
   check(await A.ev(`const li=document.querySelector('#inspB .cvl li[data-c]');return !!li&&!li.querySelector('[data-a=cedit],[data-a=cdel]')&&!!li.querySelector('.av')`), 'thread: no edit/delete on someone else\'s message; avatar shown');
+  // The receipt is queued on the next visible frame. Allow the first thread
+  // to become visible before replacing it with the list and the second one.
+  check(await A.until(`const rows=await (await fetch('/api/threads?song=${song.id}')).json();
+    return rows.find(t=>t.id===${t1.id})?.unread===0`), 'thread: the first open conversation is marked read');
   await A.click('#inspB [data-a=back]');
   const notes = (await call(A, 'GET', `/api/threads?song=${song.id}`)).j.find(t => t.title === 'Repetitienotities');
   await A.until(`return !!document.querySelector('#inspB [data-open="${notes.id}"]')`);

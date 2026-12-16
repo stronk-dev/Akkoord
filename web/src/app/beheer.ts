@@ -57,7 +57,7 @@ const CSS = `
 .admrow .grow{flex:1 1 200px;min-width:0}
 .admcard h3,.admwrap h3{margin:0;font-size:16px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .admcard p{margin:0;overflow-wrap:anywhere}
-.admswitch{display:flex;gap:8px;align-items:center;font-weight:700}
+.admswitch{display:flex;gap:8px;align-items:center;min-height:32px;font-weight:700}
 .admswitch input{width:22px;height:22px}
 .admcard.on{border-color:var(--acc)}
 .admpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--line)}
@@ -231,13 +231,13 @@ async function drawBands(body: HTMLElement) {
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const allow = ov!.config.access === 'allowlist';
   body.innerHTML = `<section><p class="small">${r.j.length} bands. ${allow ? 'Toegang staat op <b>alleen toegestane bands</b>: alleen aangevinkte bands groeien.' : 'Toegang staat op <b>open</b>: “Toegestaan” telt pas als je dat omzet.'} Status: <i>Plan loopt af</i> waarschuwt alleen; <i>Alleen-lezen</i> (gepauzeerd of plan verlopen) zet de hele band op slot voor wijzigingen, uploads en uitnodigingen, maar lezen, afspelen, downloaden en inloggen blijven werken en er gaat niets verloren. De leden zien waarom.</p>
-    <label class="admrow"><input id="admBandQ" placeholder="Zoek een band" class="grow"></label></section>
+    <label class="admrow"><input id="admBandQ" aria-label="Zoek een band" placeholder="Zoek een band" class="grow"></label></section>
     <div class="admgrid" id="admBands">${r.j.map(b => `<div class="admcard${b.status.state !== 'active' ? ' on' : ''}" data-band="${b.id}" data-name="${esc(b.name.toLowerCase())}">
       <h3>${esc(b.name)} ${badgePills(b.badges)}${stateLabel(b.status) ? ` <span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>` : ''}</h3>
       <p class="small">${b.members} ${b.members === 1 ? 'lid' : 'leden'} · ${size(b.storage)} · actief ${day(b.last_active)} · sinds ${day(b.created)}</p>
       ${b.status.note ? `<p class="small">“${esc(b.status.note)}”${b.status.since ? ' · sinds ' + day(b.status.since) : ''}</p>` : ''}
       <div class="admrow"><label>Plan <select data-plan>${ov!.plans.map(p => `<option value="${esc(p.key)}"${p.key === b.plan ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
-        <label><input type="checkbox" data-allow${b.allowed ? ' checked' : ''}> Toegestaan</label></div>
+        <label class="admswitch"><input type="checkbox" data-allow${b.allowed ? ' checked' : ''}> Toegestaan</label></div>
       ${b.invite_review ? `<p class="small" data-review>${icon('lock')} <b>Uitnodigingen ter controle</b>: nieuwe links van deze band werken pas als een beheerder ze goedkeurt (na maatregelen tegen twee mensen die één lid uitnodigde). <button class="sm" data-unreview>Weer vrijgeven</button></p>` : ''}
       <div class="admrow"><button class="sm" data-statebtn>${icon('lock')} Status…</button><button class="sm" data-badges>${icon('star')} Badges…</button></div></div>`).join('')}</div>`;
   $<HTMLInputElement>('admBandQ').oninput = e => { const q = (e.target as HTMLInputElement).value.toLowerCase(); body.querySelectorAll<HTMLElement>('[data-band]').forEach(c => c.hidden = !!q && !c.dataset.name!.includes(q)) };
@@ -430,7 +430,7 @@ async function drawPleinen(body: HTMLElement) {
         <label>Soort <select name="kind" id="admPKind"><option value="regio">Regio</option><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label>
         <label id="admPRegion" hidden>Regio <select name="region">${r.j.regions.map(x => `<option>${esc(x)}</option>`).join('')}</select></label></div>
       <label>Waarover <input name="about" maxlength="280" class="grow"></label>
-      <div class="admrow"><label><input type="radio" name="aud" value="muzikanten" checked> Muzikanten (geen aanhang)</label><label><input type="radio" name="aud" value="iedereen"> Iedereen, ook aanhang</label></div>
+      <div class="admrow"><label class="admswitch"><input type="radio" name="aud" value="muzikanten" checked> Muzikanten (geen aanhang)</label><label class="admswitch"><input type="radio" name="aud" value="iedereen"> Iedereen, ook aanhang</label></div>
       <label>Band die het beheert <select name="owner">${(bands.ok ? bands.j : []).map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
       <div class="admrow"><button class="pri">Klaarzetten</button></div></form></section>
     <section><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>

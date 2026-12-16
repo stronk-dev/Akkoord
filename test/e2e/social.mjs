@@ -174,6 +174,13 @@ try {
   await B.ev(`${msgs('#tConv')}.pop().querySelector('.cvr[data-react="🎸"]').click()`);
   check(await B.until(`const r=${msgs('#tConv')}.pop()?.querySelector('.cvr[data-react="🎸"]');return r&&r.textContent.includes('2')&&r.classList.contains('on')`), 'reaction: B adds his by clicking the chip (2)');
   // The unread line: B leaves, A writes, B comes back.
+  // Reacting via a DOM click can leave the latest message below the viewport.
+  // Reach the end and wait for the real read receipt before navigating away.
+  await B.ev(`${msgs('#tConv')}.pop().scrollIntoView({block:'end'})`);
+  check(await B.until(`const r=await (await fetch('/api/convs/${alg}')).json();
+    return r.read_at>=Math.max(...r.messages.map(m=>m.created_at))`), 'unread: B has read through the last message before leaving', await B.ev(`const r=await (await fetch('/api/convs/${alg}')).json();
+    const nodes=[];for(let el=document.querySelector('#tConv .cvl');el;el=el.parentElement)nodes.push([el.className,el.scrollHeight-el.clientHeight-el.scrollTop]);
+    return [document.hidden,r.read_at,r.messages.map(m=>[m.id,m.created_at]),nodes]`));
   await B.go('/liedjes');
   await A.send('Page.bringToFront');
   await A.type(ta, 'Nieuw voor Bas');

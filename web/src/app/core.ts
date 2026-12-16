@@ -420,7 +420,12 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => 
     if (focusBack) back?.focus({ preventScroll: true });
   };
   const onBlur = () => close();
-  const onScroll = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) close() };
+  const onScroll = (e: Event) => {
+    const target = e.target;
+    if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
+    // A neighbouring panel can finish laying out while the menu is open.
+    if (!anchor || !(target instanceof Node) || target.contains(anchor) || !anchor.isConnected) close();
+  };
   // The trigger's own click comes after the press is released, however long it is held: count from the release.
   const out = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) { if (anchor?.contains(e.target as Node)) { lastShut = { el: anchor, t: Date.now() }; addEventListener('pointerup', () => { lastShut.t = Date.now() }, { capture: true, once: true }) } close() } };
   const open = (its: CtxItem[], level: number, place: (m: HTMLElement) => void, from?: HTMLButtonElement, focus = true) => {
@@ -430,7 +435,15 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => 
     stack.push({ m, items: its, from });
     from?.setAttribute('aria-expanded', 'true');
     place(m);
-    if (focus) btns(m)[0]?.focus({ preventScroll: true });
+    const focusRow = (row?: HTMLButtonElement) => {
+      if (!row) return;
+      row.focus({ preventScroll: true });
+      // Keep navigation local to the popup, even when the document is also scrollable.
+      const r = row.getBoundingClientRect(), box = m.getBoundingClientRect();
+      if (r.top < box.top) m.scrollTop += r.top - box.top;
+      else if (r.bottom > box.bottom) m.scrollTop += r.bottom - box.bottom;
+    };
+    if (focus) focusRow(btns(m)[0]);
     m.onclick = e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || b.disabled) return;
       const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
@@ -457,12 +470,12 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => 
         return;
       }
       if ((e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') && it?.sub) { e.preventDefault(); openSub(cur, it, level, true); return }
-      if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); b[e.key === 'Home' ? 0 : b.length - 1]?.focus() }
-      if (e.key === 'ArrowDown') { e.preventDefault(); b[(i + 1) % b.length]?.focus() }
-      if (e.key === 'ArrowUp') { e.preventDefault(); b[(i - 1 + b.length) % b.length]?.focus() }
+      if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); e.stopPropagation(); focusRow(b[e.key === 'Home' ? 0 : b.length - 1]) }
+      if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); focusRow(b[(i + 1) % b.length]) }
+      if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); focusRow(b[(i - 1 + b.length) % b.length]) }
       if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { // type-ahead
         const k = e.key.toLocaleLowerCase('nl'), n = b.length;
-        for (let j = 1; j <= n; j++) { const c = b[(i + j) % n]; if (c.querySelector('.mi-l')!.textContent!.trim().toLocaleLowerCase('nl').startsWith(k)) { c.focus(); break } }
+        for (let j = 1; j <= n; j++) { const c = b[(i + j) % n]; if (c.querySelector('.mi-l')!.textContent!.trim().toLocaleLowerCase('nl').startsWith(k)) { focusRow(c); break } }
       }
     };
   };
@@ -472,7 +485,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => 
   };
   open(items, 0, m => anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
-  setTimeout(() => { document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
+  setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
   ctxClose = () => close();
   return ctxClose;
 }
