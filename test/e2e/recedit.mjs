@@ -286,7 +286,7 @@ try {
   await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
   check(await A.until(`return document.querySelector('#rList .rl-s.open')&&!document.getElementById('recEd').hidden`), 'keys in the library are the library\'s while the editor is open');
   await A.click('#rlHide');
-  check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.getElementById('recEd').getBoundingClientRect().left<120`), 'the library hides: the editor takes the width');
+  check(await A.until(`const v=document.getElementById('vRec').getBoundingClientRect();return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.getElementById('recEd').getBoundingClientRect().left-v.left<130`), 'the library hides: the editor takes the width');
   await A.click('#rLibShow');
   await A.until(`return document.getElementById('rLib').offsetParent`);
   // A phone: the editor is a full window again, the rest inert.

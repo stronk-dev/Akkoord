@@ -1942,8 +1942,14 @@ const CSS = `${EDITION_CSS}
 @media (min-width:701px){
   #vRec.active.has-rec{grid-template-columns:min(var(--rlw,400px),calc(100% - 340px)) minmax(0,1fr)}#vRec.active.has-rec>.recm{display:block}#vRec.has-rec #rBack{display:none}
   #vRec.has-rec:not(.lib-off)>.vgrip.at-rlw{display:block;left:calc(min(var(--rlw,400px),calc(100% - 340px)) - 5px)}
-  #vRec.active.has-rec.lib-off{grid-template-columns:minmax(0,1fr)}#vRec.has-rec.lib-off>.rlib{display:none}
-  #vRec.has-rec.lib-off>#rLibShow{display:inline-flex;position:absolute;left:4px;bottom:12px;z-index:6;min-height:34px;padding:0 8px;box-shadow:0 2px 10px #0003}
+  /* Hidden library: a narrow rail where the library was, its button at the top, in the spot of the hide button
+     (16 Dec: the show button used to float at the bottom, so the control jumped from top to bottom). */
+  #vRec.active.has-rec.lib-off{grid-template-columns:44px minmax(0,1fr)}#vRec.has-rec.lib-off>.rlib{display:none}
+  #vRec.has-rec.lib-off>#rLibShow{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;grid-column:1;grid-row:1;
+    align-self:stretch;min-height:0;margin:0;padding:14px 0 0;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--bg);box-shadow:none;color:var(--mut)}
+  #vRec.has-rec.lib-off>#rLibShow:hover{color:var(--ink);background:var(--card)}
+  #vRec.has-rec.lib-off>#rLibShow .rail-l{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;font-weight:600;letter-spacing:.02em}
+  #vRec.has-rec.lib-off>.recm{grid-column:2;grid-row:1}
   /* The editor in the night page, in the recording's place (Bewerken switches the page in place): as tall as the pane. */
   #rnRec>#recEd{position:relative;inset:auto;box-shadow:none;z-index:auto;min-width:0;height:max(480px,calc(100dvh - 130px));border:1px solid var(--line);border-radius:12px;scroll-margin-top:8px}
   #rnRec>#recEd .re-top{flex-wrap:wrap;row-gap:4px}#rnRec>#recEd .re-top button{flex:none}
@@ -2145,7 +2151,7 @@ const studioHost = {
 export function initRecordings() {
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
-    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" data-tip="De bibliotheek weer tonen">${icon('sidebar')}</button>
+    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="De bibliotheek weer tonen">${icon('sidebar')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
     <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
   document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initLibrary($('rLib'), {
