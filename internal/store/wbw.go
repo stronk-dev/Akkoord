@@ -423,14 +423,16 @@ func (s *Store) wbwNotifyExpense(ctx context.Context, x WbwExpense, by Member) {
 			continue
 		}
 		done[a] = true
-		s.wbwNotice(ctx, a, "expense", who, x.Description, x.Event)
+		s.wbwNotice(ctx, a, "expense", who, x.Description, x.Event, x.ID)
 	}
 }
 
-// wbwNotice records a bell notice (scene_notices kind wbw) for acct.
-func (s *Store) wbwNotice(ctx context.Context, acct int64, what, who, about string, event int64) {
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, event_id, band_name, day, what, created_at) VALUES (?,?,?,?,?,?,?)`,
-		acct, "wbw", nullable(event), who, about, what, nowMS()); err == nil {
+// wbwNotice records a bell notice for acct. For the expense variant the
+// numeric payload (count) is the linked expense ID. Older notices use zero.
+// SceneNotices decodes it into a typed field before serving the member.
+func (s *Store) wbwNotice(ctx context.Context, acct int64, what, who, about string, event, expense int64) {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, event_id, band_name, day, what, count, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		acct, "wbw", nullable(event), who, about, what, expense, nowMS()); err == nil {
 		s.noticed(acct, 0, 0)
 	}
 }
@@ -787,7 +789,7 @@ func (s *Store) CreateWbwPayment(ctx context.Context, by Member, other int64, iP
 		return WbwPayment{}, err
 	}
 	id, _ := res.LastInsertId()
-	s.wbwNotice(ctx, oacct, "payment", s.memberLabel(ctx, by.ID), "€ "+euros(amount), 0)
+	s.wbwNotice(ctx, oacct, "payment", s.memberLabel(ctx, by.ID), "€ "+euros(amount), 0, 0)
 	return s.WbwPayment(ctx, by.Account, id)
 }
 
@@ -811,7 +813,7 @@ func (s *Store) DecideWbwPayment(ctx context.Context, acct, id int64, ok bool) (
 	if !p.FromMe {
 		me = p.To
 	}
-	s.wbwNotice(ctx, p.creatorAcct, state, me.Name+" · "+me.Band, "€ "+euros(p.Amount), 0)
+	s.wbwNotice(ctx, p.creatorAcct, state, me.Name+" · "+me.Band, "€ "+euros(p.Amount), 0, 0)
 	return s.WbwPayment(ctx, acct, id)
 }
 

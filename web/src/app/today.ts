@@ -1,4 +1,5 @@
 import { $, api, app, esc, full, load, owner, store, toast, band } from './core.ts';
+import { state, type Thread } from './threads.ts';
 import { icon } from './icons.ts';
 import { ago, isoLocal } from './quorum.ts';
 import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
@@ -34,7 +35,6 @@ export async function showToday() {
       ${panel('jdLearn','Oefenen','/oefenen?lijst=1','Werklijst')}
       ${panel('jdRecent','Recente activiteit','/overleg','Overleg')}
     </div>
-    <div class="jlinks"><a href="/liedjes" class="btn sm">${icon('note')} Liedjes</a><a href="/planner" class="btn sm">${icon('calendar')} Planner</a><a href="/opnames" class="btn sm">${icon('wave')} Opnames</a></div>
     <label class="jdstart"><input type="checkbox" id="jdStart"${startToday() ? ' checked' : ''}> Open Vandaag bij het starten op dit apparaat voor deze band</label>
   </div>`;
   $('jdRefresh').onclick = () => void showToday();
@@ -65,7 +65,7 @@ export async function showToday() {
     $('jdLearn').innerHTML = (learn.length ? link('/band/leerlijst','Mijn leerlijst',learn.map(it=>it.title).join(' · ')) : '') + work ||
       empty(w.ok && (l.ok || l.status===404) ? 'Voeg een liedje of sectie toe aan je werklijst.' : 'Werklijst niet bereikbaar.');
   });
-  const updates = Promise.all([get<Notice[]>('/api/notices'), get<{id:number;band:string;instrument:string;day:string;answer:string;picked:boolean}[]>('/api/invaller/vragen'),get<{incoming:unknown[]}>('/api/me/privacy')]).then(([r,q,privacy])=>{
+  const updates = Promise.all([get<Notice[]>('/api/notices'), get<{id:number;band:string;instrument:string;day:string;answer:string;picked:boolean}[]>('/api/invaller/vragen'),get<{incoming:unknown[]}>('/api/me/privacy'),get<Thread[]>('/api/threads')]).then(([r,q,privacy,threads])=>{
     if (!active()) return;
     const notices = r.ok ? r.j : [];
     const requests = notices.filter(n=>!n.read && ['approval','scene-request','connect','scene-wbw'].includes(n.kind));
@@ -73,7 +73,9 @@ export async function showToday() {
     const asks = q.ok ? q.j.filter(i=>!i.answer && !i.picked).map(i=>link('/ik/muzikantkaart?vraag='+i.id,i.band+' · '+i.instrument,i.day)).join('') : '';
     const count = privacy.ok ? privacy.j.incoming?.length || 0 : 0;
     const contacts = count ? link('/ik/privacy#pvIn', count === 1 ? '1 contactverzoek' : count + ' contactverzoeken','Beantwoorden in Privacy') : '';
-    $('jdRequests').innerHTML = contacts + asks + list(requests) || empty(r.ok && q.ok && privacy.ok ? 'Geen nieuwe verzoeken.' : 'Verzoeken niet bereikbaar.');
+    const votes = threads.ok ? threads.j.filter(t => state(t)==='open' && !t.votes?.some(v => v.member===app.me?.id)) : [];
+    const decisions = votes.slice(0,3).map(t=>link('/overleg/'+t.id,t.title,'Stemmen · '+app.me?.workspace.name)).join('');
+    $('jdRequests').innerHTML = contacts + asks + decisions + list(requests) || empty(r.ok && q.ok && privacy.ok && threads.ok ? 'Geen nieuwe verzoeken.' : 'Verzoeken niet bereikbaar.');
     $('jdRecent').innerHTML = list(notices.filter(n=>!requests.includes(n))) || empty(r.ok ? 'Nog geen meldingen.' : 'Meldingen niet bereikbaar.');
     root.querySelectorAll<HTMLButtonElement>('[data-notice]').forEach(b=>b.onclick=()=>{
       const n = notices.find(n=>n.id===Number(b.dataset.notice));

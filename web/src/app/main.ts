@@ -79,7 +79,9 @@ async function route() {
   const tv = tierView(v);
   if (tv !== v) {
     v = tv;
-    if (v !== 'wacht') { history.replaceState(null, '', '/' + v); id = null; batch = 0; edit = false }
+    if (v !== 'wacht') {
+      const keep = v === 'agenda' && new URLSearchParams(location.search).has('event');
+      history.replaceState(null, '', '/' + v + (keep ? location.search : '')); id = null; batch = 0; edit = false }
   }
   if (landing()) { // signed out at /: the landing page, not the app
     for (const el of [...Object.values(VIEWS), 'vSkel']) $(el).classList.remove('active');

@@ -42,6 +42,12 @@ export async function showAgenda() {
   if (!box.innerHTML) box.innerHTML = '<p class="small">Laden…</p>';
   const now = new Date(), from = new Date(now), to = new Date(now);
   from.setDate(from.getDate() - 30); to.setDate(to.getDate() + 365); // within the planner's 400 days
+  const query = new URLSearchParams(location.search);
+  const target = Number(query.get('event')), day = query.get('dag') || '';
+  if (target > 0 && /^\d{4}-\d{2}-\d{2}$/.test(day) && (day < iso(from) || day > iso(to))) {
+    const when = new Date(day+'T12:00');
+    if (Number.isFinite(when.getTime())) { from.setTime(+when); to.setTime(+when); from.setDate(from.getDate()-30); to.setDate(to.getDate()+90) }
+  }
   const r = await api<{ events: Gig[] }>('GET', `/api/planner?from=${iso(from)}&to=${iso(to)}&seen=1`);
   if (!r.ok) { box.innerHTML = '<p class="small">De agenda is nu niet te laden.</p>'; return }
   const today = iso(now), gigs = r.j.events ?? [];
@@ -52,6 +58,10 @@ export async function showAgenda() {
     ${next.length ? `<ul class="gigs" id="gigsNext">${next.map(g => gigHTML(g, false)).join('')}</ul>` : '<p id="gigsNone">Nog geen optredens gepland.</p>'}
     ${past.length ? `<h3>Eerder</h3><ul class="gigs">${past.map(g => gigHTML(g, true)).join('')}</ul>` : ''}`;
   $('gigBadge').hidden = true;
+  if (target > 0) {
+    const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
+    if (selected) { selected.tabIndex = -1; selected.focus({preventScroll:true}); selected.scrollIntoView({block:'center'}) }
+  }
 }
 
 /** The waiting screen: in the band, but a second lid has not approved yet. */

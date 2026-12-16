@@ -23,7 +23,7 @@ import { convCss } from './convcss.ts';
 import { reportButton, blockPerson } from './report.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 import { sceneLive } from './scene.ts';
-import type { Thread } from './threads.ts';
+import { state as proposalState, type Thread } from './threads.ts';
 import { joinedPleinen, loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string }
@@ -36,7 +36,7 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string }
+export interface Notice { expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -201,6 +201,7 @@ export async function showTalk() {
 }
 
 // The index links into the original audience and composer of each conversation.
+let inboxTerm = '';
 async function showInbox(main: HTMLElement) {
   document.title = 'Alle gesprekken · Akkoord';
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a><h2>Alle gesprekken</h2></header>
@@ -214,6 +215,8 @@ async function showInbox(main: HTMLElement) {
   const threads = full() ? await api<Thread[]>('GET','/api/threads',undefined,true) : null;
   if (!box.isConnected) return;
   const input = box.querySelector('input')!;
+  input.value = inboxTerm;
+  input.addEventListener('input', () => { inboxTerm = input.value });
   const filters = box.querySelector<HTMLElement>('[role=group]')!;
   const results = box.querySelector<HTMLElement>('.jcard')!;
   const query = new URLSearchParams(location.search);
@@ -227,7 +230,7 @@ async function showInbox(main: HTMLElement) {
       })),
       ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/overleg/plein/'+p.id,unread:p.unread?1:0,at:0})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at).map(t=>({
-        group:'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
+        group:proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:['Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
         path:t.recording ? '/opnames/'+t.recording : '/overleg/'+t.id,unread:t.unread,at:t.last_at||0
       }))
@@ -770,7 +773,7 @@ export function initTalk() {
   });
   $('noticeBtn').onclick = openNotices;
   initPleinen(() => { if ($('vTalk').classList.contains('active')) drawSide() });
-  on('me', () => { ++sideVersion; chans = []; spaces = []; spaceChans = {}; directs = []; drawBell() });
+  on('me', () => { inboxTerm = ''; ++sideVersion; chans = []; spaces = []; spaceChans = {}; directs = []; drawBell() });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'notices' || e.topic === 'spaces' || e.topic === 'talk') refreshTalk();

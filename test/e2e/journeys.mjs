@@ -7,7 +7,7 @@ const iso = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), Strin
 const day = iso(new Date(Date.now()+86400000));
 try {
   const p = await page(base);
-  const api = (path, body, method='POST') => p.ev(`const r=await fetch('${path}',{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});if(!r.ok)throw Error('fixture '+r.status);return r.json()`);
+  const api = (path, body, method='POST') => p.ev(`const r=await fetch('${path}',{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});if(!r.ok)throw Error('fixture '+r.status);return r.json().catch(()=>null)`);
   const see = async selector => {
     if (!await p.until(`return !!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`,3000)) throw Error(selector+' missing on '+await p.ev('return location.pathname'));
   };
@@ -158,7 +158,26 @@ try {
   await shot('share-phone');
   check(await p.ev("return !document.querySelector('#rXshare select').value && document.getElementById('rXshare').innerText.includes('klanktekst')"),'a new space returns to explicit consent and an empty channel');
   await p.ev("document.getElementById('rXshare').close()");
+  await api('/api/me/muzikantkaart',{on:true,name:'Noor',instruments:['bas'],region:'utrecht'},'PUT');
+  await p.size(320,740);
+  await p.go('/scene/muzikanten?weergave=kaart');
+  await see('#mkViews .rmpin');
+  await p.click('#mkViews [data-zoom="1"]');
+  check(await p.ev("return document.querySelector('#mkViews .rmland').clientWidth>document.querySelector('#mkViews .rmwindow').clientWidth"),'musician map zooms at 320px');
+  await p.click('#mkViews [data-zoom="-1"]');
+  await shot('musicians-320');
+  await p.go('/planner/'+day.slice(0,7)+'?dag='+day);
+  await see(card);
+  check(await p.ev("return !location.search.includes('dag=')"),'moment card still opens its day');
+  cli('grant','-account',account);
+  await p.go('/beheer');
+  await see('.admSelect select');
+  await shot('admin-320');
+  await p.ev("const s=document.querySelector('.admSelect select');s.value='bands';s.dispatchEvent(new Event('change'))");
+  check(await p.until("return location.search.includes('tab=bands') && document.querySelector('#admTab-bands').getAttribute('aria-selected')==='true'"),'admin selector keeps URL and desktop tabs in sync');
   await p.size(1366,860);
+  await see('#admTab-bands');
+  await shot('admin-desktop');
   await p.go('/scene/prikbord?weergave=bord');
   await see('#pkList.pinboard');
   await shot('board-desktop');

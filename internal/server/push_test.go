@@ -192,11 +192,12 @@ func TestPushSubscriptionsAndDelivery(t *testing.T) {
 
 	// A mention: one encrypted message, with who and where, never the text.
 	algemeen := channelID(t, joris, "Algemeen")
-	if code := joris.do("POST", "/api/convs/"+itoa(algemeen)+"/messages", map[string]any{"text": "@Lars het wachtwoord is ZWEMBAD"}, nil); code != 201 {
+	var mention struct{ ID int64 }
+	if code := joris.do("POST", "/api/convs/"+itoa(algemeen)+"/messages", map[string]any{"text": "@Lars het wachtwoord is ZWEMBAD"}, &mention); code != 201 {
 		t.Fatalf("post = %d", code)
 	}
 	m := fp.waitFor(t, "/lars", 1)[0]
-	if m.Kind != "talk" || m.Title != "De Wolven" || m.Body != "Joris noemde je in Algemeen" || m.Path != "/b/de-wolven/overleg/"+itoa(algemeen) || !strings.HasPrefix(m.Tag, "akkoord-n") {
+	if m.Kind != "talk" || m.Title != "De Wolven" || m.Body != "Joris noemde je in Algemeen" || m.Path != "/b/de-wolven/overleg/"+itoa(algemeen)+"#m"+itoa(mention.ID) || !strings.HasPrefix(m.Tag, "akkoord-n") {
 		t.Fatalf("message = %+v", m)
 	}
 	if fp.key != info.Key {

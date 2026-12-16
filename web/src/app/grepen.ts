@@ -195,6 +195,7 @@ async function sync(withPull: boolean) {
     syncing = false;
     if (ch) saveLS();
     if (redraw) drawColl();
+    if (pendingCollection && $('vGrepen').classList.contains('active')) revealCollection();
     if (again) { again = false; queueSync() }
   }
 }
@@ -321,7 +322,7 @@ export function initGrepen() {
     g.classList.add('cur');
   });
   $('gBlank').onclick = () => gripPanel(blankGrip(), {});
-  $('gSets').onchange = () => { st.cur = $<HTMLSelectElement>('gSets').value; saveLS(); drawColl() };
+  $('gSets').onchange = () => { pendingCollection = 0; st.cur = $<HTMLSelectElement>('gSets').value; saveLS(); drawColl() };
   $('gName').addEventListener('input', () => { cur().name = $<HTMLInputElement>('gName').value; persist() });
   $('gName').addEventListener('change', drawColl);
   $('gNew').onclick = () => { snap(); const s: Coll = { id: uid(), name: 'Nieuwe collectie', chords: [], ...(app.me ? { own: true } : { loc: true }) }; st.sets.push(s); st.cur = s.id; persist(); drawColl(); $<HTMLInputElement>('gName').select() };
@@ -387,7 +388,16 @@ export function initGrepen() {
   on('settings', () => { saveLS(); drawLib(); drawColl(); if (inspectorOpen() && redrawPanel) redrawPanel() });
   drawAll();
 }
+let pendingCollection = 0;
+function revealCollection() {
+  const match = st.sets.find(s => s.sid === pendingCollection);
+  if (!match || !app.me || st.ws !== app.me.workspace.id) return;
+  pendingCollection = 0;
+  st.cur = match.id; lv.tab = 'coll'; saveLS(); drawTabs(); drawColl();
+}
 export function showGrepen() {
+  pendingCollection = Number(new URLSearchParams(location.search).get('collectie'));
+  if (pendingCollection > 0) revealCollection();
   useTuning(TUNINGS[0]); // the library is standard tuning; songs set their own
   drawAll();
 }

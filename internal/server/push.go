@@ -96,6 +96,9 @@ func alertOf(n store.BandNotice) *Alert {
 		return ""
 	}
 	conv := "/overleg/" + strconv.FormatInt(n.Conv, 10)
+	if n.Message > 0 {
+		conv += "#m" + strconv.FormatInt(n.Message, 10)
+	}
 	scene := func() (string, string) {
 		label := n.Band
 		if n.Day != "" {
@@ -150,6 +153,9 @@ func alertOf(n store.BandNotice) *Alert {
 			what = "Wie betaalde wat"
 		}
 		a.Kind, a.Title, a.Path = "wbw", "Wie betaalde wat", "/ik/wiebetaaldwat"
+		if n.Expense > 0 {
+			a.Path += "?uitgave=" + strconv.FormatInt(n.Expense, 10)
+		}
 		// Never the expense's description: no user-written text goes through
 		// a push service (band leader, 16 Dec 2026). The app shows it.
 		a.Body = n.Band + " " + what
@@ -200,6 +206,9 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Path += "&vraag=" + strconv.FormatInt(n.Request, 10)
 		}
 	} else if n.Kind == "scene-inval" && n.Request > 0 && n.What != "kan" {
+		a.Path += "?vraag=" + strconv.FormatInt(n.Request, 10)
+	}
+	if n.Kind == "approval" && n.Request > 0 {
 		a.Path += "?vraag=" + strconv.FormatInt(n.Request, 10)
 	}
 	if n.HomeSlug != "" && n.ID > 0 {

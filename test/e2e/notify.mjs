@@ -69,7 +69,7 @@ try {
   await mention('@Lars kun je zaterdag? Het geheime woord is ZWEMBAD');
   const got = await L.until(`return window.__notes.length&&window.__notes`, 8000);
   check(got && got.length === 1 && got[0].body === 'Joris noemde je in Algemeen' && got[0].title === 'De Wolven', 'mention: a notification "Joris noemde je in Algemeen"', got);
-  check(got && got[0].path?.endsWith(`/overleg/${algemeen}`) && got[0].tag?.startsWith('akkoord-n'), 'it opens the conversation', got?.[0]);
+  check(got && got[0].path?.split("#")[0].endsWith(`/overleg/${algemeen}`) && /#m[0-9]+$/.test(got[0].path) && got[0].tag?.startsWith('akkoord-n'), 'it opens the conversation', got?.[0]);
   check(got && !JSON.stringify(got).includes('ZWEMBAD'), 'never the message text');
 
   // Not for the page you are looking at.
