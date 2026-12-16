@@ -38,6 +38,14 @@ Band aanvragen:
   requests                      the queue
   approve -id N
   reject -id N [-note TEXT]
+Moderation (Melden; the queue in /beheer → Meldingen):
+  reports                       the queue: open first, with the reporter's snapshot
+  report -id N -action hide|freeze|readonly|dismiss [-days N] [-why TEXT]
+                                every action but dismiss sends the person a statement of reasons
+  modlog [-n 50]                the moderation log
+  trust -account N [-lift-probation] [-unfreeze]   probation, freeze, invite chain of an account
+  invites                       invite links held for review (a band on invite review)
+  invite -ref REF [-reject]     let a held invite link work (or delete it)
 Audit log:
   log [-n 50]
 `
@@ -75,6 +83,13 @@ func admin(args []string) error {
 	mediaMB := fs.Int64("media-mb", 0, "0: no limit")
 	mayInvite := fs.Bool("invite", true, "bands on this plan may invite")
 	n := fs.Int("n", 50, "entries")
+	action := fs.String("action", "", "hide | freeze | readonly | dismiss")
+	days := fs.Int("days", 0, "freeze: days (0: until lifted)")
+	why := fs.String("why", "", "the reason the person is told")
+	lift := fs.Bool("lift-probation", false, "end the account's probation now")
+	unfreeze := fs.Bool("unfreeze", false, "lift a freeze")
+	ref := fs.String("ref", "", "invite link ref")
+	rejectInv := fs.Bool("reject", false, "delete the held invite instead")
 	fs.Parse(args[1:])
 
 	ctx := context.Background()
@@ -223,6 +238,68 @@ func admin(args []string) error {
 			return errors.New("pass -id N (see: akkoord admin requests)")
 		}
 		return st.DecideRequest(ctx, a, *id, cmd == "approve", *note)
+	case "reports":
+		rs, err := st.Reports(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(tw, "ID\tSTATE\tKIND\tCATEGORY\tABOUT\tREPORTER\tSENT\tSNAPSHOT")
+		for _, x := range rs {
+			var snap []string
+			for _, it := range x.Snapshot {
+				snap = append(snap, it.Who+": "+strings.ReplaceAll(it.Text, "\n", " "))
+			}
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", x.ID, x.State, x.Kind, x.Category, x.TargetLabel, x.Reporter, day(x.At), strings.Join(snap, " | "))
+		}
+	case "report":
+		if *id == 0 || *action == "" {
+			return errors.New("pass -id N -action hide|freeze|readonly|dismiss (see: akkoord admin reports)")
+		}
+		_, err := st.ModAction(ctx, a, *id, *action, *days, *why)
+		return err
+	case "modlog":
+		es, err := st.ModLog(ctx, *n)
+		if err != nil {
+			return err
+		}
+		for _, e := range es {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", day(e.At), e.Actor, e.Action, e.Target, e.Reason)
+		}
+	case "trust":
+		if *acct == 0 {
+			return errors.New("pass -account N (find it with: akkoord admin list -q NAME)")
+		}
+		if *lift {
+			if err := st.LiftProbation(ctx, a, *acct); err != nil {
+				return err
+			}
+		}
+		if *unfreeze {
+			if err := st.Unfreeze(ctx, a, *acct); err != nil {
+				return err
+			}
+		}
+		t := st.TrustOf(ctx, *acct)
+		fmt.Fprintf(tw, "account\t%d (%s)\n", *acct, st.AccountName(ctx, *acct))
+		fmt.Fprintf(tw, "probation until\t%s\n", day(t.ProbationUntil))
+		fmt.Fprintf(tw, "frozen until\t%s\n", day(t.FrozenUntil))
+		fmt.Fprintf(tw, "jonger dan 16\t%v\n", t.Minor)
+		fmt.Fprintf(tw, "invited by\t%s\n", strings.Join(t.InvitedBy, ", "))
+		fmt.Fprintf(tw, "actions against\t%d\n", t.Actions)
+	case "invites":
+		hs, err := st.HeldInvites(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(tw, "REF\tBAND\tBY\tTIER\tMADE")
+		for _, h := range hs {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", h.Ref, h.Band, h.By, h.Tier, day(h.Created))
+		}
+	case "invite":
+		if *ref == "" {
+			return errors.New("pass -ref REF (see: akkoord admin invites)")
+		}
+		return st.DecideHeldInvite(ctx, a, *ref, !*rejectInv)
 	case "log":
 		es, err := st.AdminLog(ctx, *n)
 		if err != nil {

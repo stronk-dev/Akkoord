@@ -60,6 +60,7 @@ const JOBS = {
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  trust:          { est: 40,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.direct(1), c.bin, c.db] } },
   // Stops this server (SERVER_PID) and starts its own on the same address and data.
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
 };

@@ -54,6 +54,8 @@ type Message struct {
 	At         *float64        `json:"at,omitempty"`
 	End        *float64        `json:"end,omitempty"`
 	Deleted    bool            `json:"deleted,omitempty"`
+	Hidden     bool            `json:"hidden,omitempty"`  // hidden by a moderator after a report (trust.go)
+	Blocked    bool            `json:"blocked,omitempty"` // its author is a member the viewer blocked
 	Reactions  []Reaction      `json:"reactions,omitempty"`
 	Promoted   int64           `json:"promoted,omitempty"` // revision id
 	CreatedAt  int64           `json:"created_at"`         // unix ms
@@ -69,8 +71,8 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.conversation_id, coalesce(v.song_id, 0), coalesce(sg.title, ''), m.section, coalesce(m.event_id, 0), coalesce(e.day, ''),
 		m.item, coalesce(m.author_id, 0), coalesce(am.display_name, ''), m.workspace_id, coalesce(w.name, ''), v.scope, m.body, m.card_json,
 		coalesce(m.parent_id, 0), m.at, m.at_end, m.deleted, coalesce(m.promoted_rev, 0), m.created_at, coalesce(m.edited_at, 0), m.updated_at,
-		coalesce(pm.display_name, ''), coalesce(p.body, ''), coalesce(p.deleted, 0), p.id IS NOT NULL,
-		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0)
+		coalesce(pm.display_name, ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
+		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = m.workspace_id
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id
@@ -79,18 +81,24 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		return nil, err
 	}
 	out := []Message{}
+	blocked := s.BlockedMembers(ctx, viewer.Account)
 	for rows.Next() {
 		var c Message
 		var scope, card, qa, qb string
 		var at, end sql.NullFloat64
 		var qdel, hasParent bool
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
-			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies); err != nil {
+			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &c.Hidden); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		if scope != ScopeSpace {
 			c.Band, c.BandID = "", 0
+		}
+		// Hidden by a moderator, or by the viewer's own block: a stub.
+		c.Blocked = blocked[c.Author] && !c.Deleted
+		if c.Hidden || c.Blocked {
+			c.Body, card = "", ""
 		}
 		if card != "" {
 			c.Card = json.RawMessage(card)

@@ -123,6 +123,9 @@ type Member struct {
 	// Tier in this band (lid | invaller | aanhang | wacht), filled by session
 	// lookups and Members; "" = not loaded (MemberTier looks it up).
 	Tier string `json:"tier,omitempty"`
+	// Minor: a lid marked this member "jonger dan 16" (trust.go). Filled by
+	// Members; the server sends it to the band's lids only.
+	Minor bool `json:"minor,omitempty"`
 }
 
 // ErrNoBand: the session is valid but its account is not a member of the
@@ -205,7 +208,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 }
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier, m.minor FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -213,7 +216,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	var out []Member
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.Minor); err != nil {
 			rows.Close()
 			return nil, err
 		}

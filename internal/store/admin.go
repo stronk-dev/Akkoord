@@ -351,6 +351,7 @@ type AccountInfo struct {
 	Username string   `json:"username,omitempty"`
 	Admin    bool     `json:"admin"`
 	Created  int64    `json:"created"`
+	Trust    *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
 }
 
 // Accounts finds accounts by a member name, band name or username (all
@@ -629,11 +630,12 @@ type AdminBand struct {
 	Created    int64      `json:"created"`
 	LastActive int64      `json:"last_active,omitempty"`
 	Badges     []Badge    `json:"badges"`
+	Review     bool       `json:"invite_review,omitempty"` // new invites wait for an admin (trust.go)
 }
 
 func (s *Store) AdminBands(ctx context.Context) ([]AdminBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL),
-			w.plan, w.allowed, w.status, w.status_reason, w.status_note, coalesce(w.status_at, 0), w.created_at, coalesce((SELECT max(last_seen_at) FROM sessions WHERE last_ws = w.id), 0)
+			w.plan, w.allowed, w.status, w.status_reason, w.status_note, coalesce(w.status_at, 0), w.created_at, coalesce((SELECT max(last_seen_at) FROM sessions WHERE last_ws = w.id), 0), w.invite_review
 		FROM workspaces w ORDER BY w.name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
@@ -641,7 +643,7 @@ func (s *Store) AdminBands(ctx context.Context) ([]AdminBand, error) {
 	out := []AdminBand{}
 	for rows.Next() {
 		var b AdminBand
-		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive, &b.Review); err != nil {
 			rows.Close()
 			return nil, err
 		}

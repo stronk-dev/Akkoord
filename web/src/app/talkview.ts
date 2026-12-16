@@ -12,6 +12,7 @@ import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
 import { mountConv, cardHtml, type ConvInfo, type Card, type Person } from './conv.ts';
 import { convCss } from './convcss.ts';
+import { reportButton, blockPerson } from './report.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[] }
@@ -19,6 +20,7 @@ interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: 
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
 interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean }
+interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
 interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
 
@@ -269,7 +271,36 @@ async function showBandCard(main: HTMLElement, id: number) {
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
       ${act}
+      <div id="tCardPeople"></div>
+      <p class="small tkcardrep">${reportButton('band', p.band).replace('class="ctxi"', 'class="sm"')}</p>
     </div>`;
+  drawPeople(id, p.name);
+}
+
+/** The band card's musicians who chose to be findable (Ik → Privacy): one
+ *  contact request each, or block. Not for your own bands or minors. */
+async function drawPeople(band: number, bandName: string) {
+  const r = await api<ContactPerson[]>('GET', `/api/directory/${band}/people`);
+  const box = document.getElementById('tCardPeople');
+  if (!box || !r.ok || !r.j.length) return;
+  box.innerHTML = `<h3>Muzikanten</h3><p class="small">Wie vindbaar wil zijn. Een contactverzoek is één bericht; de ander accepteert, negeert of blokkeert, en daarna krijgen jullie bands samen een ruimte.</p>
+    <ul class="tkcards">${r.j.map(x => `<li data-person="${x.member}"><span class="grow"><b>${esc(x.name)}</b>${x.instrument ? ` <span class="small">${esc(x.instrument)}</span>` : ''}</span>
+      <span class="acts">${x.state === 'sent' ? '<span class="small">Verzoek verstuurd</span>' : x.state === 'blocked' ? '<span class="small">Geblokkeerd</span>' : `<button class="sm pri" data-a="contact" data-member="${x.member}" data-name="${esc(x.name + ' · ' + bandName)}">${icon('chat')} Contact opnemen</button>`}
+      ${x.state !== 'blocked' ? `<button class="sm" data-a="pblock" data-member="${x.member}" data-name="${esc(x.name + ' · ' + bandName)}">Blokkeren</button>` : ''}${reportButton('member', x.member).replace('class="ctxi"', 'class="sm"')}</span></li>`).join('')}</ul>`;
+}
+
+/** The contact request form under a person (one message, at most 500 characters). */
+function contactForm(li: HTMLElement, member: number, name: string) {
+  document.getElementById('tContact')?.remove();
+  const f = document.createElement('form');
+  f.id = 'tContact'; f.className = 'form tkask'; f.dataset.member = String(member); f.dataset.name = name;
+  f.innerHTML = `<label class="field"><span>Bericht aan ${esc(name)}</span><textarea name="text" rows="4" maxlength="500" required placeholder="Wie je bent, wat je zoekt"></textarea></label>
+    <p class="small"><span data-count>0</span>/500 · Alleen dit ene bericht. Links kunnen pas na de eerste 14 dagen van je account.</p>
+    <div class="actions"><button class="pri">Versturen</button><button type="button" data-a="contactcancel">Annuleren</button></div>`;
+  li.after(f);
+  const ta = f.querySelector('textarea')!;
+  ta.oninput = () => { f.querySelector('[data-count]')!.textContent = String([...ta.value].length) };
+  ta.focus();
 }
 
 // ---------- events ----------
@@ -383,6 +414,9 @@ async function click(e: MouseEvent) {
       if (!r.ok) { toast('Blokkeren lukte niet.'); return }
       toast(`${b.dataset.name} is geblokkeerd. Gedeelde ruimtes zijn verlaten.`, 5000); go('/overleg/banden');
     }); return;
+    case 'contact': { const li = b.closest<HTMLElement>('li'); if (li) contactForm(li, +b.dataset.member!, b.dataset.name!); return }
+    case 'contactcancel': document.getElementById('tContact')?.remove(); return;
+    case 'pblock': if (await blockPerson(+b.dataset.member!, b.dataset.name!) && route.kind === 'band') showTalk(); return;
     case 'unblock': {
       const r = await api('DELETE', `/api/blocks/${b.dataset.band}`);
       if (!r.ok) toast('Lukte niet.'); else showTalk();
@@ -396,6 +430,17 @@ async function submit(e: SubmitEvent) {
   if (f.closest('.cv')) return;
   e.preventDefault();
   const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
+  if (f.id === 'tContact') {
+    const text = val('text'), btn = f.querySelector<HTMLButtonElement>('button.pri')!;
+    if (!text) return;
+    btn.disabled = true;
+    const r = await api('POST', '/api/contact', { to: +f.dataset.member!, text });
+    btn.disabled = false;
+    if (r.ok) { f.remove(); toast(`Verstuurd. ${f.dataset.name} beslist; als het geaccepteerd wordt, krijgen jullie bands een gedeelde ruimte.`, 6000, 'nod'); if (route.kind === 'band') showTalk(); return }
+    toast(r.j?.reach ? r.j.message : r.j?.closed ? 'Deze persoon neemt geen contactverzoeken aan.' : r.j?.already ? 'Jullie kunnen elkaar al bereiken: jullie delen een band of ruimte.'
+      : r.j?.sent ? 'Je hebt deze persoon al een verzoek gestuurd.' : r.j?.blocked ? 'Je hebt deze persoon geblokkeerd.' : r.status === 429 ? 'Je hebt vandaag al genoeg verzoeken gestuurd. Morgen weer.' : 'Versturen lukte niet.', 7000, 'shake');
+    return;
+  }
   if (f.id === 'tNew') {
     const space = +f.dataset.space!, aud = space ? '' : (f.elements.namedItem('aud') as RadioNodeList).value;
     const body: Record<string, unknown> = { kind: 'channel', title: val('title') };
