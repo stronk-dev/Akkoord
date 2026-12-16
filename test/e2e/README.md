@@ -33,4 +33,4 @@ Selected 8/27: band recordings recnoff recordingdates recformats recedit played 
 
 ## Other passes
 
-`run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.
+`run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `make screenshots` (`run-screenshots.sh`, `screenshots.mjs`) makes the README images in `docs/img/` from a demo band of original and public-domain songs; it isn't part of `make e2e` either (its own server on `PORT`, default 18727). `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.

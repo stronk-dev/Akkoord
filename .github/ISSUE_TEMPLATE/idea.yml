@@ -1,0 +1,27 @@
+name: Idea / Idee
+description: Something Akkoord could do for your band. / Iets wat Akkoord voor je band zou kunnen doen.
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy first.** Never paste song lyrics, band or member names, recordings or links from your band. Issues are public.
+        **Privacy eerst.** Plak nooit liedteksten, namen van je band of leden, opnames of links uit je band. Issues zijn openbaar.
+
+        Akkoord's hard rules (AGENTS.md) still apply to every idea: lyrics are never public, the core works without external services, no tracking.
+  - type: textarea
+    id: situation
+    attributes:
+      label: The situation / De situatie
+      description: What happens at your rehearsal, gig or at home that Akkoord doesn't help with yet?
+      placeholder: "Bij de repetitie willen we ..."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / Je idee
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today? / Hoe doen jullie het nu?

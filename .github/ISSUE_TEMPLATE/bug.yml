@@ -1,0 +1,47 @@
+name: Bug / Fout melden
+description: Something in Akkoord doesn't work as it should. / Iets in Akkoord werkt niet zoals het hoort.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy first.** Never paste song lyrics, band names, member names, recordings, invite or share links, or screenshots that show any of them. Issues are public.
+        **Privacy eerst.** Plak nooit liedteksten, bandnamen, namen van leden, opnames, uitnodigings- of deellinks, of schermafbeeldingen waarop die staan. Issues zijn openbaar.
+
+        Found a security problem, such as lyrics visible without signing in, or one band seeing another's data? Don't file it here: use [private reporting](https://github.com/stronk-dev/Akkoord/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Wat gebeurde er?
+      description: What you did, what you expected, what you saw instead. Use made-up text (for example "la la la") instead of real lyrics.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Stappen
+      placeholder: |
+        1. Open Liedjes
+        2. ...
+  - type: input
+    id: where
+    attributes:
+      label: Page / Pagina
+      placeholder: e.g. /liedjes, /planner, /opnames (no ids or tokens)
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device / Browser en apparaat
+      placeholder: e.g. Safari on iPhone 13, Firefox 133 on Linux
+  - type: dropdown
+    id: server
+    attributes:
+      label: Server
+      options:
+        - The project's own server
+        - A self-hosted server / Zelf gedraaid
+        - Local development
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit (self-hosters) / Versie of commit

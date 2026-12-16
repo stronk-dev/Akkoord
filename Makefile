@@ -1,4 +1,4 @@
-.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean corpus deploy invite admin clean
+.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean screenshots corpus deploy invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -64,6 +64,12 @@ e2e-changed:
 # Kill headless browsers and servers left behind by e2e runs that are gone.
 e2e-clean:
 	test/e2e/run.sh --clean
+
+# README screenshots: a demo band (original and public-domain songs from
+# testdata/ only) on a fresh server, desktop and phone, light and dark, into
+# docs/img/. Not part of make e2e. ImageMagick, if present, shrinks the PNGs.
+screenshots:
+	test/e2e/run-screenshots.sh
 
 # First invite on the server, e.g. make invite ARGS='-new-workspace "De Band"'
 invite:
