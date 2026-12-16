@@ -16,6 +16,7 @@ import { onLive } from './live.ts';
 import { markPlayed, goStats } from './played.ts';
 import { dayRecordings, markRecordingDays } from './recordings.ts';
 import { agendaSlot, fillAgendaSlots } from './repetitie.ts';
+import { costsSlot, fillCosts } from './wbw.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
@@ -254,6 +255,7 @@ function partHtml(day: string, part: Part) {
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.kind === 'repetitie' ? agendaSlot(e.id) : ''}
       <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button><a class="btn sm" href="/overleg/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Scene</a>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      ${e.state !== 'geschrapt' ? costsSlot(e.id) : ''}
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
     <h3>${PART_NL[part]} <span class="small">${countLabel(c)}</span></h3>
@@ -301,6 +303,7 @@ function drawDay() {
     ${PARTS.map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
   dayRecordings($('plRecs'), d);
   fillAgendaSlots(b);
+  fillCosts(b);
   if (editing) {
     // Don't open the phone keyboard over the form before a field is selected.
     const form = b.querySelector<HTMLElement>('#plForm');

@@ -99,6 +99,10 @@ var aanhangRoutes = []string{
 	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
+	// Wie betaalde wat (wbw.go): aanhang only at an event they went to (an
+	// accepted answer: store.WbwAttendee), and their own balances.
+	"GET /api/wbw", "GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "PUT /api/wbw/expenses/{id}",
+	"DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 }
 
 // oudLidRoutes: what an oud-lid may call besides personalRoutes. Nothing
@@ -134,6 +138,7 @@ var lidOnly = []string{
 	"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
 	"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
 	"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
+	"PUT /api/wbw/threshold", // the band's red flag in Wie betaalde wat
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 	"PUT /api/members/{id}/minor", // "jonger dan 16" (trust.go)
 	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.

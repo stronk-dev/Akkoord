@@ -5,6 +5,7 @@
 //   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
 //   /ik/privacy         Privacy        (privacy.ts: contact requests, blocks, findable)
 //   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
+//   /ik/wiebetaaldwat   Wie betaalde wat (wbw.ts: my balances with people across bands)
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
@@ -21,11 +22,12 @@ import { showAgenda } from './bands.ts';
 import { openLogin } from './login.ts';
 import { showPrivacy, initPrivacy } from './privacy.ts';
 import { showCardEditor } from './muzikant.ts';
+import { showWbw } from './wbw.ts';
 import { reportProblem } from './datarights.ts';
 
-export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart';
-const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard' };
-const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda', privacy: 'Privacy', muzikantkaart: 'Muzikantkaart' };
+export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
+const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
+const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda', privacy: 'Privacy', muzikantkaart: 'Muzikantkaart', wiebetaaldwat: 'Wie betaalde wat' };
 let tab: IkTab = 'profiel';
 
 export function showIk(t: IkTab) {
@@ -39,6 +41,7 @@ export function showIk(t: IkTab) {
   if (t === 'agenda') showAgenda($('ikAgenda'));
   if (t === 'privacy') showPrivacy($('ikPrivacy'));
   if (t === 'muzikantkaart') showCardEditor();
+  if (t === 'wiebetaaldwat') showWbw($('ikWbw'));
 }
 const active = () => $('vIk').classList.contains('active');
 
@@ -50,6 +53,7 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
     { label: 'Mijn agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat, met botsingen', run: () => nav('/ik/agenda') },
+    { label: 'Wie betaalde wat', icon: 'euro', hint: 'Wat je met anderen voorschoot of deelde, over alle bands heen', run: () => nav('/ik/wiebetaaldwat') },
     { label: 'Privacy', icon: 'lock', hint: 'Contactverzoeken, geblokkeerde mensen, vindbaar zijn', run: () => nav('/ik/privacy') },
     { label: 'Muzikantkaart', icon: 'note', hint: 'Wat je speelt, waar en wanneer: voor andere muzikanten (standaard uit)', run: () => nav('/ik/muzikantkaart') },
     { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },

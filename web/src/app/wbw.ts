@@ -1,0 +1,431 @@
+// Wie betaalde wat (DESIGN §10.7, UX §4p). Two places:
+//   - the Kosten section of an event (planner event, scene event, open jam):
+//     who paid what that night, for whom, by weight (0, ½, 1, 2, 3) or by
+//     exact amounts, the euros per person live as you change them;
+//   - Ik → Wie betaalde wat (/ik/wiebetaaldwat): my balance with each person
+//     across events and bands, the red flag with the fewest payments, the
+//     Betalingen (klopt / klopt niet) and the expenses I am in.
+// A ledger only: Akkoord moves no money and links no payment service. The
+// server decides who may see and tick whom (internal/store/wbw.go).
+
+import { esc, api, toast, arm } from './core.ts';
+import { icon } from './icons.ts';
+import { euro, parseEuro } from './potmoney.ts';
+import { splitWeights, exactLeft, weightText, step } from './wbwmoney.ts';
+
+interface Person { member: number; name: string; band: string }
+interface Part extends Person { weight: number; amount: number }
+interface Log { action: string; by: string; summary: string; at: number }
+export interface Expense {
+  id: number; event?: number; event_label: string; day: string; description: string; amount: number; mode: 'weights' | 'exact';
+  payer: Person; created_by: string; updated_by?: string; deleted_by?: string; rev: number; parts: Part[]; log?: Log[];
+  mine: number; can_edit?: boolean; deleted?: boolean;
+}
+interface EventPage { event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
+interface Payment { id: number; from: Person; to: Person; amount: number; note?: string; state: 'open' | 'klopt' | 'klopt_niet'; created_by: string; from_me: boolean; mine?: boolean; can_confirm?: boolean }
+interface Balance extends Person { balance: number; red?: boolean }
+interface Suggestion { other: Person; from_me: boolean; amount: number }
+interface Overview { total: number; threshold: number; red?: boolean; people: Balance[]; suggestions: Suggestion[]; payments: Payment[]; expenses: Expense[] }
+
+const who = (p: Person) => `${esc(p.name)} <span class="small">· ${esc(p.band)}</span>`;
+const whoTxt = (p: Person) => `${p.name} · ${p.band}`;
+const cents = (s: string) => parseEuro(s) ?? 0;
+const plain = (c: number) => euro(c).replace('€ ', '');
+const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+
+function css() {
+  if (!document.getElementById('wbwCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'wbwCss', textContent: CSS }));
+}
+
+// ======================================================================
+// The Kosten section of an event
+// ======================================================================
+
+interface FormState {
+  id?: number; rev?: number; description: string; amount: string; payer: number; pot: boolean; mode: 'weights' | 'exact';
+  on: Record<number, boolean>; w: Record<number, number>; exact: Record<number, string>;
+}
+interface Slot { page: EventPage | null; form: FormState | null; open?: number }
+const slots = new Map<number, Slot>();
+
+/** A Kosten slot for event id; fillCosts() fills every slot in root. */
+export const costsSlot = (id: number, heading: 'h3' | 'h4' = 'h4') => `<section class="wbwcosts" data-wbw="${id}" data-h="${heading}" hidden></section>`;
+
+/** Fill (and keep up to date) every Kosten slot under root. */
+export function fillCosts(root: ParentNode) {
+  css();
+  for (const el of root.querySelectorAll<HTMLElement>('[data-wbw]')) {
+    const id = +el.dataset.wbw!;
+    if (!el.dataset.bound) { el.dataset.bound = '1'; bindSlot(el, id) }
+    const st = slots.get(id);
+    if (st?.page) drawSlot(el, id); // drawn at once from what we had: no flicker on a redraw
+    loadSlot(el, id);
+  }
+}
+
+async function loadSlot(el: HTMLElement, id: number) {
+  const r = await api<EventPage>('GET', `/api/wbw/events/${id}`, undefined, true);
+  const st = slots.get(id) ?? { page: null, form: null };
+  slots.set(id, st);
+  st.page = r.ok ? r.j : null;
+  if (el.isConnected) drawSlot(el, id);
+}
+
+function drawSlot(el: HTMLElement, id: number) {
+  const st = slots.get(id);
+  const p = st?.page;
+  el.hidden = !p; // not there (or not visible): no Kosten
+  if (!p || !st) return;
+  const h = el.dataset.h === 'h3' ? 'h3' : 'h4';
+  el.innerHTML = `<${h}>${icon('euro')} Kosten <span class="small">Wie betaalde wat</span></${h}>
+    ${p.expenses.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}</ul>` : '<p class="small wbwnone">Nog niets. Betaalde iemand iets voor anderen, zoals pizza of de zaal? Zet het hier.</p>'}
+    ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} Uitgave</button><a class="btn sm" href="/ik/wiebetaaldwat">${icon('euro')} Mijn saldo</a></div>`}`;
+  if (st.form) syncForm(el, p, st.form);
+}
+
+function partsLine(x: Expense) {
+  return x.parts.map(q => `<span data-pm="${q.member}">${esc(q.name)} ${euro(q.amount)}${x.mode === 'weights' && q.weight !== 2 ? ` <span class="small">(${weightText(q.weight)})</span>` : ''}</span>`).join('');
+}
+
+export function expenseHtml(x: Expense, open = false, withEvent = false) {
+  const mine = x.mine > 0 ? `je krijgt ${euro(x.mine)}` : x.mine < 0 ? `jouw deel ${euro(-x.mine)}` : '';
+  const meta = [withEvent ? (x.event ? `<a href="/overleg/scene/${x.event}">${esc(x.event_label)}</a>` : esc(x.event_label)) : '', `betaald door ${who(x.payer)}`, mine ? `<b>${mine}</b>` : ''].filter(Boolean);
+  return `<li data-x="${x.id}" class="wbwx${x.deleted ? ' wbwdel' : ''}"><div class="wbwline"><b class="wbwdesc">${esc(x.description)}</b><span class="wbwamt">${euro(x.amount)}</span></div>
+    <div class="small">${meta.join(' · ')}</div>
+    <div class="wbwparts small">${partsLine(x)}</div>
+    ${x.deleted ? `<div class="small wbwnote">${icon('x')} Weggehaald door ${esc(x.deleted_by ?? '')}</div>` : x.updated_by ? `<div class="small wbwnote">${icon('pencil')} Aangepast door ${esc(x.updated_by)}</div>` : ''}
+    ${!withEvent ? `<div class="row wbwact">${x.can_edit ? `<button class="sm" data-w="edit">${icon('pencil')} Wijzigen</button><button class="sm" data-w="del">Weghalen</button>` : ''}${x.log?.length ? `<button class="sm" data-w="log" aria-expanded="${open}">${icon('list')} Geschiedenis</button>` : ''}</div>
+    ${open && x.log ? `<ul class="wbwlog small">${x.log.map(l => `<li>${new Date(l.at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${esc(l.action)} door ${esc(l.by)} (${esc(l.summary)})</li>`).join('')}</ul>` : ''}` : ''}</li>`;
+}
+
+function newForm(p: EventPage, x?: Expense): FormState {
+  const f: FormState = { description: x?.description ?? '', amount: x ? plain(x.amount) : '', payer: x?.payer.member ?? p.me, pot: false,
+    mode: x?.mode ?? 'weights', on: {}, w: {}, exact: {}, id: x?.id, rev: x?.rev };
+  for (const c of people(p, x)) {
+    const part = x?.parts.find(q => q.member === c.member);
+    f.on[c.member] = x ? !!part : true;
+    f.w[c.member] = part && x?.mode === 'weights' ? part.weight : 2;
+    f.exact[c.member] = part && x?.mode === 'exact' ? plain(part.amount) : '';
+  }
+  return f;
+}
+
+/** Who can be ticked: the event's candidates, plus whoever is already in the expense. */
+function people(p: EventPage, x?: Expense): Person[] {
+  const out = [...p.candidates];
+  for (const q of x?.parts ?? []) if (!out.some(c => c.member === q.member)) out.push(q);
+  if (x && !out.some(c => c.member === x.payer.member)) out.push(x.payer);
+  // Shown by band, then name; the sums always go by member id (as on the server).
+  return out.sort((a, b) => a.band.localeCompare(b.band, 'nl') || a.name.localeCompare(b.name, 'nl') || a.member - b.member);
+}
+
+function formHtml(p: EventPage, f: FormState) {
+  const x = f.id ? p.expenses.find(e => e.id === f.id) : undefined;
+  const ppl = people(p, x);
+  return `<form class="wbwform" data-mode="${f.mode}"${f.pot ? ' data-pot="1"' : ''}>
+    <div class="wbwgrid">
+      <label class="field">Omschrijving <input name="description" maxlength="200" required value="${esc(f.description)}" placeholder="Pizza na de jam"></label>
+      <label class="field">Bedrag <input name="amount" inputmode="decimal" required value="${esc(f.amount)}" placeholder="0,00"></label>
+      <label class="field">Betaald door <select name="payer">${ppl.map(c => `<option value="${c.member}"${c.member === f.payer ? ' selected' : ''}>${esc(whoTxt(c))}${c.member === p.me ? ' (jij)' : ''}</option>`).join('')}</select></label>
+    </div>
+    ${p.pot_band && !f.id ? `<label class="check"><input type="checkbox" name="pot"${f.pot ? ' checked' : ''}><span>Naar de pot van ${esc(p.pot_band)}<span class="small">Een bandkost: de pot betaalt het terug aan wie het voorschoot (Band → Pot). Dan geen verdeling hier.</span></span></label>` : ''}
+    <div class="wbwsplit">
+      <div class="seg" role="group" aria-label="Verdeling"><button type="button" data-w="mode" data-m="weights" class="${f.mode === 'weights' ? 'on' : ''}" aria-pressed="${f.mode === 'weights'}">Naar gewicht</button><button type="button" data-w="mode" data-m="exact" class="${f.mode === 'exact' ? 'on' : ''}" aria-pressed="${f.mode === 'exact'}">Precieze bedragen</button></div>
+      <p class="small wbwhint">${f.mode === 'weights' ? 'Iedereen telt standaard 1. Wie eerder wegging of minder at, zet je lager; wie meer had, hoger.' : 'Vul per persoon in wat hij of zij betaalt; samen moet het het bedrag zijn.'}</p>
+      <ul class="wbwppl">${ppl.map(c => `<li data-p="${c.member}">
+        <label class="wbwwho"><input type="checkbox" name="part" value="${c.member}"${f.on[c.member] ? ' checked' : ''}> <span>${who(c)}${c.member === p.me ? ' <span class="small">(jij)</span>' : ''}</span></label>
+        <span class="wbwstep" role="group" aria-label="Gewicht ${esc(c.name)}"><button type="button" class="sm" data-w="dn" aria-label="Minder">−</button><output>${weightText(f.w[c.member] ?? 2)}</output><button type="button" class="sm" data-w="up" aria-label="Meer">+</button></span>
+        <input class="wbwexact" data-ex="${c.member}" inputmode="decimal" placeholder="0,00" value="${esc(f.exact[c.member] ?? '')}" aria-label="Bedrag ${esc(c.name)}">
+        <span class="wbwper" data-per="${c.member}"></span></li>`).join('')}</ul>
+      <p class="wbwsum" id="wbwSum"></p>
+    </div>
+    <p class="small">Een notitie, geen bank: Akkoord betaalt en int niets. Alleen wie betaalde en wie meedeelt ziet dit.</p>
+    <div class="row"><button class="pri">${f.id ? 'Opslaan' : 'Toevoegen'}</button><button type="button" data-w="cancel">Annuleren</button></div>
+  </form>`;
+}
+
+/** The preview: per-person euros and the total line, from the form state. */
+function preview(f: FormState, ids: number[]) {
+  const total = cents(f.amount);
+  const on = ids.filter(id => f.on[id]);
+  const per: Record<number, number> = {};
+  let ok = false, line = '';
+  if (f.mode === 'weights') {
+    const s = total > 0 ? splitWeights(total, on.map(id => f.w[id] ?? 2)) : null;
+    s?.forEach((v, i) => per[on[i]] = v);
+    ok = !!s;
+    line = !total ? 'Vul een bedrag in.' : !s ? 'Kies minstens één persoon met een gewicht.' : `Samen ${euro(s.reduce((a, b) => a + b, 0))}, verdeeld over ${on.length} ${on.length === 1 ? 'persoon' : 'mensen'}.`;
+  } else {
+    for (const id of on) per[id] = cents(f.exact[id] ?? '');
+    const left = exactLeft(total, on.map(id => per[id]));
+    ok = total > 0 && on.length > 0 && left === 0;
+    line = !total ? 'Vul een bedrag in.' : left === 0 ? `Samen ${euro(total)}: klopt.` : left > 0 ? `Nog ${euro(left)} te verdelen.` : `${euro(-left)} te veel.`;
+  }
+  return { per, ok, line };
+}
+
+function syncForm(el: HTMLElement, p: EventPage, f: FormState) {
+  const form = el.querySelector<HTMLFormElement>('.wbwform');
+  if (!form) return;
+  const ids = [...form.querySelectorAll<HTMLElement>('[data-p]')].map(li => +li.dataset.p!).sort((a, b) => a - b);
+  const pv = preview(f, ids);
+  for (const li of form.querySelectorAll<HTMLElement>('[data-p]')) {
+    const id = +li.dataset.p!;
+    li.classList.toggle('off', !f.on[id]);
+    li.querySelector('output')!.textContent = weightText(f.w[id] ?? 2);
+    li.querySelector<HTMLElement>('.wbwper')!.textContent = f.on[id] && pv.per[id] !== undefined ? euro(pv.per[id]) : '';
+  }
+  const sum = form.querySelector<HTMLElement>('#wbwSum')!;
+  sum.textContent = pv.line;
+  sum.classList.toggle('bad', !pv.ok);
+  form.dataset.mode = f.mode;
+  void p;
+}
+
+function readInto(form: HTMLFormElement, f: FormState) {
+  f.description = form.querySelector<HTMLInputElement>('[name=description]')!.value;
+  f.amount = form.querySelector<HTMLInputElement>('[name=amount]')!.value;
+  f.payer = +form.querySelector<HTMLSelectElement>('[name=payer]')!.value;
+  f.pot = !!form.querySelector<HTMLInputElement>('[name=pot]')?.checked;
+  for (const c of form.querySelectorAll<HTMLInputElement>('input[name=part]')) f.on[+c.value] = c.checked;
+  for (const i of form.querySelectorAll<HTMLInputElement>('[data-ex]')) f.exact[+i.dataset.ex!] = i.value;
+}
+
+function bindSlot(el: HTMLElement, id: number) {
+  const st = () => slots.get(id);
+  el.addEventListener('input', e => {
+    const s = st(), form = (e.target as HTMLElement).closest<HTMLFormElement>('.wbwform');
+    if (!s?.form || !s.page || !form) return;
+    readInto(form, s.form);
+    syncForm(el, s.page, s.form);
+  });
+  el.addEventListener('change', e => {
+    const s = st(), form = (e.target as HTMLElement).closest<HTMLFormElement>('.wbwform');
+    if (!s?.form || !s.page || !form) return;
+    readInto(form, s.form);
+    if ((e.target as HTMLElement).matches('[name=pot]')) { form.toggleAttribute('data-pot', s.form.pot); return }
+    syncForm(el, s.page, s.form);
+  });
+  el.addEventListener('submit', async e => {
+    e.preventDefault(); e.stopPropagation();
+    const s = st();
+    if (!s?.form || !s.page) return;
+    readInto(e.target as HTMLFormElement, s.form);
+    await save(el, id, s.page, s.form);
+  });
+  el.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w]');
+    if (!b) return;
+    e.stopPropagation();
+    const s = st();
+    if (!s?.page) return;
+    const li = b.closest<HTMLElement>('[data-p]'), xi = b.closest<HTMLElement>('[data-x]');
+    const x = xi ? s.page.expenses.find(q => q.id === +xi.dataset.x!) : undefined;
+    switch (b.dataset.w) {
+      case 'new': s.form = newForm(s.page); drawSlot(el, id); el.querySelector<HTMLInputElement>('[name=description]')?.focus(); break;
+      case 'cancel': s.form = null; drawSlot(el, id); break;
+      case 'mode': if (s.form) { readInto(b.closest('form')!, s.form); s.form.mode = b.dataset.m as FormState['mode']; drawSlot(el, id) } break;
+      case 'up': case 'dn': if (s.form && li) {
+        const m = +li.dataset.p!;
+        s.form.w[m] = step(s.form.w[m] ?? 2, b.dataset.w === 'up' ? 1 : -1);
+        s.form.on[m] = true;
+        li.querySelector<HTMLInputElement>('input[name=part]')!.checked = true;
+        syncForm(el, s.page, s.form);
+      } break;
+      case 'edit': if (x) { s.form = newForm(s.page, x); drawSlot(el, id); el.querySelector('.wbwform')?.scrollIntoView({ block: 'nearest' }) } break;
+      case 'log': if (x) { s.open = s.open === x.id ? undefined : x.id; drawSlot(el, id) } break;
+      case 'del': if (x) arm(b, 'Echt weghalen?', async () => {
+        const r = await api('DELETE', `/api/wbw/expenses/${x.id}`);
+        if (r.ok) { toast('Weggehaald: het telt niet meer mee.', 3000); await loadSlot(el, id) } else toast('Weghalen lukte niet.', 4000, 'shake');
+      }); break;
+    }
+  });
+}
+
+async function save(el: HTMLElement, id: number, p: EventPage, f: FormState) {
+  const amount = cents(f.amount);
+  if (!f.description.trim() || !amount) { toast('Vul een omschrijving en een bedrag in, bijvoorbeeld 48 of 12,50.', 4000, 'shake'); return }
+  const body: Record<string, unknown> = { description: f.description, amount, payer: f.payer, mode: f.mode };
+  if (f.pot) body.pot = true;
+  else {
+    const ids = Object.keys(f.on).map(Number).filter(m => f.on[m]).sort((a, b) => a - b);
+    const pv = preview(f, ids);
+    if (!pv.ok) { toast(pv.line, 4000, 'shake'); return }
+    body.parts = ids.map(m => f.mode === 'weights' ? { member: m, weight: f.w[m] ?? 2 } : { member: m, amount: cents(f.exact[m] ?? '') });
+  }
+  if (f.id) body.rev = f.rev;
+  const r = await api(f.id ? 'PUT' : 'POST', f.id ? `/api/wbw/expenses/${f.id}` : `/api/wbw/events/${id}/expenses`, body);
+  if (r.status === 409) { toast('Iemand anders wijzigde dit net; bekijk het opnieuw.', 6000, 'shake'); slots.get(id)!.form = null; await loadSlot(el, id); return }
+  if (!r.ok) {
+    toast(r.j?.person ? 'Iemand in deze lijst kan hier niet worden aangevinkt.' : r.j?.split ? 'De verdeling klopt niet.' : f.pot ? 'Naar de pot lukte niet: wie betaalde moet in de band zitten.' : 'Opslaan lukte niet.', 5000, 'shake');
+    return;
+  }
+  slots.get(id)!.form = null;
+  toast(f.pot ? `In de pot van ${p.pot_band} gezet.` : f.id ? 'Opgeslagen.' : 'Toegevoegd. Wie meedeelt krijgt een melding.', 4000, 'nod');
+  await loadSlot(el, id);
+}
+
+// ======================================================================
+// Ik → Wie betaalde wat
+// ======================================================================
+
+let ikEl: HTMLElement | null = null;
+let ov: (Overview & { band: string; lid: boolean }) | null = null;
+let payFill: { other: number; i_pay: boolean; amount: number } | null = null;
+
+const balText = (c: number) => c > 0 ? `is jou ${euro(c)} schuldig` : `jij bent ${euro(-c)} schuldig`;
+const totalText = (c: number) => c === 0 ? 'Je staat met iedereen quitte.' : c > 0 ? `Je krijgt in totaal nog ${euro(c)}.` : `Je bent in totaal ${euro(-c)} schuldig.`;
+
+/** Draw Ik → Wie betaalde wat into el. */
+export async function showWbw(el: HTMLElement) {
+  css();
+  ikEl = el;
+  if (!el.dataset.bound) { el.dataset.bound = '1'; bindIk(el) }
+  const r = await api<{ overview: Overview; band: string; lid: boolean }>('GET', '/api/wbw');
+  if (!r.ok) { el.innerHTML = '<h2>Wie betaalde wat</h2><p class="small">Laden lukte niet.</p>'; return }
+  ov = { ...r.j.overview, band: r.j.band, lid: r.j.lid };
+  drawIk();
+}
+
+function drawIk() {
+  const el = ikEl, o = ov;
+  if (!el || !o) return;
+  const mineSug = o.suggestions.filter(s => s.from_me), theirSug = o.suggestions.filter(s => !s.from_me);
+  const sugBtn = (s: Suggestion) => `<button class="sm" data-w="fill" data-other="${s.other.member}" data-ipay="${s.from_me ? 1 : 0}" data-amount="${s.amount}">${icon('check')} Betaling invullen</button>`;
+  const pending = o.payments.filter(p => p.can_confirm && p.state === 'open');
+  el.innerHTML = `<h2>Wie betaalde wat</h2>
+    <p class="small">Wat je voor anderen voorschoot of met ze deelde, over alle avonden en bands heen. Uitgaven zet je bij de avond zelf, onder <b>Kosten</b> (planner of Scene). Niemand hoeft af te rekenen: de stand loopt door tot jullie zelf iets regelen.</p>
+    <p class="small">Een notitie, geen bank: Akkoord betaalt en int niets en stuurt geen betaalverzoeken. Alleen jij en de mensen in een uitgave zien hem.</p>
+    <section class="wbwcard" id="wbwTotal"><h3>${icon('euro')} Jouw stand</h3><p class="wbwtot ${o.total < 0 ? 'neg' : o.total > 0 ? 'pos' : ''}">${totalText(o.total)}</p>
+      ${o.red ? `<div class="wbwred" id="wbwRed">${icon('warn')} <div><b>Je staat flink in het rood</b> (de rode vlag van ${esc(o.band)} staat op ${euro(o.threshold).replace(' ', '&nbsp;')}). Met zo min mogelijk betalingen:
+        <ul class="wbwsug">${mineSug.map(s => `<li><span>Jij betaalt <b>${euro(s.amount)}</b> aan ${esc(whoTxt(s.other))}</span> ${sugBtn(s)}</li>`).join('')}</ul></div></div>` : ''}
+    </section>
+    ${pending.length ? `<section class="wbwcard" id="wbwConfirm"><h3>${icon('bell')} Klopt dit?</h3><ul class="wbwpays">${pending.map(payHtml).join('')}</ul></section>` : ''}
+    <section class="wbwcard" id="wbwPeople"><h3>${icon('people')} Per persoon</h3>
+      ${o.people.length ? `<ul class="wbwbal">${o.people.map(b => `<li data-m="${b.member}"${b.red ? ' class="red"' : ''}><span>${who(b)}</span><span class="${b.balance > 0 ? 'pos' : 'neg'}">${balText(b.balance)}</span>
+        ${b.red ? `<span class="wbwflag">${icon('flag')} Ver in het rood bij jou</span>` : ''}
+        <button class="sm" data-w="fill" data-other="${b.member}" data-ipay="${b.balance < 0 ? 1 : 0}" data-amount="${Math.abs(b.balance)}">Betaling invullen</button></li>`).join('')}</ul>` : '<p class="small">Met niemand iets open.</p>'}
+      ${theirSug.length ? `<p class="small">Wie bij jou ver in het rood staat, kun je vragen om te betalen; zet het hier als Betaling als het gebeurd is.</p>` : ''}
+    </section>
+    <section class="wbwcard" id="wbwPay"><h3>${icon('check')} Betaling</h3>
+      ${o.people.length || payFill ? payForm(o) : '<p class="small">Een Betaling noteer je met iemand met wie je iets open hebt.</p>'}
+      ${o.payments.length ? `<ul class="wbwpays">${o.payments.filter(p => !(p.can_confirm && p.state === 'open')).map(payHtml).join('')}</ul>` : ''}
+    </section>
+    <section class="wbwcard wbwwide" id="wbwList"><h3>${icon('list')} Uitgaven</h3>
+      ${o.expenses.length ? `<ul class="wbwlist">${o.expenses.map(x => expenseHtml(x, false, true)).join('')}</ul>` : '<p class="small">Nog geen uitgaven met jou erin.</p>'}</section>
+    ${o.lid ? `<details class="wbwcard wbwwide" id="wbwRedSet"><summary>Rode vlag voor ${esc(o.band)}: vanaf ${euro(o.threshold)}</summary>
+      <form id="wbwRedForm" class="row"><label class="small">Vanaf € <input name="cents" inputmode="decimal" value="${plain(o.threshold)}" size="8"></label><button class="sm">Opslaan</button>
+      <span class="small">Leden van ${esc(o.band)} zien een rode vlag als ze verder dan dit in het rood staan. 0 = uit.</span></form></details>` : ''}`;
+}
+
+function payForm(o: Overview) {
+  const f = payFill;
+  const ppl = o.people.slice();
+  if (f && !ppl.some(p => p.member === f.other)) return '';
+  return `<form id="wbwPayForm" class="wbwgrid">
+    <fieldset class="field wbwdir"><legend>Wie betaalde?</legend><div><label class="check"><input type="radio" name="dir" value="1"${!f || f.i_pay ? ' checked' : ''}> <span>Ik betaalde</span></label><label class="check"><input type="radio" name="dir" value="0"${f && !f.i_pay ? ' checked' : ''}> <span>Ik kreeg geld</span></label></div></fieldset>
+    <label class="field">${f && !f.i_pay ? 'Van' : 'Aan'} <select name="other">${ppl.map(p => `<option value="${p.member}"${f?.other === p.member ? ' selected' : ''}>${esc(whoTxt(p))}</option>`).join('')}</select></label>
+    <label class="field">Bedrag <input name="amount" inputmode="decimal" required placeholder="0,00" value="${f ? plain(f.amount) : ''}"></label>
+    <label class="field">Notitie <input name="note" maxlength="200" placeholder="contant, per bank…"></label>
+    <div class="row"><button class="pri">Betaling noteren</button><span class="small">De ander ziet het en zegt of het klopt.</span></div>
+  </form>`;
+}
+
+function payHtml(p: Payment) {
+  const line = p.from_me ? `Jij betaalde <b>${euro(p.amount)}</b> aan ${who(p.to)}` : `${who(p.from)} betaalde <b>${euro(p.amount)}</b> aan jou`;
+  const st = p.state === 'klopt' ? `<span class="wbwst ok">${icon('check')} klopt</span>` : p.state === 'klopt_niet' ? `<span class="wbwst bad">${icon('x')} klopt niet: telt niet mee</span>` : `<span class="wbwst">wacht op de ander</span>`;
+  return `<li data-pay="${p.id}"><span>${line}${p.note ? ` <span class="small">(${esc(p.note)})</span>` : ''}</span>
+    ${p.can_confirm && p.state === 'open' ? `<span class="row"><button class="sm pri" data-w="klopt">${icon('check')} Klopt</button><button class="sm" data-w="kloptniet">${icon('x')} Klopt niet</button></span>` : st}
+    ${p.mine ? `<button class="sm" data-w="unpay">Weghalen</button>` : ''}</li>`;
+}
+
+function bindIk(el: HTMLElement) {
+  el.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w]');
+    if (!b) return;
+    const pay = b.closest<HTMLElement>('[data-pay]')?.dataset.pay;
+    switch (b.dataset.w) {
+      case 'fill':
+        payFill = { other: +b.dataset.other!, i_pay: b.dataset.ipay === '1', amount: +b.dataset.amount! };
+        drawIk();
+        el.querySelector('#wbwPayForm')?.scrollIntoView({ block: 'nearest' });
+        el.querySelector<HTMLInputElement>('#wbwPayForm [name=amount]')?.focus();
+        break;
+      case 'klopt': case 'kloptniet': {
+        const r = await api('POST', `/api/wbw/payments/${pay}`, { ok: b.dataset.w === 'klopt' });
+        if (r.ok) { toast(b.dataset.w === 'klopt' ? 'Bevestigd.' : 'Genoteerd: het telt niet mee tot het is rechtgezet.', 4000); await showWbw(el) } else toast('Dat lukte niet.', 4000, 'shake');
+        break;
+      }
+      case 'unpay': arm(b, 'Echt weghalen?', async () => { const r = await api('DELETE', `/api/wbw/payments/${pay}`); if (r.ok) await showWbw(el) }); break;
+    }
+  });
+  el.addEventListener('change', e => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === 'dir') { const l = el.querySelector('#wbwPayForm [name=other]')?.parentElement; if (l?.firstChild) l.firstChild.textContent = t.value === '1' ? 'Aan ' : 'Van ' }
+  });
+  el.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement, fd = new FormData(f);
+    if (f.id === 'wbwRedForm') {
+      const c = parseEuro(String(fd.get('cents') ?? '')) ?? (String(fd.get('cents')).trim() === '0' ? 0 : null);
+      if (c === null) { toast('Vul een bedrag in, bijvoorbeeld 30.', 4000, 'shake'); return }
+      const r = await api('PUT', '/api/wbw/threshold', { cents: c });
+      if (r.ok) { toast('Opgeslagen.', 3000, 'nod'); await showWbw(el) } else toast('Opslaan lukte niet.', 4000, 'shake');
+      return;
+    }
+    if (f.id !== 'wbwPayForm') return;
+    const amount = parseEuro(String(fd.get('amount') ?? ''));
+    if (!amount) { toast('Vul een bedrag in.', 4000, 'shake'); return }
+    const r = await api('POST', '/api/wbw/payments', { other: +String(fd.get('other')), i_pay: fd.get('dir') === '1', amount, note: String(fd.get('note') ?? '') });
+    if (!r.ok) { toast('Noteren lukte niet.', 4000, 'shake'); return }
+    payFill = null;
+    toast('Betaling genoteerd. De ander ziet hem en zegt of hij klopt.', 5000, 'nod');
+    await showWbw(el);
+  });
+}
+
+const CSS = `
+.wbwcosts{display:grid;gap:8px;align-content:start}
+.wbwcosts>h3,.wbwcosts>h4{margin:0;display:flex;gap:6px;align-items:center}.wbwcosts>h4{font-size:14px}
+.wbwcosts h3 .small,.wbwcosts h4 .small{font-weight:400}
+.plev .wbwcosts{border-top:1px solid var(--line);padding-top:8px;margin-top:6px}
+.wbwlist,.wbwppl,.wbwbal,.wbwpays,.wbwsug,.wbwlog{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.wbwx{border-bottom:1px solid var(--line);padding-bottom:8px;display:grid;gap:3px}.wbwx:last-child{border-bottom:0}
+.wbwline{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.wbwamt,.wbwper,.wbwbal span,.wbwtot{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wbwparts{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wbwdel .wbwdesc,.wbwdel .wbwamt,.wbwdel .wbwparts{text-decoration:line-through;color:var(--mut)}
+.wbwnote{color:var(--mut);display:flex;gap:4px;align-items:center}
+.wbwact{gap:6px}.wbwact:empty{display:none}
+.wbwform{display:grid;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.wbwgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px 12px}
+.wbwgrid .field{margin:0}
+.wbwsplit{display:grid;gap:6px}.wbwsplit>.seg{justify-self:start}.wbwhint{margin:0}
+.wbwppl{gap:4px}
+.wbwppl li{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:8px;align-items:center;min-height:36px}
+.wbwppl li.off .wbwwho span{color:var(--mut)}.wbwppl li.off .wbwstep{opacity:.45}
+.wbwwho{display:flex;gap:8px;align-items:center;min-width:0}.wbwwho span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wbwstep{display:inline-flex;align-items:center;gap:2px}.wbwstep button{min-width:32px;padding:0 6px;font-size:16px;line-height:1}
+.wbwstep output{min-width:28px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.wbwper{text-align:right}
+.wbwexact{display:none;width:84px}
+.wbwform[data-mode=exact] .wbwstep{display:none}.wbwform[data-mode=exact] .wbwexact{display:inline-block}
+.wbwform[data-mode=exact] .wbwppl li{grid-template-columns:minmax(0,1fr) 84px 84px}
+.wbwform[data-pot] .wbwsplit{display:none}
+.wbwsum{margin:0;font-weight:600}.wbwsum.bad{color:var(--warn,#b3541e)}
+#ikWbw{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;max-width:1100px;align-content:start}
+#ikWbw>h2,#ikWbw>p,.wbwwide{grid-column:1/-1}#ikWbw>h2,#ikWbw>p{margin:0}
+.wbwcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:8px;align-content:start}
+.wbwcard h3{margin:0;font-size:16px;display:flex;gap:6px;align-items:center}
+.wbwtot{margin:0;font-size:18px}.pos{color:var(--ok,#2f7d4f)}.neg{color:var(--warn,#b3541e)}
+.wbwred{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warn,#b3541e);border-radius:10px;padding:8px 10px;background:color-mix(in srgb,var(--warn,#b3541e) 8%,transparent)}
+.wbwsug li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px}.wbwred>div{display:grid;gap:2px}
+.wbwbal li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:8px}
+.wbwbal li:last-child{border-bottom:0}.wbwbal li button{justify-self:start}
+.wbwflag{color:var(--warn,#b3541e);font-size:13px;display:flex;gap:4px;align-items:center}
+.wbwbal li .wbwflag{grid-column:1/-1}.wbwlist a{color:inherit}
+.wbwpays li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.wbwst{font-size:13px;color:var(--mut);display:inline-flex;gap:4px;align-items:center}.wbwst.ok{color:var(--ok,#2f7d4f)}.wbwst.bad{color:var(--warn,#b3541e)}
+#wbwPayForm .wbwdir{grid-column:1/-1}.wbwdir>div{display:flex;flex-wrap:wrap;gap:6px 18px}#wbwPayForm>.row{grid-column:1/-1;gap:10px;align-items:center}
+#wbwRedSet summary{cursor:pointer}#wbwRedForm{gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+`;
