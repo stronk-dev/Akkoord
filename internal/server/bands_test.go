@@ -339,11 +339,18 @@ func TestPersonalAcrossBandsAndNotices(t *testing.T) {
 		t.Fatalf("clicking the notice left the channel unread: %+v", ch)
 	}
 	// Overleg's own "Alles gelezen": a message without a mention (no notice).
+	time.Sleep(3 * time.Millisecond) // read and the new message must not share a millisecond
 	post(t, b, alg, map[string]any{"text": "zonder vermelding"})
 	ch.Channels = nil
 	a.do("GET", "/api/b/"+s2+"/convs/counts", nil, &ch)
 	if ch.Channels[itoa(alg)] == 0 {
 		t.Fatalf("new message not unread: %+v", ch)
+	}
+	// A channel message is the channel's dot, not Onderwerpen's (that list has no channels).
+	var tc struct{ Topics, Unread int }
+	a.do("GET", "/api/b/"+s2+"/convs/counts", nil, &tc)
+	if tc.Topics != 0 || tc.Unread == 0 {
+		t.Fatalf("an unread channel lights Onderwerpen: %+v", tc)
 	}
 	if code := a.do("POST", "/api/b/"+s2+"/convs/seen", nil, nil); code != 204 {
 		t.Fatalf("convs/seen = %d", code)

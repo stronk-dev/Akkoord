@@ -503,6 +503,7 @@ type Talk struct {
 type Counts struct {
 	Songs    map[int64]Talk `json:"songs"`
 	Unread   int            `json:"unread"`   // band conversations with something unread
+	Topics   int            `json:"topics"`   // of those, what Onderwerpen lists (Threads): the dot there must clear by reading the list
 	Channels map[int64]int  `json:"channels"` // unread per band channel (and private conversation)
 	Spaces   map[int64]int  `json:"spaces"`   // unread conversations per space
 	Notices  int            `json:"notices"`  // unread notices
@@ -521,6 +522,9 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 	for _, c := range cs {
 		if c.Unread > 0 && c.Archived == 0 {
 			out.Unread++
+			if c.Kind != KindChannel && c.Scope != ScopePrivate && (c.Recording == 0 || s.bandRecording(ctx, m.Workspace.ID, c.Recording)) {
+				out.Topics++
+			}
 		}
 		if c.Kind == KindChannel || c.Scope == ScopePrivate {
 			out.Channels[c.ID] = c.Unread
@@ -558,6 +562,9 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 		for _, c := range cs {
 			if c.Unread > 0 && c.Archived == 0 {
 				n++
+			}
+			if c.Kind == KindChannel {
+				out.Channels[c.ID] = c.Unread // a space's channel: its own dot in the side list
 			}
 		}
 		out.Spaces[sp] = n
