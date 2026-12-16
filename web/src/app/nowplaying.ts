@@ -23,6 +23,7 @@ import { toV, toR, markAt, type Line } from '../music/playline.ts';
 import { drawPeaks, onPeaks } from './recpeaks.ts';
 import { nightKey } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
+import { volHtml } from './listen.ts';
 
 const clock = P.clock;
 const SPEEDS = [0.75, 1, 1.25];
@@ -35,6 +36,7 @@ export const NP_KEYS: [string, string][] = [
   ['K', 'Pauzeren'],
   [', / .', '1 seconde terug / vooruit'],
   ['[ / ]', 'Vorig / volgend hoofdstuk (of take in de rij)'],
+  ['↑ / ↓', 'Volume 5 % harder / zachter (met de focus in de speler, niet op de tijdlijn)'],
   ['Esc', 'Nu speelt kleiner maken'],
   ['Dubbeltik', 'Op de golfvorm: links 10 s terug, rechts 10 s vooruit (vaker tikken telt op)'],
 ];
@@ -125,6 +127,7 @@ function draw() {
       <span class="np-speed" role="group" aria-label="Snelheid">${speeds.map(v => `<button class="sm" data-n="speed" data-v="${v}" aria-pressed="${v === sp}" data-tip="Snelheid ${String(v).replace('.', ',')}× (de toonhoogte blijft gelijk)">${String(v).replace('.', ',')}×</button>`).join('')}</span>
       <span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="Herhalen uitzetten">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} uit</button>`
         : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? 'Herhalen: zet A op deze plek, daarna B' : 'Zet B: herhaal van A tot hier'}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="A wissen">${icon('x')}</button>` : ''}`}</span>
+      ${volHtml({ id: 'npVol' })}
       ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
     </div>
     ${d.links ? `<nav class="np-links small" aria-label="Naar">${d.links}</nav>` : ''}
@@ -383,7 +386,7 @@ body:has(#dock) #recNow{bottom:auto;top:calc(64px + var(--safe-y))}
 #recNow .np-ctl small{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 #recNow .np-ctl .np-play{min-width:56px;min-height:56px;border-radius:28px}
 #recNow .np-opts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-#recNow .np-speed{display:inline-flex;gap:2px}#recNow .np-opts button{min-height:32px}
+#recNow .np-speed{display:inline-flex;gap:2px}#recNow .np-opts .vc{margin-left:auto}#recNow .np-opts button{min-height:32px}
 #recNow .np-ab .on{background:rgba(47,158,68,.16);border-color:#2f9e44}
 #recNow .np-links{display:flex;flex-wrap:wrap;gap:4px 14px}#recNow .np-links a{display:inline-flex;align-items:center;gap:4px;color:var(--mut)}
 #recNow .np-links a:hover{color:var(--ink)}
@@ -410,6 +413,8 @@ body:has(#dock) #recNow{bottom:auto;top:calc(64px + var(--safe-y))}
 export function initNowPlaying() {
   el = Object.assign(document.createElement('section'), { id: 'recNow', hidden: true });
   el.setAttribute('aria-label', 'Nu speelt');
+  el.dataset.lvScope = ''; // ↑/↓ (not on the scrubber, which seeks with them): the volume (listen.ts)
+  $('recMini').dataset.lvScope = '';
   bub = Object.assign(document.createElement('div'), { id: 'npBub', hidden: true });
   bub.setAttribute('aria-hidden', 'true');
   document.body.append(el, bub);

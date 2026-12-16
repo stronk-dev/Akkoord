@@ -309,7 +309,7 @@ try {
   check(await X.until(`return /^\\/overleg\\/ruimte\\/\\d+$/.test(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''))&&document.querySelectorAll('#vTalk .tkcards li').length>=2`), 'connect: accepted, a shared space');
 
   // A space by invite link: Anna makes it, Xena accepts on behalf of her band.
-  await A.go('/scene/bands');
+  await A.go('/overleg');
   await A.click('#vTalk [data-a=newspace]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await A.type('.tkask input', 'Samen spelen');
@@ -325,11 +325,11 @@ try {
   check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/ruimte/${sp}'&&document.querySelector('#vTalk .tkcards')?.textContent.includes('geaccepteerd door Xena')`), 'invite: accepted, who accepted is recorded');
 
   // Forms: every Overleg settings screen fits a phone and its fields share one left edge.
-  const aligned = `const out=[];for(const f of document.querySelectorAll('#vTalk .form, #bConf .form')){if(!f.offsetParent)continue;
+  const aligned = `const out=[];for(const f of document.querySelectorAll('#vTalk .form, #vScene .form, #bConf .form')){if(!f.offsetParent)continue;
       const xs=[...f.querySelectorAll(':scope>.field>input,:scope>.field>textarea,:scope>.field>select,:scope>.field>.inline,:scope>.field>.checks:not(.cols)>.check,:scope>.check,:scope>.field>span,:scope>.field>legend,:scope>.field>label,:scope>.actions')].filter(e=>e.offsetParent).map(e=>Math.round(e.getBoundingClientRect().left));
       out.push(xs)}return out`;
   const formOk = async (P, what) => {
-    const r = await P.ev(`const forms=(()=>{${aligned}})();return {sw:document.documentElement.scrollWidth,iw:innerWidth,wide:[...document.querySelectorAll('#vTalk *,#bConf *')].filter(e=>e.offsetParent&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.tagName+'.'+e.className).slice(0,3),forms}`);
+    const r = await P.ev(`const forms=(()=>{${aligned}})();return {sw:document.documentElement.scrollWidth,iw:innerWidth,wide:[...document.querySelectorAll('#vTalk *,#vScene *,#bConf *')].filter(e=>e.offsetParent&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.tagName+'.'+e.className).slice(0,3),forms}`);
     check(r.sw <= r.iw && !r.wide.length && r.forms.length > 0 && r.forms.every(xs => xs.length > 1 && xs.every(x => Math.abs(x - xs[0]) <= 1)), `forms (390px): ${what} fits and lines up`, r);
   };
   await A.size(390, 800);
@@ -345,6 +345,8 @@ try {
   await A.until(`return !!document.querySelector('#tProfile [name=listed]')`);
   await formOk(A, 'directory listing');
   await A.shot(`${process.env.SHOTS || '/tmp'}/form-bands-phone.png`).catch(() => {});
+  await A.go('/overleg');
+  await A.until(`return !!document.querySelector('#vTalk [data-a=newspace]')`);
   await A.click('#vTalk [data-a=newspace]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await formOk(A, 'new space (inline ask)');

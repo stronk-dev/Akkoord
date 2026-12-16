@@ -175,13 +175,13 @@ try {
   check(await A.until(`return document.getElementById('bpNoTakes')`), 'the editor\'s remove button takes it off');
 
   // ----- the Muzikantkaart: off by default, visible to another band when on -----
-  await X.go('/scene/bands');
+  await X.go('/scene/muzikanten');
   check(await X.until(`return /Nog niemand/.test(document.getElementById('mkList')?.textContent)`), 'no cards while everyone is off');
   await A.go('/ik/muzikantkaart');
   check(await A.until(`return document.getElementById('mkOn')&&!document.getElementById('mkOn').checked`), 'Ik → Muzikantkaart: off by default');
   await A.ev(`const f=document.getElementById('mkForm');f.name.value='Anna K';f.instruments.value='bas, zang';f.region.value='utrecht';f.availability.value='di-avond en weekends';document.getElementById('mkOn').checked=true;f.querySelector('.pri').click()`);
   check(await A.until(`return /Muzikantkaart staat aan/.test(document.getElementById('toast')?.textContent)`), 'saved and on');
-  await X.go('/scene/bands');
+  await X.go('/scene/muzikanten');
   check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&/bas, zang · Utrecht e\\.o\\./.test(l.textContent)&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
   check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
   // "Foto tonen": off by default (initials, above); on, the picture of the first band on the card.
@@ -192,12 +192,12 @@ try {
   check(await A.ev(`return document.getElementById('mkPhoto')?.checked===false`), 'Foto tonen: off by default');
   await A.ev(`document.querySelector('#mkForm [name=band]').checked=true;document.getElementById('mkPhoto').checked=true;document.querySelector('#mkForm .pri').click()`);
   check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return d.card.photo===true&&d.card.bands.length===1`), 'Foto tonen saved with a band on the card');
-  await X.go('/scene/bands');
+  await X.go('/scene/muzikanten');
   const ph = await X.until(`const i=document.querySelector('#mkList img.mkav');return i&&i.complete&&i.naturalWidth>0&&i.getAttribute('src')`);
   check(ph && /^\/api\/(b\/[^/]+\/)?muzikanten\/\d+\/photo\?v=\d+$/.test(ph), 'Foto tonen on: another band sees the picture from the card route', ph);
   await A.ev(`document.getElementById('mkOn').checked=false;document.querySelector('#mkForm .pri').click()`);
   await A.until(`return /staat uit/.test(document.getElementById('toast')?.textContent)`);
-  await X.go('/scene/bands');
+  await X.go('/scene/muzikanten');
   check(await X.until(`return /Nog niemand/.test(document.getElementById('mkList')?.textContent)`), 'switched off: gone again');
   finish();
 } catch (e) { finish(e) }

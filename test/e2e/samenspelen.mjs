@@ -121,7 +121,7 @@ try {
   await shot(S, 390, 844, 'samen-hint-390.png');
   await S.size(1280, 900);
   for (const [p, n, i] of [[P, 'Piet', 'bas'], [A, 'Anna', 'zang']]) await call(p, 'PUT', '/api/me/muzikantkaart', { on: true, name: n, instruments: [i], region: 'utrecht', genres: ['blues'] });
-  await S.go(`/b/${K}/scene/bands`);
+  await S.go(`/b/${K}/scene/muzikanten`);
   check(await S.until(`return [...document.querySelectorAll('#mkList .mkcard')].some(c=>c.textContent.includes('Piet')&&c.querySelector('.smhint'))`), 'Muzikantkaart list: "Speelde al met je" on Piet\'s card');
   check(!(await S.ev(`return [...document.querySelectorAll('#mkList .mkcard')].find(c=>c.textContent.includes('Anna'))?.querySelector('.smhint')`)), 'Muzikantkaart list: not on Anna\'s');
   await S.ev(`document.getElementById('tMuz').scrollIntoView()`);

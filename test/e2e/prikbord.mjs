@@ -211,5 +211,24 @@ try {
   await K.size(390, 844);
   await K.go('/scene/prikbord');
   check(await K.until(`return !!document.getElementById('pkFilters')&&document.documentElement.scrollWidth<=390`), 'phone: the board fits 390 wide', await K.ev(`return document.documentElement.scrollWidth`));
+  // Every Scene tab fits a phone: the tabs fit or scroll with a fade, nothing wider than the screen.
+  for (const [tab, ready] of [['agenda', 'scAgenda'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {
+    await K.click(`#scTabs a[data-tab=${tab}]`);
+    check(await K.until(`const t=document.getElementById('scTabs');return !!document.getElementById('${ready}')&&document.documentElement.scrollWidth<=390&&document.getElementById('vScene').scrollWidth<=document.getElementById('vScene').clientWidth+1&&(t.scrollWidth<=t.clientWidth+1||t.classList.contains('fade-r')||t.classList.contains('fade-l'))`), `phone: Scene → ${tab} fits 390 wide`);
+  }
+  if (SHOTS) {
+    // The rail at four widths (Meer open on the phone), and every Scene tab at 1440 and 390.
+    for (const [w, h] of [[1440, 900], [1280, 800], [820, 1180], [390, 844]]) {
+      await A.size(w, h); await A.go('/scene'); await A.until(`return !!document.getElementById('scAgenda')`); await sleep(300);
+      if (w === 390) { await A.click('#railMore'); await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length===6`); await sleep(200) }
+      await A.shot(`${SHOTS}/scene-rail-${w}.png`);
+    }
+    for (const [tab, ready] of [['agenda', 'scAgenda'], ['prikbord', 'pkFilters'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {
+      for (const [w, h] of [[1440, 900], [390, 844]]) {
+        await A.size(w, h); await A.go(tab === 'agenda' ? '/scene' : `/scene/${tab}`); await A.until(`return !!document.getElementById('${ready}')`); await sleep(350);
+        await A.shot(`${SHOTS}/scene-${tab}-${w}.png`);
+      }
+    }
+  }
 } catch (e) { finish(e) }
 finish();

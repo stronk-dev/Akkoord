@@ -25,6 +25,7 @@ import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
 import { loopJump, RATES, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
 import { setDoing } from './live.ts';
+import { volHtml } from './listen.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
 export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number }
@@ -256,7 +257,23 @@ function draw() {
   mb.setAttribute('aria-pressed', String(dock.classList.contains('dk-min')));
   mb.innerHTML = icon(dock.classList.contains('dk-min') ? 'up' : 'down');
   mb.dataset.tip = dock.classList.contains('dk-min') ? 'Speler weer tonen' : 'Speler inklappen (blijft spelen)';
+  drawVol();
   tick();
+}
+/** The music's volume (listen.ts) for what plays: capped for YouTube, not settable for Spotify or a player elsewhere. */
+const volKind = () => (mode === 'media' && media ? media.volume ?? 'full' : 'full');
+export function volFor(k: 'full' | 'capped' | 'none', label?: string, kind: 'auto' | 'pop' = 'auto') {
+  return volHtml({
+    label, kind,
+    cap: k === 'capped' ? 'YouTube kan niet harder dan 100 %.' : undefined,
+    off: k === 'none' ? (media?.kind === 'spotify' ? 'Spotify laat het volume niet instellen: gebruik het volume in de Spotify-speler of op je apparaat.' : 'De muziek speelt buiten Akkoord: zet het volume daar.') : undefined,
+  });
+}
+function drawVol() {
+  const h = document.getElementById('dkMus'), k = volKind() + (media?.kind ?? '');
+  if (!h || h.dataset.k === k) return;
+  h.dataset.k = k;
+  h.innerHTML = volFor(volKind(), 'Muziek');
 }
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
@@ -306,6 +323,8 @@ function sing() {
     time: () => Math.max(0, now()), playing: () => playing() || busy,
     toggle: () => (playing() || busy ? pause() : play()), seek: t => seek(t),
     source: () => sourceName(),
+    volume: () => volKind(),
+    volHtml: () => volFor(volKind(), undefined),
     // Imported line times (LRCLIB) belong to the original's clock: its link (embedded or by hand) or the Origineel track.
     original: () => mode === 'media' && (mediaId[0] === 'm' || tracks.find(t => t.id === mediaId)?.kind === 'original'),
   });
@@ -408,6 +427,7 @@ function setBpm(b: number) {
 export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   if (dock) { if (!o.min) { dock.classList.remove('dk-min'); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus(); return }
   dock = document.createElement('div'); dock.id = 'dock'; dock.setAttribute('role', 'region'); dock.setAttribute('aria-label', 'Meespelen');
+  dock.dataset.lvScope = ''; // ↑/↓ in the dock: the music's volume (listen.ts)
   dock.innerHTML = `<div class="dk-row"><b class="dk-t">${icon('listen')} Meespelen</b><span id="dkSrc" class="dk-src"></span><span class="sp"></span>
       <button class="sm" id="dkSing" data-a="sing" data-tip="Meezingen: de tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
       <button class="sm" id="dkMin" data-a="min" aria-label="Speler inklappen" hidden></button>
@@ -423,7 +443,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
       <span class="sp"></span>
       <button class="sm" id="dkCount" data-a="count" data-tip="Eén maat aftellen voor het begint">Aftellen</button>
       <span class="dk-grp" data-tip="Tempo (uit Tempo:) en maatsoort (uit Maat:)"><button class="sm" data-a="slower" aria-label="Langzamer">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="Sneller">+</button><button class="sm" data-a="tap" data-tip="Tik een paar keer mee in de maat">Tik</button></span>
-      <input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik">
+      <span class="dk-vols"><span id="dkMus"></span><span class="dk-klik"><span class="vc-l" aria-hidden="true">Klik</span><input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik (de metronoom en het aftellen); los van de muziek"></span></span>
     </div>
     <div class="dk-row dk-prac" id="dkPrac" hidden>
       <button class="sm" id="dkLoop" data-a="loop"></button>

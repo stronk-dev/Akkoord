@@ -75,12 +75,18 @@ try {
   await G.go('/liedjes');
   check(await G.until(`${path}.startsWith('/overleg')&&document.getElementById('vTalk').classList.contains('active')`), 'aanhang: Liedjes leads to Overleg', await G.ev(path));
   const rail = await railShown(G);
-  check(JSON.stringify(rail) === JSON.stringify(['opnames', 'overleg', 'agenda', 'ik']), 'aanhang: rail is Opnames, Overleg, Agenda, Ik', rail);
-  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch:not(#tScene)')].map(a=>a.textContent.trim());return t.length===1&&t[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
+  check(JSON.stringify(rail) === JSON.stringify(['opnames', 'overleg', 'scene', 'agenda', 'ik']), 'aanhang: rail is Opnames, Overleg, Scene, Agenda, Ik', rail);
+  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim());return t.length===1&&t[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
     await G.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
-  check(await G.ev(`return !!document.querySelector('#vTalk .tkside #tScene')`), 'aanhang: the Scene-agenda is in Overleg');
   check(await G.until(`return document.getElementById('vTalk').textContent.includes('Welkom bij de aanhang')`), 'aanhang: reads the Aanhang channel');
   check(!(await G.ev(`return !!document.querySelector('#vTalk .cvshare')`)), 'aanhang: no "Delen…" for cards');
+  // Scene: the agenda only (no tabs); the prikbord and the directories are for lids and invallers.
+  await G.click('nav.rail a[data-nav=scene]');
+  check(await G.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')&&document.getElementById('scTabs').hidden&&!document.getElementById('scTabs').offsetHeight`) && (await G.ev(path)) === '/scene', 'aanhang: Scene shows the agenda, without tabs', await G.ev(path));
+  for (const to of ['/scene/prikbord', '/scene/muzikanten', '/scene/bands', '/overleg/banden']) {
+    await G.go(to);
+    check(await G.until(`${path}==='/scene'&&!!document.getElementById('scAgenda')`), `aanhang: ${to} lands on the scene agenda`, await G.ev(path));
+  }
   await G.go('/agenda');
   check(await G.until(`return document.getElementById('vAgenda').classList.contains('active')&&document.querySelector('#gigsNext .gig')?.textContent.includes('Paradiso')`), 'agenda: the gig');
   check(await G.ev(`const t=document.getElementById('vAgenda').textContent;return t.includes('Nachtvlucht')&&t.includes('Zomertour')&&!t.includes('Oefenhok')`), 'agenda: setlist titles, no rehearsal',
@@ -227,7 +233,7 @@ try {
   await V.go('/agenda');
   const phone = await V.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none');const rail=document.querySelector('nav.rail').getBoundingClientRect();
     return document.querySelector('#gigsNext .gig')&&{n:r.length,fit:r.every(a=>{const b=a.getBoundingClientRect();return b.left>=rail.left-1&&b.right<=rail.right+1&&b.width>40}),more:getComputedStyle(document.getElementById('railMore')).display,wide:document.scrollingElement.scrollWidth<=innerWidth+1}`);
-  check(phone && phone.n === 4 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang rail of four, Agenda fits', phone);
+  check(phone && phone.n === 5 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang rail of five (with Scene), Agenda fits', phone);
   await A.size(390, 844);
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);

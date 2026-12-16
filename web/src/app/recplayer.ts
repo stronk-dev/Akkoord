@@ -17,7 +17,11 @@
 // normalised, a normalising gain estimated from the peaks are applied by a Web
 // Audio GainNode, followed by a limiter and a level meter. The graph is only
 // built once a recording needs it (the element then plays through Web Audio
-// for good), so plain listening keeps the plain element.
+// for good), so plain listening keeps the plain element. It runs in the shared
+// listening context (listen.ts) and ends at its master gain: the listening
+// volume (0–200 %, the same in every player) comes after the levels; at 100 %
+// it is a gain of exactly 1 with no limiter of its own, so what you hear is
+// what the levels make.
 //
 // The editor plays everything (skips included: you are editing them) unless
 // it asks for the band's playback ("Speel zoals de band hoort").
@@ -36,6 +40,7 @@ import { toShort, toLong } from '../music/export.ts';
 import { loopTarget, type Range } from '../music/recmarks.ts';
 import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
+import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './listen.ts';
 
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
 export interface PShort { id: number; duration: number; cuts: Span[]; baked?: boolean }
@@ -187,6 +192,7 @@ export function play() {
   if (bound && !plan && pos() >= bound.end - 0.1) seekTo(toR(line(), 0)); // at the end of the chapter: from its start
   if (skipping() && !shortOn && !plan) { const k = skipTarget(pos(), rec.skips); if (k !== null) seekTo(k) }
   graph();
+  listenResume();
   au.playbackRate = shuttleRate ?? speed;
   au.preservesPitch = true;
   (au as any).webkitPreservesPitch = true;
@@ -263,16 +269,19 @@ function needsGraph(): boolean {
 function graph() {
   if (gainNode || !needsGraph()) { if (actx?.state === 'suspended') actx.resume().catch(() => {}); return }
   try {
-    actx = new AudioContext();
-    const node = actx.createMediaElementSource(au);
+    // The element's one MediaElementSource (listen.ts may have made it already, for the listening volume).
+    const c = listenCtx(), node = mediaNode(au), out = busIn();
+    if (!c || !node || !out) return;
+    actx = c;
     gainNode = actx.createGain();
     // A limiter after the gain: a boosted recording does not distort on its loudest hits.
     const lim = actx.createDynamicsCompressor();
     lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
     meter = actx.createAnalyser(); meter.fftSize = 2048;
-    node.connect(gainNode).connect(lim).connect(actx.destination);
+    node.disconnect();
+    node.connect(gainNode).connect(lim).connect(out);
     gainNode.connect(meter); // the meter shows the level before the limiter: clipping shows
-    actx.resume().catch(() => {});
+    listenResume();
     applyGain();
   } catch { actx = null; gainNode = null; meter = null } // no Web Audio: plain playback, no levels
 }
@@ -482,6 +491,7 @@ function drawMini() {
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
     ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
     ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
+    ${volHtml({ kind: 'pop' })}
     <button class="sm rmup" data-m="expand" aria-label="Nu speelt openen" aria-expanded="false" data-tip="Groter: scrubben, hoofdstukken, snelheid">${icon('up')}</button>
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
     <div class="rmbar" role="slider" tabindex="0" aria-label="Positie"><i class="rmfill"></i><i class="rmknob"></i></div>`;
@@ -510,16 +520,18 @@ const CSS = `
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px 12px}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
+#recMini .vc .vc-b{border:0;background:none;color:var(--mut)}#recMini .vc .vc-b:hover{color:var(--ink)}
 #recMini .rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
 #recMini .rmp{display:block;white-space:nowrap;overflow:hidden}#recMini .rmp .tpills{flex-wrap:nowrap;margin-top:1px}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
 body:has(#dock) #recMini{bottom:auto;top:calc(64px + var(--safe-y))}
-@media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}}
+@media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}#recMini .vc{display:none}}
 @media print{#recMini{display:none!important}}`;
 
 export function initPlayer() {
   au = document.createElement('audio');
   au.id = 'recAudio'; au.preload = 'metadata';
   document.body.append(au);
+  manage(au); // the listening volume
   const mini = Object.assign(document.createElement('div'), { id: 'recMini', hidden: true });
   mini.setAttribute('role', 'region'); mini.setAttribute('aria-label', 'Opname speelt');
   document.body.append(mini);
