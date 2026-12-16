@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/webauthn"
 	"github.com/stronk-dev/akkoord/web"
 )
 
@@ -35,6 +36,11 @@ type server struct {
 	ff    tools
 	jobs  *jobRunner
 	posts postLimit // message posting rate (talk.go)
+	// sign-in (credentials.go): the passkey relying party (nil: passkeys off),
+	// the public limiter and the password backoff
+	rp      *webauthn.RP
+	limits  *attempts
+	pwFails backoff
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -95,6 +101,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	// Public API (no session).
 	proxy, _ := netip.ParseAddr(os.Getenv("AKKOORD_TRUSTED_PROXY"))
 	limits := &attempts{proxy: proxy}
+	s.limits = limits
 	mux.HandleFunc("GET /api/invites/{token...}", limits.limit(s.getInvite))
 	mux.HandleFunc("POST /api/claim", limits.limit(s.claim))
 	mux.HandleFunc("POST /api/join", limits.limit(s.join))
@@ -195,6 +202,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.searchRoutes(mux)
 
 	s.bandRoutes(mux, limits)
+	s.credentialRoutes(mux, limits)
+	s.reclaimRoutes(mux, limits)
+	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
 }
@@ -292,6 +302,8 @@ func (s *server) ownMember(r *http.Request, m store.Member, owner string) bool {
 	}
 	return false
 }
+
+func contextBG() context.Context { return context.Background() }
 
 func bandOf(r *http.Request) string { v, _ := r.Context().Value(bandKey{}).(string); return v }
 

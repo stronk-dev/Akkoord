@@ -1,10 +1,10 @@
-# Rendered by deploy/deploy.sh: @DEPLOY_DIR@ and @ADDR@ are substituted.
+# Rendered by deploy/deploy.sh: @DEPLOY_DIR@, @ADDR@ and @URL@ (AKKOORD_URL: passkeys) are substituted.
 [Unit]
 Description=Akkoord
 After=network.target
 
 [Service]
-ExecStart=@DEPLOY_DIR@/akkoord -addr @ADDR@ -data /var/lib/akkoord/akkoord.db
+ExecStart=@DEPLOY_DIR@/akkoord -addr @ADDR@ -data /var/lib/akkoord/akkoord.db -public-url '@URL@'
 Restart=on-failure
 User=akkoord
 Group=akkoord

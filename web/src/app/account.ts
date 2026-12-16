@@ -8,9 +8,10 @@ import { clearOffline } from './offline.ts';
 import { refreshAccess } from './links.ts';
 import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice } from './login.ts';
+import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
-interface Account { recovery: boolean; devices: Device[] }
+interface Account extends Acc { devices: Device[] }
 interface Member { id: number; name: string }
 const date = (n: number) => new Date(n * 1000).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
 const privateInput = 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false" autocorrect="off"';
@@ -32,6 +33,7 @@ const accountHtml = `<h2>Account</h2>
   <h3>Herstelcode</h3>
   <div id="personal" class="accountBox"><span class="small">Verbinding nodig om je account te beheren.</span></div>
   <div id="draft" class="accountBox" hidden></div>
+  <div id="aSignin"></div>
   <h3 id="myDevices">Mijn apparaten</h3>
   <p class="small">Uitloggen stopt de toegang tot de band. Opgeslagen kopieën kunnen offline nog leesbaar zijn.</p>
   <div id="devices"></div>
@@ -52,7 +54,7 @@ export async function showAccount() {
   const root = $('ikAccount'), me = app.me;
   if (!me) {
     delete root.dataset.member;
-    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Log in met een code van je andere apparaat of je uitnodigingscode in het vak <b>Inloggen</b> bovenaan. Geen ander apparaat meer (telefoon kwijt)? Met je herstelcode kom je terug in je eigen account.</p>${restoreForm}`;
+    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Log in met een code van je andere apparaat of je uitnodigingscode in het vak <b>Inloggen</b> bovenaan. Ook met je passkey of je gebruikersnaam en wachtwoord log je daar in. Geen van die meer (telefoon kwijt)? Met je herstelcode kom je terug in je eigen account. Lukt ook dat niet, vraag dan de leden van je band om je plek terug te koppelen: je krijgt een code en na 72 uur ben je terug in die band (alleen die band).</p>${restoreForm}`;
     return;
   }
   if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml; $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
@@ -94,6 +96,7 @@ export async function refreshAccount() {
   const seq = ++request;
   const r = await api<Account>('GET', '/api/account');
   if (seq !== request || !r.ok || !panel.isConnected || me !== app.me) return;
+  drawSignin(r.j);
   const active = r.j.recovery;
   if (panel.dataset.active !== String(active)) panel.innerHTML = `<b>${active ? 'Herstelcode actief' : 'Nog geen herstelcode'}</b>
     <span class="small">${active ? 'Je code werkt één keer. Ben je hem kwijt? Maak een nieuwe.' : 'Ook zonder ingelogd apparaat kun je met 12 geheime woorden terug naar dit account.'}</span>
@@ -193,6 +196,7 @@ export function initAccount() {
     const t = e.target as HTMLElement;
     const button = t.closest<HTMLButtonElement>('button');
     if (!button) return;
+    if (signinClick(button)) return;
     if (button.id === 'generate') generate(button);
     const ref = button.dataset.signout;
     if (ref) arm(button, 'Echt uitloggen?', async () => {
@@ -236,6 +240,7 @@ export function initAccount() {
   });
   root.addEventListener('submit', async e => {
     const form = e.target as HTMLFormElement;
+    if (form.id === 'pwForm') { e.preventDefault(); signinSubmit(form); return }
     if (form.id !== 'restoreForm') return;
     e.preventDefault();
     const field = $<HTMLInputElement>('restoreWords'), submit = form.querySelector('button')!;
