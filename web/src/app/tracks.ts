@@ -61,7 +61,7 @@ export function kindPicker(sel: Kind | '', kinds: Kind[] = ['session', ...LOOSE_
 }
 
 /** A track of the tracks endpoint (GET /api/songs/{id}/tracks): enough to play and open it. */
-export interface Track extends Kinded { id: number; name: string; duration: number; visibility: string; state: string; uploaded_by: string; uploader: number }
+export interface Track extends Kinded { id: number; name: string; duration: number; visibility: string; state: string; uploaded_by: string; uploader: number; version_name?: string }
 export type Tracks = Partial<Record<Kind, Track[]>>;
 
 /** The stems of a song, by group (newest group first, its stems in upload order). */
@@ -79,7 +79,7 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
   const line = (r: Track, label: string) => `<li class="sr-t sp-t" data-tk="${r.id}">
       <button class="sm rl-play" data-tp="${r.id}" aria-label="Afspelen" data-tip="Dit spoor afspelen">${icon(playing === r.id ? 'pause' : 'play')}</button>
       <span class="rl-when"><b class="sp-k">${esc(label)}</b></span>
-      <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="Openen">${esc(r.name || label)}</a>${r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${r.state === 'uploading' ? '<span class="rbadge">Onderbroken</span>' : ''}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="Openen">${esc(r.name || label)}</a>${r.version_name ? ` <span class="vertag" title="Hoort bij de versie ${esc(r.version_name)}">${icon('branch')}${esc(r.version_name)}</span>` : ''}${r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${r.state === 'uploading' ? '<span class="rbadge">Onderbroken</span>' : ''}</span>
       <span class="small rtime">${r.duration ? clock(r.duration) : ''}</span><span class="sr-a"></span></li>`;
   const add = (k: Kind, label: string) => `<li class="sr-t sp-t sp-miss"><span class="rl-play rl-ic" aria-hidden="true">${icon(KIND_IC[k])}</span>
       <span class="rl-when"><b class="sp-k">${esc(KIND_SHORT[k])}</b></span>

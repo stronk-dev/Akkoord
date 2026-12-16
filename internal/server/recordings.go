@@ -161,19 +161,19 @@ func sniffAudio(b []byte) (ext, mime string) {
 // ---------- validation ----------
 
 type recChapter struct {
-	ID    string    `json:"id,omitempty"` // stable across edits (favourite takes point at it); assigned here
-	Start float64   `json:"start"`
-	End   float64   `json:"end"`
-	Title string    `json:"title"`
-	Song  int64     `json:"song,omitempty"`
+	ID    string  `json:"id,omitempty"` // stable across edits (favourite takes point at it); assigned here
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+	Title string  `json:"title"`
+	Song  int64   `json:"song,omitempty"`
 	// Version: the song version this chapter is (migration 0049). A newly
 	// linked chapter gets the Bandversie of that moment; it can be changed.
 	Version int64     `json:"version,omitempty"`
 	Item    *int      `json:"item,omitempty"` // setlist item index
-	Marks []recMark `json:"marks,omitempty"`
-	Gain  float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
-	Omit  bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
-	Keep  bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
+	Marks   []recMark `json:"marks,omitempty"`
+	Gain    float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
+	Omit    bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
+	Keep    bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
 }
 
 // recMark is a named point inside a chapter ("solo begint", "fout").

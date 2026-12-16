@@ -15,15 +15,18 @@ import { markPlayed, suggestFill, factsOfBody } from './played.ts';
 import { transitions } from './sethints.ts';
 import type { Candidate } from './sethints.ts';
 
-interface Item { song?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
+interface Item { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
 interface SetDoc { id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
-interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
+interface SongInfo { id: number; title: string; artist: string; key: string; status: string; versions?: number }
+type VerName = { id: number; name: string; band: boolean; old?: number }
 interface SongDoc { id: number; body: string; sheet: { chords: Grip[] } | null }
 
 let sets: SetDoc[] = [];
 let cur: SetDoc | null = null;
 let songs: SongInfo[] = [];
 const docs = new Map<number, SongDoc>();
+// Versions of songs that have them (DESIGN §4b): an item may be pinned to one.
+const vers = new Map<number, VerName[]>();
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
 let optionsOpen = false;
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
@@ -39,11 +42,19 @@ async function refresh() {
   const [r, s] = await Promise.all([api<SetDoc[]>('GET', '/api/setlists'), loadBandSongs()]);
   if (r.ok) sets = r.j;
   songs = s as any;
+  vers.clear();
 }
+/** The doc ids of items: the song's, and a pinned version's. */
+const itemDocs = (items: Item[]) => items.flatMap(it => it.song ? (it.version ? [it.song, it.version] : [it.song]) : []);
 async function loadDocs(ids: number[]) {
   const need = [...new Set(ids)].filter(id => !docs.has(id));
   const ticket = opening, who = owner();
   const current = () => opening === ticket && owner() === who;
+  const multi = [...new Set(ids)].filter(id => (songOf(id)?.versions ?? 0) > 1 && !vers.has(id));
+  await batch(multi, async id => {
+    const r = await api<{ versions: VerName[] }>('GET', `/api/songs/${id}/versions`, undefined, true);
+    if (r.ok && current()) vers.set(id, r.j.versions);
+  }, current);
   await batch(need, async id => {
     const r = await api<SongDoc>('GET', `/api/songs/${id}`);
     if (r.ok && current()) docs.set(id, r.j);
@@ -124,11 +135,13 @@ function rowHtml(it: Item, i: number, n: number) {
   if (it.break) return `<li class="brk" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">Pauze</span>${note}${move}${rm}</li>`;
   const s = songOf(it.song);
   const tr = it.transpose ?? 0;
+  const vs = vers.get(it.song!) ?? [];
+  const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="Welke versie van het liedje op dit optreden. Bandversie: volgt wat de band als bandversie kiest.">versie <select data-a="ver"><option value="">bandversie${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${vs.filter(v => !v.band && (!v.old || v.id === it.version)).map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
   return `<li draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
-    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}</span></a>
+    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}</span></a>
     <span class="key" data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>
     <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b>${tr ? (tr > 0 ? '+' : '') + tr : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button><small class="scope">voor dit optreden</small></span>
-    <label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
+    ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
     ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}</li>`;
 }
 function drawMain() {
@@ -198,11 +211,11 @@ function addSong(id: number) {
 async function entries(from = 0): Promise<SetEntry[]> {
   const c = cur!;
   // Gig plus personal: each member's own view of a song (Bekijken) adds to the gig transpose on stage.
-  const [, my] = await Promise.all([loadDocs(c.items.flatMap(it => it.song ? [it.song] : [])), app.me ? api<{ song: number; semis: number; capo: number | null }[]>('GET', '/api/myviews', undefined, true) : null]);
+  const [, my] = await Promise.all([loadDocs(itemDocs(c.items)), app.me ? api<{ song: number; semis: number; capo: number | null }[]>('GET', '/api/myviews', undefined, true) : null]);
   const mine = new Map((my?.ok ? my.j : []).map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
   return c.items.slice(from).flatMap((it): SetEntry[] => {
     if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
-    const d = docs.get(it.song!), s = songOf(it.song);
+    const d = (it.version && docs.get(it.version)) || docs.get(it.song!), s = songOf(it.song);
     return d ? [{ kind: 'song', id: it.song, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
   });
 }
@@ -233,7 +246,7 @@ export async function openSet(id: number | null, push = true) {
   document.title = `${cur ? cur.name || 'Setlijst' : 'Setlijsten'} · Akkoord`;
   $('vSets').classList.toggle('has-set', !!cur);
   drawList(); drawMain();
-  if (cur) { await loadDocs(cur.items.flatMap(it => it.song ? [it.song] : [])); drawMain() }
+  if (cur) { await loadDocs(itemDocs(cur.items)); drawMain() }
 }
 
 function bind() {
@@ -259,6 +272,12 @@ function bind() {
   });
   m.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
+    if (cur && t.dataset.a === 'ver') {
+      const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = +t.value, it = cur.items[i];
+      const name = vers.get(it.song!)?.find(x => x.id === v)?.name;
+      bandEdit(`${titleOf(it)}: ${v ? `versie ${name}` : 'de bandversie'} voor dit optreden.`, c => { const x = c.items[i]; if (v) x.version = v; else delete x.version });
+      void loadDocs(itemDocs(cur.items));
+    }
     if (cur && t.dataset.a === 'capo') {
       const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = t.value;
       bandEdit(`${titleOf(cur.items[i])}: ${v === '' ? 'capo van het liedje' : +v ? `capo ${v}` : 'geen capo'} voor dit optreden.`, c => { const it = c.items[i]; if (v === '') delete it.capo; else it.capo = +v });

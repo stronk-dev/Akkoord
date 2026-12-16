@@ -41,13 +41,18 @@ import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots } from './overleg.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
+import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, forkVersion, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
-interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean }
+interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
+  versions?: number; band_version?: number; version_of?: number; version_name?: string }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
 interface Draft { client?: string; sheet?: SheetDoc; body: string; base: number; t: number }
-type Cur = { kind: 'band'; id: number; rev: number } | { kind: 'local'; lid: string };
+// v: the version shown (its own song row, DESIGN §4b); undefined: the Bandversie, read and saved through the song's id.
+type Cur = { kind: 'band'; id: number; rev: number; v?: number } | { kind: 'local'; lid: string };
+/** The id that reads and saves what is on screen: the version's own, else the song's. */
+const docId = (c: { id: number; v?: number }) => c.v || c.id;
 
 // Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready.
 export const STATUSES: [string, string][] = [['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
@@ -161,6 +166,13 @@ export function initSongs() {
   CW = (c.measureText('M'.repeat(20)).width / 2000) * 1.01;
   $('pagecss').textContent = PAGE_CSS.replace('var(--mono,ui-monospace,Menlo,Consolas,"Courier New",monospace)', MONO);
   bind();
+  initVersions({
+    cur: () => (cur?.kind === 'band' ? cur : null),
+    open: (id, v) => openBand(id, true, v),
+    flush,
+    songs: () => band,
+    refresh: refreshList,
+  });
 }
 
 // [smallest readable, largest] in pt. The fit keeps the fewest pages first and then
@@ -426,6 +438,7 @@ function drawHead() {
   talkSong(info?.id ?? null);
   void recSong(info?.id ?? null);
   drawPanes();
+  drawVersions();
 }
 
 /** "Link toevoegen": paste a link, or search the big services (opens a new tab; nothing is fetched). */
@@ -592,15 +605,16 @@ async function tryApply() {
 function drawList() {
   const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
   const match = (t: string) => !q || t.toLowerCase().includes(q);
-  const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false) =>
-    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}</b><span class="small">${esc(sub)}</span></button></li>`;
+  const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false, versions = 0) =>
+    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}${versions > 1 ? `<span class="vercount" title="${versions} versies van dit liedje">${versions} versies</span>` : ''}</b><span class="small">${esc(sub)}</span></button></li>`;
   let h = '';
   if (app.me) {
     $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter);
     const stale = staleList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bs = stale?.map(x => x.song) ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'nl'));
-    h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample)).join('') ||
+    if (!q && !view.filter) h += dupeHint();
+    h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
       (band.length ? '<li class="small pad">Niets gevonden.</li>' : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>Nog geen liedjes. Maak de eerste!</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="Een paar liedjes uit het publieke domein, met akkoorden, een gegenereerde begeleiding om mee te spelen en te zingen, en een voorbeeldsessie in Opnames. Weg te halen met één klik.">${icon('plus')} Voorbeeldliedjes toevoegen</button>` : ''}</li>`)) + '</ul>';
     // Samples: one click takes them all out again (lid only, like adding).
     if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${SAMPLE_PILL} Voorbeeldliedjes uit het publieke domein. <button class="sm" data-smp="remove" data-tip="Haalt alle voorbeeldliedjes, hun begeleiding en de voorbeeldsessie weg">Voorbeelden verwijderen</button></p>`;
@@ -639,7 +653,7 @@ function checkpoint() {
     return saveLocal();
   }
   if (cur?.kind !== 'band' || !app.me || viewing) return true;
-  const key = LS_DRAFT() + cur.id;
+  const key = LS_DRAFT() + docId(cur);
   if (!dirty && !saving) {
     const draft = load<Draft | null>(key, null);
     if (draft?.base === cur.rev && draft.client === clientId) removeStored(key);
@@ -656,27 +670,34 @@ async function flush() {
 function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
 function showSong(on: boolean) { $('vSongs').classList.toggle('has-song', on) }
 
-export async function openBand(id: number, push = true) {
+export async function openBand(id: number, push = true, v?: number) {
   const seq = ++opening, who = owner();
   prevPage = 0;
   if (!await flush() || seq !== opening || who !== owner()) return;
-  const [r, my] = await Promise.all([api<Doc>('GET', `/api/songs/${id}`), loadMine(id)]);
+  const [r, my, vs] = await Promise.all([api<Doc>('GET', `/api/songs/${v || id}`), loadMine(id), loadVersions(id)]);
   if (seq !== opening || who !== owner() || (dirty && !checkpoint())) return;
+  if (!r.ok && v) return openBand(id, push);
   if (!r.ok) { status('Liedje niet gevonden.', true); return }
-  cur = { kind: 'band', id, rev: r.j.rev };
+  // A song that became a version of another (Samenvoegen als versies): its old link opens that version.
+  if (r.j.version_of && !v) { history.replaceState(null, '', `/liedjes/${r.j.version_of}?versie=${id}`); return openBand(r.j.version_of, false, id) }
+  if (v && (r.j.version_of !== id || vs?.band === v)) v = undefined; // not a version of this song, or the Bandversie itself
+  if (!v && vs && vs.song !== id) clearVersions();
+  cur = { kind: 'band', id, rev: r.j.rev, v };
   mine = my; clearTimeout(mineT);
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
-  const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j);
+  if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
   conflict = null; $('conflict').hidden = true;
   setText(r.j.body);
   src().setSelectionRange(0,0);
-  if (push) history.pushState(null, '', `/liedjes/${id}`);
-  const d = load<Draft | null>(LS_DRAFT() + id, null);
+  const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
+  if (push) history.pushState(null, '', url); else if (location.pathname.endsWith(`/liedjes/${id}`) && location.search !== (v ? `?versie=${v}` : '')) history.replaceState(null, '', url);
+  const d = load<Draft | null>(LS_DRAFT() + (v || id), null);
   if (d && d.body !== r.j.body) {
     src().value = d.body; dirty = true; rerender();
     if (d.base === r.j.rev) { status('Niet-opgeslagen wijzigingen hersteld.'); queueSave() }
     else showConflict(r.j);
-  } else { removeStored(LS_DRAFT() + id); status(`Opgeslagen voor de band door ${r.j.updated_by || 'onbekend'}.`) }
+  } else { removeStored(LS_DRAFT() + (v || id)); status(`Opgeslagen ${v ? `in ${shownVersion()?.name || 'deze versie'}` : 'voor de band'} door ${r.j.updated_by || 'onbekend'}.`) }
+  drawVersions();
   closeInspector(); showSong(true); drawList();
   practiceSong(id, () => song.sections.map(s => s.name));
   void showSongFiles(id);
@@ -687,6 +708,7 @@ function openLocal(lid: string) {
   if (!s) return;
   ++opening;
   if (dirty && !checkpoint()) return;
+  clearVersions();
   void save();
   cur = { kind: 'local', lid };
   mine = { semis: 0, capo: null }; clearTimeout(mineT);
@@ -730,11 +752,11 @@ async function save(opts: { label?: string; sheet?: { id: number; rev: number; c
   }
   const c = cur;
   if (!app.me) return;
-  const stored = checkpoint(), key = LS_DRAFT() + c.id;
+  const stored = checkpoint(), key = LS_DRAFT() + docId(c);
   const before = load<Draft | null>(key, null);
   status('Opslaan…');
   const updatedSheet = opts.sheet ?? sheetForEdit(saved, body);
-  const request = api<Doc>('PUT', `/api/songs/${c.id}`, { body, base: c.rev, sheet: updatedSheet, ...(opts.label ? { label: opts.label } : {}) });
+  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { body, base: c.rev, sheet: updatedSheet, ...(opts.label ? { label: opts.label } : {}) });
   saving = request.then(() => {});
   const r = await request;
   saving = null;
@@ -744,8 +766,8 @@ async function save(opts: { label?: string; sheet?: { id: number; rev: number; c
     c.rev = r.j.rev; saved = body; dirty = src().value !== body;
     if (dirty) queueSave();
     else if (load<Draft | null>(key, null)?.t === before?.t) removeStored(key);
-    const i = band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
-    status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'); drawList();
+    const i = c.v ? -1 : band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
+    status(dirty ? 'Niet opgeslagen…' : c.v ? `Opgeslagen in ${shownVersion()?.name || 'deze versie'}.` : 'Opgeslagen voor de band.'); drawList();
     // "Status: Oefenen" in the text moves the song in the funnel too.
     const want = statusFromText(parseSong(body).meta.status);
     if (want && i >= 0 && band[i].status !== want) {
@@ -829,7 +851,7 @@ export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text
   while (saving) await saving;
   if (cur !== c) return { ok: false, status: 0 };
   const grips = o.chords && (sheet.id !== null || o.chords.length) ? { id: sheet.id ?? 0, rev: sheet.rev, chords: o.chords } : undefined;
-  const request = api<Doc>('PUT', `/api/songs/${c.id}`, { body: o.body, base: o.base ?? c.rev, sheet: grips, kind: o.kind, label: o.label ?? '' });
+  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { body: o.body, base: o.base ?? c.rev, sheet: grips, kind: o.kind, label: o.label ?? '' });
   saving = request.then(() => {});
   const r = await request;
   saving = null;
@@ -838,10 +860,10 @@ export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text
     c.rev = r.j.rev;
     if (r.j.sheet) sheet = { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords };
     saved = r.j.body; dirty = src().value !== saved;
-    if (dirty) queueSave(); else if (!viewing) removeStored(LS_DRAFT() + c.id);
+    if (dirty) queueSave(); else if (!viewing) removeStored(LS_DRAFT() + docId(c));
     rerender(); chordRedraw?.();
   }
-  const i = band.findIndex(x => x.id === c.id); if (i >= 0) band[i] = r.j;
+  const i = c.v ? -1 : band.findIndex(x => x.id === c.id); if (i >= 0) band[i] = r.j;
   drawList(); drawHead();
   return { ok: true, doc: r.j };
 }
@@ -1216,7 +1238,7 @@ export async function poll() {
   refreshList();
   if (cur?.kind !== 'band' || dirty || saving || conflict || viewing || trying) return;
   const c = cur, rev = c.rev, sheetRev = sheet.rev;
-  const r = await api<Doc>('GET', `/api/songs/${c.id}`);
+  const r = await api<Doc>('GET', `/api/songs/${docId(c)}`);
   if (!r.ok || cur !== c || dirty || saving || viewing || trying || c.rev !== rev || sheet.rev !== sheetRev) return;
   const sh = r.j.sheet;
   if (sh && (sh.id !== sheet.id || sh.rev !== sheet.rev)) { sheet = { id: sh.id, rev: sh.rev, chords: sh.chords }; rerender(); chordRedraw?.() }
@@ -1298,7 +1320,9 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
+  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}
+    ${isBand ? `<h3>Versies</h3><div class="row"><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
+    <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
@@ -1324,9 +1348,12 @@ function infoPanel() {
     if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
+    if (t.dataset.a === 'fork') { closeInspector(); void forkVersion(); return }
+    if (t.dataset.a === 'versions') { void versionsPanel(); return }
+    if (t.dataset.a === 'merge' && cur.kind === 'band') { closeInspector(); void pickMerge(cur.id); return }
     if (t.dataset.a === 'copyto' && cur.kind === 'band') { const it = copyItems(cur.id).find((_, i) => copyTargets()[i].slug === t.dataset.to); if (it && it !== '-' && it.run) it.run(); return }
     if (chordProAction(t.dataset.a, src().value, create)) return;
-    if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value); return }
+    if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value, cur.v); return }
     if (t.dataset.a === 'toband' && cur.kind === 'local') {
       const lid = cur.lid, ls = local.find(x => x.lid === lid);
       const r = await api<Doc>('POST', '/api/songs', { body: src().value });
@@ -1352,7 +1379,7 @@ function infoPanel() {
 // ---------- history: labelled revisions, compare, restore (docs/EDITING.md decision 3) ----------
 type RevInfo = { id: number; author: string; created_at: number; kind: string; label: string; grips: boolean };
 type RevDoc = { body: string; chords: Grip[] | null };
-const KIND_NL: Record<string, string> = { text: 'Tekst', transpose: 'Getransponeerd', grips: 'Grepen', status: 'Status', restore: 'Teruggezet', import: 'Import' };
+const KIND_NL: Record<string, string> = { text: 'Tekst', transpose: 'Getransponeerd', grips: 'Grepen', status: 'Status', restore: 'Teruggezet', import: 'Import', fork: 'Nieuwe versie', version: 'Versie', merge: 'Samengevoegd' };
 const revWhen = (t: number) => new Date(t * 1000).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
 const revWhat = (v: RevInfo) => v.label || KIND_NL[v.kind] || 'Tekst';
 
@@ -1369,17 +1396,21 @@ async function historyPanel() {
   if (cur?.kind !== 'band') { toast('Geschiedenis is er alleen voor bandliedjes.'); return }
   if (!await flush()) return;
   const c = cur;
-  const r = await api<RevInfo[]>('GET', `/api/songs/${c.id}/revisions`);
+  const r = await api<RevInfo[]>('GET', `/api/songs/${docId(c)}/revisions`);
   if (!r.ok) return;
   const revs = r.j, docs = new Map<number, RevDoc>();
   const fetchRev = async (id: number): Promise<RevDoc | null> => {
     if (id === c.rev) return { body: saved, chords: sheet.chords };
-    if (!docs.has(id)) { const v = await api<RevDoc>('GET', `/api/songs/${c.id}/revisions/${id}`); if (!v.ok) return null; docs.set(id, { body: v.j.body, chords: v.j.chords }) }
+    if (!docs.has(id)) { const v = await api<RevDoc>('GET', `/api/songs/${docId(c)}/revisions/${id}`); if (!v.ok) return null; docs.set(id, { body: v.j.body, chords: v.j.chords }) }
     return docs.get(id)!;
   };
-  const b = inspector('Geschiedenis', () => { if (!viewing?.trying) leaveViewing() });
+  const sv = shownVersion();
+  const b = inspector(sv ? `Geschiedenis · ${sv.name}` : 'Geschiedenis', () => { if (!viewing?.trying) leaveViewing() });
+  const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
   const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(revWhen(v.created_at))}${i === 0 ? ' (huidig)' : ''} · ${esc(revWhat(v))}</option>`;
-  b.innerHTML = `<ul class="hist">${revs.map((v, i) => `<li><button data-r="${v.id}" data-l="${esc(revWhen(v.created_at) + ' · ' + (v.author || '?'))}" data-kind="${esc(v.kind)}">` +
+  b.innerHTML = (sv ? `<p class="small">De geschiedenis van de versie ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}. Elke versie heeft zijn eigen geschiedenis.</p>` : '') +
+    (merges.length ? `<ul class="verlist">${merges.map(m => `<li><span class="vn">${icon('merge')}<span>${esc(m.name)} samengevoegd</span></span><span class="small">${esc(m.by || '?')} · ${esc(revWhen(m.at))}</span><span class="vm"><button class="sm" data-unmerge="${m.id}">${icon('undo')} Weer apart zetten</button></span></li>`).join('')}</ul>` : '') +
+    `<ul class="hist">${revs.map((v, i) => `<li><button data-r="${v.id}" data-l="${esc(revWhen(v.created_at) + ' · ' + (v.author || '?'))}" data-kind="${esc(v.kind)}">` +
     `<span>${esc(revWhen(v.created_at))}${i === 0 ? ' (huidig)' : ''}</span><span class="small">${esc(v.author || '?')} · <span class="hk k-${esc(v.kind)}">${esc(revWhat(v))}</span></span></button></li>`).join('')}</ul>
     <div id="histCmp" hidden><h3>Vergelijken</h3>
       <div class="row small"><span id="histFrom"></span> <label>met <select id="histTo">${revs.map(opt).join('')}</select></label></div>
@@ -1394,6 +1425,8 @@ async function historyPanel() {
   };
   $('histTo').onchange = () => void compare();
   b.onclick = async e => {
+    const um = (e.target as HTMLElement).closest<HTMLElement>('[data-unmerge]');
+    if (um) { void undoMerge(+um.dataset.unmerge!); return }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-r]');
     if (!t || cur !== c) return;
     if (viewing?.trying) leaveViewing();
@@ -1439,12 +1472,12 @@ async function applyRestore() {
   if (!await flush() || cur !== c || viewing !== v) return;
   const prev = { body: saved, chords: v.trying.keep.chords };
   const label = `Teruggezet naar ${v.label}`;
-  const r = await api<Doc & { grips_known: boolean }>('POST', `/api/songs/${c.id}/revisions/${v.id}/restore`, { base: c.rev, label });
+  const r = await api<Doc & { grips_known: boolean }>('POST', `/api/songs/${docId(c)}/revisions/${v.id}/restore`, { base: c.rev, label });
   if (cur !== c) return;
   if (r.status === 409) {
     leaveViewing();
     toast(`Niet teruggezet: ${r.j.current?.updated_by || 'iemand'} heeft het liedje intussen gewijzigd. Er is niets overschreven.`, 7000, 'shake');
-    void openBand(c.id, false);
+    void openBand(c.id, false, c.v);
     return;
   }
   if (!r.ok) { toast('Terugzetten lukte niet (offline?).', 5000, 'shake'); return }
@@ -1453,7 +1486,7 @@ async function applyRestore() {
   c.rev = r.j.rev;
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
   setText(r.j.body);
-  const i = band.findIndex(x => x.id === c.id); if (i >= 0) band[i] = r.j;
+  const i = c.v ? -1 : band.findIndex(x => x.id === c.id); if (i >= 0) band[i] = r.j;
   drawList(); drawHead();
   const restored = r.j.rev;
   mascot('nod');
@@ -1791,6 +1824,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     '-',
     { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id, at.x, at.y) },
     { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + '/liedjes/' + id).then(() => toast('Link gekopieerd.')) },
+    { label: 'Samenvoegen met…', icon: 'merge', run: () => void pickMerge(id) },
     ...copyMenu(id),
   ];
 }
@@ -1863,6 +1897,7 @@ function bind() {
   $('sList').addEventListener('click', e => {
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
+    if (dupeClick(e.target as HTMLElement)) return;
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
     if (!b) return;
     const k = b.dataset.k!;
@@ -2021,7 +2056,7 @@ function bind() {
     if (!conflict || cur?.kind !== 'band') return;
     local.unshift({ lid: uid(), body: src().value, t: Date.now(), grips: sheet.chords });
     if (!saveLocal()) { local.shift(); toast('Lokale opslag vol. Kopieer eerst je tekst.', 6000, 'shake'); return }
-    removeStored(LS_DRAFT() + cur.id);
+    removeStored(LS_DRAFT() + docId(cur));
     const theirs = conflict; conflict = null; $('conflict').hidden = true;
     sheet = theirs.sheet ?? { id: null, rev: 0, chords: [] };
     cur.rev = theirs.rev; setText(theirs.body);
@@ -2215,7 +2250,8 @@ function drawCoEdit() {
 export async function showSongs(id: number | null) {
   await refreshList();
   drawList();
-  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id) await openBand(id, false); else showSong(true) }
+  const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
+  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (v && cur.v !== v)) await openBand(id, false, v); else showSong(true) }
   else if (!cur) await openFirst();
   else showSong(false);
   rerender();

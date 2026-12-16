@@ -9,6 +9,7 @@
 
 import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav } from './core.ts';
 import { icon } from './icons.ts';
+import { shownVersion, versionList } from './versions.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
 import { avatar } from './avatar.ts';
@@ -102,7 +103,7 @@ function rowHtml(t: Thread, withSong: boolean) {
   const tally = st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
   return `<li><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
     <span class="tki">${icon(kindIcon(t.kind, !!t.recording))}</span>
-    <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>
+    <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="Over de versie ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
@@ -353,7 +354,12 @@ async function onSubmit(e: SubmitEvent) {
   if (f.classList.contains('tknew') && p.kind === 'new') {
     const body: Record<string, unknown> = { kind: p.type, title: val('title'), text: val('text') };
     if (p.type === 'topic') {
-      if (p.song) { body.song = p.song.id; body.section = val('section') }
+      if (p.song) {
+        body.song = p.song.id; body.section = val('section');
+        // On a song with versions: about the version on screen (DESIGN §4b).
+        const v = shownVersion();
+        if (v && versionList()?.song === p.song.id) body.version = v.id;
+      }
       const an = val('anchor'), id = +an.slice(1);
       if (an[0] === 's') body.song = id; else if (an[0] === 'l') body.setlist = id; else if (an[0] === 'e') body.event = id;
     } else if (p.type === 'add') {
