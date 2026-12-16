@@ -32,7 +32,33 @@ try {
     sql(`UPDATE jobs SET state='failed',failures=3,error='Secret source' WHERE kind='proxy'`);
   }
   execFileSync(bin,['admin','grant','-account',sql('SELECT id FROM accounts LIMIT 1'),'-data',db]);
+  // A non-GPU test host can still exercise a week of activity and a
+  // disappearing device. Keep the actual admin checks and health request.
+  const fixture = await p.send('Page.addScriptToEvaluateOnNewDocument', {source:`
+    (() => {
+      const real = window.fetch;
+      window.restoreFetch = () => { window.fetch = real };
+      window.fetch = async (...args) => {
+        const response = await real(...args);
+        if (!response.ok || !String(args[0]).endsWith('/api/admin/health')) return response;
+        const h = await response.json();
+        const card = (id, reason) => ({id,reason,busy:15,encode:reason==='video'?35:0,decode:0,free:17280,
+          week:Array.from({length:168},(_,i)=>i<24?-1:i%24>=16&&i%24<22?72:5)});
+        const active = window.fixtureWorker === 'active';
+        h.stems_queue = {queued:24,running:+active,done:133,failed:1};
+        h.stems = window.fixtureWorker === 'offline' ? null : {
+          device:active?'cuda:0':'',slot:42,active,short:false,progress:active ? 0.47 : 0,
+          devices:[card('cuda:0',active?'':'video'),card('cuda:1','memory'),card('cpu','disabled')]
+        };
+        return Response.json(h);
+      };
+    })();`});
   await p.go('/beheer?tab=server');
+  check(await p.until(`return document.querySelector('#admStems dd')?.textContent==='24' &&
+    document.querySelector('#admStems')?.textContent.includes('Videoverwerking bezig')`),'Partijen shows aggregate backlog and live veto');
+  await p.click('#admStems summary');
+  check(await p.ev(`return document.querySelectorAll('#admStems details[open] .admweek i').length===168 &&
+    document.querySelector('#admStems details[open]').textContent.includes('di 22:00')`),'hourly week and next quiet slot');
   check(await p.until(`return !!document.querySelector('#admJobs [data-refresh]')`), 'jobs panel on server tab');
   check(await p.until(`return document.querySelector('#admStorage [name=policy]')?.value==='local' && document.querySelector('#admStorage [value=s3]').disabled`),'local default, unconfigured S3 disabled');
   check(await p.ev(`const d=await (await fetch('/api/admin/storage')).json();return !d.s3&&!JSON.stringify(d).includes('Secret')&&d.bands.length>0`),'storage only shows aggregate metadata');
@@ -50,6 +76,10 @@ try {
   else check(!jobs.length,'no ffmpeg, no encoder jobs');
   for (const [w,h] of [[1440,900],[390,844]]) {
     await p.size(w,h);
+    await p.ev(`document.getElementById('admStems').scrollIntoView({block:'center',behavior:'instant'})`);
+    await sleep(160);
+    check(await p.ev(`return [...document.querySelectorAll('#admStems, #admStems dl, #admStems details[open] .admweek, #admStems summary')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'Partijen queue and profile fit at '+w);
+    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/stems-'+w+'.png');
     await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admStorage,.admpl,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage fits at '+w);
@@ -59,6 +89,12 @@ try {
     check(await p.ev(`return [...document.querySelectorAll('#admJobs,.admjob,#admJobs button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'jobs fit at '+w);
     if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/jobs-'+w+'.png');
   }
+  await p.ev(`window.fixtureWorker='active';document.querySelector('#admStems button').click()`);
+  check(await p.until(`return document.querySelector('#admStems progress')?.value===.47 && !!document.querySelector('#admStems details[open]')`),'refresh shows active separation and retains the expanded profile');
+  await p.ev(`window.fixtureWorker='offline';document.querySelector('#admStems button').click()`);
+  check(await p.until(`return document.querySelector('#admStems').textContent.includes('Geen verbinding') && !document.querySelector('#admStems progress')`),'offline worker clears stale progress');
+  await p.ev('window.restoreFetch()');
+  await p.send('Page.removeScriptToEvaluateOnNewDocument', {identifier:fixture.identifier});
   if(ff){
     const j=jobs.find(j=>j.kind==='proxy');
     await p.click('#admJobs [data-retry]');
