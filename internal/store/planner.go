@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"time"
 )
 
@@ -37,6 +38,23 @@ type Availability struct {
 	Answer    string `json:"answer"`
 	Updated   int64  `json:"updated_at"`
 	Confirmed int64  `json:"confirmed_at"`
+	// Auto: filled in from the member's bookings in their other bands (no
+	// hand answer newer than them). Override: a hand answer given after
+	// such a booking. Busy names those bands either way (docs/BANDS.md §13).
+	Auto     bool   `json:"auto,omitempty"`
+	Override bool   `json:"override,omitempty"`
+	Hand     string `json:"hand,omitempty"` // the older hand answer an automatic one hides
+	Busy     []Busy `json:"busy,omitempty"`
+	setMS    int64
+}
+
+// Busy: the member is booked in another band of theirs on this day part.
+// Only the band and the state cross bands, never the event (no title, kind,
+// place, time or setlist).
+type Busy struct {
+	Band  int64  `json:"band"`
+	Name  string `json:"name"`
+	State string `json:"state"` // optie | bevestigd
 }
 
 // Change is one planner change by a member: an answer (what = the new answer
@@ -64,6 +82,43 @@ type Event struct {
 	CreatedBy   string `json:"created_by"`
 	Rev         int64  `json:"rev"`
 	UpdatedAt   int64  `json:"updated_at"`
+	State       string `json:"state"`    // voorstel | optie | bevestigd | geschrapt
+	StateAt     int64  `json:"state_at"` // unix ms: took this state (or moved)
+}
+
+// Event states and the moves between them. Releasing an optie (vrijgeven)
+// makes it a voorstel again; a cancelled event can be brought back as one.
+var eventMoves = map[string][]string{
+	"voorstel":  {"optie", "bevestigd", "geschrapt"},
+	"optie":     {"bevestigd", "voorstel", "geschrapt"},
+	"bevestigd": {"optie", "geschrapt"},
+	"geschrapt": {"voorstel"},
+}
+
+// ValidState reports whether s is an event state.
+func ValidState(s string) bool { _, ok := eventMoves[s]; return ok }
+
+// CanMove reports whether an event may go from state a to state b.
+func CanMove(a, b string) bool {
+	for _, x := range eventMoves[a] {
+		if x == b {
+			return true
+		}
+	}
+	return false
+}
+
+// autoAnswer: what a booking in another band means here. A confirmed gig:
+// kan niet. An optie, or any rehearsal: misschien. Anything else: nothing.
+func autoAnswer(kind, state string) string {
+	switch {
+	case state != "optie" && state != "bevestigd":
+		return ""
+	case kind == "optreden" && state == "bevestigd":
+		return "niet"
+	default:
+		return "misschien"
+	}
 }
 
 // Planner is everything the planner view needs for a date range.
@@ -144,20 +199,23 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	if p.Required, err = column(ctx, s.DB, `SELECT role FROM required_roles WHERE workspace_id = ? ORDER BY role`, ws); err != nil {
 		return p, err
 	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at FROM availability a JOIN members m ON m.id = a.member_id
+	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms FROM availability a JOIN members m ON m.id = a.member_id
 		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		var a Availability
-		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed); err != nil {
+		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed, &a.setMS); err != nil {
 			rows.Close()
 			return p, err
 		}
 		p.Availability = append(p.Availability, a)
 	}
 	rows.Close()
+	if p.Availability, err = s.withAuto(ctx, ws, from, to, p.Availability, p.Now); err != nil {
+		return p, err
+	}
 	if p.Events, err = s.events(ctx, `e.workspace_id = ? AND e.day BETWEEN ? AND ?`, ws, from, to); err != nil {
 		return p, err
 	}
@@ -288,7 +346,9 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 	t := now()
 	switch {
 	case old == answer && answer != "":
-		_, err = tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ? WHERE member_id = ? AND day = ? AND part = ?`, t, m.ID, day, part)
+		// Giving the same answer again is still a hand answer: it overrides
+		// an automatic one that came after it.
+		_, err = tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ?, set_ms = ? WHERE member_id = ? AND day = ? AND part = ?`, t, nowMS(), m.ID, day, part)
 		if err != nil {
 			return err
 		}
@@ -298,9 +358,9 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 	case answer == "":
 		_, err = tx.ExecContext(ctx, `DELETE FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part)
 	default:
-		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (?,?,?,?,?,?,?)
-		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at`,
-			m.Workspace.ID, m.ID, day, part, answer, t, t)
+		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms) VALUES (?,?,?,?,?,?,?,?)
+		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at, set_ms = excluded.set_ms`,
+			m.Workspace.ID, m.ID, day, part, answer, t, t, nowMS())
 	}
 	if err != nil {
 		return err
@@ -346,7 +406,7 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
-		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at
+		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at, e.state, e.state_at
 		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		LEFT JOIN members c ON c.id = e.created_by
 		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
@@ -357,7 +417,7 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	out := []Event{}
 	for rows.Next() {
 		var e Event
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -408,14 +468,21 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
 		return Event{}, err
 	}
+	if e.State == "" {
+		e.State = "bevestigd"
+	}
+	if !ValidState(e.State) || e.State == "geschrapt" {
+		return Event{}, ErrConflict
+	}
 	t := now()
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at, state, state_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t, e.State, nowMS())
 	if err != nil {
 		return Event{}, err
 	}
 	id, _ := res.LastInsertId()
-	if err := logChange(ctx, s.DB, m, e.Day, e.Part, "gepland", e.Kind); err != nil {
+	what := map[string]string{"voorstel": "voorgesteld", "optie": "optie", "bevestigd": "gepland"}[e.State]
+	if err := logChange(ctx, s.DB, m, e.Day, e.Part, what, e.Kind); err != nil {
 		return Event{}, err
 	}
 	return s.Event(ctx, m.Workspace.ID, id)
@@ -426,9 +493,12 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
 		return Event{}, err
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE events SET day = ?, part = ?, kind = ?, start = ?, place = ?, note = ?, setlist_id = ?,
-		updated_by = ?, rev = rev + 1, updated_at = ? WHERE workspace_id = ? AND id = ? AND rev = ?`,
-		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, baseRev)
+	// Moving to another day part (or changing what it is) counts as a new
+	// booking for the automatic answers in the members' other bands.
+	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
+		day = ?1, part = ?2, kind = ?3, start = ?4, place = ?5, note = ?6, setlist_id = ?7,
+		updated_by = ?8, rev = rev + 1, updated_at = ?9 WHERE workspace_id = ?10 AND id = ?11 AND rev = ?13`,
+		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev)
 	if err != nil {
 		return Event{}, err
 	}
@@ -440,6 +510,169 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		return cur, ErrStale
 	}
 	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
+}
+
+// SetEventState moves an event to another state on the current rev: ErrStale
+// (with the current event) when someone saved in between, ErrConflict when
+// the move is not allowed from the current state.
+func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, state string) (Event, error) {
+	cur, err := s.Event(ctx, m.Workspace.ID, id)
+	if err != nil {
+		return Event{}, err
+	}
+	if cur.Rev != baseRev {
+		return cur, ErrStale
+	}
+	if !CanMove(cur.State, state) {
+		return cur, ErrConflict
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state = ?, state_at = ?, updated_by = ?, rev = rev + 1, updated_at = ?
+		WHERE workspace_id = ? AND id = ? AND rev = ? AND state = ?`, state, nowMS(), m.ID, now(), m.Workspace.ID, id, baseRev, cur.State)
+	if err != nil {
+		return Event{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		cur, _ = s.Event(ctx, m.Workspace.ID, id)
+		return cur, ErrStale
+	}
+	what := state
+	switch {
+	case cur.State == "optie" && state == "voorstel":
+		what = "vrijgegeven"
+	case cur.State == "geschrapt":
+		what = "teruggehaald"
+	case state == "voorstel":
+		what = "voorgesteld"
+	}
+	if err := logChange(ctx, s.DB, m, cur.Day, cur.Part, what, cur.Kind); err != nil {
+		return Event{}, err
+	}
+	return s.Event(ctx, m.Workspace.ID, id)
+}
+
+// LinkedBands lists the other bands that share an active person with band
+// ws: whose automatic answers change when ws's bookings do.
+func (s *Store) LinkedBands(ctx context.Context, ws int64) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT o.workspace_id FROM members m
+		JOIN members o ON o.account_id = m.account_id AND o.workspace_id != m.workspace_id AND o.removed_at IS NULL
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.account_id IS NOT NULL ORDER BY 1`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// withAuto merges the automatic answers into band ws's hand answers: for
+// each member, the strongest booking in their other bands on a day part
+// (kan niet over misschien). A hand answer given after that booking wins
+// (an override); an older one is hidden behind the automatic answer.
+// Nothing is stored, so releasing or cancelling a booking lifts it at once.
+func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []Availability, nowMs int64) ([]Availability, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, e.day, e.part, e.kind, e.state, e.state_at, w.id, w.name
+		FROM members m
+		JOIN members o ON o.account_id = m.account_id AND o.workspace_id != m.workspace_id AND o.removed_at IS NULL
+		JOIN events e ON e.workspace_id = o.workspace_id AND e.state IN ('optie', 'bevestigd') AND e.day BETWEEN ? AND ?
+		JOIN workspaces w ON w.id = e.workspace_id
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.account_id IS NOT NULL
+		ORDER BY e.day, e.part, m.id, w.name COLLATE NOCASE, w.id`, from, to, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type slot struct {
+		member    int64
+		day, part string
+	}
+	type auto struct {
+		answer string
+		since  int64
+		busy   []Busy
+	}
+	strength := map[string]int{"misschien": 1, "niet": 2}
+	autos := map[slot]*auto{}
+	var order []slot
+	for rows.Next() {
+		var k slot
+		var kind, state, name string
+		var at, band int64
+		if err := rows.Scan(&k.member, &k.day, &k.part, &kind, &state, &at, &band, &name); err != nil {
+			return nil, err
+		}
+		ans := autoAnswer(kind, state)
+		a := autos[k]
+		if a == nil {
+			a = &auto{}
+			autos[k] = a
+			order = append(order, k)
+		}
+		switch {
+		case strength[ans] > strength[a.answer]:
+			a.answer, a.since = ans, at
+		case ans == a.answer:
+			a.since = max(a.since, at)
+		}
+		seen := false
+		for i, b := range a.busy {
+			if b.Band == band {
+				seen = true
+				if state == "bevestigd" {
+					a.busy[i].State = state
+				}
+			}
+		}
+		if !seen {
+			a.busy = append(a.busy, Busy{Band: band, Name: name, State: state})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(autos) == 0 {
+		return hand, nil
+	}
+	out := make([]Availability, 0, len(hand)+len(autos))
+	for _, h := range hand {
+		k := slot{h.Member, h.Day, h.Part}
+		a := autos[k]
+		switch {
+		case a == nil:
+			out = append(out, h)
+		case h.setMS >= a.since:
+			h.Override, h.Busy = true, a.busy
+			out = append(out, h)
+			delete(autos, k)
+		default:
+			out = append(out, Availability{Member: h.Member, Day: h.Day, Part: h.Part, Answer: a.answer, Updated: a.since / 1000,
+				Confirmed: nowMs / 1000, Auto: true, Hand: h.Answer, Busy: a.busy})
+			delete(autos, k)
+		}
+	}
+	for _, k := range order {
+		if a := autos[k]; a != nil {
+			out = append(out, Availability{Member: k.member, Day: k.day, Part: k.part, Answer: a.answer, Updated: a.since / 1000,
+				Confirmed: nowMs / 1000, Auto: true, Busy: a.busy})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		x, y := out[i], out[j]
+		if x.Day != y.Day {
+			return x.Day < y.Day
+		}
+		if x.Part != y.Part {
+			return x.Part < y.Part
+		}
+		return x.Member < y.Member
+	})
+	return out, nil
 }
 
 func (s *Store) DeleteEvent(ctx context.Context, m Member, id int64) error {
@@ -535,8 +768,8 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE events SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE events SET updated_by = ?2 WHERE updated_by = ?1`,
 		`UPDATE calendar_feeds SET created_by = ?2 WHERE created_by = ?1`,
-		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at)
-			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at FROM availability WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms)
+			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at, set_ms FROM availability WHERE member_id = ?1`,
 		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
 		// Practice: drill scores and the work list move over; an open item
 		// the remaining member already has open is dropped.
