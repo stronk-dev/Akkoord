@@ -13,6 +13,7 @@ import { reportButton } from './report.ts';
 import { playedHint } from './samen.ts';
 import { cardPrikbord } from './prikbord.ts';
 import { showQuestions, showOptIn } from './invaller.ts';
+import { tunebook } from './repertoire.ts';
 
 export interface PublicCard { id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string; bands: { id: number; name: string }[]; mine?: boolean; photo?: string; played_with?: boolean }
 interface MyCard { on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean }
@@ -61,9 +62,11 @@ export async function showCardEditor() {
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
     </form>
     <section id="ivOptIn" class="mkinval" hidden></section>
+    <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
   showQuestions($('ivQuestions'));
   showOptIn($('ivOptIn'), c.instruments);
+  tunebook($('rpOwnBox'));
   cardPrikbord($('mkPrikbord'));
   $('mkForm').onsubmit = async e => {
     e.preventDefault();

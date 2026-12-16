@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-16-repertoire",
+    "date": "2026-12-16",
+    "title": "Hoeveel nummers kent een invaller?",
+    "items": [
+      "Nieuw in Bandinstellingen: Repertoire-overlap tonen bij invallers en het prikbord. Een lid zet het aan; standaard staat het uit.",
+      "Staat het aan, dan zie je bij een invaller die Kan zegt hoeveel nummers van de setlijst die persoon kent, bijvoorbeeld kent 9 van de 14. Bij reacties op jullie prikbordbericht en na een jam bij Nog eens samen spelen staat kent 9 van jullie 40.",
+      "Alleen het getal: nooit welke nummers, nooit van welke band. Akkoord vergelijkt alleen titel en artiest, nooit songteksten, akkoorden of grepen. Eigen nummers tellen buiten de band nooit mee.",
+      "Onder Ik → Muzikantkaart staat Nummers die ik ken: covers die je kunt meespelen, ook buiten je bands. Voeg ze een voor een toe of plak een lijst (titel - artiest). Alleen jij ziet die lijst.",
+      "Een getal verschijnt pas bij minstens 8 nummers en als iemand er minstens 3 kent. Wijzigingen tellen pas de volgende dag mee, zodat niemand een lijst kan uitpluizen. Wie jonger is dan 16, telt nooit mee."
+    ]
+  },
+  {
     "id": "2026-12-16-invallers",
     "date": "2026-12-16",
     "title": "Invaller zoeken en de invallerlijst",

@@ -22,6 +22,7 @@ import { showStats, hideStats } from './stats.ts';
 import { showPlot, hidePlot } from './plot.ts';
 import { goStats } from './played.ts';
 import { directorySettings } from './talkview.ts';
+import { bandRepertoire } from './repertoire.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
@@ -255,6 +256,7 @@ function confPane() {
     <div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>
     <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
+    <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
     <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
@@ -311,6 +313,8 @@ function draw() {
     // The band directory opt-in (Scene → Bands) also lives in Bandinstellingen.
     const dir = $('bConf').querySelector<HTMLElement>('[data-slot="directory-settings"]');
     if (dir && dir.hidden && tab === 'instellingen') { dir.hidden = false; directorySettings(dir) }
+    const rep = $('bConf').querySelector<HTMLElement>('[data-slot="repertoire-settings"]');
+    if (rep && rep.hidden && !rep.dataset.bound && tab === 'instellingen') { rep.dataset.bound = '1'; bandRepertoire(rep) }
   }
 }
 

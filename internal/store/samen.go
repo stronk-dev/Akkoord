@@ -226,8 +226,11 @@ type SamenPerson struct {
 	Hidden     bool   `json:"hidden,omitempty"` // acct hid the hint for themselves
 	Space      int64  `json:"space,omitempty"`  // their contact's space (mutual only)
 	Conv       int64  `json:"conv,omitempty"`   // or their 1-on-1 (gesprekken.go), when that is how they got in touch
-	account    int64
-	myMember   int64
+	// Knows: "kent 9 van jullie 40" against the active songs of the band
+	// acct played with (repertoire.go): only when that band opted in.
+	Knows    *Knows `json:"knows,omitempty"`
+	account  int64
+	myMember int64
 }
 
 // samenHidden: a pair that must not exist for these two right now: a block
@@ -264,10 +267,22 @@ func (s *Store) SamenPeople(ctx context.Context, e SceneEvent, acct int64) ([]Sa
 	}
 	rows.Close()
 	out := []SamenPerson{}
+	reps := map[int64]*RepAsk{} // per hat of acct
 	for _, p := range raw {
 		if s.samenHidden(ctx, acct, p.account, p.myMember, p.Member) {
 			continue
 		}
+		rep, ok := reps[p.myMember]
+		if !ok {
+			var mine Member
+			if err := s.DB.QueryRowContext(ctx, `SELECT id, workspace_id, tier FROM members WHERE id = ? AND account_id = ? AND removed_at IS NULL`, p.myMember, acct).
+				Scan(&mine.ID, &mine.Workspace.ID, &mine.Tier); err == nil {
+				mine.Account = acct
+				rep = s.RepertoireActive(ctx, mine)
+			}
+			reps[p.myMember] = rep
+		}
+		p.Knows = rep.Knows(ctx, p.account)
 		if err := s.DB.QueryRowContext(ctx, `SELECT m.display_name, w.name FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id = ?`, p.Member).Scan(&p.Name, &p.Band); err != nil {
 			continue
 		}

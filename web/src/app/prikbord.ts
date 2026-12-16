@@ -18,6 +18,7 @@ import { icon } from './icons.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
 import { choosePair, pairPath, type PairRes } from './gesprek.ts';
+import { knowsHint, type Knows } from './repertoire.ts';
 
 export type PrikRoute = { kind: 'prikbord'; view: 'board' | 'mine' | 'searches' | 'new' } | { kind: 'prikPost'; id: number; edit?: boolean };
 
@@ -29,7 +30,7 @@ interface Post {
 }
 interface Can { ok: boolean; code?: string; message?: string }
 interface Board { posts: Post[]; can: Record<string, Can>; kinds: string[]; commitments: string[]; instruments: string[]; regions: Region[]; searches: number; searches_max: number; cap: number; days: number }
-interface Reaction { id: number; member: number; who: string; text: string; state: string; space?: number; conv?: number; direct?: boolean; at: number }
+interface Reaction { id: number; member: number; who: string; text: string; state: string; space?: number; conv?: number; direct?: boolean; at: number; knows?: Knows }
 interface Interest { id: number; state: string; region?: string; region_name?: string; genres: string[]; about?: Post; band?: string; who?: string; space?: number; conv?: number; at: number }
 interface Hat { member: number; band: string; name: string; current: boolean }
 interface Page { post: Post; cap: number; lid: boolean; reactions?: Reaction[]; interests?: Interest[]; hats?: Hat[]; about?: { id: number; title: string }[]; can: Record<string, Can> }
@@ -395,7 +396,7 @@ function ownerHtml(c: Page): string {
     const rs = c.reactions ?? [];
     return `${owner}<section class="pksec" id="pkReactions"><h3>${icon('chat')} Reacties <span class="pkcount">${p.open ?? 0} van ${c.cap} open</span></h3>
       <p class="small">Alleen jullie band ziet de reacties. ${c.lid ? '<b>Kennismaken</b>: je kiest een gesprek met alleen jullie twee of een ruimte tussen de bands; <b>Laten liggen</b> haalt de reactie weg zonder bericht en maakt een plek vrij.' : 'Een lid beslist.'} Bij ${c.cap} open reacties staat het bericht op “vol”.</p>
-      ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b> <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
+      ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b>${knowsHint(x.knows, true)} <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
         <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.direct ? `<span class="small">Gesprek met z'n tweeën</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>`)
           : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} Kennismaken</button><button class="sm" data-ignore="${x.id}">Laten liggen</button>` : ''}
           <button class="sm" data-rmore="${x.id}" aria-label="Meer" aria-haspopup="menu">${icon('dots')}</button></span></li>`).join('')}</ul>`
