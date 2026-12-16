@@ -12,6 +12,7 @@ import { regionOptions, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
 import { playedHint } from './samen.ts';
 import { cardPrikbord } from './prikbord.ts';
+import { showQuestions, showOptIn } from './invaller.ts';
 
 export interface PublicCard { id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string; bands: { id: number; name: string }[]; mine?: boolean; photo?: string; played_with?: boolean }
 interface MyCard { on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean }
@@ -41,7 +42,7 @@ export async function showCardEditor() {
   const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[] }>('GET', '/api/me/muzikantkaart'), loadRegions()]);
   if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">De Muzikantkaart is er voor leden en invallers.</p>'; return }
   const c = r.j.card, bands = r.j.bands;
-  el.innerHTML = `<h2>Muzikantkaart</h2>
+  el.innerHTML = `<section id="ivQuestions" hidden></section><h2>Muzikantkaart</h2>
     <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
@@ -59,7 +60,10 @@ export async function showCardEditor() {
       <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>Foto tonen<span class="small">Je foto uit de eerste band die je hierboven aanvinkt. Uit: je beginletters. <a href="/ik" id="mkPhotoSet">Foto kiezen of maken</a> doe je in Mijn profiel.</span></span></label>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
     </form>
+    <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
+  showQuestions($('ivQuestions'));
+  showOptIn($('ivOptIn'), c.instruments);
   cardPrikbord($('mkPrikbord'));
   $('mkForm').onsubmit = async e => {
     e.preventDefault();
@@ -68,6 +72,6 @@ export async function showCardEditor() {
       availability: v('availability'), about: v('about'), bands: [...f.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value), photo: $<HTMLInputElement>('mkPhoto').checked };
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
-    if (s.ok) cardPrikbord($('mkPrikbord'));
+    if (s.ok) { cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), body.instruments) }
   };
 }

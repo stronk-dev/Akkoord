@@ -1,0 +1,155 @@
+// Browser test of Invaller zoeken, the invallerlijst and the jam-oproep
+// (DESIGN §10.11, UX §4x). Kees (Koperkapel) switches on "Beschikbaar als
+// invaller: basgitaar" in Ik → Muzikantkaart. Sanne (Uilen) is on the list
+// too, but her band plays that night. Lars (De Wolven) taps Invaller zoeken
+// on a gig in the planner: only Kees is asked, the band sees nothing until
+// he taps Kan, then "Kees · basgitaar" (never his band). Lars picks him: a
+// 1-on-1 opens, Kees hears it. Then Lars hosts an open jam without a
+// drummer and taps Oproep: drums; Dirk (Vossen) answers Ik speel mee and is
+// signed up. Mia (Vossen), marked jonger dan 16, cannot switch it on.
+// SHOTS=<dir>: screenshots at 1440 and 390 of the switches, the request
+// form, the question card, the band's results, the chooser and the jam call.
+// usage: node test/e2e/invaller.mjs <baseURL> <newWolven> <newKoperkapel> <newUilen> <newVossen> <directVossen> <bin> <db>
+import { execFileSync } from 'node:child_process';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, NEW_W, NEW_K, NEW_U, NEW_V, DIR_V, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
+const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
+const SHOTS = process.env.SHOTS;
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAY = iso(new Date(Date.now() + 10 * 864e5)), JAM = iso(new Date(Date.now() + 12 * 864e5));
+const toast = (p, re) => p.until(`const t=document.getElementById('toast');return t&&${re}.test(t.textContent)&&t.textContent`);
+const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
+async function shots(p, name, el) {
+  if (!SHOTS) return;
+  for (const [w, h] of [[1440, 1000], [390, 844]]) {
+    await p.size(w, h); await sleep(300);
+    if (el) await p.ev(`const e=document.querySelector(${JSON.stringify(el)});if(e){e.scrollIntoView({block:'start'});let s=e.parentElement;while(s&&s.scrollHeight<=s.clientHeight+1)s=s.parentElement;(s||document.scrollingElement).scrollBy(0,-72)}`);
+    await sleep(150);
+    await p.shot(`${SHOTS}/invaller-${name}-${w}.png`);
+  }
+  await p.size(1280, 900); await sleep(200);
+}
+const openDay = async (p, day) => {
+  await p.go('/planner/' + day.slice(0, 7));
+  await p.until(`return !!document.querySelector('.pday[data-day="${day}"] .dn')`);
+  await p.click(`.pday[data-day="${day}"] .dn`);
+};
+
+try {
+  const L = await newPage(BASE), K = await newPage(BASE), S = await newPage(BASE), D = await newPage(BASE), M = await newPage(BASE);
+  for (const p of [L, K, S, D, M]) { await visible(p); await p.size(1280, 900) }
+  await L.join(NEW_W, 'Lars');
+  await K.join(NEW_K, 'Kees');
+  await S.join(NEW_U, 'Sanne');
+  await D.join(NEW_V, 'Dirk');
+  await M.join(DIR_V, 'Mia');
+  for (const n of ['Lars', 'Kees', 'Sanne', 'Dirk', 'Mia']) cli('trust', '-account', acct(n), '-lift-probation');
+  sql(`UPDATE workspaces SET created_at = created_at - 15*86400`);
+  sql(`UPDATE members SET minor = 1 WHERE display_name = 'Mia'`);
+
+  // ---------- Kees: the invallerlijst in Ik → Muzikantkaart ----------
+  await call(K, 'PUT', '/api/me/muzikantkaart', { on: false, name: 'Kees', instruments: ['bas'], region: 'utrecht', genres: [] });
+  await K.go('/ik/muzikantkaart');
+  check(await K.until(`return !!document.getElementById('ivList')`), 'Muzikantkaart: the Invallerlijst section');
+  check(await K.ev(`return document.querySelector('#ivList .ivlead').textContent.includes('Standaard staat alles uit')`), 'list: off by default, says so');
+  check(await K.ev(`const s=document.querySelector('[data-inst=basgitaar]');return s&&!s.checked&&s.getAttribute('role')==='switch'`), 'list: "bas" on the card suggests a basgitaar switch, off');
+  check(await K.ev(`return document.getElementById('ivLast').disabled`), 'last-minute: disabled until an instrument is on');
+  check(await K.ev(`return document.getElementById('ivRegion').value==='utrecht'`), 'region: the card\'s, from the one list');
+  await K.ev(`document.querySelector('[data-inst=basgitaar]').click()`);
+  check(await toast(K, /invallerlijst voor basgitaar/), 'switch on: "Je staat op de invallerlijst voor basgitaar"');
+  check(await K.until(`return document.querySelector('[data-inst=basgitaar]')?.checked&&!document.getElementById('ivLast').disabled`), 'switch stays on; last-minute can be ticked now');
+  const ko = (await call(K, 'GET', '/api/me/invaller')).j.optin;
+  check(ko.instruments.join() === 'basgitaar' && !ko.last_minute && ko.region === 'utrecht', 'saved: basgitaar, no last-minute, Utrecht', ko);
+  await K.ev(`const s=document.getElementById('ivAdd');s.value='contrabas';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await K.until(`return !!document.querySelector('[data-inst=contrabas]')&&!document.querySelector('[data-inst=contrabas]').checked`), 'Ander instrument: adds a switch, off');
+  await shots(K, 'switches', '#ivList');
+
+  // Mia (jonger dan 16): the switches are locked.
+  await M.go('/ik/muzikantkaart');
+  check(await M.until(`return !!document.getElementById('ivRefused')`), 'under 16: the list says it cannot', await M.ev(`return document.getElementById('ivOptIn')?.textContent.slice(0,200)`));
+  check((await call(M, 'PUT', '/api/me/invaller', { instruments: ['drums'], region: 'utrecht' })).status === 403, 'under 16: the API refuses too');
+
+  // Sanne is on the list, but her band plays that night; Dirk plays drums.
+  check((await call(S, 'PUT', '/api/me/invaller', { instruments: ['basgitaar'], region: 'utrecht', last_minute: true })).status === 200, 'Sanne: on the list (API)');
+  check((await call(S, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', state: 'bevestigd' })).status === 201, 'Sanne: Uilen plays that night');
+  check((await call(D, 'PUT', '/api/me/invaller', { instruments: ['drums'], region: 'utrecht' })).status === 200, 'Dirk: drums on the list (API)');
+
+  // ---------- Lars: Invaller zoeken on the gig ----------
+  const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'De Vorst', state: 'bevestigd' })).j;
+  check((await call(L, 'PUT', '/api/planner/required', { roles: ['zang', 'bas'] })).status < 300, 'setup: the band needs zang and bas');
+  await openDay(L, DAY);
+  check(await L.until(`return !!document.querySelector('[data-inval="${ev.id}"] [data-iv=open]')`), 'planner: "Invaller zoeken" on the confirmed gig', await L.ev(`return document.getElementById('inspB')?.textContent.slice(0,300)`));
+  await L.ev(`document.querySelector('[data-inval="${ev.id}"] [data-iv=open]').click()`);
+  check(await L.until(`return !!document.querySelector('form.ivform')`), 'the request form opens in place');
+  check(await L.ev(`return document.querySelector('form.ivform .ivhow').textContent.includes('nooit wie bezet is')`), 'form: says the band never sees who is busy');
+  check(await L.ev(`return document.querySelector('form.ivform [name=region]').options.length>30`), 'form: the region list');
+  await L.ev(`const s=document.querySelector('form.ivform [name=region]');s.value='utrecht'`);
+  check(await L.ev(`return document.querySelector('[data-chip=basgitaar]').getAttribute('aria-pressed')==='true'&&document.querySelector('[data-chip=zang]').getAttribute('aria-pressed')==='true'`), 'form: the roles the day misses (zang, bas) are picked already');
+  await L.ev(`document.querySelector('[data-chip=zang]').click()`);
+  await L.ev(`document.querySelector('form.ivform [name=note]').value='Covers, twee sets'`);
+  await shots(L, 'form', '[data-inval]');
+  await L.ev(`document.querySelector('form.ivform').requestSubmit()`);
+  check(await toast(L, /Gevraagd/), 'asked: "Gevraagd. Wie kan, zie je hier"');
+  check(await L.until(`const r=document.querySelector('[data-inval="${ev.id}"] .ivreq');return r&&r.textContent.includes('basgitaar')&&r.textContent.includes('Wie kan, verschijnt hier')`), 'the slot: basgitaar, waiting, nobody shown');
+  const asked = sql(`SELECT group_concat(m.display_name) FROM invaller_asks k JOIN members m ON m.account_id = k.account_id`);
+  check(asked === 'Kees', 'asked: only Kees (Sanne is busy in her own band)', asked);
+  const bandView = JSON.stringify((await call(L, 'GET', `/api/planner/events/${ev.id}/invaller`)).j.requests);
+  check(!/bezet|Uilen|Koperkapel|Sanne|Kees/.test(bandView), 'the band: no "bezet", no band, no names before a Kan', bandView);
+
+  // ---------- Kees: the question ----------
+  await K.click('#noticeBtn');
+  check(await K.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Kan jij op')&&l.textContent.includes('De Wolven'))`), 'Kees: "Kan jij op …? De Wolven zoekt een invaller" in the bell');
+  await K.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Kan jij op')).click()`);
+  check(await K.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.querySelector('#ivQs .ivq')`), 'the bell opens the question card');
+  check(await K.ev(`const q=document.querySelector('#ivQs .ivq');return q.querySelector('h3').textContent.startsWith('Kan jij op')&&q.textContent.includes('basgitaar')&&q.textContent.includes('De Vorst')&&q.textContent.includes('Covers, twee sets')&&q.textContent.includes('Niets zeggen telt als nee')`), 'card: when, what, where, the note, silence is no', await K.ev(`return document.querySelector('#ivQs')?.textContent.replace(/\\s+/g,' ')`));
+  await shots(K, 'question', '#ivQuestions');
+  await K.ev(`document.querySelector('#ivQs [data-iv=kan]').click()`);
+  check(await toast(K, /ziet nu dat je kunt/), 'Kan: "De Wolven ziet nu dat je kunt"');
+  check(await K.until(`return document.querySelector('#ivQs .ivstate.kan')?.textContent.includes('Je zei Kan')`), 'card: "Je zei Kan"');
+
+  // ---------- Lars: the results, and picking ----------
+  await openDay(L, DAY);
+  check(await L.until(`return [...document.querySelectorAll('[data-inval="${ev.id}"] .ivp b')].some(b=>b.textContent==='Kees · basgitaar')`, 8000), 'the band sees "Kees · basgitaar"');
+  check(!(await L.ev(`return document.querySelector('[data-inval="${ev.id}"]').textContent.includes('Koperkapel')`)), 'never his band');
+  await shots(L, 'results', '[data-inval]');
+  await L.ev(`document.querySelector('[data-inval="${ev.id}"] [data-iv=pick]').click()`);
+  check(await L.until(`return !!document.querySelector('#ivPick .pairpick input:checked')`), 'Kiezen: the chooser');
+  check(await L.ev(`return document.querySelector('#ivPick .pairpick input:checked').value==='pair'&&document.querySelector('#ivPick').textContent.includes('Met onze bands')`), 'chooser: "Alleen wij tweeën" by default, "Met onze bands" offered');
+  await shots(L, 'chooser');
+  await L.ev(`const f=document.getElementById('ivPick');f.elements.text.value='Top Kees, je speelt mee! Setlijst volgt.';f.requestSubmit()`);
+  check(await L.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Top Kees, je speelt mee!')`, 10000), 'Lars lands in the 1-on-1 with his message', await L.ev(`return location.pathname`));
+  check(sql(`SELECT state FROM invaller_requests WHERE kind='invaller'`) === 'found', 'the request closed (found)');
+  check(JSON.stringify((await call(K, 'GET', '/api/gesprekken')).j ?? '').includes('Lars · De Wolven'), 'Kees: the 1-on-1 is under his Gesprekken');
+  await K.go('/ik/muzikantkaart');
+  check(await K.until(`return document.querySelector('#ivQs .ivq')?.textContent.includes('De Wolven koos jou')`), 'Kees: "De Wolven koos jou" on the card');
+  const kn = (await call(K, 'GET', '/api/notices')).j.filter(n => n.kind === 'scene-inval');
+  check(kn[0]?.what === 'picked', 'Kees: the bell says he was picked', kn);
+  await openDay(L, DAY);
+  check(await L.until(`const r=document.querySelector('[data-inval="${ev.id}"] .ivreq');return r&&r.querySelector('.ivpill.found')&&r.textContent.includes('Gekozen door Lars')&&!!r.querySelector('[data-iv=conv]')`), 'the slot: Gevonden, "Gekozen door Lars", Naar het gesprek');
+
+  // ---------- the jam-oproep ----------
+  const jam = (await call(L, 'POST', '/api/planner/events', { day: JAM, part: 'avond', kind: 'optreden', start: '20:00', state: 'bevestigd' })).j;
+  check((await call(L, 'PUT', `/api/scene/events/${jam.id}`, { visibility: 'hub', kind: 'jam', region: 'utrecht', instruments: { drums: 1, gitaar: 0, zang: 0 }, rules: 'Eén nummer per keer.' })).status === 200, 'setup: an open jam on the scene');
+  await L.go(`/scene/${jam.id}`);
+  check(await L.until(`return !!document.querySelector('#scCall [data-sc=call][data-inst=drums]')`), 'the host: "Oproep: drums"');
+  await shots(L, 'jamcall', '#scCall');
+  await L.ev(`document.querySelector('#scCall [data-sc=call][data-inst=drums]').click()`);
+  check(await toast(L, /Oproep verstuurd: drums/), 'Oproep sent');
+  check(await L.until(`return !!document.querySelector('#scCall button[disabled]')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
+  await D.go('/ik/muzikantkaart');
+  check(await D.until(`const q=document.querySelector('#ivQs .ivq');return q&&q.textContent.includes('Jam-oproep')&&q.querySelector('h3').textContent.startsWith('Speel je mee')&&q.textContent.includes('Eén nummer per keer.')`), 'Dirk: the jam card, with the house rules');
+  await shots(D, 'jamquestion', '#ivQuestions');
+  await D.ev(`document.querySelector('#ivQs [data-iv=kan]').click()`);
+  check(await toast(D, /aangemeld om mee te spelen/), 'Ik speel mee: signed up');
+  const mine = (await call(D, 'GET', `/api/scene/events/${jam.id}`)).j.mine;
+  check(mine?.category === 'meespelen' && mine.instrument === 'drums' && mine.status === 'going', 'Dirk: meespelen, drums, going', mine);
+  await L.go(`/scene/${jam.id}`);
+  check(await L.until(`return [...document.querySelectorAll('#scRsvps li')].some(l=>l.textContent.includes('Dirk')&&l.textContent.includes('drums'))`), 'the host sees Dirk in Aanmeldingen');
+
+  // ---------- privacy: the export, and a closed request leaves nothing ----------
+  check(sql(`SELECT count(*) FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id WHERE q.kind='invaller' AND k.picked = 0`) === '0', 'only the picked ask is kept');
+  finish();
+} catch (e) { finish(e) }
