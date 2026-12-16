@@ -43,9 +43,10 @@ export interface LibRow {
   reference?: boolean; archived?: boolean; unread?: boolean; visibility: 'private' | 'band'; state: string; helpers: number[];
   chapters: number; size: number; received: number; group: string;
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
+  sample?: boolean; // Voorbeeld (Liedjes, Voorbeeldliedjes)
 }
 /** A recording of a night that is not a take (a source, or one shared whole), and what the band has of it. */
-export interface LibRec { id: number; name: string; visibility: string; chapters: number; edit?: boolean; published?: number; unpublished?: number; changed?: number }
+export interface LibRec { id: number; name: string; visibility: string; chapters: number; sample?: boolean; edit?: boolean; published?: number; unpublished?: number; changed?: number }
 export interface LibGroup {
   key: string; count: number; takes: number; duration: number; day?: string; part?: string; event?: number; event_kind?: string; setlist_name?: string;
   uploaded_by?: string; text?: string; title?: string; unread?: number; archived?: boolean; archived_by?: string; archived_at?: number;
@@ -366,7 +367,8 @@ function sessMeta(g: LibGroup, k: string) {
     for (const r of rs) { const s = KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
     return [plural(g.count, 'opname', 'opnames'), 'thuisopnames en sporen van liedjes, bij geen avond', [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
   }
-  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : (g.recordings?.length ? 'nog geen takes' : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
+  const sample = !!g.recordings?.length && g.recordings.every(r => r.sample); // the Voorbeeld-sessie: its name, not "nog geen takes"
+  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : sample ? g.recordings!.map(r => r.name).join(', ') : (g.recordings?.length ? 'nog geen takes' : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
   // Who: on this line, unless the one recording's line below says it.
   if (!k.startsWith('s') && (g.takes || (g.recordings?.length ?? 0) !== 1)) parts.push(g.uploaded_by ?? '');
   return parts.filter(Boolean).join(' · ');
@@ -383,15 +385,17 @@ export function recInfo(g: LibGroup, rs: LibRow[]): string {
     return `<span class="small rl-rm">${icon('wave')} ${esc([plural(recs.length, 'opname', 'opnames'), d ? host.clock(d) : ''].filter(Boolean).join(' · '))}</span>`;
   }
   const x = recs[0], r = rs.find(y => y.id === x.id);
-  const pub = x.edit && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
+  const pub = x.edit && !x.sample && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
   const what = x.visibility === 'private' ? 'Bron' : 'Hele opname';
   return `<span class="small rl-rm">${icon(x.visibility === 'private' ? 'wave' : 'listen')} ${esc([what, r?.duration ? host.clock(r.duration) : '', x.chapters ? plural(x.chapters, 'nummer', 'nummers') : '', pub, r?.uploaded_by ?? ''].filter(Boolean).join(' · '))}</span>`;
 }
 /** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
 function sessBadges(g: LibGroup) {
   const recs = g.recordings ?? [];
-  const unpub = recs.reduce((s, r) => s + (r.edit ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit ? r.changed ?? 0 : 0), 0);
-  return (g.unread ? '<span class="rbadge new">Nieuw</span>' : '')
+  // A sample (Voorbeeld-sessie) is the band's as a whole recording: no nudge to publish takes from it.
+  const unpub = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.changed ?? 0 : 0), 0);
+  return (recs.length && recs.every(r => r.sample) ? '<span class="rbadge smpb" data-tip="Voorbeeld: gemaakt bij de voorbeeldliedjes">Voorbeeld</span>' : '')
+    + (g.unread ? '<span class="rbadge new">Nieuw</span>' : '')
     + (g.archived ? `<span class="rbadge arch" data-tip="Gearchiveerd${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${g.archived_at ? ` op ${esc(new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}">Gearchiveerd</span>` : '')
     + (recs.some(r => r.visibility === 'private') && !g.takes ? '<span class="rbadge own" data-tip="Nog niet gepubliceerd: alleen jij (en wie meekijkt) ziet deze opname">Eigen ronde</span>' : '')
     + (unpub ? `<span class="rchip" data-tip="Nummers die de band nog niet heeft: kies ze in Bewerken">${unpub} niet gepubliceerd</span>` : '')

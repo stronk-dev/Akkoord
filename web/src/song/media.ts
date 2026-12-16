@@ -4,6 +4,16 @@ export type Media =
   | { kind: 'youtube'; id: string; start: number; url: string }
   | { kind: 'spotify'; type: 'track' | 'album' | 'playlist' | 'episode'; id: string; url: string };
 
+/**
+ * "Zoek karaoke op YouTube": a search for a karaoke version of the song, opened
+ * in a new tab by the member (AGENTS rule 5: Akkoord fetches nothing; the
+ * member pastes the chosen video as the song's link and it plays embedded).
+ */
+export function karaokeSearch(title: string, artist = ''): string {
+  const q = [title, artist, 'karaoke'].map(s => s.trim()).filter(Boolean).join(' ');
+  return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q).replace(/%20/g, '+');
+}
+
 /** YouTube (also music.youtube.com, youtu.be, shorts, embed) or Spotify link -> what to play; null otherwise. */
 export function mediaOf(url: string): Media | null {
   let u: URL;

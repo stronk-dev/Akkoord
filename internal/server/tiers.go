@@ -140,6 +140,8 @@ var lidOnly = []string{
 	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
 	"GET /api/band/export", // the whole band's songs, recordings and photos in one zip (export.go)
+	// Sample songs (samples.go): what goes into the band's library is a lid's call.
+	"POST /api/songs/samples", "DELETE /api/songs/samples",
 }
 
 var (
