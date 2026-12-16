@@ -32,7 +32,9 @@
 // mini player's bar and the lock screen work on: a chapter's line is only that
 // chapter, a session's line has its skips taken out.
 
-import { $, esc, toast, load, store, bp } from './core.ts';
+import { $, esc, toast, load, store, bp, owner, full } from './core.ts';
+import { PARTS, singleFile, type PartPreset, type PartFile } from '../music/parts.ts';
+import { stemsSource, type Source as StemSource } from './player.ts';
 import { icon } from './icons.ts';
 import { setDoing } from './live.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
@@ -97,6 +99,13 @@ export const source = () => src;
 export const auditioning = () => !!plan;
 export const audioEl = () => au;
 const audioUrl = (id: number) => bp(`/api/recordings/${id}/audio`);
+export const partUrl = (id: number, name: PartFile) => audioUrl(id) + '?v=part:' + name;
+let preset: PartPreset = 'all';
+let mixing: { native: HTMLAudioElement; host: HTMLElement; source: StemSource } | null = null;
+export const partPreset = () => preset;
+export const partMixer = () => mixing?.source.mix;
+export const mixBus = () => mixing ? gainNode : null;
+const partKey = (id: number) => `akkoord.rec.parts.${owner()}.${id}`;
 const dur = () => rec ? (rec.duration || (Number.isFinite(au.duration) ? (shortOn ? toLong(au.duration, rec.short!.cuts) : au.duration) : 0)) : 0;
 export const duration = dur;
 
@@ -111,15 +120,15 @@ export function pos(): number {
 const skipping = () => edit ? edit === 'band' : !all;
 const recNormOn = (r: PRec) => r.recNorm !== false;
 function sourceOf(r: PRec | null): Source {
-  if (!r || srcOverride) return 'orig';
+  if (!r || srcOverride || preset !== 'all') return 'orig';
   if (r.short && !edit && !all) return 'short';
   return r.proxy && (edit || norm) && recNormOn(r) ? 'proxy' : 'orig';
 }
-function urlOf(r: PRec, k: Source) { return srcOverride || (k === 'short' ? audioUrl(r.short!.id) : k === 'proxy' ? audioUrl(r.id) + '?v=proxy' : audioUrl(r.id)) }
-const wantSrc = (r: PRec) => urlOf(r, sourceOf(r)) !== au.dataset.src;
+function urlOf(r: PRec, k: Source) { return singleFile(preset) ? partUrl(r.id, preset) : srcOverride || (k === 'short' ? audioUrl(r.short!.id) : k === 'proxy' ? audioUrl(r.id) + '?v=proxy' : audioUrl(r.id)) }
+const wantSrc = (r: PRec) => !mixing && urlOf(r, sourceOf(r)) !== au.dataset.src;
 
 function setSrc(t: number) {
-  if (!rec) return;
+  if (!rec || mixing) return;
   src = sourceOf(rec);
   shortOn = src === 'short';
   const url = urlOf(rec, src), was = !au.paused;
@@ -133,10 +142,60 @@ function setSrc(t: number) {
   if (was) play();
 }
 
+// Only the mixer needs four elements. Temporarily use its leader as the
+// clock and feed the four individual faders into the ordinary level chain.
+// The native element keeps its own route for single-file/lock-screen playback.
+function stopMix() {
+  if (!mixing) return;
+  au = mixing.native;
+  mixing.source.destroy();
+  mixing.host.remove();
+  mixing = null;
+  pending = null;
+  au.id = 'recAudio';
+}
+function partsFailed() {
+  if (preset === 'all') return;
+  selectPartPreset('all');
+  toast('Partijen laden lukte niet. Je hoort weer de hele opname.');
+}
+export function selectPartPreset(next: PartPreset, remember = true) {
+  if (!rec || preset === next || (next !== 'all' && (!owner() || !full() || srcOverride || edit))) return;
+  const t = pos(), was = !au.paused;
+  if (next === 'mix' && !levelsChain()) { toast('Geen mixer in deze browser. Kies een losse versie.'); return }
+  stopMix();
+  preset = next;
+  if (next === 'mix') {
+    const native = au, id = rec.id;
+    native.pause();
+    native.removeAttribute('id');
+    const host = document.createElement('div');
+    host.hidden = true;
+    document.body.append(host);
+    const parts = Object.entries(PARTS).map(([k, label]) => ({ url: partUrl(id, k as PartFile), label }));
+    const source = stemsSource(parts, rec.name, host, { output: gainNode!, fail: partsFailed });
+    mixing = { native, host, source };
+    au = host.querySelector('audio')!;
+    bindAudio(au);
+    src = 'orig'; shortOn = false;
+    source.setRate!(shuttleRate ?? speed);
+    seekTo(t);
+  } else {
+    if (remember) store(partKey(rec.id), next);
+    setSrc(t);
+  }
+  applyGain();
+  if (was && au.paused) play();
+  emit('state'); drawMini(); mediaPosition();
+}
+
 /** Put a recording in the player (paused), keeping it if it is already there. src: play a local file instead. */
 export function loadRec(r: PRec, src = '') {
   if (qi >= 0 && queue[qi]?.id !== r.id) { queue = []; qi = -1 } // something else: the queue ends
   if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantSrc(r)) setSrc(pos()); emit('state'); return }
+  stopMix();
+  const saved = r.id > 0 && !src && !edit && owner() && full() ? load<unknown>(partKey(r.id), 'all') : 'all';
+  preset = singleFile(saved) ? saved : 'all';
   rec = r; srcOverride = src; loop = null; bound = null; plan = null;
   setSrc(0);
   media();
@@ -186,10 +245,15 @@ function seekTo(t: number) {
   const d = dur();
   t = Math.max(0, d ? Math.min(t, d) : t);
   const x = shortOn ? toShort(t, rec.short!.cuts) : t;
-  if (au.readyState >= 1) { au.currentTime = x; pending = null } else pending = x;
+  if (au.readyState >= 1) seekAudio(x); else pending = x;
   emit('tick'); drawMiniTime();
 }
 
+function seekAudio(x: number) {
+  if (mixing) mixing.source.seek(x);
+  else au.currentTime = x;
+  pending = null;
+}
 export function play() {
   if (!rec) return;
   if (bound && !plan && pos() >= bound.end - 0.1) seekTo(toR(line(), 0)); // at the end of the chapter: from its start
@@ -200,9 +264,10 @@ export function play() {
   au.preservesPitch = true;
   (au as any).webkitPreservesPitch = true;
   started = true;
-  au.play().catch(() => toast('Afspelen lukte niet.'));
+  if (mixing) { mixing.source.setRate!(au.playbackRate); mixing.source.play() }
+  else au.play().catch(e => { if (e.name !== 'AbortError' && preset === 'all') toast('Afspelen lukte niet.') });
 }
-export const pause = () => au.pause();
+export const pause = () => { if (mixing) mixing.source.pause(); else au.pause() };
 export function toggle() { if (!rec) return; if (au.paused) play(); else pause() }
 /** ±s on the context's line: clamped to a chapter, never into a skip (playline.ts). */
 export function skipBy(s: number) { if (!rec) return; plan = null; seekTo(nudge(line(), pos(), s)) }
@@ -226,6 +291,7 @@ export function setAll(v: boolean) {
  * 'band' plays as the band hears it, null is plain listening again.
  */
 export function setEditMode(m: 'all' | 'band' | null) {
+  if (m) selectPartPreset('all', false);
   edit = m;
   if (rec && wantSrc(rec)) setSrc(pos());
   if (m) graph();
@@ -244,6 +310,7 @@ export function setNorm(v: boolean) {
 export function shuttleTo(rate: number | null) {
   shuttleRate = rate && rate !== 1 ? rate : null;
   au.playbackRate = shuttleRate ?? speed;
+  mixing?.source.setRate!(au.playbackRate);
   emit('state');
 }
 export const shuttling = () => shuttleRate;
@@ -269,24 +336,33 @@ function needsGraph(): boolean {
   if (!rec) return false;
   return !!edit || rec.chapters.some(c => (c.gain ?? 0) !== 0) || levelDb(0) !== 0;
 }
-function graph() {
-  if (gainNode || !needsGraph()) { if (actx?.state === 'suspended') actx.resume().catch(() => {}); return }
+function levelsChain() {
+  if (gainNode) return gainNode;
   try {
-    // The element's one MediaElementSource (listen.ts may have made it already, for the listening volume).
-    const c = listenCtx(), node = mediaNode(au), out = busIn();
-    if (!c || !node || !out) return;
+    const c = listenCtx(), out = busIn();
+    if (!c || !out) return null;
     actx = c;
     gainNode = actx.createGain();
     // A limiter after the gain: a boosted recording does not distort on its loudest hits.
     const lim = actx.createDynamicsCompressor();
     lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
     meter = actx.createAnalyser(); meter.fftSize = 2048;
-    node.disconnect();
-    node.connect(gainNode).connect(lim).connect(out);
+    gainNode.connect(lim).connect(out);
     gainNode.connect(meter); // the meter shows the level before the limiter: clipping shows
     listenResume();
     applyGain();
-  } catch { actx = null; gainNode = null; meter = null } // no Web Audio: plain playback, no levels
+    return gainNode;
+  } catch { actx = null; gainNode = null; meter = null; return null }
+}
+let wired = false;
+function graph() {
+  if (mixing || wired || !needsGraph()) { if (actx?.state === 'suspended') actx.resume().catch(() => {}); return }
+  const chain = levelsChain(), node = chain && mediaNode(au);
+  if (!chain || !node) return;
+  node.disconnect();
+  node.connect(chain);
+  wired = true;
+  applyGain();
 }
 function applyGain() {
   if (!gainNode || !actx || !rec) return;
@@ -304,6 +380,7 @@ export function meterDb(): number | null {
 }
 export function setSpeed(v: number) {
   speed = v; store('akkoord.rec.speed', v);
+  mixing?.source.setRate!(v);
   au.playbackRate = v; au.preservesPitch = true; (au as any).webkitPreservesPitch = true;
   emit('state');
 }
@@ -389,6 +466,12 @@ export const loaded = () => !!rec && started;
 
 /** Stop and forget (the mini player's close button). */
 export function closePlayer() {
+  if (mixing) {
+    stopMix();
+    setDoing('listen', false);
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
+  }
+  preset = 'all';
   au.pause(); rec = null; loop = null; bound = null; plan = null; shuttleRate = null; started = false; srcOverride = ''; queue = []; qi = -1;
   au.removeAttribute('src'); delete au.dataset.src; au.load();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
@@ -551,19 +634,26 @@ export function initPlayer() {
     if (m === 'qprev') queueStep(-1);
     if (m === 'qnext') queueStep(1);
   });
-  au.addEventListener('ended', () => { if (qi >= 0) queueStep(1) });
-  for (const ev of ['play', 'pause', 'ended']) au.addEventListener(ev, () => {
+  bindAudio(au);
+  mediaActions();
+  // Views change by class: show or hide the mini player when the Opnames view comes and goes.
+  new MutationObserver(() => drawMini()).observe($('vRec'), { attributes: true, attributeFilter: ['class'] });
+}
+
+/** Ignore delayed events from the previous clock after changing sources. */
+function bindAudio(el: HTMLAudioElement) {
+  const bind = (type: string, f: () => void) => el.addEventListener(type, () => { if (el === au) f() });
+  bind('error', () => { if (el.error && singleFile(preset)) partsFailed() });
+  bind('ended', () => { if (qi >= 0) queueStep(1) });
+  for (const ev of ['play', 'pause', 'ended']) bind(ev, () => {
     if (ev === 'play') started = true;
     if (ev !== 'play' && shuttleRate) { shuttleRate = null; au.playbackRate = speed } // a pause ends the shuttle
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
     emit('state'); drawMini(); frame(); mediaPosition();
     setDoing('listen', !au.paused); // presence: "Anna luistert"
   });
-  au.addEventListener('timeupdate', tick);
-  au.addEventListener('seeked', mediaPosition);
-  au.addEventListener('ratechange', mediaPosition);
-  au.addEventListener('loadedmetadata', () => { if (pending !== null) { au.currentTime = pending; pending = null } emit('tick'); mediaPosition() });
-  mediaActions();
-  // Views change by class: show or hide the mini player when the Opnames view comes and goes.
-  new MutationObserver(() => drawMini()).observe($('vRec'), { attributes: true, attributeFilter: ['class'] });
+  bind('timeupdate', tick);
+  bind('seeked', mediaPosition);
+  bind('ratechange', mediaPosition);
+  bind('loadedmetadata', () => { if (pending !== null) seekAudio(pending); emit('tick'); mediaPosition() });
 }

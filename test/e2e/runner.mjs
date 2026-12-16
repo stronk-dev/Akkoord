@@ -68,6 +68,7 @@ const JOBS = {
   photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
   player:         { est: 45,  setup: c => [c.newBand('Spelerband')] },
+  partijen:       { est: 17, server: ['-fake-parts', '-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Oefenruimte'), c.direct(1), c.newBand('Andere band')] },
   playerfull:     { est: 15,  setup: c => [c.newBand('Luisterclub')] },
   nightpage:      { est: 40,  setup: c => [c.newBand('Nachtband'), c.direct(1)] },
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },

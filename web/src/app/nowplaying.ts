@@ -1,3 +1,4 @@
+import { partsSlot } from './recparts.ts';
 // "Nu speelt": the mini player, expanded. Tap the mini player's chevron (or,
 // on a phone, the mini player itself) and it grows into a panel docked where
 // the mini player was (desktop) or a bottom sheet (phone, swipe down or Esc to
@@ -134,6 +135,7 @@ function draw() {
       <span class="np-speed" role="group" aria-label="Snelheid">${speeds.map(v => `<button class="sm" data-n="speed" data-v="${v}" aria-pressed="${v === sp}" data-tip="Snelheid ${String(v).replace('.', ',')}× (de toonhoogte blijft gelijk)">${String(v).replace('.', ',')}×</button>`).join('')}</span>
       <span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="Herhalen uitzetten">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} uit</button>`
         : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? 'Herhalen: zet A op deze plek, daarna B' : 'Zet B: herhaal van A tot hier'}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="A wissen">${icon('x')}</button>` : ''}`}</span>
+      ${full ? '' : partsSlot(r.id, 'npParts')}
       ${volHtml({ id: 'npVol', kind: full ? 'inline' : 'auto' })}
       ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
     </div>

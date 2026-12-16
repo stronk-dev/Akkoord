@@ -107,7 +107,7 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda
+web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band datarights
@@ -117,7 +117,7 @@ internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks judge
 internal/server/admin.go        jobs admin about trust profile pleinen datarights notify
-internal/store/admin.go         admin trust profile lineup datarights notify
+internal/store/admin.go         admin trust profile lineup datarights notify partijen
 web/src/app/about.ts            about admin
 internal/server/about.go        about
 internal/store/about.go         about
@@ -139,7 +139,7 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw partijen
 internal/store/tiers.go         tiers social band nightpage lineup notify
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -171,13 +171,13 @@ web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
 web/src/app/grepen.ts           chords reeks practice band songs widescreen
 web/src/app/picker.ts           chords reeks songs
-web/src/app/follow.ts           play embed practice songs tracksplay samples
+web/src/app/follow.ts           play embed practice songs tracksplay samples partijen
 web/src/app/sing.ts             tracksplay samples
-web/src/app/trackplay.ts        tracksplay
+web/src/app/trackplay.ts        tracksplay partijen
 web/src/music/stems.ts          tracksplay play embed
 web/src/music/volume.ts         tracksplay player recordings embed
-web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played
-web/src/app/player.ts           play embed tracksplay
+web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played partijen
+web/src/app/player.ts           play embed tracksplay partijen
 web/src/app/metronome.ts        play practice
 web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions widescreen offlinenext judge
 web/src/app/sethints.ts         songs played gig
@@ -253,24 +253,31 @@ web/src/app/recchanges.ts       recchanges
 web/src/music/recchanges.ts     recchanges
 internal/store/recchanges.go    recchanges datarights judge
 internal/server/recchanges.go   recchanges
-web/src/app/recordings.ts       recchanges judge
-web/src/app/recstudio.ts        recchanges
-web/src/app/recplayer.ts        recchanges judge
+web/src/app/recordings.ts       recchanges judge partijen
+web/src/app/recstudio.ts        recchanges partijen
+web/src/app/recplayer.ts        recchanges judge partijen
 web/src/app/recpeaks.ts         recchanges
 web/src/music/timeline.ts       recchanges
-internal/server/recordings.go   recchanges judge
-internal/store/recordings.go    recchanges
-internal/store/takes.go         recchanges
-internal/store/tracks.go        recchanges
+internal/server/recordings.go   recchanges judge partijen
+internal/store/recordings.go    recchanges partijen
+internal/store/takes.go         recchanges partijen
+internal/store/tracks.go        recchanges partijen
 internal/store/versions.go      recchanges judge
-internal/server/tracks.go       recchanges
+internal/server/tracks.go       recchanges partijen
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge
-web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
+web/src/app/tracks.ts           tracks recordings songrecs nightpage versions partijen
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
-web/src/app/nowplaying.ts       player playerfull recordings songrecs played
-web/src/app/playerfull.ts       playerfull
-web/src/app/recvisual.ts        playerfull
+web/src/app/nowplaying.ts       player playerfull recordings songrecs played partijen
+# Derived private audio, also exercised without a parts worker by jobs.
+internal/server/parts.go        partijen
+internal/server/partstorage.go  partijen jobs
+internal/server/fakeparts.go    partijen
+internal/store/parts.go         partijen jobs
+web/src/app/recparts.ts         partijen
+web/src/music/parts.ts          partijen
+web/src/app/playerfull.ts       playerfull partijen
+web/src/app/recvisual.ts        playerfull partijen
 web/src/app/recplayer.ts        playerfull
 web/src/app/reccomments.ts      playerfull
 web/src/app/listen.ts           playerfull
@@ -286,7 +293,7 @@ web/src/app/recrecord.ts        recordings recnoff songrecs nightpage tracks
 web/src/app/recdecode.ts        recordings recedit recformats recnoff import songrecs nightpage
 web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player playerfull nightpage
 web/src/app/recexport.ts        recordings recedit songrecs nightpage
-web/src/app/edition.ts          recordings recedit songrecs nightpage
+web/src/app/edition.ts          recordings recedit songrecs nightpage partijen
 web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage
@@ -309,14 +316,14 @@ internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff
-internal/server/placement.go    jobs recordings datarights
-internal/store/placement.go     jobs recordings datarights
-internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos
-internal/store/jobs.go           jobs recordings recnoff recedit recformats photos
-internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage
+internal/server/placement.go    jobs recordings datarights partijen
+internal/store/placement.go     jobs recordings datarights partijen
+internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos partijen
+internal/store/jobs.go           jobs recordings recnoff recedit recformats photos partijen
+internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage partijen
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
-internal/server/takes.go        recordings recedit search songrecs nightpage judge
+internal/server/takes.go        recordings recedit search songrecs nightpage judge partijen
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
@@ -379,7 +386,7 @@ test/e2e/trust.mjs              SELF
 web/src/app/bandpage.ts         profile band
 web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire widescreen
 web/src/app/regions.ts          profile pleinen jam
-internal/server/bandpage.go     profile social samenspelen
+internal/server/bandpage.go     profile social samenspelen partijen
 internal/server/publicpage.go   profile
 internal/server/bandpage.go     profile social
 internal/server/publicpage.go   profile agenda

@@ -25,7 +25,7 @@ interface Held { ref: string; band: string; band_id: number; by: string; tier: s
 interface Trust { probation_until?: number; frozen_until?: number; minor?: boolean; invited_by?: string[]; actions?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
-interface ABand { id: number; name: string; slug: string; members: number; storage: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean }
+interface ABand { id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean }
 interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust }
 interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
@@ -461,7 +461,7 @@ async function drawBands(body: HTMLElement) {
     <label class="field"><span>Zoek een band</span><input id="admBandQ" aria-label="Zoek een band" placeholder="Bandnaam"></label></section>
     <div class="admgrid" id="admBands">${r.j.map(b => `<div class="admcard${b.status.state !== 'active' ? ' on' : ''}" data-band="${b.id}" data-name="${esc(b.name.toLowerCase())}">
       <h3>${esc(b.name)} ${badgePills(b.badges)}${stateLabel(b.status) ? ` <span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>` : ''}</h3>
-      <p class="small">${b.members} ${b.members === 1 ? 'lid' : 'leden'} · ${size(b.storage)} · actief ${day(b.last_active)} · sinds ${day(b.created)}</p>
+      <p class="small">${b.members} ${b.members === 1 ? 'lid' : 'leden'} · ${size(b.storage)}${b.parts_bytes ? ` (waarvan ${size(b.parts_bytes)} partijen)` : ''} · actief ${day(b.last_active)} · sinds ${day(b.created)}</p>
       ${b.status.note ? `<p class="small">“${esc(b.status.note)}”${b.status.since ? ' · sinds ' + day(b.status.since) : ''}</p>` : ''}
       <div class="admbandplan"><label class="field"><span>Plan</span><select data-plan>${ov!.plans.map(p => `<option value="${esc(p.key)}"${p.key === b.plan ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="admswitch"><input type="checkbox" data-allow${b.allowed ? ' checked' : ''}> Toegestaan</label></div>
@@ -736,7 +736,7 @@ async function drawStorage(box:HTMLElement, band=0) {
 interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean }
 const jobLabels:Record<string,string> = {
   probe: 'Bestand uitlezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
-  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
+  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Partijen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
 };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
 
