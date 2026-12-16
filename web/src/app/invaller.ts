@@ -67,7 +67,6 @@ const CSS = `
 .ivsws li+li{border-top:1px solid var(--line)}
 .ivsw{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;cursor:pointer;min-height:48px}
 .ivsw>span{display:grid;gap:1px;min-width:0}.ivsw b{font-weight:600;font-size:14.5px}.ivsw .small{color:var(--mut);font-size:12.5px;line-height:1.35}
-.ivsw .ivinst{color:var(--sup)}
 .ivsw.dim{cursor:default}.ivsw.dim>span{opacity:.55}
 input.ivtg{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;margin:0;border-radius:999px;background:color-mix(in srgb,var(--mut) 38%,transparent);position:relative;cursor:pointer;transition:background .15s}
 input.ivtg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .15s}
