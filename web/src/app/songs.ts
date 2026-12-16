@@ -18,12 +18,13 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
+import { rightsInto } from './rights.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
@@ -309,7 +310,7 @@ function renderScreen(v: View) {
   if (!scroll && n > 1) box.append(pageNav(n));
   box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
-  const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
+  const info = [`Podium · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push('te groot voor pagina’s');
   for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
   $('pInfo').innerHTML = info.join(' · ');
@@ -380,7 +381,7 @@ function drawHead() {
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
-    (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Link toevoegen'}</button>`) + playButton();
+    (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Luisteren: link toevoegen'}</button>`) + playButton();
   if ($('vSongs').classList.contains('active')) document.title = `${t} · Akkoord`;
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
@@ -867,7 +868,6 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-pf]')) b.classList.toggle('on', b.dataset.pf === view.fit);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl button.on,.pctl [data-sg],.pctl [data-sv],.pctl [data-pf]')) b.setAttribute('aria-pressed', String(b.classList.contains('on')));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
-  transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
   const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
 }
@@ -1030,26 +1030,8 @@ export async function poll() {
 }
 
 // ---------- transpose ----------
-// One control, with its scope shown before the user commits a change.
-// Selecting the entire document must also move the key and chosen grips.
-function hasSelectedLines() {
-  const t = src();
-  return view.edit && view.tab === 'text' && t.selectionStart !== t.selectionEnd &&
-    (t.selectionStart > 0 || t.selectionEnd < t.value.length);
-}
-function transposeScope() {
-  const selection = hasSelectedLines();
-  if ($('sTranspose').classList.contains('selection') === selection) return;
-  $('sTranspose').classList.toggle('selection', selection);
-  for (const [id, dir] of [['sDn', 'omlaag'], ['sUp', 'omhoog']]) {
-    const b = $(id);
-    b.dataset.tip = `Transponeer ${selection ? 'alleen de geselecteerde regels' : 'het hele liedje, inclusief toonsoort en grepen'} een halve toon ${dir}. Dit wijzigt de tekst.`;
-    b.setAttribute('aria-label', `${selection ? 'Selectie' : 'Liedje'} een halve toon ${dir}`);
-  }
-}
 function transpose(d: number) {
   if (viewing || !cur) return;
-  if (hasSelectedLines()) { transposeSelection(d); return }
   const before = parseSong(src().value).chords;
   const tabWarn: string[] = [];
   src().value = transposeSource(src().value, d, tabWarn);
@@ -1108,11 +1090,11 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
+  b.innerHTML = `${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div><div data-rights></div>' : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    </div>
-    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a style="display:inline-block;line-height:24px" href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
+    <label class="small">Grepen <select data-v="grips">${[['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']].map(([v, l]) => `<option value="${v}"${settings.grips === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
     <h3>Delen</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
@@ -1122,7 +1104,7 @@ function infoPanel() {
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
-  if (cur?.kind === 'band') playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id);
+  if (cur?.kind === 'band') { playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id); rightsInto(b.querySelector<HTMLElement>('[data-rights]')!, cur.id) }
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
@@ -1570,9 +1552,6 @@ function bind() {
     if (r.ok) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; drawList(); drawHead(); toast(`Status: ${statusLabel(r.j.status)}.`, 5000, 'nod') }
     else toast('Status opslaan lukte niet.', 5000, 'shake');
   };
-  src().addEventListener('selectionchange', transposeScope);
-  document.addEventListener('selectionchange', transposeScope);
-  $('sDn').onmousedown = $('sUp').onmousedown = e => e.preventDefault();
   $('sDn').onclick = () => transpose(-1);
   $('sUp').onclick = () => transpose(1);
   $('sInfo').onclick = infoPanel;

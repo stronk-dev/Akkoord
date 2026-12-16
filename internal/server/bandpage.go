@@ -15,15 +15,13 @@ import (
 // The band page, signed in (DESIGN §6.6, docs/SOCIAL.md §6). A lid edits it
 // in Band → Profiel; other signed-in bands see it on /overleg/band/{id}.
 //
-//	GET /api/band/page                   the editor: page, gigs, the takes on the page, names, whether a public page may be on
-//	GET /api/band/page/takes?q=&limit=   the take picker: the band's published takes matching q, newest first (lid)
+//	GET /api/band/page                   the editor: page, gigs, takes, names, whether a public page may be on
 //	PUT /api/band/page                   {region, genres, links, public{on, bio, links, logo, gigs, takes, indexable}} (lid)
 //	PUT /api/band/page/gigs/{id}         {shared, public}: a confirmed gig (lid)
 //	PUT /api/band/page/takes/{id}        {pinned?, public?, own_work?}: a published take (lid); public needs own_work
 //	PUT /api/band/page/name              {on}: my own name on the public page (me only)
 //	GET /api/directory/{id}/logo         another band's logo, when its card is visible
 //	GET /api/directory/{id}/takes/{take}/audio  a take another band pinned (Range)
-//	GET /api/muzikanten/{id}/photo       a Muzikantkaart's picture, when "Foto tonen" is ticked
 //
 // The public page itself is publicpage.go.
 
@@ -31,7 +29,6 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/page", s.auth(s.getBandPage))
 	mux.Handle("PUT /api/band/page", s.auth(s.putBandPage))
 	mux.Handle("PUT /api/band/page/gigs/{id}", s.auth(s.putPageGig))
-	mux.Handle("GET /api/band/page/takes", s.auth(s.searchPageTakes))
 	mux.Handle("PUT /api/band/page/takes/{id}", s.auth(s.putPageTake))
 	mux.Handle("PUT /api/band/page/name", s.auth(s.putPageName))
 	mux.Handle("GET /api/directory/{id}/logo", s.auth(s.cardLogo))
@@ -39,7 +36,6 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/muzikantkaart", s.auth(s.getCard))
 	mux.Handle("PUT /api/me/muzikantkaart", s.auth(s.putCard))
 	mux.Handle("GET /api/muzikanten", s.auth(s.listCards))
-	mux.Handle("GET /api/muzikanten/{id}/photo", s.auth(s.cardPhoto))
 }
 
 // publicRefused: why this band may not have a public page ("" when it may).
@@ -66,7 +62,7 @@ func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	takes, err := s.st.PageTakes(ctx, ws, false) // only what is on the page; the picker searches the rest
+	takes, err := s.st.PageTakes(ctx, ws, true)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -179,24 +175,6 @@ func (s *server) putPageGig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// searchPageTakes: the picker ("Take kiezen…"). limit: 1–50, default 20.
-func (s *server) searchPageTakes(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 50 {
-		limit = 20
-	}
-	q := r.URL.Query().Get("q")
-	if len(q) > 200 {
-		q = q[:200]
-	}
-	takes, err := s.st.SearchPageTakes(r.Context(), member(r).Workspace.ID, q, limit)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, takes)
 }
 
 func (s *server) putPageTake(w http.ResponseWriter, r *http.Request) {
@@ -394,32 +372,8 @@ func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	acct := member(r).Account
 	for i := range cs {
 		cs[i].RegionName = regionName(cs[i].Region)
-		if cs[i].PhotoV > 0 && !s.st.BlockedBy(r.Context(), acct, cs[i].Acct) {
-			cs[i].Photo = "/api/muzikanten/" + strconv.FormatInt(cs[i].ID, 10) + "/photo?v=" + strconv.FormatInt(cs[i].PhotoV, 10)
-		}
 	}
 	writeJSON(w, http.StatusOK, cs)
-}
-
-// cardPhoto: the picture of a Muzikantkaart that is on with "Foto tonen":
-// the member avatar of the first band shown on it. For whoever may see the
-// cards (lid and invaller), never to someone who blocked that person.
-func (s *server) cardPhoto(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	acct, mime, b, v, err := s.st.CardPhoto(r.Context(), id)
-	if acct != 0 && s.st.BlockedBy(r.Context(), member(r).Account, acct) {
-		writeErr(w, http.StatusForbidden, "not for you")
-		return
-	}
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "no picture")
-		return
-	}
-	serveSocialImage(w, r, mime, b, v)
 }

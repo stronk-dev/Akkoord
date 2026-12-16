@@ -6,8 +6,7 @@
 //     weekly digest "Uit je pleinen" (optional), quiet hours, and a lid's
 //     proposal for a new plein (an admin approves it in /beheer);
 //   - a plein: who it is for, its owner band and moderators, the hat you post
-//     as ("Naam · Band", or the band itself: lids only), with the band-member
-//     picture of that hat (the band logo als band), else initials;
+//     as ("Naam · Band", or the band itself: lids only), never a picture;
 //     moderators hide messages with a reason and set slow mode; the log.
 //
 // The server decides everything (server/pleinen.go); this only draws it.
@@ -67,7 +66,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
         : `<button class="sm" data-pa="join" data-id="${p.id}" data-on="1" aria-pressed="false" data-tip="Meedoen: dit plein in je lijst, met een stip bij nieuwe berichten">${icon('plus')} Meedoen</button>`}</span></li>`;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2>Pleinen</h2></header>
     <div class="tkpanel" id="plAll">
-      <p class="small">Pleinen zijn de kanalen van de scene: per regio, genre, instrument of onderwerp. Alleen voor wie is ingelogd. Je praat als <b>${esc(hat(app.me!.name, app.me!.workspace.name))}</b> (de band van dit tabblad), met je foto uit die band (of het bandlogo als je als band post); je andere bands blijven onzichtbaar.${full() ? '' : ' Als aanhang zie je de pleinen die ook voor de aanhang open staan.'}</p>
+      <p class="small">Pleinen zijn de kanalen van de scene: per regio, genre, instrument of onderwerp. Alleen voor wie is ingelogd. Je praat als <b>${esc(hat(app.me!.name, app.me!.workspace.name))}</b> (de band van dit tabblad), zonder foto; je andere bands blijven onzichtbaar.${full() ? '' : ' Als aanhang zie je de pleinen die ook voor de aanhang open staan.'}</p>
       ${digest?.ok && digest.j.on ? `<section class="pldigest" id="plDigest"><h3>Uit je pleinen, deze week</h3>${digest.j.pleinen.length ? digest.j.pleinen.map(x => `<div><a href="/overleg/plein/${x.id}"><b>${esc(x.title)}</b></a><ul>${x.lines.map(l => `<li class="small"><b>${esc(l.by)}</b>: ${esc(l.text)}</li>`).join('')}</ul></div>`).join('') : '<p class="small">Deze week niets nieuws in de pleinen waar je meedoet.</p>'}</section>` : ''}
       ${d.pleinen.length ? byKind(d.pleinen).map(([g, ps]) => `<h3>${esc(g)}</h3><ul class="tkcards">${ps.map(card).join('')}</ul>`).join('') : '<p>Nog geen pleinen. De beheerder zet de eerste klaar.</p>'}
       ${lid ? proposeHtml(d) : ''}
@@ -103,10 +102,8 @@ function proposeHtml(d: Data): string {
     ${d.proposals.length ? `<ul class="tkcards" id="plMine">${d.proposals.map(p => `<li><span class="grow"><b>${esc(p.title)}</b> <span class="small">${p.state === 'voorgesteld' ? 'wacht op de beheerder' : `afgewezen${p.note ? `: ${esc(p.note)}` : ''}`}</span></span></li>`).join('')}</ul>` : ''}
     <form class="form" id="plPropose">
       <p class="small">Namens je band. Een beheerder keurt het goed; jouw band beheert het plein en jij bent de eerste moderator.</p>
-      <div class="field-pair">
-        <label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="bv. Drummers, Oefenruimtes, Wie heeft een PA"></label>
-        <label class="field"><span>Soort</span><select name="kind" id="plKind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === 'onderwerp' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      </div>
+      <label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="bv. Drummers, Oefenruimtes, Wie heeft een PA"></label>
+      <label class="field"><span>Soort</span><select name="kind" id="plKind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === 'onderwerp' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field" id="plRegion" hidden><span>Regio</span><select name="region">${(d.regions.length ? d.regions : REGIONS).map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
       <label class="field"><span>Waarover (kort)</span><input name="about" maxlength="280"></label>
       <fieldset class="field"><legend>Voor wie</legend><div class="checks">
@@ -118,7 +115,7 @@ function prefsHtml(p: Prefs): string {
   const hours = (sel: number) => Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === sel ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
   return `<h3>Rust</h3><form class="form" id="plPrefs" onsubmit="return false">
     <label class="check"><input type="checkbox" name="quiet"${p.quiet ? ' checked' : ''}><span>Stille uren<span class="small">Noemt of antwoordt iemand je in een plein, dan hoor je het pas daarna.</span></span></label>
-    <div class="field-pair hours"><label class="field"><span>Van</span><select name="from">${hours(p.from)}</select></label><label class="field"><span>Tot</span><select name="to">${hours(p.to)}</select></label></div>
+    <div class="row"><label class="field"><span>Van</span><select name="from">${hours(p.from)}</select></label><label class="field"><span>Tot</span><select name="to">${hours(p.to)}</select></label></div>
     <label class="check"><input type="checkbox" name="digest"${p.digest ? ' checked' : ''}><span>Weekoverzicht “Uit je pleinen”<span class="small">Bovenaan deze pagina: wat er deze week gezegd is in de pleinen waar je meedoet. Zonder getallen.</span></span></label>
   </form>`;
 }
@@ -185,7 +182,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   };
   const hatSel = () => document.getElementById('plHat') as HTMLSelectElement | null;
   view = mountConv($('tConv'), p.conv, {
-    scopedPics: true,
+    initials: true,
     share: 'plein',
     placeholder: `Bericht in ${p.title}`,
     empty: 'Nog niets gezegd in dit plein. Begin maar.',

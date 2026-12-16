@@ -46,7 +46,6 @@ import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioS
 import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips } from './media.ts';
 import * as L from '../music/levels.ts';
 import * as V from '../music/viewport.ts';
-import { markTake } from './bandpage.ts';
 
 type State = 'uploading' | 'draft' | 'published';
 type RChapter = Chapter & { id?: string; marks?: Mark[]; gain?: number; omit?: boolean; keep?: boolean };
@@ -68,7 +67,6 @@ export interface Rec {
   batch?: number; faved?: boolean; reference?: boolean; read_only?: boolean;
   aanhang?: boolean; // a take marked "Voor aanhang" (tiers: the only recordings aanhang sees)
   hub?: boolean; // a take the band put "in de hub": plein cards may carry it (pleinen)
-  band_page?: '' | 'bands' | 'public'; // a published take on the band page (bandpage.ts): signed-in bands, or Openbaar too
   // a take's name, derived by the server (takename.go): its song's live title and the chapter's own title as subtitle
   song?: number; song_title?: string; subtitle?: string;
 }
@@ -871,17 +869,10 @@ function playerHtml(r: Rec) {
   const sh = shortOf(r), prop = proposals.get(r.id);
   const src = isSource(r), song = r.take ? takeSong(r) : 0, ch0 = r.chapters[0];
   const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
-  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} ${r.take ? 'Take bewerken' : 'Bewerken'}</button>`;
+  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} Bewerken</button>`;
   const more: string[] = [];
   if (r.take) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
-    if (r.visibility === 'band' && tier() === 'lid') {
-      if (!r.band_page) more.push(`<button class="sm" data-a="bpadd" data-tip="Andere bands op deze server (ingelogd) kunnen hem afspelen op jullie bandpagina">${icon('globe')} Op de bandpagina zetten</button>`);
-      else {
-        if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar op de bandpagina…</button>`);
-        more.push(`<button class="sm" data-a="bpdel" data-tip="Andere bands${r.band_page === 'public' ? ' en bezoekers zonder account' : ''} zien hem niet meer op jullie bandpagina">${icon('x')} Van de bandpagina halen</button>`);
-      }
-    }
     if (isMine(r) && r.visibility === 'band') more.push(`<button class="sm" data-a="unshare" data-tip="De band ziet deze take niet meer; hij blijft bewaard met zijn gesprek en komt terug als je hem opnieuw publiceert">Uit de band halen</button>`);
   } else {
     if (src && isMine(r)) more.push(`<button class="sm" data-a="helpers" aria-pressed="${helpersOpen}" data-tip="Bandleden uitnodigen om mee te kijken en te helpen bewerken, voordat de band iets hoort">${icon('eye')} Meekijken${r.helpers.length ? ` (${r.helpers.length})` : ''}</button>`);
@@ -907,7 +898,7 @@ function playerHtml(r: Rec) {
   const marks = r.take && ch0 ? marksHtml(ch0, 0) : '';
   return `
     <div class="rhead">
-      <h2>${nameHtml(nameOf(r), 'span')}${src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}${r.take && r.aanhang && full() ? ' <span class="rbadge" id="rAanhang">Voor aanhang</span>' : ''}${r.take && r.band_page ? ` <span class="rbadge" id="rBandPage" data-tip="Staat op de bandpagina (Band, Profiel)">${r.band_page === 'public' ? 'Openbaar op de bandpagina' : 'Op de bandpagina'}</span>` : ''}</h2>
+      <h2>${nameHtml(nameOf(r), 'span')}${src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}${r.take && r.aanhang && full() ? ' <span class="rbadge" id="rAanhang">Voor aanhang</span>' : ''}</h2>
       <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
       ${r.take && factsOf(song) ? `<p class="small tfacts">${icon('note')} ${esc(factsOf(song))}</p>` : ''}
       ${r.take || r.visibility === 'band' ? `<div class="rpills">${pillsOf(r, ['kept', 'faved'])}</div>` : ''}
@@ -917,7 +908,7 @@ function playerHtml(r: Rec) {
       ${src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
         ${actions}
-        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${src ? 'meekijken, delen, verwijderen' : r.take ? `downloaden, ${tier() === 'lid' && r.visibility === 'band' ? 'bandpagina, ' : ''}uit de band halen` : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
+        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${src ? 'meekijken, delen, verwijderen' : r.take ? 'downloaden, uit de band halen' : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
       ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
@@ -1119,13 +1110,7 @@ function drawNightParts() {
   if (!h || !tk) return;
   const n = nightCur, playing = P.isPlaying() ? P.playing()?.id ?? 0 : 0;
   h.innerHTML = n ? nightHtml(n) : '';
-  if (n) {
-    fillChips(h);
-    // Keep the session shortcut when the current player shows a different
-    // take or is collapsed. Never offer the same editor twice.
-    const edit = h.querySelector<HTMLElement>('[data-sa="edit"]');
-    if (edit && +edit.dataset.id! === cur?.id && !cur.read_only) edit.classList.add('rn-same-edit');
-  }
+  if (n) fillChips(h);
   tk.innerHTML = n && n.rows.some(r => r.take) ? `<h3 class="rn-h">Takes</h3>${nightTakesHtml(n, cur?.take ? cur.id : playing, groupHi)}` : '';
   const b = document.querySelector<HTMLElement>('#rnRec .rn-play'); if (b) b.innerHTML = icon(mine() && P.isPlaying() ? 'pause' : 'play');
 }
@@ -1423,7 +1408,6 @@ function bind() {
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
-  $('rClose').onclick = () => $('rBack').click();
   const m = $('rMain');
   m.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
@@ -1604,12 +1588,6 @@ async function action(b: HTMLElement, a: string, i: number) {
       if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); return }
       c.hub = r.j.hub;
       toast(c.hub ? 'In de hub: je kunt deze take nu in een plein delen.' : 'Uit de hub: kaarten in pleinen spelen hem niet meer af.', 3500, c.hub ? 'nod' : undefined);
-      drawMain(); break;
-    }
-    case 'bpadd': case 'bppub': case 'bpdel': {
-      const to = a === 'bpadd' ? 'bands' : a === 'bppub' ? 'public' : '';
-      if (!await markTake(c.id, to, takeLine(nameOf(c)))) return;
-      c.band_page = to;
       drawMain(); break;
     }
     case 'keep': {
@@ -1967,9 +1945,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
 const CSS = `${EDITION_CSS}
 #vRec{display:none}#vRec.active{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:0}
 #vRec.active>.recm{display:none}
-#vRec{position:relative}#rLibShow,#vRec>.vgrip,#rClose{display:none}
-#vRec.has-rec #rClose{display:inline-flex;align-items:center;justify-content:center;position:sticky;top:8px;float:right;z-index:6;margin:0 0 -40px 8px;min-width:36px;min-height:36px;border-radius:9px;background:var(--bg)}
-#vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:48px}
+#vRec{position:relative}#rLibShow,#vRec>.vgrip{display:none}
 /* Open next to the library on desktop and tablet: a divider sets the library's width (kept per device), the library can
    hide (also next to the editor, which then opens in the detail column); a page of its own on a phone. */
 @media (min-width:701px){
@@ -2003,11 +1979,7 @@ const CSS = `${EDITION_CSS}
    recording is one line above them (play, length, chapters) until tapped; editing takes the full window. */
 .rnight{display:grid;gap:14px;max-width:1100px;min-width:0}
 .rnhead{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;overflow-wrap:anywhere}.rnhead h2{margin:0}.rnhead p{margin:0}
-#rnMedia:empty,#rnTakes:empty,.rl-night .rbar:empty,.rnight.editing .rn-same-edit,.rnight.rec-open .rn-same-edit{display:none}
-@media(min-width:701px){.rnight .rn-same-edit{display:none}}
-.rnight .rhead p a{display:inline-block;line-height:24px}
-.rnight .malb-h [data-m=add]{background:var(--card);color:var(--ink);border-color:var(--line)}
-.rnight .malb-h [data-m=add]:hover{border-color:var(--mut)}
+#rnMedia:empty,#rnTakes:empty{display:none}
 .rn-rec{min-width:0}.rnight.has-night .rn-rec:not(:has(#recEd)){border-top:1px solid var(--line);padding-top:12px}
 .rn-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
 .rn-tog{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px}
@@ -2016,16 +1988,10 @@ const CSS = `${EDITION_CSS}
 .rn-pick{display:flex;flex-wrap:wrap;gap:4px}.rn-pick [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rn-h{margin:0 0 4px;font-size:15px}.rn-takes .rl-nbody{margin-top:0}
 @media (max-width:700px){
-  .rnight:not(.rec-open) .rn-body,.rnight.rec-open .rn-play{display:none}
-  #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
-  .rnight .malb{margin:0;padding:0}
-  .rnight .malb-h{margin:0;gap:4px 8px}
-  .rnight .malb-h [data-m=add]{min-height:36px}
-  .rnight .malb-h .maanh{margin:0}
-  .rnight .malb:has([data-m=add]) .mempty{display:none}
+  .rnight:not(.rec-open) .rn-body{display:none}
   .rn-bar .rn-pick{flex-basis:100%}
 }
-@media (max-width:700px){#vRec.has-rec #rClose{display:none!important}#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
+@media (max-width:700px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
 .rbar .rfav .avs{margin-left:4px}
@@ -2194,8 +2160,8 @@ const studioHost = {
 export function initRecordings() {
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
-    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="Bibliotheek uitklappen">${icon('right')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
-    <section class="recm" aria-label="Opname"><button id="rClose" class="sm" aria-label="Sluiten" data-tip="Sluiten (Esc): terug naar alle opnames">${icon('x')}</button><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
+    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="De bibliotheek weer tonen">${icon('sidebar')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
+    <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
   document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initLibrary($('rLib'), {
     open: r => openRow(r),
@@ -2240,7 +2206,7 @@ export function initRecordings() {
   v.classList.toggle('lib-off', libOff);
   $('rMain').addEventListener('click', e => { if (nightCur && (e.target as HTMLElement).closest('.rl-night, .rl-nbody')) sessionClick(e, { rows: () => nightCur?.rows ?? [] }) });
   const sb = document.createElement('button');
-  sb.id = 'sRecBtn'; sb.hidden = true; sb.setAttribute('aria-label', 'Opnames van dit liedje');
+  sb.id = 'sRecBtn'; sb.hidden = true;
   sb.dataset.tip = 'De opnames van dit liedje: een tijdlijn van takes, de referentie van de band en A/B vergelijken';
   sb.onclick = () => openSongRecs();
   $('sInfo').before(sb);
