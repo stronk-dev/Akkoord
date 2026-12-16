@@ -133,11 +133,10 @@ func takeRecord(src store.Recording, c recChapter, i int, p *takePlan, old *stor
 
 // chapterPub is a source chapter's publication state for the source's viewers.
 type chapterPub struct {
-	PartsReady bool   `json:"parts_ready,omitempty"`
-	Chapter    string `json:"chapter"`
-	State      string `json:"state"`          // published | changed | withdrawn (no entry: not published)
-	Take       int64  `json:"take,omitempty"` // when the viewer may see the take
-	Name       string `json:"name,omitempty"` // and its name
+	Chapter string `json:"chapter"`
+	State   string `json:"state"`          // published | changed | withdrawn (no entry: not published)
+	Take    int64  `json:"take,omitempty"` // when the viewer may see the take
+	Name    string `json:"name,omitempty"` // and its name
 }
 
 // publication lists the state of src's chapters (src was checked visible to viewer).
@@ -169,7 +168,6 @@ func (s *server) publication(ctx context.Context, ws int64, src store.Recording,
 		}
 		if t.VisibleTo(viewer) {
 			pub.Take, pub.Name = t.ID, t.Name
-			pub.PartsReady = s.hasParts(t)
 		}
 		out = append(out, pub)
 	}
@@ -495,7 +493,6 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 			os.Remove(f)
 		}
 	}
-	s.cleanRetiredParts(ctx, false)
 	s.dropShorts(ctx, ws, old.ID, 0)
 	s.derive(ws, old.ID)
 	if old.Visibility == "private" { // withdrawn: publishing brings it back

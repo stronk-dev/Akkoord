@@ -601,6 +601,11 @@ textarea#src:focus-visible{outline:none}
 .pp .me{display:inline-flex}.pp .me .ic{width:15px;height:15px}
 .pp .pn{color:var(--mut);font-size:11px;overflow:hidden}.pp.ok .pn{color:#e6f4ea}
 .pp .cnt{font-variant-numeric:tabular-nums;font-weight:600}
+.pday{grid-template-columns:minmax(0,1fr);container-type:inline-size}
+.pday .pp{min-width:0}
+.pday .cnt{display:flex;flex-wrap:wrap;column-gap:3px;line-height:1.15}
+@container (max-width:118px){.pday .pp .pn{display:none}.pday .pp{grid-template-columns:auto minmax(0,1fr) auto}}
+@container (max-width:78px){.pday .pp{grid-template-columns:auto minmax(0,1fr);padding-inline:1px;gap:1px;font-size:10px}.pday .pp .me .ic{width:11px;height:11px}.pday .pp .avs{grid-column:1/-1;grid-row:2;max-width:100%;overflow:hidden}}
 .pp .evb{grid-column:1/-1;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:0 4px;background:var(--sup);color:#fff}
 .pp.ev-optreden .evb{background:var(--acc)}
 /* Event states: voorstel dashed and open, optie hatched, bevestigd solid, geschrapt struck through. */

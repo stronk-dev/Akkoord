@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -196,7 +195,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
 	}
-	if strings.HasSuffix(ev.Path, "/parts") || ev.Path == "/api/recordings/judge" || ev.Type == "relay" {
+	if ev.Path == "/api/recordings/judge" || ev.Type == "relay" {
 		return false
 	}
 	if tier == store.TierAanhang && ev.Type == "presence" {
