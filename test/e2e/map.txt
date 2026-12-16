@@ -1,0 +1,250 @@
+# Which e2e scripts cover which sources (make e2e-changed, test/e2e/runner.mjs).
+#
+#   <glob>  <script> [<script> ...]
+#
+# Scripts are test/e2e/<name>.mjs without the extension. ALL = every script
+# (shared core), NONE = no browser test (docs, unit-test-only files), SELF = the
+# changed script itself. Every line whose glob matches a changed file adds its
+# scripts; a changed file that no line matches selects ALL, with a warning:
+# add a line for it. band (the smoke set) is always added unless nothing is
+# selected. Globs: * = within one path segment, ** = any depth. Built from the
+# pages each script visits and the /api routes it calls (grep '.go(' and
+# '/api/' in the scripts); when unsure, list more scripts, not fewer.
+#
+# The checks in map_test.go: every script the runner knows appears here, and
+# every name here is a script.
+
+# ---- shared core: everything -------------------------------------------------
+go.mod                          ALL
+go.sum                          ALL
+cmd/akkoord/**                  ALL
+cmd/webbuild/**                 ALL
+internal/webbuild/**            ALL
+internal/db/**                  ALL
+internal/store/store.go         ALL
+internal/server/server.go       ALL
+internal/server/assets.go       ALL
+internal/server/sw.go           ALL
+internal/server/sessions.go     ALL
+internal/server/live.go         ALL
+web/app.html                    ALL
+web/sw.js                       ALL
+web/web.go                      ALL
+web/brand/**                    ALL
+web/src/app/core.ts             ALL
+web/src/app/main.ts             ALL
+web/src/app/icons.ts            ALL
+web/src/app/live.ts             ALL
+web/src/app/avatar.ts           ALL
+web/src/app/prefsync.ts         ALL
+test/e2e/cdp.mjs                ALL
+test/e2e/run.sh                 ALL
+test/e2e/runner.mjs             ALL
+
+# ---- no browser test ---------------------------------------------------------
+docs/**                         NONE
+*.md                            NONE
+UNLICENSE                       NONE
+.gitignore                      NONE
+deploy/**                       NONE
+testdata/**                     NONE
+test/*.ts                       NONE
+**/*_test.go                    NONE
+**/*.test.ts                    NONE
+**/testdata/**                  NONE
+# The bundle is built from web/src: the source files choose (a Go test fails
+# if it is stale).
+web/dist/**                     NONE
+internal/catalog/build.py       NONE
+test/e2e/map_test.go            NONE
+test/e2e/README.md              NONE
+Makefile                        band
+test/e2e/map.txt                band
+test/e2e/run-mobile.sh          NONE
+test/e2e/mobile.mjs             NONE
+test/e2e/mobile-gallery.mjs     NONE
+
+# ---- the scripts and their helpers -------------------------------------------
+test/e2e/*.mjs                  SELF
+test/e2e/menus.mjs              bands
+test/e2e/mobile-overlays.mjs    review
+
+# ---- sign-in, accounts, bands, members ----------------------------------------
+web/src/app/login.ts            band bands signin admin
+web/src/app/passkey.ts          signin
+web/src/app/qr.ts               signin bands
+web/src/app/security.ts         signin bands admin
+web/src/app/pow.ts              admin bands
+web/src/app/aanvraag.ts         admin bands
+web/src/app/account.ts          bands signin admin band
+web/src/app/reclaim.ts          signin band
+web/src/app/links.ts            band bands signin
+web/src/app/bands.ts            bands band signin availability admin
+web/src/app/badges.ts           bands admin social signin tiers
+web/src/app/band.ts             band bands tiers social played admin signin
+web/src/app/ik.ts               band bands offline embed signin admin
+web/src/app/profile.ts          band bands social review
+web/src/app/prefs.ts            band offline embed bands
+web/src/app/offline.ts          offline bands
+web/src/app/beheer.ts           admin
+web/src/app/tiers.ts            tiers
+internal/server/account.go      bands signin admin band
+internal/store/account.go       bands signin admin band
+internal/store/accounts.go      bands signin admin band
+internal/server/credentials.go  signin bands
+internal/store/credentials.go   signin bands
+internal/store/pairing.go       signin bands
+internal/store/sessions.go      signin bands band admin
+internal/server/admin.go        admin
+internal/store/admin.go         admin
+internal/server/bandprofile.go  social bands admin band
+internal/store/bandprofile.go   social bands admin band
+internal/server/bandrequests.go admin bands
+internal/store/bandrequests.go  admin bands
+internal/server/bands.go        bands band signin availability admin
+internal/server/members.go      band bands tiers signin social admin
+internal/server/links.go        band bands signin
+internal/store/links.go         band bands signin
+internal/store/invites.go       band bands signin admin
+internal/server/reclaim.go      signin band
+internal/store/reclaim.go       signin band
+internal/server/tiers.go        tiers social band
+internal/store/tiers.go         tiers social band
+internal/store/profile.go       band bands social review
+internal/invite/**              band bands signin admin
+internal/webauthn/**            signin
+
+# ---- songs, sheets, chords ---------------------------------------------------
+web/src/song/**                 songs align anchor chords import play embed practice reeks
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands
+web/src/app/editor.ts           songs align anchor chords
+web/src/app/sheetdrag.ts        songs align anchor
+web/src/app/uitlijnen.ts        align songs import
+web/src/app/chordpro.ts         songs import
+web/src/app/import.ts           import
+web/src/app/importreview.ts     import
+web/src/app/importsheet.ts      import align
+web/src/app/arrange.ts          import
+web/src/app/lookup.ts           import
+web/src/app/ink.ts              songs
+web/src/app/scat.ts             songs review
+web/src/app/grepen.ts           chords reeks practice band songs
+web/src/app/picker.ts           chords reeks songs
+web/src/app/follow.ts           play embed practice songs
+web/src/app/player.ts           play embed
+web/src/app/metronome.ts        play practice
+web/src/app/setlists.ts         songs practice review played recordings
+web/src/app/sethints.ts         songs played
+web/src/app/practice.ts         practice reeks
+web/src/app/reeks.ts            reeks practice
+web/src/app/batch.ts            reeks practice social review
+web/src/app/search.ts           search
+web/src/app/played.ts           played songs
+web/src/app/playlog.ts          played songs
+web/src/app/stats.ts            played songs
+internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands
+internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands
+internal/server/sheets.go       band chords reeks practice tiers
+internal/store/sheets.go        band chords reeks practice tiers
+internal/server/chordsearch.go  chords
+internal/catalog/**             chords
+internal/server/ink.go          songs
+internal/store/ink.go           songs
+internal/server/scat.go         songs review
+internal/scat/**                songs review
+internal/server/setlists.go     songs practice review played recordings tiers
+internal/store/setlists.go      songs practice review played recordings tiers
+internal/server/practice.go     practice reeks tiers
+internal/store/practice.go      practice reeks tiers
+internal/server/played.go       played songs
+internal/store/played.go        played songs
+internal/store/playednight.go   played
+internal/server/search.go       search tiers
+internal/store/search.go        search tiers
+web/src/music/beat.ts           play practice embed
+web/src/music/pulse.ts          import
+web/src/music/estimate.ts       import
+web/src/music/progressions.ts   import
+web/src/music/bron.ts           practice
+web/src/music/changes.ts        practice reeks
+web/src/music/match.ts          reeks
+web/src/music/practice.ts       practice reeks songs
+web/src/music/vorm.ts           practice
+web/src/music/diagram.ts        chords reeks practice songs
+web/src/music/embellish.ts      chords
+web/src/music/find.ts           chords songs
+web/src/music/grips.ts          chords reeks practice
+web/src/music/theory.ts         chords reeks practice songs
+web/src/music/instrument.ts     chords reeks practice songs band
+web/src/music/tuning.ts         chords practice songs
+web/src/music/share.ts          band chords
+
+# ---- recordings, sessions, photos ----------------------------------------------
+web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played
+web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos
+web/src/app/recplayer.ts        recordings recedit recformats recnoff photos played
+web/src/app/recrecord.ts        recordings recnoff
+web/src/app/recdecode.ts        recordings recedit recformats recnoff import
+web/src/app/recpeaks.ts         recordings recedit recformats recnoff
+web/src/app/recexport.ts        recordings recedit
+web/src/app/edition.ts          recordings recedit
+web/src/app/reccomments.ts      recordings
+web/src/app/takepills.ts        recordings recedit search social
+web/src/app/media.ts            photos recordings
+web/src/app/mediapure.ts        photos
+web/src/music/recedit.ts        recedit recordings
+web/src/music/recmarks.ts       recordings recedit photos
+web/src/music/segment.ts        recordings recedit recformats recnoff import
+web/src/music/levels.ts         recordings recedit
+web/src/music/viewport.ts       recordings recedit
+web/src/music/timeline.ts       recordings recedit
+web/src/music/takename.ts       recordings recedit search
+web/src/music/containers.ts     recformats recnoff
+web/src/music/export.ts         recordings recedit recformats
+web/src/music/edition.ts        recordings recedit
+internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search
+internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search
+internal/server/recextra.go     recordings recedit
+internal/store/recextra.go      recordings recedit
+internal/server/recjobs.go      recordings recedit recformats
+internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos
+internal/store/recderive.go     recordings recedit recformats
+internal/server/takes.go        recordings recedit search
+internal/store/takes.go         recordings recedit search
+internal/store/takename.go      recordings recedit
+internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played
+internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played
+internal/server/ffmpeg.go       recordings recedit recformats recnoff photos
+internal/server/diskfree_*.go   recordings photos
+internal/server/prio_*.go       recordings recformats
+internal/server/media*.go       photos recordings
+internal/store/media.go         photos recordings
+
+# ---- planner, availability, overleg, talk ------------------------------------
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings
+web/src/app/agenda.ts           overleg availability tiers
+web/src/app/repetitie.ts        overleg availability
+web/src/app/quorum.ts           overleg availability played social
+web/src/app/overleg.ts          overleg social review tiers
+web/src/app/threads.ts          overleg social
+web/src/app/talkview.ts         social review bands admin tiers
+web/src/app/talkcss.ts          overleg social
+web/src/app/conv.ts             social review overleg recordings
+web/src/app/convcards.ts        social review recordings
+web/src/app/convcss.ts          social review
+web/src/app/convpop.ts          social review
+web/src/app/convtext.ts         social review recordings
+web/src/app/emoji.ts            social review
+web/src/app/emojidata.ts        social
+internal/server/planner.go      availability overleg played band tiers social practice recordings search
+internal/store/planner.go       availability overleg played band tiers social practice recordings search
+internal/server/overleg.go      overleg social review
+internal/store/overleg.go       overleg social review
+internal/server/talk.go         social review bands admin
+internal/server/spaces.go       social review bands
+internal/store/spaces.go        social review bands
+internal/server/cards.go        social review recordings
+internal/store/conversations.go social review overleg recordings bands search
+internal/store/messages.go      social review overleg recordings
+internal/store/notices.go       social bands recordings

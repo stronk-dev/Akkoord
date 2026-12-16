@@ -1,0 +1,310 @@
+// The e2e runner: picks scripts (all, --only, or --changed BASE via map.txt),
+// runs them in parallel lanes, each script against a fresh server and data
+// dir of its own, never stops at the first FAIL, and ends with a summary.
+// No npm dependencies. See test/e2e/README.md.
+//
+//   node test/e2e/runner.mjs [--changed BASE] [--only a,b] [--jobs N]
+//                            [--rerun-failed] [--list] [--clean]
+//
+// Env: E2E_JOBS (lanes; default min(4, cpus/2); 1 = serial), PORT (server
+// base, default 18100), CDP_PORT (browser base, default 19100; lane k uses
+// PORT+10k and CDP_PORT+10k), E2E_TIMEOUT (seconds per script, default 600),
+// E2E_ALLOW_FLAKY=1 (a script that fails and then passes alone does not fail
+// the run), CHROME (browser binary, as in cdp.mjs).
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, createWriteStream, symlinkSync, unlinkSync } from 'node:fs';
+import { tmpdir, availableParallelism } from 'node:os';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const PREFIX = 'akkoord-e2e-'; // every temp dir of a run; e2e-clean matches on it
+process.chdir(ROOT);
+
+// ---------------------------------------------------------------------------
+// The scripts. Each runs alone against a fresh server, so none depends on
+// another's state; setup() makes the bands and invites it needs (workspace
+// ids count from 1 in a fresh database). est = seconds in a 4-lane run, used
+// to start the longest first (bin/e2e/times.json, from earlier runs, wins).
+// server: extra server flags; host: the host in the base URL.
+// ---------------------------------------------------------------------------
+const JOBS = {
+  band:           { est: 45,  setup: c => [c.newBand('Testband')] },
+  songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
+  play:           { est: 10,  setup: () => [] },
+  recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
+  recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },
+  recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },
+  practice:       { est: 31,  setup: c => [c.newBand('Oefenband'), c.direct(1)] },
+  overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
+  import:         { est: 14,  setup: c => [c.newBand('Importband')] },
+  chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },
+  anchor:         { est: 10,  setup: c => [c.newBand('Ankerband')] },
+  recformats:     { est: 36,  setup: c => [c.newBand('Formaatband')] },
+  social:         { est: 33, setup: c => [c.newBand('Sociaalband'), c.direct(1), c.newBand('Buurband')] },
+  align:          { est: 60, setup: c => [c.newBand('Uitlijnband')] },
+  recedit:        { est: 29, setup: c => [c.newBand('Montageband')] },
+  reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },
+  search:         { est: 12,  setup: c => [c.newBand('Zoekband')] },
+  embed:          { est: 12,  setup: c => [c.newBand('Spelerband')] },
+  review:         { est: 23,  setup: c => [c.newBand('Reviewband'), c.newBand('Andereband')] },
+  tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
+  bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
+  played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
+  availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2)] } },
+  photos:         { est: 11,  setup: c => [c.newBand('Fotoband'), c.direct(1)] },
+  // Passkeys need a domain: localhost and -public-url.
+  signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
+  // A fresh server: no admin yet; pauses and the access mode stay here.
+  admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // Stops this server (SERVER_PID) and starts its own on the same address and data.
+  offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
+};
+export const SCRIPTS = Object.keys(JOBS);
+
+// ---------------------------------------------------------------------------
+// The change map (map.txt).
+// ---------------------------------------------------------------------------
+function globRe(g) {
+  let re = '';
+  for (let i = 0; i < g.length; i++) {
+    const ch = g[i];
+    if (ch === '*' && g[i + 1] === '*') { i++; if (g[i + 1] === '/') { i++; re += '(?:.*/)?' } else re += '.*' }
+    else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp('^' + re + '$');
+}
+export function readMap(file = join(ROOT, 'test/e2e/map.txt')) {
+  return readFileSync(file, 'utf8').split('\n').map((l, i) => [l.replace(/#.*/, '').trim(), i + 1]).filter(([l]) => l)
+    .map(([l, line]) => { const [glob, ...names] = l.split(/\s+/); return { glob, re: globRe(glob), names, line } });
+}
+/** files → { scripts: Set, why: [[file, names]], unknown: [file] } */
+export function select(files, map = readMap()) {
+  const picked = new Set(), why = [], unknown = [];
+  let all = false;
+  for (const f of files) {
+    const hits = map.filter(m => m.re.test(f));
+    if (!hits.length) { unknown.push(f); all = true; why.push([f, ['ALL (not in map.txt)']]); continue }
+    const names = new Set();
+    for (const h of hits) for (const n of h.names) {
+      if (n === 'ALL') { all = true; names.add('ALL') }
+      else if (n === 'NONE') { /* nothing */ }
+      else if (n === 'SELF') { const s = f.match(/^test\/e2e\/([^/]+)\.mjs$/)?.[1]; if (s && JOBS[s]) { picked.add(s); names.add(s) } }
+      else { picked.add(n); names.add(n) }
+    }
+    why.push([f, names.size ? [...names] : ['none']]);
+  }
+  if (all) SCRIPTS.forEach(s => picked.add(s));
+  if (picked.size) picked.add('band'); // the smoke set
+  return { scripts: SCRIPTS.filter(s => picked.has(s)), why, unknown, all };
+}
+function changedFiles(base) {
+  const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const mb = git('merge-base', base, 'HEAD')[0];
+  return [...new Set([...git('diff', '--name-only', mb), ...git('ls-files', '--others', '--exclude-standard')])].sort();
+}
+
+// ---------------------------------------------------------------------------
+// Process bookkeeping: everything we start is its own process group, killed
+// by pid; then anything still naming our temp dir goes too.
+// ---------------------------------------------------------------------------
+const groups = new Set();
+function killGroup(pid, sig = 'SIGKILL') { try { process.kill(-pid, sig) } catch { /* gone */ } try { process.kill(pid, sig) } catch { /* gone */ } }
+function psLines() {
+  const r = spawnSync('ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' });
+  return (r.stdout || '').split('\n').map(l => l.trim().match(/^(\d+)\s+(.*)$/)).filter(Boolean).map(m => ({ pid: Number(m[1]), cmd: m[2] }));
+}
+function sweep(dir) {
+  for (const p of psLines()) if (p.pid !== process.pid && p.cmd.includes(dir)) try { process.kill(p.pid, 'SIGKILL') } catch { /* gone */ }
+}
+
+// e2e-clean: browsers and servers left behind by runs that are gone. A run's
+// temp dir holds runner.pid; a dir whose runner still lives is left alone.
+function clean() {
+  const live = new Set(), dead = new Set();
+  const dirs = new Set();
+  for (const p of psLines()) for (const m of p.cmd.matchAll(new RegExp(`(/[^\\s'"=]*?/${PREFIX}[A-Za-z0-9]+)`, 'g'))) dirs.add(m[1]);
+  for (const d of readdirSync(tmpdir()).filter(n => n.startsWith(PREFIX))) dirs.add(join(tmpdir(), d));
+  for (const d of dirs) {
+    let pid = 0; try { pid = Number(readFileSync(join(d, 'runner.pid'), 'utf8')) } catch { /* no file */ }
+    let alive = false; if (pid) try { process.kill(pid, 0); alive = true } catch { /* dead */ }
+    (alive ? live : dead).add(d);
+  }
+  let n = 0;
+  for (const p of psLines()) {
+    if (p.pid === process.pid) continue;
+    const d = [...dead].find(d => p.cmd.includes(d));
+    if (!d) continue;
+    const what = /--user-data-dir=/.test(p.cmd) ? 'browser' : /akkoord\b.*-data /.test(p.cmd) ? 'server' : 'process';
+    console.log(`kill ${p.pid} (${what}) ${p.cmd.slice(0, 140)}`);
+    try { process.kill(p.pid, 'SIGKILL'); n++ } catch { /* gone */ }
+  }
+  for (const d of dead) if (d.startsWith(tmpdir()) || d.includes(`/${PREFIX}`)) { try { rmSync(d, { recursive: true, force: true }) } catch { /* busy */ } }
+  console.log(`e2e-clean: ${n} process(es) killed, ${dead.size} stale temp dir(s) removed, ${live.size} running e2e run(s) left alone.`);
+}
+
+// ---------------------------------------------------------------------------
+// Running one script.
+// ---------------------------------------------------------------------------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let TMP, BIN, LOGS;
+const TIMEOUT = Number(process.env.E2E_TIMEOUT || 600) * 1000;
+const PORT = Number(process.env.PORT || 18100), CDP = Number(process.env.CDP_PORT || 19100);
+let seq = 0;
+
+async function runOne(name, lane, slot, tag = '') {
+  const job = JOBS[name], id = `${name}${tag}`, dir = join(TMP, `${id}-${++seq}`);
+  mkdirSync(join(dir, 'tmp'), { recursive: true });
+  const port = PORT + 10 * lane + slot, cdp = CDP + 10 * lane + slot;
+  const host = job.host || '127.0.0.1', base = `http://${host}:${port}`, addr = `127.0.0.1:${port}`, db = join(dir, 'db');
+  const log = createWriteStream(join(LOGS, `${id}.log`));
+  const started = Date.now();
+  const cli = (...a) => execFileSync(BIN, ['invite', ...a, '-data', db, '-base-url', base], { encoding: 'utf8' }).trim();
+  const c = {
+    bin: BIN, db, base, addr, serverPid: 0,
+    newBand: name => cli('-new-workspace', name),
+    direct: w => cli('-direct', '-workspace-id', String(w)),
+  };
+  const res = { name: id, lane, ok: 0, fail: 0, status: 'fail', secs: 0, note: '' };
+  let server, script;
+  try {
+    const args = job.setup(c);
+    const flags = typeof job.server === 'function' ? job.server(c) : job.server || [];
+    const slog = createWriteStream(join(LOGS, `${id}.server.log`));
+    server = spawn(BIN, ['-addr', addr, '-data', db, ...flags], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    groups.add(server.pid); c.serverPid = server.pid;
+    server.stdout.pipe(slog); server.stderr.pipe(slog);
+    let up = false;
+    for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(`${base}/healthz`)).ok } catch { await sleep(100) } }
+    if (!up) throw new Error(`server did not start on ${addr}`);
+    const env = { ...process.env, CDP_PORT: String(cdp), TMPDIR: join(dir, 'tmp'), E2E_TMP: join(dir, 'tmp'), ...(job.env?.(c) || {}) };
+    // --diagnostic-dir is harmless and puts our temp dir on the command line (for sweeps and e2e-clean).
+    script = spawn(process.execPath, [`--diagnostic-dir=${join(dir, 'tmp')}`, `test/e2e/${name}.mjs`, base, ...args], { detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    groups.add(script.pid);
+    let rest = '';
+    const count = l => { if (l.startsWith('ok  ')) res.ok++; else if (l.startsWith('FAIL')) res.fail++ };
+    script.stdout.on('data', d => { log.write(d); const ls = (rest + d).split('\n'); rest = ls.pop(); ls.forEach(count) });
+    script.stdout.on('end', () => count(rest));
+    script.stderr.on('data', d => log.write(d));
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; log.write(`\nFAIL watchdog: killed after ${TIMEOUT / 1000}s\n`); killGroup(script.pid) }, TIMEOUT);
+    const code = await new Promise(r => script.on('close', (code, sig) => r(code ?? sig)));
+    clearTimeout(timer);
+    if (timedOut) { res.fail++; res.note = 'timeout' }
+    else if (code !== 0 && !res.fail) { res.fail++; res.note = `exit ${code}` }
+    res.status = !timedOut && code === 0 && res.fail === 0 && res.ok > 0 ? 'ok' : 'fail';
+    if (res.status === 'fail' && !res.note) res.note = code === 0 ? 'no checks ran' : '';
+  } catch (e) {
+    log.write(`\nFAIL runner: ${e.message}\n`); res.fail++; res.note = e.message.slice(0, 60);
+  } finally {
+    for (const p of [script?.pid, server?.pid]) if (p) { killGroup(p); groups.delete(p) }
+    sweep(dir); // the browser and anything else that names this job's dir
+    await new Promise(r => log.end(r));
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    res.secs = Math.round((Date.now() - started) / 1000);
+  }
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// Main.
+// ---------------------------------------------------------------------------
+function cleanupSync() {
+  for (const p of groups) killGroup(p);
+  if (TMP) { sweep(TMP); try { rmSync(TMP, { recursive: true, force: true }) } catch { /* busy */ } }
+}
+
+async function main() {
+  const argv = process.argv.slice(2), opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--changed') opt.changed = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : 'master';
+    else if (a === '--only') opt.only = argv[++i].split(',').map(s => s.trim().replace(/\.mjs$/, '')).filter(Boolean);
+    else if (a === '--jobs' || a === '-j') opt.jobs = Number(argv[++i]);
+    else if (a === '--rerun-failed') opt.rerun = true;
+    else if (a === '--list') opt.list = true;
+    else if (a === '--clean') return clean();
+    else { console.error(`unknown argument ${a}`); process.exit(2) }
+  }
+
+  let scripts = SCRIPTS;
+  if (opt.only) {
+    const bad = opt.only.filter(s => !JOBS[s]);
+    if (bad.length) { console.error(`unknown script(s): ${bad.join(', ')}; known: ${SCRIPTS.join(' ')}`); process.exit(2) }
+    scripts = SCRIPTS.filter(s => opt.only.includes(s));
+  } else if (opt.changed) {
+    const files = changedFiles(opt.changed);
+    const sel = select(files);
+    console.log(`Changed since ${opt.changed} (merge base), ${files.length} file(s):`);
+    for (const [f, n] of sel.why) console.log(`  ${f} -> ${n.join(' ')}`);
+    for (const f of sel.unknown) console.log(`WARNING: ${f} is not in test/e2e/map.txt: running ALL scripts. Add a line for it.`);
+    scripts = sel.scripts;
+    if (!scripts.length) { console.log('No e2e script covers these changes (docs or unit tests only): nothing to run.'); return 0 }
+    console.log(`Selected ${scripts.length}/${SCRIPTS.length}: ${scripts.join(' ')}${sel.all ? ' (all)' : ''}`);
+  }
+  if (opt.list) { console.log(scripts.join('\n')); return 0 }
+
+  const lanes = Math.max(1, Math.min(scripts.length, opt.jobs || Number(process.env.E2E_JOBS) || Math.min(4, Math.floor(availableParallelism() / 2)) || 1));
+  TMP = mkdtempSync(join(tmpdir(), PREFIX));
+  writeFileSync(join(TMP, 'runner.pid'), String(process.pid));
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  LOGS = join(ROOT, 'bin/e2e', stamp);
+  mkdirSync(LOGS, { recursive: true });
+  try { unlinkSync(join(ROOT, 'bin/e2e/last')) } catch { /* none */ }
+  try { symlinkSync(stamp, join(ROOT, 'bin/e2e/last')) } catch { /* fine */ }
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { console.log(`\n${sig}: stopping, killing what this run started`); cleanupSync(); process.exit(130) });
+  process.on('exit', cleanupSync);
+
+  console.log(`Building the server...`);
+  BIN = join(TMP, 'akkoord');
+  execFileSync('go', ['build', '-o', BIN, './cmd/akkoord'], { stdio: 'inherit' });
+
+  const timesFile = join(ROOT, 'bin/e2e/times.json');
+  let times = {}; try { times = JSON.parse(readFileSync(timesFile, 'utf8')) } catch { /* first run */ }
+  const est = s => times[s] ?? JOBS[s].est;
+  const queue = [...scripts].sort((a, b) => est(b) - est(a));
+  console.log(`Running ${scripts.length} script(s) in ${lanes} lane(s), logs in ${LOGS}`);
+  const t0 = Date.now(), results = [];
+  await Promise.all(Array.from({ length: lanes }, async (_, lane) => {
+    let slot = 0;
+    for (let s; (s = queue.shift());) {
+      const r = await runOne(s, lane, slot++ % 10);
+      results.push(r);
+      console.log(`[lane ${lane}] ${r.status === 'ok' ? 'ok  ' : 'FAIL'} ${s} (${r.ok} ok, ${r.fail} fail, ${r.secs}s)${r.note ? ' ' + r.note : ''}${r.status === 'ok' ? '' : ' -> ' + join(LOGS, s + '.log')}`);
+      if (r.status === 'ok') times[s] = r.secs;
+    }
+  }));
+
+  let failed = results.filter(r => r.status !== 'ok').map(r => r.name), flaky = [];
+  if (opt.rerun && failed.length) {
+    console.log(`\nRerunning ${failed.length} failed script(s) alone: ${failed.join(' ')}`);
+    for (const s of failed) {
+      const r = await runOne(s, 0, 9, '.rerun');
+      results.push(r);
+      console.log(`[rerun] ${r.status === 'ok' ? 'ok  ' : 'FAIL'} ${s} (${r.ok} ok, ${r.fail} fail, ${r.secs}s)`);
+      if (r.status === 'ok') flaky.push(s);
+    }
+  }
+  const wall = Math.round((Date.now() - t0) / 1000);
+  try { writeFileSync(timesFile, JSON.stringify(times, null, 1)) } catch { /* fine */ }
+
+  const rows = [['script', 'lane', 'ok', 'fail', 'secs', 'result']].concat(results.map(r => [r.name, String(r.lane), String(r.ok), String(r.fail), String(r.secs),
+    (r.status === 'ok' ? 'ok' : 'FAIL') + (r.note ? ` (${r.note})` : '')]));
+  const w = rows[0].map((_, i) => Math.max(...rows.map(r => r[i].length)));
+  const table = rows.map(r => r.map((c, i) => c.padEnd(w[i])).join('  ')).join('\n');
+  const total = results.filter(r => !r.name.endsWith('.rerun')).reduce((a, r) => [a[0] + r.ok, a[1] + r.fail], [0, 0]);
+  const stillFailed = failed.filter(s => !flaky.includes(s));
+  const summary = `\n${table}\n\n${scripts.length} script(s), ${total[0]} ok, ${total[1]} fail, ${lanes} lane(s), ${Math.floor(wall / 60)}m${String(wall % 60).padStart(2, '0')}s wall.\n` +
+    (flaky.length ? `FLAKY (failed, then passed alone): ${flaky.join(' ')}\n` : '') +
+    (stillFailed.length ? `FAILED: ${stillFailed.join(' ')}\n` : '') + `Logs: ${LOGS}\n`;
+  console.log(summary);
+  writeFileSync(join(LOGS, 'summary.txt'), summary);
+  const bad = stillFailed.length + (process.env.E2E_ALLOW_FLAKY === '1' ? 0 : flaky.length);
+  return bad ? 1 : 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().then(code => process.exit(code ?? 0), e => { console.error(e); process.exit(1) });
+}

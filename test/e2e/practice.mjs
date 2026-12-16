@@ -190,9 +190,12 @@ try {
   await A.until(`return document.getElementById('prGo')`);
   await A.ev(`const c=document.getElementById('prClick');if(c.checked){c.click()}`);
   for (let i = 0; i < 12; i++) await A.click('#prDrill [data-b="4"]'); // 90+48: faster changes
+  // Record every change in the page itself: polling over CDP missed short chords under load.
+  await A.ev(`const big=document.getElementById('prBig');window.__order=[];const rec=()=>{const x=big.querySelector('.prnow')?.dataset.sym;if(window.__order.at(-1)!==x)window.__order.push(x)};
+    window.__orderMo=new MutationObserver(rec);window.__orderMo.observe(big,{subtree:true,childList:true,attributes:true,characterData:true});rec()`);
   await A.click('#prGo');
-  const order = [];
-  for (let i = 0; i < 30; i++) { const x = await A.ev(`return document.querySelector('#prBig .prnow')?.dataset.sym`); if (order[order.length - 1] !== x) order.push(x); await sleep(200) }
+  await sleep(6000);
+  const order = await A.ev(`window.__orderMo.disconnect();return window.__order.filter(x=>x!==undefined)`);
   const loop = ['A', 'E', 'F#m', 'D', 'C#m'];
   check(order.length >= 3 && order.every((x, k) => k === 0 || loop[(loop.indexOf(order[k - 1]) + 1) % 5] === x), 'reeks drill: the loop in order on the beat', order);
   await A.click('#prStop');

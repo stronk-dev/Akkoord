@@ -13,8 +13,9 @@ const BRAVE = process.env.CHROME || [
   '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
 ].find(existsSync);
 if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); process.exit(2) }
-const port = Number(process.env.CDP_PORT || 9333);
-const prof = mkdtempSync(join(tmpdir(), 'prof-'));
+// The runner sets CDP_PORT per lane and E2E_TMP to its own temp dir (e2e-clean finds the profile by it).
+const port = Number(process.env.CDP_PORT || 19099);
+const prof = mkdtempSync(join(process.env.E2E_TMP || tmpdir(), 'prof-'));
 // Media flags: recordings play without a click, and getUserMedia gets a fake microphone (a beep).
 const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run',
   '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', 'about:blank'], { stdio: 'ignore' });

@@ -28,7 +28,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 - Test songs in `testdata/` must be original or public domain. Never commit copyrighted lyrics. For real band files use `make corpus DIR=…` (prints structure only).
 - Behind Cloudflare: bundles are served content-hashed + immutable; HTML is `no-cache, no-transform`; `/api` is `no-store`.
 - Small PRs, one roadmap item each.
-- Tests: `make test` (Go) and `make e2e` (headless Chromium over CDP, no npm deps). Mutating API calls need the `X-Akkoord: 1` header (CSRF guard).
+- Tests: `make test` (Go + TS) and `make e2e` (headless Chromium over CDP, no npm deps; parallel lanes, a server per script, summary at the end). While iterating, `make e2e-changed` runs only the scripts `test/e2e/map.txt` picks for your diff. Before landing on master, run a full `make e2e` and get it green. Leftover browsers: `make e2e-clean`. See `test/e2e/README.md`. Mutating API calls need the `X-Akkoord: 1` header (CSRF guard).
 
 ## Prior art in this repo's orbit
 - `~/repos/chordTabsToPrintables` (github.com/stronk-dev/Guitar-Sheet-Parser): Python. Port its line classifier (`isTablatureData`), section/metadata splitting and the fit-to-page layout algorithm (`sectionsToPages`, `canFillWhitespace`, `increaseToMinPages`). Its `transpose.py` and `chordFinder.py` are unimplemented TODOs — Akkoord implements both.

@@ -1,4 +1,4 @@
-.PHONY: web run build build-linux test test-go test-web vet e2e corpus deploy invite admin clean
+.PHONY: web run build build-linux test test-go test-web vet e2e e2e-changed e2e-clean corpus deploy invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -40,8 +40,19 @@ deploy:
 	deploy/deploy.sh
 
 # Browser test of login/sync/share (needs node + a Chromium-based browser).
+# Browser tests (test/e2e/README.md): all scripts in parallel lanes (E2E_JOBS=1
+# for serial), ARGS='--only songs,align' or '--rerun-failed' to narrow or retry.
 e2e:
-	test/e2e/run.sh
+	test/e2e/run.sh $(ARGS)
+
+# Only the scripts test/e2e/map.txt picks for the changes since BASE.
+BASE ?= master
+e2e-changed:
+	test/e2e/run.sh --changed $(BASE) $(ARGS)
+
+# Kill headless browsers and servers left behind by e2e runs that are gone.
+e2e-clean:
+	test/e2e/run.sh --clean
 
 # First invite on the server, e.g. make invite ARGS='-new-workspace "De Band"'
 invite:
