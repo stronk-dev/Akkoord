@@ -105,7 +105,7 @@ try {
   check(await A.until(`const s=${sessOf(id)};return s&&s.querySelector('.rbadge.own')&&!document.querySelector('#rMain [data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Mijn bronnen, without an exposed full-source action');
   // Opening a source from the library (its session's Bewerken) lands in its editor (the session's workspace).
   await A.ev(`${sessOf(id)}.querySelector('[data-sa=edit]').click()`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden`), 'opening a session from the library lands in the editor for its uploader');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/n${DAY}_avond_${ev.id}/bewerken'&&!document.getElementById('recEd').hidden&&document.getElementById('recEd').parentElement.id==='rnRec'`), 'Bewerken on a session in the library: its night page in edit mode, for its uploader');
   await A.click('[data-e=done]');
   await A.until(`return document.getElementById('recEd').hidden`);
   check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.rbar .pri')?.dataset.a==='edit'&&!m.querySelector('#rChaps')&&!m.querySelector('[data-a=cplay],[data-a=fav],[data-a=ckeep],[data-a=cloop]')&&m.querySelector('.reds')`),
@@ -207,9 +207,9 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>/publiceerde 1 take/.test(l.textContent))`), 'the bell: "Anna publiceerde 1 take"');
   await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>/publiceerde/.test(b.textContent)).click()`);
-  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/${batch}'&&document.querySelector('#rMain .rbtakes a[href="/opnames/${take.id}"]')`), 'the notice opens the sessie with its take');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/n${DAY}_avond_${ev.id}'&&new URLSearchParams(location.search).get('groep')==='${batch}'&&document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${take.id}"]')`), 'the notice opens the night page, the publisher\'s group (with its take) highlighted');
   check(!(await B.ev(`return document.getElementById('rMain').textContent.includes('Eerste nummer')`)), 'the sessie shows nothing of the source (its other song)');
-  await B.click('#rMain [data-a=ball]');
+  await B.click('#rnHead [data-sa=all]');
   check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&!document.getElementById('recMini').hidden`, 8000), 'Alles afspelen: the takes play in the mini player');
   await B.ev(`document.getElementById('recAudio').pause()`);
   await B.go('/overleg/' + alg);
@@ -230,7 +230,7 @@ try {
   await A.click('#rLib [data-mode=sessies]');
   check(await A.until(`const s=${sessOf(take.id)};return s&&s.dataset.ids.split(',').includes('${id}')&&[...document.querySelectorAll('#rList .rl-s')].filter(x=>x.dataset.ids.split(',').some(i=>i==='${id}'||i==='${take.id}')).length===1`), 'library v2: for the uploader the source and its take are one session row');
   await expandFor(A, take.id);
-  check(await A.until(`const s=${sessOf(take.id)};return s.querySelectorAll('.rl-t').length===2&&s.querySelector('.rl-rec[data-id="${id}"] [data-sa=edit]')&&s.querySelector('.rl-sh [data-sa=edit]')`), '… expanded: the take and the source line (Bewerken), never separate entries');
+  check(await A.until(`const s=${sessOf(take.id)};return s.querySelectorAll('.rl-t').length===1&&!s.querySelector('.rl-rec')&&s.querySelector('.rl-sh [data-sa=edit][data-id="${id}"]')&&s.querySelector('.rl-sh [data-sa=view]')&&/^Bron · /.test(s.querySelector('.rl-sh .rl-rm')?.textContent.trim())`), '… expanded: the take; the source is on the header (its facts, Bekijken, Bewerken), never a separate entry or sub-line');
   // J3/Q4: Bas picks the take as the band's reference; who and when show.
   await B.go('/opnames/' + take.id);
   await B.until(`return document.querySelector('#rMain [data-a=ref]')`);
@@ -299,7 +299,7 @@ try {
   // Planner day: one row for the sessie.
   await B.go('/planner/' + DAY.slice(0, 7));
   await B.click(`.pday[data-day="${DAY}"] .dn`);
-  check(await B.until(`return document.querySelector('#plRecs a[href="/opnames/sessie/${batch}"]')&&!document.querySelector('#plRecs a.rday[href="/opnames/${take.id}"]')`), 'planner day: the sessie as one row');
+  check(await B.until(`return document.querySelector('#plRecs a[href="/opnames/sessie/n${DAY}_avond_${ev.id}?groep=${batch}"]')&&!document.querySelector('#plRecs a.rday[href="/opnames/${take.id}"]')`), 'planner day: the sessie as one row');
   check(await B.until(`return document.querySelector('#plRecs .rdaytakes a[href="/opnames/${take.id}"] .tname')?.textContent==='Tweede nummer'`), 'planner day: the sessie lists its takes by name');
 
   // ----- take naming and context pills (UX §4d): a segment "warmup" of Eerste nummer -----
@@ -334,7 +334,7 @@ try {
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
     // The sessie page and the card.
     await B.go('/opnames/sessie/' + batch);
-    check(await B.until(`const a=document.querySelector('#rMain .rbtakes a[href="/opnames/${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.closest('li').querySelector('.tpill')`), 'sessie page: the take with its subtitle and pills', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
+    check(await B.until(`const a=document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.querySelector('.tpill')`), 'sessie page (an old batch URL: the night page): the take with its subtitle and pills, its group highlighted', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
     await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
     await B.go('/overleg/' + alg);
     check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Sessie ')))`), 'Overleg card: name, subtitle and pills');
@@ -408,7 +408,7 @@ try {
 
   // Bas listens; playback jumps over the talk between the songs.
   await B.go('/opnames/' + id);
-  check(await B.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===2&&!document.querySelector('#rChaps input')&&document.querySelector('#rList .rl-t[data-id="${id}"]')`), 'second member: the recording, chapters in listen mode');
+  check(await B.until(`return document.querySelectorAll('#rChaps > li[data-i]').length===2&&!document.querySelector('#rChaps input')&&/Hele opname/.test(${sessOf(id)}?.querySelector('.rl-sh .rl-rm')?.textContent)`), 'second member: the recording, chapters in listen mode; in the library on its session\'s header (Hele opname)');
   check(await B.until(`const a=document.getElementById('recAudio');return a.readyState>=1&&Math.abs(a.duration-130)<0.5`), 'audio loads from the server');
   const gap = skips.find(s => s.start > 30);
   await B.ev(`const a=document.getElementById('recAudio');a.currentTime=${gap.start - 1.2};window.__t=[];a.addEventListener('timeupdate',()=>window.__t.push(a.currentTime))`);
@@ -684,9 +684,10 @@ try {
       check(await A.until(`return document.querySelectorAll('#rList .rl-s').length===${total}&&!document.querySelector('#rList .rl-more')`, 10000), 'scrolling down loads the rest');
     }
     // The accordion: opening B closes A; the URL keeps the open one (reload and back restore it).
-    const [ka, kb] = await A.ev(`return [...document.querySelectorAll('#rList .rl-s')].slice(1,3).map(s=>s.dataset.key)`);
+    // A: a session with takes (a whole recording is on its header, not a line), B: another one.
+    const [ka, kb] = await A.ev(`const ss=[...document.querySelectorAll('#rList .rl-s')],tk=x=>/\\d+ takes?/.test(x.querySelector('.rl-sm').textContent);const a=ss.find((x,i)=>i>0&&tk(x))??ss.find(tk),b=ss.find((x,i)=>i>0&&x!==a);return [a.dataset.key,b.dataset.key]`);
     await A.click(`#rList .rl-s[data-key="${ka}"] .rl-sh`);
-    check(await A.until(`const s=document.querySelector('#rList .rl-s[data-key="${ka}"]');return s.classList.contains('open')&&s.querySelector('.rl-t')&&s.querySelector('.rl-sh').getAttribute('aria-expanded')==='true'`), 'accordion: a click opens the session, its recordings as compact lines');
+    check(await A.until(`const s=document.querySelector('#rList .rl-s[data-key="${ka}"]');return s.classList.contains('open')&&s.querySelector('.rl-t')&&s.querySelector('.rl-sh').getAttribute('aria-expanded')==='true'`), 'accordion: a click opens the session, its takes as compact lines');
     await A.click(`#rList .rl-s[data-key="${kb}"] .rl-sh`);
     check(await A.until(`return document.querySelector('#rList .rl-s[data-key="${kb}"]').classList.contains('open')&&!document.querySelector('#rList .rl-s[data-key="${ka}"]').classList.contains('open')&&document.querySelectorAll('#rList .rl-s.open').length===1`), 'accordion: opening B closes A');
     check(await A.ev(`return new URLSearchParams(location.search).get('open')==='${kb}'`), 'the open session is in the URL');
@@ -696,14 +697,18 @@ try {
     await A.click(`#rList .rl-s[data-key="${kb}"] .rl-sh`);
     await A.until(`return !document.querySelector('#rList .rl-s.open')`);
     const kd = (k) => A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true}))`);
-    await A.ev(`document.querySelector('#rList .rl-sh').focus()`);
+    // A session with takes (its whole recording is on the header, so one without takes has no lines), and the one above it.
+    const j = await A.ev(`return [...document.querySelectorAll('#rList .rl-s')].findIndex(x=>/\\d+ takes?/.test(x.querySelector('.rl-sm').textContent))`);
+    // ↓ from the session above it (from the search field when it is the first).
+    await A.ev(j > 0 ? `document.querySelectorAll('#rList .rl-s')[${j - 1}].querySelector('.rl-sh').focus()` : `document.getElementById('rlQ').focus()`);
     await kd('ArrowDown');
     const k2 = await A.ev(`return document.activeElement.dataset.key`);
-    check(k2 && k2 === await A.ev(`return document.querySelectorAll('#rList .rl-s')[1].dataset.key`), 'ArrowDown: the next session');
+    check(k2 && k2 === await A.ev(`return document.querySelectorAll('#rList .rl-s')[${j}].dataset.key`), 'ArrowDown: the next session');
     await kd('ArrowRight');
     check(await A.until(`return document.querySelector('#rList .rl-s[data-key="${k2}"]').classList.contains('open')`), '→ opens it');
+    await A.until(`const s=document.querySelector('#rList .rl-s[data-key="${k2}"]');return s.querySelector('.rl-t')&&!s.querySelector('.rl-sb').inert&&document.activeElement?.closest('.rl-s')===s`);
     await kd('ArrowRight');
-    check(await A.until(`return document.activeElement.classList.contains('rl-t')&&document.activeElement.dataset.key==='${k2}'`), '→ again: into its first line');
+    check(await A.until(`return document.activeElement.classList.contains('rl-t')&&document.activeElement.dataset.key==='${k2}'`), '→ again: into its first line', await A.ev(`const s=document.querySelector('#rList .rl-s[data-key="${k2}"]');return [${j}, document.activeElement?.className, document.activeElement?.dataset.key, s?.className, s?.querySelector('.rl-sm')?.textContent, s?.querySelectorAll('.rl-t').length]`));
     await kd('ArrowLeft');
     check(await A.until(`return document.activeElement.classList.contains('rl-sh')&&document.activeElement.dataset.key==='${k2}'`), '← from a line: back to its session');
     await kd('ArrowLeft');
@@ -787,7 +792,7 @@ try {
     check(await A.until(`return getComputedStyle(document.getElementById('rlFilters')).display!=='none'&&document.getElementById('rlFiltBtn').getAttribute('aria-expanded')==='true'`), 'Filters: the button opens them');
     const bas = await A.ev(`return [...document.querySelectorAll('#rlWho option')].find(o=>o.textContent==='Bas').value`);
     await A.ev(`const s=document.getElementById('rlWho');s.value='${bas}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-    check(await A.until(`const c=document.getElementById('rlCount').textContent;return /gevonden/.test(c)&&[...document.querySelectorAll('#rList .rl-s .rl-sm')].every(e=>/Bas/.test(e.textContent))`), 'Filter Door: only sessions with Bas\'s recordings');
+    check(await A.until(`const c=document.getElementById('rlCount').textContent;return /gevonden/.test(c)&&[...document.querySelectorAll('#rList .rl-s .rl-st')].every(e=>/Bas/.test(e.textContent))`), 'Filter Door: only sessions with Bas\'s recordings');
     await A.ev(`const s=document.getElementById('rlPeriod');s.value='custom';s.dispatchEvent(new Event('change',{bubbles:true}))`);
     await A.until(`return document.getElementById('rlFrom')`);
     await A.ev(`for(const [i,v] of [['rlFrom','2026-10-01'],['rlTo','2026-10-01']]){const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}`);

@@ -18,6 +18,7 @@
 import { esc, nav } from './core.ts';
 import { icon } from './icons.ts';
 import { takeLine, type TakeName } from '../music/takename.ts';
+import { nightKey } from './mediapure.ts';
 
 /** What the server sends as a recording's context (store.TakeCtx; a Rec has the same fields). */
 export interface TakeCtx {
@@ -38,6 +39,11 @@ function pill(ic: string, label: string, href: string, tip: string, cls = '') {
   return `<span class="tpill${cls ? ' ' + cls : ''}"${h} data-tip="${esc(tip)}">${icon(ic)}<span>${esc(label)}</span></span>`;
 }
 
+/** Where a take's sessie is: its night's page with its publisher's group highlighted (?groep=batch). */
+export function sessieHref(c: Pick<TakeCtx, 'day' | 'part' | 'event' | 'batch'>): string {
+  return c.day ? `/opnames/sessie/${nightKey(c.day, c.part, c.event)}${c.batch ? `?groep=${c.batch}` : ''}` : `/opnames/sessie/${c.batch}`;
+}
+
 /**
  * The pills of a take (or a band recording) as HTML; omit leaves out what
  * the page itself already is (the sessie page has no sessie pill).
@@ -47,7 +53,7 @@ export function takePills(c: TakeCtx, omit: PillKind[] = []): string {
   if (c.song && c.song_title && !no('song'))
     out.push(c.reference ? pill('flag', 'Referentie', `/liedjes/${c.song}`, `De referentie van de band voor ${c.song_title}: naar het liedje`, 'ref')
       : pill('note', c.song_title, `/liedjes/${c.song}`, 'Naar het liedje'));
-  if (c.batch && c.day && !no('sessie')) out.push(pill('wave', `Sessie ${short(c.day)}`, `/opnames/sessie/${c.batch}`, 'Naar de sessie: alle takes van die dag'));
+  if (c.batch && c.day && !no('sessie')) out.push(pill('wave', `Sessie ${short(c.day)}`, sessieHref(c), 'Naar de sessie: alle takes van die dag'));
   if (c.event && c.day && !no('event')) out.push(pill('calendar', `${KIND[c.event_kind ?? ''] ?? 'Afspraak'} ${short(c.day)}`, `/planner/${c.day.slice(0, 7)}`, 'Naar de planner'));
   if (c.setlist && c.setlist_name && !no('setlist')) out.push(pill('list', c.setlist_name, `/setlijsten/${c.setlist}`, 'Naar de setlijst'));
   if (c.kept && !no('kept')) out.push(pill('heart', 'Bewaard', '', 'Bewaard: gaat nooit naar het archief'));

@@ -11,10 +11,11 @@
 //             Opname toevoegen, and (next to an open recording) a button
 //             that hides the library
 //   rows      an accordion (the default): every session collapsed, one open
-//             at a time; open, its takes as compact lines, each publisher's
-//             line, and the sources (Bewerken for their uploader and helpers)
-//   grid      session cards with a cover slot (photos come later); a card
-//             opens the session next to the library (/opnames/sessie/{night})
+//             at a time; its header carries the night's whole recording (its
+//             facts, Bekijken, Bewerken); open, its takes as compact lines
+//             under each publisher's line
+//   grid      session cards with a cover slot; a card opens the night page
+//             next to the library (/opnames/sessie/{night}, recordings.ts)
 //   archive   by hand: any lid archives a session (Archiveren) when the
 //             band no longer needs it; archived sessions sit in a collapsed
 //             "Archief (n)" section at the end, saying so in words, and
@@ -31,7 +32,7 @@
 import { esc, api, load, store, app, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { nightChip, coverHtml } from './media.ts';
-import { takePills, nameHtml, type PillKind } from './takepills.ts';
+import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 
 export interface LibRow {
@@ -55,8 +56,8 @@ export interface Session { g: LibGroup; rows: LibRow[] }
 export interface LibHost {
   /** A take or recording was chosen (click, Enter). */
   open(row: LibRow): void;
-  /** Open a source in the editor. */
-  edit(id: number): void;
+  /** Open a recording in the editor, on its night's page (key) when it has one. */
+  edit(id: number, key: string): void;
   /** A night's detail next to the library (/opnames/sessie/{night}). */
   openNight(key: string): void;
   /** Play these recordings as a queue from start. */
@@ -349,9 +350,26 @@ function sessTitle(g: LibGroup, k: string) {
   return nightTitle(g);
 }
 function sessMeta(g: LibGroup, k: string) {
-  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : (g.recordings?.length ? plural(g.recordings.length, 'opname', 'opnames') + ', nog geen takes' : ''), g.duration ? host.clock(g.duration) : ''];
-  if (!k.startsWith('s')) parts.push(g.uploaded_by ?? '');
+  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : (g.recordings?.length ? 'nog geen takes' : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
+  // Who: on this line, unless the one recording's line below says it.
+  if (!k.startsWith('s') && (g.takes || (g.recordings?.length ?? 0) !== 1)) parts.push(g.uploaded_by ?? '');
   return parts.filter(Boolean).join(' · ');
+}
+/**
+ * The night's whole recording(s), on its header (band leader, 16 Dec): one recording says what it is, its length, chapters, what the band has of it and who
+ * recorded it; several say how many (the night page lets you pick one).
+ */
+export function recInfo(g: LibGroup, rs: LibRow[]): string {
+  const recs = g.recordings ?? [];
+  if (!recs.length) return '';
+  if (recs.length > 1) {
+    const d = rs.filter(r => !r.take).reduce((s, r) => s + (r.duration || 0), 0);
+    return `<span class="small rl-rm">${icon('wave')} ${esc([plural(recs.length, 'opname', 'opnames'), d ? host.clock(d) : ''].filter(Boolean).join(' · '))}</span>`;
+  }
+  const x = recs[0], r = rs.find(y => y.id === x.id);
+  const pub = x.edit && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
+  const what = x.visibility === 'private' ? 'Bron' : 'Hele opname';
+  return `<span class="small rl-rm">${icon(x.visibility === 'private' ? 'wave' : 'listen')} ${esc([what, r?.duration ? host.clock(r.duration) : '', x.chapters ? plural(x.chapters, 'nummer', 'nummers') : '', pub, r?.uploaded_by ?? ''].filter(Boolean).join(' · '))}</span>`;
 }
 /** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
 function sessBadges(g: LibGroup) {
@@ -369,10 +387,12 @@ function soonHtml(g: LibGroup, k: string) {
   const when = g.archived_at ? new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return `<span class="rl-soon small">Gearchiveerd${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${when ? ` op ${esc(when)}` : ''}</span>`;
 }
-function sessActions(g: LibGroup, k: string) {
+function sessActions(g: LibGroup, k: string, page = false) {
   const ed = (g.recordings ?? []).find(r => r.edit);
-  return (k.startsWith('n') ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
-    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" aria-label="Bewerken" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : '')
+  const night = k.startsWith('n');
+  return (night ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
+    + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="Bekijken" data-tip="De sessie bekijken: de hele opname met hoofdstukken en alle takes, per wie ze publiceerde">${icon('listen')}<span class="lbl"> Bekijken</span></button>` : '')
+    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="Bewerken" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : '')
     + (k.startsWith('n') ? g.archived
       ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="Terughalen" data-tip="Uit het archief halen: de takes staan weer bij hun liedjes">${icon('undo')}<span class="lbl"> Terughalen</span></button>`
       : `<button class="sm rl-arch lidonly" data-sa="arch" data-key="${esc(k)}" aria-label="Archiveren" data-tip="Archiveren: de band heeft deze sessie niet meer nodig. Niets wordt verwijderd; favorieten en referenties blijven bij hun liedje.">${icon('archive')}<span class="lbl"> Archiveren</span></button>` : '');
@@ -387,14 +407,14 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
   return `<div class="rl-s${open ? ' open' : ''}${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" role="none">
     <div class="rl-sh" role="treeitem" tabindex="-1" aria-expanded="${open}" data-key="${esc(k)}">
       <span class="rl-chev">${icon('right')}</span>
-      <span class="rl-st"><span class="rl-stt"><b>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${soonHtml(g, k)}</span>
+      <span class="rl-st"><span class="rl-stt"><b>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
       <span class="rl-sa">${sessActions(g, k)}</span>
     </div>
     <div class="rl-sb"${open ? '' : ' inert'}><div class="rl-sbi" role="group">${open ? bodyHtml(k, cur.id) : ''}</div></div>
   </div>`;
 }
 /** A session's content: each publisher's line with their takes, the takes without one, then the night's other recordings. */
-export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k]): string {
+export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k], recs = o.mode === 'bronnen', hi = 0): string {
   const takes = rs.filter(r => r.take), others = rs.filter(r => !r.take), out: string[] = [];
   const song = k.startsWith('s');
   const bs = g?.batches ?? [];
@@ -402,13 +422,15 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
     for (const b of bs) {
       const mine = takes.filter(r => r.batch === b.id);
       if (!mine.length) continue;
-      out.push(`<p class="rl-bl small">${icon('share')} Gepubliceerd door ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}</p>`);
-      out.push(...mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
+      out.push(`<div class="rl-bg${b.id === hi ? ' hi' : ''}" data-batch="${b.id}"><p class="rl-bl small">${icon('share')} Gepubliceerd door ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}</p>${mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)).join('')}</div>`);
     }
     out.push(...takes.filter(r => !bs.some(b => b.id === r.batch)).map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
   } else out.push(...takes.map((r, i) => lineHtml(r, i, k, cur, song)));
-  for (const r of others) out.push(recHtml(r, g?.recordings?.find(x => x.id === r.id), k, cur));
-  return out.join('') || '<p class="small pad">Niets dat je kunt zien.</p>';
+  // The night's whole recordings are on its header (and its page); Mijn bronnen lists them, since that is all it has.
+  // A search lists its matches, so a recording it found is shown as a line too.
+  const searching = q.trim().length >= 2;
+  for (const r of others) if (recs || searching) out.push(recHtml(r, g?.recordings?.find(x => x.id === r.id), k, cur));
+  return out.join('') || `<p class="small pad">${others.length ? 'Nog geen takes: de opname staat bovenaan.' : 'Niets dat je kunt zien.'}</p>`;
 }
 function flagsHtml(r: LibRow) {
   return `${r.reference ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
@@ -419,7 +441,7 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   // Per liedje every line leads with its date (and part of the day), whatever else it has: a take
   // without a publish batch has no Sessie pill, and the date is what tells takes of one song apart.
   const day = song && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
-  const when = !day ? '' : r.batch ? `<a class="small rl-when" href="/opnames/sessie/${r.batch}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
+  const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
   const pills = takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
   return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
     <button class="sm rl-play" data-sa="one" aria-label="Afspelen vanaf hier" tabindex="-1">${icon('play')}</button>
@@ -449,7 +471,7 @@ function cardHtml(k: string, cur: { id: number; night: string }) {
   const ctx = [PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ');
   return `<div class="rl-card${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" role="treeitem" tabindex="-1" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" data-card="1" aria-label="${esc(nightTitle(g))}">
     <div class="rl-cover" data-cover aria-hidden="true">${coverHtml(k)}</div>
-    <div class="rl-cb"><span class="rl-stt"><b>${esc(fmtLong(g.day ?? ''))}</b>${sessBadges(g)}</span>${ctx ? `<span class="small">${esc(ctx)}</span>` : ''}<span class="small rl-sm">${esc(sessMeta(g, k))}</span>${soonHtml(g, k)}</div>
+    <div class="rl-cb"><span class="rl-stt"><b>${esc(fmtLong(g.day ?? ''))}</b>${sessBadges(g)}</span>${ctx ? `<span class="small">${esc(ctx)}</span>` : ''}<span class="small rl-sm">${esc(sessMeta(g, k))}</span>${recInfo(g, rowsBy.get(k) ?? [])}${soonHtml(g, k)}</div>
     <div class="rl-ca">${sessActions(g, k)}</div>
   </div>`;
 }
@@ -564,7 +586,8 @@ export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] }
     switch (a.dataset.sa) {
       case 'all': host.play(takes.map(r => r.id), 0); break;
       case 'one': { const line = a.closest<HTMLElement>('.rl-t')!; const i = takes.findIndex(r => r.id === +line.dataset.id!); host.play(takes.map(r => r.id), Math.max(0, i)); break }
-      case 'edit': host.edit(+a.dataset.id!); break;
+      case 'view': host.openNight(k); break;
+      case 'edit': host.edit(+a.dataset.id!, a.dataset.key ?? ''); break;
       case 'arch': void archiveSession(k, true); break;
       case 'unarch': void archiveSession(k, false); break;
     }
@@ -695,15 +718,19 @@ export async function loadNight(key: string): Promise<Night | null> {
   const g = r.ok ? r.j.groups?.[key] : undefined;
   return g ? { key, g, rows: r.j.rows } : null;
 }
-export function nightHtml(n: Night, cur: number): string {
+/** The night page's header: the cover slot (photos: docs/SESSION_PHOTOS.md), what the night was, its state and actions. */
+export function nightHtml(n: Night, extra = ''): string {
   const g = n.g;
-  return `<div class="rhead rl-night" data-key="${esc(n.key)}">
+  return `<div class="rnhead rl-night" data-key="${esc(n.key)}">
       <div class="rl-cover big" data-cover aria-hidden="true">${coverHtml(n.key)}</div>
       <h2>${esc(nightTitle(g))}</h2>
       <p class="small">${esc(sessMeta(g, n.key))} ${sessBadges(g)}</p>${soonHtml(g, n.key)}
-      <div class="row rbar">${sessActions(g, n.key).replace(/<span class="lbl">/g, '<span>')}</div>
-    </div>
-    <div class="rl-acc rl-nbody" data-key="${esc(n.key)}">${bodyHtml(n.key, cur, n.rows, g)}</div>`;
+      <div class="row rbar">${extra}${sessActions(g, n.key, true).replace(/<span class="lbl">/g, '<span>')}</div>
+    </div>`;
+}
+/** The night page's takes: grouped by who published them, with their line; hi: the group to highlight (a batch id). */
+export function nightTakesHtml(n: Night, cur: number, hi = 0): string {
+  return `<div class="rl-acc rl-nbody" data-key="${esc(n.key)}">${bodyHtml(n.key, cur, n.rows, n.g, false, hi)}</div>`;
 }
 
 export const LIB_CSS = `
@@ -777,6 +804,8 @@ body.has-recmini .rl-body{padding-bottom:110px}
 .rl-f{display:inline-flex;line-height:0;margin-right:5px}.rl-f .ic{width:15px;height:15px}.rl-f.ref{color:#1c7ed6}.rl-f.keep{color:#c2255c}.rl-f.fav{color:var(--mut)}.rl-f.fav.mine{color:#d9a400}
 .rl-more{padding:12px;text-align:center}
 .rl-empty{padding:30px 16px;color:var(--mut)}
+.rl-rm{display:block;color:var(--mut)}.rl-rm .ic{width:13px;height:13px;vertical-align:-2px}
+.rl-bg{border-radius:10px;transition:background .3s}.rl-bg.hi{background:color-mix(in srgb,var(--acc) 12%,transparent);box-shadow:inset 3px 0 0 var(--acc);padding:2px 0 4px}.rl-bg.hi .rl-bl{color:var(--ink);padding-left:8px}
 .rl-night{gap:8px}.rl-nbody{margin-top:12px;max-width:1100px}.rl-nbody .rl-t{grid-template-columns:30px minmax(0,1.6fr) minmax(0,1fr) 56px auto}
 /* next to an open recording or the editor: a sidebar (its width is the divider's) */
 #vRec.has-rec .rl-hide{display:inline-flex}
