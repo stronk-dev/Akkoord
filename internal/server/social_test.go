@@ -179,6 +179,19 @@ func TestSocialEventsAndJam(t *testing.T) {
 		t.Fatal(code)
 	}
 	p, _, raw = sceneOf(t, kees, ev.ID)
+	var personal []store.MyEvent
+	if code := kees.do("GET", "/api/me/agenda?from="+today+"&to="+today, nil, &personal); code != 200 {
+		t.Fatal(code)
+	}
+	seenJam := false
+	for _, a := range personal {
+		if a.ID == ev.ID && a.Source == "scene" && a.Place == "" && a.Slug == "" {
+			seenJam = true
+		}
+	}
+	if !seenJam {
+		t.Fatalf("missing guest commitment: %+v", personal)
+	}
 	if p.Mine == nil || p.Mine.Status != "going" || p.Event.Address != "Kerkstraat 1" {
 		t.Fatalf("kees moved up and sees the address: %s", raw)
 	}

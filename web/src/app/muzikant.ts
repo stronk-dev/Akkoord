@@ -1,3 +1,4 @@
+import { viewSwitch } from './regionmap.ts';
 // The Muzikantkaart (DESIGN §6.6, docs/social/01 §2.4): one per account, off
 // by default, edited in Ik → Muzikantkaart (/ik/muzikantkaart). Others who
 // are signed in see it in social places (Scene → Muzikanten, and any
@@ -31,8 +32,11 @@ export function musicianCard(c: PublicCard) {
 export async function musicianList(el: HTMLElement) {
   const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
   if (!r.ok) { el.innerHTML = ''; return }
-  el.innerHTML = r.j.length ? `<ul class="tkcards" id="mkList">${r.j.map(c => `<li>${musicianCard(c)}</li>`).join('')}</ul>`
-    : '<p class="small" id="mkList">Nog niemand heeft een Muzikantkaart aangezet.</p>';
+  if (!r.j.length) { el.innerHTML = '<p class="small" id="mkList">Nog niemand heeft een Muzikantkaart aangezet.</p>'; return }
+  el.innerHTML = '<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>';
+  viewSwitch(el.querySelector<HTMLElement>('#mkViews')!, r.j, (_, region) => {
+    el.querySelector('#mkList')!.innerHTML = r.j.filter(c => !region || c.region === region).map(c => `<li>${musicianCard(c)}</li>`).join('');
+  });
 }
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);

@@ -403,7 +403,7 @@ try {
   await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rcp.x, y: rcp.y, button: 'right', buttons: 0, clickCount: 1 }); await sleep(300);
   check((await A.ev(`return document.querySelector('.ctx')?.innerText||''`)).includes('Op setlijst'), 'context menu on a song');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Op setlijst')).click()`); await sleep(500);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Ctx set')).click()`);
+  await A.ev(`[...document.querySelectorAll('.choose [data-choice]')].find(b=>b.textContent.includes('Ctx set')).click()`);
   check(await A.until(`return (await (await fetch('/api/setlists/${ctxSet}')).json()).items.some(i=>i.song===${id})`), 'context menu: song added to a setlist');
   await A.click('.ptabs [data-tab=text]'); await sleep(200);
 

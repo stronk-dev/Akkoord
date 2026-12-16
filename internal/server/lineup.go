@@ -384,10 +384,24 @@ func (s *server) listLeerlijsten(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Member      int64 `json:"member"`
-		Predecessor int64 `json:"predecessor"`
+		Member      int64  `json:"member"`
+		Predecessor int64  `json:"predecessor"`
+		Song        *int64 `json:"song"`
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Song != nil {
+		if err := s.st.AssignLearnSong(r.Context(), member(r), req.Member, *req.Song); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, 404, "unknown song or member")
+			} else {
+				serverErr(w, err)
+			}
+			return
+		}
+		s.lineupChanged(r)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	l, err := s.st.MakeLearnList(r.Context(), member(r), req.Member, req.Predecessor)

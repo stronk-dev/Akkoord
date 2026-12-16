@@ -25,7 +25,7 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
   const from = new Date(), to = new Date(); from.setDate(from.getDate() - 7); to.setMonth(to.getMonth() + 3);
   const rooms = await Promise.all(r.j.map(async x => (await api<Room>('GET', `/api/rooms/${x.id}?from=${iso(from)}&to=${iso(to)}`)).j ?? x));
   if (!el.isConnected) return;
-  el.innerHTML = `<h4>Gedeelde oefenruimte</h4>
+  el.innerHTML = `<h4>Gedeelde oefenruimte</h4><a href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>
     <p class="small">Een ruimte die jullie met andere banden huren: de maandhuur verdeeld naar afgesproken deel, en een agenda wie wanneer speelt. Een andere band komt erbij met een code die jij aan een lid van die band geeft.</p>
     ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : ''}
     <div class="row">

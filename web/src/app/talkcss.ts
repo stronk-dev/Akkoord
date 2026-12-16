@@ -86,7 +86,7 @@ const CSS = `
   .ritem{padding:8px;gap:6px 8px}
   .ritem>.rmain{display:contents}
   .ritem .rtitle{grid-column:2;align-self:center;gap:4px}
-  .ritem :is(.rctl,.rnotes,.rnote){grid-column:1/-1;min-width:0}
+  .ritem :is(.rctl,.rnotes,.rnote,.jlinks){grid-column:1/-1;min-width:0}
   .rctl .rmin{margin-right:auto;white-space:nowrap}
   .rctl:has(select) .rmin{margin:0}
   .rctl select{flex:1 1 calc(100% - 100px);min-width:102px;max-width:calc(100% - 98px)}

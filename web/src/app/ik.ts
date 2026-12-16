@@ -62,6 +62,7 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
   const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
+    { label: 'Account', icon: 'key', hint: 'Inloggen, apparaten en herstel', run: () => nav('/ik/account') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
     { label: 'Probleem melden', icon: 'flag', hint: 'Naar de beheerder van deze server', run: () => reportProblem() },
     { label: 'Wat is nieuw', icon: 'star', hint: news ? 'Nieuw sinds je laatst keek' : 'Wat er veranderd is in Akkoord', dot: news, run: () => nav('/nieuw') },

@@ -222,6 +222,25 @@ func eventErr(w http.ResponseWriter, err error) {
 	serverErr(w, err)
 }
 
+// Resolve a moved event from an older link, within this workspace.
+func (s *server) getPlannerEvent(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, 403, "forbidden")
+		return
+	}
+	ev, err := s.st.Event(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	writeJSON(w, 200, ev)
+}
+
 func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 	var req eventReq
 	if !readJSON(w, r, &req) {

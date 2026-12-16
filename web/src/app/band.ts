@@ -36,7 +36,7 @@ interface Band { id: number; name: string; bio: string; logo?: number; second_li
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
 const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podium' };
 /** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
-const SECTION_TAB: Record<string, BandTab> = { kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
+const SECTION_TAB: Record<string, BandTab> = { uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
 
 let members: Member[] = [];
@@ -144,8 +144,8 @@ function gallery(id: number) {
 
 function memberRows(id: number) {
   const on = online();
-  return members.map(m => `<li data-mid="${m.id}"><span class="mem">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
-      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></span>
+  return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="Profiel van ${esc(m.name)}">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
+      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></button>
     <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
     ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
 }
@@ -223,11 +223,14 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     <div id="requests" aria-live="polite" hidden></div>
     <div id="approvals" aria-live="polite" hidden></div>
     <div id="reclaims" aria-live="polite" hidden></div>
-    <h3>Leden</h3>
-    <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
+    <div class="jhead"><h3>Leden</h3><div class="jlinks">
+      <a class="btn sm" href="/band/leerlijst">Leerlijsten</a>
+      <a class="btn sm lidonly" href="/band/leden#uitnodigen">${icon('plus')} Uitnodigen</a>
+    </div></div>
+    <p class="small">Open een profiel via de naam. Houd ingedrukt of klik rechts voor meer acties.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
     <ul class="members">${memberRows(me.id)}</ul>
     <section id="lnPrikbord" class="lnprik" hidden></section>
-    <div class="lidonly"><h3>Iemand uitnodigen</h3>
+    <div class="lidonly" id="uitnodigen"><h3>Iemand uitnodigen</h3>
     <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
       `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
     <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
@@ -332,7 +335,10 @@ function memberPanel(m: Member) {
     <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${tierPill(m.tier, true)}</div>
     <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
     <h3>Rollen</h3><p>${m.roles?.length ? esc(m.roles.join(', ')) : '<span class="small">Nog geen rollen</span>'}</p>
-    ${me ? '<div class="row"><a class="btn" href="/ik">Mijn profiel bewerken</a></div>' : ''}</div>`;
+    <div class="jlinks">
+      ${me ? '<a class="btn" href="/ik">Mijn profiel bewerken</a>' : ''}
+      ${tier()==='lid' && (!m.tier || ['lid','invaller'].includes(m.tier)) ? `<a class="btn" href="/band/leden?voor=${m.id}#leerlijst">Leerlijst maken</a>` : ''}
+    </div></div>`;
   b.onclick = e => { if ((e.target as HTMLElement).closest('a[href="/ik"]')) { e.preventDefault(); nav('/ik') } };
   b.onchange = null; b.onsubmit = null; b.oninput = null;
 }
@@ -404,6 +410,8 @@ export function initBand() {
     const t = e.target as HTMLElement;
     if (t.closest('#kronAll')) { kronAll = true; kroniekPane($('bKron')); return }
     const card = t.closest<HTMLElement>('.mcard');
+    const person = (e.target as Element).closest<HTMLElement>('[data-person]');
+    if (person) { const m = members.find(x=>x.id===Number(person.dataset.person)); if (m) memberPanel(m); return }
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }

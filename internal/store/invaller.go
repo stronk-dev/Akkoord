@@ -580,6 +580,7 @@ func (s *Store) sweepInval(ctx context.Context) {
 
 // InvalQuestion is a question as the person asked sees it ("Kan jij op 21 dec?").
 type InvalQuestion struct {
+	EventState string `json:"-"`
 	ID         int64  `json:"id"`   // the request
 	Kind       string `json:"kind"` // invaller | jam
 	Band       string `json:"band"`
@@ -609,7 +610,7 @@ func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion
 	if s.MinorAccount(ctx, acct) {
 		return out, nil
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, q.kind, w.name, q.instrument, q.day, q.part, coalesce(e.start, ''), coalesce(e.kind, ''), coalesce(e.place, ''),
+	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, q.kind, w.name, q.instrument, coalesce(e.day,q.day), coalesce(e.part,q.part), coalesce(e.state,''),coalesce(e.start, ''), coalesce(e.kind, ''), coalesce(e.place, ''),
 		q.region, coalesce(q.event_id, 0), coalesce(se.rules, ''), q.note, q.last_minute, k.answer, k.picked, coalesce(k.conv_id, 0), q.workspace_id
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id
 		LEFT JOIN events e ON e.id = q.event_id LEFT JOIN social_events se ON se.event_id = q.event_id
@@ -624,7 +625,7 @@ func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion
 	var all []row
 	for rows.Next() {
 		var x row
-		if err := rows.Scan(&x.q.ID, &x.q.Kind, &x.q.Band, &x.q.Instrument, &x.q.Day, &x.q.Part, &x.q.Start, &x.q.EventKind, &x.q.Place, &x.q.Region, &x.q.Event,
+		if err := rows.Scan(&x.q.ID, &x.q.Kind, &x.q.Band, &x.q.Instrument, &x.q.Day, &x.q.Part, &x.q.EventState, &x.q.Start, &x.q.EventKind, &x.q.Place, &x.q.Region, &x.q.Event,
 			&x.q.Rules, &x.q.Note, &x.q.LastMinute, &x.q.Answer, &x.q.Picked, &x.q.Conv, &x.ws); err != nil {
 			rows.Close()
 			return nil, err

@@ -1,3 +1,4 @@
+import { eventPath } from './destinations.ts';
 // Opnames: session recordings of rehearsals and gigs. Upload a recorder's file
 // for a date (chunked and resumable) or record in the browser, let the browser
 // propose chapters (the songs) and skips (the talking in between), adjust them
@@ -21,7 +22,7 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
+import { $, esc, api, app, owner, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -123,7 +124,7 @@ const toasted = new Set<number>(); // batches announced by a toast in this tab
 const dayEvents = new Map<string, EvInfo[]>();
 let editing = false; // the editor (recstudio.ts) is open for cur
 /** The upload form: the file(s) and what they are (kind '' : still to ask); song and kind come preset from a song's panel. */
-interface NewForm { day: string; file: File | null; files?: File[]; manualDay?: boolean; manualEvent?: boolean; kind: Kind | ''; song: number; own?: boolean; name?: string; labels?: string[] }
+interface NewForm { day: string; file: File | null; files?: File[]; manualDay?: boolean; manualEvent?: boolean; event?: number; kind: Kind | ''; song: number; own?: boolean; name?: string; labels?: string[] }
 let newForm: NewForm | null = null;
 let zoom = 1, viewStart = 0;
 let idleT = 0; // position shown for a recording the player is not playing
@@ -874,8 +875,9 @@ async function fillFormEvents() {
   sel.innerHTML = eventOptions([]);
   const evs = await eventsOn(day);
   if (!f.isConnected || input.value !== day) return;
-  sel.innerHTML = eventOptions(evs, evs.length === 1 ? evs[0].id : undefined);
-  if (evs.length === 1 && evs[0].part) (f.elements.namedItem('part') as HTMLSelectElement).value = evs[0].part;
+  const selected = newForm?.manualEvent ? evs.find(e => e.id === newForm?.event) : evs.length === 1 ? evs[0] : undefined;
+  sel.innerHTML = eventOptions(evs, selected?.id);
+  if (selected?.part) (f.elements.namedItem('part') as HTMLSelectElement).value = selected.part;
 }
 
 function uploadingHtml(r: Rec) {
@@ -937,7 +939,7 @@ function playerHtml(r: Rec) {
   const t = now();
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
-    r.event_kind ? `<a href="/planner/${r.day.slice(0, 7)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
+    r.event_kind ? `<a href="${eventPath(r.day,r.event)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
     r.duration ? clock(r.duration) : '', r.uploaded_by ? `door ${esc(r.uploaded_by)}` : ''].filter(Boolean);
   const playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
   const sh = shortOf(r), prop = proposals.get(r.id);
@@ -1530,7 +1532,7 @@ function bind() {
     }
     if (t.id === 'rResume' && cur && t.files?.[0]) { resume(cur, t.files[0]); return }
     if (t.name === 'day' && newForm) { newForm.manualDay = true; newForm.manualEvent = false; newForm.day = t.value; fillFormEvents(); return }
-    if (t.name === 'event' && newForm) { newForm.manualEvent = true; return }
+    if (t.name === 'event' && newForm) { newForm.manualEvent = true; newForm.event = Number(t.value); return }
     if (t.name === 'song' && newForm) { newForm.song = +t.value || 0; return }
     if (t.id === 'rSpeed') { P.setSpeed(+t.value); return }
     if (t.id === 'rAll') { P.setAll(t.checked); drawMain(); return }
@@ -2095,24 +2097,29 @@ async function shareToSpace(anchor: HTMLElement, r: Rec) {
   if (!sp.ok) { toast('Dat lukte niet.'); return }
   const chans = (await Promise.all(sp.j.map(async s => {
     const c = await api<{ id: number; title: string }[]>('GET', `/api/convs?space=${s.id}&kind=channel`, undefined, true);
-    return c.ok ? c.j.map(x => ({ id: x.id, label: `${s.name} · ${x.title}` })) : [];
+    return c.ok ? c.j.filter(x => !(x as {archived_at?:number}).archived_at).map(x => ({ id: x.id, label: `${s.name} · ${x.title}` })) : [];
   }))).flat();
-  if (!chans.length) { toast('Je band zit nog in geen gedeelde ruimte met een andere band (Overleg, Ruimtes).', 5000); return }
+  if (!chans.length) {
+    actToast('Er is nog geen gedeelde ruimte met een actief kanaal.', [{ label: 'Ruimte maken', run: () => nav('/overleg/ruimte/nieuw?take='+r.id) }], 15000);
+    return;
+  }
   const d = document.createElement('dialog');
-  d.id = 'rXshare';
+  d.id = 'rXshare'; d.className = 'dlg';
   d.innerHTML = `<form method="dialog" class="rReviewBody"><h2>${icon('space')} ${esc(takeLine(nameOf(r)))} delen met andere band</h2>
     ${pillsOf(r, ['uploader'])}
     <p class="small">Alleen deze take gaat mee, als kaart om te beluisteren en te bespreken. De bron, andere nummers en de tekst blijven in de band.</p>
-    <label class="small">Waar? <select name="c">${chans.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}</select></label>
+    <label class="small">Waar? <select name="c" required><option value="">Kies een ruimte en kanaal…</option>${chans.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}</select></label>
     <label class="small">Bericht (mag leeg) <input name="t" maxlength="500"></label>
-    <div class="row"><button class="pri" value="ok">${icon('share')} Delen</button><button value="">Annuleren</button></div></form>`;
+    <div class="row"><button class="pri" value="ok">${icon('share')} Delen</button><button value="" formnovalidate>Annuleren</button><button value="new" formnovalidate>Nieuwe ruimte…</button></div></form>`;
   document.body.append(d);
   d.onclose = async () => {
     const ok = d.returnValue === 'ok', f = d.querySelector('form')!, conv = +(f.elements.namedItem('c') as HTMLSelectElement).value, text = (f.elements.namedItem('t') as HTMLInputElement).value.trim();
     d.remove();
-    if (!ok) return;
+    if (d.returnValue==='new') { nav('/overleg/ruimte/nieuw?take='+r.id); return }
+    if (!ok || !conv) return;
     const res = await api('POST', `/api/convs/${conv}/messages`, { text, card: { kind: 'recording', id: r.id } });
-    toast(res.ok ? 'Gedeeld in de ruimte.' : 'Delen lukte niet: alleen een gepubliceerde take mag de band uit.', 5000, res.ok ? 'nod' : undefined);
+    if (res.ok) actToast('Gedeeld in de ruimte.',[{label:'Open gesprek',run:()=>nav('/overleg/'+conv)}]);
+    else toast('Delen lukte niet. Controleer de rechten en de ruimte.',5000,'shake');
   };
   void anchor;
   d.showModal();
@@ -2145,7 +2152,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
     await openNight(night, false, { edit, rec, group, t: t !== null ? +t : undefined }); return;
   }
   if (id === null && !await flushRecording()) return;
-  if (id === null && q.get('dag')) { cur = null; nightCur = null; newForm = { day: q.get('dag')!, file: null, kind: 'session', song: 0 }; void checkPend() }
+  if (id === null && q.get('dag')) { cur = null; nightCur = null; newForm = { day: q.get('dag')!, event: Number(q.get('event')), manualEvent: q.has('event'), file: null, kind: 'session', song: 0 }; void checkPend() }
   // From a song's panel (/opnames?nieuw=home&liedje=5): that song preset, the kind asked (or preset by a Sporen button).
   else if (id === null && q.has('nieuw')) {
     const k = q.get('nieuw') as Kind;
@@ -2158,6 +2165,11 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = 'Opname toevoegen · Akkoord'; else pageTitle();
   drawList(); drawMain();
+  if (q.get('delen')==='1' && id && cur?.id===id && cur.visibility==='band' && (cur.take || isLoose(cur) && mayLeave(cur))) {
+    history.replaceState(history.state,'','/opnames/'+id);
+    const anchor = document.querySelector<HTMLElement>('#rMain [data-a=xshare]');
+    if (anchor) void shareToSpace(anchor,cur);
+  }
 }
 
 const CSS = `${EDITION_CSS}${TRACKS_CSS}

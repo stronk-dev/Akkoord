@@ -194,6 +194,14 @@ func alertOf(n store.BandNotice) *Alert {
 	default:
 		return nil
 	}
+	if (n.Kind == "event" || n.Kind == "scene-inval" && n.What == "kan") && n.Event > 0 {
+		a.Path += "?event=" + strconv.FormatInt(n.Event, 10)
+		if n.Kind == "scene-inval" && n.Request > 0 {
+			a.Path += "&vraag=" + strconv.FormatInt(n.Request, 10)
+		}
+	} else if n.Kind == "scene-inval" && n.Request > 0 && n.What != "kan" {
+		a.Path += "?vraag=" + strconv.FormatInt(n.Request, 10)
+	}
 	if n.HomeSlug != "" && n.ID > 0 {
 		a.Path = "/b/" + n.HomeSlug + a.Path
 	}

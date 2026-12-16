@@ -930,7 +930,7 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(n.event_id, 0), n.what, n.count, n.day, n.band_name, coalesce(n.post_id, 0),
+	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, n.band_name, coalesce(n.post_id, 0),
 		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, '')
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
 		WHERE n.account_id = ? ORDER BY n.id DESC LIMIT 60`, acct)

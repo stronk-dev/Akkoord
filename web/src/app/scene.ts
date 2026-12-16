@@ -1,3 +1,5 @@
+import { viewSwitch } from './regionmap.ts';
+import { eventPath } from './destinations.ts';
 // The scene (the Scene rail item, sceneview.ts): the hub agenda of events bands share beyond
 // themselves, and an event's page with RSVPs; for an open jam also signups
 // per instrument, the voted song pool (chords + scat), the suggested
@@ -99,24 +101,28 @@ async function showAgenda(main: HTMLElement) {
   if (regionFilter && !regions.some(x => x.id === regionFilter)) regionFilter = '';
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter));
-    const followed = shown.filter(i => i.followed), rest = shown.filter(i => !i.followed);
-    const li = (i: Item) => `<li><a href="/scene/${i.id}" data-ev="${i.id}">
-      <span class="scdate"><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
-      <span><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><br><span class="small">${esc([longDay(i.day) + (i.start ? ' ' + i.start : ''), i.region_name || i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span></span>
-      <span class="small">${i.mine ? `<span class="scpill ${i.mine === 'going' ? 'going' : ''}">${esc(i.mine === 'going' ? 'Je gaat' : i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span> ` : ''}${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></a></li>`;
-    wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
-      + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
-      + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de planner.'}</p>` : '');
+    viewSwitch(wrap.querySelector<HTMLElement>('#scViews')!, shown, (_, region) => {
+      const local = region ? shown.filter(i => i.region === region) : shown;
+      const followed = local.filter(i => i.followed), rest = local.filter(i => !i.followed);
+      const li = (i: Item) => `<li><a href="/scene/${i.id}" data-ev="${i.id}">
+        <span class="scdate"><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
+        <span><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><br><span class="small">${esc([longDay(i.day) + (i.start ? ' ' + i.start : ''), i.region_name || i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span></span>
+        <span class="small">${i.mine ? `<span class="scpill ${i.mine === 'going' ? 'going' : ''}">${esc(i.mine === 'going' ? 'Je gaat' : i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span> ` : ''}${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></a></li>`;
+      wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
+        + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
+        + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de planner.'}</p>` : '');
+    });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
   };
   main.innerHTML = `<header>${icon('calendar')}<h2>Scene-agenda</h2></header>
     <div class="tkpanel scwrap" id="scAgenda">
       <p class="small">Wat bands op deze server delen: optredens, open jams en open repetities. Alleen voor wie is ingelogd. Bands die je volgt staan bovenaan; niemand ziet wie wie volgt.</p>
+      <nav class="jlinks"><a href="/ik/agenda">Mijn agenda</a><a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
       <div class="scfilter" role="group" aria-label="Soort">
         ${[['', 'Alles'], ['gig', 'Optredens'], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
         ${regions.length ? `<label class="small">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option value="${esc(x.id)}"${x.id === regionFilter ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
       </div>
-      <div id="scList"></div>
+      <div id="scViews"></div><div id="scList"></div>
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
   wrap.onclick = e => {
@@ -168,7 +174,7 @@ async function showEvent(main: HTMLElement, id: number) {
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
       <div class="scfacts">
-        <div><b>${esc(when(e))}</b></div>
+        <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Planner</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>

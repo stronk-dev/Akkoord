@@ -133,21 +133,24 @@ func (s *Store) ResolveBand(ctx context.Context, acct int64, kind string, id int
 // MyEvent is a planner event of one of the account's bands, for the
 // person's own combined agenda (never shown to a band).
 type MyEvent struct {
-	ID    int64  `json:"id"`
-	Day   string `json:"day"`
-	Part  string `json:"part"`
-	Kind  string `json:"kind"`
-	Start string `json:"start,omitempty"`
-	Place string `json:"place,omitempty"`
-	Band  string `json:"band"`
-	Slug  string `json:"slug"`
-	State string `json:"state"` // voorstel | optie | bevestigd | geschrapt
+	Source  string `json:"source,omitempty"`
+	Request int64  `json:"request,omitempty"`
+	Tier    string `json:"tier,omitempty"`
+	ID      int64  `json:"id"`
+	Day     string `json:"day"`
+	Part    string `json:"part"`
+	Kind    string `json:"kind"`
+	Start   string `json:"start,omitempty"`
+	Place   string `json:"place,omitempty"`
+	Band    string `json:"band"`
+	Slug    string `json:"slug"`
+	State   string `json:"state"` // voorstel | optie | bevestigd | geschrapt
 }
 
 // MyAgenda lists the events of all the account's bands between from and to
 // (YYYY-MM-DD, inclusive), by day.
 func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
 		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden') ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
@@ -158,12 +161,64 @@ func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]My
 	out := []MyEvent{}
 	for rows.Next() {
 		var a MyEvent
-		if err := rows.Scan(&a.ID, &a.Day, &a.Part, &a.Kind, &a.Start, &a.Place, &a.Band, &a.Slug, &a.State); err != nil {
+		if err := rows.Scan(&a.ID, &a.Day, &a.Part, &a.Kind, &a.Start, &a.Place, &a.Band, &a.Slug, &a.State, &a.Tier); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	// Only the account's own accepted RSVPs. Never join through to a host's
+	// private planner fields. A band member's own event wins over its RSVP.
+	guests, err := s.DB.QueryContext(ctx, `SELECT e.id,e.day,e.part,se.hub_kind,coalesce(e.start,''),w.name,e.state
+ FROM event_rsvps r JOIN events e ON e.id=r.event_id JOIN workspaces w ON w.id=e.workspace_id
+ JOIN social_events se ON se.event_id=e.id
+ WHERE r.account_id=? AND r.status='going' AND e.day BETWEEN ? AND ?`, acct, from, to)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[int64]bool{}
+	for _, a := range out {
+		seen[a.ID] = true
+	}
+	for guests.Next() {
+		a := MyEvent{Source: "scene"}
+		if err := guests.Scan(&a.ID, &a.Day, &a.Part, &a.Kind, &a.Start, &a.Band, &a.State); err != nil {
+			guests.Close()
+			return nil, err
+		}
+		if !seen[a.ID] {
+			out = append(out, a)
+		}
+	}
+	if err := guests.Close(); err != nil {
+		return nil, err
+	}
+	if err := guests.Err(); err != nil {
+		return nil, err
+	}
+	qs, err := s.InvalQuestions(ctx, acct)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range qs {
+		if q.Picked && q.Kind == "invaller" && q.Day >= from && q.Day <= to && q.EventKind != "" {
+			out = append(out, MyEvent{Source: "invaller", Request: q.ID, Day: q.Day, Part: q.Part, Start: q.Start, Kind: q.Instrument, Place: q.Place, Band: q.Band, State: q.EventState})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Day != b.Day {
+			return a.Day < b.Day
+		}
+		if a.Part != b.Part {
+			return a.Part == "middag"
+		}
+		return a.Start < b.Start
+	})
+	return out, nil
 }
 
 // BandNotice is a notice of one of the account's bands (the shared bell).

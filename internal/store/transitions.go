@@ -669,6 +669,31 @@ const learnCols = `SELECT l.id, l.member_id, m.display_name, coalesce(b.display_
 	(SELECT count(*) FROM learn_items i JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL WHERE i.list_id = l.id AND i.done_at IS NOT NULL)
 	FROM learn_lists l JOIN members m ON m.id = l.member_id AND m.removed_at IS NULL LEFT JOIN members b ON b.id = l.made_by LEFT JOIN events e ON e.id = l.event_id`
 
+// AssignLearnSong appends one song, preserving privately checked items,
+// the existing share preference and predecessor. Retries are idempotent.
+func (s *Store) AssignLearnSong(ctx context.Context, by Member, member, song int64) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		ws := by.Workspace.ID
+		var ok int
+		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM members m JOIN songs s ON s.workspace_id=m.workspace_id
+ WHERE m.workspace_id=? AND m.id=? AND m.removed_at IS NULL AND m.tier IN ('lid','invaller')
+ AND s.id=? AND s.deleted_at IS NULL AND s.version_of IS NULL`, ws, member, song).Scan(&ok); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO learn_lists(workspace_id,member_id,made_by,created_at)
+ VALUES (?,?,?,?) ON CONFLICT(member_id) DO NOTHING`, ws, member, by.ID, nowMS()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO learn_items(list_id,song_id,pos)
+ SELECT l.id,?,coalesce((SELECT max(pos)+1 FROM learn_items WHERE list_id=l.id),0) FROM learn_lists l
+ WHERE l.workspace_id=? AND l.member_id=? ON CONFLICT(list_id,song_id) DO NOTHING`, song, ws, member)
+		return err
+	})
+}
+
 func scanLearn(row interface{ Scan(...any) error }) (LearnList, error) {
 	var l LearnList
 	var done int
@@ -1246,7 +1271,9 @@ type ChronEntry struct {
 func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 	var out []ChronEntry
 	day := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }
-	add := func(ms int64, kind, text string) { out = append(out, ChronEntry{Day: day(ms), Kind: kind, Text: text, at: ms}) }
+	add := func(ms int64, kind, text string) {
+		out = append(out, ChronEntry{Day: day(ms), Kind: kind, Text: text, at: ms})
+	}
 	type row struct {
 		ms   int64
 		a, b string

@@ -1,3 +1,4 @@
+import { revealRequest } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
 // UX §4x, docs/DISCOVERY.md §2 items 3 and 7). Four places, one module:
 //
@@ -175,6 +176,7 @@ export async function showQuestions(el: HTMLElement) {
   if (!r.ok || !r.j.length) { el.hidden = true; el.innerHTML = ''; return }
   el.hidden = false;
   el.innerHTML = `<div class="ivqs" id="ivQs">${r.j.map(questionHtml).join('')}</div>`;
+  revealRequest(el, 'q');
   el.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-iv]');
     if (!b) return;
@@ -286,6 +288,7 @@ async function loadSlot(el: HTMLElement, id: number) {
   }
   state.set(id, st);
   drawSlot(el, id);
+  revealRequest(el, 'req');
 }
 
 function answerRow(q: Req, a: Answer, res: BandRes) {

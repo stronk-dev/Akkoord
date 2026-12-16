@@ -1,3 +1,4 @@
+import { eventPath } from './destinations.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green when every required role is
 // covered by someone who can. Rehearsals and gigs are planned on a part and
@@ -248,12 +249,12 @@ function partHtml(day: string, part: Part) {
     : plan.required.length
       ? `<p class="small">Mist: <b>${esc(c.missing.join(', '))}</b>${c.maybeCovers.length ? ` (misschien wel: ${esc(c.maybeCovers.join(', '))})` : ''}</p>`
       : `<p class="small">${c.can} van ${c.total} kunnen.</p>`;
-  const evs = eventsOf(day, part).map(e => deleting?.id === e.id ? `<div class="plev" role="status">
+  const evs = eventsOf(day, part).map(e => deleting?.id === e.id ? `<div class="plev" role="status" data-ev="${e.id}">
     <strong>${KIND_NL[e.kind]} · ${esc(e.start || e.part)}</strong>
     <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
-      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <b>${icon('calendar')} ${KIND_NL[e.kind]}</b>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
+      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
       <div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
@@ -308,6 +309,14 @@ function drawDay() {
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
     ${PARTS.map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
+  // A link lands on the actual appointment before availability and other
+  // bookings. Move the card rather than cloning its forms or action IDs.
+  const target = Number(new URLSearchParams(location.search).get('event'));
+  const selected = b.querySelector<HTMLElement>(`.plev[data-ev="${target}"]`);
+  if (selected) {
+    b.querySelector('.plday')!.prepend(selected);
+    selected.insertAdjacentHTML('afterbegin',`<span class="small">${esc(PART_NL[plan.events.find(e=>e.id===target)!.part])}</span>`);
+  }
   dayRecordings($('plRecs'), d);
   fillAgendaSlots(b);
   fillCosts(b);
@@ -435,8 +444,29 @@ export async function showPlanner(m: string | null) {
   if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
   drawAll();
   setBadge(0);
+  const url = location.href, q = new URLSearchParams(location.search);
+  const target = Number(q.get('event'));
   await Promise.all([load(true), loadSetlists()]);
+  if (location.href !== url) return;
   drawAll();
+  if (!Number.isSafeInteger(target) || target <= 0 || !app.me || editing) return;
+  let event = plan.events.find(x => x.id === target);
+  if (!event) {
+    // The date on an older notification may no longer be the event's month.
+    const r = await api<Ev>('GET', `/api/planner/events/${target}`, undefined, true);
+    if (location.href !== url) return;
+    if (!r.ok) { toast(r.status === 404 ? 'Deze afspraak bestaat niet meer.' : 'Afspraak laden lukte niet.'); return }
+    month = r.j.day.slice(0,7);
+    await load();
+    if (location.href !== url) return;
+    event = plan.events.find(x => x.id === target);
+    drawAll();
+    if (!event) { toast('Afspraak laden lukte niet.'); return }
+  }
+  history.replaceState(history.state, '', eventPath(event.day, target, Number(q.get('vraag'))));
+  openDayPanel(event.day);
+  const card = document.querySelector<HTMLElement>(`.plev[data-ev="${target}"]`);
+  if (card) { card.tabIndex = -1; card.focus({preventScroll:true}); card.scrollIntoView({block:'start'}) }
 }
 
 function go(m: string) {

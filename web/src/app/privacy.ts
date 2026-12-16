@@ -42,7 +42,7 @@ export async function showPrivacy(el: HTMLElement) {
     <label class="pvsw"><input type="checkbox" id="pvFind"${p.findable ? ' checked' : ''}${p.minor ? ' disabled' : ''}> <span><b>Vindbaar op de bandkaart</b><br><span class="small">Op de kaart van je bands in de bandgids (als je band daarin staat) met je naam en instrument, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.</span></span></label>
     <h3>In je band</h3>
     <label class="pvsw"><input type="checkbox" id="pvWhere"${p.show_where ? ' checked' : ''}> <span><b>Laat mijn band zien waar ik ben in Akkoord</b><br><span class="small">Bovenin zien je bandgenoten welke pagina je open hebt (een liedje, setlijst, opname of kanaal, alleen als ze dat zelf ook kunnen openen) en of je bewerkt, meespeelt, opneemt of luistert. Staat dit uit, dan zien ze alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.</span></span></label>
-    <h3>Verzoeken voor jou (${incoming.length})</h3>
+    <h3 id="pvRequests">Verzoeken voor jou (${incoming.length})</h3>
     ${incoming.length ? `<p class="small">Bij Accepteren kies je: een gesprek met alleen jullie twee, of een gedeelde ruimte tussen jullie bands. Dit bericht staat er als eerste in.</p>` : ''}
     <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}" data-from="${esc(c.from ?? '')}" data-to="${esc(c.to)}"><div class="grow"><b>${esc(c.from ?? '')}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span><p class="pvtext">${esc(c.text)}</p></div>
       <span class="acts"><button class="sm pri" data-pv="accept" data-id="${c.id}">Accepteren</button><button class="sm" data-pv="ignore" data-id="${c.id}">Negeren</button><button class="sm danger" data-pv="block" data-id="${c.id}">Blokkeren</button></span></li>`).join('') || '<li class="small">Geen open verzoeken.</li>'}</ul>
@@ -55,6 +55,7 @@ export async function showPrivacy(el: HTMLElement) {
       <span class="acts"><button class="sm" data-pv="pushdel" data-id="${d.id}">Verwijderen</button></span></li>`).join('') || '<li class="small">Geen.</li>'}</ul>
     <h3>Geblokkeerd (${blocks.length})</h3>
     <ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>`;
+  if (location.hash === '#pvIn') document.getElementById('pvRequests')?.scrollIntoView({block:'start'});
 }
 
 async function put(body: Partial<Privacy>) {
