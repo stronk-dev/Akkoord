@@ -31,6 +31,7 @@ import (
 //	GET  /api/pleinen/{id}/log                 moderators
 //	GET  /api/pleinen/{id}/messages/{msg}/scat a song card: scat only
 //	GET  /api/pleinen/{id}/messages/{msg}/audio  a take card (a take in the hub)
+//	GET  /api/pleinen/{id}/messages/{msg}/avatar the author's band-member picture, or the band logo (als band)
 //	GET  /api/pleinen/prefs, PUT /api/pleinen/prefs   quiet hours, the weekly digest
 //	GET  /api/pleinen/digest                   "uit je pleinen" (joined, this week)
 //	GET  /api/pleinen/hubtakes                 my band's takes in the hub (the card picker)
@@ -64,6 +65,7 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/pleinen/{id}/messages/{msg}/hide", s.auth(s.hidePleinMessage))
 	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/scat", s.auth(s.pleinScat))
 	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/audio", s.auth(s.pleinAudio))
+	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/avatar", s.auth(s.pleinAvatar))
 	mux.Handle("PUT /api/recordings/{id}/hub", s.auth(s.setHubTake))
 }
 
@@ -677,6 +679,70 @@ func (s *server) pleinAudio(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Disposition", "inline")
 	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
+}
+
+// ---------- pictures ----------
+
+// pleinPics gives each shown message of a plein its picture URL: the
+// author's band-member avatar (the hat they post as), or the band's logo
+// for a post als band. Scoped to the message, so no member or account id
+// travels; none for a deleted, hidden or blocked message.
+func (s *server) pleinPics(r *http.Request, c store.Conv, ms []store.Message) {
+	ctx := r.Context()
+	base := "/api/pleinen/" + strconv.FormatInt(c.Plein, 10) + "/messages/"
+	for i := range ms {
+		m := &ms[i]
+		if m.Deleted || m.Hidden || m.Blocked {
+			continue
+		}
+		if v := s.pleinPicVersion(ctx, *m); v > 0 {
+			m.Pic = base + strconv.FormatInt(m.ID, 10) + "/avatar?v=" + strconv.FormatInt(v, 10)
+		}
+	}
+}
+
+// pleinPicVersion: the version of a message's picture (0: none).
+func (s *server) pleinPicVersion(ctx context.Context, m store.Message) int64 {
+	if m.AsBand {
+		return s.st.LogoVersion(ctx, m.BandID)
+	}
+	return s.st.AvatarVersion(ctx, m.BandID, m.Author)
+}
+
+// pleinAvatar serves the picture of message {msg}'s author in plein {id}:
+// only to a viewer of the plein (the conversation's audience), never for a
+// message by someone the viewer blocked, or one deleted or hidden.
+func (s *server) pleinAvatar(w http.ResponseWriter, r *http.Request) {
+	ctx, me := r.Context(), member(r)
+	id, err1 := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	msgID, err2 := strconv.ParseInt(r.PathValue("msg"), 10, 64)
+	if err1 != nil || err2 != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	p, err := s.st.Plein(ctx, me, id)
+	if err != nil {
+		writeErr(w, http.StatusForbidden, "not for you")
+		return
+	}
+	msg, err := s.st.Message(ctx, me, msgID)
+	if err != nil || msg.Conv != p.Conv || msg.Deleted || msg.Hidden || msg.Blocked {
+		writeErr(w, http.StatusForbidden, "not for you")
+		return
+	}
+	var mime string
+	var b []byte
+	var v int64
+	if msg.AsBand {
+		mime, b, v, err = s.st.BandLogo(ctx, msg.BandID)
+	} else {
+		mime, b, v, err = s.st.Avatar(ctx, msg.BandID, msg.Author)
+	}
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no picture")
+		return
+	}
+	serveSocialImage(w, r, mime, b, v)
 }
 
 // ---------- live ----------

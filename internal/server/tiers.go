@@ -98,6 +98,7 @@ var aanhangRoutes = []string{
 	// CanSeeConversation); no proposing, moderating or cards.
 	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
+	"GET /api/pleinen/{id}/messages/{msg}/avatar",
 }
 
 // oudLidRoutes: what an oud-lid may call besides personalRoutes. Nothing

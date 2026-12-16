@@ -18,10 +18,10 @@
 // Bodies are plain text: convtext.ts escapes them. Who may read what is
 // decided on the server (Store.CanSeeConversation).
 
-import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, type CtxItem } from './core.ts';
+import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
-import { avatar, rememberAvatars } from './avatar.ts';
+import { avatar, picAvatar, rememberAvatars } from './avatar.ts';
 import {
   renderBody, plainBody, mentionQuery, mentionMatches, insertMention, cardFromHref, mergeMessages, clock, wrapSel, prefixLines, codeBlock, linkSel,
   dayKey, dayLabel, continues, firstUnread, LEGACY_REACTIONS, type CardRef, type Edit,
@@ -43,6 +43,7 @@ export interface Msg {
   /** Hidden by a moderator (moderated: by beheer after a report, a stub for everyone; else a plein's moderator); or written by a member you blocked (trust layer). */
   hidden?: boolean; moderated?: boolean; blocked?: boolean;
   as_band?: boolean; hidden_reason?: string; // pleinen: posted as the band; why a moderator hid it (the author sees it)
+  pic?: string; // pleinen: the author's picture (or the band logo), a message-scoped URL
 }
 export interface ConvInfo { id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number; plein?: number }
 export interface Person { id: number; name: string; band?: string; avatar?: number }
@@ -57,8 +58,9 @@ export interface ConvOpts {
   seen?: () => void;
   placeholder?: string;
   empty?: string;
-  /** Pleinen: initials only, never a picture. */
-  initials?: boolean;
+  /** Pleinen: the picture is the message's own scoped URL (m.pic: the author's
+   *  band-member picture, or the band logo als band), else initials. */
+  scopedPics?: boolean;
   /** Above the composer (a plein: "Je post als …"). */
   composerTop?: () => string;
   /** Extra fields of a new message (a plein: as_band). */
@@ -260,7 +262,7 @@ class View implements ConvView {
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
     const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
-    const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : avatar(this.o.initials ? { ...who, avatar: 0 } : who, 34);
+    const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : this.o.scopedPics ? picAvatar(m.pic ? bp(m.pic) : '', who, 34, m.as_band ? 'band' : '') : avatar(who, 34);
     const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}
       ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
     const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}`;

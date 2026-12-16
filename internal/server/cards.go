@@ -144,6 +144,9 @@ var partLabel = map[string]string{"middag": "middag", "avond": "avond"}
 
 // cards resolves the cards of messages in conversation c for the viewer.
 func (s *server) cards(r *http.Request, c store.Conv, ms []store.Message) {
+	if c.Scope == store.ScopePlein {
+		s.pleinPics(r, c, ms)
+	}
 	for i := range ms {
 		if len(ms[i].Card) == 0 || ms[i].Deleted {
 			continue
