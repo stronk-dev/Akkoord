@@ -487,7 +487,8 @@ type recView struct {
 	SourceRef *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
 	ReadOnly  bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
 	Disk      int64        `json:"disk,omitempty"`
-	Hub       bool         `json:"hub,omitempty"` // a take the band put in the hub (pleinen.go): plein cards may carry it
+	Hub       bool         `json:"hub,omitempty"`       // a take the band put in the hub (pleinen.go): plein cards may carry it
+	BandPage  string       `json:"band_page,omitempty"` // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
 }
 
 // takeRef names a take or a take's source.
@@ -513,6 +514,13 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 	}
 	v.Disk = s.diskUse(rec)
 	v.Hub = rec.Take && store.Full(m.Tier) && s.st.IsHubTake(r.Context(), m.Workspace.ID, rec.ID)
+	if rec.Take && rec.Published() && store.Full(m.Tier) {
+		if pinned, public, own := s.st.TakeMarks(r.Context(), m.Workspace.ID, rec.ID); public && own {
+			v.BandPage = "public"
+		} else if pinned {
+			v.BandPage = "bands"
+		}
+	}
 	v.ReadOnly = !s.mayEditTake(r.Context(), rec, m.ID)
 	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {
 		if src, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.Source); err == nil && src.Uploader == m.ID && src.Parent == 0 {
