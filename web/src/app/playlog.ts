@@ -64,23 +64,25 @@ export function staleSongs<S extends SongLite>(songs: S[], log: Played[], today:
 export const songKey = (i: PlayedItem) => i.song ? `#${i.song}` : `t:${i.title.trim().toLowerCase()}`;
 
 /** song 0: a los nummer, counted as a one-off by its title. */
-export interface Count { song: number; title: string; n: number; last: string }
-/** Play counts per song (once per entry), optionally only gigs or rehearsals; title is the latest snapshot. */
+export interface Count { song: number; title: string; n: number; nights: number; last: string }
+/** Play counts per song, optionally only gigs or rehearsals; title is the latest snapshot.
+ *  n counts every time it was played (a rehearsal entry filled from the recording lists each
+ *  take: three run-throughs are three); nights counts the entries it was in. */
 export function counts(log: Played[], kind?: Kind): Count[] {
   const m = new Map<string, Count>();
   for (const p of [...log].sort((a, b) => a.day.localeCompare(b.day))) {
     if (kind && p.kind !== kind) continue;
     for (const k of new Set(p.items.map(songKey))) {
-      const it = p.items.find(i => songKey(i) === k)!;
-      const c = m.get(k) ?? { song: it.song, title: it.title, n: 0, last: '' };
-      c.n++; c.title = it.title; c.last = p.day;
+      const its = p.items.filter(i => songKey(i) === k), it = its[0];
+      const c = m.get(k) ?? { song: it.song, title: it.title, n: 0, nights: 0, last: '' };
+      c.n += its.length; c.nights++; c.title = it.title; c.last = p.day;
       m.set(k, c);
     }
   }
   return [...m.values()];
 }
 export function mostPlayed(log: Played[], n = 10, kind?: Kind): Count[] {
-  return counts(log, kind).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last) || a.title.localeCompare(b.title, 'nl')).slice(0, n);
+  return counts(log, kind).sort((a, b) => b.n - a.n || b.nights - a.nights || b.last.localeCompare(a.last) || a.title.localeCompare(b.title, 'nl')).slice(0, n);
 }
 /** Current songs played the fewest times (at least once), live by default. */
 export function leastPlayed(log: Played[], songs: SongLite[], n = 5, kind: Kind | undefined = 'optreden'): Count[] {
