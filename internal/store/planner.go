@@ -794,6 +794,9 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		// Practice: drill scores and the work list move over; an open item
 		// the remaining member already has open is dropped.
 		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
+		// Personal song views (Bekijken): the remaining member's own win.
+		`INSERT OR IGNORE INTO song_views(member_id, song_id, semis, capo, updated_at)
+			SELECT ?2, song_id, semis, capo, updated_at FROM song_views WHERE member_id = ?1`,
 		// Personal collecties belong to the account (moved below when it goes).
 		`UPDATE voicing_sheets SET owner_id = ?2 WHERE owner_id = ?1`,
 		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
