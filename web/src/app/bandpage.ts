@@ -1,12 +1,14 @@
 // The band page (DESIGN §6.6): Band → Profiel, under the members. A lid sets
 // region, genres and links (plain links, never fetched or embedded), picks
-// confirmed gigs and published takes for it, and may switch on the public
-// page at /p/{slug} (off by default) with exactly what it shows. A take goes
-// Openbaar only as the band's own work, with a warning that sung words are
-// audible; everything is revocable here at any time. Every member decides
-// for themselves whether their name is on the public page.
+// confirmed gigs for it, and may switch on the public page at /p/{slug} (off
+// by default) with exactly what it shows. Takes: the editor lists only the
+// takes on the page; "Take kiezen…" searches the band's published takes, and
+// a take's own menu in Opnames puts it on or off the page (16 Dec). A take goes Openbaar only as the
+// band's own work, with a warning that sung words are audible (askPublic,
+// wherever it is switched on); everything is revocable at any time. Every
+// member decides for themselves whether their name is on the public page.
 
-import { $, api, esc, toast, tier, app } from './core.ts';
+import { api, esc, toast, tier, app } from './core.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName } from './regions.ts';
 
@@ -14,7 +16,7 @@ interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagr
 interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
 interface Gig { event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
-interface Take { id: number; name: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
+interface Take { id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
 interface Doc { page: Page; gigs: Gig[]; takes: Take[]; names: { member: number; name: string }[]; my_name: boolean; public_allowed: boolean; public_refused: string; public_url?: string }
 
 export const LINKS: [keyof Links, string, string][] = [
@@ -24,7 +26,6 @@ export const LINKS: [keyof Links, string, string][] = [
 const SHOW: [keyof PublicPage, string][] = [['bio', 'Over de band'], ['logo', 'Logo'], ['links', 'Links'], ['gigs', 'Optredens die openbaar zijn (met een .ics)'], ['takes', 'Takes die Openbaar zijn']];
 
 let doc: Doc | null = null;
-let asking = 0; // the take whose "Openbaar" is being confirmed
 
 const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -59,13 +60,13 @@ function draw(el: HTMLElement) {
       <label class="small"><input type="checkbox" data-bp="gshare"${g.shared ? ' checked' : ''}${lid ? '' : ' disabled'}> Op de bandpagina</label>
       <label class="small"><input type="checkbox" data-bp="gpub"${g.public ? ' checked' : ''}${lid ? '' : ' disabled'}> Openbaar</label></li>`).join('')}</ul>`
     : '<p class="small">Geen bevestigde optredens in de planner.</p>';
-  const takes = d.takes.length ? `<ul class="bplist" id="bpTakes">${d.takes.map(t => `<li data-take="${t.id}"><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(day(t.day))}</span></span>
-      <label class="small" data-tip="Andere bands (ingelogd) kunnen hem afspelen op jullie bandpagina"><input type="checkbox" data-bp="pin"${t.pinned ? ' checked' : ''}${lid ? '' : ' disabled'}> Vastgepind</label>
-      <label class="small"><input type="checkbox" data-bp="tpub"${t.public ? ' checked' : ''}${lid ? '' : ' disabled'}> Openbaar</label>
-      ${asking === t.id ? `<div class="bpask" id="bpAsk"><p>${icon('warn')} <b>Openbaar</b> betekent: iedereen met de link kan deze take afspelen, ook zonder account. Gezongen woorden zijn te horen. Je kunt het altijd weer uitzetten.</p>
-        <label class="check"><input type="checkbox" id="bpOwn"><span>Eigen werk / we mogen dit delen<span class="small">Geen cover zonder toestemming.</span></span></label>
-        <div class="row"><button class="sm pri" data-bp="pubok">Openbaar maken</button><button class="sm" data-bp="pubno">Annuleren</button></div></div>` : ''}</li>`).join('')}</ul>`
-    : '<p class="small">Nog geen gepubliceerde takes.</p>';
+  const takes = (d.takes.length ? `<ul class="bplist" id="bpTakes">${d.takes.map(t => `<li data-take="${t.id}"><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>
+      <span class="seg bpwho" role="group" aria-label="Wie kan hem afspelen">
+        <button type="button" data-bp="tbands" class="${t.public ? '' : 'on'}" aria-pressed="${!t.public}"${lid ? '' : ' disabled'} data-tip="Andere bands op deze server (ingelogd) kunnen hem afspelen op jullie bandpagina">Alleen ingelogde bands</button>
+        <button type="button" data-bp="tpub" class="${t.public ? 'on' : ''}" aria-pressed="${t.public}"${lid ? '' : ' disabled'} data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar</button></span>
+      ${lid ? `<button type="button" class="sm" data-bp="tdel" aria-label="Van de bandpagina halen" data-tip="Van de bandpagina halen">${icon('x')}</button>` : ''}</li>`).join('')}</ul>`
+    : `<p class="small" id="bpNoTakes">Nog geen takes op de bandpagina. Kies een gepubliceerde take, of zet er een op vanuit Opnames (het menu van de take).</p>`)
+    + (lid ? `<div class="row bptakeadd"><button type="button" class="sm" data-bp="tpick">${icon('plus')} Take kiezen…</button></div>` : '');
   const pub = !d.public_allowed ? `<p class="small" id="bpOff">${icon('lock')} ${d.public_refused === 'plan' ? 'Jullie plan heeft geen openbare bandpagina.' : 'Openbare bandpagina’s staan op deze server uit.'}</p>`
     : `<label class="check"><input type="checkbox" id="bpOn"${p.public.on ? ' checked' : ''}${lid ? '' : ' disabled'}><span>Openbare bandpagina<span class="small">Voor mensen zonder account, op een eigen adres. Nooit teksten, akkoorden, setlijsten of namen van leden (behalve wie dat zelf aanzet).</span></span></label>
       ${p.public.on ? `<p id="bpUrl">${d.public_url ? `<a href="${esc(d.public_url)}" target="_blank" rel="noopener" data-band-link>${icon('open')} ${esc(location.origin + d.public_url)}</a>` : ''}</p>
@@ -130,26 +131,96 @@ export function initBandPage(el: HTMLElement) {
       reload();
       return;
     }
-    const tk = t.closest<HTMLElement>('[data-take]');
-    if (tk && (t.dataset.bp === 'pin' || t.dataset.bp === 'tpub')) {
-      const x = { id: +tk.dataset.take! };
-      if (t.dataset.bp === 'tpub' && t.checked) { t.checked = false; asking = x.id; draw(el); return } // confirm first
-      const body = t.dataset.bp === 'pin' ? { pinned: t.checked } : { public: false };
-      const r = await api('PUT', `/api/band/page/takes/${x.id}`, body);
-      if (!r.ok) toast('Lukte niet.', 4000, 'shake'); else if (t.dataset.bp === 'tpub') toast('Niet meer openbaar. De link werkt niet meer.', 4000);
-      reload();
-    }
   });
   el.addEventListener('click', async e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bp=pubok],[data-bp=pubno]');
-    if (!b || !doc) return;
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-bp=tpick],[data-bp=tbands],[data-bp=tpub],[data-bp=tdel]');
+    if (!b || !doc || b.disabled) return;
     e.preventDefault();
-    if (b.dataset.bp === 'pubno') { asking = 0; draw(el); return }
-    if (!$<HTMLInputElement>('bpOwn').checked) { toast('Vink eerst aan dat het eigen werk is (of dat jullie het mogen delen).', 5000, 'shake'); return }
-    const x = { id: asking };
-    const r = await api('PUT', `/api/band/page/takes/${x.id}`, { public: true, own_work: true });
-    asking = 0;
-    toast(r.ok ? 'Openbaar. Uitzetten kan altijd.' : 'Lukte niet.', 4000, r.ok ? 'nod' : 'shake');
-    reload();
+    if (b.dataset.bp === 'tpick') { if (await pickTake(doc.takes.map(t => t.id))) reload(); return }
+    const id = +b.closest<HTMLElement>('[data-take]')!.dataset.take!, t = doc.takes.find(x => x.id === id);
+    if (!t) return;
+    if (b.dataset.bp === 'tbands') { if (t.public && await markTake(id, 'bands')) reload(); return }
+    if (b.dataset.bp === 'tpub') { if (!t.public && await markTake(id, 'public', t.name)) reload(); return }
+    if (await markTake(id, '')) reload();
+  });
+}
+
+/** Where a take stands on the band page: "" (not on it), "bands" (signed-in bands) or "public". */
+export type PageMark = '' | 'bands' | 'public';
+
+/** Puts a published take on the band page, makes it Openbaar (after askPublic) or takes it off. */
+export async function markTake(id: number, to: PageMark, name = ''): Promise<boolean> {
+  if (to === 'public' && !await askPublic(name)) return false;
+  const body = to === 'public' ? { pinned: true, public: true, own_work: true } : to === 'bands' ? { pinned: true, public: false } : { pinned: false, public: false };
+  const r = await api('PUT', `/api/band/page/takes/${id}`, body);
+  if (!r.ok) { toast(r.status === 403 ? 'Alleen leden passen de bandpagina aan.' : 'Lukte niet.', 4000, 'shake'); return false }
+  toast(to === 'public' ? 'Openbaar. Uitzetten kan altijd.' : to === 'bands' ? 'Op de bandpagina, voor ingelogde bands.' : 'Van de bandpagina gehaald. Een openbare link werkt niet meer.', 4000, to ? 'nod' : undefined);
+  return true;
+}
+
+/** The Openbaar warning: sung words are audible, own work only. Resolves true once "Eigen werk" is ticked and confirmed. */
+export function askPublic(name = ''): Promise<boolean> {
+  const back = document.activeElement as HTMLElement | null;
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'dlg'; d.id = 'bpAsk'; d.setAttribute('aria-labelledby', 'bpAskT');
+    d.innerHTML = `<form method="dialog"><h2 id="bpAskT">${icon('globe')}<span>${name ? `${esc(name)} openbaar maken` : 'Openbaar maken'}</span></h2>
+      <p>${icon('warn')} <b>Openbaar</b> betekent: iedereen met de link kan deze take afspelen, ook zonder account. Gezongen woorden zijn te horen. Je kunt het altijd weer uitzetten.</p>
+      <label class="check"><input type="checkbox" id="bpOwn"><span>Eigen werk / we mogen dit delen<span class="small">Geen cover zonder toestemming.</span></span></label>
+      <div class="dlga"><button type="button" data-bp="pubno">Annuleren</button><button class="pri" data-bp="pubok">Openbaar maken</button></div></form>`;
+    document.body.append(d);
+    let done = false;
+    const end = (v: boolean) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
+    d.querySelector<HTMLButtonElement>('[data-bp=pubno]')!.onclick = () => end(false);
+    d.querySelector('form')!.onsubmit = e => {
+      e.preventDefault();
+      if (!d.querySelector<HTMLInputElement>('#bpOwn')!.checked) { toast('Vink eerst aan dat het eigen werk is (of dat jullie het mogen delen).', 5000, 'shake'); return }
+      end(true);
+    };
+    d.onclose = () => end(false);
+    d.showModal();
+    d.querySelector<HTMLInputElement>('#bpOwn')!.focus();
+  });
+}
+
+/** "Take kiezen…": search the band's published takes (newest first) and put one on the page for signed-in bands. on: the takes already on it. */
+export function pickTake(on: number[]): Promise<boolean> {
+  const back = document.activeElement as HTMLElement | null;
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'dlg bppick'; d.id = 'bpPick'; d.setAttribute('aria-labelledby', 'bpPickT');
+    d.innerHTML = `<form method="dialog"><h2 id="bpPickT">${icon('plus')}<span>Take kiezen</span></h2>
+      <label class="dlgf"><span>Zoeken op naam, liedje of datum</span><input id="bpPickQ" type="search" maxlength="200" autocomplete="off" placeholder="bv. Lantaarn of december"></label>
+      <ul class="bppicklist" id="bpPickList" aria-live="polite"></ul>
+      <p class="small">Gekozen takes kunnen andere bands (ingelogd) afspelen op jullie bandpagina. Openbaar maken kan daarna.</p>
+      <div class="dlga"><button type="button" data-bp="pickno">Sluiten</button></div></form>`;
+    document.body.append(d);
+    const q = d.querySelector<HTMLInputElement>('#bpPickQ')!, list = d.querySelector<HTMLElement>('#bpPickList')!;
+    let done = false, seq = 0, timer = 0;
+    const end = (v: boolean) => { if (done) return; done = true; clearTimeout(timer); if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
+    const search = async () => {
+      const n = ++seq;
+      const r = await api<Take[]>('GET', `/api/band/page/takes?limit=20&q=${encodeURIComponent(q.value.trim())}`, undefined, true);
+      if (n !== seq || done) return;
+      if (!r.ok) { list.innerHTML = '<li class="small">Zoeken lukte niet.</li>'; return }
+      list.innerHTML = r.j.length ? r.j.map(t => {
+        const has = on.includes(t.id) || t.pinned || t.public;
+        return `<li><button type="button" data-pick="${t.id}"${has ? ' disabled aria-disabled="true"' : ''}><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>${has ? `<span class="small bpon">${icon('check')} Staat erop</span>` : icon('plus')}</button></li>`;
+      }).join('') : `<li class="small">${q.value.trim() ? 'Geen gepubliceerde take gevonden.' : 'Nog geen gepubliceerde takes. Publiceer er een in Opnames.'}</li>`;
+    };
+    q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(search, 150) });
+    list.addEventListener('click', async e => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pick]');
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      if (await markTake(+b.dataset.pick!, 'bands')) end(true); else b.disabled = false;
+    });
+    d.querySelector<HTMLButtonElement>('[data-bp=pickno]')!.onclick = () => end(false);
+    d.querySelector('form')!.onsubmit = e => e.preventDefault();
+    d.onclose = () => end(false);
+    d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(false) } });
+    d.showModal();
+    q.focus();
+    void search();
   });
 }

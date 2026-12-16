@@ -653,7 +653,15 @@ textarea#src:focus-visible{outline:none}
 .bplist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .bplist li{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
 .bplist .grow{flex:1 1 220px;min-width:0}.bplist audio{display:block;width:100%;margin-top:6px}
-.bpask{flex-basis:100%;display:grid;gap:8px;padding:10px;border-radius:9px;background:light-dark(#fff3e0,#2a2116)}
+.bplist .bpwho button{min-height:30px;font-size:13px;padding:0 10px;white-space:nowrap}.bplist .bpwho .ic{width:14px;height:14px}
+.bptakeadd{margin-top:8px}
+#bpAsk p .ic{width:16px;height:16px;vertical-align:-3px;color:var(--accent-text)}
+.bppicklist{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:min(46vh,360px);overflow:auto;overscroll-behavior:contain}
+.bppicklist>li.small{padding:8px 2px}
+.bppicklist button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-weight:400}
+.bppicklist button:not(:disabled):hover{border-color:var(--ink)}
+.bppicklist button .grow{flex:1;min-width:0}.bppicklist button>.ic{flex:none;width:16px;height:16px;color:var(--mut)}
+.bppicklist button:disabled{opacity:.65;cursor:default}.bppicklist .bpon{display:inline-flex;gap:4px;align-items:center;flex:none;white-space:nowrap}.bppicklist .bpon .ic{width:14px;height:14px}
 .bpshow,.mkbands{border:0;padding:0;margin:0;display:grid;gap:6px}
 #bPageBox .form,#ikCard .form{max-width:560px}
 .mkcard{display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1}.mkcard .grow{min-width:0}

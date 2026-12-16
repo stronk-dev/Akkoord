@@ -119,7 +119,7 @@ Found a security problem? Report it privately, as described in [SECURITY.md](SEC
 
 ## Support
 
-Akkoord is free and belongs to everyone. If it helps your band and you want to support its development, you can sponsor the maintainer through [GitHub Sponsors](https://github.com/sponsors/stronk-dev). Liberapay is planned (see [.github/FUNDING.yml](.github/FUNDING.yml)).
+Akkoord is free and belongs to everyone. If it helps your band and you want to support its development, you can sponsor the maintainer through [GitHub Sponsors](https://github.com/sponsors/stronk-dev). You can also give through [Liberapay](https://liberapay.com/stronk).
 
 Donations pay for the software. If you use someone else's Akkoord server, questions about that server go to its admin.
 

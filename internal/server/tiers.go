@@ -125,7 +125,7 @@ var lidOnly = []string{
 	"PUT /api/spaces/{id}/items/{item}/copyable",
 	// The band page and its public version (bandpage.go). My own name on it
 	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
-	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}",
+	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
 	// The pot (pot.go): an invaller only reads their own lines (store.PotView)
