@@ -135,9 +135,14 @@ try {
   check(await S.until(`return document.getElementById('vGrepen').classList.contains('active')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/grepen: the chord library stays a full page (share-code imports)');
   await S.go('/ik/account');
   check(await S.until(`return !!document.querySelector('#ikAccount #restoreForm')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/ik/account: Account herstellen stays a full page');
+  // Ik in the rail signed out: Instellingen (this device) and Account herstellen, nothing personal.
+  check(await S.ev(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&a.offsetWidth>0&&a.classList.contains('on')&&a.getAttribute('href').endsWith('/ik/instellingen')`), 'signed out: Ik in the rail (lit), pointing at Instellingen');
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["account","instellingen"]', 'signed out: Ik shows only Account and Instellingen', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
   // From there, Inloggen in the Ik menu brings the dialog back.
   await S.click('#whoBtn');
   await S.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Inloggen'))`);
+  const so = await S.ev(`return [...document.querySelectorAll('.ctx button')].map(b=>b.querySelector('.mi-l').firstChild.textContent.trim())`);
+  check(JSON.stringify(so) === JSON.stringify(['Inloggen', 'Instellingen', 'Herstelcode gebruiken', 'Over Akkoord', 'Privacy en huisregels']), 'signed out: the Ik menu is short', so);
   await S.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Inloggen')).click()`);
   check(await S.until(`return ${bare}==='/liedjes'&&document.getElementById('loginCard')?.open`), 'Ik menu → Inloggen: back to the dialog over the songs skeleton');
 

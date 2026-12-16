@@ -51,7 +51,7 @@ try {
   check(await status(B, '/beheer') === 404 && await status(B, '/api/admin') === 404 && await status(B, '/api/admin/bands') === 404, 'non-admin: /beheer and /api/admin are 404');
   await P.go('/');
   check(await status(P, '/beheer') === 404 && await status(P, '/api/admin') === 404, 'signed out: /beheer and /api/admin are 404');
-  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu');
+  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu (only the header lock, for admins)');
   check(await B.ev(`return document.getElementById('admBtn')?.hidden!==false`), 'non-admin: no Beheer button in the header');
 
   // ---- the CLI grants (ids from `admin list`) ----
@@ -60,7 +60,7 @@ try {
   check(!!id && list.includes('Wolven'), 'CLI: admin list shows names and bands', list);
   cli('grant', '-account', id);
   await A.go('/liedjes');
-  check((await whoItems(A)).some(t => t.includes('Beheer')), 'admin: Beheer in the Ik menu');
+  check(!(await whoItems(A)).some(t => t.includes('Beheer')), 'admin: Beheer is not in the Ik menu (the header lock is the way in)');
   check(await A.until(`const b=document.getElementById('admBtn'),s=document.getElementById('srchBtn');return b&&!b.hidden&&b.getBoundingClientRect().width>0&&(!s||b.getBoundingClientRect().right<=s.getBoundingClientRect().left+1)`), 'admin: a Beheer button in the header, left of search');
   await A.go('/beheer');
   check(await A.until(`return document.getElementById('vAdmin').classList.contains('active')&&document.getElementById('admH')?.textContent.includes('Beheer')`), 'admin: /beheer opens', await A.ev(path));

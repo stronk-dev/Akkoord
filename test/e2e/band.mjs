@@ -41,19 +41,22 @@ try {
   check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.rev===1&&r.settings.chordBold===false`), 'settings: old device settings seed the account',
     await A.ev(`return (await fetch('/api/me/settings')).json()`));
 
-  // Ik-menu: the picture in the header opens Mijn profiel / Instellingen / Account (also on right click).
-  const menu = P => P.ev(`return [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+  // Ik-menu: the picture in the header opens a short menu of quick things (also on right click);
+  // the rest of Ik is its rail item.
   await A.click('#whoBtn');
   let items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
-  check(['Mijn profiel', 'Instellingen', 'Account', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))), 'ik-menu: profile, settings, account, sign out', items);
+  check(['Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Account|Privacy)/.test(t)), 'ik-menu: settings, report, what is new, sign out (no profile, account)', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings [data-set=instrument]')`), 'ik-menu: Instellingen is its own page');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
-  check((items||[]).some(t => t.startsWith('Account')), 'ik-menu: right click opens it too', items);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account')).click()`);
+  check((items||[]).some(t => t.startsWith('Probleem melden')), 'ik-menu: right click opens it too', items);
+  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await A.click('nav.rail a[data-nav=ik]');
+  await A.until(`return !!document.querySelector('#ikTabs a[data-tab=account]')&&document.getElementById('vIk').classList.contains('active')`);
+  await A.click('#ikTabs a[data-tab=account]');
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/account'&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account page (recovery, devices)');
   await A.go('/ik');
   check(await A.until(`return !!document.querySelector('#ikProfile #prName')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='profiel'`), 'ik: /ik is Mijn profiel');
@@ -185,8 +188,7 @@ try {
   await A.send('Page.bringToFront');
   // Roles live in the profile (header name); the planner shows them read-only.
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
-  await A.click('#whoBtn');
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Mijn profiel')).click()`);
+  await A.click('nav.rail a[data-nav=ik]');
   await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik'&&!!document.querySelector('#ikProfile [data-prole="zang"]')`);
   await A.click('[data-prole="zang"]');
   await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')`);
