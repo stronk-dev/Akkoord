@@ -562,6 +562,33 @@ try {
   await A.go('/liedjes');
   await A.click('#sImport');
   await A.until(`return !!document.getElementById('imRaw')`);
+  // Compare a no-hit draft and a cover before pasting the actual vocal chart.
+  // Neither instrumental draft should leak a stale pair into the aligner.
+  await A.ev(`const orig=window.fetch; window.lyricCalls=0;
+    window.fetch=(url,options)=>{
+      if(String(url).startsWith('https://lrclib.net/')) { window.lyricCalls++;return Promise.reject(new Error('unexpected lyric request')) }
+      if(!String(url).endsWith('/chord-search')) return orig(url,options);
+      const {artist}=JSON.parse(options.body);
+      const cover={artist:'De Zeilers',title:'Wind',id:'cover',centiseconds:2000,changes:'0:E 500:D 1000:G',match:false};
+      return Promise.resolve(Response.json({available:true,charts:artist==='Voorbeeld'?[cover]:[]}));
+    }`);
+  await A.click('[data-tab=Lookup]');
+  await A.type('#imLookup [name=title]','Wind');
+  await A.type('#imLookup [name=artist]','Zeewind');
+  await A.click('#imChordFind');
+  check(await A.until(`return document.getElementById('imChordHits').textContent.includes('Geen schema gevonden')`),'align: catalog miss');
+  await A.click('#imNoLyrics');
+  await A.type('#imVerse','Am F');
+  await A.click('#imLoopApply');
+  check(await A.ev(`return document.getElementById('imSheet').hidden && document.getElementById('imBody').value.includes('Am   F')`),'align: no vocal targets in a manual progression');
+  await A.click('#imBack');
+  await A.type('#imLookup [name=artist]','Voorbeeld');
+  await A.click('#imChordFind');
+  await A.until(`return !!document.querySelector('#imChordHits button')`);
+  await A.click('#imChordHits button');
+  check(await A.ev(`return !lyricCalls && document.getElementById('imHint').textContent.includes('Andere artiest') && document.getElementById('imSheet').hidden`),'align: instrumental cover review needs no words or lyric lookup');
+  await A.click('#imBack');
+  await A.click('[data-tab=Text]');
   const chart = 'Title: Wind\n\n[Couplet]\nAm F\nTegen de wind in, trappen maar door\nC G Am\nelke kilometer een kilo meer\n';
   await A.type('#imRaw', chart);
   await A.click('#imShow');

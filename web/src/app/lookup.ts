@@ -53,7 +53,8 @@ function rank(r:Recording,title:string,artist:string,duration:number|null) {
     -(duration && r.duration?Math.min(30,Math.abs(duration-r.duration)):0);
 }
 
-export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: string, charts?:Chart[], chosen?:boolean)=>void, length='') {
+export type ChartChoice = 'chart' | 'other';
+export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: string, charts?:Chart[], chosen?:ChartChoice)=>void, length='') {
   const fields = form.querySelector('fieldset')!;
   const title = form.querySelector<HTMLInputElement>('[name=title]')!;
   const artist = form.querySelector<HTMLInputElement>('[name=artist]')!;
@@ -61,46 +62,61 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
   const status = form.querySelector<HTMLElement>('[role=status]')!;
   let active: AbortController | undefined;
   const panel=form.querySelector<HTMLElement>('#imChordHits')!;
+  const manual=form.querySelector<HTMLButtonElement>('#imNoLyrics')!;
+  const manualLabel=manual.textContent;
   let generation=0;
   let found:Promise<Chart[]> = Promise.resolve([]);
   const reset = () => {
     generation++; status.textContent=''; results.replaceChildren(); panel.replaceChildren();
+    manual.textContent=manualLabel;
     found=Promise.resolve([]);
   };
   const lookup = async (artist:string,title:string) => {
-    const result=await api<{available:boolean; charts:Chart[]}>('POST','/api/chord-search',{artist,title},true);
-    return result.ok && result.j?.available ? result.j.charts : undefined;
+    const result=await api<{available:boolean; charts:Chart[]|null}>('POST','/api/chord-search',{artist,title},true);
+    return result.ok ? result.j : null;
   };
   async function searchCharts(only=false) {
     const token=generation;
+    const requested=artist.value.trim();
     panel.textContent='Akkoorden zoeken…';
-    const list=await lookup(artist.value.trim(),title.value.trim());
+    const result=await lookup(requested,title.value.trim());
     if (token!==generation || !form.isConnected) return [];
-    panel.replaceChildren();
+    const list=result?.charts??[];
+    const exact=list.filter(c=>c.match), others=list.filter(c=>!c.match);
     const label=document.createElement('span');
     label.className='small';
-    label.textContent=!list ? 'Akkoordencatalogus niet beschikbaar.' : !list.length ?
-      'Geen akkoorden gevonden. In het voorbeeld kun je zelf een schema laten herhalen.' :
-      list.some(c=>c.match) ? (only?'Kies een akkoordschema.':'Akkoorden gevonden · kies een tekst om ze te combineren.') :
-      'Zelfde titel, andere artiest · alleen handmatig te kiezen.';
-    panel.append(label);
-    const variants=document.createElement('details');
-    if (list?.length && !only) {
-      const summary=document.createElement('summary');
-      summary.textContent='Alleen akkoorden bekijken ('+list.length+')';
-      variants.append(summary);
-      panel.append(variants);
+    label.textContent=!result ? 'Zoeken naar akkoorden mislukt. Controleer je verbinding en probeer opnieuw.' :
+      !result.available ? 'Deze server heeft geen akkoordencatalogus. Je kunt ook tekst plakken of een bestand kiezen via Tekst.' :
+      !list.length ? 'Geen schema gevonden voor deze titel. Probeer een kortere titel.' :
+      exact.length ? 'Artiest en titel komen overeen. '+(only?'Controleer de uitvoering.':'Kies een tekst om de akkoorden te combineren.') :
+      requested ? 'Geen schema van deze artiest. Controleer of dit hetzelfde liedje is.' :
+      'Kies de juiste artiest en uitvoering.';
+    panel.replaceChildren(label);
+    if (!exact.length) manual.textContent='Zelf schema invullen';
+    function group(charts:Chart[], heading:string, collapsed:boolean) {
+      if (!charts.length) return;
+      const rows=document.createElement('div');
+      if (collapsed) {
+        const details=document.createElement('details'), summary=document.createElement('summary');
+        summary.textContent=heading+' ('+charts.length+')';
+        details.append(summary,rows);
+        panel.append(details);
+      } else panel.append(rows);
+      for (const chart of charts) {
+        const button=document.createElement('button');
+        button.type='button';
+        const name=document.createElement('strong'), duration=document.createElement('span');
+        name.textContent=chart.artist+' · '+chart.title;
+        duration.textContent=fmtClock(chart.centiseconds/100);
+        button.append(name,duration);
+        button.onclick=()=>preview(JSON.stringify({trackName:chart.title,artistName:chart.artist,
+          duration:chart.centiseconds/100,plainLyrics:null}),[chart],requested && !chart.match?'other':'chart');
+        rows.append(button);
+      }
     }
-    for (const chart of list??[]) {
-      const button=document.createElement('button');
-      button.type='button'; button.className='sm';
-      button.style.cssText='white-space:normal;overflow-wrap:anywhere;text-align:left';
-      button.textContent=[chart.match?'Schema':'Andere artiest',chart.artist,chart.title,fmtClock(chart.centiseconds/100)].join(' · ');
-      button.onclick=()=>preview(JSON.stringify({trackName:chart.title,artistName:chart.artist,
-        duration:chart.centiseconds/100,plainLyrics:null}),[chart],true);
-      (only?panel:variants).append(button);
-    }
-    return list??[];
+    group(exact,'Alleen akkoorden bekijken',!only);
+    group(others,'Andere artiesten',!!exact.length);
+    return exact;
   }
   form.querySelector<HTMLButtonElement>('#imChordFind')!.onclick=()=>{
     reset();
@@ -113,17 +129,17 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
     const token=generation;
     const same=record.trackName.trim().toLowerCase()===title.value.trim().toLowerCase() &&
       record.artistName.trim().toLowerCase()===artist.value.trim().toLowerCase();
-    const charts=await (same?found:lookup(record.artistName,record.trackName));
-    if (token===generation && form.isConnected) preview(source,charts?.filter(c=>c.match));
+    const charts=same ? await found : (await lookup(record.artistName,record.trackName))?.charts?.filter(c=>c.match);
+    if (token===generation && form.isConnected) preview(source,charts);
   }
   form.oninput = reset;
   // Metadata is already in the search result. Never fetch lyrics for an instrumental.
-  const withoutText = (r: Pick<Recording,'trackName'|'artistName'> & Partial<Recording>,manual=false) => {
+  const withoutText = (r: Pick<Recording,'trackName'|'artistName'> & Partial<Recording>,local=false) => {
     const src=JSON.stringify({trackName:r.trackName,artistName:r.artistName,duration:r.duration,
       instrumental:!!r.instrumental,plainLyrics:null});
-    return manual?preview(src):selected(r,src);
+    return local?preview(src):selected(r,src);
   };
-  form.querySelector<HTMLButtonElement>('#imNoLyrics')!.onclick = () => {
+  manual.onclick = () => {
     if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
     withoutText({trackName:title.value.trim(),artistName:artist.value.trim(),instrumental:true},true);
   };
