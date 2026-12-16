@@ -37,6 +37,7 @@ const JOBS = {
   recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },
   recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },
   practice:       { est: 31,  setup: c => [c.newBand('Oefenband'), c.direct(1)] },
+  widescreen:     { est: 30,  setup: c => [c.newBand('Breedband')] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },
