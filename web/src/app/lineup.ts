@@ -2,12 +2,13 @@
 //   - Overdracht: "Lid vertrekt…" (Band → Leden); the leaver chooses per song
 //     with ink: keep as a band part, give to the band layer, or take along;
 //     finishing makes them oud-lid.
-//   - Leerlijst (/band/leerlijst): a newcomer's songs for the next gig, each
+//   - Leerlijst (Band → Leden #leerlijst): a newcomer's songs for the next gig, each
 //     with the predecessor's part, the reference take and the Reeks drill.
 //     Ticks are private; the band sees "klaar voor de gig: 9 van 14" only
 //     when shared. No scores (PRACTICE §8.4).
-//   - Bandafspraken (/band/afspraken): a versioned text the lids accept.
-//   - Bandkroniek (/band/kroniek): a timeline of what exists.
+//   - Bandafspraken (Band → Leden #afspraken): a versioned text the lids accept.
+//   - Bandkroniek (Band → Profiel #kroniek): a timeline of what exists.
+//   (The old URLs /band/leerlijst, /band/afspraken and /band/kroniek land there.)
 //   - Rusten and Wekken (Bandinstellingen), the band export (zip).
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
@@ -83,7 +84,7 @@ export async function openDeparture(id: number) {
       <p class="small">Je download bevat je inkt van de liedjes die je meeneemt en je werklijst, nooit de teksten van de band. Na je afscheid kun je hem nog downloaden.</p>` : ''}
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> Afscheidsmap openlaten <span class="small">${esc(d.name)} blijft de eigen opnames en foto's zien</span></label>` : ''}
     <details class="lnagree"${agreed ? ' open' : ''}><summary>Wat we afspraken</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">Versie ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
-      : '<p class="small">De band heeft (nog) geen bandafspraken. <a href="/band/afspraken">Bandafspraken</a></p>'}</details>
+      : '<p class="small">De band heeft (nog) geen bandafspraken. <a href="/band/leden#afspraken">Bandafspraken</a></p>'}</details>
     <div class="row"><button class="pri" data-dep="finish">${me ? 'Afscheid nemen' : 'Afronden'}</button><button data-dep="cancel">${me ? 'Toch niet' : 'Annuleren'}</button></div>
     <p class="small">Daarna is ${me ? 'je' : esc(d.name)} oud-lid: ${me ? 'je ziet' : 'ziet'} niets meer van de band, behalve een afscheidsmap als de band die openlaat. Wat ${me ? 'je' : 'hij of zij'} deed, blijft op naam staan.</p>
   </div>`;
@@ -119,16 +120,13 @@ export async function openDeparture(id: number) {
   b.oninput = null; b.onsubmit = null;
 }
 
-/** Leden: open departures and the band's Leerlijsten (lids: all; else my own). */
+/** Leden: open departures (the Leerlijsten have their own section below). */
 export async function ledenExtras(box: HTMLElement) {
-  const [dr, lr] = await Promise.all([api<Departure[]>('GET', '/api/departures', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
-  const deps = dr.ok ? dr.j : [], lists = lr.ok ? lr.j : [];
-  const html = (deps.length ? `<h3>Vertrek</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
+  const dr = await api<Departure[]>('GET', '/api/departures', undefined, true);
+  const deps = dr.ok ? dr.j : [];
+  const html = deps.length ? `<h3>Vertrek</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
       <span class="small">${d.member === app.me?.id ? 'vertrekt: kies wat je achterlaat of meeneemt' : 'vertrekt'}${d.starter ? ' · gestart door ' + esc(d.starter) : ''}</span></span>
-      <button class="sm" data-open-dep="${d.id}">${d.member === app.me?.id ? 'Kiezen' : 'Openen'}</button></li>`).join('')}</ul>` : '')
-    + (lists.length ? `<h3>Leerlijsten</h3><ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
-      <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? `klaar voor de gig: ${l.done} van ${l.total}` : `${l.total} liedjes · deelt de voortgang niet`}</span></span>
-      ${l.member === app.me?.id ? '<a class="btn sm" href="/band/leerlijst">Mijn leerlijst</a>' : ''}</li>`).join('')}</ul>` : '');
+      <button class="sm" data-open-dep="${d.id}">${d.member === app.me?.id ? 'Kiezen' : 'Openen'}</button></li>`).join('')}</ul>` : '';
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
   box.hidden = !html;
   box.onclick = e => { const o = (e.target as HTMLElement).closest<HTMLElement>('[data-open-dep]'); if (o) openDeparture(+o.dataset.openDep!) };
@@ -136,7 +134,8 @@ export async function ledenExtras(box: HTMLElement) {
 
 // ---------- Leerlijst ----------
 
-/** /band/leerlijst: my list (if any), the band's lists, and for a lid the maker. */
+/** Leden #leerlijst: my list (if any), the band's lists, and for a lid the maker.
+ *  The section stays out of sight (data-empty) with nothing to show or make. */
 export async function leerlijstPane(box: HTMLElement, members: { id: number; name: string; tier?: string }[], pick = 0) {
   const [mr, lr] = await Promise.all([api<LearnList>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
   const mine = mr.ok ? mr.j : null, lists = lr.ok ? lr.j : [];
@@ -148,13 +147,14 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     ${it.reference ? `<a class="btn sm" href="/opnames/${it.reference}" data-tip="De referentie-opname van dit liedje">${icon('listen')} Referentie</a>` : ''}
     <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks" data-tip="De grepen van dit liedje als reeks oefenen">${icon('repeat')} Reeks</a></span></li>`;
   const done = mine?.items?.filter(i => i.done).length ?? 0;
-  box.innerHTML = (mine ? `<h3>Mijn leerlijst</h3>
+  box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && tier() !== 'lid');
+  box.innerHTML = (mine ? `<h4>Mijn leerlijst</h4>
       <p class="small">${mine.event_day ? `Voor ${esc(mine.event_place || 'het optreden')} op ${esc(longDay(mine.event_day))}` : 'Voor de setlijst'}${mine.made_by ? ', gemaakt door ' + esc(mine.made_by) : ''}.
         Vink af wat je kunt: dat is voor jou, niemand houdt scores bij.</p>
       <ol class="learn" id="learnMine">${(mine.items ?? []).map(item).join('')}</ol>
       <p class="small" id="learnCount">${done} van ${mine.total} afgevinkt.</p>
       <label class="chk"><input type="checkbox" id="learnShare"${mine.share ? ' checked' : ''}> De band laten zien hoe ver ik ben <span class="small">alleen “klaar voor de gig: ${done} van ${mine.total}”, nooit welke</span></label>` : '')
-    + `<h3>Leerlijsten in de band</h3>${lists.length ? `<ul class="lnlist">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
+    + `<h4>Leerlijsten in de band</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
       <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? `klaar voor de gig: ${l.done} van ${l.total}` : `${l.total} liedjes · deelt de voortgang niet`}</span></span>
       <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="Leerlijst van ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : '<p class="small">Nog geen leerlijsten.</p>'}
     <form class="lidonly accountBox" id="learnMake"><b>Leerlijst maken</b>
@@ -197,9 +197,9 @@ export async function afsprakenPane(box: HTMLElement) {
   const votes = (x: Agreement) => x.votes.length ? x.votes.map(v => `${esc(v.name)}: ${v.choice}`).join(' · ') : 'nog niemand';
   const result = (x: Agreement) => x.result === 'aangenomen' ? 'aangenomen' : x.result === 'verworpen' ? 'verworpen' : 'stemmen loopt';
   box.innerHTML = `<p class="small">Afspraken over de naam, opnames, geld en vertrekken. Een versie geldt zodra de meerderheid van de leden ja zegt (zoals een voorstel). Wie vertrekt, ziet ze terug.</p>
-    ${a.current ? `<section class="lnagree" id="agCurrent"><h3>Geldt nu: versie ${a.current.version}</h3><pre class="lnbody">${esc(a.current.body)}</pre>
+    ${a.current ? `<section class="lnagree" id="agCurrent"><h4>Geldt nu: versie ${a.current.version}</h4><pre class="lnbody">${esc(a.current.body)}</pre>
       <p class="small">Voorgesteld door ${esc(a.current.by)}, aangenomen ${msDay(a.current.accepted_at!)}.</p></section>` : '<p id="agNone">Nog geen afspraken die gelden.</p>'}
-    ${a.draft ? `<section class="lnagree" id="agDraft"><h3>Versie ${a.draft.version}: ${result(a.draft)}</h3><pre class="lnbody">${esc(a.draft.body)}</pre>
+    ${a.draft ? `<section class="lnagree" id="agDraft"><h4>Versie ${a.draft.version}: ${result(a.draft)}</h4><pre class="lnbody">${esc(a.draft.body)}</pre>
       <p class="small">Voorgesteld door ${esc(a.draft.by)}. Stemmen: ${votes(a.draft)} (van ${a.lids} ${a.lids === 1 ? 'lid' : 'leden'}).</p>
       ${lid && a.draft.result === 'open' ? `<div class="row"><button data-agvote="ja" class="${a.draft.mine === 'ja' ? 'on' : ''}">${icon('check')} Ja</button><button data-agvote="nee" class="${a.draft.mine === 'nee' ? 'on' : ''}">${icon('x')} Nee</button></div>` : ''}</section>` : ''}
     <form class="lidonly accountBox" id="agEdit"><b>${a.latest ? 'Nieuwe versie voorstellen' : 'Bandafspraken opstellen'}</b>
@@ -229,14 +229,19 @@ export async function afsprakenPane(box: HTMLElement) {
 
 const CHRON_ICON: Record<string, string> = { start: 'star', song: 'note', join: 'user', leave: 'leave', gig: 'mic', session: 'rec', afspraken: 'check', rest: 'pause', wake: 'play' };
 
-export async function kroniekPane(box: HTMLElement) {
+/** The Kroniek, oldest first. With limit, only the latest entries and an
+ *  "Alles tonen" button (#kronAll; the page that shows it handles the click). */
+export async function kroniekPane(box: HTMLElement, limit = 0) {
   const r = await api<{ band: string; entries: Chron[]; resting: boolean }>('GET', '/api/kroniek');
   if (!r.ok) { box.innerHTML = '<p class="small">De kroniek is nu niet te laden.</p>'; return }
+  const all = r.j.entries, shown = limit && all.length > limit ? all.slice(-limit) : all;
   const years = new Map<string, Chron[]>();
-  for (const e of r.j.entries) { const y = e.day.slice(0, 4); years.set(y, [...(years.get(y) ?? []), e]) }
+  for (const e of shown) { const y = e.day.slice(0, 4); years.set(y, [...(years.get(y) ?? []), e]) }
   box.innerHTML = `<p class="small">Gemaakt van wat er al is: het eerste liedje, wie erbij kwam en vertrok, de optredens uit Gespeeld, opgenomen sessies, afspraken, rusten en wekken.</p>
-    ${r.j.entries.length ? [...years].map(([y, es]) => `<h3>${esc(y)}</h3><ol class="kroniek">${es.map(e => `<li data-kind="${esc(e.kind)}">${icon(CHRON_ICON[e.kind] ?? 'flag')}<span><span class="small">${esc(longDay(e.day))}</span> ${esc(e.text)}</span></li>`).join('')}</ol>`).join('')
-      : '<p>Nog niets te vertellen.</p>'}`;
+    ${shown.length < all.length ? `<p class="small">De laatste ${shown.length} van ${all.length}.</p>` : ''}
+    ${all.length ? [...years].map(([y, es]) => `<h4>${esc(y)}</h4><ol class="kroniek">${es.map(e => `<li data-kind="${esc(e.kind)}">${icon(CHRON_ICON[e.kind] ?? 'flag')}<span><span class="small">${esc(longDay(e.day))}</span> ${esc(e.text)}</span></li>`).join('')}</ol>`).join('')
+      : '<p>Nog niets te vertellen.</p>'}
+    ${shown.length < all.length ? `<div class="row"><button class="sm" id="kronAll">Alles tonen (${all.length})</button></div>` : ''}`;
 }
 
 // ---------- Rusten, Wekken and the export (Bandinstellingen) ----------
@@ -250,7 +255,7 @@ export async function rustPane(box: HTMLElement) {
     <p class="small">Alle liedjes als tekst met hun versies, de setlijsten, de opnames en foto's die jij mag zien, de bandafspraken en een overzicht (index.json), in één zip.</p>
     <div class="row"><a class="btn" id="exportBtn" href="${bp('/api/export')}" download>${icon('download')} Alles downloaden (zip)</a></div>
     <h3>${s.resting ? 'De band rust' : 'De band laten rusten'}</h3>
-    ${s.resting ? `<p id="rustState">Sinds ${s.since ? msDay(s.since) : 'kort'} rust de band: alles is alleen-lezen en blijft bewaard. Lezen, afspelen, de <a href="/band/kroniek">Bandkroniek</a> en alles downloaden werkt.</p>
+    ${s.resting ? `<p id="rustState">Sinds ${s.since ? msDay(s.since) : 'kort'} rust de band: alles is alleen-lezen en blijft bewaard. Lezen, afspelen, de <a href="/band#kroniek">Bandkroniek</a> en alles downloaden werkt.</p>
       ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> Zichtbaar blijven in de bandgids</label>` : ''}
       <p class="small">Wekken: ${votes}. Twee leden van toen (of het enige lid) wekken de band; ieder krijgt zijn plek terug.</p>
       ${s.can_vote ? `<div class="row"><button class="pri" id="wakeBtn"${s.mine ? ' disabled' : ''}>${icon('play')} ${s.mine ? 'Je wilt wekken' : 'Band wekken'}</button></div>` : ''}`
@@ -320,6 +325,6 @@ export function memberLineupItems(m: { id: number; name: string; tier?: string }
   const mine = m.id === app.me?.id, lid = tier() === 'lid', playing = !m.tier || m.tier === 'lid' || m.tier === 'invaller';
   const out = [];
   if (playing && (mine || lid)) out.push({ label: mine ? 'Ik vertrek…' : `${m.name} vertrekt…`, icon: 'leave', hint: 'Overdracht: partijen achterlaten of meenemen, daarna oud-lid', run: () => startDeparture(m.id, m.name) });
-  if (playing && lid) out.push({ label: 'Leerlijst maken…', icon: 'list', hint: 'De liedjes van het volgende optreden om te leren', run: () => nav(`/band/leerlijst?voor=${m.id}`) });
+  if (playing && lid) out.push({ label: 'Leerlijst maken…', icon: 'list', hint: 'De liedjes van het volgende optreden om te leren', run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });
   return out;
 }
