@@ -72,6 +72,10 @@ ak="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De
 node test/e2e/availability.mjs "$base" "$aw" "$ak" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='De Wolven'")")" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='De Kraaien'")")"
+# Session photos and videos (docs/SESSION_PHOTOS.md), in a band of their own.
+fb="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Fotoband)"
+fbws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Fotoband'")"
+node test/e2e/photos.mjs "$base" "$fb" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$fbws")"
 # Signing in without a device (DESIGN §6.3): passkeys need a domain, so this
 # runs on its own server at localhost with -public-url (its own port and data).
 sp=$((port + 2)); sb="http://localhost:$sp"; mkdir -p "$tmp/signin"; sdb="$tmp/signin/db"
