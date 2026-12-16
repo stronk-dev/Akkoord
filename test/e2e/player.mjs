@@ -195,6 +195,15 @@ try {
   await A.until(`return ${strip}.startsWith('/liedjes')&&!document.getElementById('recMini').hidden`);
   await A.click('#recMini [data-m=expand]');
   await A.until(`return !document.getElementById('recNow').hidden`);
+  // With classic (always visible) scrollbars, as on Windows or macOS with "always show": a short window
+  // gives the expanded player a vertical scrollbar; it must never get a horizontal one too.
+  await A.ev(`document.head.append(Object.assign(document.createElement('style'),{id:'classicSb',textContent:'::-webkit-scrollbar{width:15px;height:15px;background:#888}'}))`);
+  for (const [w, h] of [[1440, 360], [1366, 420], [390, 420]]) {
+    await A.size(w, h); await sleep(300);
+    const sb = await A.ev(`const n=document.getElementById('recNow');return {v:n.scrollHeight>n.clientHeight,sw:n.scrollWidth,cw:n.clientWidth,ox:getComputedStyle(n).overflowX}`);
+    check(sb.sw <= sb.cw + 1 && sb.ox === 'hidden', `expanded player at ${w}×${h} with classic scrollbars: no horizontal scrollbar`, sb);
+  }
+  await A.ev(`document.getElementById('classicSb').remove()`); await A.size(1440, 900); await sleep(200);
   const sess = await A.ev(`return {ctx:document.querySelector('#recNow .np-ctx').textContent,marks:[...document.querySelectorAll('#recNow .np-mk')].map(m=>[m.textContent,parseFloat(m.style.left)]),ov:!!document.querySelector('#recNow .np-ov')}`);
   w = await npv(A);
   check(sess.ctx.startsWith('Hele sessie, zonder overgeslagen stukken') && !sess.ov, 'whole session: "Hele sessie, zonder overgeslagen stukken"', sess);

@@ -912,7 +912,7 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 /* ---- play-along dock (follow.ts) ---- */
 #sLinks .lnk+.lnk{margin-left:4px}.linkpop{width:min(420px,calc(100vw - 12px));max-width:none}.linkpop input{flex:1;min-width:0}.linkpop .row a{text-decoration:none}
 #sLinks .lnk{min-height:26px;padding:0 8px;font-size:12.5px;vertical-align:middle}#sLinks .lnk .ic{width:15px;height:15px}
-#dock{position:fixed;left:var(--safe-center);transform:translateX(-50%);bottom:calc(12px + var(--safe-end));z-index:53;width:min(820px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 80px);overflow:auto;overscroll-behavior:contain;grid-auto-rows:max-content;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:8px 10px;display:grid;gap:6px;font-size:13.5px}
+#dock{position:fixed;left:var(--safe-center);transform:translateX(-50%);bottom:calc(12px + var(--safe-end));z-index:53;width:min(820px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 80px);overflow:hidden auto;overscroll-behavior:contain;grid-auto-rows:max-content;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:8px 10px;display:grid;gap:6px;font-size:13.5px}
 body:has(#stage:not([hidden])) #dock{top:calc(8px + var(--safe-y));bottom:auto}
 body:has(#insp:not([hidden]),#recEd:not([hidden]),#scatView) :is(#dock,#recMini,#inkBar){display:none}
 body:has(#stage:not([hidden])) #recMini{display:none}

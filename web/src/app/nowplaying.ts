@@ -352,7 +352,7 @@ function globalKey(e: KeyboardEvent) {
 }
 
 const CSS = `
-#recNow{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:calc(var(--safe-h) - 84px);overflow:auto;overscroll-behavior:contain;
+#recNow{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:calc(var(--safe-h) - 84px);overflow:hidden auto;scrollbar-gutter:stable;overscroll-behavior:contain;
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;gap:10px;animation:npIn .16s ease-out}
 @keyframes npIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 body.np-open #recMini{display:none!important}
