@@ -139,7 +139,7 @@ var lidOnly = []string{
 	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
 	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
-	"GET /api/band/export", // the whole band's songs, recordings and photos in one zip (export.go)
+	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
 	// Sample songs (samples.go): what goes into the band's library is a lid's call.
 	"POST /api/songs/samples", "DELETE /api/songs/samples",
 }
