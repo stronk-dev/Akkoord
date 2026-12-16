@@ -103,8 +103,10 @@ function proposeHtml(d: Data): string {
     ${d.proposals.length ? `<ul class="tkcards" id="plMine">${d.proposals.map(p => `<li><span class="grow"><b>${esc(p.title)}</b> <span class="small">${p.state === 'voorgesteld' ? 'wacht op de beheerder' : `afgewezen${p.note ? `: ${esc(p.note)}` : ''}`}</span></span></li>`).join('')}</ul>` : ''}
     <form class="form" id="plPropose">
       <p class="small">Namens je band. Een beheerder keurt het goed; jouw band beheert het plein en jij bent de eerste moderator.</p>
-      <label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="bv. Drummers, Oefenruimtes, Wie heeft een PA"></label>
-      <label class="field"><span>Soort</span><select name="kind" id="plKind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === 'onderwerp' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="field-pair">
+        <label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="bv. Drummers, Oefenruimtes, Wie heeft een PA"></label>
+        <label class="field"><span>Soort</span><select name="kind" id="plKind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === 'onderwerp' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
       <label class="field" id="plRegion" hidden><span>Regio</span><select name="region">${(d.regions.length ? d.regions : REGIONS).map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
       <label class="field"><span>Waarover (kort)</span><input name="about" maxlength="280"></label>
       <fieldset class="field"><legend>Voor wie</legend><div class="checks">
@@ -116,7 +118,7 @@ function prefsHtml(p: Prefs): string {
   const hours = (sel: number) => Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === sel ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
   return `<h3>Rust</h3><form class="form" id="plPrefs" onsubmit="return false">
     <label class="check"><input type="checkbox" name="quiet"${p.quiet ? ' checked' : ''}><span>Stille uren<span class="small">Noemt of antwoordt iemand je in een plein, dan hoor je het pas daarna.</span></span></label>
-    <div class="row"><label class="field"><span>Van</span><select name="from">${hours(p.from)}</select></label><label class="field"><span>Tot</span><select name="to">${hours(p.to)}</select></label></div>
+    <div class="field-pair hours"><label class="field"><span>Van</span><select name="from">${hours(p.from)}</select></label><label class="field"><span>Tot</span><select name="to">${hours(p.to)}</select></label></div>
     <label class="check"><input type="checkbox" name="digest"${p.digest ? ' checked' : ''}><span>Weekoverzicht “Uit je pleinen”<span class="small">Bovenaan deze pagina: wat er deze week gezegd is in de pleinen waar je meedoet. Zonder getallen.</span></span></label>
   </form>`;
 }
