@@ -31,6 +31,10 @@ async function shots(p, name, el) {
     await p.size(w, h); await sleep(300);
     if (el) await p.ev(`const e=document.querySelector(${JSON.stringify(el)});if(e){e.scrollIntoView({block:'start'});let s=e.parentElement;while(s&&s.scrollHeight<=s.clientHeight+1)s=s.parentElement;(s||document.scrollingElement).scrollBy(0,-72)}`);
     await sleep(150);
+    if (name === 'jam') check(await p.ev(`return [...document.querySelectorAll('#scPool .scpool li')].every(row => {
+      const open = row.querySelector('[data-sc="open"]'), vote = row.querySelector('[data-sc="vote"]');
+      return open && vote && open.offsetTop === vote.offsetTop && vote.getBoundingClientRect().right <= innerWidth;
+    })`), `jam pool: open and vote stay aligned at ${w}px`);
     await p.shot(`${SHOTS}/repertoire-${name}-${w}.png`);
   }
   await p.size(1280, 900); await sleep(200);
