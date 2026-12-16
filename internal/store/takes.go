@@ -106,7 +106,7 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 		}
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',
-		peaks_json = ?, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
+		peaks_json = ?, audio_rev = rev + 1, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading'`,
 		t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take)
 	if err != nil {

@@ -269,6 +269,7 @@ function shell(): string {
       <button class="pri" data-e="done" data-tip="Klaar met bewerken: terug naar luisteren">${icon('check')} Klaar</button>
     </header>
     <div class="re-trans" role="toolbar" aria-label="Afspelen">
+      <div class="rc-badge"></div>
       <button data-e="prev" aria-label="Vorig segment" data-tip="Naar het begin van het vorige segment (Shift + ←)">${icon('prev')}</button>
       <button class="pri" data-e="play" id="rePlay" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauze (spatie)">${icon('play')}</button>
       <button data-e="next" aria-label="Volgend segment" data-tip="Naar het volgende segment (Shift + →)">${icon('next')}</button>

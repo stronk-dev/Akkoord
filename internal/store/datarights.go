@@ -278,6 +278,9 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 		r.chapters_json, r.skips_json, r.source_id AS take_of, r.source_chapter AS take_chapter, r.for_aanhang, r.created_at
 		FROM recordings r LEFT JOIN members m ON m.id = r.uploaded_by
 		WHERE r.workspace_id = ? AND r.visibility = 'band' AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`)
+	q("recording_revisions", `SELECT h.recording_id,h.rev,coalesce(m.display_name,'') AS author,h.created_at,h.edit_json
+ FROM recording_revisions h JOIN recordings r ON r.id=h.recording_id LEFT JOIN members m ON m.id=h.author_id
+ WHERE r.workspace_id=? AND r.visibility='band' AND h.band=1 ORDER BY h.recording_id,h.rev`)
 	q("media", `SELECT x.id, x.name, x.kind, x.day, x.part, x.event_id, coalesce(m.display_name, '') AS uploaded_by, x.ext, x.mime, x.size, x.taken_at, x.width, x.height, x.duration
 		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' ORDER BY x.id`)
 	if err != nil {

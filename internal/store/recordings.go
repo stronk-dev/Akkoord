@@ -332,6 +332,9 @@ func (s *Store) ChangeAudience(ctx context.Context, ws, id int64, band bool, rev
 	if n != 1 {
 		return ErrConflict
 	}
+	if err := snapshotEdit(ctx, tx, ws, id, 0, true); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM recording_seen WHERE recording_id = ?`, id); err != nil {
 		return err
 	}
@@ -494,12 +497,20 @@ type Levels struct {
 // UpdateRecording saves metadata, chapters, skips and levels (and peaks when
 // not nil) only on the current rev; otherwise ErrStale with the current
 // recording.
-func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Recording, lv Levels) (Recording, error) {
+func (s *Store) UpdateRecording(ctx context.Context, ws, author, baseRev int64, r Recording, lv Levels) (Recording, error) {
 	if err := s.checkLinks(ctx, ws, r); err != nil {
 		return Recording{}, err
 	}
 	peaks := sql.NullString{String: string(r.Peaks), Valid: r.Peaks != nil}
-	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Recording{}, err
+	}
+	defer tx.Rollback()
+	if err := snapshotEdit(ctx, tx, ws, r.ID, 0, true); err != nil {
+		return Recording{}, err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
 		state = ?, duration = CASE WHEN probed = 1 THEN duration ELSE ? END, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json),
 		gain = coalesce(?, gain), norm = coalesce(?, norm), peak_ref = coalesce(?, peak_ref), rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND rev = ? AND state != 'uploading' AND parent_id IS NULL`,
@@ -508,14 +519,25 @@ func (s *Store) UpdateRecording(ctx context.Context, ws, baseRev int64, r Record
 	if err != nil {
 		return Recording{}, err
 	}
-	cur, err := s.Recording(ctx, ws, r.ID)
-	if err != nil {
+	if n, err := res.RowsAffected(); err != nil {
 		return Recording{}, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	} else if n == 0 {
+		if err := tx.Rollback(); err != nil {
+			return Recording{}, err
+		}
+		cur, err := s.Recording(ctx, ws, r.ID)
+		if err != nil {
+			return Recording{}, err
+		}
 		return cur, ErrStale
 	}
-	return cur, nil
+	if err := snapshotEdit(ctx, tx, ws, r.ID, author, false); err != nil {
+		return Recording{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Recording{}, err
+	}
+	return s.Recording(ctx, ws, r.ID)
 }
 
 // DeleteRecording removes the row and returns it, so the caller can remove the file.

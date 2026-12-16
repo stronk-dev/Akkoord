@@ -236,6 +236,20 @@ internal/server/gig.go          gig availability
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
+internal/server/export.go       recchanges
+internal/store/datarights.go    recchanges
+web/src/app/recchanges.ts       recchanges
+web/src/music/recchanges.ts     recchanges
+internal/store/recchanges.go    recchanges datarights
+internal/server/recchanges.go   recchanges
+web/src/app/recordings.ts       recchanges
+web/src/app/recstudio.ts        recchanges
+web/src/app/recplayer.ts        recchanges
+web/src/app/recpeaks.ts         recchanges
+web/src/music/timeline.ts       recchanges
+internal/server/recordings.go   recchanges
+internal/store/recordings.go    recchanges
+internal/store/takes.go         recchanges
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
