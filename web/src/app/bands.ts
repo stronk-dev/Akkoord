@@ -140,6 +140,8 @@ const bookingKey = (e: MyEvent) => e.slug || e.source + ':' + (e.request || e.id
 /** What a booking does to your answer in your other bands (docs/BANDS.md §13). */
 const autoEffect = (e: MyEvent) => e.state === 'optie' || e.state === 'bevestigd' ? (e.kind === 'optreden' && e.state === 'bevestigd' ? 'kan niet' : 'misschien') : '';
 const PARTS: Record<string, string> = { ochtend: 'ochtend', middag: 'middag', avond: 'avond', dag: 'hele dag' };
+const STATE_NL: Record<string, string> = { voorstel: 'voorstel', optie: 'optie', bevestigd: 'bevestigd', geschrapt: 'geschrapt' };
+
 export async function showAgenda(root: HTMLElement) {
   style();
   const from = new Date(), to = new Date(); to.setDate(to.getDate() + 90);
