@@ -10,7 +10,7 @@ const it = (song: number, title = 'S' + song, extra = {}) => ({ song, title, ...
 const log: Played[] = [
   { id: 1, day: '2026-03-14', kind: 'optreden', place: 'Café de Zon', note: '', setlist_name: 'Zon', rev: 1, items: [it(1, 'Oud'), it(2), it(3)] },
   { id: 2, day: '2026-05-02', kind: 'repetitie', place: 'Oefenruimte', note: '', rev: 1, items: [it(1), it(2)] },
-  { id: 3, day: '2026-11-20', kind: 'optreden', place: 'Paradiso', note: '', rev: 1, items: [it(1, 'Nieuw'), it(2), it(1, 'Nieuw', { encore: true })] },
+  { id: 3, day: '2026-11-20', kind: 'optreden', place: 'Paradiso', note: '', rev: 1, items: [it(1, 'Nieuw'), it(2), it(1, 'Nieuw'), it(0, 'Superstition')] },
   { id: 4, day: '2025-06-01', kind: 'optreden', place: 'café de zon', note: '', rev: 1, items: [it(4)] },
 ];
 const songs = [
@@ -29,7 +29,6 @@ test('song history counts entries, not repeats, and splits gig and rehearsal', (
   assert.equal(h.gigs, 2);
   assert.equal(h.rehearsals, 1);
   assert.equal(h.last?.day, '2026-11-20');
-  assert.equal(h.last?.encore, true);
   assert.deepEqual(h.occurrences.map(o => o.id), [3, 2, 1]);
   assert.equal(songHistory(log, 99).last, null);
   assert.equal(lastPlayed(log).get(2), '2026-11-20');
@@ -42,11 +41,20 @@ test('stale songs: long unplayed plus never-played Klaar, oldest first', () => {
 
 test('most, least and never played', () => {
   const m = mostPlayed(log);
-  assert.deepEqual(m.map(c => [c.song, c.n]), [[1, 3], [2, 3], [3, 1], [4, 1]]);
+  assert.deepEqual(m.map(c => [c.song, c.n]), [[1, 3], [2, 3], [0, 1], [3, 1], [4, 1]]);
   assert.equal(m[0].title, 'Nieuw', 'latest snapshot title');
   assert.deepEqual(mostPlayed(log, 10, 'optreden').map(c => [c.song, c.n]).slice(0, 2), [[1, 2], [2, 2]]);
   assert.deepEqual(leastPlayed(log, songs).map(c => c.song), [3, 1, 2]);
   assert.deepEqual(neverLive(songs, log).map(s => s.id), [5, 6]);
+});
+
+test('a los nummer (song 0) counts as a one-off by its title, case aside', () => {
+  const l: Played[] = [...log, { id: 5, day: '2026-12-01', kind: 'repetitie', place: '', note: '', rev: 1, items: [it(0, 'superstition '), it(0, 'Valerie')] }];
+  const m = mostPlayed(l, 10);
+  assert.deepEqual(m.filter(c => !c.song).map(c => [c.title, c.n]), [['superstition ', 2], ['Valerie', 1]]);
+  assert.equal(lastPlayed(l).has(0), false, 'no song id for a los nummer');
+  assert.equal(yearSummary(l, 2026).songs, 5, 'Nieuw, Twee, Drie, Superstition, Valerie');
+  assert.equal(neverLive(songs, l).length, 2);
 });
 
 test('gigs per month covers the last n months', () => {
@@ -62,8 +70,8 @@ test('average set length uses only fully timed gigs for minutes', () => {
   const d = (id: number) => ({ 1: 180, 2: 240, 3: 0, 4: 300 } as Record<number, number>)[id] ?? 0;
   const a = averageSet(log, d);
   assert.equal(a.gigs, 3);
-  assert.equal(a.songs, (3 + 3 + 1) / 3);
-  assert.equal(a.minutes, ((180 + 240 + 180) + 300) / 2 / 60);
+  assert.equal(a.songs, (3 + 4 + 1) / 3);
+  assert.equal(a.minutes, 300 / 60, 'Paradiso had a los nummer (no Duur:), the first gig an untimed song');
   assert.equal(averageSet([], d).minutes, null);
 });
 
@@ -78,7 +86,7 @@ test('repertoire tallies keys and chords per song', () => {
 
 test('year summary and achievements', () => {
   const y = yearSummary(log, 2026);
-  assert.deepEqual([y.gigs, y.rehearsals, y.songs, y.plays, y.places, y.firstGig], [2, 1, 3, 8, 2, '2026-03-14']);
+  assert.deepEqual([y.gigs, y.rehearsals, y.songs, y.plays, y.places, y.firstGig], [2, 1, 4, 9, 2, '2026-03-14']);
   assert.equal(y.top?.song, 1);
   assert.equal(yearSummary(log, 2030).top, null);
   const a = achievements(log, 12);

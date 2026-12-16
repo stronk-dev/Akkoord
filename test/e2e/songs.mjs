@@ -464,7 +464,7 @@ try {
 
   // Gespeeld: mark the setlist as played; the song's Meer panel counts it, stats show it.
   await A.click('#lMain [data-a=played]');
-  check(await A.until(`return document.querySelectorAll('#pfItems [data-on]:checked').length===1`), 'played: form lists the set\'s songs', await A.ev(`return document.getElementById('inspB').innerHTML.slice(0,400)`));
+  check(await A.until(`return document.querySelectorAll('#pfItems li[data-i]').length===1&&!document.querySelector('#pfForm [data-a=enc]')`), 'played: form lists the set\'s songs', await A.ev(`return document.getElementById('inspB').innerHTML.slice(0,400)`));
   await A.click('#pfForm button[type=submit]');
   check(await A.until(`const l=await (await fetch('/api/played')).json();return l.length===1&&l[0].items[0].transpose===2&&l[0].setlist_name==='Café de Zon'`), 'played: saved as a snapshot');
   await A.go('/liedjes/' + id);

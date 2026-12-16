@@ -60,6 +60,10 @@ ws1="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Wolven'")"
 ws2="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Koperkapel'")"
 node test/e2e/bands.mjs "$base" "$b1" "$b2" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws2")" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws1")" "$tmp/db"
+# Gespeeld from the night's recording (its own band; ws id looked up, not counted).
+played1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Gespeeldband)"
+pws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Gespeeldband'")"
+node test/e2e/played.mjs "$base" "$played1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$pws")"
 # Availability across bands (docs/BANDS.md §13): Sanne in De Wolven and De Kraaien.
 aw="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Wolven")"
 ak="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Kraaien")"
