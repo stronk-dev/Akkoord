@@ -200,8 +200,8 @@ func (s *Store) SetSongRef(ctx context.Context, m Member, song, rec int64) error
 	if err != nil {
 		return err
 	}
-	if r.Visibility != "band" || r.Parent != 0 || r.State == "uploading" {
-		return ErrNotFound
+	if r.Visibility != "band" || r.Parent != 0 || r.State == "uploading" || (r.Loose() && r.Kind != KindHome) {
+		return ErrNotFound // never a private round, nor a track (Sporen) of the song
 	}
 	var chs []struct {
 		Song int64 `json:"song"`

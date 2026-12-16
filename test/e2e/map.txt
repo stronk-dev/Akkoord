@@ -94,14 +94,14 @@ internal/store/accounts.go      bands signin admin band
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
-internal/store/sessions.go      signin bands band admin nightpage
+internal/store/sessions.go      signin bands band admin nightpage tracks
 internal/server/admin.go        admin
 internal/store/admin.go         admin
 internal/server/bandprofile.go  social bands admin band
 internal/store/bandprofile.go   social bands admin band
 internal/server/bandrequests.go admin bands
 internal/store/bandrequests.go  admin bands
-internal/server/bands.go        bands band signin availability admin
+internal/server/bands.go        bands band signin availability admin tracks
 internal/server/members.go      band bands tiers signin social admin
 internal/server/links.go        band bands signin
 internal/store/links.go         band bands signin
@@ -158,7 +158,7 @@ internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs
 internal/store/played.go        played songs
-internal/store/playednight.go   played
+internal/store/playednight.go   played tracks
 internal/server/search.go       search tiers
 internal/store/search.go        search tiers
 web/src/music/beat.ts           play practice embed
@@ -180,13 +180,14 @@ web/src/music/tuning.ts         chords practice songs
 web/src/music/share.ts          band chords
 
 # ---- recordings, sessions, photos ----------------------------------------------
-web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage
+web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks
+web/src/app/tracks.ts           tracks recordings songrecs nightpage
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player recordings songrecs played
 web/src/music/playline.ts       player recordings songrecs played
 web/src/app/recplayer.ts        recordings recedit recformats recnoff photos played songrecs player nightpage
-web/src/app/recrecord.ts        recordings recnoff songrecs nightpage
+web/src/app/recrecord.ts        recordings recnoff songrecs nightpage tracks
 web/src/app/recdecode.ts        recordings recedit recformats recnoff import songrecs nightpage
 web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player nightpage
 web/src/app/recexport.ts        recordings recedit songrecs nightpage
@@ -205,8 +206,10 @@ web/src/music/takename.ts       recordings recedit search songrecs nightpage
 web/src/music/containers.ts     recformats recnoff
 web/src/music/export.ts         recordings recedit recformats songrecs player
 web/src/music/edition.ts        recordings recedit songrecs
-internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage
-internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage
+internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks
+internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks
+internal/server/tracks.go       tracks recordings songrecs social
+internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/server/recjobs.go      recordings recedit recformats songrecs nightpage
@@ -215,8 +218,8 @@ internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
-internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs
-internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs
+internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
+internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/prio_*.go       recordings recformats songrecs
@@ -244,9 +247,9 @@ internal/store/planner.go       availability overleg played band tiers social pr
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin
-internal/server/spaces.go       social review bands
+internal/server/spaces.go       social review bands tracks
 internal/store/spaces.go        social review bands
-internal/server/cards.go        social review recordings songrecs nightpage
+internal/server/cards.go        social review recordings songrecs nightpage tracks
 internal/store/conversations.go social review overleg recordings bands search songrecs
 internal/store/messages.go      social review overleg recordings songrecs
 internal/store/notices.go       social bands recordings songrecs
