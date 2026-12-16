@@ -431,6 +431,7 @@ try {
   const vst = () => B.ev(`return akListen.state()`);
   const keyB = async k => { for (const type of ['rawKeyDown', 'keyUp']) await B.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: k === 'ArrowUp' ? 38 : 40 }) };
   check(await B.ev(`const v=document.querySelector('.rtrans #rVol');return !!v&&!!v.querySelector('[data-lvb]')&&v.querySelector('.vc-r').max==='200'&&v.querySelector('.vc-r').value==='100'`), 'recording page: a volume control in the transport (speaker, 0–200 % at 100 %)');
+  await B.ev(`globalThis.akForceIOSVol=true`); // the iOS path (Web Audio below 100 %); tracksplay covers the element's own volume elsewhere
   await B.ev(`const r=document.querySelector('#rVol .vc-r');r.value='60';r.dispatchEvent(new Event('input',{bubbles:true}))`);
   await B.ev(`document.getElementById('recAudio').currentTime=8`);
   await tap(B, '#rPlay');

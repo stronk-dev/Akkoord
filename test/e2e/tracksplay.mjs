@@ -138,6 +138,8 @@ try {
   check(lab.mus === 'Muziek' && lab.klik === 'Klik' && lab.btn && lab.max === '200' && lab.v === '100' && lab.klik2, 'dock: "Muziek" (a speaker and a 0–200 % slider at 100 %) and "Klik" each have their own volume', lab);
   check(!(await A.ev(`return akListen.probe(document.getElementById('plAudio')).routed`)), 'at 100 % the track plays from the plain element, as before');
   await setVol(50);
+  check(await A.until(`const s=akListen.state(),p=akListen.probe(document.getElementById('plAudio'));return s.vol===0.5&&!p.routed&&Math.abs(p.volume-0.5)<0.01`), '50 % where the element can do it (not iOS): the element\'s own volume, no Web Audio (keeps playing on a locked screen)');
+  await A.ev(`globalThis.akForceIOSVol=true`); await setVol(49); await setVol(50); // from here: iOS, which ignores an element's volume
   check(await A.until(`const s=akListen.state(),p=akListen.probe(document.getElementById('plAudio'));return s.vol===0.5&&p.routed&&s.ctx==='running'&&Math.abs(s.master-0.5)<0.01&&!s.limiter`), '50 %: the track goes through Web Audio, master gain 0.5, no limiter', await A.ev(`return akListen.state()`));
   // Measured early in the 16 s track (not into its end), playing at normal speed.
   await A.ev(`const a=document.getElementById('plAudio');a.playbackRate=1;a.currentTime=1;if(a.paused)await a.play()`);
