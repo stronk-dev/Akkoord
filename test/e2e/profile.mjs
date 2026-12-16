@@ -125,7 +125,7 @@ try {
   const html = await V.ev(`return await (await fetch(location.href)).text()`);
   check(!html.includes(LYRIC) && !html.includes('geheime regel') && !html.includes('Geheime notitie') && !html.includes('Anna') && !html.includes('Bas'), 'the raw HTML has no lyrics, notes or member names');
   await V.send('Page.bringToFront');
-  const started = await V.ev(`const a=document.querySelector('audio');if(!a)return 'no audio';try{await a.play();return true}catch(e){return String(e)}`);
+  const started = await V.ev(`const a=document.querySelector('audio');if(!a)return 'no audio';try{return await Promise.race([a.play().then(()=>true),new Promise(r=>setTimeout(()=>r(a.paused?'play() pending':true),5000))])}catch(e){return String(e)}`);
   const played = started === true && await V.until(`const a=document.querySelector('audio');return a.currentTime>0.3&&!a.error`, 8000);
   check(played === true, 'the take plays for the visitor', { started, t: await V.ev(`return document.querySelector('audio')?.currentTime`) });
   const audioSrc = await V.ev(`return document.querySelector('audio').src`);
