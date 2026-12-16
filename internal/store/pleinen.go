@@ -281,7 +281,7 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id = ?1 AND x.deleted = 0 AND x.hidden_at IS NULL
 			AND coalesce(x.author_id, 0) NOT IN (SELECT id FROM members WHERE account_id = ?2)
 			AND x.created_at > max(?3, coalesce((SELECT max(r.seen_at) FROM conversation_reads r JOIN members mm ON mm.id = r.member_id
-				WHERE r.conversation_id = ?1 AND mm.account_id = ?2), 0)))`, p.Conv, m.Account, joined.Int64).Scan(&p.Unread)
+				WHERE r.conversation_id = ?1 AND mm.account_id = ?2), 0)))`, p.Conv, m.Account, joined.Int64-1).Scan(&p.Unread) // joined-1: a post in the same millisecond as joining is new
 	}
 	p.Moderator = Full(tier) && s.IsPleinModerator(ctx, m.Account, p.ID)
 	p.Manager = (tier == TierLid && m.Workspace.ID == p.OwnerID) || s.IsAdmin(ctx, m.Account)
