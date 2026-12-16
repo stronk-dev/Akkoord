@@ -18,7 +18,6 @@
 
 import { esc, toast, load, store, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
-import { clockCardHtml } from './media.ts';
 import * as P from './recplayer.ts';
 import * as T from '../music/timeline.ts';
 import * as V from '../music/viewport.ts';
@@ -378,7 +377,7 @@ function drawSide() {
     meta.querySelector('#reEvent')!.innerHTML = host.eventOptions();
     meta.querySelector('#reSet')!.innerHTML = host.setOptions();
     meta.querySelector('[data-e=assign]')?.toggleAttribute('hidden', !rec()!.setlist);
-  } else el.innerHTML = segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml() + metaHtml() + (rec() ? clockCardHtml(rec()!.id) : '');
+  } else el.innerHTML = segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml() + metaHtml();
   el.scrollTop = keep;
   if (focus && focus !== 'reName') (el.querySelector('#' + focus) as HTMLElement | null)?.focus();
   drawLevels();
@@ -973,6 +972,8 @@ function onKey(e: KeyboardEvent) {
   if (!open || e.defaultPrevented || document.querySelector('dialog[open]')) return;
   const t = e.target as HTMLElement;
   if (t.closest('.ctx')) return;
+  // Docked: keys in the library next to the editor are the library's.
+  if (docked() && t !== document.body && !root.contains(t) && t.closest('#vRec')) return;
   if (helpOpen) {
     if (e.key === 'Escape' || e.key === '?') {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -1157,6 +1158,22 @@ export function initStudio(h: StudioHost) {
 
 const studioBackground = new Set<HTMLElement>();
 let studioReturn: HTMLElement | null = null;
+/** Docked: on desktop and tablet the editor opens in the Opnames detail column, next to the (resizable,
+ *  hideable) library, and is not modal; on a phone it is a full window over the app. */
+const wide = matchMedia('(min-width:701px)');
+const docked = () => wide.matches && !!root.parentElement?.closest('#vRec');
+/** Make everything but the editor inert (full window only): its ancestors' siblings, up to the body. */
+function modal(on: boolean) {
+  studioBackground.forEach(el => { el.inert = false }); studioBackground.clear();
+  root.setAttribute('aria-modal', String(on && !docked()));
+  if (!on || docked()) return;
+  for (let n: HTMLElement = root; n.parentElement && n !== document.body; n = n.parentElement) {
+    for (const el of n.parentElement.children) {
+      if (el !== n && el instanceof HTMLElement && !el.inert && !['SCRIPT', 'STYLE', 'TEMPLATE'].includes(el.tagName) && el.id !== 'recEdHelp') { studioBackground.add(el); el.inert = true }
+    }
+  }
+}
+wide.addEventListener('change', () => { if (open) { modal(true); requestAnimationFrame(() => drawCanvas()) } });
 
 /** Open the editor for the host's current recording. */
 export function openStudio() {
@@ -1165,13 +1182,9 @@ export function openStudio() {
   if (!open || openId !== r.id) {
     view = V.all(dur()); sel = null; selB = -1; bounds = []; rejected = new Set(); picked = new Set(); preview = null; lv = null;
   }
-  if (!open) {
-    studioReturn = document.activeElement as HTMLElement;
-    for (const el of document.querySelectorAll<HTMLElement>('body > main,body > header,body > nav,body > #insp,body > #inbox')) {
-      if (!el.inert) { studioBackground.add(el); el.inert = true }
-    }
-  }
+  if (!open) studioReturn = document.activeElement as HTMLElement;
   open = true; openId = r.id;
+  modal(true);
   root.hidden = false;
   document.body.classList.add('has-recedit');
   root.innerHTML = shell();
@@ -1201,7 +1214,7 @@ export function closeStudio() {
   if (!open) return;
   open = false;
   root.hidden = true; root.innerHTML = '';
-  studioBackground.forEach(el => { el.inert = false }); studioBackground.clear();
+  modal(false);
   studioReturn?.focus({ preventScroll: true }); studioReturn = null;
   document.body.classList.remove('has-recedit');
   P.setEditMode(null);

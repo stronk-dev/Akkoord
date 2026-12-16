@@ -275,10 +275,24 @@ try {
   check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.reds')&&!m.querySelector('#rChaps,[data-a=cplay],[data-a=ckeep],[data-a=fav]')`), 'the source\'s listening view: a summary, no per-song buttons');
   await A.go('/opnames');
   await A.click('#rLib [data-mode=bronnen]');
-  await A.until(`return document.querySelector('#rList [data-id="${id}"]')`);
-  await A.click(`#rList [data-id="${id}"]`);
+  await A.until(`return document.querySelector('#rList .rl-s .rl-sh [data-sa=edit][data-id="${id}"]')`);
+  check(await A.ev(`return document.querySelectorAll('#rList .rl-s').length===1&&!document.querySelector('#rList .rl-s.open')`), 'Mijn bronnen: the source is one session row, collapsed');
+  await A.click(`#rList .rl-sh [data-sa=edit][data-id="${id}"]`);
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&document.querySelector('#rePub')&&document.querySelector('#reSide .re-segs .re-chip.none')`),
     'Mijn bronnen: the session opens in the editor, with "Selectie publiceren" and a chip per song');
+  // The editor opens beside the library (desktop and tablet): the library stays usable, its divider works, it hides.
+  check(await A.until(`const e=document.getElementById('recEd'),l=document.getElementById('rLib');return e.closest('#vRec')&&l.offsetParent&&!l.inert&&e.getAttribute('aria-modal')==='false'&&e.getBoundingClientRect().left>=l.getBoundingClientRect().right-1`), 'editor beside the library: not modal, the library not inert');
+  await A.ev(`document.querySelector('#rList .rl-sh').focus()`);
+  await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
+  check(await A.until(`return document.querySelector('#rList .rl-s.open')&&!document.getElementById('recEd').hidden`), 'keys in the library are the library\'s while the editor is open');
+  await A.click('#rlHide');
+  check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.getElementById('recEd').getBoundingClientRect().left<120`), 'the library hides: the editor takes the width');
+  await A.click('#rLibShow');
+  await A.until(`return document.getElementById('rLib').offsetParent`);
+  // A phone: the editor is a full window again, the rest inert.
+  await A.size(390, 844);
+  check(await A.until(`const e=document.getElementById('recEd').getBoundingClientRect();return e.left<=1&&e.top<=60&&e.width>=380&&document.getElementById('recEd').getAttribute('aria-modal')==='true'&&document.getElementById('rLib').closest('[inert]')`), 'phone: the editor is a full window (modal)');
+  await A.size(1400, 900);
   finish();
 } catch (e) {
   finish(e);
