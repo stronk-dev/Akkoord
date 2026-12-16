@@ -1802,9 +1802,19 @@ async function action(b: HTMLElement, a: string, i: number) {
 
 /** Set the chapters' songs from the setlist, in order (breaks skipped). */
 async function assignSetlist() {
+  if (!cur?.setlist) return;
+  const { id, setlist } = cur;
+  // A helper or audio job can replace cur while the setlist loads. Apply
+  // to the current object only if the intended chapter mapping still fits.
+  const mapping = (rec: Rec) => JSON.stringify(rec.chapters.map(ch => [ch.id, ch.song, ch.item, ch.title]));
+  const before = mapping(cur);
+  const r = await api<SetInfo>('GET', `/api/setlists/${setlist}`);
   const c = cur;
-  if (!c?.setlist) return;
-  const r = await api<SetInfo>('GET', `/api/setlists/${c.setlist}`);
+  if (!c || c.id !== id || !editing) return;
+  if (c.setlist !== setlist || mapping(c) !== before) {
+    toast('De hoofdstukken of de setlijst zijn veranderd. Controleer ze en probeer het opnieuw.');
+    return;
+  }
   if (!r.ok) { toast('Setlijst niet gevonden.'); return }
   if (!c.chapters.length) { toast('Nog geen liedjes om aan de setlijst te koppelen.'); return }
   c.chapters = assignSetlist0(c.chapters, r.j.items, songTitle);

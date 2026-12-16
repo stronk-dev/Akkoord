@@ -6,7 +6,8 @@
     "items": [
       "Tijdens het opnemen zie je hoeveel geluid is opgenomen, lokaal bewaard en op de server aangekomen.",
       "Geen verbinding bij het stoppen? Wacht tot de opname lokaal is bewaard. Ga later in dezelfde browser en band naar Opnames → Opname toevoegen om verder te uploaden.",
-      "Bij een opslagfout stopt de microfoon. Bewaar de beschikbare audio meteen, voordat je het tabblad sluit."
+      "Bij een opslagfout stopt de microfoon. Bewaar de beschikbare audio meteen, voordat je het tabblad sluit.",
+      "Liedjes uit de setlijst blijven gekoppeld als iemand tijdens het koppelen toegang tot de opname krijgt."
     ]
   },
   {
