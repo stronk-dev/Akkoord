@@ -1,7 +1,7 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, ctxMenu, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink } from './login.ts';
 import { initSongs, showSongs } from './songs.ts';
@@ -266,11 +266,11 @@ for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.
 addEventListener('popstate', route);
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
-  const b = $('railMore'), rect = b.getBoundingClientRect();
+  const b = $('railMore');
   const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth);
-  ctxMenu(rect.left, rect.top, links.map(a => ({
-    label: [a.querySelector('svg')?.nextSibling?.textContent, a.querySelector('span:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!, on: a.classList.contains('on'), run: () => a.click()
-  })));
+  menu(b, links.map(a => ({
+    label: [a.querySelector('svg')?.nextSibling?.textContent, a.querySelector('span:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!, lead: a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
+  })), 'Meer', 'end');
 };
 $('logo').addEventListener('click', () => mascot('nod'));
 addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
