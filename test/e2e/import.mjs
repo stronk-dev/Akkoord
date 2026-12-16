@@ -1,4 +1,6 @@
 // An import must remain a draft until the user applies it.
+import { readFileSync } from 'node:fs';
+import { zip } from '../../web/src/app/zip.ts';
 import { page, check, finish } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const chart = 'Title: Fietspad\nArtist: Voorbeeld\nOrder: Intro, Couplet, Refrein, Couplet, Refrein, Solo\n[Intro]\nG\n[Couplet]\nG B\n[Refrein]\nC Cm\n[Solo]\nC\ne|--0-3--|';
@@ -179,5 +181,49 @@ try {
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
   await a.size(375,750); await a.click('#sInfo'); await a.click('[data-a=lyrics]');
   check(await a.ev(`const d=document.querySelector('#songImport');return d.scrollWidth<=d.clientWidth+1`),'import: fits mobile');
+  await a.click('#imClose');
+  await a.size(1440,900);
+  await a.go('/liedjes');
+  await a.click('#sAdd');
+  await a.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Hele map of zip')).click()`);
+  const fx = n=>readFileSync(new URL('../../testdata/bulk/'+n,import.meta.url),'utf8');
+  const bandHelper = await zip([{name:'Songs.csv',data:fx('bandhelper.csv')},{name:'Setlists.tsv',data:fx('setlists.tsv')}]);
+  const backup = await zip([{name:'OnSong.sqlite3', data:'synthetic file, deliberately not parsed'},
+    {name:'Songs/kade.onsong',data:fx('kade.onsong')},{name:'Sets.json',data:fx('sets.json')},
+    {name:'Media/Track.mp3',data:'never shared'},{name:'Contacts.csv',data:'Name,Email\nHidden,email'},
+    {name:'Notes.txt',data:'Title: Privé\n\n[Intro]\nLees dit niet'},
+    {name:'Sets/Avond.plist',data:'<plist><dict><key>name</key><string>Avond</string><key>songs</key><array><string>Fietspad</string></array></dict></plist>'}]);
+  await a.ev(`const d=new DataTransfer();d.items.add(new File([new Uint8Array(${JSON.stringify([...bandHelper])})],'BandHelper.zip'));
+    d.items.add(new File([new Uint8Array(${JSON.stringify([...backup])})],'OnSong.backup'));
+    const f=document.getElementById('biFiles');f.files=d.files;f.dispatchEvent(new Event('change'))`);
+  const sets = `return await (await fetch('/api/setlists')).json()`;
+  const songs = `return await (await fetch('/api/songs')).json()`;
+  check(await a.until(`return document.querySelectorAll('#biSets [data-set-row]').length===3 && document.querySelectorAll('#biList [data-verdict=nieuw]').length===3`),
+    'library: review shows sets, spreadsheet and OnSong songs',await a.text('#biProgress'));
+  check(await a.ev(`return !!document.querySelector('#biList [data-verdict=dubbel] [data-r=skip].on') && document.querySelector('#biList').textContent.includes('OnSong-database') && !document.querySelector('#biList').textContent.includes('Track.mp3')`),'library: duplicate skipped, unsupported database explained, media ignored');
+  check(await a.ev(`return [...document.querySelectorAll('#biList [data-verdict=nieuw]')].some(r=>r.textContent.includes('Notes.txt') && r.querySelector('[data-r=skip].on')) && !document.querySelector('#biList').textContent.includes('Hidden')`), 'library: unrelated CSV is skipped, plain backup notes require explicit consent');
+  check((await a.ev(songs)).length===1 && !(await a.ev(sets)).length,'library: preview leaves the band unchanged');
+  const toggle = action=>a.ev(`[...document.querySelectorAll('#biList li')].find(r=>r.querySelector('.bi-t').textContent==='Over het water, heen').querySelector('[data-r='+${JSON.stringify(action)}+']').click()`);
+  await toggle('skip');
+  check(await a.ev(`return document.querySelector('#biSets [data-set-row="0"]').textContent.includes('niet eenduidig') && !document.querySelector('#biSets [data-set-row="0"] [data-r=take]')`),'library: skipping a required song blocks its entire set');
+  await toggle('take');
+  await a.click('#biSets [data-r=pre]');
+  check(await a.ev(`return document.querySelector('.bi-order').textContent.includes('Uit de band')`),'library: links identify existing band songs');
+  for (const [w,h] of [[1440,900],[390,844]]) {
+    await a.size(w,h);
+    check(await a.ev(`const d=document.querySelector('#bulkImport');return [d,...d.querySelectorAll('.bi-list,.bi-row')].every(e=>e.scrollWidth<=e.clientWidth+1)&&d.getBoundingClientRect().right<=innerWidth+1`), 'library: review fits '+w);
+    if (process.env.SHOTS) await a.shot(process.env.SHOTS+'/library-'+w+'.png');
+  }
+  await a.click('#biSets [data-set-row="2"] [data-r=skip]');
+  await a.click('#biGo');
+  check(await a.until(`return /Setlijsten: 2 van 2/.test(document.querySelector('#biProgress').textContent)`),'library: two chosen setlists created',await a.text('#biProgress'));
+  const all = await a.ev(songs), saved = await a.ev(sets);
+  check(all.length===3 && all.filter(s=>s.title==='Fietspad').length===1,'library: duplicate left intact');
+  const get = name=>all.find(s=>s.title===name)?.id;
+  const sheet = await a.ev(`return (await (await fetch('/api/songs/${get('Over het water, heen')}')).json()).body`);
+  check(sheet.includes('Artist: Studiohaven') && sheet.includes('Tempo: 112') && sheet.includes('Key: D') && sheet.includes('Notes: Tweemaal "zacht"') && sheet.includes('D              G\nZeilen naar de kade'),'library: spreadsheet metadata and chord positions saved');
+  const items = name=>saved.find(s=>s.name===name)?.items.map(i=>i.song).join(',');
+  check(saved.length===2 && items('Havenfeest')===[get('Over het water, heen'),id,get('Over het water, heen')].join(',') && items('Kadeconcert')===[get('Langs de Kade'),id].join(','),
+    'library: both setlists preserve order, repeats and existing references',saved);
   finish();
 } catch(e) {finish(e)}

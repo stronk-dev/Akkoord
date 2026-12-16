@@ -34,7 +34,10 @@ export function initStagePack(h: Hooks) {
   clk.id = 'stageClock'; clk.hidden = true; clk.setAttribute('role', 'timer'); clk.setAttribute('aria-live', 'off');
   const next = document.createElement('div');
   next.id = 'stageNext'; next.hidden = true; next.setAttribute('aria-live', 'polite');
-  document.body.append(clk, next);
+  const status = document.createElement('div');
+  status.id = 'stageStatus';
+  status.append(clk, next);
+  document.body.append(status);
   // While locked every tap is swallowed; only holding the lock unlocks.
   let hold = 0, hinted = 0;
   const cancel = () => { clearTimeout(hold); hold = 0; $('stageUnlock').classList.remove('holding') };

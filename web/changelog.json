@@ -1,5 +1,23 @@
 [
   {
+    "id": "2026-12-16-podium-volgen",
+    "date": "2026-12-16",
+    "title": "Samen door de setlijst",
+    "items": [
+      "Open dezelfde setlijst in Podium. Eén muzikant kiest Leiden en de rest kan volgen met de eigen weergave en transpositie.",
+      "Blader zelf om het volgen te pauzeren. Kies Weer volgen om terug te springen naar waar de band is."
+    ]
+  },
+  {
+    "id": "2026-12-16-liedjes-verhuizen",
+    "date": "2026-12-16",
+    "title": "Neem je setlijsten mee naar Akkoord",
+    "items": [
+      "Ga naar Liedjes → + Liedje → Hele map of zip. Kies een BandHelper-tabel als CSV of tabbestand, of de losse liedjes en lijsten in een OnSong-back-up. Wat alleen in de OnSong-database staat, moet je apart exporteren.",
+      "Bekijk de volgorde en controleer welke nummers al bij de band staan. Jij kiest wat je toevoegt. Als een nummer niet eenduidig te koppelen is, slaan we de hele setlijst over."
+    ]
+  },
+  {
     "id": "2026-12-16-jampool",
     "date": "2026-12-16",
     "title": "Hoeveel nummers ken je op de jam?",
