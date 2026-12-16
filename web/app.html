@@ -647,6 +647,21 @@ textarea#src:focus-visible{outline:none}
 .plmine{flex-wrap:wrap}.plmine button{display:inline-flex;align-items:center;gap:4px}
 .plmine button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
 .plok{color:#2f9e44;font-weight:600;margin:0;font-size:14px}
+/* Offline by default (offline.ts): a calm badge on what's next (setlist, planner event) */
+.offb{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;vertical-align:middle;max-width:100%}.offb:empty{display:none}
+.offb-t{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;line-height:1.2;padding:2px 8px 2px 6px;border-radius:20px;border:1px solid var(--line);color:var(--mut);white-space:nowrap;cursor:default}
+.offb .ic{width:14px;height:14px;flex:none}
+.offb[data-st=klaar]{--off:light-dark(#23803a,#5cc274)}.offb[data-st=deels]{--off:light-dark(#8a6100,#e0b440)}
+.offb[data-st=klaar] .offb-t,.offb[data-st=deels] .offb-t{color:var(--off);border-color:color-mix(in srgb,var(--off) 40%,transparent)}
+.offb[data-st=bezig] .ic{animation:offpulse 1.4s ease-in-out infinite}@keyframes offpulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.offb[data-st=bezig] .ic{animation:none}}
+.offr{font-size:12px;color:var(--mut);font-weight:400}
+.offb.sm{margin-left:6px;color:var(--off,var(--mut))}.offb.sm .ic{width:13px;height:13px}.offb-i{display:inline-flex}
+.ikoffst:empty{display:none}.ikoffst .offb{color:var(--off,var(--mut));margin-right:5px}.ikoffst .ic{width:15px;height:15px}
+.offb[data-st=bezig]{--off:var(--mut)}
+/* Offline, with only what's next kept: what is not here is dimmed in the setlist list */
+body.offline[data-offkeep=next] #lList li button:not(:has(.offb[data-st])){opacity:.5}
+
 .plpart p{margin:0}
 .plwho{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13.5px}
 .plwho dt{display:flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}.plwho dd{margin:0;display:flex;flex-wrap:wrap;gap:2px 10px}

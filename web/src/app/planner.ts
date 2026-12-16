@@ -15,6 +15,7 @@ import { $, esc, api, app, tier, toast, arm, on, copy, inspector, inspectorOpen,
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
+import { offBadge } from './offline.ts';
 import { markPlayed, goStats } from './played.ts';
 import { dayRecordings, markRecordingDays } from './recordings.ts';
 import { shotButton, nightKey, isTonight } from './media.ts';
@@ -255,7 +256,7 @@ function partHtml(day: string, part: Part) {
     <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
-      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
+      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
       <div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
