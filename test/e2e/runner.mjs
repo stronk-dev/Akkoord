@@ -91,6 +91,7 @@ const JOBS = {
   // A backup stamp file (the script ages it) for the Server panel; Bas becomes admin by the CLI.
   datarights:     { est: 30,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.db + '.stamp', c.bin, c.db] },
   // Stops this server (SERVER_PID) and starts its own on the same address and data.
+  install:        { est: 9,   setup: c => [c.newBand('Mobiel'), c.direct(1)] },
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
 };
 export const SCRIPTS = Object.keys(JOBS);
