@@ -9,8 +9,9 @@ import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { switchTo } from './bands.ts';
 import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
+import { knowsHint, type Knows } from './repertoire.ts';
 
-export interface SamenPerson { member: number; name: string; band: string; instrument?: string; ticked: boolean; mutual: boolean; hidden?: boolean; space?: number; conv?: number }
+export interface SamenPerson { member: number; name: string; band: string; instrument?: string; ticked: boolean; mutual: boolean; hidden?: boolean; space?: number; conv?: number; knows?: Knows }
 export interface Samen { open: boolean; closes?: string; people: SamenPerson[] }
 
 const CSS = `
@@ -24,6 +25,7 @@ const CSS = `
 .smwho{flex:1 1 160px;min-width:0;display:grid;line-height:1.3}
 .smwho b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .smwho .small{color:var(--mut)}
+.smknows{display:flex;margin-top:3px}.smknows .rphint{margin-left:0}
 .smacts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
 .smtick{display:inline-flex;align-items:center;gap:6px}
 .smtick .box{width:16px;height:16px;border:1.5px solid var(--mut);border-radius:4px;display:inline-grid;place-items:center;flex:none}
@@ -55,7 +57,7 @@ const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL'
 
 function row(p: SamenPerson, open: boolean) {
   const av = `<span class="av" aria-hidden="true" style="--s:36px;--av:${avatarColor(-2000 - p.member)}">${esc(initials(p.name))}</span>`;
-  const who = `<span class="smwho"><b>${esc(p.name)}</b><span class="small">${esc(p.band)}${p.instrument ? ` · ${esc(p.instrument)}` : ''}</span></span>`;
+  const who = `<span class="smwho"><b>${esc(p.name)}</b><span class="small">${esc(p.band)}${p.instrument ? ` · ${esc(p.instrument)}` : ''}</span>${p.knows ? `<span class="smknows">${knowsHint(p.knows, true)}</span>` : ''}</span>`;
   let acts: string;
   if (p.mutual) {
     acts = `<span class="smboth">${icon('check')} Jullie allebei</span>

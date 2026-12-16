@@ -512,6 +512,9 @@ type PostReaction struct {
 	Conv   int64  `json:"conv,omitempty"`   // accepted as a 1-on-1: its id, for the two people in it only
 	Direct bool   `json:"direct,omitempty"` // accepted as a 1-on-1 (whoever looks)
 	At     int64  `json:"at"`
+	// Knows: "kent 9 van jullie 40" against the band's active songs
+	// (repertoire.go): only when the band opted in, past the thresholds.
+	Knows *Knows `json:"knows,omitempty"`
 }
 
 // ReactToPost: v reacts to band post id with text. deliver false: stored as
@@ -583,10 +586,15 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 	}
 	rows.Close()
 	out := []PostReaction{}
+	var rep *RepAsk
+	if len(all) > 0 {
+		rep = s.RepertoireActive(ctx, v)
+	}
 	for _, x := range all {
 		if s.MinorAccount(ctx, x.acct) || s.BlockedBy(ctx, v.Account, x.acct) {
 			continue
 		}
+		x.Knows = rep.Knows(ctx, x.acct)
 		x.Direct = x.Conv != 0
 		x.Conv = s.directFor(ctx, x.Conv, v.Account)
 		out = append(out, x.PostReaction)
