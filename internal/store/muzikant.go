@@ -8,9 +8,11 @@ import (
 )
 
 // The Muzikantkaart (docs/social/01 §2.4, DESIGN §6.6): one per account,
-// off by default. Shown only to signed-in musicians. It never carries the
-// account picture (initials of the chosen name) and names only the bands the
-// person ticked; nothing else links it to their band profiles.
+// off by default. Shown only to signed-in musicians. It shows initials of the
+// chosen name, or, when the person ticks "Foto tonen", the member picture of
+// the first band shown on the card (never an account-level picture), and
+// names only the bands the person ticked; nothing else links it to their
+// band profiles.
 
 // MusicianCard is the person's own card (the editor).
 type MusicianCard struct {
@@ -23,6 +25,7 @@ type MusicianCard struct {
 	Availability string   `json:"availability"`
 	About        string   `json:"about"`
 	Bands        []int64  `json:"bands"` // ticked bands (workspace ids)
+	Photo        bool     `json:"photo"` // "Foto tonen": the picture of the first band shown
 }
 
 // CardBand is a band shown on a card.
@@ -43,6 +46,11 @@ type PublicCard struct {
 	About        string     `json:"about,omitempty"`
 	Bands        []CardBand `json:"bands"`
 	Mine         bool       `json:"mine,omitempty"`
+	// Photo: the card-scoped picture URL (server, bandpage.go), when the
+	// person ticked "Foto tonen" and has a picture there. Empty: initials.
+	Photo  string `json:"photo,omitempty"`
+	PhotoV int64  `json:"-"` // its version (0: none)
+	Acct   int64  `json:"-"` // for the server's block check; never sent
 }
 
 func emptyCard() MusicianCard {
@@ -53,8 +61,8 @@ func emptyCard() MusicianCard {
 func (s *Store) Card(ctx context.Context, acct int64) (MusicianCard, error) {
 	c := emptyCard()
 	var inst, genres, bands string
-	err := s.DB.QueryRowContext(ctx, `SELECT id, shown, name, instruments_json, region, genres_json, availability, about, bands_json FROM musician_cards WHERE account_id = ?`, acct).
-		Scan(&c.ID, &c.On, &c.Name, &inst, &c.Region, &genres, &c.Availability, &c.About, &bands)
+	err := s.DB.QueryRowContext(ctx, `SELECT id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo FROM musician_cards WHERE account_id = ?`, acct).
+		Scan(&c.ID, &c.On, &c.Name, &inst, &c.Region, &genres, &c.Availability, &c.About, &bands, &c.Photo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
@@ -85,11 +93,11 @@ func (s *Store) SaveCard(ctx context.Context, acct int64, c MusicianCard) (Music
 	inst, _ := json.Marshal(c.Instruments)
 	genres, _ := json.Marshal(c.Genres)
 	bands, _ := json.Marshal(keep)
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(account_id) DO UPDATE SET shown = excluded.shown, name = excluded.name, instruments_json = excluded.instruments_json, region = excluded.region,
-			genres_json = excluded.genres_json, availability = excluded.availability, about = excluded.about, bands_json = excluded.bands_json, updated_at = excluded.updated_at`,
-		acct, c.On, c.Name, string(inst), c.Region, string(genres), c.Availability, c.About, string(bands), nowMS())
+			genres_json = excluded.genres_json, availability = excluded.availability, about = excluded.about, bands_json = excluded.bands_json, show_photo = excluded.show_photo, updated_at = excluded.updated_at`,
+		acct, c.On, c.Name, string(inst), c.Region, string(genres), c.Availability, c.About, string(bands), c.Photo, nowMS())
 	if err != nil {
 		return c, err
 	}
@@ -122,7 +130,8 @@ func (s *Store) Cards(ctx context.Context, acct int64) ([]PublicCard, error) {
 }
 
 func (s *Store) publicCard(ctx context.Context, acct int64, c MusicianCard, mine bool) PublicCard {
-	p := PublicCard{ID: c.ID, Name: c.Name, Instruments: c.Instruments, Region: c.Region, Genres: c.Genres, Availability: c.Availability, About: c.About, Bands: []CardBand{}, Mine: mine}
+	p := PublicCard{ID: c.ID, Name: c.Name, Instruments: c.Instruments, Region: c.Region, Genres: c.Genres, Availability: c.Availability, About: c.About, Bands: []CardBand{}, Mine: mine, Acct: acct}
+	p.PhotoV = s.CardPhotoVersion(ctx, acct)
 	if len(c.Bands) > 0 {
 		bs, _ := s.Bands(ctx, acct)
 		ticked := map[int64]bool{}
@@ -136,6 +145,50 @@ func (s *Store) publicCard(ctx context.Context, acct int64, c MusicianCard, mine
 		}
 	}
 	return p
+}
+
+// CardPhoto: the picture of card id (it must be on, with "Foto tonen"):
+// the member avatar of the first band shown on it. The account behind it is
+// returned for the caller's block check. ErrNotFound when there is none.
+func (s *Store) CardPhoto(ctx context.Context, id int64) (acct int64, mime string, b []byte, version int64, err error) {
+	if acct, err = s.CardAccount(ctx, id); err != nil {
+		return
+	}
+	ws, member := s.cardPhotoMember(ctx, acct)
+	if member == 0 {
+		return acct, "", nil, 0, ErrNotFound
+	}
+	mime, b, version, err = s.Avatar(ctx, ws, member)
+	return
+}
+
+// CardPhotoVersion: the version of the picture of account acct's card (0: none, or off).
+func (s *Store) CardPhotoVersion(ctx context.Context, acct int64) int64 {
+	ws, member := s.cardPhotoMember(ctx, acct)
+	if member == 0 {
+		return 0
+	}
+	return s.AvatarVersion(ctx, ws, member)
+}
+
+// cardPhotoMember: the band and member whose picture the card shows (the
+// first band shown on it), or 0 when the photo is off or no band is shown.
+func (s *Store) cardPhotoMember(ctx context.Context, acct int64) (ws, member int64) {
+	c, err := s.Card(ctx, acct)
+	if err != nil || !c.On || !c.Photo || len(c.Bands) == 0 {
+		return 0, 0
+	}
+	ticked := map[int64]bool{}
+	for _, b := range c.Bands {
+		ticked[b] = true
+	}
+	bs, _ := s.Bands(ctx, acct)
+	for _, b := range bs {
+		if ticked[b.ID] && b.Tier != TierWacht {
+			return b.ID, b.Member // the same order as the bands on the card
+		}
+	}
+	return 0, 0
 }
 
 // CardAccount: the account behind a Muzikantkaart that is on (for Melden);

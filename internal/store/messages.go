@@ -67,6 +67,10 @@ type Message struct {
 	// body; the author sees it with the reason).
 	AsBand       bool   `json:"as_band,omitempty"`
 	HiddenReason string `json:"hidden_reason,omitempty"`
+	// Pic: a plein's picture of the author (their band-member avatar) or,
+	// posted as band, the band's logo: a message-scoped URL (pleinen.go),
+	// never a member or account id. Empty: initials.
+	Pic string `json:"pic,omitempty"`
 }
 
 // Comment is the old name of a message.
