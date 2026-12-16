@@ -516,8 +516,9 @@ func (s *server) prikDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Action string `json:"action"`
+		Mode   string `json:"mode"` // accept: pair ("Alleen wij tweeën", default) or bands
 	}
-	if !readJSON(w, r, &req) {
+	if !readJSON(w, r, &req) || !pairMode(w, req.Mode) {
 		return
 	}
 	ctx, m := r.Context(), member(r)
@@ -527,7 +528,7 @@ func (s *server) prikDecide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	space, err := s.st.DecideReaction(ctx, m, rid, req.Action)
+	p, err := s.st.DecideReaction(ctx, m, rid, req.Action, req.Mode)
 	switch {
 	case errors.Is(err, store.ErrBlocked):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "your bands blocked each other", "band_blocked": true})
@@ -536,10 +537,8 @@ func (s *server) prikDecide(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	if space != 0 {
-		s.pingNewSpace(ctx, space)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"space": space})
+	s.pingPair(ctx, p)
+	writeJSON(w, http.StatusOK, pairAnswer(p))
 }
 
 // prikInterest {about}: my band's Interesse in a person post. The person
@@ -608,9 +607,10 @@ func (s *server) prikAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Member int64 `json:"member"`
+		Member int64  `json:"member"`
+		Mode   string `json:"mode"` // pair ("Alleen wij tweeën", default) or bands
 	}
-	if !readJSON(w, r, &req) {
+	if !readJSON(w, r, &req) || !pairMode(w, req.Mode) {
 		return
 	}
 	ctx, m := r.Context(), member(r)
@@ -618,7 +618,7 @@ func (s *server) prikAnswer(w http.ResponseWriter, r *http.Request) {
 		prikRefused(w, c)
 		return
 	}
-	space, err := s.st.AnswerInterest(ctx, m, iid, req.Member)
+	p, err := s.st.AnswerInterest(ctx, m, iid, req.Member, req.Mode)
 	switch {
 	case errors.Is(err, store.ErrBlocked):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "your bands blocked each other", "band_blocked": true})
@@ -630,8 +630,8 @@ func (s *server) prikAnswer(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	s.pingNewSpace(ctx, space)
-	writeJSON(w, http.StatusOK, map[string]any{"space": space})
+	s.pingPair(ctx, p)
+	writeJSON(w, http.StatusOK, pairAnswer(p))
 }
 
 // pingAccounts: these people's bells refetch (but not skip's).

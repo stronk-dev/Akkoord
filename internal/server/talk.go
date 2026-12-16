@@ -25,23 +25,23 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("GET /api/convs/counts", s.auth(s.talkCounts))
 	mux.Handle("POST /api/convs", s.auth(s.createConv))
 	mux.Handle("POST /api/recordings/{id}/conv", s.auth(s.recordingConv))
-	mux.Handle("GET /api/convs/{id}", s.auth(s.getConv))
-	mux.Handle("GET /api/convs/{id}/messages", s.auth(s.listMessages))
-	mux.Handle("GET /api/convs/{id}/people", s.auth(s.convPeople))
-	mux.Handle("PUT /api/convs/{id}", s.auth(s.renameConv))
-	mux.Handle("PUT /api/convs/{id}/archived", s.auth(s.archiveConv))
-	mux.Handle("DELETE /api/convs/{id}", s.auth(s.deleteConv))
-	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.seenConv))
+	mux.Handle("GET /api/convs/{id}", s.auth(s.asHat(s.getConv, false)))
+	mux.Handle("GET /api/convs/{id}/messages", s.auth(s.asHat(s.listMessages, false)))
+	mux.Handle("GET /api/convs/{id}/people", s.auth(s.asHat(s.convPeople, false)))
+	mux.Handle("PUT /api/convs/{id}", s.auth(s.asHat(s.renameConv, false)))
+	mux.Handle("PUT /api/convs/{id}/archived", s.auth(s.asHat(s.archiveConv, false)))
+	mux.Handle("DELETE /api/convs/{id}", s.auth(s.asHat(s.deleteConv, false)))
+	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.asHat(s.seenConv, false)))
 	mux.Handle("POST /api/convs/seen", s.auth(s.seenAllConvs))
-	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.postMessage))
-	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.vote))
-	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.applyProposal))
-	mux.Handle("POST /api/convs/{id}/close", s.auth(s.closeProposal))
-	mux.Handle("GET /api/messages/{id}", s.auth(s.getMessage))
-	mux.Handle("PUT /api/messages/{id}", s.auth(s.editMessage))
-	mux.Handle("DELETE /api/messages/{id}", s.auth(s.deleteMessage))
-	mux.Handle("POST /api/messages/{id}/reactions", s.auth(s.react))
-	mux.Handle("POST /api/messages/{id}/promoted", s.auth(s.promoted))
+	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.asHat(s.postMessage, false)))
+	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.asHat(s.vote, false)))
+	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.asHat(s.applyProposal, false)))
+	mux.Handle("POST /api/convs/{id}/close", s.auth(s.asHat(s.closeProposal, false)))
+	mux.Handle("GET /api/messages/{id}", s.auth(s.asHat(s.getMessage, true)))
+	mux.Handle("PUT /api/messages/{id}", s.auth(s.asHat(s.editMessage, true)))
+	mux.Handle("DELETE /api/messages/{id}", s.auth(s.asHat(s.deleteMessage, true)))
+	mux.Handle("POST /api/messages/{id}/reactions", s.auth(s.asHat(s.react, true)))
+	mux.Handle("POST /api/messages/{id}/promoted", s.auth(s.asHat(s.promoted, true)))
 	mux.Handle("GET /api/notices", s.auth(s.listNotices))
 	mux.Handle("POST /api/notices/seen", s.auth(s.seenNotices))
 	s.spaceRoutes(mux, limits)
@@ -58,6 +58,14 @@ func (s *server) pingConv(r *http.Request, c store.Conv) {
 		return
 	}
 	m := member(r)
+	if c.Scope == store.ScopeDirect {
+		// A 1-on-1: both people, in every band they have open.
+		ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), By: m.DisplayName, Member: m.ID, Client: clientID(r)}
+		for _, a := range c.DirectAccounts() {
+			s.hub.publishAccount(a, ev)
+		}
+		return
+	}
 	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), By: m.DisplayName, Member: m.ID, Client: clientID(r)}
 	ps, err := s.st.People(r.Context(), m, c)
 	if err != nil {
@@ -525,6 +533,21 @@ func (s *server) seenAllConvs(w http.ResponseWriter, r *http.Request) {
 		}
 		s.st.SeenConvNotices(r.Context(), m, id)
 	}
+	// The person's 1-on-1s too, each as its hat (gesprekken.go).
+	ds, err := s.st.Directs(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, c := range ds {
+		if c.Unread == 0 {
+			continue
+		}
+		if hat, ok := s.st.DirectHat(r.Context(), c.ID, m.Account); ok {
+			s.st.MarkRead(r.Context(), hat, c.ID)
+			s.st.SeenConvNotices(r.Context(), hat, c.ID)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -592,6 +615,22 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 	if req.AsBand {
 		writeErr(w, http.StatusBadRequest, "as_band is for pleinen")
 		return
+	}
+	if c.Scope == store.ScopeDirect {
+		// A 1-on-1 across bands: text only (cards carry band material, and
+		// lyrics never leave the band; a share link is text), and the trust
+		// layer as for reaching that person: a block, a freeze, a minor.
+		if req.Card != nil || req.At != nil || req.End != nil {
+			writeErr(w, http.StatusBadRequest, "a 1-on-1 takes text only")
+			return
+		}
+		if c.Gone {
+			writeErr(w, http.StatusConflict, "archived")
+			return
+		}
+		if !s.allowReach(w, r, c.DirectOther(m.Account), "post") || hasLink(text) && !s.allowReach(w, r, 0, "link") {
+			return
+		}
 	}
 	if req.At != nil || req.End != nil {
 		if c.Recording == 0 || req.At == nil {
@@ -694,7 +733,8 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if old, err := s.st.Message(r.Context(), member(r), id); err == nil {
-		if cv, err := s.st.Conv(r.Context(), member(r), old.Conv); err == nil && (cv.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), cv.Space) && !s.allowSocialText(w, r, text) || cv.Scope == store.ScopePlein && !s.pleinText(w, r, text)) {
+		if cv, err := s.st.Conv(r.Context(), member(r), old.Conv); err == nil && (cv.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), cv.Space) && !s.allowSocialText(w, r, text) || cv.Scope == store.ScopePlein && !s.pleinText(w, r, text) ||
+			cv.Scope == store.ScopeDirect && (!s.allowReach(w, r, cv.DirectOther(member(r).Account), "post") || hasLink(text) && !s.allowReach(w, r, 0, "link"))) {
 			return
 		}
 	}

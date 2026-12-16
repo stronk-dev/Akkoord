@@ -84,6 +84,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("bands.json", x.Docs["memberships"])
 	o.json("liedjes.json", songs)
 	o.json("berichten.json", x.Docs["messages"])
+	o.json("gesprekken.json", x.Docs["gesprekken"])
 	o.json("beschikbaarheid.json", x.Docs["availability"])
 	o.json("collecties.json", x.Docs["collecties"])
 	o.json("opnames.json", x.Docs["recordings"])
@@ -109,6 +110,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   liedjes.json         elke versie van een liedje die jij opsloeg, met het
                        bestand onder liedjes/<band>/<titel>/<versie>.txt.
   berichten.json       de berichten die jij schreef in Overleg.
+  gesprekken.json      je gesprekken met één persoon uit een andere band
+                       ("Alleen wij tweeën"): met wie, en elk bericht erin,
+                       van jullie allebei (het gesprek is van jullie twee).
   beschikbaarheid.json je antwoorden in de planner (kan, misschien, niet).
   collecties.json      je eigen grepencollecties.
   opnames.json         je eigen opnames (ook privé), met de originelen

@@ -153,10 +153,13 @@ func (s *server) putSamen(w http.ResponseWriter, r *http.Request) {
 	writeErr(w, http.StatusNotFound, "not found")
 }
 
-// samenContact {text}: a mutual pair gets in touch. No request step: both
-// already said yes. A space between their bands opens (or one they share is
-// used) with text as the first message. Answers {space, conv, band}: the
-// space, its Algemeen and the slug of my band at the event, to open it there.
+// samenContact {text, mode}: a mutual pair gets in touch. No request step:
+// both already said yes. mode pair (default): a 1-on-1 between the two;
+// bands: a space between their bands (or one they share). Either way with
+// text as the first message; a second call returns where they went.
+// Answers {space, conv, mode, band}: the space (or 0), the conversation to
+// open (the 1-on-1, or the space's Algemeen) and the slug of my band at the
+// event, to open it there.
 func (s *server) samenContact(w http.ResponseWriter, r *http.Request) {
 	v, mem, ok := s.samenTarget(w, r)
 	if !ok {
@@ -164,8 +167,9 @@ func (s *server) samenContact(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Text string `json:"text"`
+		Mode string `json:"mode"` // pair ("Alleen wij tweeën", default) or bands
 	}
-	if !readJSON(w, r, &req) {
+	if !readJSON(w, r, &req) || !pairMode(w, req.Mode) {
 		return
 	}
 	text, ok := cleanText(req.Text, store.ContactMax)
@@ -182,7 +186,7 @@ func (s *server) samenContact(w http.ResponseWriter, r *http.Request) {
 	if hasLink(text) && !s.allowReach(w, r, 0, "link") {
 		return
 	}
-	space, err := s.st.SamenContact(ctx, v.e, acct, mem, text)
+	p, err := s.st.SamenContact(ctx, v.e, acct, mem, text, req.Mode)
 	if err != nil {
 		samenErr(w, err)
 		return
@@ -190,13 +194,8 @@ func (s *server) samenContact(w http.ResponseWriter, r *http.Request) {
 	mine, _, _, _, _ := s.st.SamenTarget(ctx, v.e, acct, mem)
 	var slug string
 	s.st.DB.QueryRowContext(ctx, `SELECT coalesce(w.slug, '') FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id = ?`, mine).Scan(&slug)
-	bands, _ := s.st.SpaceBands(ctx, space)
-	ev := liveEvent{Type: "changed", Topic: "spaces", Path: "/api/spaces/" + strconv.FormatInt(space, 10)}
-	for _, b := range bands {
-		s.hub.publish(b, ev)
-		s.hub.publish(b, liveEvent{Type: "changed", Topic: "notices"})
-	}
-	var conv int64 // its Algemeen, where the message is
-	s.st.DB.QueryRowContext(ctx, `SELECT id FROM conversations WHERE space_id = ? AND kind = 'channel' AND archived_at IS NULL ORDER BY id LIMIT 1`, space).Scan(&conv)
-	writeJSON(w, http.StatusOK, map[string]any{"space": space, "conv": conv, "band": slug})
+	s.pingPair(ctx, p)
+	out := pairAnswer(p)
+	out["band"] = slug
+	writeJSON(w, http.StatusOK, out)
 }

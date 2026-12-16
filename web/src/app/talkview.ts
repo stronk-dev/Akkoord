@@ -21,7 +21,7 @@ import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './over
 import { sceneLive } from './scene.ts';
 import { loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
 
-interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[] }
+interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
@@ -42,15 +42,18 @@ let route: Route = { kind: 'home' };
 let chans: Chan[] = [];
 let spaces: Space[] = [];
 let spaceChans: Record<number, Chan[]> = {};
+let directs: Chan[] = []; // Gesprekken: my 1-on-1s across bands (the account's, in every band)
 let counts: Counts | null = null;
 
 const AUD: Record<string, [string, string]> = {
   band: ['hash', 'De band'], internal: ['lock', 'Alleen leden'], aanhang: ['people', 'Band en aanhang'], private: ['lock', 'Privé'], space: ['hash', 'Beide bands'],
+  direct: ['chat', 'Alleen jullie twee'],
 };
 /** What an audience means, on the header label's tooltip (no standing banner above the chat). */
 const AUD_TIP: Record<string, string> = {
   aanhang: 'De aanhang (partners, crew, fans) leest hier mee. Liedteksten en kaarten kunnen hier niet.',
   space: 'De andere band ziet alles wat je hier plaatst. Liedjes gaan zonder tekst, afspraken alleen met datum, tijd en plek.',
+  direct: 'Een gesprek tussen jullie twee. Niemand uit jullie bands leest mee; je ziet het in al je bands. Alleen tekst: liedjes en andere kaarten blijven in de band.',
 };
 const go = (path: string) => { if (here() !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
@@ -70,8 +73,10 @@ async function loadSide() {
   const ticket = ++sideVersion, who = app.me;
   const current = () => ticket === sideVersion && app.me === who && $('vTalk').classList.contains('active');
   // Aanhang: their channels only (spaces between bands are the band's business).
-  const [c, s] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), full() ? api<Space[]>('GET', '/api/spaces', undefined, true) : Promise.resolve({ ok: true, status: 200, j: [] as Space[] }), loadPleinen()]);
+  const [c, s, d] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), full() ? api<Space[]>('GET', '/api/spaces', undefined, true) : Promise.resolve({ ok: true, status: 200, j: [] as Space[] }),
+    api<Chan[]>('GET', '/api/gesprekken', undefined, true), loadPleinen()]);
   if (!current()) return false;
+  if (d.ok) directs = d.j;
   const rooms = s.ok ? s.j : spaces;
   const per = await batch(rooms, sp => api<Chan[]>('GET', `/api/convs?space=${sp.id}&kind=channel`, undefined, true), current);
   if (!per) return false;
@@ -82,9 +87,27 @@ async function loadSide() {
   return true;
 }
 
+let directsBusy = false;
+async function loadDirects() {
+  if (directsBusy) return;
+  directsBusy = true;
+  const who = app.me, r = await api<Chan[]>('GET', '/api/gesprekken', undefined, true);
+  directsBusy = false;
+  if (r.ok && app.me === who) { directs = r.j; if ($('vTalk').classList.contains('active')) drawSide() }
+}
+
 function chanLink(c: Chan, on: boolean) {
   const n = counts?.channels?.[c.id] ?? c.unread;
   return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(AUD[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${n ? `<i class="udot" title="${n} nieuw"></i>` : ''}</a>`;
+}
+
+/** Gesprekken: the 1-on-1s, "Naam · Band" of the other, newest first (none: no section). */
+function directSide(cur: number) {
+  if (!directs.length) return '';
+  return `<h4>Gesprekken</h4>${directs.map(c => {
+    const n = counts?.directs?.[c.id] ?? c.unread;
+    return `<a class="tch${c.id === cur ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}" data-direct="${c.id}">${icon('chat')}<span class="grow">${esc(c.other ?? c.title)}</span>${n ? `<i class="udot" title="${n} nieuw"></i>` : ''}</a>`;
+  }).join('')}`;
 }
 
 function sideHtml() {
@@ -93,13 +116,15 @@ function sideHtml() {
   const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
     ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
   const pleinen = pleinSide({ plein: route.kind === 'plein' ? route.id : 0, all: route.kind === 'pleinen' });
-  const anyUnread = (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length > 0;
+  const anyUnread = (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length + Object.values(counts?.directs ?? {}).filter(Boolean).length > 0;
+  const gesprekken = directSide(cur);
   const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="Alles gelezen" aria-label="Alles gelezen">${icon('check')}</button>` : '';
-  if (!full()) return `<h4>Kanalen<span class="sp"></span>${allRead}</h4>${chanList}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), pleinen open to aanhang
+  if (!full()) return `<h4>Kanalen<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s, pleinen open to aanhang
   return `<h4>Kanalen<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="Nieuw kanaal" aria-label="Nieuw kanaal">${icon('plus')}</a></h4>
     ${chanList}
     <h4>Onderwerpen</h4>
     <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">Onderwerpen en voorstellen</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
+    ${gesprekken}
     <h4>Andere bands</h4>
     ${spaces.map(sp => `<a class="tch${route.kind === 'space' && route.id === sp.id ? ' on' : ''}" href="/overleg/ruimte/${sp.id}" data-space="${sp.id}">${icon('space')}<span class="grow">${esc(sp.name)}</span></a>
       ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
@@ -166,7 +191,7 @@ export async function showTalk() {
 
 // ---------- one channel ----------
 async function showConv(main: HTMLElement, id: number) {
-  let c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
+  let c = [...chans, ...Object.values(spaceChans).flat(), ...directs].find(x => x.id === id);
   if (!c) {
     // Not a channel: a recording's discussion lives on the recording, a band
     // subject thread in the inspector; a shared item's discussion shows here.
@@ -174,9 +199,10 @@ async function showConv(main: HTMLElement, id: number) {
     if (!r.ok) { main.innerHTML = '<p>Dit gesprek bestaat niet (meer) of is niet voor jou.</p>'; return }
     if (r.j.conv.recording) { go(`/opnames/${r.j.conv.recording}`); return }
     if (r.j.conv.plein) { history.replaceState(null, '', `/overleg/plein/${r.j.conv.plein}${location.hash}`); route = { kind: 'plein', id: r.j.conv.plein }; drawSide(); return showPlein(main, r.j.conv.plein, drawSide) }
-    if (r.j.conv.scope !== 'space') { go('/overleg/onderwerpen'); openThread(id); return }
+    if (r.j.conv.scope !== 'space' && r.j.conv.scope !== 'direct') { go('/overleg/onderwerpen'); openThread(id); return }
     c = r.j.conv;
   }
+  if (c.scope === 'direct') return showDirect(main, c);
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
   const aud = AUD[c.scope] ?? AUD.band;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon(aud[0])}<h2 class="tkh">${esc(c.title)}</h2>
@@ -187,6 +213,18 @@ async function showConv(main: HTMLElement, id: number) {
     <div class="tkpanel" id="tConv"></div>`;
   mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: 'Nog niets gezegd. Begin maar.' });
 
+}
+
+// ---------- a 1-on-1 (Gesprekken) ----------
+function showDirect(main: HTMLElement, c: Chan) {
+  document.title = `${c.other ?? c.title} · Akkoord`;
+  const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> Naar de ruimte</span></a>`
+    : !c.gone && !c.archived_at && full() ? `<button class="sm" data-a="tobands" data-id="${c.id}" id="tToBands" data-tip="Open een gedeelde ruimte tussen jullie bands; dit gesprek blijft van jullie twee">${icon('space')}<span class="lbl"> Met onze bands verder</span></button>` : '';
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('chat')}<h2 class="tkh">${esc(c.other ?? c.title)}</h2>
+      <span class="small tkdirect" data-tip="${AUD_TIP.direct}">${esc(AUD.direct[1])}</span><span class="sp"></span>
+      <span class="tkacts">${bands}${c.other_member && !c.gone ? `<button class="sm" data-a="dblock" data-member="${c.other_member}" data-name="${esc(c.other ?? '')}" aria-label="Blokkeren">${icon('block')}<span class="lbl"> Blokkeren</span></button>` : ''}</span></header>
+    <div class="tkpanel" id="tConv"></div>`;
+  mountConv($('tConv'), c.id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: 'Nog niets gezegd.', placeholder: `Bericht aan ${(c.other ?? '').split(' · ')[0] || 'de ander'}` });
 }
 
 async function showPeople(id: number) {
@@ -368,12 +406,19 @@ async function click(e: MouseEvent) {
     case 'allread': {
       const r = await api('POST', '/api/convs/seen');
       if (!r.ok) return;
-      for (const c of [...chans, ...Object.values(spaceChans).flat()]) c.unread = 0;
+      for (const c of [...chans, ...Object.values(spaceChans).flat(), ...directs]) c.unread = 0;
       await refreshTalk(); drawSide();
       if (route.kind === 'topics') showTalk();
       return;
     }
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
+    case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
+      const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
+      if (!r.ok) { toast(r.j?.message ?? (r.j?.band_blocked ? 'Dat lukt niet tussen jullie bands.' : 'Dat lukte niet.'), 5000, 'shake'); return }
+      toast('Er is een gedeelde ruimte tussen jullie bands. Dit gesprek blijft van jullie twee.', 5000, 'nod');
+      go(`/overleg/ruimte/${r.j.space}`);
+    }); return;
+    case 'dblock': if (await blockPerson(+b.dataset.member!, b.dataset.name!)) { directs = directs.filter(x => x.other_member !== +b.dataset.member!); go('/overleg') } return;
     case 'rename': {
       const c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
       ask('Nieuwe naam', c?.title ?? '', async title => {
@@ -595,11 +640,15 @@ export function initTalk() {
   convCss();
   onCounts(c => {
     counts = c; drawBell();
-    if ($('vTalk').classList.contains('active')) drawSide();
+    if (!$('vTalk').classList.contains('active')) return;
+    drawSide();
+    // A 1-on-1 that is new here (accepted elsewhere, or opened by the other):
+    // list it. Only the Gesprekken (loadSide would cancel a showTalk under way).
+    if (Object.keys(c.directs ?? {}).some(id => !directs.some(d => d.id === +id))) loadDirects();
   });
   $('noticeBtn').onclick = openNotices;
   initPleinen(() => { if ($('vTalk').classList.contains('active')) drawSide() });
-  on('me', () => { ++sideVersion; chans = []; spaces = []; spaceChans = {}; drawBell() });
+  on('me', () => { ++sideVersion; chans = []; spaces = []; spaceChans = {}; directs = []; drawBell() });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'notices' || e.topic === 'spaces' || e.topic === 'talk') refreshTalk();

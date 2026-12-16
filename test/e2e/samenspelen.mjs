@@ -5,8 +5,8 @@
 // nothing of it (page, API, bell). Piet ticks back: both get "Jullie willen
 // allebei nog eens samen spelen", the card shows it, and "Speelde al met je"
 // shows next to each other in Wie komt er and the Muzikantkaart list. Sanne
-// gets in touch without a request step (a shared space opens with her
-// message). Piet hides the hint for himself only. A tick is withdrawn freely.
+// gets in touch without a request step: she picks "Alleen wij tweeën" (the
+// default) and a 1-on-1 opens with her message, under Gesprekken for both. Piet hides the hint for himself only. A tick is withdrawn freely.
 // SHOTS=<dir>: screenshots of the card, the mutual notice and the hint at
 // 1440 and 390 wide.
 // usage: node test/e2e/samenspelen.mjs <baseURL> <newWolven> <newKoperkapel> <newUilen> <newVossen> <bin> <db>   (see run.sh)
@@ -134,11 +134,14 @@ try {
   await press(S, 'Piet', 'contact');
   check(await S.until(`return !!document.querySelector('#smContact textarea')`), 'Contact opnemen: a message form');
   check(await S.ev(`return document.getElementById('inspB').textContent.includes('geen verzoek nodig')`), 'the form says there is no request step');
+  check(await S.ev(`return document.querySelector('#smContact .pairpick input:checked')?.value==='pair'&&document.querySelector('#smContact .pairpick').textContent.includes('Met onze bands')`), 'Contact opnemen: the chooser, "Alleen wij tweeën" chosen');
+  await shot(S, 1440, 900, 'samen-chooser-1440.png'); await shot(S, 390, 844, 'samen-chooser-390.png'); await S.size(1280, 900);
   await S.ev(`const f=document.getElementById('smContact');f.elements.text.value='Zin in een sessie volgende week?';f.requestSubmit()`);
-  check(await S.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Zin in een sessie volgende week?')`, 10000), 'Sanne lands in the new shared space with her message', await S.ev(`return location.pathname+' | '+(document.getElementById('toast')?.textContent||'')+' | '+(document.querySelector('#vTalk .tkmain')?.textContent||'').slice(0,300)`));
+  check(await S.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Zin in een sessie volgende week?')&&!!document.querySelector('.tkdirect')`, 10000), 'Sanne lands in the new 1-on-1 with her message', await S.ev(`return location.pathname+' | '+(document.getElementById('toast')?.textContent||'')+' | '+(document.querySelector('#vTalk .tkmain')?.textContent||'').slice(0,300)`));
   const pc = (await call(P, 'GET', '/api/contact')).j;
   check(!(pc.incoming ?? []).length, 'Piet: no request to accept');
-  check(JSON.stringify((await call(P, 'GET', '/api/spaces')).j ?? '').includes('Koperkapel'), 'Piet: the space is there for him');
+  check(JSON.stringify((await call(P, 'GET', '/api/gesprekken')).j ?? '').includes('Sanne · Koperkapel'), 'Piet: the 1-on-1 is under his Gesprekken');
+  check(!JSON.stringify((await call(P, 'GET', '/api/spaces')).j ?? '').includes('Koperkapel'), 'Piet: no space between the bands');
 
   // ---------- hiding the hint: for yourself only ----------
   await P.go(`/b/${U}/scene/${ev.id}`);

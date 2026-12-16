@@ -17,6 +17,7 @@ import { $, esc, api, app, toast, menu, tier, here, type CtxItem } from './core.
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
+import { choosePair, pairPath, type PairRes } from './gesprek.ts';
 
 export type PrikRoute = { kind: 'prikbord'; view: 'board' | 'mine' | 'searches' | 'new' } | { kind: 'prikPost'; id: number; edit?: boolean };
 
@@ -24,12 +25,12 @@ interface Post {
   id: number; kind: string; band?: number; band_name?: string; person?: boolean; commitments: string[]; instruments: string[]; region?: string; region_name?: string;
   genres: string[]; title?: string; text?: string; rhythm?: string; gigs?: number; trial?: string; visibility: string; federable: boolean;
   created_at: number; expires_at: number; closed_at?: number; outcome?: string;
-  mine?: boolean; full?: boolean; open?: number; reacted?: boolean; interested?: boolean; mutual?: boolean; space?: number;
+  mine?: boolean; full?: boolean; open?: number; reacted?: boolean; interested?: boolean; mutual?: boolean; space?: number; conv?: number;
 }
 interface Can { ok: boolean; code?: string; message?: string }
 interface Board { posts: Post[]; can: Record<string, Can>; kinds: string[]; commitments: string[]; instruments: string[]; regions: Region[]; searches: number; searches_max: number; cap: number; days: number }
-interface Reaction { id: number; member: number; who: string; text: string; state: string; space?: number; at: number }
-interface Interest { id: number; state: string; region?: string; region_name?: string; genres: string[]; about?: Post; band?: string; who?: string; space?: number; at: number }
+interface Reaction { id: number; member: number; who: string; text: string; state: string; space?: number; conv?: number; direct?: boolean; at: number }
+interface Interest { id: number; state: string; region?: string; region_name?: string; genres: string[]; about?: Post; band?: string; who?: string; space?: number; conv?: number; at: number }
 interface Hat { member: number; band: string; name: string; current: boolean }
 interface Page { post: Post; cap: number; lid: boolean; reactions?: Reaction[]; interests?: Interest[]; hats?: Hat[]; about?: { id: number; title: string }[]; can: Record<string, Can> }
 interface Search { id: number; kind: string; commitment: string; instrument: string; region: string; region_name?: string; genre: string; paused: boolean; created_at: number }
@@ -357,25 +358,28 @@ function viewerHtml(c: Page): string {
   const p = c.post;
   if (p.band) {
     if (p.reacted) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Je reactie</h3>
-      ${p.space ? `<p>${esc(p.band_name)} wil kennismaken. Jullie praten verder in een gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a></div>`
-        : `<p>Verstuurd. De band leest het; als ze willen kennismaken, opent er een ruimte tussen jullie bands en krijg je een melding.</p><div class="row"><button class="sm" data-a="unreact">Terugnemen</button></div>`}</section>`;
+      ${p.conv ? `<p>${esc(p.band_name)} wil kennismaken. Jullie praten verder met z'n tweeën.</p><div class="row"><a class="btn pri" href="/overleg/${p.conv}">${icon('chat')} Naar het gesprek</a></div>`
+        : p.space ? `<p>${esc(p.band_name)} wil kennismaken. Jullie praten verder in een gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a></div>`
+        : `<p>Verstuurd. De band leest het; als ze willen kennismaken, krijg je een melding en praten jullie verder in een gesprek of een ruimte tussen jullie bands.</p><div class="row"><button class="sm" data-a="unreact">Terugnemen</button></div>`}</section>`;
     if (p.full) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Reageren</h3><p>Vol: de band heeft al ${c.cap} reacties om te lezen. Kijk later nog eens, of bewaar een zoekopdracht.</p></section>`;
     if (!c.can.react.ok) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Reageren</h3><p class="small">${esc(c.can.react.message)}</p></section>`;
     return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Reageren</h3>
       <form id="pkReactForm" class="form">
         <label class="field"><span>Een kort bericht aan ${esc(p.band_name)}</span><textarea name="text" maxlength="500" rows="4" required placeholder="Wie ben je, wat speel je, wanneer kun je?"></textarea></label>
-        <p class="small">De band ziet je als <b>${esc(app.me?.name ?? '')} · ${esc(app.me?.workspace.name ?? '')}</b>. Wil de band kennismaken, dan opent er een ruimte tussen jullie bands (die ziet jouw band ook). Hoor je niets, dan past het nu niet; de band ziet niet wie er nog meer reageerde.</p>
+        <p class="small">De band ziet je als <b>${esc(app.me?.name ?? '')} · ${esc(app.me?.workspace.name ?? '')}</b>. Wil de band kennismaken, dan kiest wie dat doet: een gesprek met jullie twee, of een ruimte tussen jullie bands (die ziet jouw band ook). Hoor je niets, dan past het nu niet; de band ziet niet wie er nog meer reageerde.</p>
         <div class="actions"><button class="pri">${icon('send')} Versturen</button></div></form></section>`;
   }
   // A person post: Interesse.
   if (p.interested) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} Interesse</h3>
-    ${p.mutual ? `<p>Jullie hebben allebei interesse. Praat verder in de gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a></div>`
+    ${p.mutual ? (p.conv ? `<p>Jullie hebben allebei interesse. Jullie praten verder met z'n tweeën.</p><div class="row"><a class="btn pri" href="/overleg/${p.conv}">${icon('chat')} Naar het gesprek</a></div>`
+      : p.space ? `<p>Jullie hebben allebei interesse. Praat verder in de gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a></div>`
+      : `<p>Jullie hebben allebei interesse. De muzikant koos een gesprek met wie de interesse tikte.</p>`)
       : `<p>Gestuurd namens ${esc(app.me?.workspace.name ?? 'jullie band')}. Deze muzikant ziet dat een band interesse heeft, niet welke. Toont die ook interesse, dan zien jullie elkaars naam en krijg je een melding. Gebeurt dat niet, dan hoor je niets.</p>
         <div class="row"><button class="sm" data-a="uninterest">Terugnemen</button></div>`}</section>`;
   if (!c.can.interest.ok) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} Interesse</h3><p class="small">${esc(c.can.interest.message)}</p></section>`;
   return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} Interesse</h3>
     <form id="pkInterestForm" class="form">
-      <p>Tik <b>Interesse</b> namens ${esc(app.me?.workspace.name ?? 'je band')}. Deze muzikant ziet “een band” met jullie regio en genres${c.about?.length ? ', en het bericht dat je kiest' : ''}, maar niet jullie naam. Pas als die ook interesse toont, zien jullie elkaars naam en opent er een ruimte.</p>
+      <p>Tik <b>Interesse</b> namens ${esc(app.me?.workspace.name ?? 'je band')}. Deze muzikant ziet “een band” met jullie regio en genres${c.about?.length ? ', en het bericht dat je kiest' : ''}, maar niet jullie naam. Pas als die ook interesse toont, zien jullie elkaars naam en kiest die muzikant: een gesprek met jou, of een ruimte tussen de bands.</p>
       ${c.about?.length ? `<label class="field"><span>Laat dit bericht van jullie zien (niet verplicht)</span><select name="about"><option value="0">Geen</option>${c.about.map(a => `<option value="${a.id}">${esc(a.title)}</option>`).join('')}</select></label>` : ''}
       <div class="actions"><button class="pri" id="pkInterestBtn">${icon('heart')} Interesse</button></div></form></section>`;
 }
@@ -390,9 +394,9 @@ function ownerHtml(c: Page): string {
   if (p.band) {
     const rs = c.reactions ?? [];
     return `${owner}<section class="pksec" id="pkReactions"><h3>${icon('chat')} Reacties <span class="pkcount">${p.open ?? 0} van ${c.cap} open</span></h3>
-      <p class="small">Alleen jullie band ziet de reacties. ${c.lid ? '<b>Kennismaken</b> opent een ruimte met die muzikant; <b>Laten liggen</b> haalt de reactie weg zonder bericht en maakt een plek vrij.' : 'Een lid beslist.'} Bij ${c.cap} open reacties staat het bericht op “vol”.</p>
+      <p class="small">Alleen jullie band ziet de reacties. ${c.lid ? '<b>Kennismaken</b>: je kiest een gesprek met alleen jullie twee of een ruimte tussen de bands; <b>Laten liggen</b> haalt de reactie weg zonder bericht en maakt een plek vrij.' : 'Een lid beslist.'} Bij ${c.cap} open reacties staat het bericht op “vol”.</p>
       ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b> <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
-        <span class="acts">${x.state === 'accepted' ? `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>`
+        <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.direct ? `<span class="small">Gesprek met z'n tweeën</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>`)
           : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} Kennismaken</button><button class="sm" data-ignore="${x.id}">Laten liggen</button>` : ''}
           <button class="sm" data-rmore="${x.id}" aria-label="Meer" aria-haspopup="menu">${icon('dots')}</button></span></li>`).join('')}</ul>`
         : '<p class="small">Nog geen reacties.</p>'}</section>`;
@@ -400,12 +404,12 @@ function ownerHtml(c: Page): string {
   const is = c.interests ?? [], hats = c.hats ?? [];
   return `${owner}<section class="pksec" id="pkInterests"><h3>${icon('heart')} Interesse van bands</h3>
     <p class="small">Je ziet niet welke band het is tot je zelf ook interesse toont; zij zien jouw naam ook pas dan. Niets doen is ook een antwoord: de band hoort er niets van.</p>
-    ${hats.length > 1 ? `<label class="field" id="pkHatField"><span>Kennismaken vanuit</span><select id="pkHat">${hats.map(h => `<option value="${h.member}"${h.current ? ' selected' : ''}>${esc(h.name)} · ${esc(h.band)}</option>`).join('')}</select><span class="small">Er opent een ruimte tussen die band en de andere; die band ziet hem ook.</span></label>` : ''}
+    ${hats.length > 1 ? `<label class="field" id="pkHatField"><span>Kennismaken vanuit</span><select id="pkHat">${hats.map(h => `<option value="${h.member}"${h.current ? ' selected' : ''}>${esc(h.name)} · ${esc(h.band)}</option>`).join('')}</select><span class="small">Zo zie jij eruit voor de band. Kies je straks “Met onze bands”, dan opent de ruimte vanuit deze band.</span></label>` : ''}
     ${is.length ? `<ul class="pkitems">${is.map(x => `<li data-interest="${x.id}" class="${x.state === 'mutual' ? 'done' : ''}"><div>
         ${x.state === 'mutual' ? `<b>${esc(x.band)}</b> <span class="small">(${esc(x.who)})</span>` : `<b>Een band</b>`}
         <span class="small">${esc([x.region_name, x.genres.join(', ')].filter(Boolean).join(' · ') || 'geen regio of genres ingevuld')}</span>
         ${x.about ? `<div class="pkabout"><span class="small">${esc(postTitle(x.about))}${x.about.commitments.length ? ' · ' + esc(x.about.commitments.map(k => COMMIT[k]?.[0] ?? k).join(', ')) : ''}</span>${x.about.rhythm ? `<span class="small">Repetities: ${esc(x.about.rhythm)}${x.about.gigs ? ` · ongeveer ${x.about.gigs} optredens per jaar` : ''}</span>` : ''}${x.about.text ? `<span class="small">${esc(x.about.text)}</span>` : ''}</div>` : ''}</div>
-      <span class="acts">${x.state === 'mutual' ? `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>` : live && c.can.interest.ok ? `<button class="sm pri" data-answer="${x.id}">${icon('heart')} Ook interesse</button>` : ''}</span></li>`).join('')}</ul>`
+      <span class="acts">${x.state === 'mutual' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.space ? `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>` : '') : live && c.can.interest.ok ? `<button class="sm pri" data-answer="${x.id}">${icon('heart')} Ook interesse</button>` : ''}</span></li>`).join('')}</ul>`
       : `<p class="small">Nog geen interesse. Je krijgt een melding als een band interesse toont.</p>`}</section>`;
 }
 
@@ -430,17 +434,26 @@ async function click(e: MouseEvent, main: HTMLElement) {
   if (a === 'uninterest') { await api('DELETE', `/api/prikbord/${p.id}/interest`); toast('Teruggenomen.', 3000); return reload() }
   const acc = t.closest<HTMLElement>('[data-accept]'), ign = t.closest<HTMLElement>('[data-ignore]'), ans = t.closest<HTMLElement>('[data-answer]'), more = t.closest<HTMLElement>('[data-rmore]');
   if (acc || ign) {
-    const r = await api<{ space: number }>('POST', `/api/prikbord/${p.id}/reactions/${(acc ?? ign)!.dataset.accept ?? ign!.dataset.ignore}`, { action: acc ? 'accept' : 'ignore' });
+    let mode: string | null = '';
+    if (acc) {
+      const x = c.reactions?.find(y => y.id === +acc.dataset.accept!);
+      mode = await choosePair({ title: `Kennismaken met ${x?.who ?? 'deze muzikant'}`, other: x?.who ?? 'deze muzikant', mine: app.me?.workspace.name ?? 'jullie band', theirs: x?.who.split(' · ').slice(1).join(' · '), ok: 'Kennismaken', note: 'De reactie staat er als eerste bericht in.' });
+      if (!mode) return;
+    }
+    const r = await api<PairRes>('POST', `/api/prikbord/${p.id}/reactions/${(acc ?? ign)!.dataset.accept ?? ign!.dataset.ignore}`, acc ? { action: 'accept', mode } : { action: 'ignore' });
     if (!r.ok) { toast(r.j?.band_blocked ? 'Jullie bands hebben elkaar geblokkeerd.' : errMsg(r, 'Dat lukte niet.'), 5000, 'shake'); return }
-    if (acc && r.j.space) { toast('Er is een ruimte geopend met de reactie als eerste bericht.', 5000, 'nod'); go(`/overleg/ruimte/${r.j.space}`); return }
+    if (acc) { toast(r.j.mode === 'pair' ? 'Jullie gesprek staat onder Overleg → Gesprekken, met de reactie als eerste bericht.' : 'Er is een ruimte geopend met de reactie als eerste bericht.', 5000, 'nod'); go(pairPath(r.j)); return }
     toast('Laten liggen. Er is weer een plek vrij.', 3500);
     return reload();
   }
   if (ans) {
-    const hat = +((document.getElementById('pkHat') as HTMLSelectElement | null)?.value ?? 0);
-    const r = await api<{ space: number }>('POST', `/api/prikbord/${p.id}/interest/${ans.dataset.answer}`, { member: hat });
+    const sel = document.getElementById('pkHat') as HTMLSelectElement | null, hat = +(sel?.value ?? 0);
+    const mine = sel ? (c.hats ?? []).find(h => h.member === hat)?.band : (c.hats ?? [])[0]?.band;
+    const mode = await choosePair({ title: 'Ook interesse', other: 'wie van die band interesse tikte', mine: mine ?? app.me?.workspace.name ?? 'jouw band', theirs: 'die band', ok: 'Ook interesse', note: 'Daarna zien jullie elkaars naam.' });
+    if (!mode) return;
+    const r = await api<PairRes>('POST', `/api/prikbord/${p.id}/interest/${ans.dataset.answer}`, { member: hat, mode });
     if (!r.ok) { toast(r.j?.band_blocked ? 'Jullie bands hebben elkaar geblokkeerd.' : errMsg(r, 'Dat lukte niet.'), 5000, 'shake'); return }
-    toast('Jullie hebben allebei interesse. Er is een ruimte geopend.', 5000, 'nod');
+    toast(r.j.mode === 'pair' ? 'Jullie hebben allebei interesse. Jullie gesprek staat onder Overleg → Gesprekken.' : 'Jullie hebben allebei interesse. Er is een ruimte geopend.', 5000, 'nod');
     return reload();
   }
   if (more) {

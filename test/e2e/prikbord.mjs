@@ -160,21 +160,30 @@ try {
   check(!/Wolven|Anna/.test(seen) && /Utrecht e\.o\./.test(seen) && /americana/.test(seen) && /donderdagavond/.test(seen), 'Kees: region, genres and the band\'s Gezocht, without the name', seen);
   await shots(K, 'interest-person');
   await K.ev(`document.querySelector('#pkInterests [data-answer]').click()`);
+  // The person picks how to go on (gesprek.ts): "Alleen wij tweeën" is chosen; Kees takes "Met onze bands".
+  check(await K.until(`return document.querySelector('.pairdlg .pairpick input:checked')?.value==='pair'`), 'Ook interesse: the chooser opens with "Alleen wij tweeën" chosen');
+  await shots(K, 'interest-chooser');
+  await K.ev(`document.querySelector('.pairdlg input[value=bands]').click();document.querySelector('.pairdlg form').requestSubmit()`);
   check(await K.until(`return document.querySelector('#pkInterests [data-interest]')?.textContent.includes('Wolven')&&!!document.querySelector('#pkInterests a[href^="/overleg/ruimte/"]')`), 'mutual: Kees now sees Wolven (Anna) and a space');
   await shots(K, 'interest-mutual');
   check((await prikNotices(A)).some(n => n.what === 'mutual' && n.band === 'Kees de Bassist'), 'mutual: the band hears it with Kees\'s name');
   await A.go(`/scene/prikbord/${kid}`);
   check(await A.until(`return !!document.querySelector('#pkInterest a[href^="/overleg/ruimte/"]')`), 'mutual: Anna gets the way to the space');
 
-  // ---- Anna accepts the reaction: the space with the reaction as first message ----
+  // ---- Anna accepts the reaction as "Alleen wij tweeën": a 1-on-1 with the reaction as first message ----
   await A.go(`/scene/prikbord/${gid}`);
   await A.until(`return !!document.querySelector('#pkReactions [data-accept]')`);
   await A.ev(`document.querySelector('#pkReactions [data-accept]').click()`);
-  const sp = await A.until(`return /^\\/overleg\\/ruimte\\/(\\d+)/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
-  check(!!sp, 'Kennismaken: Anna lands in the shared space', await path(A));
-  const msgs = await A.ev(`const c=(await (await fetch('/api/convs?space=${sp}&kind=channel')).json())[0];return (await (await fetch('/api/convs/'+c.id+'/messages')).json()).messages.map(m=>m.body)`);
-  check(msgs.some(b => b.includes('twintig jaar bas')), 'Kennismaken: the reaction is in the space', msgs);
+  check(await A.until(`return document.querySelector('.pairdlg')?.textContent.includes('Alleen wij tweeën')&&document.querySelector('.pairdlg').textContent.includes('Met onze bands')`), 'Kennismaken: the chooser offers both, one line each');
+  await A.ev(`document.querySelector('.pairdlg form').requestSubmit()`);
+  const dc = await A.until(`return /^\\/overleg\\/(\\d+)$/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
+  check(!!dc, 'Kennismaken: Anna lands in the 1-on-1', await path(A));
+  const msgs = await A.until(`const r=await (await fetch('/api/convs/${dc}')).json();return r.conv.scope==='direct'&&r.messages.map(m=>m.body)`);
+  check(msgs && msgs.some(b => b.includes('twintig jaar bas')), 'Kennismaken: the reaction is its first message', msgs);
   check((await prikNotices(K)).some(n => n.what === 'accepted'), 'Kees hears that the band wants to meet');
+  check(await K.until(`return (await (await fetch('/api/gesprekken')).json()).some(c=>c.id===${dc}&&c.other==='Anna · Wolven')`), 'Kees has the 1-on-1 under Gesprekken');
+  await A.go(`/scene/prikbord/${gid}`);
+  check(await A.until(`return !!document.querySelector('#pkReactions a[href="/overleg/${dc}"]')`), 'the accepted reaction links to the gesprek');
 
   // ---- a new post matches Kees's saved search: one quiet notice ----
   await call(A, 'POST', '/api/prikbord', { kind: 'gezocht', commitments: ['invaller'], instruments: ['drums'], region: 'utrecht', genres: ['folk'], text: 'Invaller voor 21 december.' });

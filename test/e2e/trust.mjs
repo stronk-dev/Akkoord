@@ -1,6 +1,6 @@
 // Browser test of the trust layer (docs/DESIGN.md §10.5, docs/social/04):
 // contact requests (a new account is refused; beheer lifts the probation in
-// /beheer; a request is accepted into a shared space, another ignored, a third
+// /beheer; a request is accepted ("Met onze bands" in the chooser) into a shared space, another ignored, a third
 // blocked, none of which the sender can tell apart); a new account cannot post
 // a link in a shared space; Melden with picked earlier messages → the report in
 // /beheer → Verbergen → the author gets the explanation and the message shows
@@ -67,6 +67,9 @@ try {
   check(await J.until(`return document.querySelector('#pvIn')?.textContent.includes('Kees · Kraaien')&&document.querySelector('#pvIn').textContent.includes('bassist')`), 'contact: Joris sees the request under Ik → Privacy');
   check(await J.until(`return [...document.querySelectorAll('#secAlerts [data-kind=contact_request]')].length>0`), 'contact: Joris gets a notice');
   await J.ev(`document.querySelector('#pvIn [data-pv=accept]').click()`);
+  // Accepting asks how to go on (gesprek.ts); Joris picks "Met onze bands" (gesprek.mjs covers "Alleen wij tweeën").
+  check(await J.until(`return document.querySelector('.pairdlg .pairpick input:checked')?.value==='pair'`), 'accept: the chooser opens, "Alleen wij tweeën" chosen');
+  await J.ev(`document.querySelector('.pairdlg input[value=bands]').click();document.querySelector('.pairdlg form').requestSubmit()`);
   const sp = await J.until(`return /^\\/overleg\\/ruimte\\/(\\d+)/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
   check(!!sp, 'accept: Joris lands in a new shared space', await J.ev(`return location.pathname`));
   const conv = await J.until(`return (await (await fetch('/api/convs?space=${sp}&kind=channel')).json())?.[0]?.id`);

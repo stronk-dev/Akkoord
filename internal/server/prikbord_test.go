@@ -288,7 +288,7 @@ func TestPrikbordReactions(t *testing.T) {
 	}
 	// Accepting opens a space with the reaction as its first message.
 	var acc struct{ Space int64 }
-	want(t, anna.do("POST", "/api/prikbord/"+itoa(g.ID)+"/reactions/"+itoa(second.ID), map[string]string{"action": "accept"}, &acc), 200)
+	want(t, anna.do("POST", "/api/prikbord/"+itoa(g.ID)+"/reactions/"+itoa(second.ID), map[string]string{"action": "accept", "mode": "bands"}, &acc), 200)
 	if acc.Space == 0 {
 		t.Fatal("accept opened no space")
 	}
@@ -406,7 +406,7 @@ func TestPrikbordInterest(t *testing.T) {
 	var ans struct{ Space int64 }
 	want(t, anna.do("POST", "/api/prikbord/"+itoa(k.ID)+"/interest/"+itoa(kv.Interests[0].ID), map[string]any{}, nil), 404)
 	want(t, kees.do("POST", "/api/prikbord/"+itoa(k.ID)+"/interest/"+itoa(kv.Interests[0].ID), map[string]any{"member": 424242}, nil), 400)
-	want(t, kees.do("POST", "/api/prikbord/"+itoa(k.ID)+"/interest/"+itoa(kv.Interests[0].ID), map[string]any{}, &ans), 200)
+	want(t, kees.do("POST", "/api/prikbord/"+itoa(k.ID)+"/interest/"+itoa(kv.Interests[0].ID), map[string]any{"mode": "bands"}, &ans), 200)
 	if ans.Space == 0 {
 		t.Fatal("mutual opened no space")
 	}

@@ -79,7 +79,8 @@ type Comment = Message
 // messages loads messages for viewer m. where uses the aliases m (message) and v (conversation).
 func (s *Store) messages(ctx context.Context, viewer Member, where string, args ...any) ([]Message, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.conversation_id, coalesce(v.song_id, 0), coalesce(sg.title, ''), m.section, coalesce(m.event_id, 0), coalesce(e.day, ''),
-		m.item, coalesce(m.author_id, 0), coalesce(am.display_name, ''), m.workspace_id, coalesce(w.name, ''), v.scope, m.body, m.card_json,
+		m.item, coalesce(m.author_id, 0), coalesce(am.display_name, ''), m.workspace_id, coalesce(w.name, ''),
+		CASE WHEN EXISTS(SELECT 1 FROM direct_pairs dp WHERE dp.conversation_id = v.id) THEN 'direct' ELSE v.scope END, m.body, m.card_json,
 		coalesce(m.parent_id, 0), m.at, m.at_end, m.deleted, coalesce(m.promoted_rev, 0), m.created_at, coalesce(m.edited_at, 0), m.updated_at,
 		coalesce(pm.display_name, ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
 		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden,
@@ -121,7 +122,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		if qHidden {
 			qb = ""
 		}
-		if scope != ScopeSpace {
+		if scope != ScopeSpace { // a 1-on-1 too: its header names the other, nothing names a band of theirs
 			c.Band, c.BandID = "", 0
 		}
 		// Hidden by a moderator, or by the viewer's own block: a stub.
