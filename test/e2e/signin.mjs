@@ -9,10 +9,11 @@
 //   on a new device, the old device shows "Dit ben ik niet, stoppen" and stops
 //   it; a second run completes after a clock skip (due_at moved in the
 //   database), and only that band's member moves;
-// - phone layout of the login card and the notice.
+// - phone layout of the login card and the notice;
+// - fonts: signed out, no request to a Google domain; Inter and Archivo self-hosted.
 // usage: node test/e2e/signin.mjs <baseURL> <setupBand1> <directBand1> <directBand1> <setupBand2> <directBand2> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
-import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { page as newPage, check, finish, sleep, listeners } from './cdp.mjs';
 const [BASE, W1, W1B, W1T, K1, K1T, DB] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -27,6 +28,27 @@ const toastHas = (p, t) => p.until(`return [...document.querySelectorAll('.toast
 const inView = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1`);
 
 try {
+  // ================= fonts: self-hosted, nothing to Google =================
+  {
+    const F = await page();
+    const urls = [];
+    const log = m => { if (m.sessionId === F.sessionId && m.method === 'Network.requestWillBeSent') urls.push(m.params.request.url) };
+    listeners.add(log);
+    await F.send('Network.enable');
+    for (const path of ['/liedjes', '/aanvragen']) {
+      await F.go(path);
+      await F.ev(`await document.fonts.ready`);
+    }
+    listeners.delete(log);
+    const google = urls.filter(u => /google|gstatic/i.test(new URL(u).hostname));
+    check(urls.length > 0 && google.length === 0, 'fonts: signed-out pages make no request to a Google domain', google);
+    check(urls.some(u => /\/assets\/inter\.[0-9a-f]{12}\.woff2$/.test(u)), 'fonts: Inter comes from this server, content-hashed', urls.filter(u => u.includes('woff')));
+    check(await F.until(`return document.fonts.check('16px Inter')`), "fonts: document.fonts.check('16px Inter')");
+    check(await F.until(`const h=document.querySelector('h1,h2,h3');return !!h&&getComputedStyle(h).fontFamily.startsWith('Archivo')&&document.fonts.check('800 22px Archivo')`), 'fonts: headings are set in Archivo (loaded)',
+      await F.ev(`const h=document.querySelector('h1,h2,h3');return h&&[h.tagName,getComputedStyle(h).fontFamily,[...document.fonts].map(f=>f.family+':'+f.status)]`));
+    await F.closeTab();
+  }
+
   // ================= passkeys =================
   const A = await page();
   const auth = await authenticator(A);

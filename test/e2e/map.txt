@@ -31,6 +31,7 @@ web/app.html                    ALL
 web/sw.js                       ALL
 web/web.go                      ALL
 web/brand/**                    ALL
+web/fonts/**                    ALL
 web/src/app/core.ts             ALL
 web/src/app/main.ts             ALL
 web/src/app/icons.ts            ALL
