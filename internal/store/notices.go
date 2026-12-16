@@ -38,6 +38,8 @@ type Notice struct {
 	Subject    string   `json:"subject,omitempty"`   // approval: who would get the tier
 	Tier       string   `json:"tier,omitempty"`      // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`   // approval: a new member waiting to get in
+	Event      int64    `json:"event,omitempty"`     // scene notices (social.go): the event
+	What       string   `json:"what,omitempty"`      // scene notices: what happened (going, waitlist, moved, cancelled…)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {

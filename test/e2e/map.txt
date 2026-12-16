@@ -100,7 +100,7 @@ web/src/app/beheer.ts           admin about trust profile
 web/src/app/tiers.ts            tiers about
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band
-internal/store/accounts.go      bands signin admin band
+internal/store/accounts.go      bands signin admin band jam
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
@@ -126,7 +126,7 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile
+internal/server/tiers.go        tiers social band nightpage trust profile jam
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -145,7 +145,7 @@ web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import
 web/src/app/ink.ts              songs
-web/src/app/scat.ts             songs review
+web/src/app/scat.ts             songs review jam
 web/src/app/grepen.ts           chords reeks practice band songs
 web/src/app/picker.ts           chords reeks songs
 web/src/app/follow.ts           play embed practice songs
@@ -242,13 +242,13 @@ internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust
 web/src/app/convcards.ts        social review recordings songrecs player
@@ -257,17 +257,17 @@ web/src/app/convpop.ts          social review
 web/src/app/convtext.ts         social review recordings songrecs
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
-internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage
-internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs
+internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam
+internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
-internal/server/talk.go         social review bands admin trust
+internal/server/talk.go         social review bands admin trust jam
 internal/server/spaces.go       social review bands trust profile
 internal/store/spaces.go        social review bands profile
 internal/server/cards.go        social review recordings songrecs nightpage
-internal/store/conversations.go social review overleg recordings bands search songrecs
+internal/store/conversations.go social review overleg recordings bands search songrecs jam
 internal/store/messages.go      social review overleg recordings songrecs trust
-internal/store/notices.go       social bands recordings songrecs
+internal/store/notices.go       social bands recordings songrecs jam
 
 # ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
 internal/server/trust.go        trust social
@@ -285,3 +285,9 @@ internal/server/publicpage.go   profile
 internal/server/regions.go      profile
 internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile
+
+# ---- social events and open jams ----------------------------------------------
+web/src/app/scene.ts            jam
+internal/server/social.go       jam
+internal/store/social.go        jam
+internal/store/lineup.go        jam

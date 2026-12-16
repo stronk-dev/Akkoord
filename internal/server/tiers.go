@@ -83,6 +83,11 @@ var aanhangRoutes = []string{
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
 	// Melden (trust.go): what aanhang can read, they can report.
 	"POST /api/reports",
+	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
+	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
+	// for an aanhang profile). No pool, songs or takes: those are for players.
+	"GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "GET /api/scene/events/{id}",
+	"PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 }
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
@@ -151,7 +156,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	switch ev.Topic {
 	case "band", "members", "settings", "bands", "status":
 		return true
-	case "planner", "recordings", "notices", "talk", "media": // media: its own audience (mediaAudience) decides further
+	case "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}
 	return false

@@ -1,0 +1,364 @@
+// The scene (Overleg → Scene): the hub agenda of events bands share beyond
+// themselves, and an event's page with RSVPs; for an open jam also signups
+// per instrument, the voted song pool (chords + scat), the suggested
+// line-up and the night's takes. The server trims everything to the viewer
+// (internal/server/social.go); this file only draws and sends.
+// DESIGN §7.0.2, UX §4n.
+
+import { $, esc, api, toast, inspector, tier } from './core.ts';
+import { icon } from './icons.ts';
+import { switchTo } from './bands.ts';
+import { showScat, type Scat } from './scat.ts';
+import { reportButton } from './report.ts';
+
+export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
+
+interface Ev {
+  id: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
+  visibility: string; effective: string; kind: string; region: string; address?: string; blurb: string; approval: boolean;
+  guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean;
+}
+interface Item extends Ev { followed: boolean; mine?: string; going: number; host?: boolean }
+interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string }
+interface Person { name: string; band: string; category: string; instrument?: string; aanhang?: boolean }
+interface Inst { instrument: string; cap: number; going: number; waitlist: number }
+interface Pool { id: number; title: string; key?: string; band?: string; from_host: boolean; has_song: boolean; added: boolean; original: boolean; suggested_by?: string; votes: number; mine: boolean }
+interface Slot { instrument: string; player: number; name: string }
+interface Row { song: number; title: string; votes: number; slots: Slot[] }
+interface Take { id: number; name: string; day: string; duration: number }
+interface Page {
+  event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
+  can_play: boolean; mine?: RSVP; going: Record<string, number>; waitlist: number; people: Person[]; rsvps?: RSVP[];
+  instruments?: Inst[]; pool?: Pool[]; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
+}
+
+export const KIND_NL: Record<string, string> = { gig: 'Optreden', jam: 'Open jam', open: 'Open repetitie' };
+const VIS_NL: Record<string, string> = { band: 'Alleen de band', aanhang: 'Band en aanhang', hub: 'Scene (iedereen die is ingelogd)' };
+const STATUS_NL: Record<string, string> = { going: 'Je bent aangemeld', waitlist: 'Je staat op de wachtlijst', pending: 'Wacht op de host', removed: 'De host heeft je afgemeld' };
+const PART_NL: Record<string, string> = { middag: 'middag', avond: 'avond' };
+
+const CSS = `
+.scwrap{display:grid;gap:10px;align-content:start;max-width:820px;width:100%}
+.scfilter{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.scfilter button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.sclist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.sclist a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);color:inherit;text-decoration:none}
+.scdate{display:grid;justify-items:center;min-width:46px;border-radius:8px;background:var(--bg);padding:2px 6px;line-height:1.1}
+.scdate b{font-size:20px}.scdate span{font-size:11px;text-transform:uppercase;color:var(--mut)}
+.scpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
+.scpill.going{background:#2f9e44;border-color:#2f9e44;color:#fff}
+.scfacts{display:grid;gap:4px}
+.scsec{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);display:grid;gap:8px}
+.scsec h3{margin:0;font-size:15px;display:flex;gap:6px;align-items:center}
+.scppl{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.scpool{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.scpool li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.scpool li .grow{flex:1;min-width:140px}
+.scvote[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.sclineup{width:100%;border-collapse:collapse;font-size:14px}
+.sclineup td,.sclineup th{border-top:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+.sccancel{background:#c92a2a;color:#fff;border-radius:10px;padding:6px 10px}
+.sclyr{white-space:pre-wrap;font-family:inherit;margin:0}
+`;
+function css() {
+  if (document.getElementById('sceneCss')) return;
+  document.head.append(Object.assign(document.createElement('style'), { id: 'sceneCss', textContent: CSS }));
+}
+
+const dayOf = (d: string) => new Date(d + 'T12:00');
+const longDay = (d: string) => dayOf(d).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+const when = (e: Ev) => `${longDay(e.day)}, ${PART_NL[e.part] ?? e.part}${e.start ? ` ${e.start}` : ''}`;
+const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" ${href === '/overleg' ? 'data-a="side" ' : ''}aria-label="${esc(label)}">${icon('back')}</a>`;
+
+let kindFilter = '', regionFilter = '';
+
+/** Draw the scene route into Overleg's main pane. */
+export async function showScene(main: HTMLElement, r: SceneRoute) {
+  css();
+  if (r.kind === 'scene') return showAgenda(main);
+  return showEvent(main, r.id);
+}
+
+// ---------- the hub agenda ----------
+async function showAgenda(main: HTMLElement) {
+  document.title = 'Scene · Akkoord';
+  const r = await api<{ items: Item[]; regions: string[] }>('GET', '/api/scene/agenda');
+  const items = r.ok ? r.j.items : [], regions = r.ok ? r.j.regions : [];
+  if (regionFilter && !regions.includes(regionFilter)) regionFilter = '';
+  const draw = () => {
+    const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter));
+    const followed = shown.filter(i => i.followed), rest = shown.filter(i => !i.followed);
+    const li = (i: Item) => `<li><a href="/overleg/scene/${i.id}" data-ev="${i.id}">
+      <span class="scdate"><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
+      <span><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><br><span class="small">${esc([longDay(i.day) + (i.start ? ' ' + i.start : ''), i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span></span>
+      <span class="small">${i.mine ? `<span class="scpill ${i.mine === 'going' ? 'going' : ''}">${esc(i.mine === 'going' ? 'Je gaat' : i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span> ` : ''}${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></a></li>`;
+    wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
+      + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
+      + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de planner.'}</p>` : '');
+    for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
+  };
+  main.innerHTML = `<header>${back('/overleg', 'Terug naar kanalen')}${icon('calendar')}<h2>Scene-agenda</h2></header>
+    <div class="tkpanel scwrap" id="scAgenda">
+      <p class="small">Wat bands op deze server delen: optredens, open jams en open repetities. Alleen voor wie is ingelogd. Bands die je volgt staan bovenaan; niemand ziet wie wie volgt.</p>
+      <div class="scfilter" role="group" aria-label="Soort">
+        ${[['', 'Alles'], ['gig', 'Optredens'], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
+        ${regions.length ? `<label class="small">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option${x === regionFilter ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
+      </div>
+      <div id="scList"></div>
+    </div>`;
+  const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
+  wrap.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sk]');
+    if (b) { kindFilter = b.dataset.sk!; draw() }
+  };
+  wrap.onchange = e => {
+    const t = e.target as HTMLSelectElement;
+    if (t.id === 'scRegion') { regionFilter = t.value; draw() }
+  };
+  draw();
+}
+
+// ---------- the event page ----------
+let cur: Page | null = null;
+
+async function showEvent(main: HTMLElement, id: number) {
+  const r = await api<Page>('GET', `/api/scene/events/${id}`, undefined, true);
+  if (!r.ok) {
+    main.innerHTML = `<header>${back('/overleg/scene', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    return;
+  }
+  const p = cur = r.j, e = p.event;
+  document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
+  const jam = e.kind === 'jam', insider = p.pool !== undefined;
+  main.innerHTML = `<header>${back('/overleg/scene', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
+      <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
+    <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
+      ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
+      <div class="scfacts">
+        <div><b>${esc(when(e))}</b></div>
+        <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
+        ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
+        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}</div>
+      </div>
+      ${whoHtml(p)}
+      ${rsvpHtml(p)}
+      ${jam && insider ? poolHtml(p) + lineupHtml(p) : ''}
+      ${insider && p.takes?.length ? takesHtml(p) : ''}
+      ${p.acting ? hostHtml(p) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
+    </div>`;
+  const wrap = main.querySelector<HTMLElement>('#scEvent')!;
+  wrap.onclick = click;
+  wrap.onsubmit = submit;
+  const fb = main.querySelector<HTMLElement>('#scFollow');
+  if (fb) fb.onclick = click;
+  if (p.acting) loadHostSongs();
+  else loadOwnSongs();
+}
+
+function whoHtml(p: Page) {
+  const play = p.going.meespelen ?? 0, pub = p.going.publiek ?? 0;
+  const counts = [p.event.kind !== 'gig' || play ? `${play} ${play === 1 ? 'speelt' : 'spelen'} mee` : '', `${pub} publiek`, p.waitlist ? `${p.waitlist} op de wachtlijst` : ''].filter(Boolean).join(' · ');
+  return `<section class="scsec" id="scWho"><h3>${icon('people')} Wie komt er</h3><div id="scCounts">${esc(counts)}</div>
+    ${p.people.length ? `<ul class="scppl" id="scPeople">${p.people.map(x => `<li class="scpill">${esc(x.name)} · ${esc(x.band)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : x.category === 'publiek' ? ' · publiek' : ''}</li>`).join('')}</ul>` : ''}
+    <p class="small">Namen zie je alleen van wie dat aanzet, en alleen als je zelf gaat en je naam laat zien.</p></section>`;
+}
+
+function rsvpHtml(p: Page) {
+  const e = p.event, m = p.mine, jam = e.kind === 'jam';
+  if (e.state === 'geschrapt') return '';
+  if (m?.status === 'removed') return `<section class="scsec" id="scMine"><p>${esc(STATUS_NL.removed)}.</p></section>`;
+  const aanhang = p.profile.tier === 'aanhang';
+  const cat = m?.category ?? (p.can_play && e.kind !== 'gig' ? 'meespelen' : 'publiek');
+  const insts = p.instruments ?? [];
+  return `<section class="scsec" id="scMine"><h3>${icon('check')} Aanmelden</h3>
+    ${m ? `<p id="scStatus"><b>${esc(STATUS_NL[m.status] ?? m.status)}</b>${m.category === 'meespelen' ? ` om mee te spelen${m.instrument ? ` (${esc(m.instrument)})` : ''}` : ' als publiek'}. <button class="sm" data-sc="cancel">Afmelden</button></p>` : ''}
+    <form id="scRsvp" class="form">
+      <p class="small">Je meldt je aan als <b>${esc(p.profile.name)} · ${esc(p.profile.band)}</b>${aanhang ? ' (aanhang: je komt als publiek)' : ''}.</p>
+      ${e.kind !== 'gig' ? `<fieldset class="field"><legend>Hoe kom je?</legend><div class="checks">
+        <label class="check"><input type="radio" name="cat" value="meespelen"${cat === 'meespelen' ? ' checked' : ''}${p.can_play ? '' : ' disabled'}> Meespelen${p.can_play ? '' : ' <span class="small">(als lid of invaller van een band)</span>'}</label>
+        <label class="check"><input type="radio" name="cat" value="publiek"${cat === 'publiek' ? ' checked' : ''}> Publiek</label></div></fieldset>` : '<input type="hidden" name="cat" value="publiek">'}
+      ${jam && p.can_play ? `<label class="field">Instrument <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(i.instrument)}${i.cap ? ` (${i.going}/${i.cap}${i.going >= i.cap ? ', wachtlijst' : ''})` : ''}</option>`).join('')}</select></label>` : ''}
+      ${e.rules && p.can_play ? `<div class="field"><b>Huisregels</b><p class="small" id="scRules">${esc(e.rules)}</p><label class="check"><input type="checkbox" name="rules"${m?.category === 'meespelen' ? ' checked' : ''}> Ik ken de huisregels (nodig om mee te spelen)</label></div>` : ''}
+      <label class="check"><input type="checkbox" name="show"${m?.show_name ? ' checked' : ''}> Laat mijn naam zien bij <i>Wie komt er</i></label>
+      <div class="actions"><button class="pri" type="submit">${m ? 'Bijwerken' : 'Ik kom'}</button>${e.approval ? '<span class="small">De host keurt aanmeldingen goed.</span>' : ''}</div>
+    </form></section>`;
+}
+
+function poolHtml(p: Page) {
+  const pool = p.pool ?? [], left = 3 - pool.filter(x => x.mine).length;
+  const voter = p.mine?.status === 'going' && p.mine.category === 'meespelen';
+  const item = (x: Pool) => `<li data-pool="${x.id}"><span class="grow"><b>${esc(x.title)}</b>${x.key ? ` <span class="small">${esc(x.key)}</span>` : ''}
+      <span class="small">${x.from_host ? (x.original ? 'eigen nummer van de host' : 'repertoire van de host') : x.band ? `van ${esc(x.band)}` : 'titel'}${x.suggested_by && !x.from_host ? ` · voorgesteld door ${esc(x.suggested_by)}` : ''}${x.added ? '' : ' · wacht op de host'}</span></span>
+      <span class="small">${x.votes} ${x.votes === 1 ? 'stem' : 'stemmen'}</span>
+      ${x.has_song ? `<button class="sm" data-sc="open" data-id="${x.id}">${icon('page')} Bekijken</button>` : ''}
+      ${voter && x.added ? `<button class="sm scvote" data-sc="vote" data-id="${x.id}" aria-pressed="${x.mine}"${!x.mine && (left <= 0 || p.event.votes_locked) ? ' disabled' : ''}>${icon('heart')} Stem</button>` : ''}
+      ${p.acting ? `${x.added ? '' : `<button class="sm pri" data-sc="take" data-id="${x.id}">In de pool</button>`}
+        ${x.from_host ? `<label class="small"><input type="checkbox" data-sc="orig" data-id="${x.id}"${x.original ? ' checked' : ''}> eigen nummer</label>` : ''}
+        <button class="sm" data-sc="drop" data-id="${x.id}" aria-label="Uit de pool">${icon('x')}</button>` : ''}</li>`;
+  return `<section class="scsec" id="scPool"><h3>${icon('list')} Nummers</h3>
+    <p class="small">Akkoorden en scat: de tekst blijft bij de band.${p.lyrics_now ? ' Van eigen nummers van de host deelt die vanavond de tekst met wie meespeelt.' : ''}${voter ? ` Je hebt 3 stemmen; nog ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ' Stemmen is gesloten.' : ''}</p>
+    <ul class="scpool">${pool.map(item).join('') || '<li class="small">Nog geen nummers.</li>'}</ul>
+    ${voter || p.acting ? `<form id="scSuggest" class="row">
+      ${p.acting ? '<select name="song" id="scHostSong"><option value="">Nummer van de band…</option></select>' : tier() === 'lid' || tier() === 'invaller' ? '<select name="song" id="scOwnSong"><option value="">Nummer van je eigen band…</option></select>' : ''}
+      <input name="title" placeholder="of een titel (bv. Stormy Monday)" maxlength="120">
+      <button class="sm" type="submit">${icon('plus')} ${p.acting ? 'Toevoegen' : 'Voorstellen'}</button></form>` : ''}
+  </section>`;
+}
+
+function lineupHtml(p: Page) {
+  const rows = p.lineup ?? [];
+  if (!rows.length) return '';
+  return `<section class="scsec" id="scLineup"><h3>${icon('users')} Voorgestelde bezetting</h3>
+    <p class="small">Op stemmen; iedereen speelt eerst één keer voor iemand twee keer speelt. De host past hem op de avond aan.</p>
+    <table class="sclineup"><tbody>${rows.map(r => `<tr><th>${esc(r.title)} <span class="small">${r.votes}</span></th><td>${r.slots.map(s => `${esc(s.instrument)}: ${esc(s.name)}`).join('<br>') || '<span class="small">nog niemand</span>'}</td></tr>`).join('')}</tbody></table></section>`;
+}
+
+function takesHtml(p: Page) {
+  return `<section class="scsec" id="scTakes"><h3>${icon('wave')} Opnames van de avond</h3>
+    ${(p.takes ?? []).map(t => `<div><b>${esc(t.name)}</b><br><audio controls preload="none" src="/api/scene/events/${p.event.id}/takes/${t.id}/audio"></audio></div>`).join('')}</section>`;
+}
+
+function hostHtml(p: Page) {
+  const e = p.event, rs = p.rsvps ?? [];
+  const insts = (p.instruments ?? []).map(i => `${i.instrument}:${i.cap}`).join(', ');
+  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc(x.name)} · ${esc(x.band)}</b> <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
+    <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">Goedkeuren</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">Afmelden</button>` : ''}</span></li>`;
+  return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} Organiseren</h3>
+    <form id="scHost" class="form">
+      <fieldset class="field"><legend>Wie ziet dit</legend><div class="checks">
+        ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de planner)</span>' : ''}</label>`).join('')}
+      </div></fieldset>
+      <label class="field">Soort <select name="kind">${Object.entries(KIND_NL).map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field">Regio <input name="region" value="${esc(e.region)}" maxlength="60" placeholder="bv. Utrecht"></label>
+      <label class="field">Adres <input name="address" value="${esc(e.address ?? '')}" maxlength="200" placeholder="alleen voor wie is aangemeld"></label>
+      <label class="field">Tekst <textarea name="blurb" rows="2" maxlength="1000">${esc(e.blurb)}</textarea></label>
+      <label class="field">Plaatsen voor publiek <input name="guest_cap" type="number" min="0" value="${e.guest_cap}"> <span class="small">0 = geen grens; daarna een wachtlijst</span></label>
+      ${e.kind === 'open' ? `<label class="field">Plaatsen om mee te spelen <input name="play_cap" type="number" min="0" value="${e.play_cap}"></label>` : ''}
+      ${e.kind === 'jam' ? `<label class="field">Instrumenten en plaatsen <input name="instruments" value="${esc(insts)}" placeholder="drums:2, bas:2, gitaar:4, zang:3"></label>` : ''}
+      ${e.kind !== 'gig' ? `<label class="field">Huisregels <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>` : ''}
+      <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> Aanmeldingen goedkeuren</label>
+      ${e.kind === 'jam' ? `<label class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
+        <label class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> Stemmen sluiten</label>` : ''}
+      <div class="actions"><button class="pri" type="submit">Bewaren</button></div>
+    </form>
+    <h3>${icon('people')} Aanmeldingen</h3>
+    <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || '<li class="small">Nog niemand.</li>'}</ul>
+    ${p.candidate_takes?.length ? `<h3>${icon('wave')} Takes van deze avond delen met wie meespeelde</h3>
+      <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> ${esc(t.name)}</label>`).join('')}</div>` : ''}
+  </section>`;
+}
+
+async function loadHostSongs() {
+  const r = await api<{ id: number; title: string }[]>('GET', '/api/songs', undefined, true);
+  const sel = document.getElementById('scHostSong') as HTMLSelectElement | null;
+  if (!r.ok || !sel) return;
+  sel.innerHTML += r.j.map(s => `<option value="${s.id}">${esc(s.title)}</option>`).join('');
+}
+async function loadOwnSongs() {
+  const sel = document.getElementById('scOwnSong') as HTMLSelectElement | null;
+  if (!sel || sel.options.length > 1) return;
+  const r = await api<{ id: number; title: string }[]>('GET', '/api/songs', undefined, true);
+  if (r.ok) sel.innerHTML += r.j.map(s => `<option value="${s.id}">${esc(s.title)}</option>`).join('');
+}
+
+const evPath = (sub = '') => `/api/scene/events/${cur!.event.id}${sub}`;
+const redraw = () => { const m = document.querySelector<HTMLElement>('#vTalk .tkmain'); if (m && cur) showEvent(m, cur.event.id) };
+const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? 'De host heeft je afgemeld.' : r.j?.rules ? 'Vink eerst de huisregels aan.' : r.j?.category ? 'Meespelen kan als lid of invaller van een band, op een aangeboden instrument.'
+  : r.j?.limit ? 'Je hebt al 3 stemmen.' : r.j?.hub_state ? 'Eerst bevestigen in de planner; dan pas de scene.' : r.j?.blocked ? 'Dat kan niet bij dit evenement.' : 'Dat lukte niet.', 4000, 'shake');
+
+async function click(e: MouseEvent) {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sc]');
+  if (!b || !cur) return;
+  const id = +(b.dataset.id ?? 0), p = cur;
+  switch (b.dataset.sc) {
+    case 'follow': {
+      const r = await api('PUT', `/api/scene/follow/${p.event.band}`, { on: !p.followed });
+      if (r.ok) { toast(p.followed ? `Je volgt ${p.event.band_name} niet meer.` : `Je volgt ${p.event.band_name}. Nieuwe evenementen komen in je weekoverzicht.`, 3000, 'nod'); redraw() }
+      return;
+    }
+    case 'tohost': switchTo(p.host_slug!, `/overleg/scene/${p.event.id}`); return;
+    case 'cancel': { const r = await api('DELETE', evPath('/rsvp')); if (!r.ok) failed(r); redraw(); return }
+    case 'vote': {
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      const r = await api('POST', evPath('/votes'), { pool: id, on });
+      if (!r.ok) failed(r);
+      redraw(); return;
+    }
+    case 'open': return openSong(id);
+    case 'take': case 'drop': {
+      const r = await api('PUT', evPath(`/pool/${id}`), b.dataset.sc === 'take' ? { added: true } : { remove: true });
+      if (!r.ok) failed(r);
+      redraw(); return;
+    }
+    case 'orig': { await api('PUT', evPath(`/pool/${id}`), { original: (b as HTMLInputElement).checked }); redraw(); return }
+    case 'attach': { await api('PUT', evPath('/takes'), { recording: id, on: (b as HTMLInputElement).checked }); redraw(); return }
+    case 'approve': case 'remove': {
+      const r = await api('POST', evPath(`/rsvps/${id}`), { approve: b.dataset.sc === 'approve' });
+      if (!r.ok) failed(r);
+      redraw(); return;
+    }
+  }
+}
+
+async function openSong(pid: number) {
+  const r = await api<Scat & { kind: string; key?: string; band?: string }>('GET', evPath(`/pool/${pid}`));
+  if (!r.ok) { toast('Openen lukte niet.', 3000, 'shake'); return }
+  if (r.j.kind === 'scat') { showScat(r.j as Scat, () => document.getElementById('scatView')?.remove()); return }
+  // The host's own original, its words shared for tonight.
+  const b = inspector(r.j.title);
+  b.innerHTML = `<p class="small">Tekst gedeeld door de host: alleen voor wie meespeelt, alleen vanavond.</p><pre class="sclyr" id="scLyrics">${esc(r.j.body)}</pre>`;
+}
+
+async function submit(e: SubmitEvent) {
+  const f = e.target as HTMLFormElement;
+  if (!cur) return;
+  e.preventDefault();
+  const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
+  const checked = (n: string) => !!(f.elements.namedItem(n) as HTMLInputElement | null)?.checked;
+  if (f.id === 'scRsvp') {
+    const catEl = f.elements.namedItem('cat') as RadioNodeList | HTMLInputElement | null;
+    const category = catEl ? catEl.value || 'publiek' : 'publiek';
+    const r = await api('PUT', evPath('/rsvp'), { category, instrument: val('instrument'), show_name: checked('show'), rules: checked('rules') });
+    if (!r.ok) { failed(r); return }
+    toast(r.j.status === 'going' ? 'Je bent aangemeld.' : r.j.status === 'waitlist' ? 'Vol: je staat op de wachtlijst. Je hoort het als er plek komt.' : 'Aangevraagd: de host keurt het goed.', 4000, 'nod');
+    redraw();
+    return;
+  }
+  if (f.id === 'scSuggest') {
+    const song = +val('song') || 0, title = val('title');
+    if (!song && !title) { toast('Kies een nummer of typ een titel.'); return }
+    const r = await api('POST', evPath('/pool'), song ? { song } : { title });
+    if (!r.ok) { failed(r); return }
+    toast(cur.acting ? 'In de pool.' : 'Voorgesteld; de host neemt het op.', 3000, 'nod');
+    redraw();
+    return;
+  }
+  if (f.id === 'scHost') {
+    const instruments: Record<string, number> = {};
+    for (const part of val('instruments').split(',')) {
+      const [k, n] = part.split(':').map(s => s.trim());
+      if (k) instruments[k.toLowerCase()] = Math.max(0, +n || 0);
+    }
+    const body: Record<string, unknown> = {
+      visibility: (f.elements.namedItem('vis') as RadioNodeList).value, kind: val('kind'), region: val('region'), address: val('address'), blurb: val('blurb'),
+      approval: checked('approval'), guest_cap: +val('guest_cap') || 0, play_cap: +val('play_cap') || 0, rules: val('rules'),
+      share_lyrics: checked('share_lyrics'), votes_locked: checked('votes_locked'),
+    };
+    if (f.elements.namedItem('instruments')) body.instruments = instruments;
+    const r = await api('PUT', evPath(), body);
+    if (!r.ok) { failed(r); return }
+    toast('Bewaard.', 2500, 'nod');
+    redraw();
+  }
+}
+
+/** Overleg's side list: the Scene section. */
+export const sceneSide = (on: boolean) => `<h4>Scene</h4>
+  <a class="tch${on ? ' on' : ''}" href="/overleg/scene" id="tScene">${icon('calendar')}<span class="grow">Scene-agenda</span></a>`;
+
+/** Live: an event page that changed reloads (unless someone is typing in it). */
+export function sceneLive(path: string | undefined) {
+  if (!cur || !path || path !== `/api/scene/events/${cur.event.id}`) return;
+  const typing = (document.activeElement as HTMLElement | null)?.closest('#scEvent form');
+  if (!typing && $('vTalk').classList.contains('active') && document.getElementById('scEvent')) redraw();
+}

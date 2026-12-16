@@ -7,7 +7,7 @@ import (
 	"errors"
 )
 
-// The Muzikantkaart (docs/social/01 §2.4, DESIGN §6.5): one per account,
+// The Muzikantkaart (docs/social/01 §2.4, DESIGN §6.6): one per account,
 // off by default. Shown only to signed-in musicians. It never carries the
 // account picture (initials of the chosen name) and names only the bands the
 // person ticked; nothing else links it to their band profiles.
@@ -136,4 +136,15 @@ func (s *Store) publicCard(ctx context.Context, acct int64, c MusicianCard, mine
 		}
 	}
 	return p
+}
+
+// CardAccount: the account behind a Muzikantkaart that is on (for Melden);
+// ErrNotFound when it is off or gone.
+func (s *Store) CardAccount(ctx context.Context, id int64) (int64, error) {
+	var a int64
+	err := s.DB.QueryRowContext(ctx, `SELECT account_id FROM musician_cards WHERE id = ? AND shown = 1`, id).Scan(&a)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return a, err
 }
