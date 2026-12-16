@@ -195,7 +195,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
 	}
-	if ev.Type == "relay" {
+	if ev.Path == "/api/recordings/judge" || ev.Type == "relay" {
 		return false
 	}
 	if tier == store.TierAanhang && ev.Type == "presence" {

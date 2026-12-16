@@ -39,7 +39,7 @@ hub_takes invites jobs learn_lists media media_nights members planner_changes pl
 pot_entries practice_log publish_batches recording_policies recording_takes
 recordings repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_files song_merges song_refs songs
-stage_plot_links stage_plots tier_requests voicing_sheets work_items workspace_logos
+stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
 `
 
 // A band child inherits its owner's cell through a required foreign key.
@@ -51,6 +51,7 @@ var bandChildren = map[string]bandKey{
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
+	"judge_progress":        {"member_id", "members", "id"},
 	"learn_items":           {"list_id", "learn_lists", "id"},
 	"member_avatars":        {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},

@@ -335,6 +335,9 @@ func (s *Store) ChangeAudience(ctx context.Context, ws, id int64, band bool, rev
 	if err := snapshotEdit(ctx, tx, ws, id, 0, true); err != nil {
 		return err
 	}
+	if err := inviteJudge(ctx, tx, ws, id); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM recording_seen WHERE recording_id = ?`, id); err != nil {
 		return err
 	}

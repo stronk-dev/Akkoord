@@ -149,6 +149,11 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("availability", `SELECT w.name AS band, a.day, a.part, a.answer, a.updated_at FROM availability a JOIN workspaces w ON w.id = a.workspace_id
 		WHERE a.member_id IN `+mine+` ORDER BY a.day, a.part`, acct)
 	q("collecties", `SELECT name, body_json, created_at, updated_at FROM voicing_sheets WHERE owner_account = ? ORDER BY id`, acct)
+	// Own snapshots only. No joins to the recordings: their audience
+	// may have changed since this member voted.
+	q("take_ratings", `SELECT w.name AS band, a.take_key, a.rev, a.rating, a.note, a.propose, a.created_at
+		FROM take_ratings a JOIN workspaces w ON w.id = a.workspace_id
+		WHERE a.member_id IN `+mine+` ORDER BY a.created_at, a.rev`, acct)
 	q("recordings", `SELECT r.id, w.name AS band, coalesce(w.slug, '') AS band_slug, r.name, r.day, r.ext, r.mime, r.size, r.duration, r.visibility, r.state,
 		r.chapters_json, r.created_at FROM recordings r JOIN workspaces w ON w.id = r.workspace_id
 		WHERE r.uploaded_by IN `+mine+` AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)

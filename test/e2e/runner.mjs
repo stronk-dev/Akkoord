@@ -38,6 +38,7 @@ const JOBS = {
   jobs:           { est: 9, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   capture:        { est: 14, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1), c.newBand('Zijband')] },
+  judge:          { est: 16, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1)] },
   recchanges:     { est: 10, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1)] },
   recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },
   recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },

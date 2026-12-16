@@ -99,9 +99,29 @@ export function orderTakes<T extends TakeRef>(takes: T[], votes: TakeVote[]): T[
   const v = votesByTake(votes), n = (t: T) => t.chapter ? (v.get(takeKey(t))?.length ?? 0) : 0;
   return takes.map((t, i) => ({ t, i })).sort((a, b) => n(b.t) - n(a.t) || b.t.day.localeCompare(a.t.day) || a.i - b.i).map(x => x.t);
 }
-/** The song's Opnames panel: the band's reference first, then the favourites (most votes first), then the rest
- *  newest first (a later recording of the same day above an earlier one). Stable otherwise. */
+export interface Tally { key: string; recording: number; good: number; ok: number; bad: number; favourites?: number; reference?: boolean }
+export function rejected(t?: Tally) {
+  return !!t && !t.reference && t.bad > t.good + t.ok;
+}
+
+/** One published rendition replaces its source. Only ballots with a rating
+ * count for the majority. A favourite breaks a tie, it isn't another vote. */
+export function rankTakes<T>(items: T[], describe: (item: T) => TakeRef & { tally?: Tally; reference?: boolean; favourites?: number }, show = false) {
+  const best = new Map<string, T>();
+  const rows = items.map(item => {
+    const { recording, day, tally, reference, favourites } = describe(item);
+    if (tally && (tally.recording === recording || !best.has(tally.key))) best.set(tally.key, item);
+    return { item, recording, day, tally, ref: Number(reference ?? tally?.reference ?? false),
+      score: tally ? tally.good - tally.bad : 0, stars: favourites ?? tally?.favourites ?? 0 };
+  }).filter(r => !r.tally || best.get(r.tally.key) === r.item);
+  const hidden = rows.filter(r => !r.ref && rejected(r.tally));
+  const visible = show ? rows : rows.filter(r => r.ref || !rejected(r.tally));
+  visible.sort((a, b) => b.ref - a.ref || b.score - a.score || b.stars - a.stars ||
+    b.day.localeCompare(a.day) || b.recording - a.recording);
+  return { items: visible.map(r => r.item), hidden: hidden.length };
+}
+
 export function orderSongTakes<T extends TakeRef>(takes: T[], votes: TakeVote[], ref?: number): T[] {
-  const v = votesByTake(votes), n = (t: T) => t.chapter ? (v.get(takeKey(t))?.length ?? 0) : 0, r = (t: T) => ref && t.recording === ref ? 1 : 0;
-  return takes.map((t, i) => ({ t, i })).sort((a, b) => r(b.t) - r(a.t) || n(b.t) - n(a.t) || b.t.day.localeCompare(a.t.day) || b.t.recording - a.t.recording || a.i - b.i).map(x => x.t);
+  const v = votesByTake(votes);
+  return rankTakes(takes, t => ({ ...t, favourites: v.get(takeKey(t))?.length, reference: t.recording === ref })).items;
 }

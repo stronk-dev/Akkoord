@@ -620,6 +620,7 @@ type droppedTake struct {
 
 type droppedRef struct {
 	Recording, SetBy, At int64
+	Chapter              string
 }
 
 // MergeResult: the merge record and the version the merged song became.
@@ -726,8 +727,8 @@ func mergeTx(ctx context.Context, tx *sql.Tx, ws, into, from, author int64, into
 		}
 	}
 	var dr droppedRef
-	err = tx.QueryRowContext(ctx, `SELECT recording_id, coalesce(set_by, 0), set_at FROM song_refs f WHERE workspace_id = ? AND song_id = ?
-		AND EXISTS (SELECT 1 FROM song_refs g WHERE g.workspace_id = f.workspace_id AND g.song_id = ?)`, ws, from, into).Scan(&dr.Recording, &dr.SetBy, &dr.At)
+	err = tx.QueryRowContext(ctx, `SELECT recording_id, coalesce(set_by, 0), set_at, chapter FROM song_refs f WHERE workspace_id = ? AND song_id = ?
+		AND EXISTS (SELECT 1 FROM song_refs g WHERE g.workspace_id = f.workspace_id AND g.song_id = ?)`, ws, from, into).Scan(&dr.Recording, &dr.SetBy, &dr.At, &dr.Chapter)
 	if err == nil {
 		rec.DroppedRef = &dr
 		if _, err := tx.ExecContext(ctx, `DELETE FROM song_refs WHERE workspace_id = ? AND song_id = ?`, ws, from); err != nil {
@@ -937,8 +938,8 @@ func (s *Store) UndoMerge(ctx context.Context, ws, id, author int64) (into, from
 		}
 	}
 	if d := rec.DroppedRef; d != nil {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at)
-			SELECT ?, ?, id, nullif(?, 0), ? FROM recordings WHERE id = ?`, ws, from, d.SetBy, d.At, d.Recording); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, chapter)
+			SELECT ?, ?, id, nullif(?, 0), ?, ? FROM recordings WHERE id = ?`, ws, from, d.SetBy, d.At, d.Chapter, d.Recording); err != nil {
 			return into, from, err
 		}
 	}

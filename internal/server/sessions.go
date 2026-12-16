@@ -17,6 +17,9 @@ func (s *server) sessionRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/sessies", s.auth(s.recEnabled(s.listBatches)))
 	mux.Handle("GET /api/sessies/{id}", s.auth(s.recEnabled(s.getBatch)))
 	mux.Handle("POST /api/sessies/{id}/seen", s.auth(s.recEnabled(s.seenBatch)))
+	mux.Handle("GET /api/recordings/judge", s.auth(s.recEnabled(s.getJudge)))
+	mux.Handle("PUT /api/recordings/judge", s.auth(s.recEnabled(s.rateTake)))
+	mux.Handle("PUT /api/recordings/judge/progress", s.auth(s.recEnabled(s.judgeProgress)))
 	mux.Handle("GET /api/recordings/refs", s.auth(s.recEnabled(s.listRefs)))
 	mux.Handle("PUT /api/recordings/refs", s.auth(s.recEnabled(s.setRef)))
 	mux.Handle("DELETE /api/recordings/refs", s.auth(s.recEnabled(s.clearRef)))
@@ -80,14 +83,15 @@ func (s *server) listRefs(w http.ResponseWriter, r *http.Request) {
 // setRef: any lid makes a take the band's reference for its song.
 func (s *server) setRef(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Song      int64 `json:"song"`
-		Recording int64 `json:"recording"`
+		Song      int64  `json:"song"`
+		Recording int64  `json:"recording"`
+		Chapter   string `json:"chapter"`
 	}
 	if !readJSON(w, r, &q) {
 		return
 	}
 	m := member(r)
-	err := s.st.SetSongRef(r.Context(), m, q.Song, q.Recording)
+	err := s.st.SetSongRef(r.Context(), m, q.Song, q.Recording, q.Chapter)
 	switch {
 	case errors.Is(err, store.ErrForbidden):
 		writeErr(w, http.StatusForbidden, "only band members pick the reference")

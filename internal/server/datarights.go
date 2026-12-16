@@ -88,6 +88,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("beschikbaarheid.json", x.Docs["availability"])
 	o.json("collecties.json", x.Docs["collecties"])
 	o.json("opnames.json", x.Docs["recordings"])
+	o.json("beoordelingen.json", x.Docs["take_ratings"])
 	o.json("fotos-en-videos.json", x.Docs["media"])
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
 	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
@@ -119,6 +120,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        van jullie allebei (het gesprek is van jullie twee).
   beschikbaarheid.json je antwoorden in de planner (kan, misschien, niet).
   collecties.json      je eigen grepencollecties.
+  beoordelingen.json   je beoordelingen en notities per take, met elke
+                       wijziging. 1 = Goed, 2 = Matig, 3 = Weg ermee,
+                       0 = geen oordeel.
   opnames.json         je eigen opnames (ook privé), met de originelen
                        onder opnames/.
   fotos-en-videos.json je eigen foto's en video's, originelen onder

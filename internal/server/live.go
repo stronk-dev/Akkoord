@@ -309,6 +309,9 @@ func topicOf(path string) string {
 		return ""
 	}
 	t, _, _ := strings.Cut(rest, "/")
+	if rest == "recordings/judge/progress" {
+		return "" // private cursor, notices refreshed separately
+	}
 	if strings.HasSuffix(rest, "/chunk") {
 		return "" // upload progress is nobody else's business
 	}
