@@ -204,6 +204,14 @@ akkoord.example {
 
 The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*` (calendar apps run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
 
+## Browser notifications (Web Push)
+
+People can switch on browser notifications per device (Ik → Instellingen → *Meldingen op dit apparaat*; off by default). While Akkoord is open in a tab they need nothing from outside. When it is closed, the server sends an encrypted message through the browser maker's push service, which sees that a message arrives but not what it says (DESIGN §10.8):
+
+- **Outgoing HTTPS.** The server makes outgoing HTTPS requests (port 443) to the push services: `fcm.googleapis.com` (Chrome, Edge on Android, Brave), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari, iPhone and iPad from the Home Screen), `*.notify.windows.com` (older Edge). Nothing else is accepted as a push address. A firewall that blocks these only stops notifications for closed tabs.
+- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
+- **Switching it off.** `akkoord admin set push off` (or Beheer → *Mededeling en server*) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you turn it off, remove the push line from your privacy page (Beheer → Beleid).
+
 ## ffmpeg (optional)
 
 With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoomable waveforms and condensed renders of recordings, and thumbnails and small copies of videos. Without them everything still works: recordings are analysed and exported in the browser, and videos play as uploaded. The log says which mode it runs in at startup. Install it from your distribution (`apt install ffmpeg`) and restart; `-ffmpeg none -ffprobe none` switches it off.

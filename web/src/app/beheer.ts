@@ -15,7 +15,7 @@ import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
-interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number }
+interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean }
 interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
 interface Overview { config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
@@ -256,7 +256,8 @@ function drawTab() {
     case 'beleid': return drawPolicies(body);
     case 'server': {
       // The broadcast and Over deze server (about.ts), then the server's health (data rights).
-      body.innerHTML = '<div id="admAboutBox"></div><div id="admHealthBox"></div>';
+      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admHealthBox"></div>';
+      drawPush($('admPushBox'));
       return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox'))]);
     }
     case 'logboek': return drawLog(body);
@@ -668,6 +669,22 @@ async function drawHealth(body: HTMLElement) {
       ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
     </div>
     <section><h3>Per band</h3><div class="admtable" id="admUsage">${h.bands.map(x => `<div class="admrow"><b class="grow">${esc(x.name)}</b><span class="small">opnames ${size(x.recordings)} · foto's en video's ${size(x.media)}</span></div>`).join('') || '<p class="small">Nog geen bands.</p>'}</div></section>`;
+}
+
+// ---------- browser notifications (push.go) ----------
+function drawPush(box: HTMLElement) {
+  const c = ov!.config;
+  box.innerHTML = `<section><h3>${icon('bell')} Meldingen via pushdiensten</h3>
+    <form class="admcard form${c.push ? '' : ' on'}" id="admPush"><label class="admswitch"><input type="checkbox" name="push"${c.push ? ' checked' : ''}> Web Push aan</label>
+    <p class="small">Mensen die op hun apparaat meldingen aanzetten krijgen die ook als Akkoord dicht is. De server stuurt ze versleuteld naar de pushdienst van de browsermaker (Google, Mozilla, Apple of Microsoft): die ziet dat er iets binnenkomt, niet wat. Uit: alle apparaten worden afgemeld en meldingen komen alleen nog zolang Akkoord open is. Ook met <code>akkoord admin set push off</code>.</p></form></section>`;
+  const t = box.querySelector<HTMLInputElement>('[name=push]')!;
+  t.onchange = async () => {
+    t.disabled = true;
+    try {
+      if (saved(await adm('PUT', '/api/admin/push', { on: t.checked }), t.checked ? 'Web Push staat aan.' : 'Web Push staat uit.')) { c.push = t.checked; t.closest('form')!.classList.toggle('on', !c.push) }
+      else t.checked = c.push;
+    } finally { t.disabled = false }
+  };
 }
 
 // ---------- the audit log ----------

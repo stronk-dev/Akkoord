@@ -72,6 +72,8 @@ type liveConn struct {
 	tier    string         // the member's tier: what the stream may hear (liveFor, tiers.go)
 	acct    int64          // the person (docs/BANDS.md)
 	mine    map[int64]bool // all the person's members, for their notices in any band
+	sess    string         // the session's token hash: this device has Akkoord open (push.go)
+	bg      bool           // a page in the background kept open for its notifications: not in presence
 	pres    livePresence
 	hide    bool // the person switched off "Laat mijn band zien waar ik ben": where and doing stay empty
 	ch      chan []byte
@@ -153,6 +155,19 @@ func (h *hub) publishMembers(ids []int64, ev liveEvent) {
 	}
 }
 
+// sessionOpen: a page of the device with this session (token hash) is open,
+// so it shows notifications itself and needs no push.
+func (h *hub) sessionOpen(sess string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.sess == sess {
+			return true
+		}
+	}
+	return false
+}
+
 func anyOf(a, b map[int64]bool) bool {
 	for k := range a {
 		if b[k] {
@@ -214,7 +229,7 @@ func (h *hub) presence(ws int64) {
 	defer h.mu.Unlock()
 	here, bare := []livePresence{}, []livePresence{}
 	for c := range h.conns {
-		if c.ws == ws {
+		if c.ws == ws && !c.bg {
 			p := c.pres
 			if c.hide {
 				p.Where, p.Doing = "", ""
@@ -310,7 +325,10 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	}
 	hide := !s.st.ShowWhere(r.Context(), m.Account)
 	where := cleanWhere(r.URL.Query().Get("where"))
-	if hide {
+	// bg=1: a hidden page that stays connected only for this device's
+	// notifications (notify.ts). Not "here" for the band.
+	bg := r.URL.Query().Get("bg") == "1"
+	if hide || bg {
 		where = ""
 	}
 	mine := map[int64]bool{m.ID: true}
@@ -319,7 +337,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			mine[o.ID] = true
 		}
 	}
-	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, ch: make(chan []byte, 64), revoked: make(chan struct{}),
+	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.hub.mu.Lock()
 	if len(s.hub.conns) >= liveMaxConns {

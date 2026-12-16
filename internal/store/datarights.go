@@ -107,6 +107,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("settings", `SELECT body_json, updated_at FROM account_settings WHERE account_id = ?`, acct)
 	q("passkeys", `SELECT name, synced, created_at, last_used_at FROM passkeys WHERE account_id = ? ORDER BY id`, acct)
 	q("devices", `SELECT device, created_at, last_seen_at FROM sessions WHERE account_id = ? ORDER BY created_at`, acct)
+	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
+	q("push_subscriptions", `SELECT device, substr(endpoint, 1, instr(substr(endpoint, 9), '/') + 7) AS push_service, kinds, created_at, last_ok_at
+		FROM push_subscriptions WHERE account_id = ? ORDER BY id`, acct)
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		m.created_at AS joined, m.removed_at AS left_at
@@ -342,6 +345,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			// As when a lid removes a member: their invite links and picture go.
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
+			`DELETE FROM push_subscriptions WHERE account_id = ?`,
+			`DELETE FROM push_marks WHERE account_id = ?`,
 			`DELETE FROM sessions WHERE account_id = ?`,
 			`DELETE FROM passkeys WHERE account_id = ?`,
 			`DELETE FROM pairings WHERE account_id = ?`,

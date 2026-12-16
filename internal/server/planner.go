@@ -262,6 +262,7 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	e.ID = id
 	before, social := s.sceneBefore(r, id) // social.go
+	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	cur, err := s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -271,6 +272,9 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 	default:
 		if social {
 			s.sceneChanged(r, before, false)
+		}
+		if old.Day != cur.Day || old.Part != cur.Part || old.Start != cur.Start || old.Place != cur.Place {
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "moved")) // the band's bell (and push)
 		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
@@ -298,6 +302,7 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before, social := s.sceneBefore(r, id) // social.go
+	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	cur, err := s.st.SetEventState(r.Context(), member(r), id, req.Rev, req.State)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -309,6 +314,9 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 	default:
 		if social {
 			s.sceneChanged(r, before, false)
+		}
+		if req.State == "geschrapt" {
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
 		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
@@ -338,10 +346,13 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		before.ID = 0 // the notices outlive the event (band name and day say which)
 	}
 	accts := s.st.RSVPAccounts(r.Context(), id)
+	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	if err := s.st.DeleteEvent(r.Context(), member(r), id); err != nil {
 		eventErr(w, err)
 		return
 	}
+	old.ID = 0 // gone: the notice keeps its day and kind
+	s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
 	if social {
 		s.sceneNotify(r, before, "event", accts, "cancelled")
 	}

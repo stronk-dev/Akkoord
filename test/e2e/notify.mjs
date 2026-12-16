@@ -1,0 +1,126 @@
+// Browser test of browser notifications (DESIGN §10.8, UX Instellingen).
+// Lars (De Wolven) finds "Meldingen op dit apparaat" off; switching it on asks
+// the browser (permission granted over CDP) and stores this device's push
+// subscription (pushManager is stubbed: headless has no push service). Joris
+// mentions him: the open tab shows a local notification (Notification and
+// showNotification are spied), not for the page he is looking at, and not for
+// a kind he switched off. Ik → Privacy lists the device. The admin switches
+// push off with the CLI: the setting says "Uitgezet door de beheerder", the
+// subscription is gone, local notifications still come.
+// usage: node test/e2e/notify.mjs <baseURL> <newWolven> <directWolven> <bin> <db>   (see runner.mjs)
+import { execFileSync } from 'node:child_process';
+import { createECDH, randomBytes } from 'node:crypto';
+import { page as newPage, check, finish, sleep, browserSend } from './cdp.mjs';
+const [BASE, NEW_W, DIR_W, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const SHOTS = process.env.NOTIFY_SHOTS || process.env.SHOTS;
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const b64 = b => b.toString('base64url');
+// A real P-256 key, so the server accepts the stubbed subscription.
+const P256 = b64(createECDH('prime256v1').generateKeys()), AUTH = b64(randomBytes(16));
+// Visible and focused (headless tabs are neither), spies on notifications, a stub push manager.
+const INIT = `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});Document.prototype.hasFocus=()=>true;
+window.__notes=[];const RealN=window.Notification;const rec=(t,o)=>window.__notes.push({title:t,body:o&&o.body,tag:o&&o.tag,path:o&&o.data&&o.data.path});
+window.Notification=class{constructor(t,o){rec(t,o)}close(){}static get permission(){return RealN?RealN.permission:'default'}static requestPermission(){return RealN.requestPermission()}};
+if(window.ServiceWorkerRegistration)ServiceWorkerRegistration.prototype.showNotification=function(t,o){rec(t,o);return Promise.resolve()};
+if(window.PushManager){const fake={endpoint:'https://fcm.googleapis.com/fcm/send/e2e-akkoord-notify',options:{applicationServerKey:null},toJSON(){return{endpoint:this.endpoint,keys:{p256dh:'${P256}',auth:'${AUTH}'}}},unsubscribe(){window.__sub=null;return Promise.resolve(true)}};
+PushManager.prototype.getSubscription=function(){return Promise.resolve(window.__sub||null)};
+PushManager.prototype.subscribe=function(o){fake.options={applicationServerKey:o.applicationServerKey};window.__sub=fake;return Promise.resolve(fake)}}`;
+const notes = p => p.ev(`return window.__notes`);
+
+try {
+  const L = await newPage(BASE), J = await newPage(BASE);
+  await L.send('Page.addScriptToEvaluateOnNewDocument', { source: INIT });
+  await L.join(NEW_W, 'Lars');
+  await J.join(DIR_W, 'Joris');
+  const lars = (await call(L, 'GET', '/api/me')).j.id;
+  const convs = (await call(J, 'GET', '/api/convs')).j;
+  const algemeen = convs.find(c => c.title === 'Algemeen')?.id;
+  const mention = text => call(J, 'POST', `/api/convs/${algemeen}/messages`, { text });
+
+  // ---------- off by default ----------
+  await L.size(1280, 1000);
+  await L.go('/ik/instellingen');
+  check(await L.until(`return !!document.getElementById('ntOn')`), 'Instellingen: a "Meldingen op dit apparaat" section');
+  check(await L.ev(`return document.getElementById('ntHead').textContent`) === 'Meldingen op dit apparaat', 'the heading says so');
+  check(await L.ev(`return !document.getElementById('ntOn').checked && document.getElementById('ntKinds').hidden`), 'off by default, the kinds hidden');
+  const note = await L.until(`const t=document.getElementById('ntNote')?.textContent??'';return t.includes('pushdienst')&&t`);
+  check(!!note && note.includes('Google, Mozilla of Apple') && note.includes('niet wat'), 'one sentence on the push service: encrypted, sees that, not what', note);
+  check((await call(L, 'GET', '/api/push')).j?.subscribed === false, 'nothing subscribed before the switch');
+  check(await L.ev(`return Notification.permission`) !== 'granted', 'no permission asked before the tap');
+
+  // ---------- on: permission on the tap, the subscription stored ----------
+  await browserSend('Browser.grantPermissions', { origin: BASE, permissions: ['notifications'], browserContextId: L.ctx });
+  await L.ev(`const c=document.getElementById('ntOn');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await L.until(`return document.getElementById('ntOn')?.checked&&!document.getElementById('ntKinds').hidden`), 'switched on: the kinds show');
+  const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
+  check(kinds === 'talk:true,requests:true,events:true,wbw:true', 'four kinds, all on', kinds);
+  const labels = await L.ev(`return document.getElementById('ntKinds').textContent`);
+  check(labels.includes('Vermeldingen en directe berichten') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
+  check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
+  const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
+  check(!!sub && sub.kinds.join(',') === 'talk,requests,events,wbw', 'the subscription is stored with its kinds', sub);
+  check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
+  if (SHOTS) { await L.ev(`document.getElementById('ntHead').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-settings-1280.png`) }
+
+  // ---------- a mention: a local notification from the live channel ----------
+  await L.go('/liedjes');
+  await sleep(500);
+  await mention('@Lars kun je zaterdag? Het geheime woord is ZWEMBAD');
+  const got = await L.until(`return window.__notes.length&&window.__notes`, 8000);
+  check(got && got.length === 1 && got[0].body === 'Joris noemde je in Algemeen' && got[0].title === 'De Wolven', 'mention: a notification "Joris noemde je in Algemeen"', got);
+  check(got && got[0].path?.endsWith(`/overleg/${algemeen}`) && got[0].tag?.startsWith('akkoord-n'), 'it opens the conversation', got?.[0]);
+  check(got && !JSON.stringify(got).includes('ZWEMBAD'), 'never the message text');
+
+  // Not for the page you are looking at.
+  await L.go(`/overleg/${algemeen}`);
+  await sleep(500);
+  await mention('@Lars en nu?');
+  await sleep(2500);
+  check((await notes(L)).length === 0, 'no notification for the conversation that is open');
+
+  // A kind switched off stays quiet; the server hears it too.
+  await L.go('/ik/instellingen');
+  await L.until(`return !!document.querySelector('[data-ntkind=talk]')`);
+  await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===3`), 'talk off: the subscription follows');
+  await mention('@Lars hallo?');
+  await sleep(2500);
+  check((await notes(L)).length === 0, 'talk off: no notification for a mention');
+  await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await L.until(`const j=await (await fetch('/api/push')).json();return j.kinds.includes('talk')`);
+
+  // Phone width: the section fits.
+  await L.size(390, 844);
+  await L.go('/ik/instellingen');
+  await L.until(`return !!document.getElementById('ntOn')`);
+  await L.ev(`document.getElementById('ntHead').scrollIntoView()`);
+  const wide = await L.ev(`return document.documentElement.scrollWidth - innerWidth`);
+  check(wide <= 1, 'phone: no sideways scroll', wide);
+  if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-settings-390.png`) }
+  await L.size(1280, 1000);
+
+  // ---------- Ik → Privacy: the device, removable ----------
+  await L.go('/ik/privacy');
+  const dev = await L.until(`const t=document.getElementById('pvPush')?.textContent??'';return t.includes('dit apparaat')&&t`);
+  check(!!dev && dev.includes('via Google'), 'Privacy: this device gets push via Google', dev || await L.ev(`const a=await fetch('/api/me/privacy'),b=await fetch('/api/push/devices');return [location.pathname,[...document.querySelectorAll('.ikpane')].filter(x=>!x.hidden).map(x=>x.id),document.querySelector('.view.active,[id^=v].active')?.id,document.title,a.status,b.status,await b.text(),(document.getElementById('ikPrivacy')?.textContent??'').slice(0,300)]`));
+  if (SHOTS) { await L.ev(`document.getElementById('pvPush').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-privacy-1280.png`) }
+
+  // ---------- the admin switches push off ----------
+  cli('set', 'push', 'off');
+  check((await call(L, 'GET', '/api/push/devices')).j?.devices?.length === 0, 'admin off: the subscriptions are gone');
+  await L.go('/ik/instellingen');
+  const off = await L.until(`const t=document.getElementById('ntNote')?.textContent??'';return t.includes('Uitgezet door de beheerder')&&t`);
+  check(!!off && !off.includes('pushdienst'), 'admin off: "Uitgezet door de beheerder", no push sentence', off);
+  check(await L.ev(`return document.getElementById('ntOn').checked`), 'admin off: the switch for this tab stays');
+  check((await call(L, 'PUT', '/api/push', { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: P256, auth: AUTH }, kinds: ['talk'] })).status === 409, 'admin off: a new subscription is refused');
+  if (SHOTS) { await L.ev(`document.getElementById('ntHead').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-admin-off-1280.png`) }
+  await L.go('/liedjes');
+  await sleep(500);
+  await mention('@Lars nog steeds?');
+  const still = await L.until(`return window.__notes.length&&window.__notes`, 8000);
+  check(still && still.length === 1 && still[0].body === 'Joris noemde je in Algemeen', 'admin off: the open tab still notifies', still);
+  cli('set', 'push', 'on');
+  void lars;
+  finish();
+} catch (e) { finish(e) }

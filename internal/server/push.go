@@ -1,0 +1,541 @@
+package server
+
+// Browser notifications (DESIGN §10.8, band leader's decision of 16 Dec 2026):
+// the one documented exception to "no external runtime requests" (AGENTS.md
+// rule 5). Opt-in per device, off by default; the admin can switch Web Push
+// off for the whole server (akkoord admin set push off, or Beheer → server).
+//
+// While a tab is open the app shows local notifications from the live channel
+// (web/src/app/notify.ts); no external service is involved. When Akkoord is
+// closed, this dispatcher sends an encrypted Web Push message (RFC 8291,
+// VAPID RFC 8292; internal/webpush) through the browser maker's push service.
+//
+// What is sent comes from the person's own notice list (store.AccountNotices),
+// so the same audience rules apply: a notice they may not see is never pushed.
+// The payload is a short Dutch title and line and an in-app path: never
+// lyrics, never the text of a chat message (only "Anna noemde je in Algemeen").
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/webpush"
+)
+
+const (
+	pushTTL     = 6 * 3600         // seconds a push service may hold a message for an offline device
+	pushFresh   = 15 * time.Minute // older notices are never pushed (after a restart, an outage)
+	pushTries   = 3                // attempts per message (backoff 2 s, 10 s), then it is dropped
+	pushWorkers = 8                // deliveries in flight
+)
+
+// pushHosts: the push services browsers use. Anything else is refused, so a
+// subscription cannot make the server call an arbitrary (internal) URL.
+func pushHost(u *url.URL) bool {
+	if u.Scheme != "https" || u.Port() != "" && u.Port() != "443" {
+		return false
+	}
+	h := u.Hostname()
+	return h == "fcm.googleapis.com" || h == "push.services.mozilla.com" || strings.HasSuffix(h, ".push.services.mozilla.com") ||
+		h == "web.push.apple.com" || strings.HasSuffix(h, ".push.apple.com") || strings.HasSuffix(h, ".notify.windows.com")
+}
+
+// Alert is what a notification says: also in GET /api/notices, so the open
+// tab's local notification and the push message read the same.
+type Alert struct {
+	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw
+	Title string `json:"title"` // the band, or Akkoord
+	Body  string `json:"body"`
+	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
+	Tag   string `json:"tag"`  // one notification per notice (a tab and a push replace each other)
+}
+
+type alertNotice struct {
+	store.BandNotice
+	Alert *Alert `json:"alert,omitempty"`
+}
+
+func nlDay(d string) string {
+	t, err := time.Parse(time.DateOnly, d)
+	if err != nil {
+		return d
+	}
+	return strconv.Itoa(t.Day()) + " " + nlMonths[t.Month()-1]
+}
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// alertOf: the notification for a notice, or nil when its kind is never
+// notified (shares, takes, the weekly digest, anything like a moment card).
+func alertOf(n store.BandNotice) *Alert {
+	a := &Alert{Title: "Akkoord"}
+	if n.Home != "" {
+		a.Title = n.Home
+	}
+	in := func() string {
+		if n.ConvTitle != "" {
+			return " in " + clip(n.ConvTitle, 60)
+		}
+		return ""
+	}
+	conv := "/overleg/" + strconv.FormatInt(n.Conv, 10)
+	scene := func() (string, string) {
+		label := n.Band
+		if n.Day != "" {
+			label += ", " + nlDay(n.Day)
+		}
+		if n.Event != 0 {
+			return label, "/overleg/scene/" + strconv.FormatInt(n.Event, 10)
+		}
+		return label, "/overleg/scene"
+	}
+	switch n.Kind {
+	case "mention":
+		a.Kind, a.Body, a.Path = "talk", n.By+" noemde je"+in(), conv
+	case "reply":
+		a.Kind, a.Body, a.Path = "talk", n.By+" antwoordde je"+in(), conv
+	case "dm":
+		a.Kind, a.Body, a.Path = "talk", n.By+" stuurde je een bericht", conv
+	case "approval":
+		tier := map[bool]string{true: "invaller", false: "lid"}[n.Tier == store.TierInvaller]
+		if n.Joining {
+			a.Body = n.Subject + " wil erbij als " + tier + ": keur je het goed?"
+		} else {
+			a.Body = n.Subject + " wordt " + tier + ": keur je het goed?"
+		}
+		a.Kind, a.Path = "requests", "/band/leden"
+	case "scene-request":
+		label, p := scene()
+		a.Kind, a.Body, a.Path = "requests", "Iemand wil mee naar "+label+": keur je het goed?", p
+	case "scene-event":
+		label, p := scene()
+		a.Kind, a.Path = "events", p
+		a.Body = label + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
+	case "event":
+		what := map[string]string{"optreden": "Het optreden", "repetitie": "De repetitie"}[n.EventKind]
+		if what == "" {
+			what = "De afspraak"
+		}
+		a.Kind, a.Path = "events", "/planner/"+n.Day[:min(7, len(n.Day))]
+		a.Body = what + " van " + nlDay(n.Day) + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
+		if n.By != "" {
+			a.Body += " (door " + n.By + ")"
+		}
+	case "scene-wbw":
+		what := map[string]string{"expense": "zette een uitgave met jou erin", "payment": "noteerde een Betaling met jou: klopt die?",
+			"klopt": "zegt dat je Betaling klopt", "klopt_niet": "zegt dat je Betaling niet klopt"}[n.What]
+		if what == "" {
+			what = "Wie betaalde wat"
+		}
+		a.Kind, a.Title, a.Path = "wbw", "Wie betaalde wat", "/ik/wiebetaaldwat"
+		a.Body = n.Band + " " + what
+		if n.Day != "" && n.What == "expense" {
+			a.Body += ": " + clip(n.Day, 60)
+		}
+	default:
+		return nil
+	}
+	if n.HomeSlug != "" && n.ID > 0 {
+		a.Path = "/b/" + n.HomeSlug + a.Path
+	}
+	if n.ID < 0 {
+		a.Tag = "akkoord-s" + strconv.FormatInt(-n.ID, 10)
+	} else {
+		a.Tag = "akkoord-n" + strconv.FormatInt(n.ID, 10)
+	}
+	a.Body = clip(a.Body, 180)
+	return a
+}
+
+// withAlerts adds each notice's notification (the bell list, notify.ts).
+func withAlerts(ns []store.BandNotice) []alertNotice {
+	out := make([]alertNotice, len(ns))
+	for i, n := range ns {
+		out[i] = alertNotice{BandNotice: n, Alert: alertOf(n)}
+	}
+	return out
+}
+
+// ---------- the dispatcher ----------
+
+type pusher struct {
+	s       *server
+	key     *ecdsa.PrivateKey
+	sub     string // the VAPID contact: the server's public URL
+	allow   func(*url.URL) bool
+	client  *http.Client
+	delay   time.Duration // gather notices made together (a message with three mentions)
+	retry   []time.Duration
+	mu      sync.Mutex
+	accts   map[int64]bool
+	members map[int64]bool
+	bands   map[int64]bool
+	kick    chan struct{}
+	sem     chan struct{}
+	wg      sync.WaitGroup
+}
+
+// withPush is for tests: which endpoints are allowed, and no waiting.
+func withPush(allow func(*url.URL) bool, retry ...time.Duration) Option {
+	return func(s *server) {
+		s.pushAllow = allow
+		s.pushRetry = retry
+	}
+}
+
+func newPusher(s *server) *pusher {
+	p := &pusher{s: s, allow: pushHost, client: &http.Client{Timeout: 15 * time.Second}, delay: 800 * time.Millisecond,
+		retry: []time.Duration{2 * time.Second, 10 * time.Second},
+		accts: map[int64]bool{}, members: map[int64]bool{}, bands: map[int64]bool{}, kick: make(chan struct{}, 1), sem: make(chan struct{}, pushWorkers)}
+	if s.pushAllow != nil {
+		p.allow, p.delay, p.retry = s.pushAllow, 10*time.Millisecond, s.pushRetry
+	}
+	raw, err := s.st.VAPIDKey(context.Background(), func() []byte {
+		k, err := webpush.NewKey()
+		if err != nil {
+			panic(err)
+		}
+		return webpush.KeyBytes(k)
+	})
+	if err == nil {
+		p.key, err = webpush.ParseKey(raw)
+	}
+	if err != nil {
+		slog.Error("push: no VAPID key; browser notifications only while a tab is open", "err", err)
+	}
+	p.sub = "https://github.com/stronk-dev/akkoord"
+	if s.rp != nil {
+		p.sub = s.rp.Origin
+	}
+	s.st.Noticed = p.enqueue
+	go p.run()
+	return p
+}
+
+// publicKey: the applicationServerKey browsers subscribe with ("" when none).
+func (p *pusher) publicKey() string {
+	if p == nil || p.key == nil {
+		return ""
+	}
+	return webpush.B64.EncodeToString(webpush.PublicKey(p.key))
+}
+
+// enqueue is the store's Noticed hook: never blocks the request.
+func (p *pusher) enqueue(acct, member, ws int64) {
+	p.mu.Lock()
+	switch {
+	case acct != 0:
+		p.accts[acct] = true
+	case member != 0:
+		p.members[member] = true
+	case ws != 0:
+		p.bands[ws] = true
+	}
+	p.mu.Unlock()
+	select {
+	case p.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (p *pusher) run() {
+	for {
+		select {
+		case <-p.s.hub.closing:
+			return
+		case <-p.kick:
+		}
+		select {
+		case <-p.s.hub.closing:
+			return
+		case <-time.After(p.delay):
+		}
+		p.mu.Lock()
+		accts, members, bands := p.accts, p.members, p.bands
+		p.accts, p.members, p.bands = map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
+		p.mu.Unlock()
+		ctx := context.Background()
+		for m := range members {
+			if a := p.s.st.MemberAccount(ctx, m); a != 0 {
+				accts[a] = true
+			}
+		}
+		for ws := range bands {
+			for _, a := range p.s.st.BandAccounts(ctx, ws) {
+				accts[a] = true
+			}
+		}
+		for a := range accts {
+			p.deliver(ctx, a)
+		}
+	}
+}
+
+// deliver pushes acct's new notices to their subscribed devices.
+func (p *pusher) deliver(ctx context.Context, acct int64) {
+	if p.key == nil || p.s.st.PushOff(ctx) {
+		return
+	}
+	subs, err := p.s.st.PushSubs(ctx, acct, "")
+	if err != nil || len(subs) == 0 {
+		return
+	}
+	bandMark, sceneMark := p.s.st.PushMarks(ctx, acct)
+	ns, err := p.s.st.AccountNotices(ctx, acct) // the audience rules, as for the bell
+	if err != nil {
+		return
+	}
+	nb, nsc := bandMark, sceneMark
+	var alerts []*Alert
+	fresh := time.Now().Add(-pushFresh).UnixMilli()
+	for _, n := range ns {
+		isNew := n.ID > 0 && n.ID > bandMark || n.ID < 0 && -n.ID > sceneMark
+		if n.ID > nb {
+			nb = n.ID
+		}
+		if -n.ID > nsc {
+			nsc = -n.ID
+		}
+		if !isNew || n.Read || n.At < fresh {
+			continue
+		}
+		if a := alertOf(n); a != nil {
+			alerts = append(alerts, a)
+		}
+	}
+	p.s.st.SetPushMarks(ctx, acct, nb, nsc)
+	for _, sub := range subs {
+		// A device with Akkoord open shows it itself (notify.ts), from the live channel.
+		if p.s.hub.sessionOpen(string(sub.Session)) {
+			continue
+		}
+		for _, a := range alerts {
+			if !has(sub.Kinds, a.Kind) {
+				continue
+			}
+			p.wg.Add(1)
+			go p.send(sub, a)
+		}
+	}
+}
+
+func has(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+var errPushGone = errors.New("push subscription gone")
+
+// send delivers one message to one subscription, with a short backoff.
+func (p *pusher) send(sub store.PushSub, a *Alert) {
+	defer p.wg.Done()
+	p.sem <- struct{}{}
+	defer func() { <-p.sem }()
+	body, _ := json.Marshal(a)
+	for try := 0; ; try++ {
+		err := p.post(sub, body)
+		if err == nil {
+			p.s.st.PushDelivered(context.Background(), sub.ID, true)
+			return
+		}
+		if errors.Is(err, errPushGone) {
+			p.s.st.DropPushEndpoint(context.Background(), sub.Endpoint)
+			return
+		}
+		var perm permanent
+		if errors.As(err, &perm) || try+1 >= pushTries || try >= len(p.retry) {
+			slog.Info("push: not delivered", "service", store.PushService(sub.Endpoint), "err", err)
+			p.s.st.PushDelivered(context.Background(), sub.ID, false)
+			return
+		}
+		select {
+		case <-p.s.hub.closing:
+			return
+		case <-time.After(p.retry[try]):
+		}
+	}
+}
+
+type permanent struct{ code int }
+
+func (e permanent) Error() string { return "push service answered " + strconv.Itoa(e.code) }
+
+func (p *pusher) post(sub store.PushSub, body []byte) error {
+	u, err := url.Parse(sub.Endpoint)
+	if err != nil || !p.allow(u) {
+		return errPushGone
+	}
+	msg, err := webpush.Encrypt(body, sub.P256dh, sub.Auth)
+	if err != nil {
+		return errPushGone // keys that do not work: the browser subscribes again
+	}
+	auth, err := webpush.Authorization(p.key, sub.Endpoint, p.sub, time.Now().Add(12*time.Hour))
+	if err != nil {
+		return permanent{0}
+	}
+	req, _ := http.NewRequest(http.MethodPost, sub.Endpoint, bytes.NewReader(msg))
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("Content-Encoding", "aes128gcm")
+	req.Header.Set("TTL", strconv.Itoa(pushTTL))
+	req.Header.Set("Urgency", "normal")
+	req.Header.Set("Authorization", auth)
+	res, err := p.client.Do(req)
+	if err != nil {
+		return err // network: retry
+	}
+	res.Body.Close()
+	switch {
+	case res.StatusCode >= 200 && res.StatusCode < 300:
+		return nil
+	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
+		return errPushGone
+	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500:
+		return errors.New("push service answered " + res.Status) // retry
+	}
+	return permanent{res.StatusCode}
+}
+
+// ---------- the API: this device's subscription, the devices, the admin switch ----------
+
+func (s *server) pushRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/push", s.auth(s.getPush))
+	mux.Handle("PUT /api/push", s.auth(s.putPush))
+	mux.Handle("DELETE /api/push", s.auth(s.deletePush))
+	mux.Handle("GET /api/push/devices", s.auth(s.pushDevices))
+	mux.Handle("DELETE /api/push/devices/{id}", s.auth(s.deletePushDevice))
+}
+
+// getPush: whether the server sends push, its VAPID key, and this device's subscription.
+func (s *server) getPush(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out := map[string]any{"push": !s.st.PushOff(r.Context()) && s.push.publicKey() != "", "key": s.push.publicKey(), "subscribed": false, "kinds": []string{}}
+	subs, err := s.st.PushSubs(r.Context(), m.Account, sessionToken(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, p := range subs {
+		if p.This {
+			out["subscribed"], out["kinds"] = true, p.Kinds
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// putPush {endpoint, keys: {p256dh, auth}, kinds}: this device's subscription.
+func (s *server) putPush(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Endpoint string `json:"endpoint"`
+		Keys     struct {
+			P256dh string `json:"p256dh"`
+			Auth   string `json:"auth"`
+		} `json:"keys"`
+		Kinds []string `json:"kinds"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if s.st.PushOff(r.Context()) || s.push.publicKey() == "" {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "push is off on this server", "off": true})
+		return
+	}
+	u, err := url.Parse(req.Endpoint)
+	if len(req.Endpoint) > 1024 || err != nil || !s.push.allow(u) {
+		writeErr(w, http.StatusBadRequest, "not a known push service")
+		return
+	}
+	p256, err1 := webpush.DecodeKey(req.Keys.P256dh)
+	auth, err2 := webpush.DecodeKey(req.Keys.Auth)
+	if err1 != nil || err2 != nil || len(auth) != 16 {
+		writeErr(w, http.StatusBadRequest, "bad keys")
+		return
+	}
+	if _, err := ecdh.P256().NewPublicKey(p256); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad keys")
+		return
+	}
+	kinds := store.CleanKinds(req.Kinds)
+	if len(kinds) == 0 {
+		writeErr(w, http.StatusBadRequest, "choose at least one kind")
+		return
+	}
+	m := member(r)
+	id, err := s.st.SavePushSub(r.Context(), m.Account, sessionToken(r), deviceLabel(r.UserAgent()), store.PushSub{Endpoint: req.Endpoint, P256dh: p256, Auth: auth, Kinds: kinds})
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "push", Client: clientID(r)})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "kinds": kinds})
+}
+
+// deletePush: this device stops (switched off, or the browser's permission went).
+func (s *server) deletePush(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if err := s.st.DeletePushSub(r.Context(), m.Account, 0, sessionToken(r)); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "push", Client: clientID(r)})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pushDevices: every device of mine that gets push (Ik → Privacy).
+func (s *server) pushDevices(w http.ResponseWriter, r *http.Request) {
+	subs, err := s.st.PushSubs(r.Context(), member(r).Account, sessionToken(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"devices": subs, "push": !s.st.PushOff(r.Context())})
+}
+
+func (s *server) deletePushDevice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if err := s.st.DeletePushSub(r.Context(), m.Account, id, ""); err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "push", Client: clientID(r)})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// adminPush {on}: server-wide push (Beheer → Mededeling en server).
+func (s *server) adminPush(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		On bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	err := s.st.SetPush(r.Context(), s.actor(r), req.On)
+	if err == nil {
+		s.hub.publishAll(liveEvent{Type: "changed", Topic: "push"})
+	}
+	s.done(w, err)
+}

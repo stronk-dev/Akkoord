@@ -5,6 +5,7 @@ import { $, api, app, arm, copy, emit, esc, toast, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { flushCollections } from './grepen.ts';
 import { clearOffline } from './offline.ts';
+import { forgetDevice } from './notify.ts';
 import { refreshAccess } from './links.ts';
 import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice } from './login.ts';
@@ -181,6 +182,7 @@ async function signOut(b: HTMLButtonElement) {
   const result = await api('POST', '/api/logout');
   if (!result.ok && result.status !== 401) { b.disabled = false; toast('Uitloggen mislukt. Controleer je verbinding.', 6000, 'shake'); return }
   clearOffline();
+  forgetDevice(); // notify.ts: no notifications for a signed-out device
   app.me = null; emit('me');
   toast('Uitgelogd. De bandcollecties staan niet meer op dit apparaat; je eigen spullen wel.');
 }

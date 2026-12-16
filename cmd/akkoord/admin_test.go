@@ -140,3 +140,35 @@ func TestModerationCLI(t *testing.T) {
 }
 
 func itoa(n int64) string { return fmt.Sprint(n) }
+
+// set push off|on: browser notifications through push services, server-wide.
+func TestAdminSetPush(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "t.db")
+	conn, err := db.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	run := func(args ...string) error { return admin(append(args, "-data", path)) }
+	if err := run("set", "push", "maybe"); err == nil {
+		t.Fatal("set push maybe accepted")
+	}
+	if err := run("set", "push", "off"); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := db.Open(ctx, path)
+	st := &store.Store{DB: c}
+	if !st.PushOff(ctx) || st.Config(ctx).Push {
+		t.Fatal("push still on")
+	}
+	c.Close()
+	if err := run("set", "push", "on"); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = db.Open(ctx, path)
+	defer c.Close()
+	if (&store.Store{DB: c}).PushOff(ctx) {
+		t.Fatal("push still off")
+	}
+}
