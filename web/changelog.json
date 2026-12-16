@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-16-liedjes-verhuizen",
+    "date": "2026-12-16",
+    "title": "Neem je setlijsten mee naar Akkoord",
+    "items": [
+      "Ga naar Liedjes → + Liedje → Hele map of zip. Kies een BandHelper-tabel als CSV of tabbestand, of de losse liedjes en lijsten in een OnSong-back-up. Wat alleen in de OnSong-database staat, moet je apart exporteren.",
+      "Bekijk de volgorde en controleer welke nummers al bij de band staan. Jij kiest wat je toevoegt. Als een nummer niet eenduidig te koppelen is, slaan we de hele setlijst over."
+    ]
+  },
+  {
     "id": "2026-12-16-serveridentiteit",
     "date": "2026-12-16",
     "title": "Een eigen sleutel voor elke server",
