@@ -254,13 +254,18 @@ function editNote(li: HTMLElement, id: number) {
   const inp = document.createElement('input');
   inp.className = 'prnote-in'; inp.maxLength = 200; inp.value = w.note; inp.setAttribute('aria-label', 'Notitie');
   inp.placeholder = 'bv. tempo 100 halen';
-  li.querySelector('.prq-a')!.replaceWith(inp);
+  const link = li.querySelector('.prq-a')!;
+  link.replaceWith(inp);
   inp.focus();
   let done = false;
   const save = async (keep: boolean) => {
     if (done) return; done = true;
     if (keep && inp.value.trim() !== w.note) { const it = await work('PATCH', `/${id}`, { note: inp.value }); if (it && it !== true) upsert(it) }
-    drawList();
+    // Keep sibling controls alive through blur so Tab and a tap still reach them.
+    const restore = document.activeElement === inp;
+    span.textContent = data.work.find(x => x.id === id)?.note ?? w.note;
+    inp.replaceWith(link);
+    if (restore) li.querySelector<HTMLButtonElement>('[data-note]')?.focus({ preventScroll: true });
   };
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(true) } if (e.key === 'Escape') save(false) };
   inp.onblur = () => save(true);
