@@ -240,7 +240,7 @@ function secondLidPane() {
   const on = !!band?.second_lid;
   const opt = (v: boolean, title: string, hint: string) => `<label><input type="radio" name="secondLid" value="${v ? 1 : 0}"${on === v ? ' checked' : ''}><b>${title}</b><span class="small">${hint}</span></label>`;
   return `<h3 id="nieuweLeden">Nieuwe leden en invallers</h3>
-    <fieldset class="tiersel" id="secondLid"><legend class="small">Wie laat iemand toe als lid of invaller, of maakt iemand lid of invaller?</legend>
+    <fieldset class="tiersel" id="secondLid"><legend class="small">Wie laat iemand toe als lid of invaller?</legend>
     ${opt(false, 'Wie uitnodigt, beslist', 'Eén lid is genoeg: een uitnodiging laat iemand meteen binnen, een andere soort geldt meteen.')}
     ${opt(true, 'Een tweede lid keurt goed', 'Beschermt tegen één overgenomen account dat zomaar iemand binnenlaat. Terugzetten vraagt ook een tweede lid.')}</fieldset>
     <div id="oneLidReq" aria-live="polite" hidden></div>
@@ -255,7 +255,7 @@ function confPane() {
     <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
-    <p class="small">Nieuwe leden komen binnen met een uitnodigingslink en wachten tot een bandlid ze toelaat (onder <a href="/band/leden">Leden</a>). Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
+    <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
     <h3>Actieve links</h3>
     <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
     <div id="activeLinks"></div>
