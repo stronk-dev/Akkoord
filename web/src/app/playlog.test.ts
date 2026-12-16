@@ -41,10 +41,11 @@ test('stale songs: long unplayed plus never-played Klaar, oldest first', () => {
 
 test('most, least and never played', () => {
   const m = mostPlayed(log);
-  assert.deepEqual(m.map(c => [c.song, c.n]), [[1, 3], [2, 3], [0, 1], [3, 1], [4, 1]]);
+  // Every time it was played counts (song 1 twice at Paradiso), and on how many nights.
+  assert.deepEqual(m.map(c => [c.song, c.n, c.nights]), [[1, 4, 3], [2, 3, 3], [0, 1, 1], [3, 1, 1], [4, 1, 1]]);
   assert.equal(m[0].title, 'Nieuw', 'latest snapshot title');
-  assert.deepEqual(mostPlayed(log, 10, 'optreden').map(c => [c.song, c.n]).slice(0, 2), [[1, 2], [2, 2]]);
-  assert.deepEqual(leastPlayed(log, songs).map(c => c.song), [3, 1, 2]);
+  assert.deepEqual(mostPlayed(log, 10, 'optreden').map(c => [c.song, c.n]).slice(0, 2), [[1, 3], [2, 2]]);
+  assert.deepEqual(leastPlayed(log, songs).map(c => c.song), [3, 2, 1], 'live: song 1 was played three times (twice at Paradiso)');
   assert.deepEqual(neverLive(songs, log).map(s => s.id), [5, 6]);
 });
 

@@ -102,6 +102,16 @@ try {
   check(await B.until(`const s=document.getElementById('bStats');return s&&[...s.querySelectorAll('.stlist li')].some(l=>l.textContent.includes('Valerie')&&l.textContent.includes('los nummer'))`), 'stats: Valerie counted as a los nummer');
   check(await B.ev(`const l=document.querySelectorAll('#bStats .stlog li');return l.length===1&&l[0].textContent.includes('4 liedjes')`), 'stats: the gig in the log');
   check(!(await B.ev(`return /toegift/i.test(document.getElementById('bStats').innerHTML)`)), 'no Toegift on the stats page');
+  // A rehearsal with three run-throughs of Twee (as a recording with three tagged takes fills it):
+  // Meest gespeeld counts every run-through, and says on how many nights.
+  const P = { song: 0, title: 'Probeerlied' };
+  const reh = await B.ev(req('POST', '/api/played', { day: '2026-12-01', kind: 'repetitie', items: [P, { song: een }, P, P] }));
+  const reh2 = await B.ev(req('POST', '/api/played', { day: '2026-12-03', kind: 'repetitie', items: [P] }));
+  check(reh.status === 201 && reh2.status === 201, 'two rehearsals: Probeerlied three times, then once', [reh.status, reh2.status]);
+  await B.go('/band/statistiek');
+  const tw = await B.until(`const li=[...document.querySelectorAll('#bStats .stlist li')].find(l=>l.textContent.includes('Probeerlied'));return li&&li.textContent.replace(/\\s+/g,' ')`);
+  check(tw && /4×/.test(tw) && /op 2 avonden/.test(tw), 'stats: Meest gespeeld counts each run-through (4×, op 2 avonden)', tw);
+  await B.ev(req('DELETE', `/api/played/${reh.j.id}`)); await B.ev(req('DELETE', `/api/played/${reh2.j.id}`));
 
   // ----- Terug naar opname -----
   await B.go('/planner/' + DAY.slice(0, 7));
