@@ -128,6 +128,18 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE r.uploaded_by IN `+mine+` AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
 	q("media", `SELECT m.id, w.name AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
 		FROM media m JOIN workspaces w ON w.id = m.workspace_id WHERE m.uploader_id IN `+mine+` AND m.state = 'ready' ORDER BY m.id`, acct)
+	// "Nog eens samen spelen" (samen.go): the ticks this person made and the
+	// mutual ones. Never a tick someone else made that did not become mutual.
+	q("samen_spelen_ticks", `SELECT e.day, w.name AS host_band, m.display_name || ' · ' || mw.name AS person, t.created_at
+		FROM samen_ticks t JOIN events e ON e.id = t.event_id JOIN workspaces w ON w.id = e.workspace_id
+		JOIN samen_pairs p ON p.event_id = t.event_id AND ((p.a = t.from_account AND p.b = t.to_account) OR (p.b = t.from_account AND p.a = t.to_account))
+		JOIN members m ON m.id = CASE WHEN p.a = t.to_account THEN p.a_member ELSE p.b_member END JOIN workspaces mw ON mw.id = m.workspace_id
+		WHERE t.from_account = ? ORDER BY t.created_at`, acct)
+	q("samen_spelen_mutual", `SELECT x.day, x.band_name AS host_band, coalesce((SELECT m.display_name || ' · ' || w.name FROM samen_pairs p JOIN members m
+			ON m.id = CASE WHEN p.a = ?1 THEN p.b_member ELSE p.a_member END JOIN workspaces w ON w.id = m.workspace_id
+			WHERE p.event_id = x.event_id AND p.a = x.a AND p.b = x.b), '') AS person,
+		CASE WHEN x.a = ?1 THEN x.a_hidden ELSE x.b_hidden END AS hint_hidden, x.made_at
+		FROM samen_matches x WHERE x.a = ?1 OR x.b = ?1 ORDER BY x.made_at`, acct)
 	if err != nil {
 		return x, err
 	}
@@ -354,6 +366,12 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM account_alerts WHERE account_id = ?`,
 			`DELETE FROM account_settings WHERE account_id = ?`,
 			`DELETE FROM join_requests WHERE account_id = ?`,
+			// "Nog eens samen spelen" (samen.go): ticks both ways, pairs,
+			// matches, and the bell notices about this person.
+			`DELETE FROM samen_ticks WHERE from_account = ? OR to_account = ?`,
+			`DELETE FROM samen_pairs WHERE a = ? OR b = ?`,
+			`DELETE FROM samen_matches WHERE a = ? OR b = ?`,
+			`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
 		} {
 			args := []any{acct}
 			if strings.Count(q, "?") == 2 {

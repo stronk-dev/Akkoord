@@ -64,12 +64,14 @@ type Band struct {
 	Name string `json:"name"`
 	Bio  string `json:"bio"`
 	Logo int64  `json:"logo,omitempty"` // logo version (unix ms), 0 = none
+	// SecondLid: "Een tweede lid keurt goed" (tiers.go); false = one lid decides.
+	SecondLid bool `json:"second_lid"`
 }
 
 func (s *Store) Band(ctx context.Context, ws int64) (Band, error) {
 	b := Band{ID: ws}
-	err := s.DB.QueryRowContext(ctx, `SELECT w.name, w.bio, coalesce(l.updated_at, 0) FROM workspaces w
-		LEFT JOIN workspace_logos l ON l.workspace_id = w.id WHERE w.id = ?`, ws).Scan(&b.Name, &b.Bio, &b.Logo)
+	err := s.DB.QueryRowContext(ctx, `SELECT w.name, w.bio, coalesce(l.updated_at, 0), w.second_lid FROM workspaces w
+		LEFT JOIN workspace_logos l ON l.workspace_id = w.id WHERE w.id = ?`, ws).Scan(&b.Name, &b.Bio, &b.Logo, &b.SecondLid)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}

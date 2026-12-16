@@ -682,3 +682,46 @@ func TestDropRightsMigration(t *testing.T) {
 		t.Fatalf("played rows = %d, want 1 (only the rights tables go)", n)
 	}
 }
+
+// 0051: every band, existing ones too, starts with one lid deciding
+// (second_lid 0); open tier requests stay as they were (kind 'tier').
+func TestSecondLidMigration(t *testing.T) {
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := 0
+	for _, m := range ms {
+		if strings.HasSuffix(m.name, "_second_lid.sql") {
+			v = m.version
+		}
+	}
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, v-1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(id, name, slug) VALUES (1, 'Band', 'band');
+		INSERT INTO members(id, workspace_id, display_name, tier) VALUES (1, 1, 'Anna', 'lid'), (2, 1, 'Yuri', 'wacht');
+		INSERT INTO tier_requests(workspace_id, member_id, tier, asked_by, joining, created_at) VALUES (1, 2, 'invaller', 1, 1, 1);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var on bool
+	var kind string
+	if err := conn.QueryRow(`SELECT w.second_lid, q.kind FROM workspaces w, tier_requests q WHERE w.id = 1 AND q.member_id = 2`).Scan(&on, &kind); err != nil || on || kind != "tier" {
+		t.Fatalf("existing band after 0053: second_lid %v, kind %q, %v", on, kind, err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(id, name, slug) VALUES (2, 'Nieuw', 'nieuw')`); err != nil {
+		t.Fatal(err)
+	}
+	if conn.QueryRow(`SELECT second_lid FROM workspaces WHERE id = 2`).Scan(&on); on {
+		t.Fatal("a new band starts with a second lid")
+	}
+}

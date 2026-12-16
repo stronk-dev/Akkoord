@@ -235,7 +235,7 @@ func (s *server) decideApproval(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	q, removed, err := s.st.DecideTier(r.Context(), m, id, *req.Approve)
+	q, removed, settled, err := s.st.DecideTier(r.Context(), m, id, *req.Approve)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
@@ -246,6 +246,12 @@ func (s *server) decideApproval(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverErr(w, err)
 		return
+	}
+	for _, x := range settled {
+		s.retier(r, x, false)
+	}
+	if q.Kind == "one_lid" {
+		s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "band"})
 	}
 	s.retier(r, q.Member, removed)
 	w.WriteHeader(http.StatusNoContent)

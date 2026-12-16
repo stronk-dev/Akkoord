@@ -210,7 +210,8 @@ func (s *Store) PersonBlocks(ctx context.Context, acct int64) ([]PersonBlock, er
 
 // KnowsMember: may acct (through any of its bands) point at member at all?
 // Its band is listed in the directory, shares a space with one of acct's
-// bands or is one of them, or the two exchanged a contact request. Anything
+// bands or is one of them, the two exchanged a contact request, or they
+// shared a line-up at a jam (samen.go: so a co-player can be blocked). Anything
 // else answers like a missing member (no probing of member ids).
 func (s *Store) KnowsMember(ctx context.Context, acct, member int64) bool {
 	var ok bool
@@ -218,7 +219,8 @@ func (s *Store) KnowsMember(ctx context.Context, acct, member int64) bool {
 			EXISTS(SELECT 1 FROM band_profiles p WHERE p.workspace_id = t.workspace_id AND p.listed = 1)
 			OR EXISTS(SELECT 1 FROM members x WHERE x.account_id = ?1 AND x.removed_at IS NULL AND (x.workspace_id = t.workspace_id
 				OR EXISTS(SELECT 1 FROM space_bands sx JOIN space_bands sy ON sy.space_id = sx.space_id WHERE sx.workspace_id = x.workspace_id AND sy.workspace_id = t.workspace_id)))
-			OR EXISTS(SELECT 1 FROM contact_requests c WHERE (c.from_account = ?1 AND c.to_member = t.id) OR (c.to_account = ?1 AND c.from_member = t.id))))`, acct, member).Scan(&ok)
+			OR EXISTS(SELECT 1 FROM contact_requests c WHERE (c.from_account = ?1 AND c.to_member = t.id) OR (c.to_account = ?1 AND c.from_member = t.id))
+			OR EXISTS(SELECT 1 FROM samen_pairs p WHERE (p.a = ?1 AND p.b_member = t.id) OR (p.b = ?1 AND p.a_member = t.id))))`, acct, member).Scan(&ok)
 	return ok
 }
 
@@ -241,6 +243,11 @@ func (s *Store) BlockPerson(ctx context.Context, acct, member int64) (PersonBloc
 		if _, err := tx.ExecContext(ctx, `INSERT INTO person_blocks(account_id, blocked_member, blocked_account, name, created_at) VALUES (?,?,?,?,?)
 			ON CONFLICT DO NOTHING`, acct, member, nullable(other), label, at); err != nil {
 			return err
+		}
+		if other != 0 { // "nog eens samen spelen": a block removes it all, both ways (samen.go)
+			if err := forgetSamen(ctx, tx, acct, other); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE contact_requests SET state = 'blocked', decided_at = ? WHERE state = 'pending' AND to_account = ? AND from_account = ?`, at, acct, other); err != nil {
 			return err

@@ -43,6 +43,7 @@ type Notice struct {
 	Subject    string   `json:"subject,omitempty"`    // approval: who would get the tier
 	Tier       string   `json:"tier,omitempty"`       // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
+	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
 	Event      int64    `json:"event,omitempty"`      // scene notices (social.go): the event
 	What       string   `json:"what,omitempty"`       // scene notices: what happened (going, waitlist, moved, cancelled…); event: moved | cancelled
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
@@ -219,7 +220,7 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 			if err != nil || tier != TierLid || q.AskedBy == m.ID || q.Member == m.ID {
 				continue // decided, withdrawn, or no longer mine to decide
 			}
-			n.Subject, n.Tier, n.Joining = q.Name, q.Tier, q.Joining
+			n.Subject, n.Tier, n.Joining, n.OneLid = q.Name, q.Tier, q.Joining, q.Kind == "one_lid"
 		}
 		if n.Conv != 0 {
 			c, err := s.Conv(ctx, m, n.Conv)

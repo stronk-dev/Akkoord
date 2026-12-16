@@ -1,6 +1,7 @@
 // Browser test of membership tiers (docs/DESIGN.md §10 Tiers): invite an
-// aanhang (in at once); invite an invaller who waits for a second lid, who
-// approves; invite a lid that the second lid rejects; change a tier; the
+// aanhang (in at once); the setting "Nieuwe leden en invallers" (default: wie
+// uitnodigt, beslist; switched on in Bandinstellingen); invite an invaller who
+// waits for a second lid, who approves; invite a lid that the second lid rejects; change a tier; the
 // aanhang view (slim rail, Agenda with setlist titles, no lyrics in the DOM or
 // in any response); the invaller view (no "Alleen leden" channel); phone.
 // usage: node test/e2e/tiers.mjs <baseURL> <invite>   (see run.sh)
@@ -108,6 +109,18 @@ try {
   await invite(A, A, B, 'lid', 'Bas');
   check(await tierOf(B) === 'lid', 'invite lid in a one-lid band: in at once');
 
+  // ---- the setting: Bandinstellingen → Nieuwe leden en invallers ----
+  await A.send('Page.bringToFront');
+  await A.size(1440, 900);
+  await A.go('/band/instellingen');
+  const set0 = await A.until(`const f=document.getElementById('secondLid');return f&&{off:f.querySelector('input[value="0"]').checked,text:f.textContent}`);
+  check(set0 && set0.off && set0.text.includes('Wie uitnodigt, beslist') && set0.text.includes('overgenomen account'), 'setting: default is "Wie uitnodigt, beslist", each choice explained', set0);
+  await A.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
+  if (process.env.SHOTS) await A.shot(process.env.SHOTS + '/secondlid-1440.png');
+  await A.ev(`document.querySelector('#secondLid input[value="1"]').click()`);
+  check(await A.until(`return document.getElementById('toast').textContent.includes('tweede lid keurt voortaan')`), 'setting: switching on is immediate');
+  check((await call(B, 'GET', '/api/band')).j?.second_lid === true, 'setting: on for the band');
+
   // ---- invite an invaller: waits for a second lid, who approves ----
   await invite(A, A, V, 'invaller', 'Vera').catch(() => {});
   await V.send('Page.bringToFront');
@@ -181,6 +194,33 @@ try {
   // Pills: the band page marks invallers and aanhang.
   await A.go('/band');
   check(await A.until(`const c=[...document.querySelectorAll('#bGallery .mcard')];return c.find(x=>x.textContent.includes('Vera'))?.querySelector('.tierpill')?.textContent==='Aanhang'&&c.find(x=>x.textContent.includes('Groupie'))?.querySelector('.tierpill')?.textContent==='Invaller'&&!c.find(x=>x.textContent.includes('Anna'))?.querySelector('.tierpill')`), 'pills: tiers on the band page');
+
+  // ---- switching the setting off needs the other lid ----
+  await A.size(1440, 900);
+  await A.go('/band/instellingen');
+  await A.until(`return !!document.querySelector('#secondLid input[value="0"]')`);
+  await A.ev(`document.querySelector('#secondLid input[value="0"]').click()`);
+  check(await A.until(`return document.getElementById('toast').textContent.includes('Zodra een ander lid')`), 'setting off: asks the other lid');
+  check(await A.until(`const r=document.getElementById('oneLidReq');return !r.hidden&&!r.querySelector('[data-tapprove]')&&!!r.querySelector('[data-treject]')&&document.querySelector('#secondLid input[value="1"]').checked`), 'setting off: still on; the asker can only withdraw');
+  check((await call(A, 'GET', '/api/band')).j?.second_lid === true, 'setting off: still on until approved');
+  await B.send('Page.bringToFront');
+  await B.go('/liedjes');
+  await B.click('#noticeBtn');
+  check(await B.until(`return document.getElementById('inspB').textContent.includes('één lid weer genoeg')`), 'setting off: a notice in the other lid\'s bell', await B.ev(`return document.getElementById('inspB').textContent.slice(0,600)`));
+  await B.ev(`[...document.querySelectorAll('#inspB [data-n]')].find(b=>b.textContent.includes('één lid weer genoeg')).click()`);
+  check(await B.until(`${path}==='/band/instellingen'&&!!document.querySelector('#oneLidReq [data-tapprove]')`), 'setting off: the notice opens Bandinstellingen with Goedkeuren');
+  await B.size(390, 844);
+  await B.go('/band/instellingen');
+  await B.until(`return !!document.querySelector('#oneLidReq [data-tapprove]')`);
+  await B.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
+  const fit = await B.ev(`const f=document.getElementById('secondLid');return f.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1`);
+  check(fit, 'setting: fits on a phone');
+  if (process.env.SHOTS) await B.shot(process.env.SHOTS + '/secondlid-390.png');
+  await B.click('#oneLidReq [data-tapprove]');
+  check(await B.until(`return document.getElementById('toast').textContent.includes('wie uitnodigt, beslist weer')`), 'setting off: the other lid approves');
+  check(await B.until(`return document.getElementById('oneLidReq').hidden&&document.querySelector('#secondLid input[value="0"]').checked`), 'setting off: Bandinstellingen shows one lid deciding');
+  check((await call(A, 'GET', '/api/band')).j?.second_lid === false, 'setting off: off for the band');
+  await B.size(1280, 860);
 
   // ---- phone ----
   await V.size(390, 844);
