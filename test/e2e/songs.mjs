@@ -451,6 +451,22 @@ try {
   check(await A.until(`return !!document.querySelector('#lAddRes [data-add]')`), 'setlist: search finds the song');
   await A.click('#lAddRes [data-add]');
   await A.until(`return document.querySelectorAll('#lItems [data-i]').length===1`);
+  // The add-song list is never cut off: 24 more songs, all listed and scrollable; artist and accents match.
+  await A.ev(`for(let i=1;i<=24;i++) await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:(i===17?'Één Zangeres':'De Testers')+' - Lijstlied '+String(i).padStart(2,'0')+'\\n\\n[Verse]\\nC\\nla la'})})`);
+  const setUrl = await A.ev(`return location.pathname`);
+  await A.go(setUrl); await A.until(`return !!document.getElementById('lAdd')`);
+  await A.ev(`document.getElementById('lAdd').focus()`);
+  const all = await A.until(`const b=document.getElementById('lAddRes'),n=b.querySelectorAll('[data-add]').length;return n>=25&&{n,scrolls:b.scrollHeight>b.clientHeight}`);
+  check(all && all.n >= 25 && all.scrolls, 'setlist: the song search lists every song (not 10) and scrolls', all);
+  await A.type('#lAdd', 'een zang');
+  check(await A.until(`const t=[...document.querySelectorAll('#lAddRes [data-add] b')].map(b=>b.textContent);return t.length===1&&t[0]==='Lijstlied 17'`), 'setlist: search matches artist and ignores accents (een zang → Één Zangeres)');
+  await A.ev(`const i=document.getElementById('lAdd');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+  for (let k = 0; k < 20; k++) await A.ev(`document.getElementById('lAdd').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
+  check(await A.ev(`const b=document.getElementById('lAddRes'),o=b.querySelector('.on').getBoundingClientRect(),r=b.getBoundingClientRect();return b.scrollTop>0&&o.top>=r.top-1&&o.bottom<=r.bottom+1`), 'setlist: arrow keys scroll the chosen song into view');
+  await A.ev(`document.getElementById('lAdd').blur()`);
+  await A.until(`return (await (await fetch('/api/setlists')).json())[0]?.items?.length===1`);
+  await A.ev(`for(const x of await (await fetch('/api/songs')).json()) if(/^Lijstlied /.test(x.title)) await fetch('/api/songs/'+x.id,{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
+  check(await A.ev(`return (await (await fetch('/api/songs')).json()).every(x=>!/^Lijstlied /.test(x.title))`), 'setlist: the 24 test songs are gone again');
   await A.click('#lItems [data-a=up]'); await A.click('#lItems [data-a=up]');
   await A.click('[data-a=brk]');
   check(await A.until(`return document.querySelectorAll('#lItems [data-i]').length===2 && document.querySelector('#lItems .tr b').textContent==='+2'`), 'setlist: gig transpose and a break');

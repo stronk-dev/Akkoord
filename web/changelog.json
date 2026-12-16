@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-16-setlijst-zoeken",
+    "date": "2026-12-16",
+    "title": "Liedjes zoeken in een setlijst",
+    "items": [
+      "Bij Liedje toevoegen zie je nu alle liedjes, niet alleen de eerste tien: de lijst scrolt. Zoek op titel, artiest of toonsoort; accenten maken niet uit."
+    ]
+  },
+  {
     "id": "2026-12-16-opslag-opnames",
     "date": "2026-12-16",
     "title": "Opslag van opnames beheren",
