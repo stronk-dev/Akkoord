@@ -36,6 +36,7 @@ import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 import { initSearch } from './search.ts';
 import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
+import { initReport } from './report.ts';
 import { showAanvraag } from './aanvraag.ts';
 import { refusedText } from './badges.ts';
 import { initAbout, showOver, type OverTab } from './about.ts';
@@ -54,7 +55,7 @@ async function route() {
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|leden|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
-  else if ((m = /^\/ik(?:\/(instellingen|account|agenda))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
+  else if ((m = /^\/ik(?:\/(instellingen|account|agenda|privacy))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
@@ -291,6 +292,7 @@ initSecurity();
 initReclaims();
 initBeheer();
 initAbout();
+initReport();
 // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
 initNowPlaying();
 on('me', drawWho);

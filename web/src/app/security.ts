@@ -217,6 +217,9 @@ function alertText(a: Alert): string {
     case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
     case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
+    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Privacy.`;
+    case 'mod_action': return esc(a.detail);
+    case 'invite_review': return `Nieuwe uitnodigingen van <b>${esc(a.detail)}</b> gaan voorlopig eerst langs beheer. Dat gebeurt automatisch na een paar meldingen over mensen die via jouw link binnenkwamen; je hoeft niets te doen.`;
     case 'reclaim_stopped': return `Het terugkoppelen van ${who} is gestopt${r?.ended_by ? ' door ' + esc(r.ended_by) : r?.ended_how === 'expired' ? ': de code of goedkeuring verliep' : ''}.`;
   }
   return 'Er is iets aan je account veranderd.';
@@ -265,9 +268,10 @@ function drawBanner() {
   // Older notices about the same reclaim go with it.
   const same = alerts.filter(x => x.reclaim && x.reclaim.id === a.reclaim?.id).map(x => x.id);
   const mine = [...new Set([a.id, ...same])].join(',');
-  el.innerHTML = `<div class="secA${stop ? ' urgent' : ''}" data-alert="${a.id}" data-kind="${a.kind}">${icon(stop ? 'warn' : 'lock')}<p>${alertText(a)}</p>
+  el.innerHTML = `<div class="secA${stop ? ' urgent' : ''}" data-alert="${a.id}" data-kind="${a.kind}">${icon(stop || a.kind === 'mod_action' ? 'warn' : a.kind === 'contact_request' ? 'chat' : 'lock')}<p>${alertText(a)}</p>
     <div class="row">${stop ? `<button class="danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>` : ''}
     ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">Naar Leden</button>` : ''}
+    ${a.kind === 'contact_request' ? `<button class="pri" data-go="/ik/privacy" data-seen="${mine}">Bekijken</button>` : ''}
     ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>Alles gezien (${rest.length + 1})</button>` : ''}
     <button data-seen="${mine}">${stop ? 'Later' : 'Gezien'}</button></div></div>`;
 }

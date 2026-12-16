@@ -277,6 +277,12 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// "Jonger dan 16" is for the band's lids only (trust.go).
+	if member(r).Tier != store.TierLid {
+		for i := range ms {
+			ms[i].Minor = false
+		}
+	}
 	writeJSON(w, http.StatusOK, ms)
 }
 
@@ -303,7 +309,16 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24), "tier": req.Tier})
+	// A band on invite review (trust.go): the link waits for an admin.
+	held := s.st.InviteReview(r.Context(), m.Workspace.ID)
+	if held {
+		if err := s.st.HoldInvite(r.Context(), m.Workspace.ID, link.Ref); err != nil {
+			serverErr(w, err)
+			return
+		}
+		s.adminChanged()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24), "tier": req.Tier, "held": held})
 }
 
 const deviceLinkTTL = 5 * time.Minute

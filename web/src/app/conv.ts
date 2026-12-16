@@ -30,6 +30,7 @@ import { replaceCodes, searchEmoji, shortcodeQuery, nameOf, QUICK, useEmoji, typ
 import { cardHtml, playCard, viewCard, KIND_LABEL, type Card } from './convcards.ts';
 import { emojiPicker, sharePicker, closePopover } from './convpop.ts';
 import { convCss } from './convcss.ts';
+import { reportItem, blockItem } from './report.ts';
 
 export { cardHtml, playCard, viewCard, type Card } from './convcards.ts';
 
@@ -39,6 +40,8 @@ export interface Msg {
   card?: Card; parent?: number; quote?: { id: number; author: string; body: string; deleted?: boolean }; replies?: number;
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
+  /** Hidden by beheer after a report; or written by a member you blocked (trust layer). */
+  hidden?: boolean; blocked?: boolean;
 }
 export interface ConvInfo { id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number }
 export interface Person { id: number; name: string; band?: string; avatar?: number }
@@ -248,6 +251,7 @@ class View implements ConvView {
     const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}`;
     const aria = `${esc(name)}, ${esc(full)}`;
     if (m.deleted) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>Verwijderd bericht</i></p></div></li>`;
+    if (m.hidden || m.blocked) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del${m.hidden ? ' modhid' : ' blk'}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${m.hidden ? 'Verborgen door beheer na een melding' : 'Bericht van iemand die je hebt geblokkeerd'}</i></p></div></li>`;
     if (this.editing === m.id) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} editing">${gutter}<div class="cvmb">${head}<form class="tkedit cvedit" data-c="${m.id}">
       <textarea name="t" rows="2" maxlength="4000" aria-label="Bericht bewerken">${esc(m.body)}</textarea>
       <div class="row"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="ccancel">Annuleren</button><span class="small">${touch() ? '' : 'Enter opslaan · Esc annuleren'}</span></div></form></div></li>`;
@@ -572,7 +576,7 @@ class View implements ConvView {
     if (f.classList.contains('tkedit')) {
       if (!text) return;
       const r = await api<Msg>('PUT', `/api/messages/${f.dataset.c}`, { text });
-      if (!r.ok) { toast('Opslaan lukte niet.'); return }
+      if (!r.ok) { toast((r.j as any)?.reach ? (r.j as any).message : 'Opslaan lukte niet.', 6000); return }
       this.editing = 0; this.put(r.j);
       this.ta()?.focus({ preventScroll: true });
       return;
@@ -589,7 +593,7 @@ class View implements ConvView {
     const r = await api<Msg>('POST', `/api/convs/${this.id}/messages`, body);
     if (btn) btn.disabled = false;
     if (!r.ok) {
-      toast(r.status === 429 ? 'Even rustig aan: je plaatst wel heel snel.' : r.status === 409 ? 'Dit gesprek is gearchiveerd.' : r.status === 0 ? 'Geen verbinding: je bericht staat er nog, probeer het zo opnieuw.' : r.status === 400 && card ? 'Die kaart kan hier niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
+      toast((r.j as any)?.reach ? (r.j as any).message : r.status === 429 ? 'Even rustig aan: je plaatst wel heel snel.' : r.status === 409 ? 'Dit gesprek is gearchiveerd.' : r.status === 0 ? 'Geen verbinding: je bericht staat er nog, probeer het zo opnieuw.' : r.status === 400 && card ? 'Die kaart kan hier niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
       return;
     }
     ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
@@ -602,7 +606,7 @@ class View implements ConvView {
 
   menu(t: HTMLElement): CtxItem[] | null {
     const li = t.closest<HTMLElement>('li[data-c]'), m = li ? this.list.find(x => x.id === +li.dataset.c!) : undefined;
-    if (!m || m.deleted || t.closest('a')) return null;
+    if (!m || m.deleted || m.hidden || m.blocked || t.closest('a')) return null;
     return items(this, m);
   }
 
@@ -628,6 +632,15 @@ function items(v: View, m: Msg): CtxItem[] {
     if (m.card.kind === 'recording') out.push({ label: 'Afspelen', icon: 'play', run: () => playCard(m.card!) });
   }
   if (mine) out.push('-', { label: 'Bewerken', icon: 'pencil', run: () => v.edit(m) }, { label: 'Verwijderen…', icon: 'x', danger: true, run: () => v.askDelete(m) });
+  else if (m.author) {
+    // Melden with the messages just before it to pick from; Blokkeren in places other bands share.
+    const list = v.messages(), at = list.findIndex(x => x.id === m.id);
+    const earlier = list.slice(Math.max(0, at - 10), Math.max(0, at)).filter(x => !x.deleted && !x.hidden && !x.blocked)
+      .map(x => ({ id: x.id, who: x.author_name + (x.band ? ' · ' + x.band : ''), text: x.body }));
+    const who = m.author_name + (m.band ? ' · ' + m.band : '');
+    out.push('-', reportItem('message', m.id, { label: `bericht van ${who}`, earlier }));
+    if (v.info?.scope === 'space') out.push(blockItem(m.author, who, () => { v.reload() }));
+  }
   return out;
 }
 

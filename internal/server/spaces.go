@@ -400,6 +400,9 @@ func (s *server) requestConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	note, _ := cleanText(req.Note, 400)
 	m := member(r)
+	if !s.st.BeheerBand(r.Context(), req.Band) && !s.allowSocialText(w, r, note) { // trust.go: frozen, or a link on probation (never toward beheer)
+		return
+	}
 	if !s.allowPost(w, m) {
 		return
 	}

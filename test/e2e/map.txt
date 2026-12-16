@@ -83,20 +83,20 @@ web/src/app/skeleton.ts         signedout about
 web/src/app/landing.ts          signedout about
 web/src/app/passkey.ts          signin
 web/src/app/qr.ts               signin bands
-web/src/app/security.ts         signin bands admin
+web/src/app/security.ts         signin bands admin trust
 web/src/app/pow.ts              admin bands
 web/src/app/aanvraag.ts         admin bands signedout
 web/src/app/account.ts          bands signin admin band signedout
 web/src/app/reclaim.ts          signin band
-web/src/app/links.ts            band bands signin
+web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin
-web/src/app/ik.ts               band bands offline embed signin admin signedout about
+web/src/app/band.ts             band bands tiers social played admin signin trust
+web/src/app/ik.ts               band bands offline embed signin admin signedout about trust
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin about
+web/src/app/beheer.ts           admin about trust
 web/src/app/tiers.ts            tiers about
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band
@@ -105,8 +105,8 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage
-internal/server/admin.go        admin about
-internal/store/admin.go         admin
+internal/server/admin.go        admin about trust
+internal/store/admin.go         admin trust
 web/src/app/about.ts            about admin
 internal/server/about.go        about
 internal/store/about.go         about
@@ -120,13 +120,13 @@ internal/store/bandprofile.go   social bands admin band
 internal/server/bandrequests.go admin bands
 internal/store/bandrequests.go  admin bands
 internal/server/bands.go        bands band signin availability admin
-internal/server/members.go      band bands tiers signin social admin
+internal/server/members.go      band bands tiers signin social admin trust
 internal/server/links.go        band bands signin
-internal/store/links.go         band bands signin
-internal/store/invites.go       band bands signin admin
+internal/store/links.go         band bands signin trust
+internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage
+internal/server/tiers.go        tiers social band nightpage trust
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -248,9 +248,9 @@ web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers
+web/src/app/talkview.ts         social review bands admin tiers trust
 web/src/app/talkcss.ts          overleg social
-web/src/app/conv.ts             social review overleg recordings songrecs
+web/src/app/conv.ts             social review overleg recordings songrecs trust
 web/src/app/convcards.ts        social review recordings songrecs player
 web/src/app/convcss.ts          social review
 web/src/app/convpop.ts          social review
@@ -261,10 +261,17 @@ internal/server/planner.go      availability overleg played band tiers social pr
 internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
-internal/server/talk.go         social review bands admin
-internal/server/spaces.go       social review bands
+internal/server/talk.go         social review bands admin trust
+internal/server/spaces.go       social review bands trust
 internal/store/spaces.go        social review bands
 internal/server/cards.go        social review recordings songrecs nightpage
 internal/store/conversations.go social review overleg recordings bands search songrecs
-internal/store/messages.go      social review overleg recordings songrecs
+internal/store/messages.go      social review overleg recordings songrecs trust
 internal/store/notices.go       social bands recordings songrecs
+
+# ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
+internal/server/trust.go        trust social
+internal/store/trust.go         trust social
+web/src/app/report.ts           trust social
+web/src/app/privacy.ts          trust
+test/e2e/trust.mjs              SELF
