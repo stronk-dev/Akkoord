@@ -109,7 +109,11 @@ try {
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Kroeg', items: [{ song: id }] })).j;
   await A.go(`/setlijsten/${set.id}`);
   await A.until(`return !!document.querySelector('#lItems [data-a=up]')`);
-  check((await A.text('#lItems .tr .scope')) === 'voor dit optreden', 'setlist ± says "voor dit optreden"');
+  check(await A.ev(`const note=document.querySelector('.lcolhelp');
+    const buttons=[...document.querySelectorAll('#lItems .tr button')];
+    return note?.offsetHeight>0 && note.textContent.includes('voor dit optreden en voor de hele band') &&
+      buttons.length===2 && buttons.every(b=>b.getAttribute('aria-label')?.includes('voor dit optreden'))`),
+    'setlist explains the gig scope once and names it on both transpose buttons');
   await A.click('#lItems [data-a=up]');
   check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items[0].transpose===1`), 'setlist transpose saved for the band');
   check((await A.text('#toast')).includes('voor dit optreden'), 'setlist toast says for this gig', await A.text('#toast'));

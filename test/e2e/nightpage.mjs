@@ -61,7 +61,7 @@ async function invite(A, approver, P, tier, name) {
 }
 
 // Upload the WAV for DAY (the form picks the day's event), link its chapters to the setlist, publish them all with a line.
-async function uploadAndPublish(P, text) {
+async function uploadAndPublish(P, text, helper) {
   await P.send('Page.bringToFront');
   await P.go('/opnames?dag=' + DAY);
   await P.until(`return document.getElementById('rFile')`);
@@ -71,10 +71,32 @@ async function uploadAndPublish(P, text) {
   const id = await P.until(`const m=/\\/opnames\\/(\\d+)/.exec(location.pathname);return m&&+m[1]`, 8000);
   const an = await P.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length===2&&r.peaks?.length&&r`, 60000);
   if (!an) throw new Error('analysis: ' + JSON.stringify(await P.ev(`const r=await (await fetch('/api/recordings/${id}')).json();return [r.state,r.chapters,r.event]`)));
-  await P.until(`return document.querySelector('[data-e=assign]')`, 10000);
+  await P.until(`return !document.getElementById('recEd').hidden && document.querySelectorAll('#reSide .re-segs [data-si]').length>=2 && !!document.querySelector('[data-e=assign]')`, 10000);
+  // A helper change refreshes the open recording without changing its
+  // chapter list. Hold the setlist response until that refresh has landed.
+  if (helper) {
+    await P.ev(`
+      const original=fetch;
+      window.fetch=async (url,opt)=>{
+        const result=await original(url,opt);
+        if(!window.releaseAssignment && url==='/api/setlists/${an.setlist}') await new Promise(resolve=>window.releaseAssignment=resolve);
+        if(url==='/api/recordings/${id}' && opt?.method==='GET' && (await result.clone().json()).helpers?.includes(${helper})) {
+          requestAnimationFrame(()=>window.sawHelper=true);
+        }
+        return result;
+      };
+    `);
+  }
   await P.click('[data-e=assign]');
+  if (helper) {
+    await P.until('return !!window.releaseAssignment');
+    await P.ev(post(`/api/recordings/${id}/helpers`,{members:[helper]},'PUT'));
+    check(await P.until('return window.sawHelper'), 'the active recording refreshes during setlist assignment');
+    await P.ev('window.releaseAssignment()');
+  }
   const rec = await P.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.chapters[0]?.song&&r.chapters[1]?.song&&r`, 8000);
   if (!rec?.rev) throw new Error('assign: ' + JSON.stringify(await P.ev(`return (await (await fetch('/api/recordings/${id}')).json()).chapters`)));
+  if (helper) await P.ev(post(`/api/recordings/${id}/helpers`,{members:[]},'PUT'));
   await P.click('[data-e=done]');
   await P.until(`return document.getElementById('recEd').hidden`);
   await P.ev(post(`/api/recordings/${id}/publish`, { rev: rec.rev, text, post: true }));
@@ -93,7 +115,7 @@ try {
   const ev = await A.ev(post('/api/planner/events', { day: DAY, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Zolder', setlist: set.id }));
   const NIGHT = `n${DAY}_avond_${ev.id}`;
   // One night, two publishers: Anna and Bas each recorded it and published both songs.
-  const a = await uploadAndPublish(A, 'Anna haar opname');
+  const a = await uploadAndPublish(A, 'Anna haar opname', await B.ev(`return (await fetch('/api/me').then(r=>r.json())).id`));
   const b = await uploadAndPublish(B, 'Bas zijn opname');
   check(a.batch > 0 && b.batch > 0 && a.batch !== b.batch, 'two publishers, two batches of the same night', { a: a.batch, b: b.batch });
   check((await B.ev(`return (await (await fetch('/api/sessies/${a.batch}')).json()).night`)) === NIGHT, 'the batch names its night (the API)');
