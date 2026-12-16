@@ -88,6 +88,24 @@ func (h *hub) publishTo(ws int64, ev liveEvent, allow func(member int64) bool) {
 	}
 }
 
+// publishAll sends ev to every open stream, whatever the band (server-wide
+// news: the broadcast bar, docs/UX.md §4k).
+func (h *hub) publishAll(ev liveEvent) {
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if !liveFor(c.tier, ev) {
+			continue
+		}
+		select {
+		case c.ch <- msg:
+		default:
+		}
+	}
+}
+
 // publishMembers sends ev to the streams of the given members only, whatever
 // their band (a private conversation, a recording's audience, a space).
 // Notices reach the person's pages in any of their bands (the bell is shared).

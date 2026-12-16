@@ -1,0 +1,58 @@
+[
+  {
+    "id": "2026-12-16-over",
+    "date": "2026-12-16",
+    "title": "Over Akkoord",
+    "items": [
+      "Nieuw: Over Akkoord (Ik → Over Akkoord). Daar zie je de versie, wie deze server draait, met dank aan, en hoe je Akkoord kunt steunen.",
+      "Onze afspraken: geen advertenties, geen tracking, geen AI-training op jullie liedjes, en teksten nooit openbaar. Ook wat er gebeurt als deze server ooit stopt.",
+      "Wat is nieuw: na een update zie je hier één keer wat er veranderd is.",
+      "Een balk bovenin laat weten als Akkoord even wordt bijgewerkt, of als er een nieuwe versie klaarstaat (herladen)."
+    ]
+  },
+  {
+    "id": "2026-12-16",
+    "date": "2026-12-16",
+    "title": "Inloggen, foto's en de opnamebibliotheek",
+    "items": [
+      "Inloggen zonder je andere apparaat: met een passkey, of met gebruikersnaam en wachtwoord (Ik → Account).",
+      "Kwijt? Je band kan je helpen terugkomen. Dat duurt 72 uur, en je oude apparaten kunnen het stoppen.",
+      "Foto's en video's van een avond, in een album bij de sessie.",
+      "Opnames: één rij per avond, een rasterweergave, een datum bij elke take en een archief dat je zelf kiest.",
+      "Gespeeld vult zich vanuit de opname van de avond. Een los nummer typ je er gewoon bij.",
+      "Leden, invallers en aanhang: wie wat mag zien en doen in de band.",
+      "Beschikbaarheid over al je bands heen, met botsingen in Mijn agenda.",
+      "Spelers van YouTube en Spotify spelen in de app mee, en zijn uit te zetten in Instellingen.",
+      "Nu speelt: een grote speler met tijdlijn en sneltoetsen om te spoelen.",
+      "Band aanvragen: ken je hier nog niemand, vraag dan de beheerder om een band te beginnen."
+    ]
+  },
+  {
+    "id": "2026-12-15",
+    "date": "2026-12-15",
+    "title": "Eén account, meerdere bands",
+    "items": [
+      "Eén account voor al je bands, met een bandkiezer naast het logo.",
+      "Zoeken met Ctrl/⌘ K, door liedjes, setlijsten, afspraken, opnames, Overleg en collecties.",
+      "Overleg: kanalen, gedeelde ruimtes, reacties en kaarten om liedjes of opnames te delen.",
+      "Opnames: uploaden, hoofdstukken, takes, opmerkingen op de tijdlijn en een eigen bewerkscherm.",
+      "Opnames blijven privé tot je ze met de band deelt.",
+      "Liedjes importeren: plakken, een bestand, of de tekst opzoeken (LRCLIB). Akkoorden kunnen schuiven naar de juiste lettergreep.",
+      "Podium: bladeren met vegen, pagina-stippen en een pedaal of pijltjestoetsen."
+    ]
+  },
+  {
+    "id": "2026-12-15-plannen",
+    "date": "2026-12-15",
+    "title": "Plannen, oefenen en meespelen",
+    "items": [
+      "Planner: een maand in beeld, wie er kan, rollen, en een agenda-feed voor je telefoon.",
+      "Oefenen: je eigen werklijst en een trainer voor akkoordwissels.",
+      "Meespelen met een opname, YouTube, Spotify of de metronoom, met de secties die meelopen.",
+      "Gespeeld: wat de band speelde, met statistiek en tips voor de setlijst.",
+      "Tekenen op het blad met een stylus, en aanwijzen terwijl je praat.",
+      "Delen zonder tekst: een link toont alleen de scat-versie, nooit de echte tekst.",
+      "Werkt offline: je liedjes blijven open, en wijzigingen gaan mee zodra je weer verbinding hebt."
+    ]
+  }
+]

@@ -2,6 +2,7 @@
 //
 //	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-public-url https://host] [-recordings dir] [-max-recording-mb 2048] [-ffmpeg path|none] [-ffprobe path|none]   serve
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
+//	akkoord -version                      print the version (set at build time, internal/version)
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 //	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
@@ -24,6 +25,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 func main() {
@@ -36,6 +38,7 @@ func main() {
 		err = admin(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
+		showVersion := flag.Bool("version", false, "print the version and exit")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
 		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
@@ -48,6 +51,10 @@ func main() {
 		mediaURL := flag.String("media-url", "", "separate media origin that bypasses the CDN, e.g. https://media.example (off by default; media URLs get signed short-lived tokens)")
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
 		flag.Parse()
+		if *showVersion {
+			fmt.Println(version.Version)
+			return
+		}
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
 		}
@@ -63,6 +70,7 @@ func main() {
 			} else {
 				slog.Info("ffmpeg found: recordings get proxies, peaks and server renders", "ffmpeg", ff, "ffprobe", fp)
 			}
+			slog.Info("akkoord", "version", version.Version)
 			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
 				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL))
 		}

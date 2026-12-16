@@ -39,6 +39,7 @@ var adminRoutes = []string{
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/log", "POST /api/account/admin-claim", "POST /api/account/admin-offer",
+	"GET /api/admin/about", "PUT /api/admin/about", "PUT /api/admin/notice", // about.go
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {

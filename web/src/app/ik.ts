@@ -43,6 +43,7 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Mijn agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat, met botsingen', run: () => nav('/ik/agenda') },
     { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },
     ...(me.admin ? [{ label: 'Beheer', icon: 'lock', hint: 'Deze server: pauzes, aanvragen, bands, beheerders', run: () => nav('/beheer') }] : []),
+    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw, steun', run: () => nav('/over') },
     '-',
     { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
   ] : [
@@ -51,6 +52,7 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
     { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
     { label: 'Bij een band aansluiten', icon: 'users', run: () => nav('/band') },
+    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw', run: () => nav('/over') },
   ];
   if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');
 }
