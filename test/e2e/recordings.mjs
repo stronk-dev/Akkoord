@@ -636,8 +636,16 @@ try {
   await A.until(`return document.querySelector('#rMain [data-a=more]')`, 8000);
   await A.click('#rMain [data-a=more]');
   await A.until(`return document.querySelector('#rMain [data-a=del]')`, 8000);
-  await A.click('#rMain [data-a=del]'); await A.click('#rMain [data-a=del]');
-  check(await A.until(`return (await fetch('/api/recordings/${r2.id}')).status===404`), 'delete');
+  // Arm, then confirm on the armed button. A redraw of the view (the editor closing,
+  // a live update) between the two clicks drops the armed state: then arm again.
+  let gone = false;
+  for (let i = 0; i < 3 && !gone; i++) {
+    await A.until(`return document.querySelector('#rMain [data-a=del]')`, 8000);
+    await A.click('#rMain [data-a=del]');
+    if (await A.until(`return !!document.querySelector('#rMain [data-a=del][data-armed]')`, 2000)) await A.click('#rMain [data-a=del][data-armed]');
+    gone = await A.until(`return (await fetch('/api/recordings/${r2.id}')).status===404`, 4000);
+  }
+  check(gone, 'delete');
 
   // ----- the library over many recordings: columns, filters, grouping, paging, keys, phone -----
   {

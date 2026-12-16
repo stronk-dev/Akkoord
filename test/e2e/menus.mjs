@@ -77,10 +77,15 @@ export async function checkKeys(P, name, sel) {
 
 /** A click outside closes; a second click on the trigger closes instead of reopening. */
 export async function checkDismiss(P, name, sel, open) {
+  // Let a size or theme change just before settle: a late resize event closes an open menu (by design).
+  await P.ev(`await new Promise(r=>{requestAnimationFrame(()=>requestAnimationFrame(r));setTimeout(r,1000)})`);
+  await sleep(250);
   await open();
   await P.until(`return !!document.querySelector('.pop.ctx')`, 3000);
+  await sleep(150); // the outside-click listener is attached on the next task
   const c = await P.ev(`const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
   const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await P.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 }); await sleep(120) };
+  check(await P.ev(`return !!document.querySelector('.pop.ctx')`), `${name}: stays open until clicked`);
   await click(c.x, c.y);
   check(!(await P.ev(`return !!document.querySelector('.pop.ctx')`)), `${name}: clicking the trigger again closes it`);
   await click(c.x, c.y);

@@ -90,7 +90,8 @@ try {
   await P.type('#aqName', 'Lotte'); await P.type('#aqBand', 'De Nieuwe');
   await P.type('#aqNote', 'Ik speel bas en wil een band beginnen.'); await P.type('#aqContact', 'Instagram @lotte');
   await P.click('#aqSend');
-  const code = await P.until(`return document.getElementById('aqCode')?.textContent`, 30000);
+  // The proof of work is CPU-bound in the page: on a busy machine (parallel lanes) it can take a minute.
+  const code = await P.until(`return document.getElementById('aqCode')?.textContent`, 90000);
   check(/^[2-9A-Z]{4}(-[2-9A-Z]{4}){3}$/.test(code ?? ''), 'Band aanvragen: sent (proof of work solved), the status code shown once', code);
   check(await P.ev(`return localStorage.getItem('akkoord.aanvraag')`) === code, 'Band aanvragen: this browser keeps the code');
   await P.ev(`document.querySelector('[data-q=status]').click()`);

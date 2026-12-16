@@ -1,0 +1,36 @@
+# Browser tests (e2e)
+
+Each `test/e2e/<name>.mjs` drives headless Chromium (or Chrome/Brave, `CHROME=…`) over CDP (`cdp.mjs`, no npm deps) and prints one `ok` or `FAIL` line per check. `runner.mjs` (via `run.sh` and `make`) runs them.
+
+| Command | What it runs |
+|---|---|
+| `make e2e` | every script, in parallel lanes |
+| `make e2e-changed [BASE=master]` | only the scripts `map.txt` picks for the changes since BASE, plus the `band` smoke script |
+| `make e2e ARGS='--only songs,align'` | just these scripts (`test/e2e/run.sh --only songs,align`) |
+| `make e2e ARGS=--rerun-failed` | afterwards, rerun the failed scripts once alone; a pass then is reported as FLAKY |
+| `make e2e-clean` | kill headless browsers and servers left behind by e2e runs that are gone |
+| `test/e2e/run.sh --changed master --list` | print the selection without running it |
+
+**Landing rule.** Before landing on master, run a full `make e2e` and keep it green. While iterating, `make e2e-changed` is enough.
+
+## How a run works
+
+- **One server per script.** Each script gets a fresh akkoord server, data dir and bands and invites of its own (the `JOBS` table in `runner.mjs`). No script depends on another's state, and workspace ids count from 1. `recnoff` runs its server with `-ffmpeg none -ffprobe none`. `signin` runs at `localhost` with `-public-url`, because passkeys need a domain. `admin` starts with no admin yet. `offline` stops its server and starts one of its own on the same address.
+- **Lanes.** `E2E_JOBS` lanes run in parallel. The default is `min(4, cpus/2)`; `E2E_JOBS=1` runs serially. Each lane takes the longest remaining script next. Durations come from `bin/e2e/times.json` after the first run, from the `est` column before that. Lane *k* uses server ports `PORT+10k…+9` (default `PORT=18100`) and browser debugging ports `CDP_PORT+10k…+9` (default `CDP_PORT=19100`). Port 9333 is never used. To run next to another run on the same machine, give each run its own bases, for example `PORT=20000 CDP_PORT=11000`.
+- **No stop at the first FAIL.** Everything selected runs. Each script writes its output to `bin/e2e/<time>/<script>.log`, and its server writes to `<script>.server.log`. `bin/e2e/last` points to the newest run. At the end comes a table of script, lane, ok/fail counts and seconds, also saved in `summary.txt`. The exit code is non-zero if anything failed. Flaky scripts count as failures too, unless `E2E_ALLOW_FLAKY=1`.
+- **Watchdog and cleanup.** A script that runs longer than `E2E_TIMEOUT` seconds (default 600) is killed and recorded as failed. Each server and script runs in its own process group. After a script, on exit and on Ctrl-C, the runner kills those groups by pid, then kills any process whose command line names the run's temp dir (`$TMPDIR/akkoord-e2e-*`, which holds the browser profiles and data). Then it deletes that dir. `make e2e-clean` covers runs that were killed outright. Each temp dir holds its runner's pid. For dirs whose runner is gone, it kills the processes that name the dir and removes the dir. It never matches processes by name alone, and it leaves running runs alone.
+
+## Choosing by changes: map.txt
+
+`map.txt` maps source globs to the scripts that cover them. The map was built from the pages each script visits and the `/api` routes it calls. Shared core files (`core.ts`, `main.ts`, `app.html`, `server.go`, `internal/db/**`, `cdp.mjs`, `run.sh`, `go.mod`, …) select ALL scripts. Docs and unit-test files select NONE, and an e2e script selects itself. If a changed file matches no line, ALL scripts run and a warning names the file: add a line for it. `go test ./test/e2e/` checks that every script appears in the map and that every name in the map is a script.
+
+Example: after a change to `web/src/app/reclib.ts`, `make e2e-changed` prints
+
+```
+  web/src/app/reclib.ts -> recordings recedit recformats recordingdates recnoff photos played
+Selected 8/27: band recordings recnoff recordingdates recformats recedit played photos
+```
+
+## Other passes
+
+`run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.

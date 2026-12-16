@@ -272,14 +272,16 @@ try {
   const H = await page();
   await H.go('/');
   let msg = '';
-  for (let i = 0; i < 18 && !msg.includes('Te veel'); i++) {
+  // The limit counts failures per IP per clock minute: start well inside one, so the
+  // guesses do not straddle the turn (that reset the count and made this flaky).
+  if (Date.now() % 60000 > 40000) await sleep(60000 - Date.now() % 60000 + 500);
+  for (let i = 0; i < 20 && !msg.includes('Te veel'); i++) {
     await H.type('#loginCode', 'K7QM-3XP' + 'ABCDEFGHJKMNPQRSTWXYZ'[i]);
     await H.ev(`document.getElementById('loginForm').requestSubmit()`);
-    await sleep(120);
-    msg = await H.ev(`return document.getElementById('loginMsg').textContent`);
+    // Each answer before the next guess (a fixed pause read the cleared message under load).
+    msg = await H.until(`return document.getElementById('loginMsg').textContent`, 8000) || '';
   }
   check(msg.includes('Te veel pogingen'), 'code login: guessing hits the rate limit', msg);
-  // The limit holds for this IP until the minute turns: wait it out for the tests after this one.
-  await sleep(60000 - Date.now() % 60000 + 1500);
+  // This server is the script's own (run.sh starts one per script): no need to wait the limit out.
 } catch (e) { finish(e) }
 finish();

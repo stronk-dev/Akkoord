@@ -72,7 +72,7 @@ const YT_STUB = `(function(){
 const SP_STUB = `(function(){
   var log = window.__sp = { calls: [], uris: [] };
   var api = { createController: function(el, o, cb){
-    log.uris.push(o.uri);
+    log.uris.push(o.uri); log.ready = false;
     var f = document.createElement('iframe'); f.className = 'sp-stub'; f.title = 'Spotify';
     el.replaceWith(f);
     var L = {}, st = { pos: 0, paused: true, dur: window.__spDur || 215000 };
@@ -88,7 +88,7 @@ const SP_STUB = `(function(){
       destroy: function(){ log.calls.push('destroy'); clearInterval(iv); f.remove() },
     };
     cb(c);
-    setTimeout(function(){ emit('ready', {}); upd() }, 40);
+    setTimeout(function(){ log.ready = true; emit('ready', {}); upd() }, 40);
   } };
   window.onSpotifyIframeApiReady && window.onSpotifyIframeApiReady(api);
 })();`;
@@ -213,6 +213,8 @@ try {
   await A.click('#dock [data-src=m1]');
   check(await A.until(`return window.__sp?.uris.at(-1)==='spotify:track:${SP_ID}'&&!!document.querySelector('#dkMedia iframe.sp-stub')`), 'Spotify: the iFrame API controller loads the track uri');
   check(hits.some(u => u.startsWith('https://open.spotify.com/embed/iframe-api/v1')), 'Spotify API script from open.spotify.com/embed/iframe-api/v1', hits);
+  // The dock takes the source once the controller says ready; a click on play before that has nothing to start.
+  await A.until(`return window.__sp.ready`);
   await countOff();
   await A.click('#dkPlay');
   check(await A.until(`return window.__sp.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'Spotify: play() starts it');

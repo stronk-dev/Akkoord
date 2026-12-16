@@ -179,6 +179,8 @@ try {
   await A.type(ta, 'Nieuw voor Bas');
   await key(A, 'Enter');
   await A.until(`return ${msgs('#tConv')}.pop()?.textContent.includes('Nieuw voor Bas')`);
+  // Stored on the server before B looks (the composer draws it before the POST is answered).
+  await A.until(`return JSON.stringify((await (await fetch('/api/convs/${alg}')).json()).messages).includes('Nieuw voor Bas')`, 10000);
   await B.go(`/overleg/${alg}`);
   check(await B.until(`const n=document.querySelector('#tConv .cvnew');return n&&n.nextElementSibling?.textContent.includes('Nieuw voor Bas')`), 'unread: a "Nieuw" line above what B had not read');
   // A link to a message opens the conversation at that message.
@@ -212,6 +214,7 @@ try {
   for (const [w, h, tag] of [[1280, 860, 'desktop'], [390, 800, 'phone']]) {
     await B.size(w, h);
     await B.go(`/overleg/${alg}`);
+    await B.until(`return document.querySelectorAll('#tConv .cvcard').length>=4`, 20000); // the conversation loads (slow under load)
     const cards = await B.until(`const c=k=>document.querySelector('#tConv .cvcard.k-'+k);const ok=k=>{const e=c(k);if(!e)return false;const r=e.getBoundingClientRect();return r.width>200&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1};
       return ok('song')&&c('song').querySelector('.cvctitle').textContent==='Havenlied'&&c('song').textContent.includes('104 bpm')&&c('song').textContent.includes('Toonsoort G')
         &&ok('setlist')&&c('setlist').textContent.includes('1 liedje')&&c('setlist').querySelector('.cvcl li')?.textContent==='Havenlied'

@@ -103,7 +103,7 @@ try {
   await A.until(`return !!document.querySelector('#inspB [data-open="${notes.id}"]')`);
   await A.click(`#inspB [data-open="${notes.id}"]`);
   check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('samen stoppen op 4')&&document.querySelector('#inspB .cvl .rin')?.textContent.includes('in het liedje')`), 'thread: the agenda note is a reply in the song\'s rehearsal thread, promoted');
-  check(await A.until(`return !document.querySelector('#sList [data-k="b${song.id}"] .udot')`), 'thread: reading both clears the dot');
+  check(await A.until(`return !document.querySelector('#sList [data-k="b${song.id}"] .udot')`, 15000), 'thread: reading both clears the dot'); // seen → counts → redraw: three hops, slow under load
 
   // Band-wide thread from the Band page; B sees it live, unread, and replies.
   await B.go('/overleg/onderwerpen');
