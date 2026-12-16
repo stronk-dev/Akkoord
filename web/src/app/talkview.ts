@@ -31,7 +31,7 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number }
+interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -623,7 +623,18 @@ NOTICE_TEXT['scene-prikbord'] = n => ({
   accepted: `<b>${esc(n.band)}</b> wil kennismaken na je reactie op ${esc(n.day)}`,
   match: `Nieuw op het prikbord: <b>${esc(n.day)}</b>${n.band ? ` van ${esc(n.band)}` : ''}`,
 } as Record<string, string>)[n.what ?? ''] ?? `Prikbord: ${esc(n.day)}`;
-const NOTICE_ICON: Record<string, string> = { 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
+// Invaller zoeken (invaller.ts): n.band is the band (or, for kan, the person), n.instrument what, n.day when.
+const ivDay = (n: Notice) => n.day ? esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' })) : '';
+NOTICE_TEXT['scene-inval'] = n => ({
+  ask: `<b>Kan jij op ${ivDay(n)}?</b> ${esc(n.band)} zoekt een invaller (${esc(n.instrument)})`,
+  lastminute: `<b>Invallerlijn</b>: ${esc(n.band)} zoekt nog iemand (${esc(n.instrument)}) voor ${ivDay(n)}`,
+  jam: `<b>Speel je mee?</b> ${esc(n.band)} zoekt ${esc(n.instrument)} voor de jam van ${ivDay(n)}`,
+  kan: `<b>${esc(n.band)} · ${esc(n.instrument)}</b> kan invallen op ${ivDay(n)}`,
+  picked: `<b>${esc(n.band)}</b> koos jou als invaller op ${ivDay(n)}`,
+  found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
+  closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
+} as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
+const NOTICE_ICON: Record<string, string> = { 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -651,6 +662,12 @@ async function openNotices() {
     await api('POST', '/api/notices/seen', { ids: [n.id] }, true);
     refreshTalk();
     closeInspector();
+    // Invaller zoeken: a Kan opens the asking band's planner; the rest the questions in Ik → Muzikantkaart.
+    if (n.kind === 'scene-inval') {
+      const to = n.what === 'kan' ? `/planner/${(n.day ?? '').slice(0, 7)}` : '/ik/muzikantkaart';
+      if (n.what === 'kan' && n.home_slug && n.home_slug !== band()) switchTo(n.home_slug, to); else go(to);
+      return;
+    }
     // A notice from another band of mine opens in that band (a fresh page).
     if (n.home_slug && n.home_slug !== band()) {
       switchTo(n.home_slug, n.kind === 'connect' ? '/scene/bands' : n.kind === 'event' && n.day ? `/planner/${n.day.slice(0, 7)}` : n.kind === 'space' && n.space ? `/overleg/ruimte/${n.space}` : n.conv ? `/overleg/${n.conv}` : '/overleg');

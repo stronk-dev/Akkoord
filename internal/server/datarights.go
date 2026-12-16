@@ -90,6 +90,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("opnames.json", x.Docs["recordings"])
 	o.json("fotos-en-videos.json", x.Docs["media"])
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
+	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
 	if err := o.close(); err != nil {
 		slog.Error("my export", "account", m.Account, "err", err)
 	}
@@ -122,6 +123,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   samen-spelen.json    "Nog eens samen spelen" na een jam: wie jij
                        aanvinkte, en met wie het van beide kanten kwam.
                        Nooit wie jou aanvinkte als jij dat niet deed.
+  invallen.json        de invallerlijst: voor welke instrumenten je aanstaat
+                       (en last-minute), en je antwoorden op invalvragen en
+                       jam-oproepen zolang die vraag loopt. Of je vrij was
+                       wordt nergens bewaard.
   profiel/             je profielfoto per band.
 
 Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-

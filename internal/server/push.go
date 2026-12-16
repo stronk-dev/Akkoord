@@ -163,6 +163,34 @@ func alertOf(n store.BandNotice) *Alert {
 			return nil
 		}
 		a.Kind, a.Title, a.Body, a.Path = "requests", "Prikbord", body+" ("+n.Day+")", "/scene/prikbord/"+strconv.FormatInt(n.Post, 10)
+	case "scene-inval":
+		// Invaller zoeken (invaller.go): the questions and a pick fall under
+		// "requests"; found and closed are quiet (bell only). Never the note.
+		day := nlDay(n.Day)
+		switch n.What {
+		case "ask":
+			a.Body = n.Band + " zoekt een invaller (" + n.Instrument + ") op " + day + ": kan jij?"
+		case "lastminute":
+			a.Body = "Invallerlijn: " + n.Band + " zoekt nog iemand (" + n.Instrument + ") voor " + day + ": kan jij?"
+		case "jam":
+			a.Body = n.Band + " zoekt " + n.Instrument + " voor de jam van " + day + ": speel je mee?"
+		case "picked":
+			a.Body = n.Band + " koos jou als invaller op " + day
+		case "kan":
+			a.Body = n.Band + " (" + n.Instrument + ") kan invallen op " + day
+		default:
+			return nil
+		}
+		a.Kind, a.Title, a.Path = "requests", "Invallen", "/ik/muzikantkaart"
+		if n.What == "kan" {
+			a.Title, a.Path = "Akkoord", "/planner/"+n.Day[:min(7, len(n.Day))]
+			if n.Home != "" {
+				a.Title = n.Home
+			}
+			if n.HomeSlug != "" {
+				a.Path = "/b/" + n.HomeSlug + a.Path
+			}
+		}
 	default:
 		return nil
 	}

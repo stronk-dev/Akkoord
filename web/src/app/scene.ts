@@ -14,6 +14,7 @@ import { showScat, type Scat } from './scat.ts';
 import { reportButton } from './report.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { samenHtml, samenClick, playedHint, type Samen } from './samen.ts';
+import { jamCallHtml, jamCall, type JamCall } from './invaller.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -36,6 +37,8 @@ interface Page {
   instruments?: Inst[]; pool?: Pool[]; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
   samen?: Samen; // "Nog eens samen spelen?" (samen.ts): players, from the day after
   public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
+  // The jam-oproep (invaller.ts), the acting host only: what was called, what may be, the weekly dates.
+  calls?: JamCall[]; call_instruments?: string[]; call_can?: { ok: boolean; code?: string; message?: string }; call_limits?: { dates: string[]; dates_max: number; last_minute: boolean };
 }
 
 export const KIND_NL: Record<string, string> = { gig: 'Optreden', jam: 'Open jam', open: 'Open repetitie' };
@@ -155,6 +158,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${jam && insider ? poolHtml(p) + lineupHtml(p) : ''}
       ${insider && p.takes?.length ? takesHtml(p) : ''}
       ${costsSlot(e.id, 'h3').replace('class="wbwcosts"', 'class="scsec wbwcosts" id="scCosts"')}
+      ${p.acting && jam && e.state !== 'geschrapt' ? jamCallHtml(p.instruments ?? [], p.call_instruments, p.calls, p.call_can, p.call_limits) : ''}
       ${p.acting ? hostHtml(p) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
@@ -311,6 +315,7 @@ async function click(e: MouseEvent) {
       return;
     }
     case 'tohost': switchTo(p.host_slug!, `/scene/${p.event.id}`); return;
+    case 'call': { b.setAttribute('disabled', ''); await jamCall(p.event.id, b.dataset.inst!); redraw(); return }
     case 'cancel': { const r = await api('DELETE', evPath('/rsvp')); if (!r.ok) failed(r); redraw(); return }
     case 'vote': {
       const on = b.getAttribute('aria-pressed') !== 'true';
