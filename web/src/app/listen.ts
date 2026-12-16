@@ -11,9 +11,10 @@
 // at or below 100 % it is left out and the signal is exactly as before. Web
 // Audio because iOS ignores an element's volume (only mute works there).
 //
-// An element is routed through Web Audio only once it needs to be: when the
-// volume is not 100 %, for stems (their mixer), or when the recording player
-// applies levels. At 100 % a plain recording plays from the plain element,
+// An element is routed through Web Audio only once it needs to be: a boost
+// above 100 %, turning down on iOS (where the element's volume is ignored),
+// stems (their mixer), or when the recording player applies levels. On other
+// devices 0–100 % is the element's own volume. At 100 % a plain recording plays from the plain element,
 // exactly as before (and keeps playing on a locked iPhone, which suspends Web
 // Audio in the background). A MediaElementSource can be made once per element
 // ever: it is kept here and reused. Mute is the master gain (routed) or the
@@ -117,6 +118,13 @@ export function mediaNode(el: HTMLMediaElement): MediaElementAudioSourceNode | n
 }
 export const routed = (el: HTMLMediaElement) => nodes.has(el);
 /** A player's own gain node for an element (stems): reported by the test hook. */
+// iOS ignores an element's volume (it reads back as 1): that is the one place 0–100 % needs Web Audio.
+let volWorks: boolean | null = null;
+export function elVolumeWorks() {
+  if ((globalThis as { akForceIOSVol?: boolean }).akForceIOSVol) return false; // e2e: the iOS path on desktop Chromium
+  if (volWorks === null) { try { const a = document.createElement('audio'); a.volume = 0.5; volWorks = Math.abs(a.volume - 0.5) < 0.01 } catch { volWorks = false } }
+  return volWorks;
+}
 export function tagGain(el: HTMLMediaElement, g: GainNode) { own.set(el, g) }
 
 /** Let the listening volume govern this element (any <audio> of band audio; done on its first play too). */
@@ -128,7 +136,11 @@ export function manage(el: HTMLMediaElement) {
 function applyEl(el: HTMLMediaElement) {
   if (nodes.has(el)) return; // the master gain does it
   const g = listenGain();
-  if (vol !== 1 && !muted && !el.paused && mediaNode(el)) { listenResume(); return }
+  // Web Audio only when the element cannot do it itself: a boost above 100 %, or
+  // turning down where the element's volume is ignored (iOS). Elsewhere 0–100 %
+  // is the element's own volume, which keeps playing in the background and on a
+  // locked screen like any media player.
+  if (vol !== 1 && !muted && !el.paused && (vol > 1 || !elVolumeWorks()) && mediaNode(el)) { listenResume(); return }
   if (muted || g === 0) { if (!el.muted) { el.muted = true; weMuted.add(el) } }
   else if (weMuted.has(el)) { el.muted = false; weMuted.delete(el) }
   // Not routed (no Web Audio, or not playing yet): the element's own volume, where it works (not iOS).
