@@ -50,6 +50,7 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/scene/events/{id}/votes", s.auth(s.jamVote))
 	mux.Handle("PUT /api/scene/events/{id}/takes", s.auth(s.putEventTake))
 	mux.Handle("GET /api/scene/events/{id}/takes/{rid}/audio", s.auth(s.eventTakeAudio))
+	s.samenRoutes(mux) // "Nog eens samen spelen?" (samen.go)
 }
 
 // sceneView: an event as one viewer sees it.
@@ -222,6 +223,7 @@ type scenePerson struct {
 	Category   string `json:"category"`
 	Instrument string `json:"instrument,omitempty"`
 	Aanhang    bool   `json:"aanhang,omitempty"`
+	PlayedWith bool   `json:"played_with,omitempty"` // "Speelde al met je" (samen.go)
 }
 
 func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
@@ -263,12 +265,14 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	waiting := 0
 	people := []scenePerson{}
 	seeNames := v.host || v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
-	for _, x := range rs {
+	played := s.st.PlayedWith(ctx, m.Account) // "Speelde al met je" (samen.go)
+	for i, x := range rs {
+		rs[i].PlayedWith = played[x.Account]
 		switch x.Status {
 		case "going":
 			going[x.Category]++
 			if seeNames && x.ShowName {
-				people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, Aanhang: x.Aanhang})
+				people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, Aanhang: x.Aanhang, PlayedWith: played[x.Account]})
 			}
 		case "waitlist":
 			waiting++
@@ -312,6 +316,9 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		}
 		out["takes"] = takes
 		out["lyrics_now"] = e.ShareLyrics && store.JamWindow(e.Day, time.Now())
+	}
+	if c := s.samenCard(r, v); c != nil {
+		out["samen"] = c
 	}
 	if v.acting {
 		// The night's published takes of the band, to attach.
@@ -892,4 +899,5 @@ func (s *server) sceneChanged(r *http.Request, before store.SceneEvent, deleted 
 // sceneDigest: the weekly digest, made when the person's notices are counted.
 func (s *server) sceneDigest(r *http.Request) {
 	s.st.MaybeDigest(r.Context(), member(r).Account, time.Now())
+	s.pushNotices(s.st.MaybeSamen(r.Context(), member(r).Account)) // "Nog eens samen spelen?" (samen.go)
 }

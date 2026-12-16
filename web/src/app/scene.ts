@@ -12,6 +12,7 @@ import { switchTo } from './bands.ts';
 import { showScat, type Scat } from './scat.ts';
 import { reportButton } from './report.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
+import { samenHtml, samenClick, playedHint, type Samen } from './samen.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -21,8 +22,8 @@ interface Ev {
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean;
 }
 interface Item extends Ev { followed: boolean; mine?: string; going: number; host?: boolean }
-interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string }
-interface Person { name: string; band: string; category: string; instrument?: string; aanhang?: boolean }
+interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string; played_with?: boolean }
+interface Person { name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
 interface Inst { instrument: string; cap: number; going: number; waitlist: number }
 interface Pool { id: number; title: string; key?: string; band?: string; from_host: boolean; has_song: boolean; added: boolean; original: boolean; suggested_by?: string; votes: number; mine: boolean }
 interface Slot { instrument: string; player: number; name: string }
@@ -32,6 +33,7 @@ interface Page {
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
   can_play: boolean; mine?: RSVP; going: Record<string, number>; waitlist: number; people: Person[]; rsvps?: RSVP[];
   instruments?: Inst[]; pool?: Pool[]; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
+  samen?: Samen; // "Nog eens samen spelen?" (samen.ts): players, from the day after
 }
 
 export const KIND_NL: Record<string, string> = { gig: 'Optreden', jam: 'Open jam', open: 'Open repetitie' };
@@ -142,6 +144,7 @@ async function showEvent(main: HTMLElement, id: number) {
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}</div>
       </div>
+      ${samenHtml(p.samen, e.band_name)}
       ${whoHtml(p)}
       ${rsvpHtml(p)}
       ${jam && insider ? poolHtml(p) + lineupHtml(p) : ''}
@@ -163,7 +166,7 @@ function whoHtml(p: Page) {
   const play = p.going.meespelen ?? 0, pub = p.going.publiek ?? 0;
   const counts = [p.event.kind !== 'gig' || play ? `${play} ${play === 1 ? 'speelt' : 'spelen'} mee` : '', `${pub} publiek`, p.waitlist ? `${p.waitlist} op de wachtlijst` : ''].filter(Boolean).join(' · ');
   return `<section class="scsec" id="scWho"><h3>${icon('people')} Wie komt er</h3><div id="scCounts">${esc(counts)}</div>
-    ${p.people.length ? `<ul class="scppl" id="scPeople">${p.people.map(x => `<li class="scpill">${esc(x.name)} · ${esc(x.band)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : x.category === 'publiek' ? ' · publiek' : ''}</li>`).join('')}</ul>` : ''}
+    ${p.people.length ? `<ul class="scppl" id="scPeople">${p.people.map(x => `<li class="scpill">${esc(x.name)} · ${esc(x.band)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : x.category === 'publiek' ? ' · publiek' : ''}${playedHint(x.played_with)}</li>`).join('')}</ul>` : ''}
     <p class="small">Namen zie je alleen van wie dat aanzet, en alleen als je zelf gaat en je naam laat zien.</p></section>`;
 }
 
@@ -225,7 +228,7 @@ function takesHtml(p: Page) {
 function hostHtml(p: Page) {
   const e = p.event, rs = p.rsvps ?? [];
   const insts = (p.instruments ?? []).map(i => `${i.instrument}:${i.cap}`).join(', ');
-  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc(x.name)} · ${esc(x.band)}</b> <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
+  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc(x.name)} · ${esc(x.band)}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">Goedkeuren</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">Afmelden</button>` : ''}</span></li>`;
   return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} Organiseren</h3>
     <form id="scHost" class="form">
@@ -277,6 +280,7 @@ const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? 'De host 
   : r.j?.limit ? 'Je hebt al 3 stemmen.' : r.j?.hub_state ? 'Eerst bevestigen in de planner; dan pas de scene.' : r.j?.blocked ? 'Dat kan niet bij dit evenement.' : 'Dat lukte niet.', 4000, 'shake');
 
 async function click(e: MouseEvent) {
+  if (cur && await samenClick(e.target as HTMLElement, cur.event.id, cur.samen, redraw)) return;
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sc]');
   if (!b || !cur) return;
   const id = +(b.dataset.id ?? 0), p = cur;
