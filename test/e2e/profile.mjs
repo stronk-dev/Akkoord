@@ -5,7 +5,8 @@
 // with the sung-words warning). A visitor without an account opens /p/{slug}: the server page, the take plays,
 // the lyrics are nowhere in the HTML. Revoking the take kills its URL; switching the page off gives a 404.
 // Another band (signed in) sees the band page with the pinned take. The Muzikantkaart: off by default,
-// opted in under Ik → Muzikantkaart, visible to another band's member under Bands zoeken, gone when off.
+// opted in under Ik → Muzikantkaart, visible to another band's member under Bands zoeken, gone when off;
+// initials until "Foto tonen" is ticked, then the member picture through the card's own route.
 // usage: node test/e2e/profile.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
@@ -140,6 +141,17 @@ try {
   await X.go('/overleg/banden');
   check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&/bas, zang · Utrecht e\\.o\\./.test(l.textContent)&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
   check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
+  // "Foto tonen": off by default (initials, above); on, the picture of the first band on the card.
+  check(await A.ev(`const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#2f9e44';g.fillRect(0,0,64,64);
+    const b=await new Promise(r=>c.toBlob(r,'image/png'));const me=await (await fetch('/api/me')).json();
+    return (await fetch('/api/members/'+me.id+'/avatar',{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:b})).status`) === 200, 'Anna has a band-member picture');
+  check(await X.ev(`return !document.querySelector('#mkList img')`), 'Foto tonen off: still initials, picture or not');
+  check(await A.ev(`return document.getElementById('mkPhoto')?.checked===false`), 'Foto tonen: off by default');
+  await A.ev(`document.querySelector('#mkForm [name=band]').checked=true;document.getElementById('mkPhoto').checked=true;document.querySelector('#mkForm .pri').click()`);
+  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return d.card.photo===true&&d.card.bands.length===1`), 'Foto tonen saved with a band on the card');
+  await X.go('/overleg/banden');
+  const ph = await X.until(`const i=document.querySelector('#mkList img.mkav');return i&&i.complete&&i.naturalWidth>0&&i.getAttribute('src')`);
+  check(ph && /^\/api\/(b\/[^/]+\/)?muzikanten\/\d+\/photo\?v=\d+$/.test(ph), 'Foto tonen on: another band sees the picture from the card route', ph);
   await A.ev(`document.getElementById('mkOn').checked=false;document.querySelector('#mkForm .pri').click()`);
   await A.until(`return /staat uit/.test(document.getElementById('toast')?.textContent)`);
   await X.go('/overleg/banden');

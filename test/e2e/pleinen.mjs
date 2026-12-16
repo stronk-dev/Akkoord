@@ -1,7 +1,8 @@
 // Browser test of Pleinen (docs/DESIGN.md §10.4): the admin seeds "Utrecht"
 // (for everyone) and "Gear" (musicians only) in /beheer; a musician posts as
-// "Sanne · De Wolven" (initials, no picture) and a musician of another band
-// sees exactly that; an aanhang sees only the `iedereen` plein and posts
+// "Sanne · De Wolven" with her band-member picture (16 Dec) and a musician of another band sees
+// exactly that, through the message-scoped route; a post als band shows the
+// band logo; an aanhang gets 403 on a muzikanten plein's picture; an aanhang sees only the `iedereen` plein and posts
 // there; a lid of another band proposes a plein and the admin approves it;
 // the moderator hides a post and its author sees why; the phone layout.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
@@ -18,7 +19,12 @@ async function post(p, text) {
   await p.ev(`document.querySelector('#tConv .cvf').requestSubmit()`);
   return p.until(`return [...document.querySelectorAll('#tConv .cvm')].some(m=>m.textContent.includes(${JSON.stringify(text)}))`);
 }
-const msgOf = (p, text) => p.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes(${JSON.stringify(text)}));return m&&{id:m.dataset.c,name:m.querySelector('.cvname')?.textContent,band:m.querySelector('.cvband')?.textContent,img:!!m.querySelector('img'),html:m.outerHTML}`);
+// A small PNG (a figure on orange, or a square for the logo) PUT to a picture route.
+const putPng = (p, path, colour, shape) => p.ev(`const c=document.createElement('canvas');c.width=c.height=96;const g=c.getContext('2d');g.fillStyle=${JSON.stringify(colour)};g.fillRect(0,0,96,96);g.fillStyle='#fff';
+  if(${JSON.stringify(shape)}==='face'){g.beginPath();g.arc(48,38,18,0,7);g.fill();g.beginPath();g.arc(48,100,34,0,7);g.fill()}else{g.font='bold 44px sans-serif';g.textAlign='center';g.fillText('DW',48,64)}
+  const b=await new Promise(r=>c.toBlob(r,'image/png'));let path=${JSON.stringify(path)};if(path.includes('{me}'))path=path.replace('{me}',(await (await fetch('/api/me')).json()).id);
+  return (await fetch(path,{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:b})).status`);
+const msgOf = (p, text) => p.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes(${JSON.stringify(text)}));return m&&{id:m.dataset.c,name:m.querySelector('.cvname')?.textContent,band:m.querySelector('.cvband')?.textContent,img:!!m.querySelector('img'),src:m.querySelector('img.av')?.getAttribute('src'),loaded:(m.querySelector('img.av')?.naturalWidth??0)>0,band:m.querySelector('img.av.band')?true:false,cls:m.querySelector('.av')?.className,html:m.outerHTML}`);
 
 try {
   const A = await page(), S = await page(), K = await page(), L = await page();
@@ -53,14 +59,30 @@ try {
   await S.click(`.tkside [data-plein="${gear.id}"]`);
   check(await S.until(`return document.querySelector('#tConv .plhat')?.textContent.includes('Sanne · De Wolven')`), 'composer: "Je post als Sanne · De Wolven"');
   check(await S.ev(`return [...document.querySelectorAll('#plHat option')].map(o=>o.textContent).join('|').includes('De Wolven (als band)')`), 'composer: a lid may post as the band');
+  check(await putPng(S, '/api/members/{me}/avatar', '#d9480f', 'face') === 200, 'Sanne has a band-member picture');
   await post(S, 'Wie heeft een goede DI-box over?');
   await K.send('Page.bringToFront');
   await K.go(`/overleg/plein/${gear.id}`);
-  const seen = await msgOf(K, 'goede DI-box');
-  check(seen && seen.name === 'Sanne' && seen.band === 'De Wolven' && !seen.img, 'other band: sees Sanne · De Wolven, initials only', seen);
+  const picRe = new RegExp(`^/api/(b/[^/]+/)?pleinen/${gear.id}/messages/\\d+/avatar\\?v=\\d+$`);
+  const seen = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('goede DI-box'));const i=m?.querySelector('img.av');return i&&i.complete&&i.naturalWidth>0&&{name:m.querySelector('.cvname')?.textContent,band:m.querySelector('.cvband')?.textContent,src:i.getAttribute('src')}`);
+  check(seen && seen.name === 'Sanne' && seen.band === 'De Wolven' && picRe.test(seen.src), 'other band: sees Sanne · De Wolven with her picture from the plein route', seen);
   const raw = (await call(K, 'GET', `/api/convs/${gear.conv}/messages`)).j;
   const m0 = (raw?.messages ?? raw ?? []).find?.(m => (m.body || '').includes('DI-box'));
-  check(m0 && !m0.avatar && !JSON.stringify(raw).includes('"unread"') , 'API: no picture, no counts', m0);
+  check(m0 && picRe.test(m0.pic) && !m0.avatar && !JSON.stringify(raw).includes('/members/') && !JSON.stringify(raw).includes('"unread"'), 'API: a message-scoped picture, no member route, no counts', m0);
+
+  // ---- als band: the band logo (Anna uploads it in Band → Profiel's route) ----
+  await A.send('Page.bringToFront');
+  check(await putPng(A, '/api/band/logo', '#1c7ed6', 'logo') === 200, 'De Wolven has a logo');
+  await S.send('Page.bringToFront');
+  await S.go(`/overleg/plein/${gear.id}`);
+  await S.until(`return !!document.getElementById('plHat')`);
+  await S.ev(`document.getElementById('plHat').value='band'`);
+  await post(S, 'De Wolven zoeken een oefenruimte');
+  await K.send('Page.bringToFront');
+  await K.go(`/overleg/plein/${gear.id}`);
+  const bp = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('oefenruimte'));const i=m?.querySelector('img.av.band');return i&&i.complete&&i.naturalWidth>0&&{name:m.querySelector('.cvname')?.textContent,src:i.getAttribute('src')}`);
+  check(bp && bp.name === 'De Wolven' && picRe.test(bp.src), 'other band: a post als band shows the band logo', bp);
+  if (process.env.PLEIN_SHOT) await K.shot(process.env.PLEIN_SHOT); // a look at the pictures (optional)
 
   // ---- aanhang: only the iedereen plein, and posts there ----
   await A.send('Page.bringToFront');
@@ -80,6 +102,7 @@ try {
   const lv = await L.until(`const c=[...document.querySelectorAll('#plAll .plcard')];return c.length&&c.map(x=>x.textContent)`);
   check(lv && lv.length === 1 && lv[0].includes('Utrecht'), 'aanhang: only Utrecht', lv || await L.ev(`return [location.pathname, (await (await fetch('/api/me')).text()).slice(0,300), (await (await fetch('/api/pleinen')).text()).slice(0,300), document.querySelector('.view.active')?.id, document.querySelector('#vTalk .tkmain')?.innerHTML.slice(0,300)]`));
   check((await call(L, 'GET', `/api/convs/${gear.conv}/messages`)).status >= 400, 'aanhang: Gear is closed to her');
+  check(await L.ev(`return (await fetch(${JSON.stringify(m0.pic.replace(/^\/api\/b\/[^/]+/, '/api'))})).status`) === 403, 'aanhang: 403 on the picture of a muzikanten plein');
   await L.go(`/overleg/plein/${utrecht.id}`);
   check(await post(L, 'Leuk optreden gisteren in Tivoli!'), 'aanhang: posts in Utrecht');
   check(await L.ev(`return !document.getElementById('plHat')`), 'aanhang: no "als band" choice');

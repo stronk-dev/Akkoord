@@ -34,6 +34,14 @@ export function avatar(m: AvMember, size = 24, cls = ''): string {
   return `<span class="${c}" aria-hidden="true" style="--s:${size}px;--av:${avatarColor(m.id)};font-size:${Math.max(7, Math.round(size * 0.42))}px">${esc(initials(m.name))}</span>`;
 }
 
+/** A picture from a scoped URL (a plein message, a Muzikantkaart: the server
+ *  decides who gets it), else the initials. Decorative, like avatar(). */
+export function picAvatar(url: string, m: { id: number; name: string }, size = 24, cls = ''): string {
+  const c = `av${cls ? ' ' + cls : ''}`;
+  if (url) return `<img class="${c}" src="${esc(url)}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async" draggable="false">`;
+  return avatar({ id: m.id, name: m.name, avatar: 0 }, size, cls);
+}
+
 /** Overlapping row of avatars with "+n" for the rest. */
 export function avatarStack(ms: AvMember[], size = 16, max = 4): string {
   if (!ms.length) return '';
