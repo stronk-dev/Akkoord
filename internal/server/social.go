@@ -21,7 +21,7 @@ import (
 //	GET    /api/scene/agenda?from=YYYY-MM-DD        the hub agenda (followed bands first)
 //	PUT    /api/scene/follow/{band}       {on}      Volgen (private; no counts anywhere)
 //	GET    /api/scene/events/{id}                   the event page, trimmed to the viewer
-//	PUT    /api/scene/events/{id}         {…}       host: visibility, kind, region, address, caps, rules…
+//	PUT    /api/scene/events/{id}         {…}       host: visibility, kind, region, address, blurb, caps, rules…; day, part, start (the planner event)
 //	PUT    /api/scene/events/{id}/rsvp    {category, instrument, show_name, note, rules}
 //	DELETE /api/scene/events/{id}/rsvp
 //	POST   /api/scene/events/{id}/rsvps/{rid} {approve}   host: approve or remove
@@ -330,10 +330,18 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in store.SceneSettings
-	if !readJSON(w, r, &in) {
+	var req struct {
+		store.SceneSettings
+		// When: the planner's day, day part and start, changed from the
+		// event page; everyone with an answer hears it moved (sceneChanged).
+		Day   *string `json:"day"`
+		Part  *string `json:"part"`
+		Start *string `json:"start"`
+	}
+	if !readJSON(w, r, &req) {
 		return
 	}
+	in := req.SceneSettings
 	if in.Kind == "" {
 		in.Kind = v.e.Kind
 	}
@@ -367,6 +375,11 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Instruments = clean
 	}
+	if req.Day != nil || req.Part != nil || req.Start != nil {
+		if !s.moveScene(w, r, v.e, req.Day, req.Part, req.Start) {
+			return
+		}
+	}
 	e, err := s.st.SetScene(r.Context(), v.e.Band, v.e.ID, in)
 	if err != nil {
 		sceneErr(w, err)
@@ -374,6 +387,47 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 	}
 	s.pingScene(r, e)
 	writeJSON(w, http.StatusOK, e)
+}
+
+// moveScene: the host changes when an event is (the planner's day, day part,
+// start) from the event page. It is the planner event that changes (a new
+// rev, like a planner edit); everyone with an answer is told it moved.
+func (s *server) moveScene(w http.ResponseWriter, r *http.Request, before store.SceneEvent, day, part, start *string) bool {
+	m := member(r)
+	ev, err := s.st.Event(r.Context(), m.Workspace.ID, before.ID)
+	if err != nil {
+		sceneErr(w, err)
+		return false
+	}
+	next := ev
+	if day != nil {
+		next.Day = *day
+	}
+	if part != nil {
+		next.Part = *part
+	}
+	if start != nil {
+		next.Start = strings.TrimSpace(*start)
+	}
+	if !validDay(next.Day) || !validPart(next.Part) || (next.Start != "" && !startRe.MatchString(next.Start)) {
+		writeErr(w, http.StatusBadRequest, "bad day, part or start (HH:MM)")
+		return false
+	}
+	if next.Day == ev.Day && next.Part == ev.Part && next.Start == ev.Start {
+		return true
+	}
+	if _, err := s.st.UpdateEvent(r.Context(), m, ev.Rev, next); err != nil {
+		if errors.Is(err, store.ErrStale) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "stale"})
+			return false
+		}
+		eventErr(w, err)
+		return false
+	}
+	s.sceneChanged(r, before, false)
+	s.pingLinkedBands(r)
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner", Client: clientID(r)})
+	return true
 }
 
 // ---------- RSVPs ----------

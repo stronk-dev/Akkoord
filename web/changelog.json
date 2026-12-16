@@ -1,6 +1,6 @@
 [
   {
-    "id": "2026-12-16-bewerken",
+    "id": "2026-12-16-transponeren",
     "date": "2026-12-16",
     "title": "Transponeren alleen voor jou",
     "items": [
@@ -11,12 +11,32 @@
     ]
   },
   {
+    "id": "2026-12-16-wie-waar",
+    "date": "2026-12-16",
+    "title": "Zien waar je band is",
+    "items": [
+      "Bovenin zie je nu waar je bandgenoten zijn: \"Anna · Liedjes: Maybe in Time\", \"Anna · Planner\" of \"Anna · Plein: Gear\". Kun je iets zelf niet openen, zoals een opname die nog niet gedeeld is, dan zie je alleen \"Opnames\".",
+      "Ook wat ze doen: bewerkt, speelt mee, neemt op of luistert. Klik op een rondje voor het hele lijstje, met Ga erheen.",
+      "Bewerkt iemand hetzelfde liedje als jij, dan staat dat boven het blad, nog voor jullie elkaars werk overschrijven.",
+      "Liever niet? Zet onder Ik → Privacy \"Laat mijn band zien waar ik ben in Akkoord\" uit. Dan zien ze alleen dat je Akkoord open hebt."
+    ]
+  },
+  {
+    "id": "2026-12-16-bewerken",
+    "date": "2026-12-16",
+    "title": "Pleinen en evenementen bewerken",
+    "items": [
+      "Een plein heeft nu Bewerken (het potlood bovenin): leden van de band die het plein beheert passen de naam en de omschrijving aan. Wie het plein open heeft, ziet de nieuwe naam meteen; het logboek houdt bij wat er veranderde.",
+      "Een voorstel voor een plein kun je aanpassen zolang de beheerder er nog niet naar keek.",
+      "Op de pagina van een scene-evenement stel je als organiserende band nu ook de datum en de tijd bij. Wie zich aanmeldde, krijgt meteen een melding dat het verplaatst is."
+    ]
+  },
+  {
     "id": "2026-12-16-bandtools",
     "date": "2026-12-16",
     "title": "De pot, sporen en het optreden",
     "items": [
       "Band → Pot: gages en kosten bijhouden, en wie wat krijgt. Kosten van een jam deel je met een andere band, en een oefenruimte huur je samen.",
-      "Band → Rechten: wie schreef wat aan een liedje, en na een optreden een Buma-setlijst die klaarstaat.",
       "Sporen bij een liedje: het origineel, een instrumentale of karaoke-versie, partijen los, of een take van thuis. Speel ermee mee, langzamer of in een lus.",
       "Afscheid en nieuwe leden: een vertrekkend lid kiest wat er met zijn partijen gebeurt, en een nieuw lid krijgt een leerlijst voor het volgende optreden.",
       "Bandafspraken om samen te accepteren, een kroniek van de band, en een band die even rust kan later weer wakker worden.",

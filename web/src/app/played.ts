@@ -3,7 +3,7 @@
 // suggestions. The log itself is a list of frozen snapshots (server side);
 // the pure logic lives in playlog.ts and sethints.ts.
 
-import { $, esc, api, app, toast, arm, on, inspector, closeInspector, bp, full } from './core.ts';
+import { $, esc, api, app, toast, arm, on, inspector, closeInspector, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
@@ -94,7 +94,6 @@ function fromEntry(e: Played, base: Partial<Draft> = {}): Draft {
 
 /** Open Gespeeld for a planner event, a setlist, an existing entry, or nothing (songs by hand). */
 export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; entry?: Played } = {}) {
-  buma = null;
   const all = await bandSongs();
   const title = (id: number) => all.find(s => s.id === id)?.title;
   let { setlist, event } = src;
@@ -152,61 +151,11 @@ function drawForm() {
     ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="Niet gespeeld van de setlijst">${notPlayed.map(p => `<li data-song="${p.song}"><span class="pft">${esc(p.title)}</span><span class="small">niet gespeeld</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="Toch gespeeld">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
     <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="Liedje toevoegen: zoek of typ een titel" aria-label="Liedje toevoegen" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
     <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. geluid was matig" aria-label="Notitie">${esc(d.note)}</textarea>
-    ${d.id && d.kind === 'optreden' && d.rows.length && full() ? `<section class="pfbuma" id="pfBuma" aria-label="Buma-setlijst">${bumaHtml(d)}</section>` : ''}
     <div class="row">${live(d)
       ? `<button type="button" class="pri" data-a="cancel">${icon('check')} Klaar</button>${d.id && d.rows.length ? '<span class="sp"></span><button type="button" data-a="del" data-tip="Deze avond niet in het logboek">Uit het logboek</button>' : ''}`
       : `<button class="pri" type="submit">${icon('check')} Vastleggen</button><button type="button" data-a="cancel">Annuleren</button>`}</div>
   </form>`;
   if (keep !== null) { const i = $('pfAdd') as HTMLInputElement; i.value = keep; i.focus(); suggest() }
-  if (d.id && d.kind === 'optreden' && full() && (buma?.played !== d.id || bumaRev !== d.rev)) loadBuma(d.id, d.rev ?? 0);
-}
-
-// ---------- the Buma setlist of a gig (rights.ts has credits; DESIGN §9c) ----------
-interface BumaRow { title: string; composers: string; lyricists: string; arrangers: string; credits_text?: string; duration: number; own: string; original?: string; song?: number; credit_state: string }
-interface BumaSheet { played: number; band: string; day: string; place: string; venue: string; city: string; deadline: string; state: '' | 'ingediend' | 'niet_nodig'; state_at?: number; state_by?: string; rows: BumaRow[] }
-let buma: BumaSheet | null = null, bumaRev = 0;
-async function loadBuma(id: number, rev: number) {
-  bumaRev = rev;
-  const r = await api<BumaSheet>('GET', `/api/played/${id}/buma`, undefined, true);
-  if (!r.ok || draft?.id !== id) return;
-  buma = r.j;
-  const el = document.getElementById('pfBuma');
-  if (el && draft) el.innerHTML = bumaHtml(draft);
-}
-const holders = (r: BumaRow) => [['Muziek', r.composers], ['Tekst', r.lyricists], ['Arrangement', r.arrangers]].filter(x => x[1]).map(x => `${x[0]}: ${x[1]}`).join('; ') || r.credits_text || '';
-const mmss = (s: number) => s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
-function bumaHtml(d: Draft) {
-  const b = buma?.played === d.id ? buma : null;
-  if (!b) return '<h3>Buma-setlijst</h3><p class="small">Laden…</p>';
-  const dl = fmtDay(b.deadline, { weekday: 'long', day: 'numeric', month: 'long' });
-  const missing = b.rows.filter(r => r.song && !r.composers && !r.credits_text);
-  const url = (f: string) => esc(bp(`/api/played/${b.played}/buma?format=${f}`));
-  return `<h3>${icon('file')} Buma-setlijst ${b.state ? `<span class="pfbadge" data-buma-state="${b.state}">${b.state === 'ingediend' ? 'ingediend' : 'niet nodig'}</span>` : `<span class="small">uiterlijk ${esc(dl)}</span>`}</h3>
-    ${missing.length ? `<p class="small warn">${missing.length === 1 ? 'Eén liedje heeft' : `${missing.length} liedjes hebben`} nog geen credits: ${missing.map(r => `<a href="/liedjes/${r.song}">${esc(r.title)}</a>`).join(', ')}.</p>` : ''}
-    <div class="row"><a class="btn sm" href="${url('xlsx')}" download data-buma="xlsx">${icon('download')} Excel</a><a class="btn sm" href="${url('csv')}" download data-buma="csv">${icon('download')} CSV</a><button type="button" class="sm" data-a="bumaprint">Afdrukken</button></div>
-    ${b.state ? `<p class="small">${b.state === 'ingediend' ? 'Ingediend' : 'Niet nodig'}${b.state_by ? `, aangegeven door ${esc(b.state_by)}` : ''}. <button type="button" class="sm" data-a="bumaopen">Toch nog open</button></p>`
-      : `<div class="row"><button type="button" class="sm" data-a="bumadone">${icon('check')} Ingediend</button><button type="button" class="sm" data-a="bumaskip" data-tip="Bijvoorbeeld een besloten feest of een zaal zonder Buma-licentie">Niet nodig</button></div>`}
-    <p class="small">Dien hem in via MijnBumaStemra, onder Live: upload het Excel-bestand of neem de titels over. Buma wil het binnen een week na het optreden.</p>`;
-}
-async function setBuma(state: string) {
-  const d = draft;
-  if (!d?.id) return;
-  const r = await api<BumaSheet>('PUT', `/api/played/${d.id}/buma`, { state });
-  if (!r.ok) { toast('Bewaren lukte niet.', 5000, 'shake'); return }
-  buma = r.j;
-  const el = document.getElementById('pfBuma');
-  if (el) el.innerHTML = bumaHtml(d);
-  if (state === 'ingediend') toast('Fijn, de setlijst is ingediend.', 3000, 'nod');
-}
-function printBuma() {
-  const b = buma;
-  if (!b) return;
-  $('print').innerHTML = `<div class="ak-page bumap"><h1>Buma rapportage live-uitvoering</h1>
-    <p><b>${esc(b.band)}</b> · ${esc(fmtDay(b.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${b.venue ? ` · ${esc(b.venue)}` : ''}${b.city ? `, ${esc(b.city)}` : ''}</p>
-    <table><thead><tr><th>#</th><th>Titel</th><th>Rechthebbenden</th><th>Duur</th><th>Eigen werk / cover</th></tr></thead><tbody>
-    ${b.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.title)}</td><td>${esc(holders(r))}</td><td>${mmss(r.duration)}</td><td>${r.own === 'eigen' ? 'Eigen werk' : r.own === 'cover' ? `Cover${r.original ? ` (${esc(r.original)})` : ''}` : ''}</td></tr>`).join('')}
-    </tbody></table><p>In te dienen via MijnBumaStemra (Live), uiterlijk ${esc(fmtDay(b.deadline, { day: 'numeric', month: 'long', year: 'numeric' }))}.</p></div>`;
-  print();
 }
 
 // ---------- adding: band songs, or any title as a los nummer ----------
@@ -283,10 +232,6 @@ function formClick(e: MouseEvent) {
     case 'play': case 'playall': playTakes(b.dataset.a === 'play' ? d.rows[i].take! : 0); break;
     case 'adopt': adopt(i, b); break;
     case 'reset': reset(); break;
-    case 'bumadone': setBuma('ingediend'); break;
-    case 'bumaskip': setBuma('niet_nodig'); break;
-    case 'bumaopen': setBuma(''); break;
-    case 'bumaprint': printBuma(); break;
     case 'cancel': closeInspector(); break;
     case 'del': arm(b, 'Echt uit het logboek?', async () => {
       const r = await api('DELETE', `/api/played/${d.id}`);
@@ -452,10 +397,6 @@ const CSS = `
 .pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--acc);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
 .pfadopt:hover{text-decoration:underline}
 .pfempty{margin:0}
-.pfbuma{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}.pfbuma h3{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.pfbuma h3 .ic{width:16px;height:16px;color:var(--acc)}.pfbuma p{margin:0}.pfbuma .row{flex-wrap:wrap}.pfbuma .warn{color:var(--bad, #c62828)}
-@media print{#print .bumap{font:11pt/1.4 system-ui,sans-serif;color:#000}#print .bumap table{border-collapse:collapse;width:100%;margin:8px 0}
-  #print .bumap th,#print .bumap td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}#print .bumap h1{font-size:16pt;margin:0 0 4px}}
 .pfadd{position:relative}.pfadd input{width:100%}
 .pfsug{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 2px);display:grid;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .pfsug button{color:var(--ink);justify-content:flex-start;text-align:left;border:0;background:none;min-height:34px;padding:0 8px;border-radius:7px;display:flex;align-items:center;gap:6px}

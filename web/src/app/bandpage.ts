@@ -75,8 +75,10 @@ function draw(el: HTMLElement) {
   el.innerHTML = `<h3>${icon('globe')} Bandpagina</h3>
     <p class="small">Wat andere bands op deze server zien als jullie in de bandgids staan of een ruimte delen. ${lid ? '' : 'Alleen leden passen dit aan.'}</p>
     <form id="bpForm" class="form">
-      <label class="field"><span>Regio</span><select name="region"${lid ? '' : ' disabled'}>${regionOptions(p.region)}</select></label>
-      <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(p.genres.join(', '))}" placeholder="bv. folk, americana"${lid ? '' : ' disabled'}></label>
+      <div class="field-pair">
+        <label class="field"><span>Regio</span><select name="region"${lid ? '' : ' disabled'}>${regionOptions(p.region)}</select></label>
+        <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(p.genres.join(', '))}" placeholder="bv. folk, americana"${lid ? '' : ' disabled'}></label>
+      </div>
       ${LINKS.map(([k, label, ph]) => `<label class="field"><span>${label}</span><input name="${k}" type="url" maxlength="500" value="${esc(p.links[k] ?? '')}" placeholder="${esc(ph)}"${lid ? '' : ' disabled'}></label>`).join('')}
       <p class="small">Gewone links: Akkoord haalt er niets op en sluit niets in.</p>
       ${lid ? `<div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>` : ''}

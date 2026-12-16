@@ -18,10 +18,9 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
-import { rightsInto } from './rights.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
-import { onLive } from './live.ts';
+import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
@@ -148,7 +147,7 @@ interface MyView { semis: number; capo: number | null }
 let mine: MyView = { semis: 0, capo: null };
 const mineOn = () => !!mine.semis || mine.capo !== null;
 /** Proberen: a band transpose being tried. The editor shows `after` (read-only) until Terug or Toepassen. */
-let trying: { semis: number; before: string; after: string; chords: Grip[] } | null = null;
+let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab } } | null = null;
 const fmtSemis = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
 const bandKind = () => cur?.kind === 'band' && !!app.me;
 
@@ -542,14 +541,17 @@ async function tryStart() {
   const chords = sheet.chords.length ? transposeSheet(sheet.chords, parseSong(before).chords, parseSong(after).chords, mine.semis) : sheet.chords;
   trying = { semis: mine.semis, before, after, chords };
   src().value = after;
-  if (!view.edit || view.tab !== 'text') setPanes({ edit: true, tab: 'text' });
+  // The trial opens the editor; Terug and Toepassen give back the panes from before.
+  if (!view.edit || view.tab !== 'text') { trying.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
   setDiff(before); rerender(); drawMine();
   $('tryApply').focus({ preventScroll: true });
 }
 function tryEnd() {
   if (!trying) return;
+  const panes = trying.panes;
   src().value = trying.before; trying = null;
   setDiff(null); rerender(); drawMine();
+  if (panes) setPanes(panes);
 }
 /** Toepassen: one labelled revision with text and grips, my view back to 0, and an undo toast. */
 async function tryApply() {
@@ -557,6 +559,7 @@ async function tryApply() {
   if (!t || !c) return;
   const label = `Getransponeerd ${fmtSemis(t.semis)}`, beforeChords = sheet.chords;
   trying = null; setDiff(null);
+  if (t.panes) setPanes(t.panes);
   src().value = t.after; dirty = true;
   const keep = mine.capo;
   if (c.kind === 'local') {
@@ -1292,7 +1295,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div><div data-rights></div>' : ''}<h3>Blad</h3>
+  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
@@ -1306,7 +1309,7 @@ function infoPanel() {
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
-  if (cur?.kind === 'band') { playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id); rightsInto(b.querySelector<HTMLElement>('[data-rights]')!, cur.id) }
+  if (cur?.kind === 'band') { playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id) }
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
@@ -1728,7 +1731,7 @@ async function stageOpen() {
 function stageClose() {
   stagePackClose();
   autoStop(); viewSemis = 0; queue = null; inkStop(); render();
-  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true;
+  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
   stageBackground.forEach(el => { el.inert = false }); stageBackground.clear();
@@ -1965,9 +1968,11 @@ function bind() {
     history: editorHistory,
   }).items;
   bindChordProPaste(src());
+  onPresence(drawCoEdit);
   src().addEventListener('input', () => {
     if (viewing || trying) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }
+    if (cur.kind === 'band') typing();
     dirty = !!saving || src().value !== saved;
     status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen.');
     rerender(); queueSave();
@@ -2153,6 +2158,26 @@ function openFirst() {
 }
 
 /** Route entry: /liedjes or /liedjes/<id>. */
+// Presence: the band sees "Anna bewerkt Maybe in Time" while someone types
+// (and half a minute after, or as long as it isn't saved), and this editor
+// says so when a bandmate does it on the same song, before it conflicts.
+let typingT = 0;
+function typing() {
+  setDoing('edit', true);
+  clearTimeout(typingT);
+  const idle = () => { if (dirty || saving) typingT = window.setTimeout(idle, 5000); else setDoing('edit', false) };
+  typingT = window.setTimeout(idle, 30_000);
+}
+function drawCoEdit() {
+  // Not while on stage: the note changes the sheet's height, which lays the stage's pages out again.
+  if (!$('stage').hidden) return;
+  const el = $('coEdit');
+  const names = cur?.kind === 'band' && $('vSongs').classList.contains('active') ? editingHere(`/liedjes/${cur.id}`) : [];
+  const html = names.length ? `${icon('pencil')}<span><b>${esc(names.join(', ').replace(/, ([^,]*)$/, ' en $1'))}</b> ${names.length > 1 ? 'bewerken' : 'bewerkt'} dit liedje ook. Wie als tweede opslaat, krijgt de keuze welke versie blijft.</span>` : '';
+  if (el.dataset.html === html) return;
+  el.dataset.html = html; el.innerHTML = html; el.hidden = !html;
+}
+
 export async function showSongs(id: number | null) {
   await refreshList();
   drawList();
@@ -2161,6 +2186,7 @@ export async function showSongs(id: number | null) {
   else showSong(false);
   rerender();
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
+  drawCoEdit();
 }
 
 /** For other views ("toevoegen aan liedje"): band songs list. */
