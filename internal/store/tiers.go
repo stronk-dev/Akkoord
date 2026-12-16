@@ -1,0 +1,310 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+// Membership tiers (migration 0025, docs/DESIGN.md §10 "Tiers").
+//
+//   lid       full member: everything, and band management (invites, tiers, removal)
+//   invaller  fill-in: lyrics, setlists, planner, practice, recordings; not the
+//             "Alleen leden" talk (scope internal, proposals) nor band management
+//   aanhang   groupies, partners, crew: the Aanhang channel, gigs with setlist
+//             titles, takes marked "Voor aanhang"; never lyrics (AGENTS rule 1)
+//   wacht     joined with an invaller/lid invite, waiting for a second lid
+//
+// The approval rule: becoming invaller or lid (by invite or by a tier change)
+// needs the OK of one lid other than the one who asked. It is met at once
+//   - when the join was let in (the check number) by a lid other than the inviter;
+//   - when the band has no other lid who could give it (a one-lid band: that lid
+//     decides alone; nobody else exists to ask).
+// Otherwise the member waits (a new member as tier 'wacht', an existing one
+// keeps their tier) and every other lid gets an 'approval' notice: one of them
+// approves (Goedkeuren) or rejects (Afwijzen). The asker can withdraw it.
+// Lowering a tier (and inviting aanhang) needs nobody's OK. A band always
+// keeps at least one lid.
+
+var (
+	ErrTier    = errors.New("unknown tier")
+	ErrLastLid = errors.New("a band keeps at least one lid")
+	ErrPending = errors.New("waits for approval")
+)
+
+// ValidTier: a tier a lid may give (wacht is never given, only reached).
+func ValidTier(t string) bool { return t == TierLid || t == TierInvaller || t == TierAanhang }
+
+func tierRank(t string) int {
+	switch t {
+	case TierLid:
+		return 3
+	case TierInvaller:
+		return 2
+	case TierAanhang:
+		return 1
+	}
+	return 0
+}
+
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// otherLids: the active lids of band ws except the given members.
+func otherLids(ctx context.Context, q queryer, ws int64, except ...int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' ORDER BY id`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		skip := false
+		for _, x := range except {
+			skip = skip || x == id
+		}
+		if !skip {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
+}
+
+// placeTier gives a member who just joined through an invite their tier
+// (inside redeem's transaction). creator: who made the invite; approver: who
+// let the join in (0 for invites without approval, e.g. the admin's setup code).
+func placeTier(ctx context.Context, tx *sql.Tx, ws, id int64, tier string, creator, approver int64, approval bool) error {
+	if !ValidTier(tier) {
+		tier = TierAanhang
+	}
+	grant := tier
+	if Full(tier) && approval {
+		other := false
+		if approver != 0 && approver != creator {
+			var t string
+			tx.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ? AND removed_at IS NULL`, approver).Scan(&t)
+			other = t == TierLid
+		}
+		if !other {
+			lids, err := otherLids(ctx, tx, ws, creator, id)
+			if err != nil {
+				return err
+			}
+			if len(lids) > 0 {
+				grant = TierWacht
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, grant, id); err != nil {
+		return err
+	}
+	if grant != TierWacht {
+		return nil
+	}
+	_, err := askTier(ctx, tx, ws, id, tier, creator, true)
+	return err
+}
+
+// askTier records a request for member id to become tier (replacing an
+// older one) and notifies every other lid. Returns its id.
+func askTier(ctx context.Context, q queryer, ws, id int64, tier string, by int64, joining bool) (int64, error) {
+	if _, err := q.ExecContext(ctx, `DELETE FROM tier_requests WHERE member_id = ?`, id); err != nil {
+		return 0, err
+	}
+	var req int64
+	err := q.QueryRowContext(ctx, `INSERT INTO tier_requests(workspace_id, member_id, tier, asked_by, joining, created_at) VALUES (?,?,?,?,?,?) RETURNING id`,
+		ws, id, tier, nullable(by), joining, nowMS()).Scan(&req)
+	if err != nil {
+		return 0, err
+	}
+	lids, err := otherLids(ctx, q, ws, by, id)
+	if err != nil {
+		return 0, err
+	}
+	for _, l := range lids {
+		if _, err := q.ExecContext(ctx, `INSERT INTO notices(member_id, kind, by_member, tier_request_id, created_at) VALUES (?, 'approval', ?, ?, ?)`,
+			l, nullable(by), req, nowMS()); err != nil {
+			return 0, err
+		}
+	}
+	return req, nil
+}
+
+// TierRequest is a raise waiting for a second lid.
+type TierRequest struct {
+	ID        int64  `json:"id"`
+	Member    int64  `json:"member"`
+	Name      string `json:"name"`
+	From      string `json:"from"` // the member's tier now (wacht for a new member)
+	Tier      string `json:"tier"` // what they would become
+	AskedBy   int64  `json:"asked_by,omitempty"`
+	Asker     string `json:"asker,omitempty"`
+	Joining   bool   `json:"joining,omitempty"`
+	At        int64  `json:"at"`
+	CanDecide bool   `json:"can_decide"` // the viewer may approve or reject it
+	Mine      bool   `json:"mine"`       // the viewer asked (may withdraw)
+}
+
+const tierReqCols = `SELECT q.id, q.member_id, m.display_name, m.tier, q.tier, coalesce(q.asked_by, 0), coalesce(a.display_name, ''), q.joining, q.created_at
+	FROM tier_requests q JOIN members m ON m.id = q.member_id AND m.removed_at IS NULL LEFT JOIN members a ON a.id = q.asked_by`
+
+func scanTierReq(row interface{ Scan(...any) error }) (TierRequest, error) {
+	var r TierRequest
+	err := row.Scan(&r.ID, &r.Member, &r.Name, &r.From, &r.Tier, &r.AskedBy, &r.Asker, &r.Joining, &r.At)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
+// TierRequests: for a lid every open request of the band; for anyone else
+// only their own (a new member sees "wacht op goedkeuring").
+func (s *Store) TierRequests(ctx context.Context, m Member) ([]TierRequest, error) {
+	tier, err := s.MemberTier(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx, tierReqCols+` WHERE q.workspace_id = ?1 AND (?3 = 'lid' OR q.member_id = ?2) ORDER BY q.id`, m.Workspace.ID, m.ID, tier)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TierRequest{}
+	for rows.Next() {
+		r, err := scanTierReq(rows)
+		if err != nil {
+			return nil, err
+		}
+		r.Mine = r.AskedBy == m.ID
+		r.CanDecide = tier == TierLid && r.AskedBy != m.ID && r.Member != m.ID
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) tierRequest(ctx context.Context, ws, id int64) (TierRequest, error) {
+	return scanTierReq(s.DB.QueryRowContext(ctx, tierReqCols+` WHERE q.workspace_id = ? AND q.id = ?`, ws, id))
+}
+
+// SetTier: lid m gives member id a tier. Lower takes effect at once; higher
+// (invaller, lid) at once only when no other lid exists to approve it, else
+// it becomes a request (pending = true; the member keeps their tier).
+func (s *Store) SetTier(ctx context.Context, m Member, id int64, tier string) (pending bool, err error) {
+	if !ValidTier(tier) {
+		return false, ErrTier
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var cur string
+	err = tx.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, id, m.Workspace.ID).Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	if err != nil {
+		return false, err
+	}
+	if cur == TierWacht {
+		return false, ErrPending // decide the open approval instead
+	}
+	if cur == TierLid && tier != TierLid {
+		lids, err := otherLids(ctx, tx, m.Workspace.ID, id)
+		if err != nil {
+			return false, err
+		}
+		if len(lids) == 0 {
+			return false, ErrLastLid
+		}
+	}
+	if tierRank(tier) > tierRank(cur) {
+		lids, err := otherLids(ctx, tx, m.Workspace.ID, m.ID, id)
+		if err != nil {
+			return false, err
+		}
+		if len(lids) > 0 {
+			if _, err := askTier(ctx, tx, m.Workspace.ID, id, tier, m.ID, false); err != nil {
+				return false, err
+			}
+			return true, tx.Commit()
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, tier, id); err != nil {
+		return false, err
+	}
+	// A lower tier (or the same) settles an open raise of this member.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tier_requests WHERE member_id = ?`, id); err != nil {
+		return false, err
+	}
+	return false, tx.Commit()
+}
+
+// DecideTier approves or rejects request id. A lid other than the asker and
+// the member decides; the asker may withdraw (approve = false). Rejecting a
+// joining member's request takes them out of the band again (removed = true).
+func (s *Store) DecideTier(ctx context.Context, m Member, id int64, approve bool) (req TierRequest, removed bool, err error) {
+	req, err = s.tierRequest(ctx, m.Workspace.ID, id)
+	if err != nil {
+		return req, false, err
+	}
+	tier, err := s.MemberTier(ctx, m)
+	if err != nil {
+		return req, false, err
+	}
+	decider := tier == TierLid && req.AskedBy != m.ID && req.Member != m.ID
+	withdraw := !approve && req.AskedBy == m.ID
+	if !decider && !withdraw {
+		return req, false, ErrForbidden
+	}
+	if !approve && req.Joining {
+		if err := s.RemoveMember(ctx, m.Workspace.ID, req.Member); err != nil {
+			return req, false, err
+		}
+		return req, true, nil // the request went with the member (cascade)
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return req, false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `DELETE FROM tier_requests WHERE id = ?`, id)
+	if err != nil {
+		return req, false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return req, false, ErrNotFound
+	}
+	if approve {
+		if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ? AND removed_at IS NULL`, req.Tier, req.Member); err != nil {
+			return req, false, err
+		}
+	}
+	return req, false, tx.Commit()
+}
+
+// SetForAanhang marks a published take for aanhang (or not).
+func (s *Store) SetForAanhang(ctx context.Context, ws, id int64, on bool) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET for_aanhang = ? WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND visibility = 'band' AND parent_id IS NULL`, on, ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// LidCount: the band's lids (a one-lid band approves alone).
+func (s *Store) LidCount(ctx context.Context, ws int64) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid'`, ws).Scan(&n)
+	return n, err
+}

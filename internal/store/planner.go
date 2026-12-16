@@ -61,7 +61,9 @@ type Event struct {
 	Note        string `json:"note"`
 	Setlist     int64  `json:"setlist,omitempty"`
 	SetlistName string `json:"setlist_name,omitempty"`
-	CreatedBy   string `json:"created_by"`
+	// SetlistTitles: the linked setlist's song titles (aanhang's planner only, tiers.go).
+	SetlistTitles []string `json:"setlist_titles,omitempty"`
+	CreatedBy     string   `json:"created_by"`
 	Rev         int64  `json:"rev"`
 	UpdatedAt   int64  `json:"updated_at"`
 }
@@ -226,6 +228,18 @@ func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
 	var n int
 	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
 		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
+	return n, err
+}
+
+// UnseenGigs: Unseen for aanhang, who see only gigs change.
+func (s *Store) UnseenGigs(ctx context.Context, m Member) (int, error) {
+	since, err := s.lastSeen(ctx, m.ID)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
+		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL AND c.event_kind = 'optreden'`, m.Workspace.ID, m.ID, since).Scan(&n)
 	return n, err
 }
 

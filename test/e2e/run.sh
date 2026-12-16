@@ -49,6 +49,8 @@ node test/e2e/search.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-
 review="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Reviewband)"
 other="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Andereband)"
 node test/e2e/review.mjs "$base" "$review" "$other"
+# Membership tiers: aanhang, invaller, approvals by a second lid (DESIGN §10).
+node test/e2e/tiers.mjs "$base" "$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Tierband)"
 # One person in several bands, and signing in by code (docs/BANDS.md).
 b1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Wolven)"
 b2="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Koperkapel)"

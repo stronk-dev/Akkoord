@@ -18,7 +18,7 @@
 // Bodies are plain text: convtext.ts escapes them. Who may read what is
 // decided on the server (Store.CanSeeConversation).
 
-import { esc, api, app, owner, toast, copy, onCtx, ctxMenu, nav, type CtxItem } from './core.ts';
+import { esc, api, app, owner, toast, copy, onCtx, ctxMenu, nav, full, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
@@ -143,7 +143,7 @@ class View implements ConvView {
   }
 
   shell() {
-    const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang';
+    const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang' && full(); // aanhang cards nothing
     const draft = (() => { try { return localStorage.getItem(this.draftKey) ?? '' } catch { return '' } })();
     this.el.innerHTML = `<div class="cv" data-conv="${c.id}">
       <div class="cvtop"></div>
@@ -403,7 +403,7 @@ class View implements ConvView {
     if (en > s && !/^https?:\/\//i.test(ta.value.slice(s, en))) { e.preventDefault(); this.apply(ta, linkSel(ta.value, s, en, t)); return }
     // An app link becomes a card preview (an unfurl); the link text stays.
     const ref = cardFromHref(t, location.origin);
-    if (ref && !this.card && this.info?.scope !== 'aanhang') this.attach(ref);
+    if (ref && !this.card && this.info?.scope !== 'aanhang' && full()) this.attach(ref);
   }
 
   async attach(ref: CardRef, label?: string) {

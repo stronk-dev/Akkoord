@@ -3,7 +3,7 @@
 // joining another one with a code, the read-only agenda over all bands,
 // linking two accounts, and copying a song to another band of yours.
 
-import { $, esc, api, app, band, ctxMenu, toast, mascot, account, setSetting, type CtxItem, type MyBand } from './core.ts';
+import { $, esc, api, app, band, ctxMenu, toast, mascot, account, setSetting, TIER_NAME, type CtxItem, type MyBand } from './core.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
@@ -35,6 +35,8 @@ function style() { if (styled) return; styled = true; const s = document.createE
 
 export const bands = (): MyBand[] => app.me?.bands ?? [];
 export const otherBands = () => bands().filter(b => b.slug !== band());
+/** Bands a song may be copied to: where I see songs (lid or invaller; the server checks too). */
+export const copyTargets = () => otherBands().filter(b => !b.tier || b.tier === 'lid' || b.tier === 'invaller');
 const mark = (b: MyBand, s = 22) => b.logo
   ? `<img class="bmark" src="/api/b/${esc(b.slug)}/band/logo?v=${b.logo}" alt="" style="--s:${s}px">`
   : `<span class="bmark" style="--s:${s}px" aria-hidden="true">${esc((b.name.trim()[0] ?? '?').toLocaleUpperCase('nl'))}</span>`;
@@ -66,7 +68,7 @@ export function bandMenu(anchor: HTMLElement) {
   const items: CtxItem[] = [{ label: 'Mijn bands' }];
   bands().forEach((b, i) => items.push({
     label: b.name, icon: b.slug === band() ? 'check' : 'users', on: b.slug === band(),
-    hint: [b.unread ? `${b.unread} ongelezen` : '', i < 9 ? `Alt+${i + 1}` : ''].filter(Boolean).join(' · ') || undefined,
+    hint: [b.tier && b.tier !== 'lid' ? TIER_NAME[b.tier] : '', b.unread ? `${b.unread} ongelezen` : '', i < 9 ? `Alt+${i + 1}` : ''].filter(Boolean).join(' · ') || undefined,
     run: () => { if (b.slug !== band()) switchTo(b.slug) },
   }));
   items.push('-',
@@ -219,7 +221,7 @@ export { rightsOnce };
 
 /** Menu items "Kopie naar <band>" for a band song. */
 export function copyItems(songId: number): CtxItem[] {
-  return otherBands().map(b => ({ label: `Kopie naar ${b.name}`, icon: 'copy', hint: 'Een eigen kopie met eigen geschiedenis', run: () => copySong(songId, b) }));
+  return copyTargets().map(b => ({ label: `Kopie naar ${b.name}`, icon: 'copy', hint: 'Een eigen kopie met eigen geschiedenis', run: () => copySong(songId, b) }));
 }
 async function copySong(id: number, to: MyBand) {
   if (!(await rightsOnce())) return;

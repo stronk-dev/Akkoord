@@ -8,9 +8,11 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number }
+/** Membership tier in a band (docs/DESIGN.md §10 Tiers): wacht = joined, waiting for a second lid's OK. */
+export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht';
+export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
-  account?: number; bands?: MyBand[]; instrument?: string }
+  account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -217,6 +219,20 @@ export const onBandLost = (f: typeof lostHook) => { lostHook = f };
 function bandLost(slug: string) { lostHook(slug) }
 /** me: logged in/out or renamed; profile: my avatar or roles changed; band: the band's profile changed. */
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
+/** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
+export const tier = (): Tier => app.me?.tier ?? 'lid';
+/** Lid or invaller: sees the band's songs, setlists, rehearsals and practice. The server enforces it; this only keeps the UI from asking. */
+export const full = () => tier() === 'lid' || tier() === 'invaller';
+export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring' };
+export const TIER_HINT: Record<Tier, string> = {
+  lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',
+  invaller: 'Speelt mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.',
+  aanhang: 'Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.',
+  wacht: 'Nog niet binnen: een tweede lid moet het goedkeuren.',
+};
+/** A small pill with the tier (lid only when asked: it is the normal case). */
+export const tierPill = (t: Tier | undefined, always = false) => !t || (t === 'lid' && !always) ? '' :
+  `<span class="tierpill t-${t}" data-tip="${esc(TIER_HINT[t])}">${esc(TIER_NAME[t])}</span>`;
 export function removeStored(key: string) { try { localStorage.removeItem(key) } catch { /* storage disabled */ } }
 type Ev = 'me' | 'settings' | 'route' | 'profile' | 'band';
 const subs: Record<string, Array<() => void>> = {};

@@ -21,12 +21,13 @@ type MyBand struct {
 	Member     int64  `json:"member"`
 	Instrument string `json:"instrument,omitempty"` // this band's instrument ('' = the account's)
 	Unread     int    `json:"unread"`               // unread notices in this band
+	Tier       string `json:"tier"`                 // my tier there (lid | invaller | aanhang | wacht)
 }
 
 // Bands lists the account's bands, oldest membership first.
 func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), coalesce(l.updated_at, 0), m.id, m.instrument,
-		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL)
+		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL), m.tier
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id LEFT JOIN workspace_logos l ON l.workspace_id = w.id
 		WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
 	if err != nil {
@@ -36,7 +37,7 @@ func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	out := []MyBand{}
 	for rows.Next() {
 		var b MyBand
-		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Logo, &b.Member, &b.Instrument, &b.Unread); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Logo, &b.Member, &b.Instrument, &b.Unread, &b.Tier); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
@@ -46,7 +47,7 @@ func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
 
 // AccountMembers returns the account's active members, each with its band.
 func (s *Store) AccountMembers(ctx context.Context, acct int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, '') FROM members m
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier FROM members m
 		JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
 	if err != nil {
 		return nil, err
@@ -55,7 +56,7 @@ func (s *Store) AccountMembers(ctx context.Context, acct int64) ([]Member, error
 	var out []Member
 	for rows.Next() {
 		m := Member{Account: acct}
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -144,7 +145,7 @@ func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]My
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, '')
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
-		WHERE e.day BETWEEN ? AND ? ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
+		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden') ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
 	if err != nil {
 		return nil, err
 	}
