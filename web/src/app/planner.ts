@@ -73,7 +73,7 @@ const MOVES: Record<EvState, [EvState, string, string][]> = {
   bevestigd: [['optie', 'Terug naar optie', 'Toch nog niet zeker'], ['geschrapt', 'Schrappen', 'Gaat niet door (blijft zichtbaar)']],
   geschrapt: [['voorstel', 'Terughalen', 'Weer als voorstel']],
 };
-const busyHtml = (bs: Busy[]) => 'Bezet bij ' + bs.map(b => `<a href="/overleg/band/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ');
+const busyHtml = (bs: Busy[]) => 'Bezet bij ' + bs.map(b => `<a href="/scene/bands/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ');
 const busyText = (bs: Busy[]) => 'bezet bij ' + bs.map(b => b.name + (b.state === 'optie' ? ' (optie)' : '')).join(' en ');
 const key = (m: number, day: string, part: Part) => `${m} ${day} ${part}`;
 const me = () => app.me?.id ?? 0;
@@ -255,7 +255,7 @@ function partHtml(day: string, part: Part) {
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.kind === 'repetitie' ? agendaSlot(e.id) : ''}
-      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button><a class="btn sm" href="/overleg/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Scene</a>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Scene</a>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
       ${e.state !== 'geschrapt' ? costsSlot(e.id) : ''}
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">

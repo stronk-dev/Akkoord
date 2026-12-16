@@ -73,7 +73,7 @@ try {
   check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-misschien').nextElementSibling.textContent.includes('Sanne')`, 8000), 'De Kraaien: Sanne is misschien, live (no reload)', await who(Kp, 'misschien'));
   const auto = await Kp.ev(`const a=document.querySelector('#inspB .plpart[data-part=avond] .plauto');return a&&{t:a.textContent,href:a.querySelector('a')?.getAttribute('href')}`);
   check(auto && auto.t.includes('automatisch') && auto.t.includes('Bezet bij De Wolven') && auto.t.includes('(optie)'), 'De Kraaien: marked automatisch · Bezet bij De Wolven (optie)', auto);
-  check(auto && auto.href === `/overleg/band/${wolvenId}`, 'De Kraaien: "De Wolven" links to the band page', auto);
+  check(auto && auto.href === `/scene/bands/${wolvenId}`, 'De Kraaien: "De Wolven" links to the band page', auto);
   const kjson = await Kp.ev(`return JSON.stringify(await (await fetch('/api/planner?from=2027-03-01&to=2027-03-31')).json())`);
   const ktext = (await Kp.ev(`return document.body.textContent`)) + kjson;
   check(!ktext.includes('Paradiso') && !ktext.includes('21:00') && !kjson.includes('optreden'), 'privacy: no venue, time or kind from De Wolven in De Kraaien', ['Paradiso','21:00','optreden'].filter(w=>ktext.includes(w)).map(w=>{const i=ktext.indexOf(w);return w+' @ '+ktext.slice(Math.max(0,i-120),i+60)}));
@@ -123,7 +123,7 @@ try {
 
   // ---------- Kanaal aanvragen from the band page ----------
   await Kp.ev(`document.querySelector('#inspB .plpart[data-part=avond] .plauto a').click()`);
-  check(await Kp.until(`return /\\/overleg\\/band\\/${wolvenId}$/.test(location.pathname)&&document.getElementById('tCardName')?.textContent==='De Wolven'`, 8000), 'the link opens De Wolven\'s page', await Kp.ev(`return location.pathname`));
+  check(await Kp.until(`return /\\/scene\\/bands\\/${wolvenId}$/.test(location.pathname)&&document.getElementById('tCardName')?.textContent==='De Wolven'`, 8000), 'the link opens De Wolven\'s page', await Kp.ev(`return location.pathname`));
   check(await Kp.ev(`return document.querySelector('.tkcard').textContent.includes('speelt ook in De Wolven')`), 'band page: says why you see it (a shared member)');
   await Kp.click('#tCardConnect');
   await Kp.until(`return !!document.querySelector('.tkask input')`);
@@ -133,7 +133,7 @@ try {
   const req = (await call(L, 'GET', `/api/b/${W}/connections`)).j.find(c => c.incoming && c.from_name === 'De Kraaien');
   check(!!req, 'De Wolven got the request', req);
   await call(L, 'POST', `/api/b/${W}/connections/${req.id}`, { accept: true });
-  await Kp.go(`/b/${K}/overleg/band/${wolvenId}`);
+  await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`return document.querySelector('.tkcard a[href^="/overleg/ruimte/"]')?.textContent.includes('gedeelde ruimte')`), 'accepted: the band page leads to the shared space');
 
   // ---------- Mijn agenda: the clash ----------
@@ -158,7 +158,7 @@ try {
   await openDay(L, DAY);
   check(await L.until(`const b=[...document.querySelectorAll('#inspB .plmoves button')];const w=document.documentElement.clientWidth;return b.length>=2&&b.every(x=>{const r=x.getBoundingClientRect();return r.right<=w+1&&r.height>=34})`), 'phone: state buttons fit and are touch sized');
   check(await L.ev(`return document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: no sideways scroll');
-  await Kp.go(`/b/${K}/overleg/band/${wolvenId}`);
+  await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`const h=document.getElementById('tCardName');return h&&h.getBoundingClientRect().width>0&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: the band page fits');
   if (process.env.SHOTS) { await L.shot(`${process.env.SHOTS}/avail-states-phone.png`); await Kp.shot(`${process.env.SHOTS}/avail-card-phone.png`) }
 } catch (e) { finish(e) }

@@ -1,11 +1,11 @@
-// The scene (Overleg → Scene): the hub agenda of events bands share beyond
+// The scene (the Scene rail item, sceneview.ts): the hub agenda of events bands share beyond
 // themselves, and an event's page with RSVPs; for an open jam also signups
 // per instrument, the voted song pool (chords + scat), the suggested
 // line-up and the night's takes. The server trims everything to the viewer
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, toast, inspector, tier, full } from './core.ts';
+import { $, esc, api, toast, inspector, tier } from './core.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { switchTo } from './bands.ts';
@@ -13,7 +13,6 @@ import { showScat, type Scat } from './scat.ts';
 import { reportButton } from './report.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { samenHtml, samenClick, playedHint, type Samen } from './samen.ts';
-import { sceneTabs } from './prikbord.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -73,11 +72,11 @@ function css() {
 const dayOf = (d: string) => new Date(d + 'T12:00');
 const longDay = (d: string) => dayOf(d).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 const when = (e: Ev) => `${longDay(e.day)}, ${PART_NL[e.part] ?? e.part}${e.start ? ` ${e.start}` : ''}`;
-const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" ${href === '/overleg' ? 'data-a="side" ' : ''}aria-label="${esc(label)}">${icon('back')}</a>`;
+const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" aria-label="${esc(label)}">${icon('back')}</a>`;
 
 let kindFilter = '', regionFilter = '';
 
-/** Draw the scene route into Overleg's main pane. */
+/** Draw the scene route into Scene's pane. */
 export async function showScene(main: HTMLElement, r: SceneRoute) {
   css();
   if (r.kind === 'scene') return showAgenda(main);
@@ -93,7 +92,7 @@ async function showAgenda(main: HTMLElement) {
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter));
     const followed = shown.filter(i => i.followed), rest = shown.filter(i => !i.followed);
-    const li = (i: Item) => `<li><a href="/overleg/scene/${i.id}" data-ev="${i.id}">
+    const li = (i: Item) => `<li><a href="/scene/${i.id}" data-ev="${i.id}">
       <span class="scdate"><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
       <span><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><br><span class="small">${esc([longDay(i.day) + (i.start ? ' ' + i.start : ''), i.region_name || i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span></span>
       <span class="small">${i.mine ? `<span class="scpill ${i.mine === 'going' ? 'going' : ''}">${esc(i.mine === 'going' ? 'Je gaat' : i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span> ` : ''}${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></a></li>`;
@@ -102,8 +101,7 @@ async function showAgenda(main: HTMLElement) {
       + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de planner.'}</p>` : '');
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
   };
-  main.innerHTML = `<header>${back('/overleg', 'Terug naar kanalen')}${icon('calendar')}<h2>Scene-agenda</h2></header>
-    ${full() ? sceneTabs('agenda') : ''}
+  main.innerHTML = `<header>${icon('calendar')}<h2>Scene-agenda</h2></header>
     <div class="tkpanel scwrap" id="scAgenda">
       <p class="small">Wat bands op deze server delen: optredens, open jams en open repetities. Alleen voor wie is ingelogd. Bands die je volgt staan bovenaan; niemand ziet wie wie volgt.</p>
       <div class="scfilter" role="group" aria-label="Soort">
@@ -130,13 +128,13 @@ let cur: Page | null = null;
 async function showEvent(main: HTMLElement, id: number) {
   const [r] = await Promise.all([api<Page>('GET', `/api/scene/events/${id}`, undefined, true), loadRegions()]);
   if (!r.ok) {
-    main.innerHTML = `<header>${back('/overleg/scene', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    main.innerHTML = `<header>${back('/scene', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
   }
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
-  main.innerHTML = `<header>${back('/overleg/scene', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
+  main.innerHTML = `<header>${back('/scene', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
       <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
@@ -277,7 +275,7 @@ async function loadOwnSongs() {
 }
 
 const evPath = (sub = '') => `/api/scene/events/${cur!.event.id}${sub}`;
-const redraw = () => { const m = document.querySelector<HTMLElement>('#vTalk .tkmain'); if (m && cur) showEvent(m, cur.event.id) };
+const redraw = () => { const m = document.getElementById('scMain'); if (m && cur) showEvent(m, cur.event.id) };
 const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? 'De host heeft je afgemeld.' : r.j?.rules ? 'Vink eerst de huisregels aan.' : r.j?.category ? 'Meespelen kan als lid of invaller van een band, op een aangeboden instrument.'
   : r.j?.limit ? 'Je hebt al 3 stemmen.' : r.j?.hub_state ? 'Eerst bevestigen in de planner; dan pas de scene.' : r.j?.blocked ? 'Dat kan niet bij dit evenement.' : 'Dat lukte niet.', 4000, 'shake');
 
@@ -292,7 +290,7 @@ async function click(e: MouseEvent) {
       if (r.ok) { toast(p.followed ? `Je volgt ${p.event.band_name} niet meer.` : `Je volgt ${p.event.band_name}. Nieuwe evenementen komen in je weekoverzicht.`, 3000, 'nod'); redraw() }
       return;
     }
-    case 'tohost': switchTo(p.host_slug!, `/overleg/scene/${p.event.id}`); return;
+    case 'tohost': switchTo(p.host_slug!, `/scene/${p.event.id}`); return;
     case 'cancel': { const r = await api('DELETE', evPath('/rsvp')); if (!r.ok) failed(r); redraw(); return }
     case 'vote': {
       const on = b.getAttribute('aria-pressed') !== 'true';
@@ -401,14 +399,9 @@ async function submit(e: SubmitEvent) {
   }
 }
 
-/** Overleg's side list: the Scene section. */
-export const sceneSide = (on: 'agenda' | 'prikbord' | '') => `<h4>Scene</h4>
-  <a class="tch${on === 'agenda' ? ' on' : ''}" href="/overleg/scene" id="tScene">${icon('calendar')}<span class="grow">Scene-agenda</span></a>
-  ${full() ? `<a class="tch${on === 'prikbord' ? ' on' : ''}" href="/overleg/prikbord" id="tPrikbord">${icon('flag')}<span class="grow">Prikbord</span></a>` : ''}`;
-
 /** Live: an event page that changed reloads (unless someone is typing in it). */
 export function sceneLive(path: string | undefined) {
   if (!cur || !path || path !== `/api/scene/events/${cur.event.id}`) return;
   const typing = (document.activeElement as HTMLElement | null)?.closest('#scEvent form');
-  if (!typing && $('vTalk').classList.contains('active') && document.getElementById('scEvent')) redraw();
+  if (!typing && $('vScene').classList.contains('active') && document.getElementById('scEvent')) redraw();
 }

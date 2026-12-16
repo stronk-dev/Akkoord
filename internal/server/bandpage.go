@@ -13,7 +13,7 @@ import (
 )
 
 // The band page, signed in (DESIGN §6.6, docs/SOCIAL.md §6). A lid edits it
-// in Band → Profiel; other signed-in bands see it on /overleg/band/{id}.
+// in Band → Profiel; other signed-in bands see it on /scene/bands/{id}.
 //
 //	GET /api/band/page                   the editor: page, gigs, the takes on the page, names, whether a public page may be on
 //	GET /api/band/page/takes?q=&limit=   the take picker: the band's published takes matching q, newest first (lid)

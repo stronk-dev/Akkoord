@@ -1,6 +1,6 @@
 // The Muzikantkaart (DESIGN §6.6, docs/social/01 §2.4): one per account, off
 // by default, edited in Ik → Muzikantkaart (/ik/muzikantkaart). Others who
-// are signed in see it in social places (Bands zoeken → Muzikanten, and any
+// are signed in see it in social places (Scene → Muzikanten, and any
 // place that calls musicianCard). Initials of the chosen name, or with
 // "Foto tonen" the member picture of the first band on the card (served by a
 // card-scoped route, never an account-level picture); other bands only when ticked.
@@ -23,7 +23,7 @@ export function musicianCard(c: PublicCard) {
     : `<span class="av mkav" aria-hidden="true" style="--s:40px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>`}
     <span class="grow"><b>${esc(c.name)}</b>${c.mine ? ' <span class="small">(jij)</span>' : ''}${playedHint(c.played_with)}${facts ? `<br><span class="small">${esc(facts)}</span>` : ''}
     ${c.availability ? `<br><span class="small">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<br><span class="small">${esc(c.about)}</span>` : ''}
-    ${c.bands.length ? `<br><span class="small">Speelt in ${c.bands.map(b => `<a href="/overleg/band/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine ? '' : `<span class="acts">${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
+    ${c.bands.length ? `<br><span class="small">Speelt in ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine ? '' : `<span class="acts">${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
 }
 
 /** The list for a social place: every card that is on. */
@@ -42,7 +42,7 @@ export async function showCardEditor() {
   if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">De Muzikantkaart is er voor leden en invallers.</p>'; return }
   const c = r.j.card, bands = r.j.bands;
   el.innerHTML = `<h2>Muzikantkaart</h2>
-    <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem, bijvoorbeeld onder Bands zoeken. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
+    <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
       <div class="field-pair">

@@ -337,6 +337,7 @@ internal/store/muzikant.go      profile samenspelen
 
 # ---- social events and open jams ----------------------------------------------
 web/src/app/scene.ts            jam wbw samenspelen prikbord
+web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review
 internal/server/social.go       jam samenspelen
 internal/store/social.go        jam notify samenspelen prikbord
 internal/server/samen.go        samenspelen

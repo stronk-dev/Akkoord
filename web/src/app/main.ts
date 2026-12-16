@@ -25,14 +25,15 @@ import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
 import { showAfscheid } from './lineup.ts';
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
+import { showSceneView, scenePath } from './sceneview.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 import { initNotify } from './notify.ts';
 import { initSearch } from './search.ts';
@@ -44,6 +45,9 @@ import { refusedText } from './badges.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route() {
+  // The scene left Overleg (16 Dec 2026): its old paths open their new place.
+  const moved = scenePath(here());
+  if (moved) history.replaceState(null, '', moved + location.search + location.hash);
   const p = here();
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
   if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
@@ -59,6 +63,7 @@ async function route() {
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|instellingen|pot))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
   else if ((m = /^\/ik(?:\/(instellingen|account|agenda|privacy|muzikantkaart|wiebetaaldwat))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
+  else if (/^\/scene(?:\/.*)?$/.test(p)) v = 'scene';
   else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
   else if (/^\/afscheid\/?$/.test(p)) v = 'afscheid';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
@@ -84,7 +89,7 @@ async function route() {
     if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('railMore').classList.toggle('on', ['oefenen','overleg','grepen','band','ik'].includes(v));
+  $('railMore').classList.toggle('on', ['oefenen','overleg','scene','grepen','band','ik'].includes(v));
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
@@ -99,6 +104,7 @@ async function route() {
   if (v === 'band') showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
   if (v === 'overleg') await showTalk();
+  if (v === 'scene') await showSceneView();
   if (v === 'agenda') await showAgenda();
   if (v === 'wacht') await showWait();
   if (v === 'afscheid') await showAfscheid();
@@ -329,7 +335,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|scene|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?)/.test(h)) return;
   e.preventDefault();
   if (here() !== h) history.pushState(null, '', h);
   route();

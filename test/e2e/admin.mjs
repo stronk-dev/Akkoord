@@ -203,9 +203,9 @@ try {
   check(await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('De Nieuwe'));return c&&!!c.querySelector('[data-badge=officieel]')`), 'badge: De Nieuwe shows Officieel in Beheer → Bands');
   const nieuweId = (await call(A, 'GET', '/api/admin/bands')).j.find(b => b.name === 'De Nieuwe').id;
   await B.send('Page.bringToFront');
-  await B.go('/overleg/banden');
+  await B.go('/scene/bands');
   check(await B.until(`const li=[...document.querySelectorAll('#tDir li')].find(l=>l.textContent.includes('De Nieuwe'));return li&&li.querySelector('[data-badge=officieel]')?.textContent.includes('Officieel')`), 'badge: Officieel in the directory');
-  await B.go('/overleg/band/' + nieuweId);
+  await B.go('/scene/bands/' + nieuweId);
   check(await B.until(`return document.querySelector('#tCardBadges [data-badge=officieel]')?.textContent.includes('Officieel')`), 'badge: Officieel on the band page');
   check((await call(B, 'GET', '/api/directory')).j.find(p => p.name === 'De Nieuwe')?.badges?.[0]?.key === 'officieel', 'badge: in the directory JSON');
 
