@@ -34,6 +34,10 @@ type Notice struct {
 	RecName    string   `json:"rec_name,omitempty"`  // comment: the take's name; takes: what the batch was (setlist, event or day)
 	Day        string   `json:"day,omitempty"`       // takes: the day played
 	At2        *float64 `json:"t,omitempty"`         // comment: its time in the take
+	Request    int64    `json:"request,omitempty"`   // approval: the tier request
+	Subject    string   `json:"subject,omitempty"`   // approval: who would get the tier
+	Tier       string   `json:"tier,omitempty"`      // approval: which tier
+	Joining    bool     `json:"joining,omitempty"`   // approval: a new member waiting to get in
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -46,9 +50,10 @@ func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int
 	s.DB.ExecContext(ctx, `INSERT INTO notices(`+strings.Join(cols, ",")+`) VALUES (`+strings.Join(ph, ",")+`)`, args...)
 }
 
-// notifyWorkspace notifies every active member of band ws.
+// notifyWorkspace notifies every active lid and invaller of band ws (spaces
+// and connections between bands are not aanhang's business).
 func (s *Store) notifyWorkspace(ctx context.Context, ws int64, kind string, by int64, refs map[string]int64) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL`, ws)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller')`, ws)
 	if err != nil {
 		return
 	}
@@ -145,7 +150,7 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0),
-		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.batch_id, 0), coalesce(n.recording_id, 0), msg.at
+		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.batch_id, 0), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0)
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id
 		LEFT JOIN band_connections bc ON bc.id = n.connection_id LEFT JOIN workspaces fw ON fw.id = bc.from_ws
@@ -160,7 +165,7 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		var from string
 		var atMS sql.NullFloat64
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.By, &n.Band, &n.Conv, &n.Space, &n.SpaceName, &n.Message, &n.Excerpt, &del,
-			&n.Connection, &n.State, &from, &n.Batch, &n.Recording, &atMS); err != nil {
+			&n.Connection, &n.State, &from, &n.Batch, &n.Recording, &atMS, &n.Request); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -183,8 +188,22 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	tier, err := s.MemberTier(ctx, m)
+	if err != nil {
+		return nil, err
+	}
 	out := []Notice{}
 	for _, n := range all {
+		if !Full(tier) && (n.Space != 0 || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "takes" && tier != TierAanhang) {
+			continue // spaces and band connections are lid + invaller business
+		}
+		if n.Kind == "approval" {
+			q, err := s.tierRequest(ctx, m.Workspace.ID, n.Request)
+			if err != nil || tier != TierLid || q.AskedBy == m.ID || q.Member == m.ID {
+				continue // decided, withdrawn, or no longer mine to decide
+			}
+			n.Subject, n.Tier, n.Joining = q.Name, q.Tier, q.Joining
+		}
 		if n.Conv != 0 {
 			c, err := s.Conv(ctx, m, n.Conv)
 			if err != nil {
@@ -210,7 +229,10 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		}
 		if n.Kind == "comment" {
 			r, err := s.Recording(ctx, m.Workspace.ID, n.Recording)
-			if err != nil || !r.VisibleTo(m.ID) {
+			if err != nil {
+				continue
+			}
+			if ok, err := s.CanSee(ctx, m.Workspace.ID, r, m.ID); err != nil || !ok {
 				continue
 			}
 			n.RecName = r.Name
@@ -246,7 +268,7 @@ func (s *Store) SeenConvNotices(ctx context.Context, m Member, conv int64) error
 // NotifyBatch tells every member of band ws but the uploader that a batch of
 // takes was published (one notice per batch). Returns who got one.
 func (s *Store) NotifyBatch(ctx context.Context, ws, uploader, batch int64) []int64 {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND id != ?`, ws, uploader)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND id != ? AND tier IN ('lid', 'invaller')`, ws, uploader)
 	if err != nil {
 		return nil
 	}

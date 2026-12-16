@@ -18,8 +18,8 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
-import { originLine, otherBands, copyItems, copyMenu } from './bands.ts';
-import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, type CtxItem } from './core.ts';
+import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
+import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -474,7 +474,7 @@ function drawList() {
 }
 
 async function refreshList() {
-  if (!app.me) { band = []; drawList(); return }
+  if (!app.me || !full()) { band = []; drawList(); return } // aanhang never asks for songs (the server would refuse)
   const r = await api<Info[]>('GET', '/api/songs');
   if (r.ok) { band = r.j; drawList(); drawHead() }
 }
@@ -1098,7 +1098,7 @@ function infoPanel() {
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
     ${isBand && cur?.kind === 'band' ? (i => originLine(i?.origin, i?.origin_at))(band.find(x => x.id === (cur as { id: number }).id)) : ''}
-    ${isBand && otherBands().length ? `<div class="row">${otherBands().map(o => `<button data-a="copyto" data-to="${esc(o.slug)}">${icon('copy')} Kopie naar ${esc(o.name)}</button>`).join('')}</div><p class="small">Een eigen kopie voor die band, met eigen geschiedenis. Wijzigingen hier gaan niet mee.</p>` : ''}
+    ${isBand && copyTargets().length ? `<div class="row">${copyTargets().map(o => `<button data-a="copyto" data-to="${esc(o.slug)}">${icon('copy')} Kopie naar ${esc(o.name)}</button>`).join('')}</div><p class="small">Een eigen kopie voor die band, met eigen geschiedenis. Wijzigingen hier gaan niet mee.</p>` : ''}
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
@@ -1115,7 +1115,7 @@ function infoPanel() {
     if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
-    if (t.dataset.a === 'copyto' && cur.kind === 'band') { const it = copyItems(cur.id).find((_, i) => otherBands()[i].slug === t.dataset.to); if (it && it !== '-' && it.run) it.run(); return }
+    if (t.dataset.a === 'copyto' && cur.kind === 'band') { const it = copyItems(cur.id).find((_, i) => copyTargets()[i].slug === t.dataset.to); if (it && it !== '-' && it.run) it.run(); return }
     if (chordProAction(t.dataset.a, src().value, create)) return;
     if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value); return }
     if (t.dataset.a === 'toband' && cur.kind === 'local') {

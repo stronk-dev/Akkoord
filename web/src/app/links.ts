@@ -1,10 +1,15 @@
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
 // Bandinstellingen lists the active links; Ik → Account pairs your own devices.
-import { $, api, app, arm, copy, esc, on, toast, onCtx } from './core.ts';
+import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
 import { pairCode, grouped } from './login.ts';
 
-interface Request { id: number; device: boolean; name: string; check: string; expires: number }
+interface Request { id: number; device: boolean; name: string; check: string; expires: number; tier?: Tier }
+/** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
+export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; at: number; can_decide: boolean; mine: boolean }
+let approvalList: Approval[] = [];
+/** The open approvals as last loaded (Leden marks the members they are about). */
+export const openApprovals = () => approvalList;
 interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
 const types = { device: 'Apparaat', invite: 'Uitnodiging', direct: 'Directe toegang', share: 'Collectie', scat: 'Zonder tekst' };
 const time = (sec: number) => new Date(sec * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -48,11 +53,13 @@ export async function refreshAccess() {
   const who = app.me;
   if (!who) return;
   const seq = ++current;
-  const r = await api<Request[]>('GET', '/api/requests');
+  const [r, ap] = await Promise.all([api<Request[]>('GET', '/api/requests'), api<Approval[]>('GET', '/api/approvals')]);
   if (seq !== current || app.me?.id !== who.id || !r.ok) return;
+  if (ap.ok) approvalList = ap.j;
+  const decide = approvalList.filter(a => a.can_decide).length;
   const badge = $('requestBadge');
-  badge.hidden = !r.j.length;
-  badge.textContent = String(r.j.length);
+  badge.hidden = !(r.j.length + decide);
+  badge.textContent = String(r.j.length + decide);
   const ids = r.j.map(v => v.id).join(',');
   const dev = r.j.filter(q => q.device), join = r.j.filter(q => !q.device);
   if (ids && ids !== last && !(dev.length ? mine() : open()))
@@ -62,7 +69,7 @@ export async function refreshAccess() {
     if (!box) return;
     box.hidden = !qs.length;
     changed(box, qs.length ? `<h3>${title}</h3><p class="small">Vergelijk het nummer met de aanvrager. Alleen bij hetzelfde nummer geef je toegang.</p>` + qs.map(q =>
-      `<div class="grant"><div><b>${q.device ? 'Je eigen apparaat koppelen' : esc(q.name) + ' wil meespelen'}</b>
+      `<div class="grant"><div><b>${q.device ? 'Je eigen apparaat koppelen' : esc(q.name) + (q.tier && q.tier !== 'lid' ? ` wil erbij als ${TIER_NAME[q.tier].toLowerCase()}` : ' wil meespelen')}</b>
         <span class="small">Geldig tot ${time(q.expires)}</span></div><strong class="plate">${esc(q.check)}</strong>
         <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? 'Koppelen' : 'Toelaten'}</button>
         <button data-deny="${q.id}">Weigeren</button></div></div>`).join('') : '');
@@ -70,8 +77,10 @@ export async function refreshAccess() {
   if (mine()) render(document.getElementById('devRequests'), dev, 'Apparaat koppelen');
   if (!open()) return;
   render(document.getElementById('requests'), join, 'Aanvragen');
+  renderApprovals(document.getElementById('approvals'));
   const n = document.getElementById('bReqN');
-  if (n) { n.hidden = !join.length; n.textContent = String(join.length) }
+  if (n) { n.hidden = !(join.length + decide); n.textContent = String(join.length + decide) }
+  if (tier() !== 'lid') return; // links are band management
   const links = await api<Link[]>('GET', '/api/links');
   const list = document.getElementById('activeLinks');
   if (seq !== current || app.me?.id !== who.id || !list || !links.ok) return;
@@ -89,10 +98,27 @@ export async function refreshAccess() {
     <button class="sm" data-revoke="${esc(l.ref)}">Intrekken</button></div>`).join('') || '<span class="small">Geen actieve links.</span>');
 }
 
+/** Goedkeuren / Afwijzen of a tier (a new member waiting, or a raise). */
+function renderApprovals(box: HTMLElement | null) {
+  if (!box) return;
+  const qs = approvalList;
+  box.hidden = !qs.length;
+  changed(box, qs.length ? `<h3>Wacht op goedkeuring</h3>
+    <p class="small">Invaller of lid worden vraagt het akkoord van een tweede lid: niet degene die het vroeg.</p>` + qs.map(q =>
+    `<div class="grant" data-approval="${q.id}"><div><b>${esc(q.name)} ${q.joining ? 'wil erbij als' : 'van ' + esc(TIER_NAME[q.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[q.tier].toLowerCase())}</b>
+      <span class="small">${q.asker ? 'Gevraagd door ' + (q.mine ? 'jou' : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
+      <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">Goedkeuren</button><button data-treject="${q.id}">Afwijzen</button>`
+        : q.mine ? `<span class="small">Wacht op een ander lid.</span><button data-treject="${q.id}">Intrekken</button>` : '<span class="small">Wacht op een ander lid.</span>'}</div></div>`).join('') : '');
+}
+
+/** The tier picked for a new invite (Band → Leden). */
+const inviteTier = () => (document.querySelector<HTMLInputElement>('input[name="invTier"]:checked')?.value ?? 'lid') as Tier;
+
 async function makeLink(button: HTMLButtonElement, device: boolean) {
   const me = app.me;
   button.disabled = true;
-  const r = await api('POST', device ? '/api/devices' : '/api/invites');
+  const t = inviteTier();
+  const r = await api('POST', device ? '/api/devices' : '/api/invites', device ? undefined : { tier: t });
   button.disabled = false;
   if (!me || me.id !== app.me?.id || !button.isConnected) return;
   if (!r.ok) { toast('Link maken lukte niet.', 4000, 'shake'); return }
@@ -103,7 +129,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   holder.hidden = false;
   holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
     <span class="small">Typ deze code op je andere apparaat in het vak <b>Inloggen</b> (staat op elke pagina zolang je niet bent ingelogd). Eén keer geldig, 5 minuten. Je komt daar binnen in al je bands.</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
-    <span class="small">14 dagen geldig. Een bandlid moet elke aanvraag goedkeuren.</span>`) + `
+    <span class="small">Uitnodiging als <b>${esc(TIER_NAME[t].toLowerCase())}</b>. 14 dagen geldig. Een lid laat elke aanvraag toe door het nummer te vergelijken${t === 'aanhang' ? '' : '; daarna keurt een tweede lid het goed (in een band met één lid ben jij dat)'}.</span>`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : 'Link kopiëren'}</button>
     <span class="small">Kenmerk ${esc(r.j.ref.slice(0, 4))}</span></div>`;
@@ -125,7 +151,9 @@ function revoke(b: HTMLElement, ref: string) {
   });
 }
 
-export function initAccess(refreshMembers: () => void) {
+let refreshMembers: () => void = () => {};
+export function initAccess(onMembers: () => void) {
+  refreshMembers = onMembers;
   const root = $('bBand');
   // Right click (long press) on a link: copy its reference, or revoke it.
   onCtx(root, t => {
@@ -146,8 +174,21 @@ export function initAccess(refreshMembers: () => void) {
   const click = async (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
-    const { allow, deny, revoke: ref, b: action } = b.dataset;
+    const { allow, deny, revoke: ref, b: action, tapprove, treject } = b.dataset;
     if (action === 'inv' || action === 'dev') return makeLink(b, action === 'dev');
+    if (tapprove || treject) {
+      const q = approvalList.find(a => a.id === +(tapprove || treject)!);
+      const go = async () => {
+        b.disabled = true;
+        const r = await api('POST', '/api/approvals/' + (tapprove || treject), { approve: !!tapprove });
+        b.disabled = false;
+        toast(!r.ok ? 'Dat lukte niet; misschien besliste een ander lid al.' : tapprove ? `${q?.name ?? 'Het lid'} is nu ${TIER_NAME[q?.tier ?? 'lid'].toLowerCase()}.`
+          : q?.mine ? 'Ingetrokken.' : q?.joining ? `${q.name} is niet toegelaten.` : 'Afgewezen.', 5000, r.ok && tapprove ? 'nod' : undefined);
+        refreshAccess(); refreshMembers();
+      };
+      if (treject && q?.joining && !q.mine) arm(b, 'Echt afwijzen?', go); else go();
+      return;
+    }
     if (allow || deny) {
       b.disabled = true;
       const r = await api('POST', '/api/requests/' + (allow || deny), { approve: !!allow });

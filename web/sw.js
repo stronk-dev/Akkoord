@@ -128,6 +128,8 @@ self.addEventListener('fetch', e => {
           if (generation !== epoch) return res;
           const next = me.workspace.id + '.' + me.id;
           if (who && who !== next) await clearBand(slug);
+          // Not (or no longer) lid or invaller here: never keep this band's songs.
+          if (me.tier && me.tier !== 'lid' && me.tier !== 'invaller') { if (who) await clearBand(slug); return res }
           // Only a signed-in member's explicit download enables private storage.
           if (who !== next && !(expected === next && req.headers.get('X-Akkoord-Download') === '1')) return res;
           const c = await caches.open(DATA);

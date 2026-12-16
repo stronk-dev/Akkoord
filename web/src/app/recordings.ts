@@ -21,7 +21,7 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, inspectorOpen, bp } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -64,6 +64,7 @@ export interface Rec {
   gain?: number; norm?: boolean; peak_ref?: number | null; // levels (the editor's Niveau)
   // a take's publish batch ("sessie"), my favourite, the band's reference for its song, edited only by its uploader and helpers
   batch?: number; faved?: boolean; reference?: boolean; read_only?: boolean;
+  aanhang?: boolean; // a take marked "Voor aanhang" (tiers: the only recordings aanhang sees)
   // a take's name, derived by the server (takename.go): its song's live title and the chapter's own title as subtitle
   song?: number; song_title?: string; subtitle?: string;
 }
@@ -872,7 +873,9 @@ function playerHtml(r: Rec) {
   if (pub.length && (r.visibility === 'band' || isMine(r))) more.push(`<button class="sm" data-a="srcdel" data-tip="De gepubliceerde nummers hebben hun eigen bestand en blijven gewoon te beluisteren">${icon('x')} Bron verwijderen${r.disk ? ` (${fmtBytes(r.disk)} vrij)` : ''}</button>`);
   else if (r.visibility === 'band' || isMine(r)) more.push('<button class="sm" data-a="del">Verwijderen</button>');
   const actions = src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
+    : r.take && !full() ? '' // aanhang listens; nothing to change
     : r.take ? `${song && ch0 ? favHtml(ch0, true) : ''}
+        ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="aanhang" aria-pressed="${!!r.aanhang}" data-tip="${r.aanhang ? 'De aanhang (partners, crew, fans) kan deze take beluisteren. Klik om dat terug te nemen.' : 'Ook laten horen aan de aanhang van de band (partners, crew, fans). Zij zien geen teksten, alleen deze take.'}">${icon('users')} Voor aanhang</button>` : ''}
         ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze take gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         ${song ? `<button data-a="ab" data-tip="Alle takes van dit liedje op een tijdlijn; kies er twee en wissel op dezelfde plek (A/B)">${icon('listen')} A/B vergelijken</button>` : ''}
@@ -884,7 +887,7 @@ function playerHtml(r: Rec) {
   const marks = r.take && ch0 ? marksHtml(ch0, 0) : '';
   return `
     <div class="rhead">
-      <h2>${nameHtml(nameOf(r), 'span')}${src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}</h2>
+      <h2>${nameHtml(nameOf(r), 'span')}${src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}${r.take && r.aanhang && full() ? ' <span class="rbadge" id="rAanhang">Voor aanhang</span>' : ''}</h2>
       <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
       ${r.take && factsOf(song) ? `<p class="small tfacts">${icon('note')} ${esc(factsOf(song))}</p>` : ''}
       ${r.take || r.visibility === 'band' ? `<div class="rpills">${pillsOf(r, ['kept', 'faved'])}</div>` : ''}
@@ -1481,6 +1484,14 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'srcdel': arm(b, `Bron definitief wissen${c.disk ? ` (${fmtBytes(c.disk)})` : ''}? De gepubliceerde nummers blijven.`, () => deleteRec(c)); break;
     case 'edpub': await publishSelection(c); break;
     case 'pubupd': await publishSelection(c, false); break;
+    case 'aanhang': {
+      const r = await api<{ aanhang: boolean }>('PUT', `/api/recordings/${c.id}/aanhang`, { on: !c.aanhang });
+      if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); return }
+      c.aanhang = r.j.aanhang;
+      const l = list.find(x => x.id === c.id); if (l) l.aanhang = c.aanhang;
+      toast(c.aanhang ? 'De aanhang kan deze take nu beluisteren.' : 'Niet meer voor de aanhang.', 3500, c.aanhang ? 'nod' : undefined);
+      drawMain(); break;
+    }
     case 'keep': {
       const r = await api<Rec>('PUT', `/api/recordings/${c.id}/keep`, { kept: !c.kept });
       if (!r.ok) { toast('Dat lukte niet.'); return }
