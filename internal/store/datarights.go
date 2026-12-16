@@ -118,6 +118,13 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("prikbord_interest", `SELECT i.post_id AS post, w.name AS band, i.state, i.created_at, i.mutual_at FROM prikbord_interest i JOIN workspaces w ON w.id = i.workspace_id
 		WHERE i.account_id = ? AND i.state != 'dropped' ORDER BY i.id`, acct)
 	q("prikbord_searches", `SELECT kind, commitment, instrument, region, genre, paused, created_at FROM prikbord_searches WHERE account_id = ? ORDER BY id`, acct)
+	// The invallerlijst (invaller.go): my opt-in and my own answers (who else
+	// was asked is never mine to see; asks go when their request closes).
+	q("invaller_optin", `SELECT o.last_minute, coalesce(m.display_name || ' · ' || w.name, '') AS as_profile,
+		coalesce((SELECT group_concat(instrument, ', ') FROM invaller_instruments i WHERE i.account_id = o.account_id), '') AS instruments, o.updated_at
+		FROM invaller_optin o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE o.account_id = ?`, acct)
+	q("invaller_answers", `SELECT w.name AS band, q.kind, q.instrument, q.day, q.part, k.answer, k.answered_at, k.picked
+		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id WHERE k.account_id = ? ORDER BY k.id`, acct)
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		m.created_at AS joined, m.removed_at AS left_at
@@ -375,6 +382,11 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
 			`DELETE FROM prikbord_posts WHERE account_id = ? AND workspace_id IS NULL`,
 			`DELETE FROM prikbord_searches WHERE account_id = ?`,
+			// The invallerlijst (invaller.go): my opt-in and every ask and answer of mine.
+			`DELETE FROM invaller_optin WHERE account_id = ?`,
+			`DELETE FROM invaller_instruments WHERE account_id = ?`,
+			`DELETE FROM invaller_asks WHERE account_id = ?`,
+			`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
 			`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
 			`DELETE FROM push_marks WHERE account_id = ?`,
 			`DELETE FROM sessions WHERE account_id = ?`,

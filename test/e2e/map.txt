@@ -135,10 +135,10 @@ internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
 # Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
 web/src/app/datarights.ts       datarights admin signin bands band
-internal/server/datarights.go   datarights admin samenspelen gesprek
+internal/server/datarights.go   datarights admin samenspelen gesprek invaller
 internal/server/export.go       datarights lineup
 internal/server/policy.go       datarights
-internal/store/datarights.go    datarights admin notify samenspelen gesprek
+internal/store/datarights.go    datarights admin notify samenspelen gesprek invaller
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples
@@ -293,13 +293,13 @@ internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
@@ -309,7 +309,7 @@ web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
 internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam gig notify
-internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot gig wbw
+internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot gig wbw invaller
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin trust jam pleinen notify samenspelen gesprek
@@ -318,7 +318,7 @@ internal/store/spaces.go        social review bands profile lineup
 internal/server/cards.go        social review recordings songrecs nightpage pleinen tracks
 internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen versions gesprek
 internal/store/messages.go      social review overleg recordings songrecs trust pleinen gesprek
-internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers prikbord gesprek
+internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers prikbord gesprek invaller
 
 # ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
 internal/server/trust.go        trust social samenspelen prikbord gesprek
@@ -329,7 +329,7 @@ test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
-web/src/app/muzikant.ts         profile samenspelen prikbord
+web/src/app/muzikant.ts         profile samenspelen prikbord invaller
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social samenspelen
 internal/server/publicpage.go   profile
@@ -340,21 +340,26 @@ internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile samenspelen
 
 # ---- social events and open jams ----------------------------------------------
-web/src/app/scene.ts            jam wbw samenspelen prikbord
+web/src/app/scene.ts            jam wbw samenspelen prikbord invaller
 web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review
-internal/server/social.go       jam samenspelen
-internal/store/social.go        jam notify samenspelen prikbord
+internal/server/social.go       jam samenspelen invaller
+internal/store/social.go        jam notify samenspelen prikbord invaller
 internal/server/samen.go        samenspelen
 internal/store/samen.go         samenspelen
-web/src/app/samen.ts            samenspelen jam profile
+web/src/app/samen.ts            samenspelen jam profile invaller
 test/e2e/samenspelen.mjs        SELF
-web/src/app/scene.ts            jam wbw agenda
-internal/server/social.go       jam agenda
+# ---- invaller zoeken, the invallerlijst, the jam-oproep ------------------------
+web/src/app/invaller.ts         invaller
+internal/server/invaller.go     invaller
+internal/store/invaller.go      invaller
+test/e2e/invaller.mjs           SELF
+web/src/app/scene.ts            jam wbw agenda invaller
+internal/server/social.go       jam agenda invaller
 internal/server/publicagenda.go agenda
 internal/store/publicagenda.go  agenda
-internal/store/social.go        jam notify agenda
+internal/store/social.go        jam notify agenda invaller
 # ---- Gesprekken (1-on-1s across bands) ----
-web/src/app/gesprek.ts          gesprek prikbord samenspelen trust
+web/src/app/gesprek.ts          gesprek prikbord samenspelen trust invaller
 internal/server/gesprekken.go   gesprek prikbord samenspelen trust
 internal/store/gesprekken.go    gesprek prikbord samenspelen trust
 test/e2e/gesprek.mjs            SELF
@@ -387,7 +392,7 @@ web/src/app/dupes.ts            versions
 web/src/app/dupes.test.ts       NONE
 test/e2e/versions.mjs           SELF
 # ---- browser notifications (push) ----
-internal/server/push*.go        notify
+internal/server/push*.go        notify invaller
 internal/store/push.go          notify
 internal/webpush/**             notify
 web/src/app/notify.ts           notify

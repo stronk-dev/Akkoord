@@ -39,7 +39,8 @@ type Notice struct {
 	RecName    string   `json:"rec_name,omitempty"`   // comment: the take's name; takes: what the batch was (setlist, event or day)
 	Day        string   `json:"day,omitempty"`        // takes: the day played
 	At2        *float64 `json:"t,omitempty"`          // comment: its time in the take
-	Request    int64    `json:"request,omitempty"`    // approval: the tier request
+	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
+	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
 	Subject    string   `json:"subject,omitempty"`    // approval: who would get the tier
 	Tier       string   `json:"tier,omitempty"`       // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in

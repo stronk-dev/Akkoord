@@ -250,6 +250,20 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		// plan allow it; page_gig: a gig already Openbaar on the band page.
 		out["public_agenda"] = s.publicAgendaOn(r) && s.st.MayPublic(ctx, e.Band)
 		out["page_gig"] = s.st.PublicPageGig(ctx, e.Band, e.ID)
+		if e.Kind == "jam" { // the jam-oproep (invaller.go): which instruments were called; never who was asked
+			out["calls"] = s.st.JamCalls(ctx, e.ID)
+			out["call_can"] = s.invalMay(ctx, m, "ask")
+			out["call_limits"] = s.st.InvalLimitsOf(ctx, e.Band)
+			callable := []string{}
+			if js, err := s.st.JamInstruments(ctx, e.ID); err == nil && e.Effective == store.VisHub && e.Day >= s.now().Format("2006-01-02") {
+				for _, j := range js {
+					if len(store.InvalMatch(j.Instrument)) > 0 {
+						callable = append(callable, j.Instrument)
+					}
+				}
+			}
+			out["call_instruments"] = callable
+		}
 	}
 	if v.host {
 		var slug string
