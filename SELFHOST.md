@@ -12,7 +12,7 @@ Background: [docs/DESIGN.md](docs/DESIGN.md) (§6 sign-in and admin, §9 recordi
 - **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups.
 - **Or:** Docker, with the published images ([below](#with-docker)).
 
-The core works without any external service. Akkoord sends no telemetry and checks for no updates. What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): Google Fonts, and, for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players.
+The core works without any external service. Akkoord sends no telemetry and checks for no updates. What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players. Fonts ship with the binary.
 
 ## Build and run
 
