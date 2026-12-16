@@ -421,7 +421,8 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => 
   };
   const onBlur = () => close();
   const onScroll = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) close() };
-  const out = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) { if (anchor?.contains(e.target as Node)) lastShut = { el: anchor, t: Date.now() }; close() } };
+  // The trigger's own click comes after the press is released, however long it is held: count from the release.
+  const out = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) { if (anchor?.contains(e.target as Node)) { lastShut = { el: anchor, t: Date.now() }; addEventListener('pointerup', () => { lastShut.t = Date.now() }, { capture: true, once: true }) } close() } };
   const open = (its: CtxItem[], level: number, place: (m: HTMLElement) => void, from?: HTMLButtonElement, focus = true) => {
     closeFrom(level);
     const m = menuEl(its, from ? from.querySelector('.mi-l')!.firstChild!.textContent ?? label : label);

@@ -247,8 +247,10 @@ try {
       await sm('mouseReleased', W * 0.3 + N, y); await rest();
       check(prevAttached && (await pg()).startsWith('1/') && await dotOn() === 0, `stage carousel (${tag}): swiping right brings the previous page along and lands on it`, await pg());
       // Keys slide the same strip: the right page, the same nodes, dots in sync, no stray translate.
-      await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`);
-      const sliding = await A.ev(`await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return document.getElementById('stage').classList.contains('moving')`);
+      // Watch the class from before the key: under load two frames can outlast the slide itself.
+      const sliding = await A.ev(`const st=document.getElementById('stage');let seen=false;const mo=new MutationObserver(()=>{seen||=st.classList.contains('moving')});
+        mo.observe(st,{attributes:true,attributeFilter:['class']});dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));seen||=st.classList.contains('moving');
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));mo.disconnect();return seen||st.classList.contains('moving')`);
       await rest();
       const same = await A.ev(`const p=[...document.querySelectorAll('#stage .ak-page')];return p.length===window.__pgs.length&&p.every((x,i)=>x===window.__pgs[i])`);
       check(sliding && same && (await pg()).startsWith('2/') && await dotOn() === 1, `stage carousel (${tag}): an arrow key slides to the next page, page nodes kept, dots in sync`, { sliding, same, p: await pg() });
@@ -342,7 +344,7 @@ try {
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
 
   // Matrix: drag over cells to select; one grip for all selected columns; the chord panel covers the sheet pane.
-  await A.size(1500, 950); await sleep(300);
+  await A.size(1500, 950); await A.until(`return innerWidth===1500`); await sleep(300);
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=grips]'); await sleep(400);
   const gpt = (r, c) => A.ev(`const td=document.querySelector('#gm td[data-r="${r}"][data-c="${c}"]');if(!td)return null;const b=td.getBoundingClientRect();return {x:b.left+b.width/2,y:b.bottom-4}`);
   const gcols = await A.ev(`return [...document.querySelectorAll('#gm td[data-r="0"]')].map(t=>+t.dataset.c).filter(c=>c>0)`);
@@ -353,8 +355,9 @@ try {
   await A.ev(`const g=document.getElementById('gm');g.style.maxWidth='260px';g.style.maxHeight='200px';g.scrollLeft=0;g.scrollTop=0`); await sleep(150);
   const gp = await A.ev(`const b=document.getElementById('gm').getBoundingClientRect();return {x:b.left+200,y:b.top+150}`);
   await gmouse('mousePressed', gp, 0); for (let i = 1; i <= 6; i++) await gmouse('mouseMoved', { x: gp.x - i * 25, y: gp.y - i * 15 }, 0); await gmouse('mouseReleased', { x: gp.x - 150, y: gp.y - 90 }, 0); await sleep(200);
-  const gsc = await A.ev(`const g=document.getElementById('gm');return [g.scrollLeft,g.scrollTop,document.querySelectorAll('#gm td.sel').length]`);
-  check(gsc[0] > 50 && gsc[1] > 30 && gsc[2] === 0, 'matrix: plain drag pans the canvas, selects nothing', gsc);
+  const gsc = await A.ev(`const g=document.getElementById('gm');return [g.scrollLeft,g.scrollTop,document.querySelectorAll('#gm td.sel').length,g.scrollWidth-g.clientWidth,g.scrollHeight-g.clientHeight]`);
+  // As far as it goes (a narrow matrix may not scroll 50 px further).
+  check(gsc[0] >= Math.min(50, gsc[3] - 1) && gsc[1] >= Math.min(30, gsc[4] - 1) && gsc[0] > 0 && gsc[1] > 0 && gsc[2] === 0, 'matrix: plain drag pans the canvas, selects nothing', gsc);
   await A.ev(`const g=document.getElementById('gm');g.style.maxWidth='';g.style.maxHeight='';document.querySelector('#gm td[data-r="0"][data-c="0"]').scrollIntoView({block:'center'})`); await sleep(150);
   gm0 = await gpt(0, gcols[0]); gm1 = await gpt(0, gcols[gcols.length - 1]);
   await gmouse('mousePressed', gm0); await gmouse('mouseMoved', { x: gm0.x + 20, y: gm0.y }); await gmouse('mouseMoved', gm1); await gmouse('mouseReleased', gm1); await sleep(300);
