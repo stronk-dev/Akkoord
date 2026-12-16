@@ -38,6 +38,8 @@ type Notice struct {
 	Subject    string   `json:"subject,omitempty"`   // approval: who would get the tier
 	Tier       string   `json:"tier,omitempty"`      // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`   // approval: a new member waiting to get in
+	Event      int64    `json:"event,omitempty"`     // scene notices (social.go): the event
+	What       string   `json:"what,omitempty"`      // scene notices: what happened (going, waitlist, moved, cancelled…)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -149,7 +151,7 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 // conversation m can no longer read.
 func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
-		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0),
+		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL,
 		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.batch_id, 0), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0)
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id

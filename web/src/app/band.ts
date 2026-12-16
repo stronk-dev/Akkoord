@@ -1,5 +1,5 @@
 // Band: the band's own profile. Header (logo, name, bio) and three tabs:
-//   /band                    Profiel           members gallery, bio, statistiek
+//   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts)
 //   /band/leden              Leden             members with roles, invite, approvals, remove
 //   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
@@ -18,8 +18,9 @@ import { directorySettings } from './talkview.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
+import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number }
 export type BandTab = 'profiel' | 'leden' | 'instellingen';
 
@@ -38,6 +39,7 @@ export async function showBand(t: BandTab | 'statistiek' = 'profiel') {
   document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : 'Band') + ' · Akkoord';
   draw();
   await load();
+  if (t === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
 }
 
 async function load() {
@@ -75,7 +77,7 @@ function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><span class="mem">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
       <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></span>
-    <span class="mtier" data-slot="tier">${tierControl(m)}</span>
+    <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
     ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
 }
 
@@ -112,7 +114,7 @@ function header(me: NonNullable<typeof app.me>) {
   return `<header class="bhead">${bandLogo(b, 88)}<div class="bhtext">
       <h2 id="bName">${esc(b.name)}</h2>
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'profiel' ? '' : '<a href="/band">Schrijf er een</a>'}</p>`}
-      <div class="bslot" data-slot="directory" hidden></div><!-- directory branch: city · style · "vindbaar in de bandgids" -->
+      <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">
@@ -186,16 +188,18 @@ function draw() {
   }
   if (root.dataset.member !== String(me.id)) {
     root.dataset.member = String(me.id);
-    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div>`;
+    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div>`;
+    initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
   draftBio = editing && ta ? ta.value : editing ? draftBio : null;
   put($('bHeadBox'), header(me));
+  fillFacts();
   if (!(editing && $('bProf').querySelector('#bEdit textarea:focus'))) put($('bProf'), profilePane(me));
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   if (open()) {
     refreshAccess();
@@ -306,6 +310,13 @@ export function initBand() {
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.matches('[data-tier-of]')) { setTier(t as unknown as HTMLSelectElement); return }
+    if (t.matches('[data-minor-of]')) {
+      const id = +t.dataset.minorOf!, m = members.find(x => x.id === id);
+      const r = await api('PUT', `/api/members/${id}/minor`, { on: t.checked });
+      if (!r.ok) { t.checked = !t.checked; toast('Wijzigen lukte niet.', 4000, 'shake'); return }
+      if (m) { m.minor = t.checked; toast(t.checked ? `${m.name} staat nu als jonger dan 16: niet vindbaar en geen contact van buiten jullie bands.` : `${m.name} staat niet meer als jonger dan 16.`, 5000, 'nod') }
+      return;
+    }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
     if (t.id === 'bLogoFile') {
       const f = t.files?.[0]; t.value = '';

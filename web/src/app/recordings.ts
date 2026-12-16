@@ -66,6 +66,7 @@ export interface Rec {
   // a take's publish batch ("sessie"), my favourite, the band's reference for its song, edited only by its uploader and helpers
   batch?: number; faved?: boolean; reference?: boolean; read_only?: boolean;
   aanhang?: boolean; // a take marked "Voor aanhang" (tiers: the only recordings aanhang sees)
+  hub?: boolean; // a take the band put "in de hub": plein cards may carry it (pleinen)
   // a take's name, derived by the server (takename.go): its song's live title and the chapter's own title as subtitle
   song?: number; song_title?: string; subtitle?: string;
 }
@@ -885,6 +886,7 @@ function playerHtml(r: Rec) {
     : r.take && !full() ? '' // aanhang listens; nothing to change
     : r.take ? `${song && ch0 ? favHtml(ch0, true) : ''}
         ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="aanhang" aria-pressed="${!!r.aanhang}" data-tip="${r.aanhang ? 'De aanhang (partners, crew, fans) kan deze take beluisteren. Klik om dat terug te nemen.' : 'Ook laten horen aan de aanhang van de band (partners, crew, fans). Zij zien geen teksten, alleen deze take.'}">${icon('users')} Voor aanhang</button>` : ''}
+        ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="hub" aria-pressed="${!!r.hub}" data-tip="${r.hub ? 'In de hub: je band kan deze take als kaart in een plein zetten (alleen ingelogde muzikanten). Klik om hem eruit te halen; kaarten spelen dan niet meer af.' : 'In de hub zetten: dan kan je band deze take als kaart in een plein delen, met muzikanten van andere bands. Gezongen woorden zijn te horen.'}">${icon('globe')} In de hub</button>` : ''}
         ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze take gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         ${song ? `<button data-a="ab" data-tip="Alle takes van dit liedje op een tijdlijn; kies er twee en wissel op dezelfde plek (A/B)">${icon('listen')} A/B vergelijken</button>` : ''}
@@ -1580,6 +1582,13 @@ async function action(b: HTMLElement, a: string, i: number) {
       c.aanhang = r.j.aanhang;
       const l = list.find(x => x.id === c.id); if (l) l.aanhang = c.aanhang;
       toast(c.aanhang ? 'De aanhang kan deze take nu beluisteren.' : 'Niet meer voor de aanhang.', 3500, c.aanhang ? 'nod' : undefined);
+      drawMain(); break;
+    }
+    case 'hub': {
+      const r = await api<{ hub: boolean }>('PUT', `/api/recordings/${c.id}/hub`, { on: !c.hub });
+      if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); return }
+      c.hub = r.j.hub;
+      toast(c.hub ? 'In de hub: je kunt deze take nu in een plein delen.' : 'Uit de hub: kaarten in pleinen spelen hem niet meer af.', 3500, c.hub ? 'nod' : undefined);
       drawMain(); break;
     }
     case 'keep': {

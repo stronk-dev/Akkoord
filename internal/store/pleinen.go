@@ -1,0 +1,760 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Pleinen (docs/SOCIAL.md §6, DESIGN §10.4): signed-in channels for the
+// scene. A plein is a row here plus one conversation (scope space, in a space
+// of its own that no band is in); the conversation code reads it as scope
+// "plein" and CanSeeConversation applies the plein's audience. Everything a
+// band does in a plein is checked here or in server/pleinen.go:
+//
+//   - audience: muzikanten (lid + invaller of any band) or iedereen (aanhang
+//     too); wacht never;
+//   - an owner band and 1–3 moderators (members of that band); moderators hide
+//     messages (the author sees why), set slow mode; everything is logged;
+//   - attention: no counts leave this file (no members, views, messages);
+//     joining is explicit and per person; the unread dot is for joined
+//     pleinen only; mentions and replies wait for the end of quiet hours.
+
+// Plein states and audiences.
+const (
+	PleinProposed = "voorgesteld"
+	PleinOpen     = "open"
+	PleinRejected = "afgewezen"
+	PleinClosed   = "gesloten"
+
+	AudienceMusicians = "muzikanten"
+	AudienceAll       = "iedereen"
+)
+
+// PleinKinds: what a plein is about.
+var PleinKinds = []string{"regio", "genre", "instrument", "onderwerp"}
+
+// ErrPlein: a value that is not allowed for a plein.
+var ErrPlein = errors.New("plein: invalid value")
+
+// PleinPerson is a moderator as others see them: "Naam · Band", never a picture.
+type PleinPerson struct {
+	ID   int64  `json:"id"` // member id
+	Name string `json:"name"`
+	Band string `json:"band"`
+}
+
+// Plein is a plein as one person sees it. No counts, by design.
+type Plein struct {
+	ID         int64         `json:"id"`
+	Conv       int64         `json:"conv"`
+	Title      string        `json:"title"`
+	Kind       string        `json:"kind"`
+	Region     string        `json:"region,omitempty"`
+	About      string        `json:"about,omitempty"`
+	Audience   string        `json:"audience"`
+	State      string        `json:"state"`
+	Owner      string        `json:"owner"` // the owner band's name
+	OwnerID    int64         `json:"owner_id"`
+	Slow       int           `json:"slow"` // seconds between posts per person (0: off)
+	Moderators []PleinPerson `json:"moderators"`
+	Note       string        `json:"note,omitempty"`
+	CreatedAt  int64         `json:"created_at"`
+	// For the viewer.
+	Joined    bool `json:"joined,omitempty"`
+	Unread    bool `json:"unread,omitempty"`    // a dot, never a number; joined pleinen only
+	Moderator bool `json:"moderator,omitempty"` // may hide and set slow mode
+	Manager   bool `json:"manager,omitempty"`   // a lid of the owner band: may choose the moderators
+
+	space int64
+}
+
+// PleinIn is what an admin seeds or a band proposes.
+type PleinIn struct {
+	Title    string
+	Kind     string
+	Region   string
+	About    string
+	Audience string
+}
+
+func validPlein(p PleinIn) error {
+	ok := false
+	for _, k := range PleinKinds {
+		ok = ok || k == p.Kind
+	}
+	if !ok || p.Title == "" || (p.Audience != AudienceMusicians && p.Audience != AudienceAll) {
+		return ErrPlein
+	}
+	return nil
+}
+
+// firstLid: the longest-standing lid of band ws (a new plein's moderator when
+// an admin makes it for another band).
+func firstLid(ctx context.Context, q queryer, ws int64) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' ORDER BY created_at, id LIMIT 1`, ws).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
+}
+
+// CreatePlein makes a plein owned by band owner: open when an admin seeds it
+// (a set), voorgesteld when a band proposes it (a.Account 0, by = the
+// proposing member). The first moderator is by when by is in the owner band,
+// else the owner band's first lid.
+func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int64, by Member, state string) (Plein, error) {
+	if err := validPlein(in); err != nil {
+		return Plein{}, err
+	}
+	var id int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		mod := by.ID
+		if by.Workspace.ID != owner || mod == 0 {
+			var err error
+			if mod, err = firstLid(ctx, tx, owner); err != nil {
+				return err
+			}
+		}
+		at := nowMS()
+		res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by_ws, created_by, created_at) VALUES (?,?,?,?)`, in.Title, owner, nullable(by.ID), at)
+		if err != nil {
+			return err
+		}
+		sp, _ := res.LastInsertId()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, space_id, kind, title, created_by, created_at, last_at) VALUES ('space', ?, 'channel', ?, ?, ?, ?)`,
+			sp, in.Title, nullable(by.ID), at, at); err != nil {
+			return err
+		}
+		var proposer any
+		if state == PleinProposed {
+			proposer = nullable(by.ID)
+		}
+		res, err = tx.ExecContext(ctx, `INSERT INTO pleinen(space_id, title, kind, region, about, audience, state, owner_ws, proposed_by, created_at, decided_at, decided_by)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, sp, in.Title, in.Kind, in.Region, in.About, in.Audience, state, owner, proposer, at,
+			map[bool]any{true: at, false: nil}[state == PleinOpen], nullable(a.Account))
+		if err != nil {
+			return err
+		}
+		id, _ = res.LastInsertId()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO plein_moderators(plein_id, member_id) VALUES (?, ?)`, id, mod); err != nil {
+			return err
+		}
+		if a.Account != 0 || a == CLI {
+			return s.logTx(ctx, tx, a, "plein-create", in.Title, in.Audience)
+		}
+		return s.logPlein(ctx, tx, id, by.Account, by.DisplayName, "voorgesteld", 0, "", "")
+	})
+	if err != nil {
+		return Plein{}, err
+	}
+	return s.PleinByID(ctx, id)
+}
+
+const pleinCols = `p.id, coalesce((SELECT c.id FROM conversations c WHERE c.space_id = p.space_id ORDER BY c.id LIMIT 1), 0), p.title, p.kind, p.region, p.about,
+	p.audience, p.state, coalesce(w.name, ''), coalesce(p.owner_ws, 0), p.slow_secs, p.note, p.created_at, p.space_id`
+
+func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]Plein, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+pleinCols+` FROM pleinen p LEFT JOIN workspaces w ON w.id = p.owner_ws WHERE `+where+` ORDER BY p.kind, p.title COLLATE NOCASE, p.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := []Plein{}
+	for rows.Next() {
+		var p Plein
+		if err := rows.Scan(&p.ID, &p.Conv, &p.Title, &p.Kind, &p.Region, &p.About, &p.Audience, &p.State, &p.Owner, &p.OwnerID, &p.Slow, &p.Note, &p.CreatedAt, &p.space); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		mr, err := s.DB.QueryContext(ctx, `SELECT mm.id, mm.display_name, w.name FROM plein_moderators pm JOIN members mm ON mm.id = pm.member_id
+			JOIN workspaces w ON w.id = mm.workspace_id WHERE pm.plein_id = ? AND mm.removed_at IS NULL ORDER BY mm.id`, out[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		out[i].Moderators = []PleinPerson{}
+		for mr.Next() {
+			var x PleinPerson
+			if err := mr.Scan(&x.ID, &x.Name, &x.Band); err != nil {
+				mr.Close()
+				return nil, err
+			}
+			out[i].Moderators = append(out[i].Moderators, x)
+		}
+		mr.Close()
+	}
+	return out, nil
+}
+
+// PleinByID loads a plein (any state), without viewer flags.
+func (s *Store) PleinByID(ctx context.Context, id int64) (Plein, error) {
+	ps, err := s.scanPleinen(ctx, `p.id = ?`, id)
+	if err != nil {
+		return Plein{}, err
+	}
+	if len(ps) == 0 {
+		return Plein{}, ErrNotFound
+	}
+	return ps[0], nil
+}
+
+// PleinOfConv: the plein whose conversation id is (0 if none).
+func (s *Store) PleinOfConv(ctx context.Context, conv int64) int64 {
+	var id int64
+	s.DB.QueryRowContext(ctx, `SELECT p.id FROM pleinen p JOIN conversations c ON c.space_id = p.space_id WHERE c.id = ?`, conv).Scan(&id)
+	return id
+}
+
+// IsPleinModerator: one of the account's members moderates the plein, or the
+// account is a server admin.
+func (s *Store) IsPleinModerator(ctx context.Context, acct, plein int64) bool {
+	if acct == 0 {
+		return false
+	}
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM plein_moderators pm JOIN members mm ON mm.id = pm.member_id
+		WHERE pm.plein_id = ? AND mm.account_id = ? AND mm.removed_at IS NULL AND mm.tier IN ('lid', 'invaller'))`, plein, acct).Scan(&ok)
+	return ok || s.IsAdmin(ctx, acct)
+}
+
+// visible: may member m (of this tier) see plein p at all?
+func pleinVisible(p Plein, tier string) bool {
+	if p.State != PleinOpen && p.State != PleinClosed {
+		return false
+	}
+	return Full(tier) || (tier == TierAanhang && p.Audience == AudienceAll)
+}
+
+// Pleinen lists the open (and closed) pleinen m may see, with the viewer's
+// flags: joined, an unread dot (joined only), moderator, manager.
+func (s *Store) Pleinen(ctx context.Context, m Member) ([]Plein, error) {
+	tier, err := s.MemberTier(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.scanPleinen(ctx, `p.state IN ('open', 'gesloten')`)
+	if err != nil {
+		return nil, err
+	}
+	out := []Plein{}
+	for _, p := range all {
+		if !pleinVisible(p, tier) {
+			continue
+		}
+		s.viewerFlags(ctx, m, tier, &p)
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// Plein loads one plein m may see, with the viewer's flags.
+func (s *Store) Plein(ctx context.Context, m Member, id int64) (Plein, error) {
+	tier, err := s.MemberTier(ctx, m)
+	if err != nil {
+		return Plein{}, err
+	}
+	p, err := s.PleinByID(ctx, id)
+	if err != nil || !pleinVisible(p, tier) {
+		return Plein{}, errors.Join(err, ErrNotFound)
+	}
+	s.viewerFlags(ctx, m, tier, &p)
+	return p, nil
+}
+
+func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein) {
+	var joined sql.NullInt64
+	s.DB.QueryRowContext(ctx, `SELECT joined_at FROM plein_joins WHERE plein_id = ? AND account_id = ?`, p.ID, m.Account).Scan(&joined)
+	p.Joined = joined.Valid
+	if p.Joined {
+		// Unread: a message by someone else (any of my hats counts as me)
+		// after the newest read of any of my hats, or after joining.
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id = ?1 AND x.deleted = 0 AND x.hidden_at IS NULL
+			AND coalesce(x.author_id, 0) NOT IN (SELECT id FROM members WHERE account_id = ?2)
+			AND x.created_at > max(?3, coalesce((SELECT max(r.seen_at) FROM conversation_reads r JOIN members mm ON mm.id = r.member_id
+				WHERE r.conversation_id = ?1 AND mm.account_id = ?2), 0)))`, p.Conv, m.Account, joined.Int64).Scan(&p.Unread)
+	}
+	p.Moderator = Full(tier) && s.IsPleinModerator(ctx, m.Account, p.ID)
+	p.Manager = (tier == TierLid && m.Workspace.ID == p.OwnerID) || s.IsAdmin(ctx, m.Account)
+}
+
+// MyProposals: the pleinen m's band proposed (any state), newest first.
+func (s *Store) MyProposals(ctx context.Context, ws int64) ([]Plein, error) {
+	return s.scanPleinen(ctx, `p.owner_ws = ? AND p.proposed_by IS NOT NULL AND p.state IN ('voorgesteld', 'afgewezen')`, ws)
+}
+
+// AllPleinen: every plein, for /beheer.
+func (s *Store) AllPleinen(ctx context.Context) ([]Plein, error) {
+	return s.scanPleinen(ctx, `1`)
+}
+
+// DecidePlein: an admin approves (open) or rejects a proposed plein.
+func (s *Store) DecidePlein(ctx context.Context, a Actor, id int64, approve bool, note string) (Plein, error) {
+	state := PleinRejected
+	if approve {
+		state = PleinOpen
+	}
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE pleinen SET state = ?, note = ?, decided_at = ?, decided_by = ? WHERE id = ? AND state = 'voorgesteld'`,
+			state, note, nowMS(), nullable(a.Account), id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		var title string
+		tx.QueryRowContext(ctx, `SELECT title FROM pleinen WHERE id = ?`, id).Scan(&title)
+		if err := s.logPlein(ctx, tx, id, a.Account, a.Name, state, 0, note, ""); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "plein-"+state, title, note)
+	})
+	if err != nil {
+		return Plein{}, err
+	}
+	return s.PleinByID(ctx, id)
+}
+
+// UpdatePlein: an admin changes a plein's title, about, audience or state
+// (open / gesloten). Empty strings keep the current value.
+func (s *Store) UpdatePlein(ctx context.Context, a Actor, id int64, in PleinIn, state string) (Plein, error) {
+	p, err := s.PleinByID(ctx, id)
+	if err != nil {
+		return p, err
+	}
+	if in.Title == "" {
+		in.Title = p.Title
+	}
+	if in.Audience == "" {
+		in.Audience = p.Audience
+	}
+	if state == "" {
+		state = p.State
+	}
+	in.Kind, in.Region = p.Kind, p.Region
+	if in.About == "" {
+		in.About = p.About
+	}
+	if err := validPlein(in); err != nil || (state != PleinOpen && state != PleinClosed && state != p.State) {
+		return p, ErrPlein
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE pleinen SET title = ?, about = ?, audience = ?, state = ? WHERE id = ?`, in.Title, in.About, in.Audience, state, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE space_id = ?`, in.Title, p.space); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE spaces SET name = ? WHERE id = ?`, in.Title, p.space); err != nil {
+			return err
+		}
+		detail := in.Audience + " " + state
+		if err := s.logPlein(ctx, tx, id, a.Account, a.Name, "bijgewerkt", 0, detail, ""); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "plein-update", in.Title, detail)
+	})
+	if err != nil {
+		return p, err
+	}
+	return s.PleinByID(ctx, id)
+}
+
+// JoinPlein: the person joins (or leaves) a plein they can see.
+func (s *Store) JoinPlein(ctx context.Context, m Member, id int64, on bool) error {
+	if _, err := s.Plein(ctx, m, id); err != nil {
+		return err
+	}
+	var err error
+	if on {
+		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO plein_joins(plein_id, account_id, joined_at) VALUES (?,?,?)`, id, m.Account, nowMS())
+	} else {
+		_, err = s.DB.ExecContext(ctx, `DELETE FROM plein_joins WHERE plein_id = ? AND account_id = ?`, id, m.Account)
+	}
+	return err
+}
+
+// SetPleinModerators: 1–3 members of the owner band (lid or invaller).
+func (s *Store) SetPleinModerators(ctx context.Context, a Actor, id int64, members []int64) (Plein, error) {
+	p, err := s.PleinByID(ctx, id)
+	if err != nil {
+		return p, err
+	}
+	if len(members) < 1 || len(members) > 3 {
+		return p, ErrPlein
+	}
+	names := []string{}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM plein_moderators WHERE plein_id = ?`, id); err != nil {
+			return err
+		}
+		for _, mid := range members {
+			var name string
+			err := tx.QueryRowContext(ctx, `SELECT display_name FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller')`, mid, p.OwnerID).Scan(&name)
+			if err != nil {
+				return ErrPlein
+			}
+			names = append(names, name)
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO plein_moderators(plein_id, member_id) VALUES (?, ?)`, id, mid); err != nil {
+				return err
+			}
+		}
+		return s.logPlein(ctx, tx, id, a.Account, a.Name, "moderatoren", 0, strings.Join(names, ", "), "")
+	})
+	if err != nil {
+		return p, err
+	}
+	return s.PleinByID(ctx, id)
+}
+
+// SetPleinSlow sets slow mode (seconds between posts per person).
+func (s *Store) SetPleinSlow(ctx context.Context, a Actor, id int64, secs int) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE pleinen SET slow_secs = ? WHERE id = ?`, secs, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return s.logPlein(ctx, tx, id, a.Account, a.Name, "slow", 0, strconv.Itoa(secs), "")
+	})
+}
+
+// HidePleinMessage hides (or shows again) a message of plein id, with a
+// reason the author sees. The log keeps what it said.
+func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hide bool, reason string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var body, card string
+		var deleted bool
+		err := tx.QueryRowContext(ctx, `SELECT m.body, m.card_json, m.deleted FROM messages m JOIN conversations c ON c.id = m.conversation_id
+			JOIN pleinen p ON p.space_id = c.space_id WHERE m.id = ? AND p.id = ?`, msg, id).Scan(&body, &card, &deleted)
+		if err != nil || deleted {
+			return ErrNotFound
+		}
+		at := nowMS()
+		action := "verborgen"
+		if hide {
+			_, err = tx.ExecContext(ctx, `UPDATE messages SET hidden_at = ?, hidden_reason = ?, updated_at = ? WHERE id = ?`, at, reason, at, msg)
+		} else {
+			action, reason = "teruggezet", ""
+			_, err = tx.ExecContext(ctx, `UPDATE messages SET hidden_at = NULL, hidden_reason = '', updated_at = ? WHERE id = ?`, at, msg)
+		}
+		if err != nil {
+			return err
+		}
+		if hide {
+			tx.ExecContext(ctx, `DELETE FROM notices WHERE message_id = ?`, msg)
+			tx.ExecContext(ctx, `DELETE FROM plein_held WHERE message_id = ?`, msg)
+		}
+		snap := body
+		if card != "" {
+			snap += "\n[kaart] " + card
+		}
+		return s.logPlein(ctx, tx, id, a.Account, a.Name, action, msg, reason, snap)
+	})
+}
+
+// PleinLogEntry is one line of a plein's moderation log.
+type PleinLogEntry struct {
+	ID       int64  `json:"id"`
+	Plein    int64  `json:"plein"`
+	At       int64  `json:"at"`
+	Actor    string `json:"actor"`
+	Action   string `json:"action"`
+	Message  int64  `json:"message,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Snapshot string `json:"snapshot,omitempty"`
+}
+
+func (s *Store) logPlein(ctx context.Context, q queryer, id, acct int64, name, action string, msg int64, reason, snap string) error {
+	_, err := q.ExecContext(ctx, `INSERT INTO plein_log(plein_id, at, actor_account, actor_name, action, message_id, reason, snapshot) VALUES (?,?,?,?,?,?,?,?)`,
+		id, nowMS(), nullable(acct), name, action, nullable(msg), reason, snap)
+	return err
+}
+
+// PleinLog lists plein id's log (id 0: every plein), newest first.
+func (s *Store) PleinLog(ctx context.Context, id int64, limit int) ([]PleinLogEntry, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, plein_id, at, actor_name, action, coalesce(message_id, 0), reason, snapshot FROM plein_log
+		WHERE ?1 = 0 OR plein_id = ?1 ORDER BY id DESC LIMIT ?2`, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PleinLogEntry{}
+	for rows.Next() {
+		var e PleinLogEntry
+		if err := rows.Scan(&e.ID, &e.Plein, &e.At, &e.Actor, &e.Action, &e.Message, &e.Reason, &e.Snapshot); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// LogPleinPost records a post (or a refused one) in the plein's log.
+func (s *Store) LogPleinPost(ctx context.Context, id int64, m Member, action string, msg int64, detail string) {
+	s.logPlein(ctx, s.DB, id, m.Account, m.DisplayName+" · "+m.Workspace.Name, action, msg, detail, "")
+}
+
+// LastPleinPost: when the person (any hat) last posted in conversation conv (unix ms, 0: never).
+func (s *Store) LastPleinPost(ctx context.Context, conv, acct int64) int64 {
+	var at sql.NullInt64
+	s.DB.QueryRowContext(ctx, `SELECT max(m.created_at) FROM messages m JOIN members mm ON mm.id = m.author_id WHERE m.conversation_id = ? AND mm.account_id = ?`, conv, acct).Scan(&at)
+	return at.Int64
+}
+
+// PromoSince: band ws posted a promo card in conversation conv after since (unix ms).
+func (s *Store) PromoSince(ctx context.Context, conv, ws, since int64) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE conversation_id = ? AND workspace_id = ? AND deleted = 0 AND created_at > ?
+		AND card_json != '' AND json_extract(card_json, '$.promo') = 1)`, conv, ws, since).Scan(&ok)
+	return ok
+}
+
+// PleinAudience: every member who may read a plein of this audience (for live pings).
+func (s *Store) PleinAudience(ctx context.Context, audience string) []int64 {
+	q := `SELECT id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller')`
+	if audience == AudienceAll {
+		q = `SELECT id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller', 'aanhang')`
+	}
+	rows, err := s.DB.QueryContext(ctx, q)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// ---------- quiet hours and the digest ----------
+
+// PleinPrefs: quiet hours (on by default, 23–9) and the weekly digest (off).
+type PleinPrefs struct {
+	Quiet  bool `json:"quiet"`
+	From   int  `json:"from"` // hour, local
+	To     int  `json:"to"`
+	TZ     int  `json:"tz"` // minutes east of UTC
+	Digest bool `json:"digest"`
+}
+
+// DefaultPleinPrefs are the prefs of someone who never set them.
+var DefaultPleinPrefs = PleinPrefs{Quiet: true, From: 23, To: 9, TZ: 60}
+
+func (s *Store) PleinPrefsOf(ctx context.Context, acct int64) PleinPrefs {
+	p := DefaultPleinPrefs
+	s.DB.QueryRowContext(ctx, `SELECT quiet, quiet_from, quiet_to, tz_min, digest FROM plein_prefs WHERE account_id = ?`, acct).Scan(&p.Quiet, &p.From, &p.To, &p.TZ, &p.Digest)
+	return p
+}
+
+func (s *Store) PutPleinPrefs(ctx context.Context, acct int64, p PleinPrefs) error {
+	if p.From < 0 || p.From > 23 || p.To < 0 || p.To > 23 || p.TZ < -14*60 || p.TZ > 14*60 {
+		return ErrPlein
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO plein_prefs(account_id, quiet, quiet_from, quiet_to, tz_min, digest) VALUES (?,?,?,?,?,?)
+		ON CONFLICT(account_id) DO UPDATE SET quiet = excluded.quiet, quiet_from = excluded.quiet_from, quiet_to = excluded.quiet_to, tz_min = excluded.tz_min, digest = excluded.digest`,
+		acct, p.Quiet, p.From, p.To, p.TZ, p.Digest)
+	return err
+}
+
+// QuietUntil: when the quiet hours of p around t end (zero: not quiet at t).
+func QuietUntil(p PleinPrefs, t time.Time) time.Time {
+	if !p.Quiet || p.From == p.To {
+		return time.Time{}
+	}
+	loc := time.FixedZone("", p.TZ*60)
+	l := t.In(loc)
+	h := l.Hour()
+	in := (p.From > p.To && (h >= p.From || h < p.To)) || (p.From < p.To && h >= p.From && h < p.To)
+	if !in {
+		return time.Time{}
+	}
+	end := time.Date(l.Year(), l.Month(), l.Day(), p.To, 0, 0, 0, loc)
+	if !end.After(l) {
+		end = end.AddDate(0, 0, 1)
+	}
+	return end
+}
+
+// NotifyPlein: mentions of people who wrote here and a reply to someone's
+// message. In the receiver's quiet hours the notice is held until they end.
+// No @iedereen (refused before this). Returns who got a notice now.
+func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, people []Person, now time.Time) []int64 {
+	targets := map[int64]string{}
+	for _, id := range Mentions(msg.Body, people) {
+		targets[id] = "mention"
+	}
+	if msg.Parent != 0 {
+		var author sql.NullInt64
+		s.DB.QueryRowContext(ctx, `SELECT author_id FROM messages WHERE id = ?`, msg.Parent).Scan(&author)
+		if author.Valid {
+			if _, ok := targets[author.Int64]; !ok {
+				targets[author.Int64] = "reply"
+			}
+		}
+	}
+	var out []int64
+	for id, kind := range targets {
+		if id == m.ID {
+			continue
+		}
+		var acct int64
+		s.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ? AND removed_at IS NULL`, id).Scan(&acct)
+		if acct == 0 || acct == m.Account {
+			continue
+		}
+		if ok, _ := s.CanSeeConversation(ctx, &c, Member{ID: id}); !ok {
+			continue
+		}
+		if until := QuietUntil(s.PleinPrefsOf(ctx, acct), now); !until.IsZero() {
+			s.DB.ExecContext(ctx, `INSERT INTO plein_held(member_id, kind, conversation_id, message_id, by_member, created_at, release_at) VALUES (?,?,?,?,?,?,?)`,
+				id, kind, c.ID, msg.ID, m.ID, now.UnixMilli(), until.UnixMilli())
+			continue
+		}
+		s.addNotice(ctx, id, kind, m.ID, map[string]int64{"conversation_id": c.ID, "message_id": msg.ID})
+		out = append(out, id)
+	}
+	return out
+}
+
+// ReleaseHeld delivers held plein notices whose quiet hours are over.
+// Returns the members who got one.
+func (s *Store) ReleaseHeld(ctx context.Context, now time.Time) []int64 {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, member_id, kind, coalesce(conversation_id, 0), coalesce(message_id, 0), coalesce(by_member, 0) FROM plein_held WHERE release_at <= ?`, now.UnixMilli())
+	if err != nil {
+		return nil
+	}
+	type held struct{ id, member, conv, msg, by int64; kind string }
+	var hs []held
+	for rows.Next() {
+		var h held
+		if rows.Scan(&h.id, &h.member, &h.kind, &h.conv, &h.msg, &h.by) == nil {
+			hs = append(hs, h)
+		}
+	}
+	rows.Close()
+	var out []int64
+	for _, h := range hs {
+		res, err := s.DB.ExecContext(ctx, `DELETE FROM plein_held WHERE id = ?`, h.id)
+		if err != nil {
+			continue
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue // another request delivered it
+		}
+		s.addNotice(ctx, h.member, h.kind, h.by, map[string]int64{"conversation_id": h.conv, "message_id": h.msg})
+		out = append(out, h.member)
+	}
+	return out
+}
+
+// DigestLine is one post in the weekly digest.
+type DigestLine struct {
+	By   string `json:"by"` // "Naam · Band" or the band
+	Text string `json:"text"`
+}
+
+// DigestPlein: a joined plein with something new this week, and a few lines of it.
+type DigestPlein struct {
+	ID    int64        `json:"id"`
+	Title string       `json:"title"`
+	Lines []DigestLine `json:"lines"`
+}
+
+// Digest: "uit je pleinen", the joined pleinen with posts by others in the
+// last 7 days, at most 3 short lines each. No numbers.
+func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPlein, error) {
+	ps, err := s.Pleinen(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
+	out := []DigestPlein{}
+	for _, p := range ps {
+		if !p.Joined {
+			continue
+		}
+		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
+			LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = x.workspace_id
+			WHERE x.conversation_id = ? AND x.deleted = 0 AND x.hidden_at IS NULL AND x.created_at > ? AND x.body != ''
+			AND coalesce(x.author_id, 0) NOT IN (SELECT id FROM members WHERE account_id = ?) ORDER BY x.id DESC LIMIT 3`, p.Conv, since, m.Account)
+		if err != nil {
+			return nil, err
+		}
+		d := DigestPlein{ID: p.ID, Title: p.Title, Lines: []DigestLine{}}
+		for rows.Next() {
+			var name, band, body string
+			var asBand bool
+			if err := rows.Scan(&name, &band, &asBand, &body); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			by := name + " · " + band
+			if asBand {
+				by = band
+			}
+			if r := []rune(body); len(r) > 100 {
+				body = string(r[:100]) + "…"
+			}
+			d.Lines = append(d.Lines, DigestLine{By: by, Text: body})
+		}
+		rows.Close()
+		if len(d.Lines) > 0 {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// ---------- takes in the hub ----------
+
+// SetHubTake puts a published take of band ws in the hub (or takes it out).
+func (s *Store) SetHubTake(ctx context.Context, ws, rec, by int64, on bool) error {
+	var err error
+	if on {
+		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO hub_takes(recording_id, workspace_id, by_member, at) VALUES (?,?,?,?)`, rec, ws, nullable(by), nowMS())
+	} else {
+		_, err = s.DB.ExecContext(ctx, `DELETE FROM hub_takes WHERE recording_id = ? AND workspace_id = ?`, rec, ws)
+	}
+	return err
+}
+
+// IsHubTake: band ws put recording rec in the hub.
+func (s *Store) IsHubTake(ctx context.Context, ws, rec int64) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM hub_takes WHERE recording_id = ? AND workspace_id = ?)`, rec, ws).Scan(&ok)
+	return ok
+}
+
+// HubTakes lists the recordings band ws put in the hub, newest first.
+func (s *Store) HubTakes(ctx context.Context, ws int64) []int64 {
+	rows, err := s.DB.QueryContext(ctx, `SELECT recording_id FROM hub_takes WHERE workspace_id = ? ORDER BY at DESC`, ws)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}

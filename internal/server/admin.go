@@ -23,11 +23,17 @@ import (
 //	POST   /api/admin/requests/{id}  {approve, note}
 //	GET    /api/admin/bands
 //	PUT    /api/admin/bands/{id}     {plan?, allowed?, paused?, note?, badges?}
-//	PUT    /api/admin/plans/{key}    {label, max_members, storage_mb, media_mb, may_invite}
+//	PUT    /api/admin/plans/{key}    {label, max_members, storage_mb, media_mb, may_invite, may_public}
 //	DELETE /api/admin/plans/{key}
 //	GET    /api/admin/accounts?q=
 //	PUT    /api/admin/accounts/{id}/admin {on}
 //	GET    /api/admin/log
+//	GET    /api/admin/reports, POST /api/admin/reports/{id}, GET /api/admin/modlog,
+//	GET    /api/admin/invites, POST /api/admin/invites/{ref}, PUT /api/admin/accounts/{id}/trust  (trust.go)
+//	GET    /api/admin/pleinen, POST /api/admin/pleinen {title, kind, region?, about?, audience, owner?}
+//	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
+//	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
+//	GET    /api/admin/pleinen/log                    every plein's moderation log
 //
 // Becoming admin (signed in, any band):
 //
@@ -40,6 +46,9 @@ var adminRoutes = []string{
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/log", "POST /api/account/admin-claim", "POST /api/account/admin-offer",
 	"GET /api/admin/about", "PUT /api/admin/about", "PUT /api/admin/notice", // about.go
+	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
+	"PUT /api/admin/accounts/{id}/trust",
+	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -51,6 +60,11 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/bands": s.adminBands, "PUT /api/admin/bands/{id}": s.adminBand, "PUT /api/admin/plans/{key}": s.adminPlan,
 		"DELETE /api/admin/plans/{key}": s.adminPlanDelete, "GET /api/admin/accounts": s.adminAccounts,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
+		// The moderation queue and the trust tools (trust.go).
+		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
+		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
+		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
+		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
 	}
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
@@ -156,7 +170,9 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 			open++
 		}
 	}
+	held, _ := s.st.HeldInvites(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": open,
+		"open_reports": s.st.OpenReports(r.Context()), "held_invites": len(held),
 		"badges": store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
 }
 
@@ -248,6 +264,7 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 		Allowed *bool             `json:"allowed"`
 		Status  *store.BandStatus `json:"status"`
 		Badges  *[]store.Badge    `json:"badges"`
+		Review  *bool             `json:"invite_review"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -271,11 +288,14 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 	if err == nil && req.Badges != nil {
 		err = s.st.SetBadges(ctx, a, id, *req.Badges)
 	}
+	if err == nil && req.Review != nil {
+		err = s.st.SetInviteReview(ctx, a, id, *req.Review)
+	}
 	s.done(w, err)
 }
 
 func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
-	var p store.Plan
+	p := store.Plan{MayPublic: true} // a client that does not send it keeps public pages allowed
 	if !readJSON(w, r, &p) {
 		return
 	}
@@ -293,6 +313,10 @@ func (s *server) adminAccounts(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverErr(w, err)
 		return
+	}
+	for i := range v { // the invite chain, probation, freeze: admins only
+		t := s.st.TrustOf(r.Context(), v[i].ID)
+		v[i].Trust = &t
 	}
 	writeJSON(w, http.StatusOK, v)
 }

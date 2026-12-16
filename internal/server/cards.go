@@ -146,7 +146,9 @@ func (s *server) cards(r *http.Request, c store.Conv, ms []store.Message) {
 		if json.Unmarshal(ms[i].Card, &sc) != nil {
 			continue
 		}
-		if c.Scope == store.ScopeSpace {
+		if c.Scope == store.ScopePlein {
+			ms[i].CardOut = s.pleinCardOut(r, c, ms[i].ID, ms[i].Card)
+		} else if c.Scope == store.ScopeSpace {
 			ms[i].CardOut = s.spaceCard(r, c.Space, sc)
 		} else {
 			ms[i].CardOut = s.bandCard(r, c, sc)

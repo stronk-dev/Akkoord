@@ -135,7 +135,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   holder.hidden = false;
   holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
     <span class="small">Typ deze code op je andere apparaat in het vak <b>Inloggen</b> (staat op elke pagina zolang je niet bent ingelogd). Eén keer geldig, 5 minuten. Je komt daar binnen in al je bands.</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
-    <span class="small">Uitnodiging als <b>${esc(TIER_NAME[t].toLowerCase())}</b>. 14 dagen geldig. Een lid laat elke aanvraag toe door het nummer te vergelijken${t === 'aanhang' ? '' : '; daarna keurt een tweede lid het goed (in een band met één lid ben jij dat)'}.</span>`) + `
+    <span class="small">Uitnodiging als <b>${esc(TIER_NAME[t].toLowerCase())}</b>. 14 dagen geldig. Een lid laat elke aanvraag toe door het nummer te vergelijken${t === 'aanhang' ? '' : '; daarna keurt een tweede lid het goed (in een band met één lid ben jij dat)'}.</span>${r.j.held ? '<span class="small" id="bHeld"><b>Deze link wacht eerst op beheer.</b> Nieuwe uitnodigingen van jullie band gaan voorlopig langs de beheerders van deze server; de link werkt zodra die hem goedkeuren.</span>' : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : 'Link kopiëren'}</button>
     <span class="small">Kenmerk ${esc(r.j.ref.slice(0, 4))}</span></div>`;

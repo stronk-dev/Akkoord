@@ -205,7 +205,7 @@ try {
   // ---- phone ----
   await A.size(390, 844);
   await A.go('/beheer');
-  const phone = await A.until(`const t=[...document.querySelectorAll('#admWrap [data-tab]')];return t.length>=5&&{fit:t.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1&&document.getElementById('vAdmin').scrollWidth<=innerWidth+1,cards:[...document.querySelectorAll('#admPauses .admcard')].every(c=>c.getBoundingClientRect().right<=innerWidth+1)}`);
+  const phone = await A.until(`const t=[...document.querySelectorAll('#admWrap [data-tab]')];return t.length>=8&&{fit:t.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1&&document.getElementById('vAdmin').scrollWidth<=innerWidth+1,cards:[...document.querySelectorAll('#admPauses .admcard')].every(c=>c.getBoundingClientRect().right<=innerWidth+1)}`);
   check(phone && phone.fit && phone.wide && phone.cards, 'phone: /beheer tabs and pause cards fit', phone);
   await tab(A, 'bands');
   const pb = await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')];return c.length&&{fit:c.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.getElementById('vAdmin').scrollWidth<=innerWidth+1}`);

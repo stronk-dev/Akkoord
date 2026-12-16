@@ -59,6 +59,9 @@ var personalRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen", "POST /api/reclaims/{id}/cancel",
+	// Ik → Privacy (trust.go): the person's own blocks, contact settings and requests.
+	"GET /api/me/privacy", "PUT /api/me/privacy", "GET /api/person-blocks", "POST /api/person-blocks", "DELETE /api/person-blocks/{member}",
+	"GET /api/contact", "DELETE /api/contact/{id}",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -78,6 +81,17 @@ var aanhangRoutes = []string{
 	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
 	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
+	// Melden (trust.go): what aanhang can read, they can report.
+	"POST /api/reports",
+	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
+	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
+	// for an aanhang profile). No pool, songs or takes: those are for players.
+	"GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "GET /api/scene/events/{id}",
+	"PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
+	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
+	// CanSeeConversation); no proposing, moderating or cards.
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 }
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
@@ -89,8 +103,13 @@ var lidOnly = []string{
 	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
 	"PUT /api/spaces/{id}/items/{item}/copyable",
+	// The band page and its public version (bandpage.go). My own name on it
+	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
+	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
+	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
+	"PUT /api/members/{id}/minor", // "jonger dan 16" (trust.go)
 }
 
 var (
@@ -142,7 +161,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	switch ev.Topic {
 	case "band", "members", "settings", "bands", "status":
 		return true
-	case "planner", "recordings", "notices", "talk", "media": // media: its own audience (mediaAudience) decides further
+	case "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}
 	return false

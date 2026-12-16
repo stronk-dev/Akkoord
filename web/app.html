@@ -605,6 +605,14 @@ textarea#src:focus-visible{outline:none}
 .tabs .ic{width:17px;height:17px}
 .tabn{background:var(--acc);color:#fff;border-radius:20px;min-width:20px;line-height:20px;text-align:center;font-size:12px;margin-left:2px}
 #bBand{gap:12px}#bBand>div{display:grid;gap:8px;min-width:0}
+/* the band page (bandpage.ts), another band's card, the Muzikantkaart (muzikant.ts) */
+.bplist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bplist li{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
+.bplist .grow{flex:1 1 220px;min-width:0}.bplist audio{display:block;width:100%;margin-top:6px}
+.bpask{flex-basis:100%;display:grid;gap:8px;padding:10px;border-radius:9px;background:light-dark(#fff3e0,#2a2116)}
+.bpshow,.mkbands{border:0;padding:0;margin:0;display:grid;gap:6px}
+#bPageBox .form,#ikCard .form{max-width:560px}
+.mkcard{display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1}.mkcard .grow{min-width:0}
 .bpane{display:grid;gap:8px;align-content:start}
 .bout{display:grid;gap:8px}
 .bhead{display:flex;gap:16px;align-items:center}
@@ -1084,12 +1092,16 @@ body:is([data-tier=aanhang],[data-tier=wacht]) .fullonly{display:none!important}
       <a href="/ik" data-tab="profiel"><span data-ic="user"></span> Mijn profiel</a>
       <a href="/ik/instellingen" data-tab="instellingen"><span data-ic="sliders"></span> Instellingen</a>
       <a href="/ik/agenda" data-tab="agenda"><span data-ic="calendar"></span> Mijn agenda</a>
+      <a href="/ik/privacy" data-tab="privacy"><span data-ic="lock"></span> Privacy</a>
+      <a href="/ik/muzikantkaart" data-tab="muzikantkaart"><span data-ic="note"></span> Muzikantkaart</a>
       <a href="/ik/account" data-tab="account"><span data-ic="key"></span> Account</a>
     </nav>
     <section id="ikProfile" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
     <section id="ikAccount" class="ikpane" hidden></section>
     <section id="ikAgenda" class="ikpane" hidden></section>
+    <section id="ikPrivacy" class="ikpane" hidden></section>
+    <section id="ikCard" class="ikpane" hidden></section>
   </div></div>
 </main>
 

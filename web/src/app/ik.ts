@@ -3,6 +3,8 @@
 //   /ik                 Mijn profiel   (profile.ts)
 //   /ik/instellingen    Instellingen   (here: display and music settings)
 //   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
+//   /ik/privacy         Privacy        (privacy.ts: contact requests, blocks, findable)
+//   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
@@ -15,10 +17,12 @@ import { syncStatus, onSync } from './prefs.ts';
 import { warm, clearOffline } from './offline.ts';
 import { showAgenda } from './bands.ts';
 import { openLogin } from './login.ts';
+import { showPrivacy, initPrivacy } from './privacy.ts';
+import { showCardEditor } from './muzikant.ts';
 
-export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda';
-const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda' };
-const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda' };
+export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart';
+const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard' };
+const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda', privacy: 'Privacy', muzikantkaart: 'Muzikantkaart' };
 let tab: IkTab = 'profiel';
 
 export function showIk(t: IkTab) {
@@ -30,6 +34,8 @@ export function showIk(t: IkTab) {
   if (t === 'instellingen') drawSettings();
   if (t === 'account') showAccount();
   if (t === 'agenda') showAgenda($('ikAgenda'));
+  if (t === 'privacy') showPrivacy($('ikPrivacy'));
+  if (t === 'muzikantkaart') showCardEditor();
 }
 const active = () => $('vIk').classList.contains('active');
 
@@ -41,6 +47,8 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
     { label: 'Mijn agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat, met botsingen', run: () => nav('/ik/agenda') },
+    { label: 'Privacy', icon: 'lock', hint: 'Contactverzoeken, geblokkeerde mensen, vindbaar zijn', run: () => nav('/ik/privacy') },
+    { label: 'Muzikantkaart', icon: 'note', hint: 'Wat je speelt, waar en wanneer: voor andere muzikanten (standaard uit)', run: () => nav('/ik/muzikantkaart') },
     { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },
     ...(me.admin ? [{ label: 'Beheer', icon: 'lock', hint: 'Deze server: pauzes, aanvragen, bands, beheerders', run: () => nav('/beheer') }] : []),
     { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw, steun', run: () => nav('/over') },
@@ -131,6 +139,7 @@ function drawSettings() {
 export function initIk() {
   initProfile();
   initAccount();
+  initPrivacy(() => active() && tab === 'privacy');
   const root = $('ikSettings');
   root.addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');

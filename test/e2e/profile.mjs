@@ -1,0 +1,148 @@
+// Browser test of the band page and the public band page (DESIGN §6.5, docs/SOCIAL.md §6; band leader, 16 Dec
+// 2026: "a walled garden for SIGNED IN. but some public features like a public profile, with specific
+// recordings, or links to spotify"): a lid edits the profile in Band → Profiel (bio, region, genres, links),
+// marks a confirmed gig public, switches on the public page and marks a published take Openbaar (own work,
+// with the sung-words warning). A visitor without an account opens /p/{slug}: the server page, the take plays,
+// the lyrics are nowhere in the HTML. Revoking the take kills its URL; switching the page off gives a 404.
+// Another band (signed in) sees the band page with the pinned take. The Muzikantkaart: off by default,
+// opted in under Ik → Muzikantkaart, visible to another band's member under Bands zoeken, gone when off.
+// usage: node test/e2e/profile.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)>
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
+const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
+const DAY = '2026-12-05';
+const LYRIC = 'Zing de geheime regel van de nacht';
+const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
+const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
+
+// 12 s of tones as a WAV.
+const MAKE_WAV = `
+  const rate=22050, n=rate*12, data=new Int16Array(n);
+  for(let i=0;i<n;i++){const t=i/rate;data[i]=Math.round(8000*Math.sin(2*Math.PI*220*t))}
+  const b=new Uint8Array(44+data.byteLength),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  tag(0,'RIFF');v.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);
+  b.set(new Uint8Array(data.buffer),44);`;
+
+// A visitor's page: no app, so no "ready" flag; CSP bypassed only so the test may fetch() from it.
+async function visit(V, path) {
+  await V.send('Page.bringToFront');
+  await V.send('Page.navigate', { url: BASE + path });
+  await sleep(300);
+  await V.until(`return document.readyState === 'complete'`);
+}
+
+try {
+  const A = await newPage(BASE), B = await newPage(BASE), X = await newPage(BASE);
+  await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas'); await X.join(INV3, 'Xander');
+  for (const P of [A, B, X]) await P.size(1280, 900);
+
+  // ----- the band's material: a song with lyrics, a confirmed gig with a note, a published take -----
+  await A.go('/opnames');
+  const song = await A.ev(req('POST', '/api/songs', { body: `Title: Lantaarn\n\n[Couplet]\nAm      F       C\n${LYRIC}\n` }));
+  check(song.status === 201, 'a song with lyrics', song);
+  const gig = await A.ev(req('POST', '/api/planner/events', { day: '2099-03-14', part: 'avond', kind: 'optreden', start: '21:00', place: 'Café De Kroeg', note: 'Geheime notitie' }));
+  check(gig.j?.state === 'bevestigd', 'a confirmed gig', gig);
+  const src = await A.ev(`${MAKE_WAV}
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie',day:'${DAY}',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    r=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json();
+    return r`);
+  const done = await A.until(`const r=await (await fetch('/api/recordings/${src.id}')).json();return r.duration>11&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')&&r`, 30000);
+  const saved = await A.ev(req('PUT', `/api/recordings/${src.id}`, { name: 'Repetitie', day: DAY, part: 'avond', state: 'draft', duration: done?.duration ?? 12, rev: done?.rev ?? 0, chapters: [{ start: 1, end: 9, title: 'Lantaarn', song: song.j.id }], skips: [] }));
+  const pub = await A.ev(req('POST', `/api/recordings/${src.id}/publish`, { rev: saved.j?.rev ?? 0 }));
+  check(pub.status === 200, 'the take is published', pub.status);
+  const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
+  check(take?.id > 0, 'the take exists', take);
+
+  // ----- Band → Profiel: bio, region, genres, links -----
+  await A.go('/band');
+  await A.until(`return document.querySelector('[data-b=edit]')`);
+  await A.click('[data-b=edit]');
+  await A.until(`return document.getElementById('bBio')`);
+  await A.type('#bBio', 'Wij spelen folk uit de polder.');
+  await A.ev(`document.querySelector('#bEdit .pri').click()`);
+  check(await A.until(`return document.querySelector('#bHeadBox .bbio')?.textContent.includes('folk uit de polder')`), 'the bio is saved');
+  check(await A.until(`return document.querySelector('#bpForm select[name=region]')`, 8000), 'Band → Profiel has the band page form');
+  await A.ev(`const f=document.getElementById('bpForm');f.region.value='utrecht';f.genres.value='folk, americana';f.spotify.value='https://open.spotify.com/artist/abc';f.website.value='https://profielband.example/';f.querySelector('.pri').click()`);
+  check(await A.until(`return /Utrecht e\\.o\\. · folk, americana/.test(document.getElementById('bFacts')?.textContent)&&document.querySelector('#bFacts a[href^="https://open.spotify.com"]')`), 'the header shows region, genres and the Spotify link');
+  await A.ev(`const f=document.getElementById('bpForm');f.instagram.value='https://evil.example/x';f.querySelector('.pri').click()`);
+  check(await A.until(`return /instagram-link klopt niet/.test(document.getElementById('toast')?.textContent)`), 'an Instagram link elsewhere is refused');
+  await A.ev(`document.getElementById('bpForm').instagram.value=''`);
+
+  // A confirmed gig: Openbaar.
+  check(await A.until(`return document.querySelector('#bpGigs [data-gig="${gig.j.id}"]')`), 'the confirmed gig is listed');
+  await A.ev(`document.querySelector('#bpGigs [data-gig="${gig.j.id}"] [data-bp=gpub]').click()`);
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.gigs.find(g=>g.event===${gig.j.id})?.public`), 'the gig is public');
+
+  // The public page on.
+  await A.until(`return document.getElementById('bpOn')`);
+  await A.click('#bpOn');
+  const url = await A.until(`return document.querySelector('#bpUrl a')?.getAttribute('href')`);
+  check(/^\/p\/[a-z0-9-]+$/.test(url ?? ''), 'switched on: the page has its address', url);
+
+  // The take: Openbaar asks first (own work, sung words audible).
+  await A.until(`return document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]')`);
+  await A.ev(`document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]').click()`);
+  check(await A.until(`return /Gezongen woorden zijn te horen/.test(document.getElementById('bpAsk')?.textContent)`), 'Openbaar warns that sung words are audible');
+  await A.click('[data-bp=pubok]');
+  check(await A.until(`return /eigen werk/.test(document.getElementById('toast')?.textContent)`), 'not without ticking "eigen werk / we mogen dit delen"');
+  check(!(await A.ev(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.public`)), 'the take is still not public');
+  await A.click('#bpOwn'); await A.click('[data-bp=pubok]');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.public`), 'the take is Openbaar');
+  await A.until(`return document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]')?.checked`);
+  await A.ev(`document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=pin]').click()`);
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.pinned`), 'and pinned for signed-in bands');
+
+  // ----- a visitor without an account -----
+  const V = await newPage(BASE);
+  await V.send('Page.setBypassCSP', { enabled: true });
+  await visit(V, url);
+  check(await V.ev(`return document.querySelector('h1')?.textContent==='Profielband'&&!document.querySelector('script')&&!document.querySelector('#vBand')`), 'the server page: the band name, no script, not the app');
+  check(await V.ev(`return (await fetch('/api/me')).status===401`), 'the visitor is not signed in');
+  const pageText = await V.ev(`return document.body.innerText`);
+  check(/folk uit de polder/.test(pageText) && /Utrecht e\.o\./.test(pageText) && /Café De Kroeg/.test(pageText) && /Lantaarn/.test(pageText), 'bio, region, the public gig and the take are on it', pageText);
+  check(await V.ev(`return !!document.querySelector('a[href="https://open.spotify.com/artist/abc"]')&&/Muzikant\\? Log in/.test(document.body.textContent)&&document.querySelector('meta[name=robots]')?.content.includes('noindex')&&!!document.querySelector('meta[property="og:title"]')`), 'the Spotify link, "Muzikant? Log in", noindex and OpenGraph tags');
+  const html = await V.ev(`return await (await fetch(location.href)).text()`);
+  check(!html.includes(LYRIC) && !html.includes('geheime regel') && !html.includes('Geheime notitie') && !html.includes('Anna') && !html.includes('Bas'), 'the raw HTML has no lyrics, notes or member names');
+  await V.send('Page.bringToFront');
+  const started = await V.ev(`const a=document.querySelector('audio');if(!a)return 'no audio';try{await a.play();return true}catch(e){return String(e)}`);
+  const played = started === true && await V.until(`const a=document.querySelector('audio');return a.currentTime>0.3&&!a.error`, 8000);
+  check(played === true, 'the take plays for the visitor', { started, t: await V.ev(`return document.querySelector('audio')?.currentTime`) });
+  const audioSrc = await V.ev(`return document.querySelector('audio').src`);
+  check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)},{headers:{Range:'bytes=0-15'}})).status`) === 206, 'its signed URL answers Range requests');
+  const ics = await V.ev(`return await (await fetch('${url}/agenda.ics')).text()`);
+  check(/BEGIN:VEVENT/.test(ics) && /Café De Kroeg/.test(ics) && !/Geheime/.test(ics), 'the public .ics has the gig, not its note');
+
+  // ----- another band, signed in: the band page with the pinned take -----
+  await A.ev(req('PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'folk', about: '' }));
+  await X.go('/overleg/band/1');
+  check(await X.until(`return /Utrecht e\\.o\\./.test(document.getElementById('tCardFacts')?.textContent)&&document.querySelector('#tCardLinks a[href^="https://open.spotify.com"]')&&document.querySelector('#tCardTakes audio')`, 8000), 'another band sees region, links and the pinned take');
+  check(await X.ev(`return (await fetch(document.querySelector('#tCardTakes audio').getAttribute('src'),{headers:{Range:'bytes=0-15'}})).status`) === 206, 'and may play it');
+
+  // ----- revoke: the take, then the page -----
+  await A.send('Page.bringToFront');
+  await A.ev(`document.querySelector('#bpTakes [data-take="${take.id}"] [data-bp=tpub]').click()`);
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.find(t=>t.id===${take.id})?.public===false`), 'Openbaar off');
+  check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)})).status`) === 404, 'the revoked take\'s URL is gone (404)');
+  await A.until(`return document.getElementById('bpOn')?.checked`);
+  await A.click('#bpOn');
+  check(await A.until(`return !document.getElementById('bpUrl')`), 'the public page is off');
+  await visit(V, url);
+  check(await V.ev(`return (await fetch(location.href)).status`) === 404 && /bestaat niet/.test(await V.ev(`return document.body.textContent`)), 'signed out, /p/{slug} is now 404');
+
+  // ----- the Muzikantkaart: off by default, visible to another band when on -----
+  await X.go('/overleg/banden');
+  check(await X.until(`return /Nog niemand/.test(document.getElementById('mkList')?.textContent)`), 'no cards while everyone is off');
+  await A.go('/ik/muzikantkaart');
+  check(await A.until(`return document.getElementById('mkOn')&&!document.getElementById('mkOn').checked`), 'Ik → Muzikantkaart: off by default');
+  await A.ev(`const f=document.getElementById('mkForm');f.name.value='Anna K';f.instruments.value='bas, zang';f.region.value='utrecht';f.availability.value='di-avond en weekends';document.getElementById('mkOn').checked=true;f.querySelector('.pri').click()`);
+  check(await A.until(`return /Muzikantkaart staat aan/.test(document.getElementById('toast')?.textContent)`), 'saved and on');
+  await X.go('/overleg/banden');
+  check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&/bas, zang · Utrecht e\\.o\\./.test(l.textContent)&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
+  check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
+  await A.ev(`document.getElementById('mkOn').checked=false;document.querySelector('#mkForm .pri').click()`);
+  await A.until(`return /staat uit/.test(document.getElementById('toast')?.textContent)`);
+  await X.go('/overleg/banden');
+  check(await X.until(`return /Nog niemand/.test(document.getElementById('mkList')?.textContent)`), 'switched off: gone again');
+  finish();
+} catch (e) { finish(e) }
