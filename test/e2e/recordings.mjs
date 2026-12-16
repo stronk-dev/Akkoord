@@ -321,7 +321,8 @@ try {
     check(await B.until(`const b=document.querySelector('${row}');return b&&b.querySelector('.tname')?.textContent==='Eerste nummer'&&b.querySelector('.tsub')?.textContent==='warmup'`), 'list: "Eerste nummer" with subtitle "warmup"');
     const lp = await pillTexts(B, row);
     const gh = await B.ev(`return document.querySelector('${row}').closest('.rl-s').querySelector('.rl-sh').textContent`);
-    check(gh.includes('Eerste nummer') && lp.some(t => t.startsWith('Sessie ')) && lp.some(t => t.startsWith('Repetitie ')) && lp.includes('Repetitieset'), 'list: under its song, with pills for the sessie, event and setlist', { gh, lp });
+    const when = await B.ev(`const w=document.querySelector('${row} .rl-when');return w?{t:w.textContent.trim(),href:w.getAttribute('href')||''}:null`);
+    check(gh.includes('Eerste nummer') && when && /\d{4}/.test(when.t) && /^\/opnames\/sessie\//.test(when.href) && lp.some(t => t.startsWith('Repetitie ')) && lp.includes('Repetitieset'), 'list: under its song, with its date (to the sessie) and pills for the event and setlist', { gh, lp, when });
     await B.click('#rLib [data-mode=sessies]');
     // The take page header.
     await B.go('/opnames/' + warm.id);
@@ -743,6 +744,12 @@ try {
     await A.click('#rLib [data-view=grid]');
     check(await A.until(`return document.querySelectorAll('#rList .rl-card').length>=${Math.min(40, total)}&&document.querySelector('#rList .rl-card [data-cover]')&&!document.querySelector('#rList .rl-s')`), 'Raster: a card per session, with a cover slot');
     check(await A.ev(`return JSON.parse(localStorage.getItem('akkoord.rec.lib')).view==='grid'`), 'Raster: remembered per device');
+    // Cards: their buttons sit in one row at the bottom, inside the card, level across a row (16 Dec).
+    check(await A.ev(`const cs=[...document.querySelectorAll('#rList .rl-card')].filter(c=>c.querySelector('.rl-ca .sm'));if(!cs.length)return false;
+      const ok=cs.every(c=>{const r=c.getBoundingClientRect();return [...c.querySelectorAll('.rl-ca .sm')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-0.5&&x.right<=r.right+0.5&&x.bottom<=r.bottom+0.5})});
+      const rows={};for(const c of cs){const t=Math.round(c.getBoundingClientRect().top);(rows[t]??=[]).push(Math.round(c.querySelector('.rl-ca').getBoundingClientRect().bottom))}
+      return ok&&Object.values(rows).every(b=>Math.max(...b)-Math.min(...b)<=1)`), 'Raster: card buttons inside the card, level across a row',
+      await A.ev(`return [...document.querySelectorAll('#rList .rl-card')].slice(0,8).map(c=>{const r=c.getBoundingClientRect(),a=c.querySelector('.rl-ca')?.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height),a?Math.round(a.bottom):null,[...c.querySelectorAll('.rl-ca .sm')].map(b=>{const x=b.getBoundingClientRect();return Math.round(x.left)+'-'+Math.round(x.right)+'/'+Math.round(x.bottom)}).join(' ')].join(',')})`));
     await A.go('/opnames');
     check(await A.until(`return document.querySelector('#rList .rl-card')&&document.querySelector('#rLib [data-view=grid][aria-pressed=true]')`), 'Raster: still on after a reload');
     const ck = await A.ev(`return document.querySelector('#rList .rl-card').dataset.key`);
@@ -759,10 +766,17 @@ try {
     check(await A.until(`const h=document.querySelector('#rList .rl-sort[data-sort=name]');const n=[...document.querySelectorAll('#rList .rl-item .tname')].map(e=>e.textContent);
       return h.getAttribute('aria-sort')==='ascending'&&n.length>10&&n.every((x,i)=>i===0||n[i-1].localeCompare(x,'nl',{sensitivity:'base'})<=0)`), 'Naam sorts A to Z, flagged in the header');
     await A.click('#rList .rl-sort[data-sort=day]');
+    // Per liedje: every take of a song says its date, also those without a publish batch (16 Dec).
+    await A.ev(`const s=document.getElementById('rlGroup');s.value='song';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await A.until(`return document.querySelector('#rList .rl-s .rl-sh')`);
+    await A.ev(`for(const h of [...document.querySelectorAll('#rList .rl-s:not(.open) .rl-sh')].slice(0,1))h.click()`);
+    check(await A.until(`const t=[...document.querySelectorAll('#rList .rl-s.open .rl-t:not(.rl-rec)')];return t.length>0&&t.every(e=>{const w=e.querySelector('.rl-when');return w&&w.offsetParent&&/\\d{4}/.test(w.textContent)})`), 'per liedje: every take shows its date');
     await A.ev(`const s=document.getElementById('rlGroup');s.value='sessie';s.dispatchEvent(new Event('change',{bubbles:true}))`);
     check(await A.until(`return document.querySelector('#rList .rl-s')&&!document.querySelector('#rList .rl-item')`), 'Groeperen: per sessie again');
     // Filters: who, period; what they hide is said, with one click back.
+    check(await A.ev(`return getComputedStyle(document.getElementById('rlFilters')).display==='none'`), 'Filters: closed until asked for (also on a wide screen)');
     await A.click('#rlFiltBtn');
+    check(await A.until(`return getComputedStyle(document.getElementById('rlFilters')).display!=='none'&&document.getElementById('rlFiltBtn').getAttribute('aria-expanded')==='true'`), 'Filters: the button opens them');
     const bas = await A.ev(`return [...document.querySelectorAll('#rlWho option')].find(o=>o.textContent==='Bas').value`);
     await A.ev(`const s=document.getElementById('rlWho');s.value='${bas}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
     check(await A.until(`const c=document.getElementById('rlCount').textContent;return /gevonden/.test(c)&&[...document.querySelectorAll('#rList .rl-s .rl-sm')].every(e=>/Bas/.test(e.textContent))`), 'Filter Door: only sessions with Bas\'s recordings');
