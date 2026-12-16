@@ -101,6 +101,33 @@ try {
   await a.click('#railMore');
   check(await a.ev("return document.querySelectorAll('.ctx button').length===4"),'all secondary routes available under Meer');
 
+  await a.size(320,640);
+  await a.go('/band/leden');
+  check(await a.until(`const n=document.querySelector('.members .mname b');
+    return n && n.offsetHeight<=parseFloat(getComputedStyle(n).fontSize)*2 && n.offsetWidth>=30`),'phone: member name stays on one line beside role controls');
+  await a.go('/ik/account');
+  check(await a.ev(`const tabs=document.querySelector('#ikTabs');return tabs.scrollWidth<=tabs.clientWidth+1 &&
+    [...tabs.querySelectorAll('a')].every(e=>e.getBoundingClientRect().right<=innerWidth)`),'phone: all personal tabs including Account are in view');
+  await a.go(song);
+  check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle');
+    return b?.offsetWidth && b.getBoundingClientRect().top<=title.getBoundingClientRect().bottom &&
+      document.querySelector('.sbar').offsetHeight<105`),'phone: no stranded third row for recordings');
+  await a.size(1366,800);
+  const scope=await call('POST','/api/songs',{body:'Title: Proef\nKey: C\n\n[A]\nC    G\n\n[B]\nF    C\n'},201);
+  await a.go('/liedjes/'+scope.id);
+  if(!await a.ev("return document.getElementById('vSongs').dataset.edit==='1'")) await a.click('#pEdit');
+  await a.ev(`const t=document.querySelector('#src'), start=t.value.indexOf('C    G');t.focus();t.setSelectionRange(start,start+6)`);
+  check(await a.until("return document.querySelector('#sTranspose').classList.contains('selection') && !document.querySelector('#edUp')"),'one transpose pair signals selected lines');
+  await a.click('#sUp');
+  check(await a.ev(`const t=document.querySelector('#src').value;
+    return /Key: C\\n/.test(t) && !t.includes('C    G') && t.includes('F    C')`),'selection leaves the key and other section untouched');
+  await a.ev("const t=document.querySelector('#src');t.setSelectionRange(0,0)");
+  check(await a.until("return !document.querySelector('#sTranspose').classList.contains('selection')"),'clearing selection restores song transpose');
+  await a.click('#sUp');
+  check(await a.ev("return !document.querySelector('#src').value.includes('Key: C\\n') && !document.querySelector('#src').value.includes('F    C')"),'whole song transpose moves key and both sections');
+  check(await a.until(`return /Opgeslagen/.test(document.querySelector('#sStatus').textContent)`),'transposed song saved');
+  await a.go(song);
+
   // Retain coverage of direct endpoints even where the UI uses another alias.
   await call('PATCH','/api/me',{name:'Test'});
   const ch=await call('POST','/api/convs',{kind:'topic',title:'Klaar',song:first.id},201);

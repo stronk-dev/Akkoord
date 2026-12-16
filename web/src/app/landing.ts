@@ -68,7 +68,7 @@ export function landingHtml(): string {
     <h2 id="lndH">Akkoord: waar je band het <em>eens</em> wordt</h2>
     <p class="lndLead">Een akkoord is wat je speelt, en wat je samen afspreekt. Akkoord is de plek voor allebei: je liedjes met akkoorden en grepen, setlijsten, wie wanneer kan, en de opnames van de repetitie. Alleen voor je band.</p>
     <div class="lndDoors">
-      <button class="pri" id="lndInvite">${icon('key')} Ik heb een uitnodiging</button>
+      <button class="pri" id="lndInvite">${icon('key')} Inloggen of code invullen</button>
       <a href="/aanvragen" id="lndAanvraag">${icon('users')} Band aanvragen</a>
       <a href="${REPO}" id="lndSelf" target="_blank" rel="noopener noreferrer">${icon('download')} Zelf draaien</a>
     </div>

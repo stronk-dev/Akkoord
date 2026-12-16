@@ -52,6 +52,7 @@ try {
   await P.go('/');
   check(await status(P, '/beheer') === 404 && await status(P, '/api/admin') === 404, 'signed out: /beheer and /api/admin are 404');
   check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu');
+  check(await B.ev(`return document.getElementById('admBtn')?.hidden!==false`), 'non-admin: no Beheer button in the header');
 
   // ---- the CLI grants (ids from `admin list`) ----
   const list = cli('list', '-q', 'Anna');
@@ -60,6 +61,7 @@ try {
   cli('grant', '-account', id);
   await A.go('/liedjes');
   check((await whoItems(A)).some(t => t.includes('Beheer')), 'admin: Beheer in the Ik menu');
+  check(await A.until(`const b=document.getElementById('admBtn'),s=document.getElementById('srchBtn');return b&&!b.hidden&&b.getBoundingClientRect().width>0&&(!s||b.getBoundingClientRect().right<=s.getBoundingClientRect().left+1)`), 'admin: a Beheer button in the header, left of search');
   await A.go('/beheer');
   check(await A.until(`return document.getElementById('vAdmin').classList.contains('active')&&document.getElementById('admH')?.textContent.includes('Beheer')`), 'admin: /beheer opens', await A.ev(path));
   check(await A.ev(path) === '/beheer', 'admin: the URL stays /beheer (band prefix tolerated)', await A.ev(path));
@@ -103,6 +105,8 @@ try {
   await tab(A, 'aanvragen');
   const req = await A.until(`const c=document.querySelector('#admReqs [data-req]');return c&&c.textContent`);
   check(req && req.includes('De Nieuwe') && req.includes('Instagram @lotte') && req.includes('Ik speel bas'), 'admin: the request is in the queue with note and contact', req);
+  check(await A.until(`const n=document.querySelector('#admBtn .nb');return n&&+n.textContent>=1&&document.getElementById('admBtn').getAttribute('aria-current')==='page'`, 70000), 'admin: the header button counts the waiting request and is marked on /beheer');
+  if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/admin-header.png`);
   await A.ev(`document.querySelector('#admReqs [data-approve]').click()`);
   check(await A.until(`return !document.querySelector('#admReqs [data-approve]')`), 'admin: approved');
   await P.send('Page.bringToFront');

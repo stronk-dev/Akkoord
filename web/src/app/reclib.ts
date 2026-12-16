@@ -849,6 +849,8 @@ body.has-recmini .rl-body{padding-bottom:110px}
 #vRec.has-rec .rl-top .lbl{display:none}
 .rl-hide{border:0;background:none;color:var(--mut);min-width:32px;min-height:32px;justify-content:center;align-items:center;align-self:center}.rl-hide:hover{color:var(--ink);background:var(--card)}
 #vRec.has-rec .rl-sa .lbl{display:none}
+/* Once a night is open, its actions live beside the player. Keep shortcuts on other nights. */
+#vRec.has-rec:has(#rnHead .rl-night) :is(.rl-s,.rl-card).cur[data-key^="n"] :is(.rl-sh .rl-sa,.rl-ca){display:none}
 #vRec.has-rec .rl-sh{grid-template-columns:14px minmax(0,1fr);align-items:start}#vRec.has-rec .rl-sh .rl-chev{margin-top:3px}#vRec.has-rec .rl-sa{grid-column:2;flex-wrap:wrap}
 #vRec.has-rec .rl-sm,#vRec.has-rec .rl-rm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vRec.has-rec .rl-t{grid-template-columns:30px minmax(0,1fr) 42px auto}#vRec.has-rec .rl-tp{display:none}
@@ -866,18 +868,26 @@ body.has-recmini .rl-body{padding-bottom:110px}
   .rl-top .rl-view button{padding-inline:8px;min-width:34px}
   .rl-top #rNew{min-height:36px;padding:0 10px}
   .rl-top #rlCount{font-size:12px}
+  .rl-top .rl-view,.rl-top .rl-fb{justify-self:end}
+  .rl-top #rlFiltBtn{width:37px;justify-content:center}
+  .rl-top .rl-q input{padding-right:0}
   .rl-headrow{display:none}
   .rl-body{padding:0 4px 90px}
   .rl-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:7px 8px}
   .rl-item .c-name{grid-column:1/-1}.rl-item .c-ctx{display:block;grid-column:1/-1}
   .rl-item .c-day{grid-column:1}.rl-item .c-len{grid-column:2}.rl-item .c-flags{grid-column:1/-1}.rl-item .c-flags:empty{display:none}
   .rl-item .c-who{display:none}
-  .rl-sh{grid-template-columns:14px minmax(0,1fr);padding:8px 4px}.rl-sa{grid-column:2;flex-wrap:wrap}.rl-sa .lbl{display:inline}
+  .rl-sh{grid-template-columns:14px minmax(0,1fr);padding:8px 4px}
+  .rl-sh [data-sa=arch] .lbl,.rl-sh [data-sa=unarch] .lbl{display:none}
+  .rl-sh :is([data-sa=arch],[data-sa=unarch]){margin-left:auto}
+  .rl-sh .rl-sa .sm{min-height:36px;padding:0 8px}
+  .rl-sh .rl-sa .mchip:empty{display:none}
+  .rl-sa{grid-column:2;flex-wrap:wrap}.rl-sa .lbl{display:inline}
   .rl-sbi{padding-left:6px}
   .rl-t{grid-template-columns:30px minmax(0,1fr) auto;row-gap:0}.rl-tp{grid-column:2/-1;grid-row:2}.rl-t .rtime{grid-column:3;grid-row:1}.rl-tf{grid-column:2/-1;justify-content:flex-start}.rl-tf:empty{display:none}
   .rl-grid{grid-template-columns:1fr 1fr;gap:8px}.rl-cb{padding:6px 8px}
-  .rlib .rl-filters{display:none;position:fixed;inset:auto 0 0 0;z-index:60;background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px #0006;max-height:80dvh;overflow:auto}
-  .rlib.rl-fopen .rl-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .rlib .rl-filters{display:none;position:fixed;inset:auto var(--safe-r) var(--safe-end) var(--safe-l);z-index:60;background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:0 14px 14px;box-shadow:0 -8px 30px #0006;max-height:min(80dvh,var(--safe-h));overflow:auto;overscroll-behavior:contain}
+  .rlib.rl-fopen .rl-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .rl-filters select,.rl-filters input{max-width:100%;width:100%}
-  .rl-sheet-h{display:flex;grid-column:1/-1;justify-content:space-between;align-items:center}
+  .rl-sheet-h{position:sticky;top:0;background:var(--bg);z-index:1;padding-block:10px 6px;display:flex;grid-column:1/-1;justify-content:space-between;align-items:center}
 }`;

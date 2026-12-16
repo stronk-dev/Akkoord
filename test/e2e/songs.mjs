@@ -313,6 +313,8 @@ try {
     await A.click('.pctl [data-pf=page]'); await sleep(200);
   }
   // Podium view: the stage layout for this screen, scaled into the pane.
+  if(await A.ev("return document.getElementById('pOptions').getAttribute('aria-expanded')==='false'")) await A.click('#pOptions');
+  check(await A.ev("return !!document.querySelector('.pctl [data-sv=screen]').offsetWidth"),'screen layout reachable from Bladopties');
   await A.click('.pctl [data-sv=screen]'); await sleep(400);
   check((await A.text('#pInfo')).startsWith('Scherm'), 'screen view in the sheet pane', await A.text('#pInfo'));
   await A.click('#sStage'); await sleep(400);

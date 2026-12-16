@@ -53,7 +53,7 @@ export function initPrivacy(visible: () => boolean) {
   const el = document.getElementById('ikPrivacy');
   if (!el) return;
   const s = document.createElement('style');
-  s.textContent = `#ikPrivacy .pvsw{display:flex;gap:10px;align-items:flex-start;margin:6px 0}#ikPrivacy .pvsw input{width:20px;height:20px;margin-top:2px}
+  s.textContent = `#ikPrivacy .pvsw{display:flex;gap:10px;align-items:flex-start;margin:6px 0}#ikPrivacy .pvsw input{flex:none;width:20px;height:20px;margin-top:2px}
 #ikPrivacy .pvnote{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:flex-start}
 #ikPrivacy .pvnote.warn{border-color:var(--acc)}#ikPrivacy .pvtext{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}`;
   document.head.append(s);

@@ -58,7 +58,7 @@ async function drawForm(root: HTMLElement) {
     <p>Op Akkoord kom je binnen met een uitnodiging van een band. Ken je hier nog niemand en wil je zelf een band beginnen? Vraag het de beheerder van deze server.</p>`;
   if (!form.open) {
     root.innerHTML = `<section>${intro}<p class="aqstate" id="aqClosed">${icon('lock')} Aanmelden is even gesloten.</p>${form.message ? `<p>${esc(form.message)}</p>` : ''}
-      <p class="small">Heb je al een aanvraag gedaan? <a href="#" data-q="other">Code invullen</a></p></section>`;
+      <p class="small">Heb je al een aanvraag gedaan? <button type="button" class="sm" data-q="other">Code invullen</button></p></section>`;
     root.querySelector('[data-q=other]')?.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
     return;
   }
@@ -75,7 +75,7 @@ async function drawForm(root: HTMLElement) {
       <button class="pri" id="aqSend">${icon('send')} Aanvraag versturen</button>
       <div id="aqMsg" role="alert"></div>
     </form>
-    <p class="small">Heb je al een code? <a href="#" data-q="other">Code invullen</a></p></section>`;
+    <p class="small">Heb je al een code? <button type="button" class="sm" data-q="other">Code invullen</button></p></section>`;
   root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
   $<HTMLFormElement>('aqForm').onsubmit = e => { e.preventDefault(); send(root) };
 }
