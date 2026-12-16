@@ -149,7 +149,7 @@ try {
   await A.ev(`document.querySelector('.cvemoji .emgrid [data-emoji="🎉"]').click()`);
   check(await A.until(`return !document.querySelector('.cvpop.cvemoji')&&document.querySelector('${ta}').value.includes('🎉')`), 'emoji picker: the pick goes into the message');
   // Drafts stay per conversation.
-  const kroeg = await A.ev(`return +document.querySelector('#vTalk .tkside a.tch[href^="/overleg/"]:not([href="/overleg/${alg}"])').getAttribute('href').split('/').pop()`);
+  const kroeg = await A.ev(`return +[...document.querySelectorAll('#vTalk .tkside a.tch[href^="/overleg/"]')].map(a=>a.getAttribute('href')).find(h=>/^\\/overleg\\/\\d+$/.test(h)&&h!=='/overleg/${alg}').split('/').pop()`);
   await A.go(`/overleg/${kroeg}`);
   await A.until(`return !!document.querySelector('${ta}')`);
   check(await A.ev(`return document.querySelector('${ta}').value`) === '', 'draft: another channel has its own (empty) composer');

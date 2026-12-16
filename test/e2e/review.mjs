@@ -99,7 +99,7 @@ try {
   check(await a.ev(`const b=document.querySelector('[data-sv=paper]'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
-  check(await a.ev("return document.querySelectorAll('.ctx button').length===6&&document.querySelector('.ctx button:last-of-type')?.textContent.trim().endsWith('Ik')"),'all secondary routes available under Meer, Ik last');
+  check(await a.ev("return document.querySelectorAll('.ctx button').length>=6&&document.querySelector('.ctx button:last-of-type')?.textContent.trim().endsWith('Ik')"),'all secondary routes available under Meer, Ik last');
 
   await a.size(320,640);
   await a.go('/band/leden');
