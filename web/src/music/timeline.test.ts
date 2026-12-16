@@ -219,3 +219,12 @@ test('audible: what each chapter adds, from the segments; a real song is never 0
   assert.deepEqual(audible(session(), 70), [61, 61]);
   assert.deepEqual(audible(session(), 0), [61, 61]);
 });
+
+test('chapter version belongs to its song and stays on the original half only', () => {
+  const d: Doc = { chapters: [{ start: 0, end: 70, song: 7, version: 42, title: '' }], skips: [] };
+  const again = (song: number) => link(d, 70, 0, song, () => '')!.chapters[0].version;
+  assert.equal(again(7), 42);
+  assert.equal(again(0), undefined);
+  assert.equal(again(3), undefined);
+  assert.deepEqual(split(d, 70, 20)!.chapters.map(c => c.version), [42, undefined]);
+});
