@@ -739,6 +739,9 @@ try {
     check(Math.abs((await A.ev(`return JSON.parse(localStorage.getItem('akkoord.widths'))['--rlw']`)) - (w0 + 150)) < 8, 'divider: the width is kept per device');
     await A.go('/opnames/' + lineId);
     check(await A.until(`return Math.abs(document.getElementById('rLib').getBoundingClientRect().width-${w0 + 150})<8`), 'divider: the width survives a reload');
+    // A session's row in the narrow library: its buttons on their own line under the title, the details one line each (16 Dec).
+    const srow = await A.until(`const h=[...document.querySelectorAll('#rLib .rl-sh')].find(x=>x.querySelector('.rl-sa button'));if(!h)return false;const t=h.querySelector('.rl-st').getBoundingClientRect(),a=h.querySelector('.rl-sa').getBoundingClientRect();return a.top>=t.bottom-2&&t.height<=90&&{t:t.height,gap:a.top-t.bottom}`);
+    check(srow, 'narrow library: a session row has its buttons under the title, not squeezing it', srow || await A.ev(`const h=document.querySelector('#rLib .rl-sh');return h&&[h.querySelector('.rl-st')?.getBoundingClientRect().height,h.querySelector('.rl-sa')?.getBoundingClientRect().top,h.querySelector('.rl-st')?.getBoundingClientRect().bottom]`));
     // With the editor open: the library stays beside it, resizable and hideable.
     await A.go('/opnames/' + id + '/bewerken');
     check(await A.until(`const e=document.getElementById('recEd'),l=document.getElementById('rLib');return !e.hidden&&l.offsetParent&&e.getBoundingClientRect().left>=l.getBoundingClientRect().right-1&&e.closest('#vRec')&&!l.inert`), 'editor open: the library sits beside it (not covered, not inert)');
