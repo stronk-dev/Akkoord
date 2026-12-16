@@ -31,6 +31,7 @@ process.chdir(ROOT);
 const JOBS = {
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
+  editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
   play:           { est: 10,  setup: () => [] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },

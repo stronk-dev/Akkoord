@@ -248,9 +248,31 @@ let toastT = 0;
 export function toast(t: string, ms = 5000, mood?: Mood) {
   if (mood) setTimeout(() => mascot(mood), 30);
   const el = $('toast');
+  el.classList.remove('act'); el.onmouseenter = el.onmouseleave = null;
   el.textContent = t; el.hidden = !t;
   clearTimeout(toastT);
   if (t) toastT = window.setTimeout(() => { el.hidden = true }, ms);
+}
+/**
+ * A band change just happened: say what, for whom, with one "Ongedaan maken"
+ * (docs/EDITING.md). undo must not rewrite history: it saves the previous
+ * state as a new change (a new revision, the old value back through the API).
+ * 8 s like the sheet-drag undo; it waits while the pointer is on it.
+ */
+export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod') {
+  if (mood) setTimeout(() => mascot(mood), 30);
+  const el = $('toast');
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'undo'; b.innerHTML = `${icon('undo')} Ongedaan maken`;
+  const span = document.createElement('span'); span.textContent = label;
+  el.replaceChildren(span, b); el.classList.add('act'); el.hidden = false;
+  const arm = () => { clearTimeout(toastT); toastT = window.setTimeout(() => { el.hidden = true }, ms) };
+  el.onmouseenter = () => clearTimeout(toastT); el.onmouseleave = arm;
+  b.onclick = async () => {
+    clearTimeout(toastT); el.hidden = true; el.classList.remove('act');
+    try { await undo() } catch { toast('Ongedaan maken lukte niet.', 5000, 'shake') }
+  };
+  arm();
 }
 
 // ---------- inspector: the one contextual panel ----------

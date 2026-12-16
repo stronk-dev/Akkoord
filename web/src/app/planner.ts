@@ -8,7 +8,7 @@
 // booking in someone's other band fills in their answer here automatically
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
-import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
+import { $, esc, api, app, toast, undoToast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -480,7 +480,16 @@ function dayClick(e: MouseEvent) {
     case 'state': if (ev) { const to = b.dataset.to as EvState; if (to === 'geschrapt') arm(b, 'Echt schrappen?', () => moveEvent(ev, to)); else moveEvent(ev, to) } break;
     case 'del': if (ev) arm(b, 'Echt verwijderen?', async () => {
       const r = await api('DELETE', `/api/planner/events/${ev.id}`);
-      if (r.ok || r.status === 404) { plan.events = plan.events.filter(x => x.id !== ev.id); drawGrid(); drawDay(); toast('Uit de agenda gehaald.') }
+      if (r.ok || r.status === 404) {
+        plan.events = plan.events.filter(x => x.id !== ev.id); drawGrid(); drawDay();
+        // Undo plans it again: the same day, part, kind, time, place, note, setlist and state (a new event).
+        undoToast(`${KIND_NL[ev.kind]} uit de agenda gehaald, voor de band.`, async () => {
+          const back = await api<Ev>('POST', '/api/planner/events', { day: ev.day, part: ev.part, kind: ev.kind, start: ev.start, place: ev.place, note: ev.note, setlist: ev.setlist ?? 0, state: ev.state });
+          if (!back.ok) { toast('Terugzetten lukte niet.', 5000, 'shake'); return }
+          plan.events = plan.events.concat(back.j).sort((a, b) => a.day.localeCompare(b.day) || +(a.part === 'avond') - +(b.part === 'avond') || a.start.localeCompare(b.start));
+          drawGrid(); drawDay(); toast('Weer in de agenda.', 3000);
+        });
+      }
       else toast('Verwijderen lukte niet.');
     }); break;
   }

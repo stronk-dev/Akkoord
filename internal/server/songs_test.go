@@ -205,3 +205,63 @@ func TestImportCheckpoint(t *testing.T) {
 		t.Fatalf("import parent %d, want %d: %v", parent, edit, err)
 	}
 }
+
+// Bekijken: a member's view of a song is theirs only, and a labelled save
+// (Toepassen voor de band) is one revision of its own with that label.
+func TestSongMyViewAndLabel(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws1, _ := st.CreateWorkspace(ctx, "One")
+	ws2, _ := st.CreateWorkspace(ctx, "Two")
+	a := joined(t, ts, st, ws1, "Anna")
+	b := joined(t, ts, st, ws1, "Bas")
+	x := joined(t, ts, st, ws2, "X")
+	var d songDoc
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: Z\nKey: E\n[V]\nE\nla\n"}, &d)
+	path := "/api/songs/" + itoa(d.ID)
+
+	var v struct {
+		Semis int
+		Capo  *int
+	}
+	if code := a.do("PUT", path+"/myview", map[string]any{"semis": -2}, &v); code != 200 || v.Semis != -2 {
+		t.Fatalf("put myview = %d %+v", code, v)
+	}
+	if code := a.do("PUT", path+"/myview", map[string]any{"semis": 12}, nil); code != 400 {
+		t.Fatalf("semis 12 = %d", code)
+	}
+	a.do("GET", path+"/myview", nil, &v)
+	if v.Semis != -2 {
+		t.Fatalf("my view = %+v", v)
+	}
+	b.do("GET", path+"/myview", nil, &v)
+	if v.Semis != 0 {
+		t.Fatalf("other member sees my view: %+v", v)
+	}
+	if code := x.do("GET", path+"/myview", nil, nil); code != 404 {
+		t.Fatalf("other band = %d", code)
+	}
+	if code := x.do("PUT", path+"/myview", map[string]any{"semis": 1}, nil); code != 404 {
+		t.Fatalf("other band put = %d", code)
+	}
+	var all []struct{ Song, Semis int64 }
+	a.do("GET", "/api/myviews", nil, &all)
+	if len(all) != 1 || all[0].Song != d.ID || all[0].Semis != -2 {
+		t.Fatalf("my views = %+v", all)
+	}
+	a.do("PUT", path+"/myview", map[string]any{"semis": 0}, nil)
+	a.do("GET", "/api/myviews", nil, &all)
+	if len(all) != 0 {
+		t.Fatalf("cleared view still listed: %+v", all)
+	}
+
+	// Typing, then a labelled save, then typing: three revisions on top of the first.
+	a.do("PUT", path, map[string]any{"body": "Title: Z\nKey: E\n[V]\nE\nla la\n", "base": d.Rev}, &d)
+	a.do("PUT", path, map[string]any{"body": "Title: Z\nKey: D\n[V]\nD\nla la\n", "base": d.Rev, "label": "Getransponeerd −2"}, &d)
+	a.do("PUT", path, map[string]any{"body": "Title: Z\nKey: D\n[V]\nD\nla la la\n", "base": d.Rev}, &d)
+	var revs []struct{ Label string }
+	a.do("GET", path+"/revisions", nil, &revs)
+	if len(revs) != 4 || revs[1].Label != "Getransponeerd −2" || revs[0].Label != "" {
+		t.Fatalf("revisions = %+v", revs)
+	}
+}

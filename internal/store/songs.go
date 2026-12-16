@@ -185,8 +185,12 @@ func createSong(ctx context.Context, tx *sql.Tx, workspaceID, authorID int64, bo
 }
 
 func writeRevision(ctx context.Context, tx *sql.Tx, songID int64, parent *int64, authorID int64, body string, t int64) error {
-	res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at) VALUES (?,?,?,?,?)`,
-		songID, parent, authorID, body, t)
+	return writeLabelled(ctx, tx, songID, parent, authorID, body, t, "")
+}
+
+func writeLabelled(ctx context.Context, tx *sql.Tx, songID int64, parent *int64, authorID int64, body string, t int64, label string) error {
+	res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at, label) VALUES (?,?,?,?,?,?)`,
+		songID, parent, authorID, body, t, label)
 	if err != nil {
 		return err
 	}
@@ -208,12 +212,14 @@ const CoalesceWindow = 10 * time.Minute
 // SaveSong stores body as a new head revision if base is still the head.
 // Otherwise it returns ErrStale with the current document; nothing is overwritten.
 func (s *Store) SaveSong(ctx context.Context, workspaceID, id, base, authorID int64, body string, checkpoint bool) (SongDoc, error) {
-	return s.SaveSongWithSheet(ctx, workspaceID, id, base, authorID, body, checkpoint, nil)
+	return s.SaveSongWithSheet(ctx, workspaceID, id, base, authorID, body, checkpoint, nil, "")
 }
 
 // SaveSongWithSheet applies an optional existing sheet change in the same
 // transaction. Either stale revision aborts both parts of the edit.
-func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, authorID int64, body string, checkpoint bool, sheet *Sheet) (SongDoc, error) {
+// A label ("Getransponeerd −2") names the change in the history; a labelled
+// save is its own revision, and the next unlabelled one does not merge into it.
+func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, authorID int64, body string, checkpoint bool, sheet *Sheet, label string) (SongDoc, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return SongDoc{}, err
@@ -224,10 +230,11 @@ func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, au
 	var headBody string
 	var headAt int64
 	var hasParent bool
-	err = tx.QueryRowContext(ctx, `SELECT s.head_revision_id, r.author_id, r.body, r.created_at, r.parent_id IS NOT NULL
+	var headLabel string
+	err = tx.QueryRowContext(ctx, `SELECT s.head_revision_id, r.author_id, r.body, r.created_at, r.parent_id IS NOT NULL, r.label
 		FROM songs s JOIN revisions r ON r.id = s.head_revision_id
 		WHERE s.workspace_id = ? AND s.id = ? AND s.deleted_at IS NULL`, workspaceID, id).
-		Scan(&head, &headAuthor, &headBody, &headAt, &hasParent)
+		Scan(&head, &headAuthor, &headBody, &headAt, &hasParent, &headLabel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SongDoc{}, ErrNotFound
 	}
@@ -262,7 +269,7 @@ func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, au
 		// Coalesce an edit session, but never into the song's first revision,
 		// so the original text always stays retrievable.
 		// Imported text must leave the pre-import state in history.
-		if !checkpoint && hasParent && headAuthor.Valid && headAuthor.Int64 == authorID && t-headAt < int64(CoalesceWindow/time.Second) {
+		if !checkpoint && label == "" && headLabel == "" && hasParent && headAuthor.Valid && headAuthor.Int64 == authorID && t-headAt < int64(CoalesceWindow/time.Second) {
 			// Replace the head with a new row rather than updating it in place:
 			// the revision id is the version token clients save against, so it
 			// must change with every saved body, or a member holding the old id
@@ -279,7 +286,7 @@ func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, au
 			if _, err := tx.ExecContext(ctx, `DELETE FROM revisions WHERE id = ?`, head); err != nil {
 				return SongDoc{}, err
 			}
-		} else if err := writeRevision(ctx, tx, id, &head, authorID, body, t); err != nil {
+		} else if err := writeLabelled(ctx, tx, id, &head, authorID, body, t, label); err != nil {
 			return SongDoc{}, err
 		}
 	}
@@ -307,10 +314,11 @@ type Revision struct {
 	Author    string `json:"author"`
 	CreatedAt int64  `json:"created_at"`
 	Size      int    `json:"size"`
+	Label     string `json:"label,omitempty"`
 }
 
 func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Revision, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body)
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body), r.label
 		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
 		WHERE s.workspace_id = ? AND s.id = ? ORDER BY r.id DESC LIMIT 500`, workspaceID, songID)
 	if err != nil {
@@ -320,7 +328,7 @@ func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Rev
 	out := []Revision{}
 	for rows.Next() {
 		var r Revision
-		if err := rows.Scan(&r.ID, &r.ParentID, &r.Author, &r.CreatedAt, &r.Size); err != nil {
+		if err := rows.Scan(&r.ID, &r.ParentID, &r.Author, &r.CreatedAt, &r.Size, &r.Label); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

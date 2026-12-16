@@ -75,6 +75,7 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		Body       string `json:"body"`
 		Base       int64  `json:"base"`
 		Checkpoint bool   `json:"checkpoint"`
+		Label      string `json:"label"`
 		Sheet      *struct {
 			ID     int64  `json:"id"`
 			Rev    int64  `json:"rev"`
@@ -82,6 +83,10 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		} `json:"sheet"`
 	}
 	if !readJSON(w, r, &req) || !validSongBody(w, req.Body) {
+		return
+	}
+	if len(req.Label) > 80 || !utf8.ValidString(req.Label) {
+		writeErr(w, http.StatusBadRequest, "label too long")
 		return
 	}
 	m := member(r)
@@ -94,7 +99,7 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		}
 		sheet = &store.Sheet{ID: sh.ID, Rev: sh.Rev, Body: body}
 	}
-	d, err := s.st.SaveSongWithSheet(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body, req.Checkpoint, sheet)
+	d, err := s.st.SaveSongWithSheet(r.Context(), m.Workspace.ID, id, req.Base, m.ID, req.Body, req.Checkpoint, sheet, req.Label)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": songOut(d)})
@@ -200,4 +205,63 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, songOut(d))
+}
+
+// getMyView: the member's own view of a song (Bekijken): {semis, capo}.
+func (s *server) getMyView(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	v, err := s.st.MySongView(r.Context(), m.Workspace.ID, m.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// putMyView stores the member's own view of a song; {semis: 0} clears it.
+// Nobody else sees it and the song itself never changes.
+func (s *server) putMyView(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req store.SongView
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Semis < -11 || req.Semis > 11 || (req.Capo != nil && (*req.Capo < 0 || *req.Capo > 12)) {
+		writeErr(w, http.StatusBadRequest, "semis -11..11, capo 0..12")
+		return
+	}
+	req.Song = 0
+	m := member(r)
+	err := s.st.SetMySongView(r.Context(), m.Workspace.ID, m.ID, id, req)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+// listMyViews: all of the member's song views in this band (setlists add them on stage).
+func (s *server) listMyViews(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out, err := s.st.MySongViews(r.Context(), m.Workspace.ID, m.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

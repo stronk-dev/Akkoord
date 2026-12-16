@@ -237,6 +237,11 @@ try {
   check(!(await B.ev(`return !!document.querySelector('#rMain [data-a=edit]')`)), 'Q8: a bandmate gets no Bewerken on someone\'s take');
   await B.click('#rMain [data-a=ref]');
   check(await B.until(`return document.querySelector('#rMain .rref')?.textContent.includes('gekozen door Bas')&&document.querySelector('#rMain [data-a=ref]').getAttribute('aria-pressed')==='true'`), 'Referentie: picked, "gekozen door Bas" with the date');
+  // Editing model (E1): the band change has an undo toast; undo puts back the previous reference (none), then pick again.
+  await B.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`); await B.click('#toast .undo');
+  check(await B.until(`return document.querySelector('#rMain [data-a=ref]').getAttribute('aria-pressed')==='false'&&!(await (await fetch('/api/recordings/refs')).json()).length`), 'Referentie: the undo toast takes it back');
+  await B.click('#rMain [data-a=ref]');
+  await B.until(`return document.querySelector('#rMain [data-a=ref]').getAttribute('aria-pressed')==='true'`);
   await A.go('/opnames/' + take.id);
   check(await A.until(`return document.querySelector('#rMain [data-a=edit]')&&document.querySelector('#rMain .rref')`), 'the uploader keeps Bewerken and sees the reference');
   // J3/Q3: the song bar's Opnames button: timeline, reference, A/B. The published chapter shows as its take
