@@ -76,7 +76,7 @@ try {
   check(await G.until(`${path}.startsWith('/overleg')&&document.getElementById('vTalk').classList.contains('active')`), 'aanhang: Liedjes leads to Overleg', await G.ev(path));
   const rail = await railShown(G);
   check(JSON.stringify(rail) === JSON.stringify(['opnames', 'overleg', 'scene', 'agenda', 'ik']), 'aanhang: rail is Opnames, Overleg, Scene, Agenda, Ik', rail);
-  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim());return t.length===1&&t[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
+  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim());const ch=t.filter(x=>x!=='Alle gesprekken');return ch.length===1&&ch[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
     await G.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
   check(await G.until(`return document.getElementById('vTalk').textContent.includes('Welkom bij de aanhang')`), 'aanhang: reads the Aanhang channel');
   check(!(await G.ev(`return !!document.querySelector('#vTalk .cvshare')`)), 'aanhang: no "Delen…" for cards');

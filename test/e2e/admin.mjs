@@ -244,8 +244,9 @@ try {
   await tab(A, 'bands');
   const pb = await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')];return c.length&&{fit:c.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.getElementById('vAdmin').scrollWidth<=innerWidth+1}`);
   check(pb && pb.fit && pb.wide, 'phone: Beheer → Bands fits', pb);
-  await A.ev(`const b=document.querySelector('.admtabs [data-tab=bands]'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
-  check(await A.until(`return document.activeElement?.dataset.tab==='pleinen' && !!document.querySelector('#admPKind')`),'arrow keys select and focus the adjacent admin tab');
+  // On a phone the tabs are a select (Onderdeel): choosing Pleinen opens it.
+  await A.ev(`const s=document.querySelector('.admSelect select'); s.value='pleinen'; s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`return !!document.querySelector('#admPKind') && getComputedStyle(document.querySelector('.admtabs')).display==='none'`),'phone: the Onderdeel select replaces the tabs and opens Pleinen');
   await A.ev(`const k=document.querySelector('#admPKind'); k.value='regio'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.ev(`const fields=[...document.querySelectorAll('#admPlein label.field :is(select,input)')].map(x=>x.getBoundingClientRect());
     return fields.length===5&&fields.every(r=>r.width>0&&Math.abs(r.left-fields[0].left)<1&&Math.abs(r.width-fields[0].width)<1)`),'phone: conditional region aligns with all the other fields');
