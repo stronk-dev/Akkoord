@@ -9,7 +9,7 @@
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, toast, undoToast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
+import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -248,7 +248,10 @@ function partHtml(day: string, part: Part) {
     : plan.required.length
       ? `<p class="small">Mist: <b>${esc(c.missing.join(', '))}</b>${c.maybeCovers.length ? ` (misschien wel: ${esc(c.maybeCovers.join(', '))})` : ''}</p>`
       : `<p class="small">${c.can} van ${c.total} kunnen.</p>`;
-  const evs = eventsOf(day, part).map(e => editing?.ev.id === e.id ? formHtml() : `
+  const evs = eventsOf(day, part).map(e => deleting?.id === e.id ? `<div class="plev" role="status">
+    <strong>${KIND_NL[e.kind]} · ${esc(e.start || e.part)}</strong>
+    <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
+    <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
       <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <b>${icon('calendar')} ${KIND_NL[e.kind]}</b>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
       <div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
@@ -324,10 +327,16 @@ function nowHtml(d: string) {
     return btn ? `<div class="plnow ev-${e.kind}" data-ev="${e.id}"><span class="grow"><b>${KIND_NL[e.kind]}${e.start ? ' ' + esc(e.start) : ''}</b> <span class="small">${e.part === 'middag' ? 'vanmiddag' : 'vanavond'}${e.place ? ' · ' + esc(e.place) : ''}</span></span>${btn}</div>` : '';
   }).join('');
 }
+// Keep the event and all dependent rows intact until the grace period expires.
+let deleting: { id: number; timer: number } | null = null;
+function keepEvent() {
+  if (deleting) clearTimeout(deleting.timer);
+  deleting = null;
+}
 function openDayPanel(d: string) {
   const caption = matchMedia('(max-width:420px)').matches ? fmtDay(d,{ weekday:'short', day:'numeric', month:'short', year:'numeric' }) : fmtDay(d);
   // inspector() first: it runs the close handler of the day open before (which clears openDay).
-  const b = inspector(caption, () => { openDay = null; editing = null; document.querySelector('.pday.sel')?.classList.remove('sel') });
+  const b = inspector(caption, () => { keepEvent(); openDay = null; editing = null; document.querySelector('.pday.sel')?.classList.remove('sel') });
   openDay = d; editing = null;
   // The inspector body is shared: replace whatever handlers the last panel set.
   b.onclick = dayClick; b.onsubmit = daySubmit; b.onchange = null; b.oninput = null;
@@ -492,26 +501,31 @@ function dayClick(e: MouseEvent) {
   const b = t.closest<HTMLElement>('[data-a]');
   if (!b) return;
   const ev = plan.events.find(x => x.id === +(b.dataset.id ?? 0));
+  if (deleting) { keepEvent(); drawDay() }
   switch (b.dataset.a) {
+    case 'undoDel': toast('De afspraak blijft staan.'); break;
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
     case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;
     case 'cancel': editing = null; drawDay(); break;
     case 'played': if (ev) markPlayed({ event: ev }); break;
     case 'sheet': if (ev) openDaySheet(ev); break;
     case 'state': if (ev) { const to = b.dataset.to as EvState; if (to === 'geschrapt') arm(b, 'Echt schrappen?', () => moveEvent(ev, to)); else moveEvent(ev, to) } break;
-    case 'del': if (ev) arm(b, 'Echt verwijderen?', async () => {
-      const r = await api('DELETE', `/api/planner/events/${ev.id}`);
-      if (r.ok || r.status === 404) {
-        plan.events = plan.events.filter(x => x.id !== ev.id); drawGrid(); drawDay();
-        // Undo plans it again: the same day, part, kind, time, place, note, setlist and state (a new event).
-        undoToast(`${KIND_NL[ev.kind]} uit de agenda gehaald, voor de band.`, async () => {
-          const back = await api<Ev>('POST', '/api/planner/events', { day: ev.day, part: ev.part, kind: ev.kind, start: ev.start, place: ev.place, note: ev.note, setlist: ev.setlist ?? 0, state: ev.state });
-          if (!back.ok) { toast('Terugzetten lukte niet.', 5000, 'shake'); return }
-          plan.events = plan.events.concat(back.j).sort((a, b) => a.day.localeCompare(b.day) || +(a.part === 'avond') - +(b.part === 'avond') || a.start.localeCompare(b.start));
-          drawGrid(); drawDay(); toast('Weer in de agenda.', 3000);
-        });
-      }
-      else toast('Verwijderen lukte niet.');
+    case 'del': if (ev) arm(b, 'Ook agenda en aanmeldingen wissen?', () => {
+      deleting = { id: ev.id, timer: window.setTimeout(async () => {
+        deleting = null;
+        if (openDay !== ev.day || !inspectorOpen() || editing) return;
+        const r = await api('DELETE', `/api/planner/events/${ev.id}?rev=${ev.rev}`);
+        if (r.ok || r.status === 404) {
+          plan.events = plan.events.filter(x => x.id !== ev.id);
+          toast('Verwijderd uit de agenda van de band.');
+        } else {
+          toast(r.status === 409 ? 'De afspraak is intussen gewijzigd en blijft staan.' : 'Verwijderen lukte niet.');
+          await load();
+        }
+        drawGrid(); if (openDay === ev.day && !editing) drawDay();
+      }, 10000) };
+      drawDay();
+      document.querySelector<HTMLButtonElement>('[data-a=undoDel]')?.focus();
     }); break;
   }
 }

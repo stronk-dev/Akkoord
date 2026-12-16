@@ -342,13 +342,21 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.acting {
 		// The night's published takes of the band, to attach.
-		rows, err := s.st.DB.QueryContext(ctx, `SELECT id, name, day, duration FROM recordings WHERE workspace_id = ? AND day = ? AND visibility = 'band'
-			AND source_rev > 0 AND parent_id IS NULL ORDER BY id`, e.Band, e.Day)
+		rows, err := s.st.DB.QueryContext(ctx, `SELECT r.id,r.name,r.day,r.duration,coalesce(s.title,''),coalesce(m.display_name,''),coalesce(r.event_id=?3,0)
+ FROM recordings r LEFT JOIN members m ON m.id=r.uploaded_by
+ LEFT JOIN songs s ON s.workspace_id=r.workspace_id AND s.id=json_extract(r.chapters_json,'$[0].song') AND s.deleted_at IS NULL
+ WHERE r.workspace_id=?1 AND r.visibility='band' AND r.kind='session' AND r.source_rev>0 AND r.parent_id IS NULL
+ AND ((r.day=?2 AND (r.event_id IS NULL OR r.event_id=?3)) OR EXISTS(SELECT 1 FROM event_takes t WHERE t.event_id=?3 AND t.recording_id=r.id))
+ ORDER BY 7 DESC,r.id`, e.Band, e.Day, e.ID)
 		if err == nil {
 			cand := []store.EventTake{}
 			for rows.Next() {
 				var t store.EventTake
-				rows.Scan(&t.ID, &t.Name, &t.Day, &t.Duration)
+				if err := rows.Scan(&t.ID, &t.Name, &t.Day, &t.Duration, &t.Song, &t.Publisher, &t.Linked); err != nil {
+					rows.Close()
+					serverErr(w, err)
+					return
+				}
 				cand = append(cand, t)
 			}
 			rows.Close()
@@ -366,6 +374,8 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		store.SceneSettings
+		Rev      *int64 `json:"rev"`
+		SceneRev *int64 `json:"scene_rev"`
 		// When: the planner's day, day part and start, changed from the
 		// event page; everyone with an answer hears it moved (sceneChanged).
 		Day   *string `json:"day"`
@@ -419,59 +429,51 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Instruments = clean
 	}
-	if req.Day != nil || req.Part != nil || req.Start != nil {
-		if !s.moveScene(w, r, v.e, req.Day, req.Part, req.Start) {
+	if req.Rev != nil && *req.Rev != v.e.Rev || req.SceneRev != nil && *req.SceneRev != v.e.SceneRev {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale"})
+		return
+	}
+	day, part, start := v.e.Day, v.e.Part, v.e.Start
+	if req.Day != nil {
+		day = *req.Day
+	}
+	if req.Part != nil {
+		part = *req.Part
+	}
+	if req.Start != nil {
+		start = strings.TrimSpace(*req.Start)
+	}
+	if !validDay(day) || !validPart(part) || (start != "" && !startRe.MatchString(start)) {
+		writeErr(w, 400, "bad day, part or start (HH:MM)")
+		return
+	}
+	if in.Kind == "jam" && len(in.Instruments) == 0 {
+		existing, err := s.st.JamInstruments(r.Context(), v.e.ID)
+		if err != nil {
+			sceneErr(w, err)
+			return
+		}
+		if in.Instruments != nil || len(existing) == 0 {
+			writeErr(w, 400, "missing instruments")
 			return
 		}
 	}
-	e, err := s.st.SetScene(r.Context(), v.e.Band, v.e.ID, in)
+	e, err := s.st.SetScene(r.Context(), member(r), v.e, in, day, part, start)
+	if errors.Is(err, store.ErrStale) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale"})
+		return
+	}
 	if err != nil {
 		sceneErr(w, err)
 		return
 	}
+	if day != v.e.Day || part != v.e.Part || start != v.e.Start {
+		s.sceneChanged(r, v.e, false)
+		s.pingLinkedBands(r)
+		s.hub.publish(v.e.Band, liveEvent{Type: "changed", Topic: "planner", Client: clientID(r)})
+	}
 	s.pingScene(r, e)
 	writeJSON(w, http.StatusOK, e)
-}
-
-// moveScene: the host changes when an event is (the planner's day, day part,
-// start) from the event page. It is the planner event that changes (a new
-// rev, like a planner edit); everyone with an answer is told it moved.
-func (s *server) moveScene(w http.ResponseWriter, r *http.Request, before store.SceneEvent, day, part, start *string) bool {
-	m := member(r)
-	ev, err := s.st.Event(r.Context(), m.Workspace.ID, before.ID)
-	if err != nil {
-		sceneErr(w, err)
-		return false
-	}
-	next := ev
-	if day != nil {
-		next.Day = *day
-	}
-	if part != nil {
-		next.Part = *part
-	}
-	if start != nil {
-		next.Start = strings.TrimSpace(*start)
-	}
-	if !validDay(next.Day) || !validPart(next.Part) || (next.Start != "" && !startRe.MatchString(next.Start)) {
-		writeErr(w, http.StatusBadRequest, "bad day, part or start (HH:MM)")
-		return false
-	}
-	if next.Day == ev.Day && next.Part == ev.Part && next.Start == ev.Start {
-		return true
-	}
-	if _, err := s.st.UpdateEvent(r.Context(), m, ev.Rev, next); err != nil {
-		if errors.Is(err, store.ErrStale) {
-			writeJSON(w, http.StatusConflict, map[string]any{"error": "stale"})
-			return false
-		}
-		eventErr(w, err)
-		return false
-	}
-	s.sceneChanged(r, before, false)
-	s.pingLinkedBands(r)
-	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner", Client: clientID(r)})
-	return true
 }
 
 // ---------- RSVPs ----------
@@ -834,7 +836,7 @@ func (s *server) putEventTake(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.On {
 		rec, err := s.st.Recording(r.Context(), v.e.Band, req.Recording)
-		if err != nil || !rec.Take || rec.Visibility != "band" || rec.Parent != 0 {
+		if err != nil || !rec.Take || rec.Visibility != "band" || rec.Parent != 0 || rec.Kind != "session" || rec.Day != v.e.Day || (rec.Event != 0 && rec.Event != v.e.ID) {
 			writeErr(w, http.StatusBadRequest, "only a published take of the band")
 			return
 		}

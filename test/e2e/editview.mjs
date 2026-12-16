@@ -130,15 +130,15 @@ try {
   await call(A, 'PUT', `/api/songs/${id}/myview`, { semis: 0 });
 
   // ---- planner: event delete with undo ----
-  await call(A, 'POST', '/api/planner/events', { day: '2027-01-20', part: 'avond', kind: 'optreden', place: 'Paradiso', state: 'optie' });
+  const planned = await call(A, 'POST', '/api/planner/events', { day: '2027-01-20', part: 'avond', kind: 'optreden', place: 'Paradiso', state: 'optie' });
   await A.go('/planner/2027-01');
   await A.until(`return !!document.querySelector('.pday[data-day="2027-01-20"] .dn')`);
   await A.click('.pday[data-day="2027-01-20"] .dn');
   await A.until(`return !!document.querySelector('#inspB [data-a=del]')`);
   await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
-  check(await A.until(`return (await (await fetch('/api/planner?from=2027-01-01&to=2027-01-31')).json()).events?.length===0`), 'event deleted', await call(A, 'GET', '/api/planner?from=2027-01-01&to=2027-01-31'));
-  await undo(A);
-  check(await A.until(`const e=(await (await fetch('/api/planner?from=2027-01-01&to=2027-01-31')).json()).events;return e?.length===1&&e[0].place==='Paradiso'&&e[0].state==='optie'`), 'undo plans the event again (same place and state)');
+  check(await A.until(`return !!document.querySelector('[data-a=undoDel]')`), 'delete grace period');
+  await A.click('[data-a=undoDel]');
+  check(await A.until(`const e=(await (await fetch('/api/planner?from=2027-01-01&to=2027-01-31')).json()).events;return e?.length===1&&e[0].id===${planned.j.id}&&e[0].state==='optie'`), 'undo preserves the original event');
 
   // ---- scope labels elsewhere ----
   await A.go(`/liedjes/${id}`);

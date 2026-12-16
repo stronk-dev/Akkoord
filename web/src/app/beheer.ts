@@ -633,19 +633,22 @@ async function drawProblems(body: HTMLElement) {
 }
 
 // ---------- policy pages ----------
-async function drawPolicies(body: HTMLElement) {
+async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
   const r = await adm<Policy[]>('GET', '/api/admin/policies');
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  body.innerHTML = `<section><h3>${icon('file')} Beleid</h3>
+  if (savedForm && !body.contains(savedForm)) return;
+  const target = savedForm ? document.createElement('div') : body;
+  target.innerHTML = `<section><h3>${icon('file')} Beleid</h3>
     <p class="small">Deze pagina's zijn voor iedereen te lezen, ook zonder in te loggen, en staan onder het inlogvak. Ze beginnen als sjabloon dat past bij wat Akkoord echt bewaart. Vul de stukken tussen <code>[[ ]]</code> in (wie je bent, waar de server staat, hoe lang back-ups blijven) en pas de rest aan. Opmaak: <code>## kop</code>, <code>- punt</code>, <code>1. punt</code>, <code>**vet**</code>, een lege regel tussen alinea's. Geen juridisch advies.</p></section>
     ${r.j.map(p => `<form class="admcard" data-policy="${p.key}"><h3>${esc(p.title)} <a class="small" href="/${p.key}" target="_blank" rel="noopener">/${p.key}</a>
         <span class="admpill${p.updated ? '' : ' warn'}">${p.updated ? 'laatst gewijzigd ' + day(p.updated) : 'nog het sjabloon'}</span></h3>
       <textarea name="text" rows="14" maxlength="30000" aria-label="Tekst van ${esc(p.title)}">${esc(p.text || p.template)}</textarea>
       <div class="admrow"><button class="pri sm">Opslaan</button>${p.updated ? '<button type="button" class="sm" data-reset>Terug naar het sjabloon</button>' : ''}</div></form>`).join('')}`;
-  body.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
+  target.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
     const key = f.dataset.policy!;
-    f.onsubmit = async e => { e.preventDefault(); if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: (f.elements.namedItem('text') as HTMLTextAreaElement).value }))) drawPolicies(body) };
-    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt terug?', async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), 'Terug naar het sjabloon.')) drawPolicies(body) }));
+    f.onsubmit = async e => { e.preventDefault(); if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: (f.elements.namedItem('text') as HTMLTextAreaElement).value }))) drawPolicies(body, f) };
+    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt terug?', async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), 'Terug naar het sjabloon.')) drawPolicies(body, f) }));
+    if (savedForm?.dataset.policy === key) savedForm.replaceWith(f);
   });
 }
 

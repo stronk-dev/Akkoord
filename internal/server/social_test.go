@@ -354,6 +354,14 @@ func TestSocialEventsAndJam(t *testing.T) {
 
 	// ---- the host edits it on the event page: description, place, time ----
 	before := len(ns)
+	if code := put(lars, map[string]any{"rev": ev.Rev, "start": "20:00"}); code != 409 {
+		t.Fatalf("stale host form = %d", code)
+	}
+	delete(settings, "rev")
+	if code := put(lars, map[string]any{"scene_rev": 0, "start": "20:00"}); code != 409 {
+		t.Fatalf("stale social fields = %d", code)
+	}
+	delete(settings, "scene_rev")
 	if code := put(lars, map[string]any{"start": "25:00"}); code != 400 {
 		t.Fatalf("a bad start = %d", code)
 	}

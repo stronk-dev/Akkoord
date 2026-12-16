@@ -101,6 +101,8 @@ func JamWindow(day string, now time.Time) bool {
 
 // SceneEvent is a planner event with its scene side.
 type SceneEvent struct {
+	Rev         int64  `json:"rev"`
+	SceneRev    int64  `json:"scene_rev"`
 	ID          int64  `json:"id"`
 	Band        int64  `json:"band"`
 	BandName    string `json:"band_name"`
@@ -131,14 +133,14 @@ const sceneCols = `e.id, e.workspace_id, w.name, e.day, e.part, coalesce(e.start
 	coalesce(se.visibility, 'band'), coalesce(se.hub_kind, CASE e.kind WHEN 'optreden' THEN 'gig' ELSE 'open' END),
 	coalesce(se.region, ''), coalesce(se.address, ''), coalesce(se.blurb, ''), coalesce(se.approval, 0), coalesce(se.guest_cap, 0),
 	coalesce(se.play_cap, 0), coalesce(se.rules, ''), coalesce(se.share_lyrics, 0), coalesce(se.votes_locked, 0), coalesce(se.created_at, 0),
-	coalesce(cm.account_id, 0), coalesce(se.public, 0)`
+	coalesce(cm.account_id, 0), coalesce(se.public, 0), e.rev, coalesce(se.updated_at, 0)`
 const sceneFrom = ` FROM events e JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
 	LEFT JOIN members cm ON cm.id = e.created_by`
 
 func scanScene(sc interface{ Scan(...any) error }) (SceneEvent, error) {
 	var e SceneEvent
 	err := sc.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public)
+		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev)
 	e.Effective = EffectiveVisibility(e.Visibility, e.State)
 	return e, err
 }
@@ -192,9 +194,9 @@ type SceneSettings struct {
 }
 
 // SetScene saves an event's scene side (the host band; checked by the caller).
-func (s *Store) SetScene(ctx context.Context, ws, id int64, in SceneSettings) (SceneEvent, error) {
-	e, err := s.SceneEvent(ctx, id)
-	if err != nil || e.Band != ws {
+func (s *Store) SetScene(ctx context.Context, m Member, e SceneEvent, in SceneSettings, day, part, start string) (SceneEvent, error) {
+	ws, id := m.Workspace.ID, e.ID
+	if e.Band != ws {
 		return e, ErrNotFound
 	}
 	if !ValidVisibility(in.Visibility) || !ValidHubKind(in.Kind) {
@@ -214,6 +216,26 @@ func (s *Store) SetScene(ctx context.Context, ws, id int64, in SceneSettings) (S
 		return e, err
 	}
 	defer tx.Rollback()
+	// One transaction for the two halves of the host form. Compare both
+	// versions after acquiring the write lock, even on a text-only edit.
+	var rev, social int64
+	if err := tx.QueryRowContext(ctx, `SELECT e.rev,coalesce(se.updated_at,0) FROM events e LEFT JOIN social_events se ON se.event_id=e.id WHERE e.workspace_id=? AND e.id=?`, ws, id).Scan(&rev, &social); err != nil {
+		return e, err
+	}
+	if rev != e.Rev || social != e.SceneRev {
+		return e, ErrStale
+	}
+	if now <= social {
+		now = social + 1
+	}
+	if day != e.Day || part != e.Part || start != e.Start {
+		if _, err := tx.ExecContext(ctx, `UPDATE events SET day=?1,part=?2,start=?3,state_at=CASE WHEN day!=?1 OR part!=?2 THEN ?4 ELSE state_at END,updated_by=?5,updated_at=?6,rev=rev+1 WHERE workspace_id=?7 AND id=?8`, day, part, nullable(start), now, m.ID, now/1000, ws, id); err != nil {
+			return e, err
+		}
+		if err := logChange(ctx, tx, m, day, part, "gewijzigd", e.PlanKind); err != nil {
+			return e, err
+		}
+	}
 	// created_at: when it first went beyond the band (new in the weekly digest).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO social_events(event_id, workspace_id, visibility, hub_kind, region, address, blurb, approval,
 		guest_cap, play_cap, rules, share_lyrics, votes_locked, public, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -699,10 +721,13 @@ func (s *Store) Lineup(ctx context.Context, e SceneEvent) ([]LineupRow, error) {
 
 // EventTake is a take of the night attached to the event.
 type EventTake struct {
-	ID       int64   `json:"id"`
-	Name     string  `json:"name"`
-	Day      string  `json:"day"`
-	Duration float64 `json:"duration"`
+	Song      string  `json:"song,omitempty"`
+	Publisher string  `json:"publisher,omitempty"`
+	Linked    bool    `json:"linked,omitempty"`
+	ID        int64   `json:"id"`
+	Name      string  `json:"name"`
+	Day       string  `json:"day"`
+	Duration  float64 `json:"duration"`
 }
 
 // AttachTake / DetachTake: the host band's published takes of the night.
@@ -847,7 +872,7 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 		var a AgendaItem
 		var e SceneEvent
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public,
+			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev,
 			&a.Going, &a.Mine)
 		if err != nil {
 			return nil, err

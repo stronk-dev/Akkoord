@@ -19,7 +19,7 @@ import { jamCallHtml, jamCall, type JamCall } from './invaller.ts';
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
 interface Ev {
-  id: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
+  id: number; rev: number; scene_rev: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean; public?: boolean;
 }
@@ -30,7 +30,7 @@ interface Inst { instrument: string; cap: number; going: number; waitlist: numbe
 interface Pool { id: number; title: string; key?: string; band?: string; from_host: boolean; has_song: boolean; added: boolean; original: boolean; suggested_by?: string; votes: number; mine: boolean }
 interface Slot { instrument: string; player: number; name: string }
 interface Row { song: number; title: string; votes: number; slots: Slot[] }
-interface Take { id: number; name: string; day: string; duration: number }
+interface Take { song?: string; publisher?: string; linked?: boolean; id: number; name: string; day: string; duration: number }
 interface Page {
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
   can_play: boolean; mine?: RSVP; going: Record<string, number>; waitlist: number; people: Person[]; rsvps?: RSVP[];
@@ -132,13 +132,34 @@ async function showAgenda(main: HTMLElement) {
 
 // ---------- the event page ----------
 let cur: Page | null = null;
+let request = 0;
+function kindFields(f: HTMLFormElement) {
+  const kind = (f.elements.namedItem('kind') as HTMLSelectElement).value;
+  f.querySelectorAll<HTMLElement>('[data-kinds]').forEach(x => {
+    x.hidden = !x.dataset.kinds!.split(' ').includes(kind);
+    x.querySelectorAll<HTMLInputElement>('input,textarea').forEach(el => { el.disabled = x.hidden });
+  });
+  (f.elements.namedItem('instruments') as HTMLInputElement).required = kind === 'jam';
+}
+function conflict(f: HTMLFormElement) {
+  const box = f.querySelector<HTMLElement>('[data-conflict]')!;
+  box.hidden = false;
+  f.querySelector<HTMLButtonElement>('[type=submit]')!.disabled = true;
+  box.querySelector<HTMLButtonElement>('button')!.onclick = () => {
+    delete f.dataset.dirty;
+    redraw();
+  };
+}
 
 async function showEvent(main: HTMLElement, id: number) {
+  const turn = ++request;
   const [r] = await Promise.all([api<Page>('GET', `/api/scene/events/${id}`, undefined, true), loadRegions()]);
+  if (turn !== request || !main.isConnected) return;
   if (!r.ok) {
     main.innerHTML = `<header>${back('/scene', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
   }
+  const draft = main.querySelector<HTMLFormElement>(`#scEvent[data-id="${id}"] #scHost[data-dirty]`);
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
@@ -150,7 +171,7 @@ async function showEvent(main: HTMLElement, id: number) {
         <div><b>${esc(when(e))}</b></div>
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${e.public && e.effective === 'hub' ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
+        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
       </div>
       ${samenHtml(p.samen, e.band_name)}
       ${whoHtml(p)}
@@ -162,6 +183,17 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting ? hostHtml(p) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
+  const fresh = wrap.querySelector<HTMLFormElement>('#scHost');
+  if (fresh) {
+    if (draft) {
+      fresh.replaceWith(draft);
+      if (draft.dataset.rev !== fresh.dataset.rev || draft.dataset.scene !== fresh.dataset.scene) conflict(draft);
+    }
+    const form = draft ?? fresh;
+    kindFields(form);
+    form.oninput = () => { form.dataset.dirty = '1' };
+    form.onchange = () => { form.dataset.dirty = '1'; kindFields(form) };
+  }
   wrap.onclick = click;
   wrap.onsubmit = submit;
   // Openbaar only goes with Scene: the tick shows when Scene is chosen.
@@ -245,8 +277,9 @@ function hostHtml(p: Page) {
   const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc(x.name)} · ${esc(x.band)}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">Goedkeuren</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">Afmelden</button>` : ''}</span></li>`;
   return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} Organiseren</h3>
-    <form id="scHost" class="form">
-      <fieldset class="field"><legend>Wie ziet dit</legend><div class="checks">
+    <form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
+      <div role="alert" data-conflict hidden>De afspraak is intussen gewijzigd. Je invoer staat hieronder. <a href="/scene/${e.id}" target="_blank" rel="noopener">Bekijk de huidige versie</a> of <button type="button" class="sm">Verwerp mijn invoer en herlaad</button></div>
+      <fieldset class="field"><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de planner)</span>' : ''}</label>`).join('')}
       </div>${publicHtml(p)}</fieldset>
       <div class="field-pair" id="scWhen"><label class="field">Datum <input name="day" type="date" required value="${esc(e.day)}"></label>
@@ -260,18 +293,18 @@ function hostHtml(p: Page) {
       <label class="field">Adres <input name="address" value="${esc(e.address ?? '')}" maxlength="200" placeholder="alleen voor wie is aangemeld"></label>
       <label class="field">Tekst <textarea name="blurb" rows="2" maxlength="1000">${esc(e.blurb)}</textarea></label>
       <label class="field">Plaatsen voor publiek <input name="guest_cap" type="number" min="0" value="${e.guest_cap}"> <span class="small">0 = geen grens; daarna een wachtlijst</span></label>
-      ${e.kind === 'open' ? `<label class="field">Plaatsen om mee te spelen <input name="play_cap" type="number" min="0" value="${e.play_cap}"></label>` : ''}
-      ${e.kind === 'jam' ? `<label class="field">Instrumenten en plaatsen <input name="instruments" value="${esc(insts)}" placeholder="drums:2, bas:2, gitaar:4, zang:3"></label>` : ''}
-      ${e.kind !== 'gig' ? `<label class="field">Huisregels <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>` : ''}
+      <label data-kinds="open" class="field">Plaatsen om mee te spelen <input name="play_cap" type="number" min="0" max="1000" value="${e.play_cap}"></label>
+      <label data-kinds="jam" class="field">Instrumenten en plaatsen <input name="instruments" value="${esc(insts)}" placeholder="drums:2, bas:2, gitaar:4, zang:3"><span class="small">Minstens één instrument. Zonder aantal is er geen limiet.</span></label>
+      <label data-kinds="jam open" class="field">Huisregels <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
       <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> Aanmeldingen goedkeuren</label>
-      ${e.kind === 'jam' ? `<label class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
-        <label class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> Stemmen sluiten</label>` : ''}
+      <label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
+      <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> Stemmen sluiten</label>
       <div class="actions"><button class="pri" type="submit">Bewaren</button></div>
     </form>
     <h3>${icon('people')} Aanmeldingen</h3>
     <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || '<li class="small">Nog niemand.</li>'}</ul>
     ${p.candidate_takes?.length ? `<h3>${icon('wave')} Takes van deze avond delen met wie meespeelde</h3>
-      <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> ${esc(t.name)}</label>`).join('')}</div>` : ''}
+      <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> <span>${esc(t.song || t.name)} · ${Math.round(t.duration)} s <span class="small">${esc([t.song && t.name, t.publisher, t.linked ? 'gekoppeld' : 'controleer de afspraak'].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : ''}
   </section>`;
 }
 
@@ -280,9 +313,10 @@ function hostHtml(p: Page) {
 function publicHtml(p: Page) {
   const e = p.event;
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
-  return `<div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
+  return `${p.page_gig ? '<p class="small" id="scPageGig">Ook openbaar via de <a href="/band">bandpagina</a>. Pas daar de publicatie aan om het optreden te verbergen.</p>' : ''}
+    <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
       <span class="small">Ook zichtbaar voor mensen zonder account, op de <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> van deze server. Met soort, band, dag, regio en de tekst; nooit het adres of wie er komen.</span></span></label>
-    ${p.page_gig ? '<p class="small" id="scPageGig">Dit optreden staat al openbaar op jullie bandpagina, en daarmee ook op de openbare agenda (zonder tekst).</p>' : ''}</div>`;
+    </div>`;
 }
 
 async function loadHostSongs() {
@@ -330,7 +364,13 @@ async function click(e: MouseEvent) {
       redraw(); return;
     }
     case 'orig': { await api('PUT', evPath(`/pool/${id}`), { original: (b as HTMLInputElement).checked }); redraw(); return }
-    case 'attach': { await api('PUT', evPath('/takes'), { recording: id, on: (b as HTMLInputElement).checked }); redraw(); return }
+    case 'attach': {
+      const field = b as HTMLInputElement;
+      field.disabled = true;
+      const r = await api('PUT', evPath('/takes'), { recording: id, on: field.checked });
+      if (!r.ok) { field.checked = !field.checked; field.disabled = false; failed(r); return }
+      redraw(); return;
+    }
     case 'approve': case 'remove': {
       const r = await api('POST', evPath(`/rsvps/${id}`), { approve: b.dataset.sc === 'approve' });
       if (!r.ok) failed(r);
@@ -405,22 +445,30 @@ async function submit(e: SubmitEvent) {
     return;
   }
   if (f.id === 'scHost') {
-    const instruments: Record<string, number> = {};
-    for (const part of val('instruments').split(',')) {
+    kindFields(f);
+    const instruments: Record<string, number> = Object.create(null);
+    if (val('kind') === 'jam') for (const part of val('instruments').split(',')) {
+      if (part.trim() && !/^[^:,]{1,30}(:\s*\d{1,3})?$/.test(part.trim())) { toast('Gebruik bijvoorbeeld bas:2, drums:1, zang.'); return }
       const [k, n] = part.split(':').map(s => s.trim());
+      if (+n > 100) { toast('Maximaal 100 per instrument.'); return }
       if (k) instruments[k.toLowerCase()] = Math.max(0, +n || 0);
     }
     const body: Record<string, unknown> = {
+      rev: Number(f.dataset.rev), scene_rev: Number(f.dataset.scene),
       visibility: (f.elements.namedItem('vis') as RadioNodeList).value, kind: val('kind'), region: val('region'), address: val('address'), blurb: val('blurb'),
       approval: checked('approval'), guest_cap: +val('guest_cap') || 0, play_cap: +val('play_cap') || 0, rules: val('rules'),
       share_lyrics: checked('share_lyrics'), votes_locked: checked('votes_locked'),
       ...(f.elements.namedItem('public') ? { public: checked('public') } : {}),
       day: val('day'), part: val('part'), start: val('start'),
     };
-    if (f.elements.namedItem('instruments')) body.instruments = instruments;
+    if (body.kind === 'jam') {
+      if (!Object.keys(instruments).length) { toast('Kies minstens één instrument.'); return }
+      body.instruments = instruments;
+    } else { body.share_lyrics = false; body.votes_locked = false }
     const moved = body.day !== cur!.event.day || body.part !== cur!.event.part || body.start !== cur!.event.start;
     const r = await api('PUT', evPath(), body);
-    if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { toast('Iemand paste het net aan in de planner; probeer het opnieuw.', 5000, 'shake'); redraw(); return } failed(r); return }
+    if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { conflict(f); f.querySelector('[data-conflict]')?.scrollIntoView({block:'nearest'}); return } failed(r); return }
+    delete f.dataset.dirty;
     toast(moved ? 'Bewaard. Wie zich aanmeldde hoort de nieuwe tijd.' : 'Bewaard.', 3000, 'nod');
     redraw();
   }

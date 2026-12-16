@@ -49,7 +49,7 @@ try {
   check(await L.until(`return !!document.querySelector('#inspB [data-scene="${ev.id}"]')`), 'planner: the event has a Scene link');
   await L.click(`#inspB [data-scene="${ev.id}"]`);
   check(await L.until(`return location.pathname.endsWith('/scene/${ev.id}')&&!!document.getElementById('scHost')`), 'Scene link opens the event page with the host form');
-  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';
+  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));f.elements.instruments.value='gitaar:3, drums:1';
     f.querySelector('[name=region]').value='utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
   check(await L.until(`return !!document.querySelector('#scHost [name=instruments]')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=instruments]').value='gitaar:2, drums:1';f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';f.requestSubmit()`);
