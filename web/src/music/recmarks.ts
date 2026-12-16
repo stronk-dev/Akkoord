@@ -99,3 +99,9 @@ export function orderTakes<T extends TakeRef>(takes: T[], votes: TakeVote[]): T[
   const v = votesByTake(votes), n = (t: T) => t.chapter ? (v.get(takeKey(t))?.length ?? 0) : 0;
   return takes.map((t, i) => ({ t, i })).sort((a, b) => n(b.t) - n(a.t) || b.t.day.localeCompare(a.t.day) || a.i - b.i).map(x => x.t);
 }
+/** The song's Opnames panel: the band's reference first, then the favourites (most votes first), then the rest
+ *  newest first (a later recording of the same day above an earlier one). Stable otherwise. */
+export function orderSongTakes<T extends TakeRef>(takes: T[], votes: TakeVote[], ref?: number): T[] {
+  const v = votesByTake(votes), n = (t: T) => t.chapter ? (v.get(takeKey(t))?.length ?? 0) : 0, r = (t: T) => ref && t.recording === ref ? 1 : 0;
+  return takes.map((t, i) => ({ t, i })).sort((a, b) => r(b.t) - r(a.t) || n(b.t) - n(a.t) || b.t.day.localeCompare(a.t.day) || b.t.recording - a.t.recording || a.i - b.i).map(x => x.t);
+}

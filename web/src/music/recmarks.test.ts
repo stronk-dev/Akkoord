@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMark, removeMark, keepMarksInside, splitMarks, allMarks, stepMark, snapPoints, snap, loopRange, loopTarget, orderTakes, votesByTake, MAX_MARKS } from './recmarks.ts';
+import { addMark, removeMark, keepMarksInside, splitMarks, allMarks, stepMark, snapPoints, snap, loopRange, loopTarget, orderTakes, orderSongTakes, votesByTake, MAX_MARKS } from './recmarks.ts';
 
 const ch = (start: number, end: number, marks?: { t: number; label: string }[]) => ({ start, end, title: 'x', id: 'a' + start, marks });
 
@@ -72,4 +72,18 @@ test('favourite takes: most votes first, then newest', () => {
   assert.deepEqual(orderTakes(takes, votes).map(t => t.recording), [3, 1, 4, 2]);
   assert.deepEqual(orderTakes(takes, []).map(t => t.recording), [4, 2, 1, 3]);
   assert.equal(votesByTake(votes).get('3:c')?.length, 2);
+});
+
+test('song panel order: the reference, then favourites, then newest first', () => {
+  const takes = [
+    { recording: 1, chapter: 'a', day: '2026-10-03' },
+    { recording: 2, chapter: 'b', day: '2026-11-14' },
+    { recording: 3, chapter: 'c', day: '2026-12-05' },
+    { recording: 4, chapter: 'd', day: '2026-12-05' },
+    { recording: 5, day: '2026-09-01' },
+  ];
+  const votes = [{ member: 2, name: 'B', recording: 2, chapter: 'b' }];
+  assert.deepEqual(orderSongTakes(takes, votes, 1).map(t => t.recording), [1, 2, 4, 3, 5]);
+  assert.deepEqual(orderSongTakes(takes, []).map(t => t.recording), [4, 3, 2, 1, 5]);
+  assert.deepEqual(orderSongTakes(takes, votes, 2).map(t => t.recording), [2, 4, 3, 1, 5]);
 });

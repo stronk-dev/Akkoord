@@ -251,13 +251,13 @@ try {
   check(await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden&&b.textContent.includes('2')`), 'song bar: an Opnames button with a count');
   await A.click('#sRecBtn');
   check(await A.until(`return document.querySelector('#sRecs .rrefh')?.textContent.includes('Referentie')&&document.querySelectorAll('#sRecs .rtl > li [data-rp]').length===2`), 'the song\'s Opnames: the reference on top, both versions on a timeline', await A.ev(`const l=await (await fetch('/api/recordings')).json();return {hrefs:[...document.querySelectorAll('#sRecs .rtl a')].map(a=>a.getAttribute('href')),recs:l.map(r=>({id:r.id,take:r.take,pub:r.published,ch:r.chapters.map(c=>[c.id,c.song])}))}`));
-  check(await A.ev(`return document.querySelector('#sRecs .rtl > li:first-child a').getAttribute('href').startsWith('/opnames/${id}')`), 'oldest first (the source chapter, then the take)');
+  check(await A.ev(`const ls=[...document.querySelectorAll('#sRecs .rtl > li.sr-t .sr-o')].map(a=>a.getAttribute('href'));return ls.length===2&&ls[0].startsWith('/opnames/${take.id}?')&&ls[1].startsWith('/opnames/${id}?')`), 'the reference on top, then the rest newest first (the take, then the source chapter)');
   check(await A.ev(`return !document.querySelector('#sRecs .rtl a[href="/opnames/${id}?t=${named.chapters[1].start}"]')&&!!document.querySelector('#sRecs .rtl a[href^="/opnames/${take.id}"]')`), 'a published chapter shows once: as its take, not also as the session chapter');
   await A.ev(`document.querySelectorAll('#sRecs [data-ab]')[0].click()`);
   await A.until(`return document.querySelectorAll('#sRecs [data-ab][aria-pressed=true]').length===1`);
   await A.ev(`document.querySelectorAll('#sRecs [data-ab]')[1].click()`);
   check(await A.until(`return document.querySelector('#sRecs [data-abx]')`), 'A/B: two versions chosen');
-  await A.ev(`document.querySelector('#sRecs [data-rp="0"]').click()`);
+  await A.ev(`document.querySelectorAll('#sRecs li.sr-t')[1].querySelector('[data-rp]').click()`);
   await A.until(`const a=document.getElementById('recAudio');return !a.paused&&a.currentTime>${named.chapters[0].start + 1}`, 8000);
   const offA = await A.ev(`return document.getElementById('recAudio').currentTime-${named.chapters[0].start}`);
   await A.click('#sRecs [data-abx]');
