@@ -117,6 +117,25 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
 interface Opt { ref: CardRef; card: Card; label: string; search: string; pills?: string }
 type Filter = '' | CardRef['kind'];
 
+// In a plein (pleinen.go pleinCardRef): songs (the others see scat), the
+// band's gigs (promo, one a week) and the takes the band put in the hub.
+async function pleinOptions(): Promise<Opt[]> {
+  const from = isoLocal(new Date()), to = isoLocal(new Date(Date.now() + 365 * 864e5));
+  const [s, p, h] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true),
+    api<{ events: any[] }>('GET', `/api/planner?from=${from}&to=${to}`, undefined, true), api<any[]>('GET', '/api/pleinen/hubtakes', undefined, true)]);
+  const out: Opt[] = [];
+  const add = (ref: CardRef, card: Card, label: string) => out.push({ ref, card, label, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
+  for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key }, x.title || 'Naamloos');
+  for (const x of (p.ok ? p.j.events ?? [] : []).filter((e: any) => e.kind === 'optreden').sort((a: any, b: any) => a.day.localeCompare(b.day)))
+    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part, place: x.place }, `Optreden ${shortDay(x.day)} (promo)`);
+  for (const x of h.ok ? h.j : []) {
+    const t = x.subtitle ? `${x.title} · ${x.subtitle}` : x.title || 'Take';
+    add({ kind: 'recording', id: x.id }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, t);
+    add({ kind: 'recording', id: x.id, promo: true }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, `${t} (promo)`);
+  }
+  return out;
+}
+
 // What may be shared mirrors the server (cards.go shareableRec): never a
 // private round (a session source), not even by its uploader; a published take
 // as itself (its only chapter is the take, so no second row); into a space
@@ -146,15 +165,17 @@ async function shareOptions(space: boolean): Promise<Opt[]> {
 }
 
 /** "Delen…": pick a song, setlist, event or recording to share as a card. */
-export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, label: string) => void, space = false) {
+export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, label: string) => void, mode: boolean | 'plein' = false) {
   const { el, close, place } = panel(anchor, 'cvshare', 'Delen in dit gesprek');
   el.innerHTML = `<div class="cvpopline"><span>Laden…</span>${dismiss}</div>`;
   place();
-  const opts = await shareOptions(space);
+  const plein = mode === 'plein', space = mode === true;
+  const opts = plein ? await pleinOptions() : await shareOptions(space);
   if (!el.isConnected) return;
   let filter: Filter = '';
-  const tabs: [Filter, string][] = [['', 'Alles'], ['song', 'Liedjes'], ['setlist', 'Setlijsten'], ['event', 'Afspraken'], ['recording', 'Opnames']];
-  el.innerHTML = `<div class="shhead"><div class="cvpopline"><b>Delen</b>${dismiss}</div><span class="small">${space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst, van opnames alleen gepubliceerde takes.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
+  const tabs: [Filter, string][] = plein ? [['', 'Alles'], ['song', 'Liedjes'], ['event', 'Optredens'], ['recording', 'Takes in de hub']]
+    : [['', 'Alles'], ['song', 'Liedjes'], ['setlist', 'Setlijsten'], ['event', 'Afspraken'], ['recording', 'Opnames']];
+  el.innerHTML = `<div class="shhead"><div class="cvpopline"><b>Delen</b>${dismiss}</div><span class="small">${plein ? 'Iedereen in dit plein ziet alleen wat de kaart toont: een liedje als scat (zonder tekst), een optreden als promo (één per week), alleen takes die je band in de hub zette.' : space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst, van opnames alleen gepubliceerde takes.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
     <input type="search" placeholder="Zoeken…" aria-label="Zoek iets om te delen" autocomplete="off">
     <div class="seg shtabs" role="tablist" aria-label="Soort">${tabs.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="plist shlist" role="listbox" aria-label="Resultaten"></div>`;

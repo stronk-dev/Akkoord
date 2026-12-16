@@ -30,6 +30,10 @@ import (
 //	GET    /api/admin/log
 //	GET    /api/admin/reports, POST /api/admin/reports/{id}, GET /api/admin/modlog,
 //	GET    /api/admin/invites, POST /api/admin/invites/{ref}, PUT /api/admin/accounts/{id}/trust  (trust.go)
+//	GET    /api/admin/pleinen, POST /api/admin/pleinen {title, kind, region?, about?, audience, owner?}
+//	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
+//	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
+//	GET    /api/admin/pleinen/log                    every plein's moderation log
 //
 // Becoming admin (signed in, any band):
 //
@@ -44,6 +48,7 @@ var adminRoutes = []string{
 	"GET /api/admin/about", "PUT /api/admin/about", "PUT /api/admin/notice", // about.go
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
+	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -58,6 +63,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
+		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
+		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
 	}
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))

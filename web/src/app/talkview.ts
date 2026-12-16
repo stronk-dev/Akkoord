@@ -17,6 +17,7 @@ import { convCss } from './convcss.ts';
 import { reportButton, blockPerson } from './report.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 import { showScene, sceneSide, sceneLive } from './scene.ts';
+import { loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[] }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
@@ -30,7 +31,8 @@ interface ContactPerson { member: number; name: string; instrument?: string; sta
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
 interface Notice { event?: number; what?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
 
-type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'band'; id: number } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'home' };
+type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'band'; id: number } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'home' }
+  | { kind: 'pleinen' } | { kind: 'plein'; id: number };
 
 let route: Route = { kind: 'home' };
 let chans: Chan[] = [];
@@ -58,6 +60,8 @@ function parse(p: string): Route {
   if (/^\/overleg\/scene\/?$/.test(p)) return { kind: 'scene' };
   if ((m = /^\/overleg\/scene\/(\d+)\/?$/.exec(p))) return { kind: 'sceneEvent', id: +m[1] };
   if ((m = /^\/overleg\/nieuw(?:\/(\d+))?\/?$/.exec(p))) return { kind: 'new', space: m[1] ? +m[1] : 0 };
+  if (/^\/overleg\/pleinen\/?$/.test(p)) return { kind: 'pleinen' };
+  if ((m = /^\/overleg\/plein\/(\d+)\/?$/.exec(p))) return { kind: 'plein', id: +m[1] };
   return { kind: 'home' };
 }
 
@@ -66,7 +70,7 @@ async function loadSide() {
   const ticket = ++sideVersion, who = app.me;
   const current = () => ticket === sideVersion && app.me === who && $('vTalk').classList.contains('active');
   // Aanhang: their channels only (spaces between bands are the band's business).
-  const [c, s] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), full() ? api<Space[]>('GET', '/api/spaces', undefined, true) : Promise.resolve({ ok: true, status: 200, j: [] as Space[] })]);
+  const [c, s] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), full() ? api<Space[]>('GET', '/api/spaces', undefined, true) : Promise.resolve({ ok: true, status: 200, j: [] as Space[] }), loadPleinen()]);
   if (!current()) return false;
   const rooms = s.ok ? s.j : spaces;
   const per = await batch(rooms, sp => api<Chan[]>('GET', `/api/convs?space=${sp.id}&kind=channel`, undefined, true), current);
@@ -89,7 +93,8 @@ function sideHtml() {
   const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
     ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
   const scene = sceneSide(route.kind === 'scene' || route.kind === 'sceneEvent'); // the hub agenda (scene.ts)
-  if (!full()) return `<h4>Kanalen</h4>${chanList}${scene}`; // aanhang: the Aanhang channel (and private ones they are in), the scene
+  const pleinen = pleinSide({ plein: route.kind === 'plein' ? route.id : 0, all: route.kind === 'pleinen' });
+  if (!full()) return `<h4>Kanalen</h4>${chanList}${scene}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), the scene, pleinen open to aanhang
   return `<h4>Kanalen<span class="sp"></span><a class="sm btn" href="/overleg/nieuw" data-tip="Nieuw kanaal" aria-label="Nieuw kanaal">${icon('plus')}</a></h4>
     ${chanList}
     <h4>Onderwerpen</h4>
@@ -99,7 +104,7 @@ function sideHtml() {
       ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
     <a class="tch${route.kind === 'bands' ? ' on' : ''}" href="/overleg/banden" id="tBands">${icon('globe')}<span class="grow">Bands zoeken en verbinden</span></a>
     <button class="tch" data-a="newspace">${icon('plus')}<span class="grow">Nieuwe ruimte met een andere band</span></button>
-    ${scene}`;
+    ${scene}${pleinen}`;
 }
 
 function drawSide() {
@@ -144,6 +149,8 @@ export async function showTalk() {
     case 'band': return showBandCard(main, route.id);
     case 'new': return showNew(main, route.space);
     case 'scene': case 'sceneEvent': return showScene(main, route);
+    case 'pleinen': document.title = 'Pleinen · Akkoord'; return showPleinen(main, drawSide);
+    case 'plein': return showPlein(main, route.id, drawSide);
   }
 }
 
@@ -156,6 +163,7 @@ async function showConv(main: HTMLElement, id: number) {
     const r = await api<{ conv: Chan }>('GET', `/api/convs/${id}`);
     if (!r.ok) { main.innerHTML = '<p>Dit gesprek bestaat niet (meer) of is niet voor jou.</p>'; return }
     if (r.j.conv.recording) { go(`/opnames/${r.j.conv.recording}`); return }
+    if (r.j.conv.plein) { history.replaceState(null, '', `/overleg/plein/${r.j.conv.plein}${location.hash}`); route = { kind: 'plein', id: r.j.conv.plein }; drawSide(); return showPlein(main, r.j.conv.plein, drawSide) }
     if (r.j.conv.scope !== 'space') { go('/overleg/onderwerpen'); openThread(id); return }
     c = r.j.conv;
   }
@@ -549,6 +557,7 @@ export function initTalk() {
     if ($('vTalk').classList.contains('active')) drawSide();
   });
   $('noticeBtn').onclick = openNotices;
+  initPleinen(() => { if ($('vTalk').classList.contains('active')) drawSide() });
   on('me', () => { ++sideVersion; chans = []; spaces = []; spaceChans = {}; drawBell() });
   onLive(e => {
     if (e.type !== 'changed') return;

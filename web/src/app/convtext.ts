@@ -227,7 +227,7 @@ export function insertMention(text: string, q: { start: number; q: string }, nam
 }
 
 export type CardKind = 'song' | 'setlist' | 'event' | 'recording';
-export interface CardRef { kind: CardKind; id: number; chapter?: string }
+export interface CardRef { kind: CardKind; id: number; chapter?: string; promo?: boolean }
 
 /** An app link (/liedjes/12, /setlijsten/3, /opnames/5, with or without the
  *  origin) as a card reference; null for anything else. */

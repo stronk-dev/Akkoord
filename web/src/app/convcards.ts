@@ -19,6 +19,7 @@ export interface Card {
   comments?: number; by?: string; takes?: { id: number; title: string; subtitle?: string; duration: number; comments: number }[]; // a take's comment count; a sessie's takes
   media?: string[]; media_count?: number; night?: string; // a sessie: up to 4 thumbnails of the night's photos (only what the viewer may see)
   subtitle?: string; ctx?: TakeCtx; song_meta?: SongFacts; // a recording: its subtitle, context pills (band cards only) and its song's key facts
+  promo?: boolean; // a plein: the band's promo (one a week)
 }
 
 export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave' };
@@ -53,7 +54,7 @@ export function cardFacts(c: Card): string[] {
 /** A card, from what the server resolved for this viewer. */
 export function cardHtml(c: Card, conv: { scope: string }): string {
   if (c.gone) return `<div class="cvcard gone k-${c.kind}"><span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span><div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind] ?? 'Kaart'}</span><span class="small">${c.unshared ? 'Niet meer gedeeld.' : 'Niet (meer) beschikbaar.'}</span></div></div>`;
-  const from = c.band && conv.scope === 'space' ? ` <span class="cvband">${esc(c.band)}</span>` : '';
+  const from = (c.band && (conv.scope === 'space' || conv.scope === 'plein') ? ` <span class="cvband">${esc(c.band)}</span>` : '') + (c.promo ? ' <span class="cvband cvpromo">promo</span>' : '');
   const name = c.kind === 'event' ? EVENT_KIND[c.event_kind ?? ''] ?? c.event_kind ?? 'Afspraak' : c.title || (c.kind === 'song' ? 'Naamloos' : KIND_LABEL[c.kind]);
   const sub = c.subtitle ? ` <span class="tsub">${esc(c.subtitle)}</span>` : '';
   const title = c.href ? `<a class="cvctitle" href="${esc(c.href)}">${esc(name)}${sub}</a>`

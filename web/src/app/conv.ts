@@ -40,10 +40,11 @@ export interface Msg {
   card?: Card; parent?: number; quote?: { id: number; author: string; body: string; deleted?: boolean }; replies?: number;
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
-  /** Hidden by beheer after a report; or written by a member you blocked (trust layer). */
-  hidden?: boolean; blocked?: boolean;
+  /** Hidden by a moderator (moderated: by beheer after a report, a stub for everyone; else a plein's moderator); or written by a member you blocked (trust layer). */
+  hidden?: boolean; moderated?: boolean; blocked?: boolean;
+  as_band?: boolean; hidden_reason?: string; // pleinen: posted as the band; why a moderator hid it (the author sees it)
 }
-export interface ConvInfo { id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number }
+export interface ConvInfo { id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number; plein?: number }
 export interface Person { id: number; name: string; band?: string; avatar?: number }
 
 export interface ConvOpts {
@@ -56,6 +57,18 @@ export interface ConvOpts {
   seen?: () => void;
   placeholder?: string;
   empty?: string;
+  /** Pleinen: initials only, never a picture. */
+  initials?: boolean;
+  /** Above the composer (a plein: "Je post als …"). */
+  composerTop?: () => string;
+  /** Extra fields of a new message (a plein: as_band). */
+  postExtra?: () => Record<string, unknown>;
+  /** Extra items of a message's menu (a plein: hide, report). */
+  menu?: (m: Msg) => CtxItem[];
+  /** The text for a refused post (server status and JSON); null: the default. */
+  failText?: (status: number, j: any) => string | null;
+  /** The "Delen…" picker: 'plein' offers scat songs, gigs and takes in the hub. */
+  share?: 'plein';
 }
 
 export interface ConvView { el: HTMLElement; conv(): ConvInfo | null; messages(): Msg[]; redraw(): void; reload(): Promise<void>; destroy(): void }
@@ -154,6 +167,7 @@ class View implements ConvView {
       <div class="cvdock">
         <button type="button" class="cvjump" data-a="latest" hidden>${icon('down')} <span>Naar nieuwste</span></button>
         ${closed ? `<p class="small cvclosed">${icon('archive')} Gearchiveerd: er kan niets meer bij.</p>` : `<form class="cvf" aria-label="Bericht schrijven">
+          ${this.o.composerTop?.() ?? ''}
           <div class="cvctx" hidden></div>
           <div class="cvbox">
             <div class="cvtools" role="toolbar" aria-label="Opmaak">
@@ -245,13 +259,14 @@ class View implements ConvView {
     const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
-    const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : avatar({ id: m.author, name }, 34);
-    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}
+    const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
+    const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : avatar(this.o.initials ? { ...who, avatar: 0 } : who, 34);
+    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}
       ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
     const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}`;
     const aria = `${esc(name)}, ${esc(full)}`;
     if (m.deleted) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>Verwijderd bericht</i></p></div></li>`;
-    if (m.hidden || m.blocked) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del${m.hidden ? ' modhid' : ' blk'}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${m.hidden ? 'Verborgen door beheer na een melding' : 'Bericht van iemand die je hebt geblokkeerd'}</i></p></div></li>`;
+    if (m.moderated || m.blocked) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del${m.moderated ? ' modhid' : ' blk'}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${m.moderated ? 'Verborgen door beheer na een melding' : 'Bericht van iemand die je hebt geblokkeerd'}</i></p></div></li>`;
     if (this.editing === m.id) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} editing">${gutter}<div class="cvmb">${head}<form class="tkedit cvedit" data-c="${m.id}">
       <textarea name="t" rows="2" maxlength="4000" aria-label="Bericht bewerken">${esc(m.body)}</textarea>
       <div class="row"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="ccancel">Annuleren</button><span class="small">${touch() ? '' : 'Enter opslaan · Esc annuleren'}</span></div></form></div></li>`;
@@ -269,7 +284,8 @@ class View implements ConvView {
       ${mine ? `<button type="button" class="cvtb" data-a="cedit" aria-label="Bewerken" data-tip="Bewerken">${icon('pencil')}</button>` : ''}
       <button type="button" class="cvtb" data-a="more" aria-label="Meer" data-tip="Meer: kopiëren, link, verwijderen">${icon('dots')}</button></div>`;
     const extra = this.o.extra?.(m) ?? '';
-    return `<li data-c="${m.id}" id="m${m.id}" class="${cls}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}
+    const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>Verborgen door een moderator${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ' <span>(alleen jij ziet dit nog)</span>' : ''}</p>` : '';
+    return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}${hid}
       ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}
       ${reacts ? `<div class="cvrs">${reacts}<button type="button" class="cvr add" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}<span>+</span></button></div>` : ''}
@@ -464,7 +480,7 @@ class View implements ConvView {
     switch (a) {
       case 'older': this.older(); return;
       case 'latest': this.scrollEnd(); this.ta()?.focus({ preventScroll: true }); return;
-      case 'share': sharePicker(b, (ref, label) => { this.attach(ref, label); this.ta()?.focus() }, this.info?.scope === 'space'); return;
+      case 'share': sharePicker(b, (ref, label) => { this.attach(ref, label); this.ta()?.focus() }, this.o.share ?? this.info?.scope === 'space'); return;
       case 'emoji': {
         const ta = this.ta();
         const s = ta?.selectionStart ?? 0, en = ta?.selectionEnd ?? 0;
@@ -589,10 +605,13 @@ class View implements ConvView {
     if (btn) btn.disabled = true;
     const body: Record<string, unknown> = { text: bare ? '' : replaceCodes(text) };
     if (this.replyTo) body.parent = this.replyTo.id;
-    if (card) body.card = { kind: card.kind, id: card.id, ...(card.chapter ? { chapter: card.chapter } : {}) };
+    if (card) body.card = { kind: card.kind, id: card.id, ...(card.chapter ? { chapter: card.chapter } : {}), ...(card.promo ? { promo: true } : {}) };
+    Object.assign(body, this.o.postExtra?.() ?? {});
     const r = await api<Msg>('POST', `/api/convs/${this.id}/messages`, body);
     if (btn) btn.disabled = false;
     if (!r.ok) {
+      const own = this.o.failText?.(r.status, r.j);
+      if (own) { toast(own, 6000, 'shake'); return }
       toast((r.j as any)?.reach ? (r.j as any).message : r.status === 429 ? 'Even rustig aan: je plaatst wel heel snel.' : r.status === 409 ? 'Dit gesprek is gearchiveerd.' : r.status === 0 ? 'Geen verbinding: je bericht staat er nog, probeer het zo opnieuw.' : r.status === 400 && card ? 'Die kaart kan hier niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
       return;
     }
@@ -606,7 +625,7 @@ class View implements ConvView {
 
   menu(t: HTMLElement): CtxItem[] | null {
     const li = t.closest<HTMLElement>('li[data-c]'), m = li ? this.list.find(x => x.id === +li.dataset.c!) : undefined;
-    if (!m || m.deleted || m.hidden || m.blocked || t.closest('a')) return null;
+    if (!m || m.deleted || m.moderated || m.blocked || t.closest('a')) return null;
     return items(this, m);
   }
 
@@ -632,15 +651,17 @@ function items(v: View, m: Msg): CtxItem[] {
     if (m.card.kind === 'recording') out.push({ label: 'Afspelen', icon: 'play', run: () => playCard(m.card!) });
   }
   if (mine) out.push('-', { label: 'Bewerken', icon: 'pencil', run: () => v.edit(m) }, { label: 'Verwijderen…', icon: 'x', danger: true, run: () => v.askDelete(m) });
-  else if (m.author) {
+  else if (m.author || m.as_band) {
     // Melden with the messages just before it to pick from; Blokkeren in places other bands share.
     const list = v.messages(), at = list.findIndex(x => x.id === m.id);
     const earlier = list.slice(Math.max(0, at - 10), Math.max(0, at)).filter(x => !x.deleted && !x.hidden && !x.blocked)
       .map(x => ({ id: x.id, who: x.author_name + (x.band ? ' · ' + x.band : ''), text: x.body }));
-    const who = m.author_name + (m.band ? ' · ' + m.band : '');
+    const who = m.author_name + (m.band && !m.as_band ? ' · ' + m.band : '');
     out.push('-', reportItem('message', m.id, { label: `bericht van ${who}`, earlier }));
-    if (v.info?.scope === 'space') out.push(blockItem(m.author, who, () => { v.reload() }));
+    if (m.author && (v.info?.scope === 'space' || v.info?.scope === 'plein')) out.push(blockItem(m.author, who, () => { v.reload() }));
   }
+  const more = v.o.menu?.(m) ?? [];
+  if (more.length) out.push('-', ...more);
   return out;
 }
 
