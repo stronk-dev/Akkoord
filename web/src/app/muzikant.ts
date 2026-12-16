@@ -43,10 +43,14 @@ export async function showCardEditor() {
     <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem, bijvoorbeeld onder Bands zoeken. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
-      <label class="field"><span>Naam op de kaart</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
-      <label class="field"><span>Instrumenten</span><input name="instruments" maxlength="200" value="${esc(c.instruments.join(', '))}" placeholder="bv. bas, zang"></label>
-      <label class="field"><span>Regio</span><select name="region">${regionOptions(c.region)}</select></label>
-      <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="bv. folk, funk"></label>
+      <div class="field-pair">
+        <label class="field"><span>Naam op de kaart</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
+        <label class="field"><span>Instrumenten</span><input name="instruments" maxlength="200" value="${esc(c.instruments.join(', '))}" placeholder="bv. bas, zang"></label>
+      </div>
+      <div class="field-pair">
+        <label class="field"><span>Regio</span><select name="region">${regionOptions(c.region)}</select></label>
+        <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="bv. folk, funk"></label>
+      </div>
       <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je planner.</span></label>
       <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
       <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
