@@ -2,8 +2,8 @@
 // text turned into an Akkoord song. Pure, no DOM. ChordPro and plain text go
 // through readImport (import.ts); OnSong's editor text (.onsong) is turned
 // into Akkoord text here first. PDFs become a song with the PDF attached
-// (the caller uploads it). The OnSong .backup is a database archive of the
-// whole library: skipped, with a hint to export .onsong or ChordPro instead.
+// (the caller uploads it). The caller unpacks OnSong .backup files and handles tables
+// before handing over the individual songs.
 
 import { readImport, checkSize } from './import.ts';
 import { parseSong, FIELDS } from './parse.ts';
@@ -22,7 +22,7 @@ const EXT: [RegExp, BulkKind][] = [
 /** What a file is by its name; skip carries a Dutch reason. */
 export function kindOf(name: string): { kind: BulkKind; why?: string } {
   for (const [re, k] of EXT) if (re.test(name)) return { kind: k };
-  if (/\.backup$/i.test(name)) return { kind: 'skip', why: 'OnSong-back-up: exporteer de liedjes als .onsong of ChordPro' };
+  if (/\.backup$/i.test(name)) return { kind: 'skip', why: 'OnSong-back-up in zip: kies de .backup apart.' };
   if (/\.(?:docx?|pages|rtf)$/i.test(name)) return { kind: 'skip', why: 'Word-bestand: bewaar het als PDF of tekst' };
   return { kind: 'skip', why: 'onbekend bestandstype' };
 }
