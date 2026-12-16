@@ -586,28 +586,44 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
   });
 }
 /** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
- *  Touch: a long press (500 ms without moving) opens it too. */
+ *  Keyboard: Shift+F10 or Context Menu on the focused item. Touch: a long press (500 ms without moving) opens it too. */
 export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number }) => CtxItem[] | null) {
-  root.addEventListener('contextmenu', e => {
+  const editable = 'input,textarea,select,[contenteditable]';
+  root.addEventListener('keydown', e => {
+    if (e.defaultPrevented || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
     const t = e.target as HTMLElement;
-    if (t.closest('input,textarea,select,[contenteditable]')) return;
+    if (t.closest(editable)) return;
+    const r = t.getBoundingClientRect();
+    const x = r.left + Math.min(20, r.width / 2), y = r.top + Math.min(32, r.height / 2);
+    const items = build(t, { x, y });
+    if (!items) return;
+    e.preventDefault(); ctxMenu(x, y, items);
+  });
+  root.addEventListener('contextmenu', e => {
+    if (e.defaultPrevented) return;
+    const t = e.target as HTMLElement;
+    if (t.closest(editable)) return;
     const items = build(t, { x: e.clientX, y: e.clientY });
     if (!items) return;
     e.preventDefault(); ctxMenu(e.clientX, e.clientY, items);
   });
   let lp = 0, sx = 0, sy = 0, fired = false;
   root.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'touch') return;
-    if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
-    sx = e.clientX; sy = e.clientY; fired = false;
-    const t = e.target as HTMLElement;
     clearTimeout(lp);
-    lp = window.setTimeout(() => { const items = build(t, { x: sx, y: sy }); if (items) { fired = true; tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items) } }, 500);
+    fired = false;
+    const t = e.target as HTMLElement;
+    if (e.pointerType !== 'touch' || !e.isPrimary || t.closest(editable)) return;
+    sx = e.clientX; sy = e.clientY;
+    lp = window.setTimeout(() => {
+      if (!t.isConnected || !t.getClientRects().length) return;
+      const items = build(t, { x: sx, y: sy });
+      if (items) { fired = true; tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items) }
+    }, 500);
   });
   const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };
   root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
   // The tap that ends a long press must not also click.
-  root.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation() } }, true);
+  root.addEventListener('click', e => { if (fired && e.detail) { fired = false; e.preventDefault(); e.stopPropagation() } }, true);
 }
 
 /** Reveal a linked request once its owning panel has loaded. */

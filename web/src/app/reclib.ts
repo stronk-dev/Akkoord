@@ -29,7 +29,7 @@
 // it (from a take: back to its session), Enter or Space opens, Home/End,
 // PgUp/PgDn, / searches.
 
-import { esc, api, load, store, app, toast } from './core.ts';
+import { esc, api, load, store, app, toast, onCtx } from './core.ts';
 import { judged, ratingLine, revealButton } from './judge.ts';
 import { rankTakes } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
@@ -375,8 +375,8 @@ function sessMeta(g: LibGroup, k: string) {
     for (const r of rs) { const s = KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
     return [plural(g.count, 'opname', 'opnames'), 'thuisopnames en sporen van liedjes, bij geen avond', [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
   }
-  const sample = !!g.recordings?.length && g.recordings.every(r => r.sample); // the Voorbeeld-sessie: its name, not "nog geen takes"
-  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : sample ? g.recordings!.map(r => r.name).join(', ') : (g.recordings?.length ? 'nog geen takes' : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
+  const sample = !!g.recordings?.length && g.recordings.every(r => r.sample);
+  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : sample ? g.recordings!.map(r => r.name).join(', ') : (g.recordings?.length ? plural(g.recordings.length, 'opname', 'opnames') : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
   // Who: on this line, unless the one recording's line below says it.
   if (!k.startsWith('s') && (g.takes || (g.recordings?.length ?? 0) !== 1)) parts.push(g.uploaded_by ?? '');
   return parts.filter(Boolean).join(' · ');
@@ -471,7 +471,7 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
   // A search lists its matches, so a recording it found is shown as a line too.
   const searching = q.trim().length >= 2;
   for (const r of others) if (recs || searching) out.push(recHtml(r, g?.recordings?.find(x => x.id === r.id), k, cur));
-  return out.join('') || `<p class="small pad">${others.length ? 'Nog geen takes: de opname staat bovenaan.' : 'Niets dat je kunt zien.'}</p>`;
+  return out.join('') || `<p class="small pad">${others.length ? 'Geen losse takes. De opname staat bovenaan.' : 'Niets dat je kunt zien.'}</p>`;
 }
 function flagsHtml(r: LibRow) {
   return `${(r.take ? judged(r.id)?.reference ?? r.reference : r.reference) ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
@@ -656,6 +656,19 @@ export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] }
 
 export function initLibrary(el: HTMLElement, h: LibHost) {
   root = el; host = h;
+  // Session controls can wrap below a long title. Offer the very same actions
+  // from its tree item, including in the keyboard-only roving focus model.
+  onCtx(el, t => {
+    if (t.closest('button,a')) return null;
+    const row = t.closest('.rl-sh,.rl-card');
+    if (!row) return null;
+    const usable = (b: HTMLButtonElement) => b.isConnected && !b.disabled && !!b.getClientRects().length && !b.closest('[inert]');
+    const buttons = [...row.querySelectorAll<HTMLButtonElement>('[data-sa][aria-label]')].filter(usable);
+    return buttons.length ? buttons.map(b => ({
+      label: b.getAttribute('aria-label')!,
+      run: () => { if (usable(b)) b.click() },
+    })) : null;
+  });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const md = t.closest<HTMLElement>('[data-mode]');

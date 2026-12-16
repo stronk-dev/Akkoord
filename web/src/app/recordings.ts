@@ -1508,6 +1508,22 @@ async function quietNear(t: number, on = snapOn): Promise<number> {
 /** Snap a loop edge to chapter edges and markers within 8 px. */
 function snapT(t: number, W: number) { const [a, b] = win(); return snap(t, snapPoints(cur!.chapters), (8 / W) * (b - a)) }
 let hatch: CanvasPattern | null = null, laneKey = '';
+// Let a label squeeze a little before shortening it. Keep a bare number
+// for very short chapters. The chapter list always has the full title.
+function laneLabel(g: CanvasRenderingContext2D, number: number, title: string, width: number) {
+  const full = `${number}. ${title}`;
+  if (width <= 0) return '';
+  if (g.measureText(full).width <= width * 1.14) return full;
+  const chars = Array.from(full);
+  let lo = 0, hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (g.measureText(chars.slice(0, mid).join('') + '…').width <= width) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > String(number).length + 2 ? chars.slice(0, lo).join('').trimEnd() + '…' : String(number);
+}
+
 function drawWave() {
   if (!cv || !cv.isConnected || !cur) return;
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -1547,7 +1563,10 @@ function drawWave() {
     g.fillStyle = col; g.globalAlpha = 0.12; g.fillRect(a, top, b - a, bottom - top);
     g.globalAlpha = 1; g.fillRect(a, 2, Math.max(2, b - a - 1), LANE - 4);
     g.save(); g.beginPath(); g.rect(a + 4, 0, Math.max(0, b - a - 8), LANE); g.clip();
-    g.fillStyle = '#fff'; g.fillText(`${i + 1}. ${c.title}`, a + 5, LANE / 2); g.restore();
+    const room = b - a - 10;
+    g.fillStyle = '#fff';
+    if (room >= 7) g.fillText(laneLabel(g, i + 1, c.title, room), a + 5, LANE / 2, room);
+    g.restore();
     // markers: a flag on a thin line
     g.font = '500 11px Inter, system-ui, sans-serif';
     for (const m of (c as RChapter).marks ?? []) {
