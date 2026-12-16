@@ -85,6 +85,8 @@ type Recording struct {
 	StemGroup string `json:"stem_group"`
 	StemLabel string `json:"stem_label"`
 	OwnWork   bool   `json:"own_work"`
+	// A sample recording ("Voorbeeld", migration 0047, samples.go).
+	Sample bool `json:"sample,omitempty"`
 }
 
 // The kinds of recording (migration 0040). session: a night's recording or a
@@ -178,7 +180,8 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	CASE WHEN r.source_rev > 0 THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL
 		AND s.id = json_extract(r.chapters_json, '$[0].song')), '') ELSE '' END, r.for_aanhang,
 	r.kind, coalesce(r.song_id, 0), coalesce(r.stem_group, ''), r.stem_label, r.own_work,
-	CASE WHEN r.song_id IS NOT NULL THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL AND s.id = r.song_id), '') ELSE '' END`
+	CASE WHEN r.song_id IS NOT NULL THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL AND s.id = r.song_id), '') ELSE '' END,
+	r.sample IS NOT NULL`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -194,7 +197,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
 		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
-		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle}, extra...)...)
+		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.Sample}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}

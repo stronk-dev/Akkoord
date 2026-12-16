@@ -5,6 +5,14 @@
 // anchors are interpolated: inside a section the span is shared by bars (one
 // bar per chord on a line, one for a line without chords), so a line with
 // four chord changes takes longer than a line with one.
+//
+// "Line times:" are the cues of a timed lyric import (LRCLIB syncedLyrics or an
+// LRC file, song/import.ts): derived from that recording, cached in the text's
+// metadata (DESIGN §4), and dropped by lineTimes when the sung lines no longer
+// match them. They belong to the original recording's clock, so with cues:
+// 'fallback' (another source plays, e.g. a backing track) they are used only
+// when the song has no section stamps; with 'always' (the original plays: its
+// YouTube/Spotify link or the Origineel track) they win for every vocal line.
 
 import { tokenize } from './chord.ts';
 import type { Song } from './parse.ts';
@@ -26,8 +34,13 @@ export interface LineTime {
 /** Bars a line takes: its chords (at least one). */
 const barsOf = (chords: string) => Math.max(1, tokenize(chords).filter(t => t.chord).length);
 
+export interface LineOpts extends TimelineOpts {
+  /** When "Line times:" apply: always (default; the original plays) or only without section stamps. */
+  cues?: 'always' | 'fallback';
+}
+
 /** Every sung line in play order with its start and end time. */
-export function lineTimeline(song: Song, o: TimelineOpts = {}): LineTime[] {
+export function lineTimeline(song: Song, o: LineOpts = {}): LineTime[] {
   const secs = arranged(song), tl = timeline(song, o);
   const out: LineTime[] = [];
   secs.forEach((s, seq) => {
@@ -58,7 +71,8 @@ export function lineTimeline(song: Song, o: TimelineOpts = {}): LineTime[] {
       vocalIdx.push(i); count++;
     }
   });
-  const times = lineTimes(song, count);
+  const stamped = tl.some(sp => sp.timed);
+  const times = o.cues === 'fallback' && stamped ? undefined : lineTimes(song, count);
   if (times) vocalIdx.forEach((i, k) => { if (i >= 0) { out[i].start = times[k]; out[i].timed = true } });
   // Ends: a line lasts until the next one starts (or its own interpolated end, whichever is first).
   out.sort((a, b) => a.start - b.start);
