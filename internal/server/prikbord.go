@@ -1,0 +1,780 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// The prikbord (DESIGN §10.9, UX §4v, docs/DISCOVERY.md §2.1–2.2): Overleg →
+// Scene → Prikbord. The data rules are store/prikbord.go; this file holds the
+// trust levels (docs/discovery/06 §3) and the routes. Lid and invaller only
+// (not on aanhangRoutes: the tier gate refuses aanhang and wacht).
+//
+//	GET    /api/prikbord?kind=&commitment=&instrument=&region=&genre=   {posts, can, lists}
+//	GET    /api/prikbord/mine                      my band's posts and my own, also closed or expired
+//	GET    /api/prikbord/{id}                      {post, reactions?, interests?, about?, hats?}
+//	POST   /api/prikbord                           {kind, as, commitments, instruments, region, genres, title, text, rhythm, gigs, trial}
+//	PUT    /api/prikbord/{id}                      the same fields (the owner)
+//	POST   /api/prikbord/{id}/renew                another 30 days (the owner)
+//	POST   /api/prikbord/{id}/close   {outcome}    gevonden | niet-nodig (the owner)
+//	POST   /api/prikbord/{id}/react   {text}       a band post: one message (≤ 500), at most 8 open
+//	DELETE /api/prikbord/{id}/react                take it back
+//	POST   /api/prikbord/{id}/reactions/{rid} {action}   accept | ignore (a lid of the band)
+//	POST   /api/prikbord/{id}/interest {about}     a person post: my band's Interesse
+//	DELETE /api/prikbord/{id}/interest
+//	POST   /api/prikbord/{id}/interest/{iid} {member}    the person answers: mutual
+//	GET    /api/prikbord-searches                  my saved searches
+//	POST   /api/prikbord-searches     {kind, commitment, instrument, region, genre}
+//	PUT    /api/prikbord-searches/{id} {paused}
+//	DELETE /api/prikbord-searches/{id}
+//
+// Who may (06 §3): reading: lid or invaller. A band post: a lid, off
+// probation, of a band at least 14 days old (and not read-only: the auth
+// middleware). A person post: off probation, with the Muzikantkaart on.
+// Reacting, Interesse and saved searches: off probation. Nobody frozen, and
+// nobody marked jonger dan 16 places, reacts or shows interest.
+
+func (s *server) prikbordRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/prikbord", s.auth(s.prikBoard))
+	mux.Handle("GET /api/prikbord/mine", s.auth(s.prikMine))
+	mux.Handle("GET /api/prikbord/{id}", s.auth(s.prikPost))
+	mux.Handle("POST /api/prikbord", s.auth(s.prikCreate))
+	mux.Handle("PUT /api/prikbord/{id}", s.auth(s.prikUpdate))
+	mux.Handle("POST /api/prikbord/{id}/renew", s.auth(s.prikRenew))
+	mux.Handle("POST /api/prikbord/{id}/close", s.auth(s.prikClose))
+	mux.Handle("POST /api/prikbord/{id}/react", s.auth(s.prikReact))
+	mux.Handle("DELETE /api/prikbord/{id}/react", s.auth(s.prikUnreact))
+	mux.Handle("POST /api/prikbord/{id}/reactions/{rid}", s.auth(s.prikDecide))
+	mux.Handle("POST /api/prikbord/{id}/interest", s.auth(s.prikInterest))
+	mux.Handle("DELETE /api/prikbord/{id}/interest", s.auth(s.prikUninterest))
+	mux.Handle("POST /api/prikbord/{id}/interest/{iid}", s.auth(s.prikAnswer))
+	mux.Handle("GET /api/prikbord-searches", s.auth(s.prikSearches))
+	mux.Handle("POST /api/prikbord-searches", s.auth(s.prikSaveSearch))
+	mux.Handle("PUT /api/prikbord-searches/{id}", s.auth(s.prikPauseSearch))
+	mux.Handle("DELETE /api/prikbord-searches/{id}", s.auth(s.prikDeleteSearch))
+}
+
+// prikCan is one answer of "may I?": ok, or a code and a Dutch reason.
+type prikCan struct {
+	OK      bool   `json:"ok"`
+	Code    string `json:"code,omitempty"` // frozen | probation | minor | lid | young | card
+	Message string `json:"message,omitempty"`
+}
+
+func refuse(code, msg string) prikCan { return prikCan{Code: code, Message: msg} }
+
+func prikDate(unix int64) string {
+	t := time.Unix(unix, 0)
+	return strconv.Itoa(t.Day()) + " " + nlMonths[t.Month()-1]
+}
+
+// prikMay: may m do this on the prikbord? what: band (place a band post),
+// person (place a person post), react, interest, search.
+func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikCan {
+	if !store.Full(m.Tier) {
+		return refuse("tier", "Het prikbord is er voor leden en invallers.")
+	}
+	if s.st.FrozenUntil(ctx, m.Account) != 0 {
+		return refuse("frozen", reachMessage(errFrozen))
+	}
+	if until := s.st.ProbationUntil(ctx, m.Account); until != 0 {
+		return refuse("probation", "Je account is nog nieuw (proeftijd tot "+prikDate(until)+"). Lezen kan al; plaatsen, reageren, interesse tonen en zoekopdrachten bewaren kan daarna.")
+	}
+	if what != "search" && s.st.MinorAccount(ctx, m.Account) {
+		return refuse("minor", "Plaatsen, reageren en interesse tonen kan niet vanuit dit account.")
+	}
+	switch what {
+	case "band":
+		if m.Tier != store.TierLid {
+			return refuse("lid", "Namens de band plaatst een lid.")
+		}
+		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok {
+			return refuse("young", "Jullie band is nog nieuw op deze server. Namens de band plaatsen kan vanaf "+prikDate(until)+".")
+		}
+	case "person":
+		if !s.st.CardOn(ctx, m.Account) {
+			return refuse("card", "Zet eerst je Muzikantkaart aan (Ik → Muzikantkaart). Je bericht toont hem niet; hij hoort erbij zodat er een echte muzikant achter staat.")
+		}
+	}
+	return prikCan{OK: true}
+}
+
+// prikRefused answers a refused prikMay: 403 {error, code, message}.
+func prikRefused(w http.ResponseWriter, c prikCan) {
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": "not allowed", "code": c.Code, "message": c.Message})
+}
+
+func (s *server) fillPost(p *store.Post) { p.RegionName = regionName(p.Region) }
+
+func (s *server) prikBoard(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	q := r.URL.Query()
+	f := store.PostFilter{Kind: q.Get("kind"), Commitment: q.Get("commitment"), Instrument: q.Get("instrument"), Region: q.Get("region"), Genre: strings.TrimSpace(q.Get("genre"))}
+	posts, err := s.st.Board(ctx, m, f)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for i := range posts {
+		s.fillPost(&posts[i])
+	}
+	searches, _ := s.st.Searches(ctx, m.Account)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"posts": posts,
+		"can": map[string]prikCan{"band": s.prikMay(ctx, m, "band"), "person": s.prikMay(ctx, m, "person"), "react": s.prikMay(ctx, m, "react"),
+			"interest": s.prikMay(ctx, m, "interest"), "search": s.prikMay(ctx, m, "search")},
+		"kinds": store.PostKinds, "commitments": store.Commitments, "instruments": store.PrikInstruments, "regions": regionList(),
+		"searches": len(searches), "searches_max": store.SearchesMax, "cap": store.ReactionCap, "days": store.PostDays,
+	})
+}
+
+func (s *server) prikMine(w http.ResponseWriter, r *http.Request) {
+	posts, err := s.st.MyPosts(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for i := range posts {
+		s.fillPost(&posts[i])
+	}
+	writeJSON(w, http.StatusOK, posts)
+}
+
+// prikPost: one post. The band sees its reactions (lid and invaller; a lid
+// decides); the person sees the Interesse in theirs (anonymous until
+// mutual). A viewer of a person post gets their band's live posts to point
+// their Interesse at.
+func (s *server) prikPost(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	p, err := s.st.PostFor(ctx, m, id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.fillPost(&p)
+	out := map[string]any{"post": p, "cap": store.ReactionCap, "lid": m.Tier == store.TierLid}
+	switch {
+	case p.Mine && p.Band != 0:
+		rs, err := s.st.Reactions(ctx, m, id)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		out["reactions"] = rs
+	case p.Mine:
+		is, err := s.st.Interests(ctx, m, id)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		for i := range is {
+			is[i].RegionName = regionName(is[i].Region)
+			if is[i].About != nil {
+				s.fillPost(is[i].About)
+			}
+		}
+		out["interests"] = is
+		hats := []map[string]any{}
+		if ms, err := s.st.AccountMembers(ctx, m.Account); err == nil {
+			for _, x := range ms {
+				if store.Full(x.Tier) {
+					hats = append(hats, map[string]any{"member": x.ID, "band": x.Workspace.Name, "name": x.DisplayName, "current": x.ID == m.ID})
+				}
+			}
+		}
+		out["hats"] = hats
+	case p.Band == 0:
+		mine, _ := s.st.MyPosts(ctx, m)
+		about := []map[string]any{}
+		for _, x := range mine {
+			if x.Band == m.Workspace.ID && x.Live(time.Now().Unix()) {
+				about = append(about, map[string]any{"id": x.ID, "title": store.PostTitle(x)})
+			}
+		}
+		out["about"] = about
+	}
+	out["can"] = map[string]prikCan{"react": s.prikMay(ctx, m, "react"), "interest": s.prikMay(ctx, m, "interest")}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type postReq struct {
+	Kind        string   `json:"kind"`
+	As          string   `json:"as"` // band | person (Te leen and Les may be either)
+	Commitments []string `json:"commitments"`
+	Instruments []string `json:"instruments"`
+	Region      string   `json:"region"`
+	Genres      []string `json:"genres"`
+	Title       string   `json:"title"`
+	Text        string   `json:"text"`
+	Rhythm      string   `json:"rhythm"`
+	Gigs        int      `json:"gigs"`
+	Trial       string   `json:"trial"`
+}
+
+// postIn validates a post; "" = fine, else what is wrong (400).
+func prikPostIn(req postReq, kind string, asBand bool) (store.PostIn, string) {
+	in := store.PostIn{Kind: kind, AsBand: asBand}
+	for _, c := range req.Commitments {
+		if !slices.Contains(store.Commitments, c) {
+			return in, "unknown commitment"
+		}
+		if !slices.Contains(in.Commitments, c) {
+			in.Commitments = append(in.Commitments, c)
+		}
+	}
+	// Vast bandlid first, as in the form and the filters.
+	slices.SortFunc(in.Commitments, func(a, b string) int { return slices.Index(store.Commitments, a) - slices.Index(store.Commitments, b) })
+	switch kind {
+	case "gezocht":
+		if len(in.Commitments) == 0 {
+			in.Commitments = []string{"vast"}
+		}
+		if len(in.Commitments) != 1 {
+			return in, "a Gezocht is about one kind of commitment"
+		}
+	case "beschikbaar":
+		if len(in.Commitments) == 0 {
+			return in, "pick at least one commitment"
+		}
+	default:
+		in.Commitments = nil
+	}
+	for _, x := range req.Instruments {
+		x = strings.ToLower(strings.TrimSpace(x))
+		if !slices.Contains(store.PrikInstruments, x) {
+			return in, "unknown instrument"
+		}
+		if !slices.Contains(in.Instruments, x) {
+			in.Instruments = append(in.Instruments, x)
+		}
+	}
+	if len(in.Instruments) > 6 {
+		return in, "at most 6 instruments"
+	}
+	if in.Instruments == nil {
+		in.Instruments = []string{}
+	}
+	if (kind == "gezocht" || kind == "beschikbaar" || kind == "les") && len(in.Instruments) == 0 {
+		return in, "instrument required"
+	}
+	if req.Region != "" && regionName(req.Region) == "" {
+		return in, "unknown region"
+	}
+	in.Region = req.Region
+	if (kind == "gezocht" || kind == "beschikbaar") && in.Region == "" {
+		return in, "region required"
+	}
+	in.Genres = cleanList(req.Genres, 6, 30)
+	if utf8.RuneCountInString(req.Text) > store.PostTextMax {
+		return in, "at most 600 characters"
+	}
+	in.Text = cleanBio(req.Text, store.PostTextMax)
+	if kind != "gezocht" && kind != "beschikbaar" {
+		in.Title = cleanName(req.Title, 60)
+		if in.Title == "" && kind != "les" {
+			return in, "title required"
+		}
+	}
+	if kind == "gezocht" && in.Commitments[0] == "vast" {
+		in.Rhythm = cleanName(req.Rhythm, 80)
+		in.Trial = cleanName(req.Trial, 120)
+		if req.Gigs < 0 || req.Gigs > 300 {
+			return in, "gigs per year: 0–300"
+		}
+		in.Gigs = req.Gigs
+		if in.Rhythm == "" {
+			return in, "rehearsal rhythm required"
+		}
+	}
+	return in, ""
+}
+
+func (s *server) prikCreate(w http.ResponseWriter, r *http.Request) {
+	var req postReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	if !slices.Contains(store.PostKinds, req.Kind) {
+		writeErr(w, http.StatusBadRequest, "unknown kind")
+		return
+	}
+	asBand := store.BandKind(req.Kind) || (!store.PersonKind(req.Kind) && req.As != "person")
+	who := map[bool]string{true: "band", false: "person"}[asBand]
+	if c := s.prikMay(ctx, m, who); !c.OK {
+		prikRefused(w, c)
+		return
+	}
+	in, bad := prikPostIn(req, req.Kind, asBand)
+	if bad != "" {
+		writeErr(w, http.StatusBadRequest, bad)
+		return
+	}
+	p, err := s.st.CreatePost(ctx, m, in)
+	switch {
+	case errors.Is(err, store.ErrRate):
+		w.Header().Set("Retry-After", "3600")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many posts today", "per_day": store.PostsPerDay})
+		return
+	case errors.Is(err, store.ErrPostLimit):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "already an open post of this kind", "limit": true})
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	s.fillPost(&p)
+	writeJSON(w, http.StatusCreated, p)
+}
+
+// prikOwned: the post exists and m may manage it (a lid for a band post, the
+// person for theirs). It answers the refusal itself.
+func (s *server) prikOwned(w http.ResponseWriter, r *http.Request) (store.Post, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return store.Post{}, false
+	}
+	m := member(r)
+	p, err := s.st.PostFor(r.Context(), m, id)
+	if err != nil || !p.Mine {
+		writeErr(w, http.StatusNotFound, "not found")
+		return p, false
+	}
+	if p.Band != 0 && m.Tier != store.TierLid {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "a lid manages the band's posts", "code": "lid", "message": "Een lid beheert de berichten van de band."})
+		return p, false
+	}
+	return p, true
+}
+
+func (s *server) prikUpdate(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.prikOwned(w, r)
+	if !ok {
+		return
+	}
+	var req postReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if c := s.prikMay(r.Context(), member(r), map[bool]string{true: "react", false: "person"}[p.Band != 0]); !c.OK {
+		prikRefused(w, c) // frozen, probation, minor; a person post also needs the card
+		return
+	}
+	in, bad := prikPostIn(req, p.Kind, p.Band != 0)
+	if bad != "" {
+		writeErr(w, http.StatusBadRequest, bad)
+		return
+	}
+	p, err := s.st.UpdatePost(r.Context(), member(r), p.ID, in)
+	if errors.Is(err, store.ErrPostClosed) {
+		writeErr(w, http.StatusConflict, "closed")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.fillPost(&p)
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) prikRenew(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.prikOwned(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.st.RenewPost(r.Context(), member(r), p.ID)
+	if errors.Is(err, store.ErrPostClosed) {
+		writeErr(w, http.StatusConflict, "closed")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.fillPost(&p)
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) prikClose(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.prikOwned(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Outcome string `json:"outcome"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	err := s.st.ClosePost(r.Context(), member(r), p.ID, req.Outcome)
+	if errors.Is(err, store.ErrPostClosed) {
+		writeErr(w, http.StatusConflict, "closed")
+		return
+	}
+	if errors.Is(err, store.ErrBadChoice) {
+		writeErr(w, http.StatusBadRequest, "outcome must be gevonden or niet-nodig")
+		return
+	}
+	s.done(w, err)
+}
+
+// prikReact {text}: one message to a band post. Someone the band's people
+// blocked is stored as dropped and answered as sent (they cannot tell).
+func (s *server) prikReact(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Text string `json:"text"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	if c := s.prikMay(ctx, m, "react"); !c.OK {
+		prikRefused(w, c)
+		return
+	}
+	if utf8.RuneCountInString(req.Text) > store.ReactionMax {
+		writeErr(w, http.StatusBadRequest, "at most 500 characters")
+		return
+	}
+	text, ok := cleanText(req.Text, store.ReactionMax)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "text required")
+		return
+	}
+	p, err := s.st.PostFor(ctx, m, id)
+	if err != nil || p.Band == 0 || p.Mine {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	deliver := true
+	for _, a := range s.st.HostAccounts(ctx, p.Band) {
+		if s.st.BlockedBy(ctx, a, m.Account) {
+			deliver = false
+		}
+	}
+	err = s.st.ReactToPost(ctx, m, id, text, deliver)
+	switch {
+	case errors.Is(err, store.ErrFull):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "full", "full": true})
+		return
+	case errors.Is(err, store.ErrConflict):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "already reacted", "sent": true})
+		return
+	case errors.Is(err, store.ErrRate):
+		w.Header().Set("Retry-After", "3600")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many reactions today", "per_day": store.ReactionsPerDay})
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	if deliver {
+		s.pingAccounts(s.st.HostAccounts(ctx, p.Band), m.Account)
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"sent": true})
+}
+
+func (s *server) prikUnreact(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.WithdrawReaction(r.Context(), member(r), id); err != nil {
+		storeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// prikDecide {action}: a lid of the band accepts a reaction (a space opens)
+// or lets it lie (silent; the slot frees).
+func (s *server) prikDecide(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.prikOwned(w, r); !ok {
+		return
+	}
+	rid, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	if req.Action == "accept" {
+		if c := s.prikMay(ctx, m, "react"); !c.OK {
+			prikRefused(w, c)
+			return
+		}
+	}
+	space, err := s.st.DecideReaction(ctx, m, rid, req.Action)
+	switch {
+	case errors.Is(err, store.ErrBlocked):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "your bands blocked each other", "band_blocked": true})
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	if space != 0 {
+		s.pingNewSpace(ctx, space)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"space": space})
+}
+
+// prikInterest {about}: my band's Interesse in a person post. The person
+// sees "een band" (its region and genres, and the post it points at, without
+// its name); names show only once they answer.
+func (s *server) prikInterest(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		About int64 `json:"about"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	if c := s.prikMay(ctx, m, "interest"); !c.OK {
+		prikRefused(w, c)
+		return
+	}
+	p, err := s.st.PostFor(ctx, m, id)
+	if err != nil || p.Band != 0 || p.Mine {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	err = s.st.ShowInterest(ctx, m, id, req.About, true)
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "already", "sent": true})
+		return
+	case errors.Is(err, store.ErrRate):
+		w.Header().Set("Retry-After", "3600")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many today", "per_day": store.InterestPerDay})
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	s.pingAccounts([]int64{p.Account()}, 0)
+	writeJSON(w, http.StatusCreated, map[string]any{"sent": true})
+}
+
+func (s *server) prikUninterest(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.WithdrawInterest(r.Context(), member(r), id); err != nil {
+		storeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// prikAnswer {member}: the person taps Interesse back, speaking from one of
+// their bands (member; default this tab's). Mutual: a space opens between
+// that band and the interested band.
+func (s *server) prikAnswer(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.prikOwned(w, r); !ok {
+		return
+	}
+	iid, err := strconv.ParseInt(r.PathValue("iid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var req struct {
+		Member int64 `json:"member"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	if c := s.prikMay(ctx, m, "interest"); !c.OK {
+		prikRefused(w, c)
+		return
+	}
+	space, err := s.st.AnswerInterest(ctx, m, iid, req.Member)
+	switch {
+	case errors.Is(err, store.ErrBlocked):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "your bands blocked each other", "band_blocked": true})
+		return
+	case errors.Is(err, store.ErrPostClosed):
+		writeErr(w, http.StatusConflict, "closed")
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	s.pingNewSpace(ctx, space)
+	writeJSON(w, http.StatusOK, map[string]any{"space": space})
+}
+
+// pingAccounts: these people's bells refetch (but not skip's).
+func (s *server) pingAccounts(accts []int64, skip int64) {
+	for _, a := range accts {
+		if a != skip {
+			s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+		}
+	}
+}
+
+// pingNewSpace: a space opened: its bands see it and their bells refetch.
+func (s *server) pingNewSpace(ctx context.Context, space int64) {
+	bands, _ := s.st.SpaceBands(ctx, space)
+	ev := liveEvent{Type: "changed", Topic: "spaces", Path: "/api/spaces/" + strconv.FormatInt(space, 10)}
+	for _, b := range bands {
+		s.hub.publish(b, ev)
+		s.hub.publish(b, liveEvent{Type: "changed", Topic: "notices"})
+	}
+}
+
+// ---------- saved searches ----------
+
+func (s *server) prikSearches(w http.ResponseWriter, r *http.Request) {
+	xs, err := s.st.Searches(r.Context(), member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for i := range xs {
+		xs[i].RegionName = regionName(xs[i].Region)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"searches": xs, "max": store.SearchesMax})
+}
+
+func (s *server) prikSaveSearch(w http.ResponseWriter, r *http.Request) {
+	var x store.Search
+	if !readJSON(w, r, &x) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	if c := s.prikMay(ctx, m, "search"); !c.OK {
+		prikRefused(w, c)
+		return
+	}
+	x.Instrument = strings.ToLower(strings.TrimSpace(x.Instrument))
+	x.Genre = cleanName(x.Genre, 30)
+	if (x.Kind != "" && !slices.Contains(store.PostKinds, x.Kind)) || (x.Commitment != "" && !slices.Contains(store.Commitments, x.Commitment)) ||
+		(x.Instrument != "" && !slices.Contains(store.PrikInstruments, x.Instrument)) || (x.Region != "" && regionName(x.Region) == "") {
+		writeErr(w, http.StatusBadRequest, "unknown filter value")
+		return
+	}
+	if x.Kind == "" && x.Commitment == "" && x.Instrument == "" && x.Region == "" && x.Genre == "" {
+		writeErr(w, http.StatusBadRequest, "pick at least one filter")
+		return
+	}
+	x, err := s.st.SaveSearch(ctx, m.Account, x)
+	switch {
+	case errors.Is(err, store.ErrPostLimit):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "at most 5 saved searches", "max": store.SearchesMax})
+		return
+	case errors.Is(err, store.ErrConflict):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "already saved", "already": true, "id": x.ID})
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	x.RegionName = regionName(x.Region)
+	writeJSON(w, http.StatusCreated, x)
+}
+
+func (s *server) prikPauseSearch(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Paused *bool `json:"paused"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Paused == nil {
+		writeErr(w, http.StatusBadRequest, "missing paused")
+		return
+	}
+	s.done(w, s.st.PauseSearch(r.Context(), member(r).Account, id, *req.Paused))
+}
+
+func (s *server) prikDeleteSearch(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteSearch(r.Context(), member(r).Account, id); err != nil {
+		storeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Melden on a post and on a reaction (trust.go's reportKinds). Reporting a
+// post also hides it from the reporter (store.shownTo).
+func init() {
+	reportKinds["prikbord"] = func(s *server, r *http.Request, id int64, _ []int64) (reportTarget, error) {
+		ctx, m := r.Context(), member(r)
+		p, err := s.st.PostFor(ctx, m, id)
+		if err != nil || p.Mine {
+			return reportTarget{}, store.ErrNotFound
+		}
+		label := p.BandName
+		if p.Band == 0 {
+			c, _ := s.st.Card(ctx, p.Account())
+			label = c.Name + " (persoonlijk bericht)"
+		}
+		text := "Prikbord: " + store.PostTitle(p)
+		for _, x := range []string{regionName(p.Region), strings.Join(p.Genres, ", "), p.Rhythm, p.Trial, p.Text} {
+			if x != "" {
+				text += " · " + x
+			}
+		}
+		return reportTarget{Account: p.Account(), Member: p.Member(), Band: p.Band, Label: label, Snapshot: []store.SnapItem{{ID: id, Who: label, Text: text, Reported: true}}}, nil
+	}
+	reportKinds["prikbord-reactie"] = func(s *server, r *http.Request, id int64, _ []int64) (reportTarget, error) {
+		ctx, m := r.Context(), member(r)
+		var post int64
+		if err := s.st.DB.QueryRowContext(ctx, `SELECT post_id FROM prikbord_reactions WHERE id = ?`, id).Scan(&post); err != nil {
+			return reportTarget{}, store.ErrNotFound
+		}
+		rs, err := s.st.Reactions(ctx, m, post)
+		if err != nil {
+			return reportTarget{}, store.ErrNotFound
+		}
+		for _, x := range rs {
+			if x.ID == id {
+				label, acct, ws, _ := s.st.MemberLabel(ctx, x.Member)
+				if label == "" {
+					label = x.Who
+				}
+				return reportTarget{Account: acct, Member: x.Member, Band: ws, Label: label, Snapshot: []store.SnapItem{{ID: id, Who: x.Who, Text: "Reactie op het prikbord: " + x.Text, Reported: true}}}, nil
+			}
+		}
+		return reportTarget{}, store.ErrNotFound
+	}
+}

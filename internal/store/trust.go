@@ -433,6 +433,24 @@ func (s *Store) DecideContact(ctx context.Context, acct, id int64, action string
 	if fromMember == 0 || toMember == 0 {
 		return 0, ErrNotFound // the sender left that band meanwhile
 	}
+	_ = fromAcct
+	space, err := s.openPairSpace(ctx, fromMember, toMember, body)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'accepted', decided_at = ?, space_id = ? WHERE id = ?`, now, space, id); err != nil {
+		return 0, err
+	}
+	return space, nil
+}
+
+// openPairSpace: an accepted first contact between two people (a contact
+// request, a prikbord reaction, mutual Interesse). It opens a space between
+// their two bands (or uses one they already share) with body as the first
+// message of its Algemeen, written by fromMember, and returns the space.
+// toMember's band makes the space. ErrBlocked when the bands blocked each
+// other; ErrNotFound when either left their band.
+func (s *Store) openPairSpace(ctx context.Context, fromMember, toMember int64, body string) (int64, error) {
 	var fromWS, toWS int64
 	var fromName, toName, fromBand, toBand string
 	if err := s.DB.QueryRowContext(ctx, `SELECT f.workspace_id, f.display_name, fw.name, t.workspace_id, t.display_name, tw.name
@@ -443,7 +461,6 @@ func (s *Store) DecideContact(ctx context.Context, acct, id int64, action string
 	if bl, err := s.blocked(ctx, fromWS, toWS); err != nil || bl {
 		return 0, errors.Join(err, ErrBlocked)
 	}
-	_ = fromAcct
 	var space int64
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -458,7 +475,7 @@ func (s *Store) DecideContact(ctx context.Context, acct, id int64, action string
 			return 0, err
 		}
 	}
-	// The request opens the conversation, written by its sender.
+	// The first contact opens the conversation, written by its sender.
 	var conv int64
 	tx.QueryRowContext(ctx, `SELECT id FROM conversations WHERE space_id = ? AND kind = 'channel' AND archived_at IS NULL ORDER BY id LIMIT 1`, space).Scan(&conv)
 	if conv != 0 {
@@ -469,9 +486,6 @@ func (s *Store) DecideContact(ctx context.Context, acct, id int64, action string
 		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET last_at = ? WHERE id = ?`, ms, conv); err != nil {
 			return 0, err
 		}
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE contact_requests SET state = 'accepted', decided_at = ?, space_id = ? WHERE id = ?`, now, space, id); err != nil {
-		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
