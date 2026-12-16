@@ -98,11 +98,13 @@ web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline offlinenext bands
+internal/server/offline.go      offline offlinenext bands
+internal/store/offline.go       offline offlinenext bands
 web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           admin about trust profile pleinen lineup datarights notify agenda
+web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band datarights
@@ -111,12 +113,14 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks
-internal/server/admin.go        admin about trust profile pleinen datarights notify
+internal/server/admin.go        jobs admin about trust profile pleinen datarights notify
 internal/store/admin.go         admin trust profile lineup datarights notify
 web/src/app/about.ts            about admin
 internal/server/about.go        about
 internal/store/about.go         about
-internal/version/**             about
+internal/version/**             about identity
+internal/fed/**                 identity
+internal/server/fed_test.go     identity
 web/notices.txt                 about
 web/contributors.txt            about
 web/changelog.json              about
@@ -250,6 +254,9 @@ web/src/music/timeline.ts       recchanges
 internal/server/recordings.go   recchanges
 internal/store/recordings.go    recchanges
 internal/store/takes.go         recchanges
+internal/store/tracks.go        recchanges
+internal/store/versions.go      recchanges
+internal/server/tracks.go       recchanges
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
@@ -283,7 +290,9 @@ internal/server/tracks.go       tracks recordings songrecs social jam
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
-internal/server/recjobs.go      recordings recedit recformats songrecs nightpage
+internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos
+internal/store/jobs.go           jobs recordings recnoff recedit recformats photos
+internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage
@@ -353,6 +362,7 @@ internal/server/bandpage.go     profile social samenspelen
 internal/server/publicpage.go   profile
 internal/server/bandpage.go     profile social
 internal/server/publicpage.go   profile agenda
+internal/server/publicposter.go profile agenda
 internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile samenspelen

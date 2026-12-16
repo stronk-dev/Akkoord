@@ -424,3 +424,81 @@ func TestAnchor(t *testing.T) {
 		t.Fatalf("song to the end: %+v", m.Chapters)
 	}
 }
+
+// Wait for both the persistent queue and final live events.
+func (j *jobRunner) waitIdle() {
+	if len(j.kinds) == 0 {
+		return
+	}
+	for end := time.Now().Add(25 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		var n int
+		if err := j.s.st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE state IN ('queued','leased')`).Scan(&n); err != nil {
+			panic(err)
+		}
+		j.mu.Lock()
+		active := j.cur != nil
+		j.mu.Unlock()
+		if n == 0 && !active {
+			return
+		}
+	}
+	panic("jobs not idle")
+}
+
+// Kill the worker during peaks with a proxy waiting behind it. The next
+// worker uses the same rows, including the attempt number of the former.
+func TestWorkerRestart(t *testing.T) {
+	bin := fakeTools(t)
+	ts, st, dir, jobs := setupFF(t)
+	ctx := context.Background()
+	ws, err := st.CreateWorkspace(ctx, "Restart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := joined(t, ts, st, ws, "Anna")
+	slow := filepath.Join(bin, "slow")
+	if err := os.WriteFile(slow, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	data := fakeMP3(1000)
+	var rec recDoc
+	a.do("POST", "/api/recordings", map[string]any{"name": "Private rehearsal", "day": "2026-12-12", "size": len(data)}, &rec)
+	chunk(a, rec.ID, 0, data)
+	if code := a.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, nil); code != 200 {
+		t.Fatal(code)
+	}
+	var leased int64
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if st.DB.QueryRow(`SELECT id FROM jobs WHERE state='leased' AND kind='peaks'`).Scan(&leased) == nil {
+			break
+		}
+	}
+	if leased == 0 {
+		t.Fatal("no peaks lease")
+	}
+	jobs.close()
+	if err := os.Remove(slow); err != nil {
+		t.Fatal(err)
+	}
+	// Advance past lease expiry without making the test sleep a minute.
+	if _, err := st.DB.Exec("UPDATE jobs SET lease_until=0 WHERE id=?", leased); err != nil {
+		t.Fatal(err)
+	}
+	ff, fp := FindFFmpeg("", "")
+	next := New(st.DB, WithRecordings(dir, 1<<20), WithFFmpeg(ff, fp)).(Handler)
+	defer next.Close()
+	next.jobs.waitIdle()
+	js, err := st.RecordingJobs(ctx, rec.ID, 0)
+	if err != nil || len(js) != 3 || js[1].ID != leased || js[1].Attempt != 2 || js[2].Attempt != 1 {
+		t.Fatalf("restart: %+v %v", js, err)
+	}
+	for _, job := range js {
+		if job.State != "done" {
+			t.Fatalf("after restart: %+v", job)
+		}
+	}
+	got, err := st.Recording(ctx, ws, rec.ID)
+	if err != nil || got.PeakRate != peakRate || got.Proxy != "webm" {
+		t.Fatalf("derived after restart: %d %q %v", got.PeakRate, got.Proxy, err)
+	}
+}

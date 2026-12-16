@@ -283,7 +283,11 @@ func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 		res.State = "done"
 	case s.ffEnabled():
 		res.State = "queued"
-		jv := s.jobs.addRev(m.Workspace.ID, src.ID, m.ID, q.Rev, "publish", "")
+		jv, err := s.jobs.enqueue(store.JobSpec{Workspace: m.Workspace.ID, Recording: src.ID, Kind: "publish", Input: store.JobInput{By: m.ID, Rev: q.Rev}})
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
 		res.Job = &jv
 	default:
 		res.State = "browser"
@@ -413,7 +417,7 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 		c := chs[wk.i]
 		cond := newCondenser(wk.p.spec.Keeps, chs, src.Duration, renderRate, 2)
 		cond.setRecGain(src.Gain)
-		tmp := s.derivedPath(src.ID, "take.webm")
+		tmp := q.temp(s.derivedPath(src.ID, "take.webm"))
 		progress := func(f float64) { s.progress(q, (float64(k)+f*0.99)/float64(len(todo))) }
 		if err := s.ff.render(ctx, file, tmp, cond, renderOpts{norm: src.Norm, limiter: src.Gain > 0 || src.Gain+c.Gain > 0, bitrate: takeBitrate}, progress); err != nil {
 			return err

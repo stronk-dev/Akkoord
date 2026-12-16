@@ -1017,6 +1017,13 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		lv = store.Levels{}
 	}
 	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, m.ID, q.Rev, rec, lv)
+	if err == nil || errors.Is(err, store.ErrStale) {
+		if visible, e := s.st.CanSee(r.Context(), m.Workspace.ID, cur, m.ID); e != nil {
+			err = e
+		} else if !visible {
+			err = store.ErrNotFound
+		}
+	}
 	switch {
 	case errors.Is(err, store.ErrStale) && cur.State == "uploading":
 		writeErr(w, http.StatusConflict, "upload not complete")

@@ -1,0 +1,35 @@
+package store
+
+import "context"
+
+// OfflineHead is the lightweight index for a refresh. Include version rows
+// because changing a non-band version leaves the parent song's rev alone.
+// Ink also has an independent revision per layer.
+type OfflineHead struct {
+	ID     int64  `json:"id"`
+	Rev    int64  `json:"rev"`
+	Parent int64  `json:"parent,omitempty"`
+	Old    bool   `json:"old,omitempty"`
+	Ink    string `json:"ink,omitempty"`
+}
+
+func (s *Store) OfflineHeads(ctx context.Context, ws int64) ([]OfflineHead, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.head_revision_id, coalesce(s.version_of,0), s.version_old IS NOT NULL,
+        coalesce((SELECT group_concat(layer || ':' || rev, ',' ORDER BY layer) FROM ink WHERE song_id=s.id),'')
+        FROM songs s WHERE s.workspace_id=? AND s.deleted_at IS NULL
+          AND (s.version_of IS NULL OR EXISTS (SELECT 1 FROM songs p WHERE p.id=s.version_of AND p.workspace_id=s.workspace_id AND p.deleted_at IS NULL))
+        ORDER BY s.id`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OfflineHead{}
+	for rows.Next() {
+		var h OfflineHead
+		if err := rows.Scan(&h.ID, &h.Rev, &h.Parent, &h.Old, &h.Ink); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}

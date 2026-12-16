@@ -2,9 +2,10 @@ package server
 
 import (
 	"encoding/json"
-	"github.com/stronk-dev/akkoord/internal/store"
 	"strings"
 	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 func TestRecordingChanges(t *testing.T) {
@@ -58,7 +59,7 @@ func TestRecordingChanges(t *testing.T) {
 	if len(h.History) != 3 {
 		t.Fatal("other member's marker or stale save affected uploader")
 	}
-	if _, err := st.DB.Exec("CREATE TRIGGER no_revision BEFORE INSERT ON recording_revisions BEGIN SELECT RAISE(ABORT,'no'); END"); err != nil {
+	if _, err := st.DB.Exec("CREATE TRIGGER no_revision BEFORE INSERT ON recording_revisions WHEN NEW.rev > (SELECT max(rev) FROM recording_revisions WHERE recording_id=NEW.recording_id) BEGIN SELECT RAISE(ABORT,'no'); END"); err != nil {
 		t.Fatal(err)
 	}
 	want(t, a.do("PUT", path, edit(rec.Rev, "Rollback"), nil), 500)
@@ -66,6 +67,32 @@ func TestRecordingChanges(t *testing.T) {
 	want(t, a.do("GET", path, nil, &after), 200)
 	if after.Rev != rec.Rev {
 		t.Fatal("failed snapshot changed recording")
+	}
+	// Withdrawing a recording immediately withdraws the shared history.
+	if err := st.ShareRecording(ctx, ws, rec.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	want(t, b.do("GET", history, nil, nil), 404)
+	want(t, b.do("PUT", path, edit(rec.Rev, "Withdrawn"), nil), 404)
+	export, err = st.BandData(ctx, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf, _ = json.Marshal(export.Docs["recording_revisions"])
+	if strings.Contains(string(buf), "Second") {
+		t.Fatal("withdrawn history visible")
+	}
+	// Simulate an existing edit with no immutable snapshots at migration.
+	if _, err := st.DB.Exec("DROP TRIGGER no_revision"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec("DELETE FROM recording_revisions WHERE recording_id=?", rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	want(t, a.do("PUT", path, edit(rec.Rev, "First after upgrade"), &rec), 200)
+	want(t, a.do("GET", history, nil, &h), 200)
+	if len(h.History) != 2 || !strings.Contains(string(h.History[0].Edit), "Second") || h.History[0].Rev+1 != rec.Rev {
+		t.Fatal("lost pre-upgrade edit")
 	}
 	want(t, a.do("DELETE", path, nil, nil), 204)
 	for _, table := range []string{"recording_review_seen", "recording_revisions"} {

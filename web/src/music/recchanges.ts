@@ -65,6 +65,7 @@ export function diff(old: Edit, head: Edit): Change[] {
     if (best>=0) { before.set(i,best); after.add(best) }
   }
   const takenA = new Set(before.keys()), takenB = new Set(after);
+  const extraA = a.filter((_,k)=>!before.has(k)), extraB = b.filter((_,k)=>!after.has(k));
   const edges = new Map<string,{key:string; from:number; to:number; undo:Inverse[]}>();
   function edge(key:string, from:number, to:number, undo:Inverse) {
     if (ms(from) === ms(to)) return;
@@ -74,8 +75,8 @@ export function diff(old: Edit, head: Edit): Change[] {
   }
   for (const [i,j] of before) {
     const x = a[i], y = b[j], id = y.id || String(y.start);
-    const pieces = b.filter((r,k)=>!after.has(k) && overlap(x,r)>0);
-    const joined = a.filter((r,k)=>!before.has(k) && overlap(y,r)>0);
+    const pieces = extraB.filter(r=>overlap(x,r)>0);
+    const joined = extraA.filter(r=>overlap(y,r)>0);
     const src = [x,...joined].sort(order), dst = [y,...pieces].sort(order);
     const span = {start:Math.min(src[0].start,dst[0].start),end:Math.max(src.at(-1)!.end,dst.at(-1)!.end)};
     if (pieces.length || joined.length) {
@@ -156,8 +157,10 @@ export function review(history: Snapshot[]): Review[] {
   return diff(history[0].edit,history.at(-1)!.edit).map(c=>({...c,by:by.get(c.key)??history.at(-1)!}));
 }
 
-export function previewSpan(c:Span,duration:number):Span {
-  return {start:Math.max(0,c.start-3),end:Math.min(duration,c.end+3,c.start+9)};
+export function previewSpan(c:Span & {kind?: Kind},duration:number):Span {
+  // Always hear both sides of a cut. Whole-song metadata only needs an excerpt.
+  const end=c.kind==='skip'||c.kind==='edge' ? c.end+3 : Math.min(c.end+3,c.start+9);
+  return {start:Math.max(0,c.start-3),end:Math.min(duration,end)};
 }
 export function audibleSpans({start,end}:Span,skips:Span[]):Span[] {
   const result: Span[]=[];

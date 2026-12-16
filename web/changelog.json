@@ -1,11 +1,82 @@
 [
   {
+    "id": "2026-12-16-opnamewijzigingen",
+    "date": "2026-12-16",
+    "title": "Hoor wat er in een opname is veranderd",
+    "items": [
+      "Kies Wijzigingen bekijken bij de opname of in de editor. Je ziet wie een grens verschoof, een stuk oversloeg of een liedje anders noemde. Met Voor en Na beluister je hetzelfde stukje zoals het toen en nu klinkt.",
+      "Zet één wijziging terug zonder de andere te verliezen. Met Klaar of Alles gezien werk je je eigen lijst bij. Als je het venster alleen sluit, kun je er later op terugkomen."
+    ]
+  },
+  {
+    "id": "2026-12-16-verwerking",
+    "date": "2026-12-16",
+    "title": "Opnames verder verwerken na een herstart",
+    "items": [
+      "Start de server opnieuw op terwijl hij een opname of video verwerkt? Akkoord pakt de taak vanzelf weer op. Als meerdere bands tegelijk iets laten verwerken, komen ze om de beurt aan bod.",
+      "Beheerders kunnen onder Beheer → Mededeling en server → Verwerking zien welke taken nog lopen en een mislukte taak opnieuw starten. Titels en bestanden blijven privé."
+    ]
+  },
+  {
+    "id": "2026-12-16-offline-bibliotheek",
+    "date": "2026-12-16",
+    "title": "De hele liedjesbibliotheek offline",
+    "items": [
+      "Ook als je zonder setlijst repeteert, kun je alle liedjes, versies, grepen en aantekeningen zonder internet openen. Dat geldt voor elke band waar je lid of invaller bent.",
+      "Je setlijsten, planner, repetitieagenda’s en draaiboeken gaan ook mee. Opnames, foto's en gesprekken blijven online.",
+      "Kijk bij Ik → Instellingen → Dit apparaat hoeveel er is bewaard. Daar kun je de kopieën bijwerken of offline bewaren voor al je bands uitzetten."
+    ]
+  },
+  {
+    "id": "2026-12-16-samen-bands",
+    "date": "2026-12-16",
+    "title": "Met welke bands praat je?",
+    "items": [
+      "Na een jam zie je bij Contact opnemen welke twee bands kunnen meelezen als je voor een gedeelde ruimte kiest. Een gesprek met z’n tweeën blijft de standaard."
+    ]
+  },
+  {
+    "id": "2026-12-16-invaller-labels",
+    "date": "2026-12-16",
+    "title": "Beschikbaarheid per instrument",
+    "items": [
+      "Op je Muzikantkaart staan de instrumenten bij de Invallerlijst nu in dezelfde kleur als de rest van het label. Tik op de naam of de schakelaar om je beschikbaarheid te wijzigen."
+    ]
+  },
+  {
+    "id": "2026-12-16-versie-hoofdstuk",
+    "date": "2026-12-16",
+    "title": "Welke versie speelden jullie?",
+    "items": [
+      "Kies in de opname-editor bij een gekoppeld liedje de versie die je hoort. Zo open je vanuit dat hoofdstuk ook later het juiste blad."
+    ]
+  },
+  {
+    "id": "2026-12-16-serveridentiteit",
+    "date": "2026-12-16",
+    "title": "Een eigen sleutel voor elke server",
+    "items": [
+      "Elke Akkoord-server heeft nu een eigen digitale handtekening. Daarmee kan een apparaat straks controleren van welke server een opdracht komt.",
+      "Op de openbare serverpagina staan de publieke sleutel, de versie en de gegevens van de beheerder die al in Over Akkoord staan. Akkoord deelt geen bandgegevens met andere servers."
+    ]
+  },
+  {
+    "id": "2026-12-16-bandposter",
+    "date": "2026-12-16",
+    "title": "Een platenhoes voor je band",
+    "items": [
+      "Op je openbare bandpagina staat nu een platenhoes met jullie logo of initialen. Bezoekers kunnen meteen luisteren naar jullie nieuwste openbare opname en optredens in hun agenda zetten.",
+      "Ga naar Band → Profiel → Openbaar om de pagina te bekijken of de link te kopiëren. Jullie kiezen zelf wat iedereen mag zien. Aanhang komt er alleen bij op uitnodiging."
+    ]
+  },
+  {
     "id": "2026-12-16-zoeken-instellingen",
     "date": "2026-12-16",
     "title": "Zoeken vindt ook instellingen",
     "items": [
       "Typ in Zoeken bijvoorbeeld pedaal, bluetooth, podiumlicht of uitnodigen: je gaat meteen naar die pagina of instelling, en die licht even op.",
-      "Mijn agenda bleef op laden staan. Dat is opgelost."
+      "Mijn agenda bleef op laden staan. Dat is opgelost.",
+      "De kaart “… is uit de band” verscheen ook als iemand nog gewoon in de band zit, bijvoorbeeld na het opruimen van een tweede profiel. Dat gebeurt niet meer."
     ]
   },
   {

@@ -162,10 +162,14 @@ func (s *server) putTrack(w http.ResponseWriter, r *http.Request) {
 		name = cleanName(*q.Name, 120)
 	}
 	s.recAudience(w, r, rec)
-	out, err := s.st.SetTrack(r.Context(), m.Workspace.ID, rec.ID, store.TrackMeta{Name: name, Kind: cand.Kind, Song: cand.SongID,
+	out, err := s.st.SetTrack(r.Context(), m.Workspace.ID, rec.ID, m.ID, store.TrackMeta{Name: name, Kind: cand.Kind, Song: cand.SongID,
 		StemGroup: cand.StemGroup, StemLabel: cand.StemLabel, OwnWork: cand.OwnWork, Version: cand.Version})
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, http.StatusConflict, "stale")
 		return
 	}
 	if err != nil {

@@ -81,6 +81,25 @@ func (b *momentBand) leave() {
 	}
 }
 
+// Not a departure: a removed profile with the name of someone still in the
+// band (the leader's own second profile), or a membership under a day.
+func TestMomentMemberLeftNotForDuplicatesOrDeclinedJoins(t *testing.T) {
+	b := newMomentBand(t)
+	b.st.DB.Exec(`UPDATE members SET display_name = ' lars ' WHERE id = ?`, b.ids["Jeroen"])
+	b.leave()
+	b.later(25 * time.Hour)
+	if c := b.card(b.lars); c != nil && c.Kind == "member_left" {
+		t.Fatalf("a card for a second profile of someone still in the band: %+v", c)
+	}
+	b2 := newMomentBand(t)
+	b2.st.DB.Exec(`UPDATE members SET created_at = ? WHERE id = ?`, b2.clock.Add(-2*time.Hour).Unix(), b2.ids["Jeroen"])
+	b2.leave()
+	b2.later(25 * time.Hour)
+	if c := b2.card(b2.lars); c != nil && c.Kind == "member_left" {
+		t.Fatalf("a card for a membership of two hours: %+v", c)
+	}
+}
+
 func TestMomentMemberLeftDayAfter(t *testing.T) {
 	b := newMomentBand(t)
 	// A confirmed gig in three weeks: the card's second action.

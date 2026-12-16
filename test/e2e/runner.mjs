@@ -29,11 +29,13 @@ process.chdir(ROOT);
 // server: extra server flags; host: the host in the base URL.
 // ---------------------------------------------------------------------------
 const JOBS = {
+  identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
   play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
+  jobs:           { est: 9, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   recchanges:     { est: 10, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1)] },
   recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },

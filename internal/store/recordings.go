@@ -507,8 +507,17 @@ func (s *Store) UpdateRecording(ctx context.Context, ws, author, baseRev int64, 
 		return Recording{}, err
 	}
 	defer tx.Rollback()
+	// Recheck visibility under the write lock. In particular a withdrawn
+	// recording must never be returned as the head of a stale review.
 	if err := snapshotEdit(ctx, tx, ws, r.ID, 0, true); err != nil {
 		return Recording{}, err
+	}
+	var visible bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM recordings r WHERE workspace_id=?1 AND r.id=?2 AND EXISTS (SELECT 1 FROM members WHERE id=?3 AND workspace_id=?1 AND removed_at IS NULL) AND `+visibleSQL("?3")+`)`, ws, r.ID, author).Scan(&visible); err != nil {
+		return Recording{}, err
+	}
+	if !visible {
+		return Recording{}, ErrNotFound
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, day = ?, part = ?, event_id = ?, setlist_id = ?,
 		state = ?, duration = CASE WHEN probed = 1 THEN duration ELSE ? END, chapters_json = ?, skips_json = ?, peaks_json = coalesce(?, peaks_json),

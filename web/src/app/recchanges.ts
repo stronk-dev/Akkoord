@@ -22,7 +22,7 @@ const names = {
   norm:'Normaliseren',marks:'Markering gewijzigd',omit:'Weglaten bij publiceren',keep:'Bewaren',
 };
 const num = (n:number) => n.toLocaleString('nl-NL',{maximumFractionDigits:3});
-const author = (c:Review)=>c.by.name || 'een bandlid';
+const author = (c:Review)=>c.by.name || (c.by.author ? 'een bandlid' : 'Akkoord');
 const fmt = (c: Review, value:string, host:Host) => {
   if(c.kind==='edge')return clockT(+value);
   if(c.kind==='gain')return num(+value)+' dB';
@@ -36,17 +36,19 @@ const fmt = (c: Review, value:string, host:Host) => {
 let closeStale: (()=>void) | undefined;
 export const checkReview = () => closeStale?.();
 
+const mounted = new WeakMap<HTMLElement,Rec>();
 export async function changeBadge(el: HTMLElement, rec: Rec, host: Host) {
   checkReview();
   if (!full() || rec.state==='uploading' || !rec.duration) return;
   const rev=rec.rev, path=`/api/recordings/${rec.id}/changes`;
-  if(el.dataset.rev===String(rev) && el.dataset.recording===String(rec.id))return;
+  if(el.dataset.rev===String(rev) && mounted.get(el)===rec)return;
+  mounted.set(el,rec);
   el.dataset.recording=String(rec.id);
   el.dataset.rev=String(rev);
   el.replaceChildren();
   const r=await api<{rev:number; history:Snapshot[]}>('GET',path,undefined,true);
   if(!el.isConnected || !host.current() || rec.rev!==rev || el.dataset.recording!==String(rec.id))return;
-  if(!r.ok || r.j.rev!==rev){ delete el.dataset.rev; return }
+  if(!r.ok || r.j.rev!==rev || (r.j.history.length && r.j.history.at(-1)?.rev!==rev)){ delete el.dataset.rev; return }
   const history=r.j.history;
   const items=review(history);
   if(!items.length)return;
@@ -162,7 +164,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
     const title=names[c.kind]+(c.delta!=null?` (${c.delta>0?'+':''}${num(c.delta)} s)`:'');
     d.querySelector('article')!.innerHTML=`<div class="rc-meta"><b>${idx+1} van ${items.length}</b><span>${esc(author(c))} · ${ago(Date.now()-c.by.at*1000)}</span></div>
       <h2>${title}</h2><div class="rc-diff"><span><small>Voor</small>${esc(fmt(c,c.from,host))}</span><span><small>Na</small>${esc(fmt(c,c.to,host))}</span></div>`;
-    status.textContent=`${clockT(s.start)} – ${clockT(s.end)} · Stippellijn boven, nieuwe indeling onder`;
+    status.textContent=`${clockT(s.start)} – ${clockT(s.end)} · Boven oud · Onder nieuw`;
     $('prev').disabled=idx===0;
     $('next').innerHTML=idx===items.length-1?'Klaar '+icon('check'):'Volgende '+icon('right');
     $('restore').hidden=!!r.read_only && c.kind!=='marks';
@@ -190,7 +192,10 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
     if(k){e.preventDefault();e.stopPropagation();if(!e.repeat)void act(k)}
   };
   const observer=new ResizeObserver(paint);
+  const leave=()=>d.close();
+  window.addEventListener('popstate',leave);
   d.onclose=()=>{
+    window.removeEventListener('popstate',leave);
     stop();observer.disconnect();repaint=undefined;closeStale=undefined;
     if(touched&&P.playing()?.id===r.id){ P.setEditMode(original); if(host.current())P.sync(host.play(r)) }
     d.remove();

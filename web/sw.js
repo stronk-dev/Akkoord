@@ -69,6 +69,16 @@ self.addEventListener('activate', e => {
     // Drop older formats (the shared pre-allowlist cache, one identity for all
     // bands) on the first upgrade; the app downloads again if you had opted in.
     if (!(await (await caches.open(DATA)).match(FORMAT))) await clearData();
+    // Older builds stored rehearsal discussions with agenda items. Drop
+    // those messages on upgrade, including for upcoming agendas not yet read.
+    for (const k of await caches.keys()) if (k.startsWith(prefix)) {
+      const c = await caches.open(k);
+      for (const q of await c.keys()) if (/\/agenda\/\d+$/.test(q.url)) {
+        const a = await (await c.match(q))?.json().catch(() => null);
+        if (!a) await c.delete(q);
+        else if (a.notes?.length) await c.put(q, Response.json({ ...a, notes: [] }));
+      }
+    }
     await self.clients.claim();
   })());
 });
@@ -121,7 +131,7 @@ self.addEventListener('fetch', e => {
     if (rest !== IDENTITY && !READABLE.test(rest)) return;
     // The cache key: the request itself, or a planner month without the visit flag.
     let key = req;
-    if (url.search || rest === '/api/planner') {
+    if ((url.search && !(rest === '/api/songs' && url.search === '?archived=1')) || rest === '/api/planner') {
       const m = rest === '/api/planner' && PLANNER.exec(url.search);
       if (!m) return;
       key = url.origin + p + '?from=' + m[1] + '&to=' + m[2];
@@ -145,9 +155,18 @@ self.addEventListener('fetch', e => {
           const me = await res.clone().json();
           if (generation !== epoch) return res;
           const next = me.workspace.id + '.' + me.id;
+          // A fresh identity also revokes access in bands no longer open in a tab.
+          if (Array.isArray(me.bands)) {
+            const allowed = new Set(me.bands.filter(b => b.tier === 'lid' || b.tier === 'invaller').map(b => b.id + '.' + b.member));
+            const ids = await caches.open(DATA);
+            for (const q of await ids.keys()) {
+              const other = BAND_API.exec(new URL(q.url).pathname)?.[1];
+              if (other && !allowed.has(await account(other))) await clearBand(other);
+            }
+          }
           if (who && who !== next) await clearBand(slug);
           // Not (or no longer) lid or invaller here: never keep this band's songs.
-          if (me.tier && me.tier !== 'lid' && me.tier !== 'invaller') { if (who) await clearBand(slug); return res }
+          if (me.tier !== 'lid' && me.tier !== 'invaller') { if (who) await clearBand(slug); return res }
           // Only a signed-in member's explicit download enables private storage.
           if (who !== next && !(expected === next && req.headers.get('X-Akkoord-Download') === '1')) return res;
           const c = await caches.open(DATA);
@@ -155,7 +174,14 @@ self.addEventListener('fetch', e => {
           await c.put(idURL(slug), res.clone());
         } else if (who && who === expected && generation === epoch) {
           const c = await caches.open(prefix + who);
-          if (res.ok) await c.put(key, res.clone());
+          if (generation !== epoch) return res;
+          if (res.ok && rest.startsWith('/api/agenda/')) {
+            // The live agenda includes discussion messages. Offline material
+            // keeps the rehearsal plan, never the chat attached to it.
+            const agenda = await res.clone().json();
+            agenda.notes = [];
+            if (generation === epoch) await c.put(key, Response.json(agenda));
+          } else if (res.ok) await c.put(key, res.clone());
           else if ([403,404,410].includes(res.status)) await c.delete(key);
         }
       } catch {

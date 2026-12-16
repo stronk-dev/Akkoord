@@ -62,6 +62,7 @@ test('a shifted skip that shares a boundary is one inverse, not two',()=>{
   assert.deepEqual(changes[0].restore(),a);
 });
 test('a preview uses source time with three seconds of context and skips omitted',()=>{
+  assert.deepEqual(previewSpan({kind:'skip',start:10,end:50},60),{start:7,end:53});
   const range=previewSpan({start:10,end:12},30);
   assert.deepEqual(range,{start:7,end:15});
   assert.deepEqual(audibleSpans(range,[{start:2,end:8},{start:10,end:12}]),[{start:8,end:10},{start:12,end:15}]);

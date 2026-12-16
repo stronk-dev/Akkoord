@@ -2,8 +2,9 @@ package server
 
 import (
 	"errors"
-	"github.com/stronk-dev/akkoord/internal/store"
 	"net/http"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 func (s *server) recordingChanges(w http.ResponseWriter, r *http.Request) {
