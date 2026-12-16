@@ -29,7 +29,7 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
+interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number }
 
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'band'; id: number } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'home' }
   | { kind: 'pleinen' } | { kind: 'plein'; id: number };
@@ -512,7 +512,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
   takes: n => `<b>${esc(n.by)}</b> publiceerde ${n.count ?? 0} ${n.count === 1 ? 'take' : 'takes'}${n.rec_name ? ` van ${esc(n.rec_name)}` : n.day ? ` van ${esc(n.day)}` : ''}`,
   comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
-  approval: n => `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
+  approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?` : `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
 const SCENE_RSVP: Record<string, string> = { going: 'je bent aangemeld (er kwam plek of de host keurde het goed)', waitlist: 'je staat op de wachtlijst', removed: 'de host heeft je afgemeld' };
@@ -565,7 +565,7 @@ async function openNotices() {
     if (n.kind === 'scene-wbw') { go('/ik/wiebetaaldwat'); return }
     if (n.kind.startsWith('scene-')) go(n.event ? `/overleg/scene/${n.event}` : '/overleg/scene');
     if (n.kind === 'event') { go(n.day ? `/planner/${n.day.slice(0, 7)}` : '/planner'); return }
-    if (n.kind === 'approval') go('/band/leden');
+    if (n.kind === 'approval') go(n.one_lid ? '/band/instellingen' : '/band/leden');
     else if (n.kind === 'connect') go('/overleg/banden');
     else if (n.kind === 'space' && n.space) go(`/overleg/ruimte/${n.space}`);
     else if (n.kind === 'takes' && n.batch) go(`/opnames/sessie/${n.batch}`);

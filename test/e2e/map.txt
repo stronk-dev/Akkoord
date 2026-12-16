@@ -258,6 +258,7 @@ web/src/music/export.ts         recordings recedit recformats songrecs player
 web/src/music/edition.ts        recordings recedit songrecs
 internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks samples
 internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage lineup tracks samples versions
+internal/store/recnight.go      photos recordings
 internal/server/tracks.go       tracks recordings songrecs social jam
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage

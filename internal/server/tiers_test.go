@@ -44,6 +44,16 @@ func tierOf(t *testing.T, c *client) string {
 	return me.Tier
 }
 
+// fourEyes: lid c switches "Een tweede lid keurt goed" on (immediate).
+func fourEyes(t *testing.T, c *client) {
+	t.Helper()
+	var b store.Band
+	want(t, c.do("PATCH", "/api/band", map[string]bool{"second_lid": true}, &b), 200)
+	if !b.SecondLid {
+		t.Fatalf("second_lid after switching on = %+v", b)
+	}
+}
+
 func approvals(t *testing.T, c *client) []store.TierRequest {
 	t.Helper()
 	var v []store.TierRequest
@@ -51,14 +61,15 @@ func approvals(t *testing.T, c *client) []store.TierRequest {
 	return v
 }
 
-// Inviting with a tier, the second lid's OK, rejecting, changing a tier, the
-// one-lid band and the last lid.
+// With "Een tweede lid keurt goed" on: inviting with a tier, the second
+// lid's OK, rejecting, changing a tier, the one-lid band and the last lid.
 func TestTierInvitesAndApprovals(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
 	ws, _ := st.CreateWorkspace(ctx, "Wolven")
 	a := joined(t, ts, st, ws, "Anna")
 	b := joined(t, ts, st, ws, "Bas")
+	fourEyes(t, a)
 
 	// Aanhang: in at once, whoever lets the join in.
 	x := newClient(t, ts.URL)
@@ -156,6 +167,7 @@ func TestTierInvitesAndApprovals(t *testing.T) {
 	// A one-lid band: its lid decides alone (nobody else could), and keeps the band.
 	ws2, _ := st.CreateWorkspace(ctx, "Solo")
 	c := joined(t, ts, st, ws2, "Cor")
+	fourEyes(t, c)
 	d := newClient(t, ts.URL)
 	if got := inviteAs(t, c, c, d, "lid", "Dirk"); got != store.TierLid {
 		t.Fatalf("one-lid band invite = %q", got)
@@ -164,6 +176,122 @@ func TestTierInvitesAndApprovals(t *testing.T) {
 	want(t, c.do("PUT", "/api/members/"+itoa(memberID(t, c))+"/tier", map[string]string{"tier": "invaller"}, nil), 409)
 	want(t, c.do("DELETE", "/api/members/"+itoa(memberID(t, c)), nil, nil), 409)
 	want(t, c.do("PUT", "/api/members/"+itoa(memberID(t, d))+"/tier", map[string]string{"tier": "lid"}, nil), 200)
+}
+
+func secondLidOn(t *testing.T, c *client) bool {
+	t.Helper()
+	var b store.Band
+	want(t, c.do("GET", "/api/band", nil, &b), 200)
+	return b.SecondLid
+}
+
+// The approval setting (Bandinstellingen → "Nieuwe leden en invallers"): off
+// by default (one lid decides: invites admit and raises apply at once); on is
+// immediate; off again needs a second lid (notice, Intrekken, Goedkeuren),
+// approves what was waiting, and a one-lid band switches alone.
+func TestSecondLidSetting(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	if secondLidOn(t, a) {
+		t.Fatal("a new band starts with a second lid's OK")
+	}
+	// One lid decides: an invaller or lid invite let in by the inviter admits at once.
+	y := newClient(t, ts.URL)
+	if got := inviteAs(t, a, a, y, "invaller", "Yuri"); got != store.TierInvaller {
+		t.Fatalf("invaller with one lid deciding = %q", got)
+	}
+	x := newClient(t, ts.URL)
+	if got := inviteAs(t, a, a, x, "aanhang", "Xandra"); got != store.TierAanhang {
+		t.Fatalf("aanhang = %q", got)
+	}
+	// Raising is immediate; the last-lid rule holds as before.
+	want(t, a.do("PUT", "/api/members/"+itoa(memberID(t, x))+"/tier", map[string]string{"tier": "lid"}, nil), 200)
+	if got := tierOf(t, x); got != store.TierLid {
+		t.Fatalf("raise with one lid deciding = %q", got)
+	}
+	if len(approvals(t, b)) != 0 || len(notices(t, b, "approval")) != 0 {
+		t.Fatal("one lid deciding asks nobody")
+	}
+	want(t, x.do("PUT", "/api/members/"+itoa(memberID(t, x))+"/tier", map[string]string{"tier": "aanhang"}, nil), 200)
+	want(t, y.do("PATCH", "/api/band", map[string]bool{"second_lid": false}, nil), 403) // an invaller changes no settings
+
+	// Switching on is immediate; then a raise waits.
+	fourEyes(t, a)
+	if !secondLidOn(t, b) {
+		t.Fatal("the setting is the band's")
+	}
+	want(t, a.do("PUT", "/api/members/"+itoa(memberID(t, x))+"/tier", map[string]string{"tier": "invaller"}, nil), 202)
+	w := newClient(t, ts.URL)
+	if got := inviteAs(t, a, a, w, "lid", "Wim"); got != store.TierWacht {
+		t.Fatalf("Wim with four eyes = %q", got)
+	}
+
+	// Switching off needs a second lid: Anna asks, Bas is told.
+	var res struct{ Pending bool }
+	want(t, a.do("PATCH", "/api/band", map[string]bool{"second_lid": false}, &res), 202)
+	if !res.Pending || !secondLidOn(t, a) {
+		t.Fatalf("switch off by one lid = %+v, on %v", res, secondLidOn(t, a))
+	}
+	var req store.TierRequest
+	for _, q := range approvals(t, a) {
+		if q.Kind == "one_lid" {
+			req = q
+		}
+	}
+	if req.ID == 0 || req.CanDecide || !req.Mine {
+		t.Fatalf("Anna's switch-off request = %+v", approvals(t, a))
+	}
+	if n := notices(t, b, "approval"); len(n) != 3 { // Xandra's raise, Wim's join, the switch-off
+		t.Fatalf("Bas' approval notices = %+v", n)
+	}
+	path := "/api/approvals/" + itoa(req.ID)
+	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 403) // not the asker
+	// Intrekken: the asker withdraws; the setting stays on.
+	want(t, a.do("POST", path, map[string]bool{"approve": false}, nil), 204)
+	if !secondLidOn(t, a) || len(approvals(t, b)) != 2 {
+		t.Fatal("withdrawn switch-off")
+	}
+	// Asked again; Bas approves: off, and what was waiting is approved.
+	want(t, a.do("PATCH", "/api/band", map[string]bool{"second_lid": false}, nil), 202)
+	for _, q := range approvals(t, b) {
+		if q.Kind == "one_lid" {
+			want(t, b.do("POST", "/api/approvals/"+itoa(q.ID), map[string]bool{"approve": true}, nil), 204)
+		}
+	}
+	if secondLidOn(t, a) {
+		t.Fatal("Bas' OK switches it off")
+	}
+	if tierOf(t, x) != store.TierInvaller || tierOf(t, w) != store.TierLid || len(approvals(t, a)) != 0 {
+		t.Fatalf("pending on switch-off: Xandra %q, Wim %q, open %+v", tierOf(t, x), tierOf(t, w), approvals(t, a))
+	}
+
+	// Two lids asking for it: the second ask is the first one's OK.
+	fourEyes(t, a)
+	want(t, a.do("PATCH", "/api/band", map[string]bool{"second_lid": false}, nil), 202)
+	var band store.Band
+	want(t, b.do("PATCH", "/api/band", map[string]bool{"second_lid": false}, &band), 200)
+	if band.SecondLid || len(approvals(t, a)) != 0 {
+		t.Fatalf("second lid asking = %+v %+v", band, approvals(t, a))
+	}
+	// Switching on again drops an open switch-off.
+	want(t, a.do("PATCH", "/api/band", map[string]bool{"second_lid": true}, nil), 200)
+	want(t, a.do("PATCH", "/api/band", map[string]bool{"second_lid": false}, nil), 202)
+	fourEyes(t, b)
+	if len(approvals(t, a)) != 0 {
+		t.Fatal("switching on drops the open switch-off")
+	}
+
+	// A one-lid band: on and off alone.
+	ws2, _ := st.CreateWorkspace(ctx, "Solo")
+	c := joined(t, ts, st, ws2, "Cor")
+	fourEyes(t, c)
+	want(t, c.do("PATCH", "/api/band", map[string]bool{"second_lid": false}, &band), 200)
+	if band.SecondLid {
+		t.Fatal("a one-lid band switches off alone")
+	}
 }
 
 // An invaller: lyrics, setlists, planner and practice; never the "Alleen leden" talk.
