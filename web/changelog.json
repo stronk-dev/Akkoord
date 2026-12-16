@@ -1,5 +1,47 @@
 [
   {
+    "id": "2026-12-16-oefenen",
+    "date": "2026-12-16",
+    "title": "Oefenen netter",
+    "items": [
+      "De werklijst onder Oefenen: elk stuk is één kaart met afvinken, tekst en knoppen erin, met ruimte ertussen. Op een breed scherm staat de pagina in het midden, op een telefoon staan de knoppen netjes onderaan de kaart."
+    ]
+  },
+  {
+    "id": "2026-12-16-installeren",
+    "date": "2026-12-16",
+    "title": "Akkoord op je beginscherm",
+    "items": [
+      "Op je telefoon of tablet staat boven je liedjes een knop om Akkoord te installeren. Tip gesloten? Je vindt de knop ook onder Ik → Instellingen.",
+      "Wil je zonder internet lezen? Open de app via het nieuwe icoon en kies Ik → Instellingen → Offline bewaren."
+    ]
+  },
+  {
+    "id": "2026-12-16-tips",
+    "date": "2026-12-16",
+    "title": "Tips op het juiste moment",
+    "items": [
+      "Soms helpt iets uit de scene precies op dat moment. Akkoord zet dan een rustige kaart boven je liedjes, een dag later, nooit als melding of pushbericht.",
+      "Gaat er iemand uit de band, dan kun je met één tik een nieuw bandlid zoeken: je krijgt een concept voor het prikbord met het instrument al ingevuld. Er gaat niets vanzelf online.",
+      "Mist er voor een optreden of repetitie binnen tien dagen een instrument en kan niemand die het speelt? Dan opent Invaller zoeken meteen op die dag.",
+      "Na een jam vraagt de kaart of je nog eens samen wilt spelen, staat jullie band na een maand nog nergens in de scene dan wijst hij de bandgids aan, en zoeken bands in jouw regio een invaller dan vraagt hij of je op de invallerlijst wilt.",
+      "Hoogstens één kaart van een soort per week. Niet nu zet die soort 30 dagen stil, en onder Ik → Instellingen zet je alle tips uit met Tips op het juiste moment.",
+      "Wie jonger is dan 16, krijgt geen tips die tot contact met onbekenden leiden."
+    ]
+  },
+  {
+    "id": "2026-12-16-repertoire",
+    "date": "2026-12-16",
+    "title": "Hoeveel nummers kent een invaller?",
+    "items": [
+      "Nieuw in Bandinstellingen: Repertoire-overlap tonen bij invallers en het prikbord. Een lid zet het aan; standaard staat het uit.",
+      "Staat het aan, dan zie je bij een invaller die Kan zegt hoeveel nummers van de setlijst die persoon kent, bijvoorbeeld kent 9 van de 14. Bij reacties op jullie prikbordbericht en na een jam bij Nog eens samen spelen staat kent 9 van jullie 40.",
+      "Alleen het getal: nooit welke nummers, nooit van welke band. Akkoord vergelijkt alleen titel en artiest, nooit songteksten, akkoorden of grepen. Eigen nummers tellen buiten de band nooit mee.",
+      "Onder Ik → Muzikantkaart staat Nummers die ik ken: covers die je kunt meespelen, ook buiten je bands. Voeg ze een voor een toe of plak een lijst (titel - artiest). Alleen jij ziet die lijst.",
+      "Een getal verschijnt pas bij minstens 8 nummers en als iemand er minstens 3 kent. Wijzigingen tellen pas de volgende dag mee, zodat niemand een lijst kan uitpluizen. Wie jonger is dan 16, telt nooit mee."
+    ]
+  },
+  {
     "id": "2026-12-16-invallers",
     "date": "2026-12-16",
     "title": "Invaller zoeken en de invallerlijst",

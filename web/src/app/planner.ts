@@ -20,7 +20,7 @@ import { dayRecordings, markRecordingDays } from './recordings.ts';
 import { shotButton, nightKey, isTonight } from './media.ts';
 import { agendaSlot, fillAgendaSlots } from './repetitie.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
-import { invalSlot, fillInval, invalFor } from './invaller.ts';
+import { invalSlot, fillInval, invalFor, presetInval } from './invaller.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
@@ -451,6 +451,16 @@ export async function showPlanner(m: string | null) {
   await Promise.all([load(true), loadSetlists()]);
   if (location.href !== url) return;
   drawAll();
+  // A link from a moment card (moments.ts): ?dag=YYYY-MM-DD opens that day;
+  // &inval=<event>&inst=a,b opens Invaller zoeken on the event with those instruments on.
+  const dag = q.get('dag');
+  if (!target && dag && /^\d{4}-\d{2}-\d{2}$/.test(dag) && dag.slice(0, 7) === month) {
+    const ev = +(q.get('inval') ?? 0);
+    if (ev) presetInval(ev, (q.get('inst') ?? '').split(',').filter(Boolean));
+    history.replaceState(null, '', location.pathname);
+    openDayPanel(dag);
+    if (ev) setTimeout(() => document.querySelector(`[data-inval="${ev}"]`)?.scrollIntoView({ block: 'center' }), 400);
+  }
   if (!Number.isSafeInteger(target) || target <= 0 || !app.me || editing) return;
   let event = plan.events.find(x => x.id === target);
   if (!event) {

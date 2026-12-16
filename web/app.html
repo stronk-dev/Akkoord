@@ -262,6 +262,14 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 #vSongs.active{display:grid;grid-template-columns:var(--lw,270px) minmax(0,1fr);width:100%}
 #vSongs.active[data-list="0"]{grid-template-columns:minmax(0,1fr)}#vSongs[data-list="0"] .slist{display:none}
 .slist{border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px;padding:12px;overflow:auto}
+#sInstall{display:flex;align-items:center;flex:none;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:2px}
+#sMoment:not([hidden])+#sInstall{display:none}
+#sInstall button{border:0;background:transparent;padding:8px;min-height:44px}
+#sInstall button:first-child{flex:1;display:flex;gap:9px;align-items:center;text-align:left;white-space:normal;font-size:14px}
+#sInstall button:last-child{width:40px;flex:none;color:var(--mut)}
+#sInstall img{flex:none;border-radius:9px}
+#sInstall .small{display:block;font-weight:400;font-size:12px}
+.dlg .install-steps{margin:0;padding-left:22px;display:grid;gap:8px}
 .slist ul{list-style:none;margin:0;padding:0;display:grid;gap:1px}
 .slist li button{width:100%;text-align:left;border:0;background:none;min-height:0;padding:7px 9px 7px 22px;border-radius:8px;display:block;white-space:normal;position:relative}
 .slist li button:hover{background:var(--card)}
@@ -1331,6 +1339,11 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <div class="view" id="vToday"></div>
   <div class="view" id="vSongs" data-mode="read">
     <aside class="slist" aria-label="Liedjes">
+      <div id="sMoment" hidden></div><!-- moment cards (moments.ts): one calm tip, a day after a moment -->
+      <div id="sInstall" hidden>
+        <button id="sInstallGo"><img src="/brand/icon-192.png" width="36" height="36" alt=""><span><b>Akkoord installeren</b><span class="small">Open de app vanaf je beginscherm.</span></span></button>
+        <button id="sInstallHide" aria-label="Installatietip verbergen"><span data-ic="x"></span></button>
+      </div>
       <div class="song-create">
       <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map"><span data-ic="plus"></span> Liedje</button>
       <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->

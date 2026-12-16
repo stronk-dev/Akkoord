@@ -123,6 +123,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("invaller_optin", `SELECT o.last_minute, coalesce(m.display_name || ' · ' || w.name, '') AS as_profile,
 		coalesce((SELECT group_concat(instrument, ', ') FROM invaller_instruments i WHERE i.account_id = o.account_id), '') AS instruments, o.updated_at
 		FROM invaller_optin o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE o.account_id = ?`, acct)
+	// Nummers die ik ken (repertoire.go): my own list. Never a comparison
+	// result: none is stored.
+	q("tunebook", `SELECT title, artist, created_at FROM tunebook WHERE account_id = ? ORDER BY id`, acct)
 	q("invaller_answers", `SELECT w.name AS band, q.kind, q.instrument, q.day, q.part, k.answer, k.answered_at, k.picked
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id WHERE k.account_id = ? ORDER BY k.id`, acct)
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
@@ -161,6 +164,12 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 			WHERE p.event_id = x.event_id AND p.a = x.a AND p.b = x.b), '') AS person,
 		CASE WHEN x.a = ?1 THEN x.a_hidden ELSE x.b_hidden END AS hint_hidden, x.made_at
 		FROM samen_matches x WHERE x.a = ?1 OR x.b = ?1 ORDER BY x.made_at`, acct)
+	// Moment cards (moments.go): which cards were shown and what became of
+	// them, the kinds muted with Niet nu, and the switch.
+	q("moment_cards", `SELECT kind, subject, shown_at, done_at, how FROM moment_cards WHERE account_id = ? ORDER BY shown_at`, acct)
+	q("moment_mutes", `SELECT kind, until FROM moment_mutes WHERE account_id = ?`, acct)
+	q("moment_switch", `SELECT CASE WHEN EXISTS(SELECT 1 FROM moment_off WHERE account_id = ?1) THEN 'uit' ELSE 'aan' END AS tips_op_het_juiste_moment,
+		(SELECT at FROM moment_off WHERE account_id = ?1) AS off_since`, acct)
 	if err != nil {
 		return x, err
 	}
@@ -387,6 +396,10 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM invaller_instruments WHERE account_id = ?`,
 			`DELETE FROM invaller_asks WHERE account_id = ?`,
 			`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
+			// Nummers die ik ken (repertoire.go): my list and its snapshot.
+			`DELETE FROM tunebook WHERE account_id = ?`,
+			`DELETE FROM tunebook_snap WHERE account_id = ?`,
+			`DELETE FROM tunebook_snap_at WHERE account_id = ?`,
 			`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
 			`DELETE FROM push_marks WHERE account_id = ?`,
 			`DELETE FROM sessions WHERE account_id = ?`,
@@ -402,6 +415,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM samen_pairs WHERE a = ? OR b = ?`,
 			`DELETE FROM samen_matches WHERE a = ? OR b = ?`,
 			`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
+			// Moment cards (moments.go): what was shown, the mutes, the switch.
+			momentsGone[0], momentsGone[1], momentsGone[2],
 		} {
 			args := []any{acct}
 			if strings.Count(q, "?") == 2 {

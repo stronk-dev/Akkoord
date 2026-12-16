@@ -20,6 +20,7 @@ import { avatarColor, initials } from './avatar.ts';
 import { playedHint } from './samen.ts';
 import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 import { onLive } from './live.ts';
+import { knowsHint } from './repertoire.ts';
 
 interface Can { ok: boolean; code?: string; message?: string }
 interface Region { id: string; name: string }
@@ -109,6 +110,7 @@ input.ivtg:disabled{opacity:.45;cursor:not-allowed}
 .ivp{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap}.ivp:first-child{border-top:0}
 .ivp .who{flex:1 1 150px;min-width:0;display:grid;line-height:1.3}.ivp .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ivp .who .small{color:var(--mut)}
+.ivhints{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.ivhints>span{margin-left:0}
 .ivp .acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .ivwait{margin:0;font-size:13px;color:var(--mut);display:flex;gap:8px;align-items:center}
 .ivwait .dot{width:8px;height:8px;border-radius:50%;background:var(--sup);flex:none;animation:ivp 1.6s ease-in-out infinite}
@@ -224,6 +226,8 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
       <input type="checkbox" class="ivtg" role="switch" id="ivLast"${o.last_minute ? ' checked' : ''}${!any || blocked ? ' disabled' : ''} aria-label="Ook last-minute, binnen 48 uur"></label></li></ul>
     <p class="ivfine">Per vraag worden hoogstens ${res.ask_max} muzikanten gevraagd, en een band vraagt voor hoogstens 3 dagen per week. Akkoord bewaart niet of je vrij was; je antwoorden verdwijnen als de vraag voorbij is. Uitzetten kan altijd.</p>
   </section>`;
+  // From a moment card (moments.ts): /ik/muzikantkaart#invallerlijst lands here.
+  if (location.hash === '#invallerlijst') { history.replaceState(null, '', location.pathname); requestAnimationFrame(() => document.getElementById('ivList')?.scrollIntoView({ block: 'start', behavior: 'smooth' })) }
   const save = async (next: Partial<OptIn>, msg: (o: OptIn) => string) => {
     const body: OptIn = { ...o, ...next };
     const s = await api<OptIn>('PUT', '/api/me/invaller', body);
@@ -265,6 +269,14 @@ export function invalSlot(id: number, missing: string[] = []) {
 
 const state = new Map<number, { res?: BandRes; open?: boolean; picked: Set<string>; extra: string[]; region?: string; note?: string }>();
 
+/** Open Invaller zoeken on event id with insts on, before its slot loads (a moment card's link). */
+export function presetInval(id: number, insts: string[]) {
+  const st = state.get(id) ?? { picked: new Set<string>(), extra: [] };
+  st.open = true;
+  for (const x of insts) { st.picked.add(x); if (!COMMON.includes(x) && !st.extra.includes(x)) st.extra.push(x) }
+  state.set(id, st);
+}
+
 /** Fill every Invaller slot under root. */
 export function fillInval(root: ParentNode) {
   css();
@@ -292,7 +304,7 @@ async function loadSlot(el: HTMLElement, id: number) {
 }
 
 function answerRow(q: Req, a: Answer, res: BandRes) {
-  const who = `<span class="who"><b>${esc(a.name)} · ${esc(a.instrument)}</b>${playedHint(a.played_with) || a.knows ? `<span>${playedHint(a.played_with)}${a.knows ? `<span class="small"> kent ${a.knows.known} van de ${a.knows.of}</span>` : ''}</span>` : ''}
+  const who = `<span class="who"><b>${esc(a.name)} · ${esc(a.instrument)}</b>${playedHint(a.played_with) || a.knows ? `<span class="ivhints">${playedHint(a.played_with)}${knowsHint(a.knows)}</span>` : ''}
     ${a.picked ? `<span class="small">Gekozen${a.picked_by ? ` door ${esc(a.picked_by)}` : ''}</span>` : ''}</span>`;
   let acts = '';
   if (a.picked) {

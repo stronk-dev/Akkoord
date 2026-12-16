@@ -11,6 +11,7 @@
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
+import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
@@ -20,6 +21,7 @@ import { showProfile, initProfile } from './profile.ts';
 import { showAccount, initAccount, logout } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
 import { warm, clearOffline } from './offline.ts';
+import { initInstall, installHtml } from './install.ts';
 import { showAgenda } from './bands.ts';
 import { openLogin } from './login.ts';
 import { showPrivacy, initPrivacy } from './privacy.ts';
@@ -46,7 +48,7 @@ export function showIk(t: IkTab) {
   fitTabs($('ikTabs'));
   document.title = TITLES[t] + ' · Akkoord';
   if (t === 'profiel') showProfile();
-  if (t === 'instellingen') drawSettings();
+  if (t === 'instellingen') { drawSettings(); loadMomentSwitch(() => { if (active() && tab === 'instellingen') drawSettings() }) }
   if (t === 'account') showAccount();
   if (t === 'agenda') showAgenda($('ikAgenda'));
   if (t === 'privacy') showPrivacy($('ikPrivacy'));
@@ -138,7 +140,7 @@ function drawSettings() {
   const root = $('ikSettings');
   if ((document.activeElement as HTMLInputElement | null)?.matches?.('#ikSettings [data-range]')) return; // don't break a drag
   const screen = new Set<string>(SCREEN_KEYS);
-  root.innerHTML = `<h2>Instellingen</h2>
+  root.innerHTML = `<h2>Instellingen</h2>${installHtml()}
     <p class="small">Hoe jij liedjes, grepen en het podium ziet: op al je apparaten hetzelfde. Wat van het scherm afhangt kun je per apparaat anders zetten met <i>alleen op dit apparaat</i>.</p>
     <p class="small ikSync" id="ikSync">${syncLine()}</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
@@ -147,7 +149,7 @@ function drawSettings() {
         `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
-    `<div id="ikNotify">${notifyHtml()}</div>
+    `${momentSwitchHtml()}<div id="ikNotify">${notifyHtml()}</div>
     <h3>Dit apparaat</h3>
     <div class="field fullonly"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
     <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
@@ -159,7 +161,9 @@ export function initIk() {
   initAccount();
   initPrivacy(() => active() && tab === 'privacy');
   const root = $('ikSettings');
+  initInstall(root);
   wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
+  wireMomentSwitch(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   root.addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
     if (!r) return;

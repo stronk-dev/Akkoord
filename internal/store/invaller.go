@@ -43,7 +43,7 @@ const (
 	InvalLastMinuteHours   = 48 // within this many hours of the start: the Invallerlijn
 	InvalLastMinutePerWeek = 1  // Invallerlijn requests per band in 7 days (06 §3)
 	InvalNoteMax           = 200
-	invalKeepDays          = 30 // request rows (no people in them) are kept this long for the limits
+	invalKeepDays          = 60 // request rows (no people in them) are kept this long: the limits, and the demand moment cards look for (moments.go)
 )
 
 // Errors of the invaller flow.
@@ -301,9 +301,9 @@ type InvalAnswer struct {
 	Name       string `json:"name"`
 	Instrument string `json:"instrument"`
 	PlayedWith bool   `json:"played_with,omitempty"` // "Speelde al met je" (server, samen.go)
-	// Knows: the repertoire fraction ("kent 9 van de 14"), DISCOVERY §2 item
-	// 4 and Decision 2. Not built yet: the next wave fills it here (only
-	// from bands that opted in, a fraction only, never titles or a band).
+	// Knows: the repertoire fraction ("kent 9 van de 14") against the
+	// event's setlist or the band's active songs (repertoire.go): only when
+	// the band opted in and past the thresholds; never titles or a band.
 	Knows    *Knows `json:"knows,omitempty"`
 	Picked   bool   `json:"picked,omitempty"`
 	PickedBy string `json:"picked_by,omitempty"`
@@ -312,7 +312,8 @@ type InvalAnswer struct {
 	Acct     int64  `json:"-"`
 }
 
-// Knows is a repertoire fraction (next wave).
+// Knows is a repertoire fraction (repertoire.go): Known of the asking
+// band's Of songs.
 type Knows struct {
 	Known int `json:"known"`
 	Of    int `json:"of"`
@@ -458,6 +459,10 @@ func (s *Store) invalAnswers(ctx context.Context, v Member, r InvalRequest) []In
 		all = append(all, x)
 	}
 	rows.Close()
+	var rep *RepAsk
+	if r.Kind == "invaller" && len(all) > 0 {
+		rep = s.RepertoireEvent(ctx, v, r.Event)
+	}
 	for _, x := range all {
 		a := x.a
 		if s.MinorAccount(ctx, a.Acct) || s.blockedEither(ctx, v.Account, a.Acct) {
@@ -468,6 +473,7 @@ func (s *Store) invalAnswers(ctx context.Context, v Member, r InvalRequest) []In
 			continue
 		}
 		a.Name, a.Instrument = hat.DisplayName, r.Instrument
+		a.Knows = rep.Knows(ctx, a.Acct)
 		if x.pickedBy != v.ID { // only the picker opens the 1-on-1; a space is the band's
 			a.Conv = 0
 		}

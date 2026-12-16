@@ -70,6 +70,8 @@ var personalRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
+	// Moment cards (moments.go): the person's own switch and their own cards' state.
+	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -126,6 +128,7 @@ var lidOnly = []string{
 	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
 	"POST /api/approvals/{id}", "POST /api/planner/feed", "DELETE /api/planner/feed",
+	"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
 	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
 	"PUT /api/spaces/{id}/items/{item}/copyable",

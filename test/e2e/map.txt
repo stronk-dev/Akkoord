@@ -92,12 +92,15 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers lineup
-web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire
 web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw notify
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
+web/src/app/install.ts          install
+web/src/app/ik.ts               install
+test/e2e/install.mjs            SELF
 web/src/app/beheer.ts           admin about trust profile pleinen lineup datarights notify agenda
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
@@ -135,10 +138,10 @@ internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
 # Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
 web/src/app/datarights.ts       datarights admin signin bands band
-internal/server/datarights.go   datarights admin samenspelen gesprek invaller
+internal/server/datarights.go   datarights admin samenspelen gesprek invaller repertoire
 internal/server/export.go       datarights lineup
 internal/server/policy.go       datarights
-internal/store/datarights.go    datarights admin notify samenspelen gesprek invaller
+internal/store/datarights.go    datarights admin notify samenspelen gesprek invaller repertoire
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples
@@ -280,9 +283,9 @@ internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 
 # ---- prikbord ----------------------------------------------------------------
-web/src/app/prikbord.ts         prikbord
+web/src/app/prikbord.ts         prikbord repertoire
 internal/server/prikbord.go     prikbord
-internal/store/prikbord.go      prikbord
+internal/store/prikbord.go      prikbord repertoire
 test/e2e/prikbord.mjs           SELF
 
 # ---- pleinen ------------------------------------------------------------------
@@ -329,7 +332,7 @@ test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
-web/src/app/muzikant.ts         profile samenspelen prikbord invaller
+web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social samenspelen
 internal/server/publicpage.go   profile
@@ -345,19 +348,26 @@ web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile ad
 internal/server/social.go       jam samenspelen invaller
 internal/store/social.go        jam notify samenspelen prikbord invaller
 internal/server/samen.go        samenspelen
-internal/store/samen.go         samenspelen
-web/src/app/samen.ts            samenspelen jam profile invaller
+internal/store/samen.go         samenspelen repertoire
+web/src/app/samen.ts            samenspelen jam profile invaller repertoire
 test/e2e/samenspelen.mjs        SELF
 # ---- invaller zoeken, the invallerlijst, the jam-oproep ------------------------
-web/src/app/invaller.ts         invaller
+web/src/app/invaller.ts         invaller repertoire
 internal/server/invaller.go     invaller
-internal/store/invaller.go      invaller
+internal/store/invaller.go      invaller repertoire
 test/e2e/invaller.mjs           SELF
 web/src/app/scene.ts            jam wbw agenda invaller
 internal/server/social.go       jam agenda invaller
 internal/server/publicagenda.go agenda
 internal/store/publicagenda.go  agenda
 internal/store/social.go        jam notify agenda invaller
+# ---- repertoire answers (DESIGN §10.12) -------------------------------------
+web/src/app/repertoire.ts       repertoire invaller samenspelen prikbord
+web/src/app/reppure.ts          repertoire
+web/src/app/reppure.test.ts     NONE
+internal/server/repertoire*.go  repertoire
+internal/store/repertoire*.go   repertoire invaller samenspelen prikbord
+test/e2e/repertoire.mjs         SELF
 # ---- Gesprekken (1-on-1s across bands) ----
 web/src/app/gesprek.ts          gesprek prikbord samenspelen trust invaller
 internal/server/gesprekken.go   gesprek prikbord samenspelen trust
@@ -410,3 +420,17 @@ web/src/app/regionpoints.ts journeys
 web/src/app/regionpoints.test.ts NONE
 web/src/app/netherlands.ts journeys
 web/src/app/spaceshare.ts journeys recordings
+
+# ---- moment cards (DESIGN §10.12) ---------------------------------------------
+web/src/app/moments.ts          moments
+internal/server/moments.go      moments
+internal/store/moments.go       moments
+test/e2e/moments.mjs            SELF
+web/src/app/ik.ts               moments
+web/src/app/band.ts             moments
+web/src/app/prikbord.ts         moments
+web/src/app/planner.ts          moments
+web/src/app/invaller.ts         moments
+internal/store/invaller.go      moments
+internal/store/datarights.go    moments
+internal/server/datarights.go   moments
