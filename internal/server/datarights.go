@@ -70,8 +70,8 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 		id, _ := sg["revision"].(int64)
 		sg["file"] = paths[id]
 	}
-	s.copyFiles(o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
-	s.copyFiles(o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
+	s.copyFiles(r, o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
+	s.copyFiles(r, o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
 	for _, a := range x.Avatars {
 		ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[a.Mime]
 		o.bytes("profiel/foto-"+zipName(a.Band, 40)+"."+ext, a.Bytes)

@@ -112,7 +112,16 @@ const CSS = `
 .admsearch,.admbandplan,.admmessage{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
 .admbandplan .admswitch{min-height:38px;font-size:14px}
 #admJobs{display:grid;gap:12px}
-#admJobs h3{margin-right:auto}
+#admJobs h3,#admStorage h3{margin-right:auto}
+.admpl{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:12px;align-items:end;border-top:1px solid var(--line);padding-top:12px}
+.admpl label,.admpl>div{display:grid;gap:6px;min-width:0}
+.admpl select{width:100%;min-width:0;text-overflow:ellipsis}
+.admpl select,.admpl button{min-height:40px}
+@container admin (max-width:680px){
+ .admpl{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+ .admpl>:first-child{grid-column:1/-1}
+ .admpl select,.admpl button{min-height:44px}
+}
 .admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .admjob .admpill{justify-self:start}
 .admjob button{justify-self:end}
@@ -279,10 +288,10 @@ function drawTab() {
     case 'beleid': return drawPolicies(body);
     case 'server': {
       // The broadcast and Over deze server (about.ts), then the server's health (data rights).
-      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><section class="admcard" id="admJobs"></section><div id="admHealthBox"></div>';
+      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admJobs"></section><div id="admHealthBox"></div>';
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
-      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox')), drawJobs($('admJobs'))]);
+      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage'))]);
     }
     case 'logboek': return drawLog(body);
   }
@@ -678,10 +687,56 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 // ---------- server health ----------
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
+interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number }
+interface PlacementReport { default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
+async function drawStorage(box:HTMLElement, band=0) {
+  const r=await adm<PlacementReport>('GET','/api/admin/storage');
+  if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
+  const data=r.j;
+  const labels:Record<string,string>={local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
+  const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
+    ${inherit?`<option value="">Standaard · ${labels[data.default]}</option>`:''}
+    ${Object.entries(labels).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''} ${v.includes('s3')&&!data.s3?'disabled':''}>${label}</option>`).join('')}</select></label>`;
+  const save='<button class="sm" disabled>Opslaan</button>';
+  box.innerHTML=`<div class="admrow"><h3>${icon('wave')} Opslag van opnames</h3><button class="sm" data-refresh>Vernieuwen</button></div>
+    <p class="small">${data.s3?'Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt. Alleen originele opnames verhuizen.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
+    ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare S3-opslag. Controleer de serverinstellingen.</p>`:''}
+    ${data.pending_delete?`<p class="small">Nog te verwijderen uit S3 · ${data.pending_delete}</p>`:''}
+    <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
+    ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
+    <div></div>${save}</form><p class="small" role="status"></p>`:''}`;
+  const [global,one]=box.querySelectorAll<HTMLFormElement>('form');
+  const current=()=>Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
+  box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current());
+  const bind=(form:HTMLFormElement,id:number,initial:string)=>{
+    const choice=form.querySelector<HTMLSelectElement>('[name=policy]')!, button=form.querySelector('button')!;
+    choice.onchange=()=>{button.disabled=choice.value===initial};
+    button.disabled=true;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(button.disabled)return;
+      button.disabled=true;
+      const res=await adm('PUT','/api/admin/storage',{band:id,policy:choice.value});
+      if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current());
+      else button.disabled=false;
+    };
+  };
+  bind(global,0,data.default);
+  if(!one)return;
+  const show=()=>{
+    const b=data.bands.find(b=>b.id===current())!;
+    one.querySelector('div')!.innerHTML=pick(b.override,true);
+    bind(one,b.id,b.override);
+    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd in S3`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
+  };
+  one.querySelector<HTMLSelectElement>('[name=band]')!.onchange=show;
+  show();
+}
+
 interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean }
 const jobLabels:Record<string,string> = {
   probe: 'Bestand uitlezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
-  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
+  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
 };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
 

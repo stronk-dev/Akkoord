@@ -89,6 +89,9 @@ func (o *zipOut) file(name, path string) bool {
 	if err != nil {
 		return false
 	}
+	return o.original(name, f)
+}
+func (o *zipOut) original(name string, f io.ReadCloser) bool {
 	defer f.Close()
 	if w := o.create(name, zip.Store); w != nil {
 		_, o.err = io.Copy(w, f)
@@ -139,7 +142,7 @@ func startZip(w http.ResponseWriter, file string) *zipOut {
 
 // copyFiles adds recording and media originals under dir/, and notes in
 // each index row where its file went (or that it is missing on disk).
-func (s *server) copyFiles(o *zipOut, rows []map[string]any, files []store.ExportFile, dir string, media bool) {
+func (s *server) copyFiles(r *http.Request, o *zipOut, rows []map[string]any, files []store.ExportFile, dir string, media bool) {
 	for i, f := range files {
 		name := fmt.Sprintf("%s/%d-%s", dir, f.ID, zipName(f.Name, 60))
 		if f.Band != "" {
@@ -153,7 +156,9 @@ func (s *server) copyFiles(o *zipOut, rows []map[string]any, files []store.Expor
 		case media && s.media != nil:
 			ok = o.file(name, s.media.Path(mOrig(f.ID, f.Ext)))
 		case !media && s.recDir != "":
-			ok = o.file(name, s.audioPath(f.ID, f.Ext))
+			if file, err := s.original(r.Context(), f.ID, f.Ext); err == nil {
+				ok = o.original(name, file)
+			}
 		}
 		if i < len(rows) {
 			if ok {
@@ -247,8 +252,8 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 	if agreement != nil {
 		o.bytes("bandafspraken.txt", []byte(agreed))
 	}
-	s.copyFiles(o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
-	s.copyFiles(o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
+	s.copyFiles(r, o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
+	s.copyFiles(r, o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
 	o.json("index.json", map[string]any{
 		"format": "akkoord-band-export", "version": 1, "exported_at": time.Now().Unix(), "exported_by": m.DisplayName,
 		"band": first(x.Docs["band"]), "members": x.Docs["members"], "songs": songs, "revisions": x.Docs["revisions"],

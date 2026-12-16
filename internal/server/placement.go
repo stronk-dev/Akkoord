@@ -1,0 +1,275 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+func WithS3(t *recstore.S3) Option {
+	return func(s *server) {
+		if t != nil {
+			s.remote = t
+			s.target = t.ID
+		}
+	}
+}
+func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		var q struct {
+			Band   int64  `json:"band"`
+			Policy string `json:"policy"`
+		}
+		if !readJSON(w, r, &q) {
+			return
+		}
+		if s.recDir == "" || strings.Contains(q.Policy, "s3") && s.remote == nil {
+			writeErr(w, 400, "target unavailable")
+			return
+		}
+		if err := s.st.SetPlacement(r.Context(), s.actor(r), q.Band, q.Policy); err != nil {
+			if errors.Is(err, store.ErrConflict) {
+				writeErr(w, 400, "invalid policy")
+				return
+			}
+			serverErr(w, err)
+			return
+		}
+		if s.remote != nil {
+			s.jobs.place(0)
+		}
+	}
+	report, err := s.st.PlacementReport(r.Context(), s.target)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, report)
+}
+
+func (j *jobRunner) place(id int64) {
+	if j.s.remote == nil {
+		return
+	}
+	if err := j.s.st.ScheduleStorage(j.ctx, id); err != nil {
+		if j.ctx.Err() == nil {
+			slog.Error("scheduling storage", "err", err)
+		}
+		return
+	}
+	j.signal()
+}
+
+// After a user deletion, replacement or return to local, delete only the
+// retired opaque key on the original target. Retain tombstones on failure.
+func (s *server) cleanRetired(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	keys, err := s.st.RetiredCopies(ctx, s.target)
+	if err != nil {
+		return
+	}
+	for _, key := range keys {
+		if ctx.Err() != nil {
+			return
+		}
+		if !s.st.BeginRetirement(ctx, s.target, key.Key) {
+			continue
+		}
+		// A policy retirement is conditional on a live verified successor.
+		// Explicit deletion and audio replacement have no remaining source.
+		if key.ID != 0 {
+			sum, err := checksum(ctx, s.localStore(), localKey(key.ID, key.Ext), key.Size)
+			if err != nil || sum != key.Digest {
+				// A second policy change may already have moved the same
+				// original back to S3 using a fresh key.
+				p, e := s.st.Placement(ctx, key.ID)
+				if e != nil || !p.Remote || p.Key == key.Key || p.Target != s.target || p.Digest != key.Digest {
+					continue
+				}
+				if got, e := checksum(ctx, s.remote, p.Key, key.Size); e != nil || got != key.Digest {
+					continue
+				}
+			}
+		}
+		if err := s.remote.Delete(ctx, key.Key); err == nil {
+			_ = s.st.ForgetRetired(ctx, s.target, key.Key)
+		}
+	}
+}
+func (s *server) localStore() recstore.Storage { return recstore.Local(s.recDir) }
+func localKey(id int64, ext string) string     { return fmt.Sprintf("%d.%s", id, ext) }
+
+// Applications always enforce their own visibility check before opening.
+// Never redirect to S3 or let a policy change reinterpret an old key.
+func (s *server) original(ctx context.Context, id int64, ext string) (io.ReadSeekCloser, error) {
+	p, err := s.st.Placement(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	local := func() (io.ReadSeekCloser, error) { return s.localStore().Get(ctx, localKey(id, ext)) }
+	if !p.Remote || p.Target != s.target || s.remote == nil {
+		if p.Local {
+			return local()
+		}
+		return nil, os.ErrNotExist
+	}
+	preferLocal := p.Local && strings.HasPrefix(p.Policy, "local")
+	if preferLocal {
+		if f, err := local(); err == nil {
+			return f, nil
+		} else if errors.Is(err, os.ErrNotExist) && s.st.MissingLocal(ctx, id, p.Key) == nil {
+			s.jobs.place(id)
+		}
+	}
+	f, err := s.remote.Get(ctx, p.Key)
+	if err != nil && p.Local && !preferLocal {
+		return local()
+	}
+	return f, err
+}
+
+var errChecksum = errors.New("recording checksum mismatch")
+
+func digest(f io.Reader, size int64) (string, error) {
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", err
+	}
+	if n != size {
+		return "", errChecksum
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+func checksum(ctx context.Context, t recstore.Storage, key string, size int64) (string, error) {
+	f, err := t.Get(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	return digest(f, size)
+}
+
+// Stage into an unguessable scratch file for ffmpeg or local restoration.
+// Never expose it at the original's path until read-back has succeeded.
+func (s *server) stage(ctx context.Context, p store.Placement, size int64) (string, error) {
+	if !p.Remote || p.Target != s.target || s.remote == nil {
+		return "", os.ErrNotExist
+	}
+	if err := s.roomFor(size); err != nil {
+		return "", err
+	}
+	f, err := s.remote.Get(ctx, p.Key)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	key := fmt.Sprintf("restore-%x", rand.Text())
+	if err = s.localStore().Put(ctx, key, f, size, p.Digest); err != nil {
+		return "", err
+	}
+	path := filepath.Join(s.recDir, key)
+	sum, err := checksum(ctx, s.localStore(), key, size)
+	if err != nil || sum != p.Digest {
+		os.Remove(path)
+		return "", errChecksum
+	}
+	return path, nil
+}
+
+func (s *server) runStorage(ctx context.Context, q *job) error {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
+	defer cancel()
+	rec, err := s.st.Recording(ctx, q.ws, q.Recording)
+	if err != nil {
+		return err
+	}
+	if rec.Parent != 0 || rec.State == "uploading" {
+		return errGone
+	}
+	p, err := s.st.Placement(ctx, rec.ID)
+	if err != nil {
+		return err
+	}
+	if p.Key != "" && p.Target != s.target {
+		return errors.New("S3 target changed")
+	}
+	if p.Policy == "local" && p.Key == "" {
+		return nil
+	}
+	l, key := s.localStore(), localKey(rec.ID, rec.Ext)
+	sum, err := checksum(ctx, l, key, rec.Size)
+	if err != nil || p.Digest != "" && sum != p.Digest {
+		// Missing/corrupt local data can never overwrite the backup.
+		if !p.Remote {
+			return errChecksum
+		}
+		if p.Policy == "s3" {
+			verified, e := checksum(ctx, s.remote, p.Key, rec.Size)
+			if e != nil || verified != p.Digest {
+				return errChecksum
+			}
+			p.Local = false
+			return s.st.UpdateCopy(ctx, rec.ID, p, func() error { return l.Delete(ctx, key) })
+		}
+		tmp, err := s.stage(ctx, p, rec.Size)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(tmp)
+		p.Local = true
+		return s.st.UpdateCopy(ctx, rec.ID, p, func() error { return os.Rename(tmp, s.audioPath(rec.ID, rec.Ext)) })
+	}
+	p.Local = true
+	if p.Policy == "local" {
+		return s.st.UpdateCopy(ctx, rec.ID, p, nil)
+	}
+	if p.Key == "" {
+		p.Key, p.Digest, p.Target = rand.Text(), sum, s.target
+		if err := s.st.ReserveCopy(ctx, q.ws, rec.ID, p); err != nil {
+			return err
+		}
+	}
+	if !p.Remote {
+		f, err := l.Get(ctx, key)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if err = s.remote.Put(ctx, p.Key, f, rec.Size, p.Digest); err != nil {
+			return err
+		}
+	}
+	remoteSum, err := checksum(ctx, s.remote, p.Key, rec.Size)
+	if err != nil {
+		return err
+	}
+	if remoteSum != p.Digest {
+		return errChecksum
+	}
+	p.Remote = true
+	// Commit proof first. Even a crash while retiring the local original
+	// leaves the verified remote generation addressable on restart.
+	if err = s.st.UpdateCopy(ctx, rec.ID, p, nil); err != nil {
+		return err
+	}
+	if p.Policy != "s3" {
+		return nil
+	}
+	p.Local = false
+	return s.st.UpdateCopy(ctx, rec.ID, p, func() error { return l.Delete(ctx, key) })
+}

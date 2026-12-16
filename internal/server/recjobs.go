@@ -147,7 +147,10 @@ func (s *server) publishChanged(ws, id int64) {
 // ---------- what runs when ----------
 
 // derive queues the derivations of a freshly completed recording.
-func (s *server) derive(ws, id int64) { s.deriveMissing(store.Underived{ID: id, Workspace: ws}) }
+func (s *server) derive(ws, id int64) {
+	s.deriveMissing(store.Underived{ID: id, Workspace: ws})
+	s.jobs.place(id)
+}
 
 func (s *server) deriveMissing(u store.Underived) {
 	if !s.ffEnabled() {
@@ -227,7 +230,15 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 	ctx = tctx
 	file := s.audioPath(rec.ID, rec.Ext)
 	if _, err := os.Stat(file); err != nil {
-		return errGone
+		p, e := s.st.Placement(ctx, rec.ID)
+		if e != nil || !p.Remote {
+			return errGone
+		}
+		file, e = s.stage(ctx, p, rec.Size)
+		if e != nil {
+			return e
+		}
+		defer os.Remove(file)
 	}
 	// ~24 kB/s covers a 96 kb/s Opus file and the peaks with room to spare.
 	need := int64(max(rec.Duration, 60) * 24000)

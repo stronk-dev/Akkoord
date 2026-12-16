@@ -13,6 +13,8 @@ try {
   await p.join(invite, 'Anna');
   check(await p.ev(`return (await fetch('/api/admin/jobs')).status===404 &&
     (await fetch('/api/admin/jobs/1/retry',{method:'POST',headers:{'X-Akkoord':'1'}})).status===404`), 'a member cannot read or retry jobs');
+  check(await p.ev(`return (await fetch('/api/admin/storage')).status===404 &&
+    (await fetch('/api/admin/storage',{method:'PUT',headers:{'X-Akkoord':'1'}})).status===404`), 'a member cannot read or change storage');
   const ff = await p.ev(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg`);
   if (ff) {
     // One second, 16-bit mono silence.
@@ -30,12 +32,26 @@ try {
   execFileSync(bin,['admin','grant','-account',sql('SELECT id FROM accounts LIMIT 1'),'-data',db]);
   await p.go('/beheer?tab=server');
   check(await p.until(`return !!document.querySelector('#admJobs [data-refresh]')`), 'jobs panel on server tab');
+  check(await p.until(`return document.querySelector('#admStorage [name=policy]')?.value==='local' && document.querySelector('#admStorage [value=s3]').disabled`),'local default, unconfigured S3 disabled');
+  check(await p.ev(`const d=await (await fetch('/api/admin/storage')).json();return !d.s3&&!JSON.stringify(d).includes('Secret')&&d.bands.length>0`),'storage only shows aggregate metadata');
+  const change=async v=>{
+    await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));f.requestSubmit()`);
+    check(await p.until(`const d=await (await fetch('/api/admin/storage')).json();return d.bands[0].override===${JSON.stringify(v)}&&document.querySelector('#admStorage form:last-of-type [name=policy]')?.value===${JSON.stringify(v)}`),'band override '+(v||'inherits again'));
+  };
+  await change('local');
+  await sleep(100);
+  await change('');
+  await p.ev(`document.querySelector('#secAlerts [data-kind=admin_granted] [data-seen]')?.click()`);
   const jobs = await p.ev(`return (await fetch('/api/admin/jobs')).json()`);
   check(Array.isArray(jobs)&&jobs.every(j=>Object.keys(j).every(k=>['id','kind','band','state','since','attempt','retry'].includes(k))) && !JSON.stringify(jobs).includes('Secret'), 'admin gets only operational metadata', jobs);
   if (ff) check(await p.until(`const j=document.querySelector('.admjob');return j?.textContent.includes('Testband')&&j.textContent.includes('Mislukt')&&!!j.querySelector('[data-retry]')`), 'failed tasks first with retry');
   else check(!jobs.length,'no ffmpeg, no encoder jobs');
   for (const [w,h] of [[1440,900],[390,844]]) {
     await p.size(w,h);
+    await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
+    await sleep(160);
+    check(await p.ev(`return [...document.querySelectorAll('#admStorage,.admpl,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage fits at '+w);
+    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/storage-'+w+'.png');
     await p.ev(`document.getElementById('admJobs').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admJobs,.admjob,#admJobs button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'jobs fit at '+w);
