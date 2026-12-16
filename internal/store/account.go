@@ -17,17 +17,33 @@ type Device struct {
 	Current bool   `json:"current"`
 }
 type Account struct {
-	Recovery bool     `json:"recovery"`
-	Devices  []Device `json:"devices"`
+	Recovery bool      `json:"recovery"`
+	Devices  []Device  `json:"devices"`
+	Username string    `json:"username,omitempty"` // set with a password
+	Password int64     `json:"password,omitempty"` // when the password was set (unix s), 0: none
+	Passkeys []Passkey `json:"passkeys"`
+	Fresh    int64     `json:"fresh,omitempty"` // this session may change credentials until (unix s)
+	// First: no password and no passkey yet: the first may be added without re-auth.
+	First bool `json:"first,omitempty"`
 }
 
 // Account lists the devices of account acct (token marks this one) and
 // whether it has a recovery phrase.
 func (s *Store) Account(ctx context.Context, acct int64, token string) (Account, error) {
 	a := Account{Devices: []Device{}}
-	if err := s.DB.QueryRowContext(ctx, `SELECT recovery_hash IS NOT NULL FROM accounts WHERE id = ?`, acct).Scan(&a.Recovery); err != nil {
+	var user sql.NullString
+	var pwAt sql.NullInt64
+	if err := s.DB.QueryRowContext(ctx, `SELECT recovery_hash IS NOT NULL, username, CASE WHEN password_hash IS NOT NULL THEN coalesce(password_at, 1) END FROM accounts WHERE id = ?`, acct).
+		Scan(&a.Recovery, &user, &pwAt); err != nil {
 		return a, err
 	}
+	a.Username, a.Password = user.String, pwAt.Int64
+	var err error
+	if a.Passkeys, err = s.Passkeys(ctx, acct); err != nil {
+		return a, err
+	}
+	a.Fresh = s.FreshUntil(ctx, token)
+	a.First = a.Password == 0 && len(a.Passkeys) == 0
 	rows, err := s.DB.QueryContext(ctx, `SELECT s.ref,s.device,s.created_at,coalesce(s.seen,s.last_seen_at),s.token_hash=?
  FROM sessions s WHERE s.account_id=? ORDER BY 5 DESC,4 DESC`, HashToken(token), acct)
 	if err != nil {
@@ -109,14 +125,18 @@ func (s *Store) Recover(ctx context.Context, phrase string) (string, int64, erro
 	if err != nil {
 		return "", 0, err
 	}
+	// The phrase is the root credential: whatever a thief added with a stolen
+	// device (passkeys, a password) goes with the old sessions (DESIGN §6.3).
 	for _, q := range []string{"DELETE FROM sessions WHERE account_id=?",
+		"DELETE FROM passkeys WHERE account_id=?",
+		"UPDATE accounts SET username=NULL, username_key=NULL, password_hash=NULL, password_at=NULL WHERE id=?",
 		"DELETE FROM invites WHERE member_id IN (SELECT id FROM members WHERE account_id=?)",
 		"DELETE FROM join_requests WHERE approved_by IN (SELECT id FROM members WHERE account_id=?)"} {
 		if _, err = tx.ExecContext(ctx, q, id); err != nil {
 			return "", 0, err
 		}
 	}
-	token, err := newSession(ctx, tx, id, 0)
+	token, err := newSession(ctx, tx, id, 0, true)
 	if err != nil {
 		return "", 0, err
 	}
@@ -124,10 +144,12 @@ func (s *Store) Recover(ctx context.Context, phrase string) (string, int64, erro
 }
 
 // newSession signs a device in as account acct; ws (0: none yet) is the band
-// a bare /api request means.
-func newSession(ctx context.Context, tx *sql.Tx, acct, ws int64) (string, error) {
+// a bare /api request means. fresh: the device just proved a credential
+// (password, passkey, phrase) or made the account; credential changes are
+// allowed for 10 minutes after (DESIGN §6.3).
+func newSession(ctx context.Context, tx *sql.Tx, acct, ws int64, fresh bool) (string, error) {
 	tok, h := NewToken()
-	_, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,last_ws,ref) VALUES(?,?,nullif(?,0),lower(hex(randomblob(12))))", h, acct, ws)
+	_, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,last_ws,ref,auth_at) VALUES(?,?,nullif(?,0),lower(hex(randomblob(12))),CASE WHEN ? THEN unixepoch() END)", h, acct, ws, fresh)
 	return tok, err
 }
 

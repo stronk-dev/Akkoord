@@ -251,7 +251,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := tx.QueryRowContext(ctx, `SELECT account_id FROM members WHERE id = ? AND removed_at IS NULL`, id).Scan(&owner); err != nil {
 			return "", 0, ErrNotFound
 		}
-		tok, err := newSession(ctx, tx, owner, ws)
+		tok, err := newSession(ctx, tx, owner, ws, false) // a device link is not a fresh sign-in (DESIGN §6.3)
 		if err != nil {
 			return "", 0, err
 		}
@@ -292,7 +292,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil); err != nil {
 		return "", 0, err
 	}
-	tok, err := newSession(ctx, tx, newAcct, ws)
+	tok, err := newSession(ctx, tx, newAcct, ws, true)
 	if err != nil {
 		return "", 0, err
 	}
