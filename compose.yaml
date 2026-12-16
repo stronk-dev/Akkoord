@@ -1,0 +1,30 @@
+# Local Akkoord (SELFHOST.md). Build here, never pulled from a registry:
+#
+#   docker compose up -d --build
+#   docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http://localhost:8080 -new-workspace "De Band"
+#
+# Put a reverse proxy with TLS in front for anything beyond your own machine,
+# and set AKKOORD_PUBLIC_URL to the address people use (passkeys need it).
+services:
+  akkoord:
+    build:
+      context: .
+      target: app        # or: ffmpeg (recording proxies, waveforms, renders)
+    image: akkoord:local
+    restart: unless-stopped
+    # Only on this machine: the app trusts X-Forwarded-Proto from whoever
+    # reaches it, so let only your reverse proxy in.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      AKKOORD_PUBLIC_URL: ""          # e.g. https://akkoord.example
+      # AKKOORD_TRUSTED_PROXY: ""     # the proxy's address, so rate limits see X-Real-IP
+    volumes:
+      - akkoord-data:/data
+      - akkoord-recordings:/recordings
+      - akkoord-media:/media
+
+volumes:
+  akkoord-data:
+  akkoord-recordings:
+  akkoord-media:

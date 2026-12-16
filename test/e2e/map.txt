@@ -25,6 +25,7 @@ internal/store/store.go         ALL
 internal/server/server.go       ALL
 internal/server/assets.go       ALL
 internal/server/sw.go           ALL
+internal/server/securitytxt.go  band
 internal/server/sessions.go     ALL
 internal/server/live.go         ALL
 web/app.html                    ALL
@@ -46,6 +47,10 @@ docs/**                         NONE
 *.md                            NONE
 UNLICENSE                       NONE
 .gitignore                      NONE
+.github/**                      NONE
+.dockerignore                   NONE
+Dockerfile                      NONE
+compose.yaml                    NONE
 deploy/**                       NONE
 testdata/**                     NONE
 test/*.ts                       NONE
@@ -63,6 +68,8 @@ test/e2e/map.txt                band
 test/e2e/run-mobile.sh          NONE
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
+test/e2e/run-screenshots.sh     NONE
+test/e2e/screenshots.mjs        NONE
 
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/*.mjs                  SELF

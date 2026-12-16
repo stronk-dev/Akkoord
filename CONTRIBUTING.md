@@ -1,0 +1,93 @@
+# Contributing to Akkoord
+
+Thanks for wanting to help. Akkoord is a small project with strong opinions about privacy, so please read this page and [AGENTS.md](AGENTS.md) first. AGENTS.md is the spec for humans and coding agents alike: its hard rules apply to every change.
+
+Not a programmer? Bug reports and ideas are welcome as [issues](https://github.com/stronk-dev/Akkoord/issues/new/choose). Never paste real lyrics or band data into them: issues are public.
+
+## Setup
+
+You need Go (the version in [go.mod](go.mod)), Node 22.18 or newer (for the TypeScript tests; there are no npm dependencies) and, for the browser tests, a Chromium-based browser (Chromium, Chrome or Brave; set `CHROME=/path` if it isn't found).
+
+```sh
+git clone https://github.com/stronk-dev/Akkoord.git
+cd Akkoord
+make run          # bundles web/src into web/dist, serves on 127.0.0.1:8080 with ./akkoord.db
+go run ./cmd/akkoord invite -data akkoord.db -base-url http://127.0.0.1:8080 -new-workspace "Testband"
+```
+
+Open the printed link to join your local band. [SELFHOST.md](SELFHOST.md) explains the flags.
+
+## Tests
+
+| Command | When |
+|---|---|
+| `make test` | Always. Go tests plus the pure TypeScript modules on Node's built-in test runner. |
+| `make e2e-changed` | While iterating: only the browser scripts that [test/e2e/map.txt](test/e2e/map.txt) picks for your diff against `master`. |
+| `make e2e` | **Before you open or update a PR**: the full browser suite, green. |
+| `make e2e-clean` | Kills browsers and servers left behind by an interrupted run. |
+
+[test/e2e/README.md](test/e2e/README.md) explains the runner (lanes, ports, logs). To run next to another run on the same machine, give it its own ports: `PORT=20000 CDP_PORT=11000 make e2e`. If you add a source file, add a line for it to `map.txt` (a Go test checks the map).
+
+Music logic (voicings, fingering, embellishments, parsing, transposing, scat) is pinned by golden files under `testdata/`. Refactor it only with those tests green; regenerate goldens (`UPDATE=1 make test-web`) only for an intended change, and say so in the PR.
+
+If you change `web/src`, run `make web` and commit `web/dist` (a Go test fails when the bundle is stale).
+
+`make screenshots` regenerates the README images in `docs/img/` from a demo band.
+
+## Conventions
+
+These come from [AGENTS.md](AGENTS.md); read it for the full list.
+
+- **Lyrics are never public.** Song text stays inside the band. Anything shown without signing in gets the server-side *scat* rendering only, and scat must be irreversible. A change that could leak lyrics is the worst bug this project can have.
+- **No external services at runtime**, beyond the exceptions listed in AGENTS.md rule 5. No analytics, no update checks, no CDNs.
+- **Every save is a revision.** Never overwrite on a stale base.
+- **Share codes** (`ak2-`, `ak2z-`, `AK1:`) stay importable forever.
+- **Test songs must be original or public domain.** Never commit copyrighted lyrics, not even a line, not even in a test or a comment. For real band files use `make corpus DIR=…`, which prints structure only.
+- **Language: Dutch UI, English code.** Everything the user sees is Dutch. Code, comments, commit messages, docs and issues are English. Bands are Dutch musicians; please match the existing tone of the app's text (short, plain, *je*-form).
+- **No frameworks, no npm dependencies.** TypeScript without a framework, bundled by esbuild through Go. Go uses the standard library plus SQLite; a new dependency needs a very good reason.
+- **Small PRs, one thing each**, ideally one item from [docs/ROADMAP.md](docs/ROADMAP.md). Read [docs/DESIGN.md](docs/DESIGN.md) before changing anything structural.
+- Mutating API calls need the `X-Akkoord: 1` header (the CSRF guard).
+- Never commit hostnames, secrets or databases. Local deploy settings go in the gitignored `deploy/deploy.env`.
+
+## Public-domain dedication and sign-off
+
+Akkoord is released under the [Unlicense](UNLICENSE): it is in the public domain. That only stays true if every contribution is too. Code under someone's copyright, even with a permissive licence, would turn the project into a mix that nobody can simply call public domain.
+
+This is the approach [SQLite](https://www.sqlite.org/copyright.html) takes: the best-known public-domain project only accepts code from people who have dedicated it to the public domain. Akkoord does the same, in a lighter form. In your first pull request, include this statement (the PR template has a checkbox for it):
+
+> I dedicate any and all copyright interest in this software to the public domain. I make this dedication for the benefit of the public at large and to the detriment of my heirs and successors. I intend this dedication to be an overt act of relinquishment in perpetuity of all present and future rights to this software under copyright law.
+
+The wording is the Unlicense's own, in the first person. Where a jurisdiction doesn't allow giving up copyright, the Unlicense's permissive fallback applies to your contribution as it does to the rest of the code.
+
+Also sign off every commit with `git commit -s`. It adds a line like
+
+```
+Signed-off-by: Your Name <you@example.com>
+```
+
+By signing off you certify the [Developer Certificate of Origin](https://developercertificate.org): you wrote the change, or otherwise have the right to submit it, under the project's terms. A sign-off ties each commit to a person who made that promise, which a checkbox alone doesn't.
+
+Check before you contribute: **some employers own what you write**, even in your free time, and some forbid public-domain contributions. If you aren't sure you may dedicate your work, ask first.
+
+## AI-assisted contributions
+
+Much of Akkoord is written with an AI coding assistant, so assisted contributions are welcome. The same bar applies as for any other code:
+
+- **You are the author.** You have read every line, can explain it, and answer review questions yourself.
+- **You ran the tests**: `make test`, and the browser tests (`make e2e-changed` while working, a full `make e2e` before the PR).
+- **Say which tools you used** in the PR template ("Tools used"). It helps the review; it is not held against you.
+- **No generated lyrics in test data.** A model can reproduce copyrighted song text from memory without telling you. Test songs must be written by you, or be verifiably public domain (and say which).
+- **No generated bulk.** Don't send large changes nobody asked for, or rewrites of working code for style. One roadmap item per PR.
+- **Keep the hard rules.** A model may "helpfully" add a CDN, an analytics snippet, a dependency or a client-side lyrics filter. Those are rejected.
+- Commit trailers such as `Co-Authored-By:` for tools are fine. The dedication and sign-off must still come from you, a person.
+
+## Pull requests
+
+1. Fork, branch from `master`, keep the change to one thing.
+2. Run the tests above.
+3. Open the PR with the template filled in, including the dedication and the tools used.
+4. Expect review on privacy first: what does a signed-out visitor, a member of another band, or a former member see after this change?
+
+Security problems go through [private reporting](SECURITY.md), not a PR or an issue.
+
+Everyone taking part follows the [code of conduct](.github/CODE_OF_CONDUCT.md).
