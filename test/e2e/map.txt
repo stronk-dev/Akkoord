@@ -440,3 +440,14 @@ web/src/app/invaller.ts         moments
 internal/store/invaller.go      moments
 internal/store/datarights.go    moments
 internal/server/datarights.go   moments
+
+# Stage position sharing
+internal/server/stagelead.go    followset
+internal/server/live.go         followset
+internal/server/tiers.go        followset
+web/src/app/live.ts             followset
+web/src/app/setlead.ts          followset
+web/src/app/songs.ts            followset
+web/src/app/stagepack.ts        followset
+web/src/app/setlists.ts         followset
+web/src/app/draaiboek.ts        followset

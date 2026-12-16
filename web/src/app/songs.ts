@@ -34,6 +34,7 @@ import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord } from '../song/chord.ts';
+import { startSetLead, stopSetLead, stageMoved, stageReflow } from './setlead.ts';
 import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
@@ -1556,21 +1557,42 @@ function nextShow() {
   const first = base.chords[0] ? transposeChord(base.chords[0], n.transpose + capo - g) : '';
   nextCard({ title: n.title, key: base.meta.key ? transposeKey(base.meta.key, n.transpose) : '', first, capo: g, tuning: t.id === 'std' ? '' : t.name });
 }
+let remoteTurn=false;
+function stagePosition() {
+  const st=$('stage');
+  const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
+  const sections=[...(page?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
+  const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.clientHeight*.16) : sections[0];
+  return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1)};
+}
+function jumpToCue(p:{index:number;page:number;section:number}) {
+  if (!queue || !queue[p.index] || $('stage').hidden) return;
+  remoteTurn=true;
+  try {
+    autoStop();
+    if (qi!==p.index) stageSong(p.index-qi);
+    if (queue[qi].kind==='break') return;
+    if (p.section>=0 && $('stage').querySelector(`[data-seq="${p.section}"]`)) stageFollow(p.section);
+    else if (!scrolling) turnTo(p.page);
+  } finally {remoteTurn=false}
+}
 /** Next or previous song of the set (a pedal or the card), from any page. */
 function stageSong(d: number) {
   if (!queue) { toast('Geen set: speel een setlijst om met je pedaal naar het volgende liedje te gaan.', 3000); return }
   const to = qi + d;
   if (to < 0 || to >= queue.length) return;
   const st = $('stage');
+  if (!remoteTurn) stageMoved();
   qi = to; viewSemis = 0; autoStop(); autoP = 0; stagePage = 0; st.scrollTop = 0;
   stageRender(); drawAuto();
   if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
 }
 /** Play a set on stage, starting at entry i. */
-export function playSet(entries: SetEntry[], i = 0, anchor?: number) {
+export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }) {
   if (!entries.length) return;
   queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
   stageOpen();
+  if (source) startSetLead({id:source.id,rev:source.rev,position:stagePosition,jump:jumpToCue});
   clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }
 /** Print a set: an overview page, then every song (with its gig transpose and capo). */
@@ -1591,6 +1613,7 @@ export function printSet(name: string, sub: string, entries: SetEntry[]) {
 function stageRender() {
   const e = curEntry();
   if (e?.kind === 'break') {
+    scrolling = false; stagePage = 0;
     const st = $('stage'); st.classList.remove('scroll');
     stopGlide(); off = 0; st.classList.remove('moving');
     st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
@@ -1616,6 +1639,7 @@ function stageRender() {
   if (!scrolling) showStagePage();
   else { $('stageP').textContent = ''; drawDots() }
   stageQueueInfo(); stageSource();
+  if (!remoteTurn) stageReflow();
   return f.pages;
 }
 // ---------- stage page carousel ----------
@@ -1665,7 +1689,7 @@ function rebase(to: number) { off += (to - stagePage) * pageW(); stagePage = to 
 /** Turn to page `to`, sliding the strip there (instant with reduced motion). */
 function turnTo(to: number, v = 0) {
   to = Math.max(0, Math.min(stagePages - 1, to));
-  if (to !== stagePage) rebase(to);
+  if (to !== stagePage) { if (!remoteTurn) stageMoved(); rebase(to) }
   showLabel();
   settle(v);
 }
@@ -1764,6 +1788,7 @@ async function keepAwake() {
   } catch { /* optional */ }
 }
 async function stageOpen() {
+  stopSetLead();
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   ($('stageMascot') as any).play?.('sing');
   stageReturn = document.activeElement as HTMLElement;
@@ -1777,6 +1802,7 @@ async function stageOpen() {
   await keepAwake();
 }
 function stageClose() {
+  stopSetLead();
   stagePackClose();
   autoStop(); viewSemis = 0; queue = null; inkStop(); render();
   $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
@@ -1786,6 +1812,7 @@ function stageClose() {
   stageReturn?.focus({ preventScroll: true }); stageReturn = null;
 }
 function stageGo(d: number) {
+  stageMoved();
   const st = $('stage');
   if (queue) { // past the end of a song: next/previous song in the set
     const atEnd = scrolling ? st.scrollTop >= st.scrollHeight - st.clientHeight - 2 : stagePage >= stagePages - 1;
@@ -2113,6 +2140,8 @@ function bind() {
   $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
   initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });
   addEventListener('akkoord:songs', () => { void refreshList() });
+  $('stage').addEventListener('scroll', () => stageMoved(false), {passive:true});
+  for (const event of ['wheel','touchmove']) $('stage').addEventListener(event, () => { if (scrolling) stageMoved() }, {passive:true});
   initStagePack({ page: stageGo, song: stageSong, auto: () => auto ? autoStop() : autoStart(), open: () => !$('stage').hidden });
   $('stageLight').onclick = cycleLight;
   $('stageLockBtn').onclick = () => setLock(!stageLocked());

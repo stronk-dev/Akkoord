@@ -886,6 +886,10 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 #stageDots span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #stageDots button:after{content:'';border:1px solid #8a8078;border-radius:50%;width:9px;height:9px}
 #stageDots button.on:after{background:var(--acc)}
+#setLead{display:flex;align-items:center;gap:4px;padding-right:6px;border-right:1px solid #ccc}
+#setLead span{max-width:min(36vw,190px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:13px;font-weight:650;color:#443831}
+#stageNav #setLead button{min-height:38px;padding-inline:9px}
+#stageNav #setLead button:first-of-type{background:#1b433d;color:white;border:0}
 #stageP{white-space:nowrap;font-variant-numeric:tabular-nums}#stageP:empty,#stageQ:empty{display:none}
 #stageNav button{white-space:nowrap}
 #stageTools:focus-within button:focus-visible{outline-offset:-3px}
@@ -1519,7 +1523,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 <div id="toast" role="status" hidden></div>
 <div id="stage" role="region" aria-label="Podium" tabindex="-1" hidden></div>
 <div id="stageBar" hidden><i></i></div>
-<div id="stageNav" hidden><div id="stageTools"><span id="stageP" aria-hidden="true"></span><div id="stageDots" hidden></div><akkoord-mascot id="stageMascot"></akkoord-mascot>
+<div id="stageNav" hidden><div id="stageTools"><div id="setLead" hidden role="group" aria-label="Samen bladeren"></div><span id="stageP" aria-hidden="true"></span><div id="stageDots" hidden></div><akkoord-mascot id="stageMascot"></akkoord-mascot>
   <span class="grp" title="Even transponeren, alleen op dit scherm (bovenop jouw weergave)"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
