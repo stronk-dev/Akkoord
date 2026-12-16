@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-17-partijen",
+    "date": "2026-12-17",
+    "title": "Oefen mee met je eigen band",
+    "items": [
+      "Als je beheerder Partijen aanzet, maakt de server oefenversies van nieuwe én oudere opnames. Je hoeft niets opnieuw te uploaden.",
+      "Open Partijen in de speler en kies bijvoorbeeld Zonder zang of Zonder bas. De originele opname blijft beschikbaar.",
+      "Privéopnames blijven privé. Bij drukte wacht de verwerking tot er weer ruimte is."
+    ]
+  },
+  {
     "id": "2026-12-16-terugluisteren",
     "date": "2026-12-16",
     "title": "Terugluisteren na de repetitie",

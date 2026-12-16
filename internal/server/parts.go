@@ -17,11 +17,14 @@ import (
 // All installations queue eligible recordings. The regular encoder cannot
 // claim this kind, including when a separate worker is absent.
 func (s *server) startParts() {
-	if s.fakeParts {
+	if s.fakeParts || s.stems != nil {
 		j := newJobRunner(s)
 		j.kinds = []string{"parts"}
 		j.runner = store.LocalRunner{Store: s.st, ID: "fake-parts", Kinds: j.kinds, Limit: 1}
 		s.parts = j
+		if s.stems != nil {
+			j.runner = s.stems.runner(s)
+		}
 	}
 	if s.remote == nil {
 		// Without a storage worker we still need to sweep retired local
@@ -42,14 +45,20 @@ func (s *server) startParts() {
 		}()
 	}
 	s.scheduleParts(0)
-	if s.parts != nil {
+	if s.stems != nil {
+		s.stems.start(s)
+	} else if s.parts != nil {
 		s.parts.wg.Add(1)
 		go s.parts.work()
 	}
 }
 
 func (s *server) scheduleParts(id int64) {
-	if err := s.st.ScheduleParts(s.jobs.ctx, id, 1); err != nil {
+	gen := int64(1)
+	if s.stems != nil {
+		gen = stemsGeneration
+	}
+	if err := s.st.ScheduleParts(s.jobs.ctx, id, gen); err != nil {
 		if s.jobs.ctx.Err() == nil {
 			slog.Error("scheduling parts", "err", err)
 		}
@@ -125,7 +134,7 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 403, "not allowed")
 			return
 		}
-		if s.parts == nil {
+		if !s.partsAvailable() {
 			writeErr(w, 409, "no worker")
 			return
 		}
@@ -143,7 +152,7 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	v := partStatus{State: "queued", Available: s.parts != nil}
+	v := partStatus{State: "queued", Available: s.partsAvailable()}
 	switch {
 	case p.Key != "":
 		v.State, v.Progress, v.Gen, v.Model, v.Bytes, v.MadeAt = "ready", 1, p.Gen, p.Model, p.Bytes, p.MadeAt

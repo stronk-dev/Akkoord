@@ -100,6 +100,17 @@ func (s *Store) EnqueueJob(ctx context.Context, spec JobSpec) (Job, error) {
 // same retry budget as explicit failures. Each band gets a turn before the
 // last served band, then audio comes before video within a band.
 func (r LocalRunner) Claim(ctx context.Context) (Job, error) {
+	return r.claim(ctx, false)
+}
+
+// ClaimParts excludes long and unknown inputs inside the atomic claim. A
+// short-work window must never repeatedly lease and yield the same long job.
+func (r LocalRunner) ClaimParts(ctx context.Context, short bool) (Job, error) {
+	r.Kinds = []string{"parts"}
+	return r.claim(ctx, short)
+}
+
+func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	if len(r.Kinds) == 0 || r.ID == "" || r.Limit < 1 {
 		return Job{}, sql.ErrNoRows
 	}
@@ -117,13 +128,17 @@ func (r LocalRunner) Claim(ctx context.Context) (Job, error) {
 	for _, kind := range r.Kinds {
 		args = append(args, kind)
 	}
+	duration := ""
+	if short {
+		duration = " AND EXISTS (SELECT 1 FROM recordings r WHERE r.id=q.recording_id AND r.duration>0 AND r.duration<=600)"
+	}
 	kinds := strings.TrimSuffix(strings.Repeat("?,", len(r.Kinds)), ",")
 	j, err := scanJob(tx.QueryRowContext(ctx, `UPDATE jobs SET state='leased',runner_id=?2,lease_until=?3,
  updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs)
  WHERE id=(
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2)<?4
- AND q.kind IN (`+kinds+`)
+ AND q.kind IN (`+kinds+`)`+duration+`
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
  q.priority DESC, q.media_id IS NOT NULL, q.created_at,q.id LIMIT 1) RETURNING `+jobColumns, args...))
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

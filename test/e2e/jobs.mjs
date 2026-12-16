@@ -1,6 +1,6 @@
 // Server administration: no private data in the queue, retry with the
 // existing row and real audio. The disposable fixture simulates a failure.
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -32,29 +32,24 @@ try {
     sql(`UPDATE jobs SET state='failed',failures=3,error='Secret source' WHERE kind='proxy'`);
   }
   execFileSync(bin,['admin','grant','-account',sql('SELECT id FROM accounts LIMIT 1'),'-data',db]);
-  // A non-GPU test host can still exercise a week of activity and a
-  // disappearing device. Keep the actual admin checks and health request.
-  const fixture = await p.send('Page.addScriptToEvaluateOnNewDocument', {source:`
-    (() => {
-      const real = window.fetch;
-      window.restoreFetch = () => { window.fetch = real };
-      window.fetch = async (...args) => {
-        const response = await real(...args);
-        if (!response.ok || !String(args[0]).endsWith('/api/admin/health')) return response;
-        const h = await response.json();
-        const card = (id, reason) => ({id,reason,busy:15,encode:reason==='video'?35:0,decode:0,free:17280,
-          week:Array.from({length:168},(_,i)=>i<24?-1:i%24>=16&&i%24<22?72:5)});
-        const active = window.fixtureWorker === 'active';
-        h.stems_queue = {queued:24,running:+active,done:133,failed:1};
-        h.stems = window.fixtureWorker === 'offline' ? null : {
-          device:active?'cuda:0':'',slot:42,active,short:false,progress:active ? 0.47 : 0,
-          devices:[card('cuda:0',active?'':'video'),card('cuda:1','memory'),card('cpu','disabled')]
-        };
-        return Response.json(h);
-      };
-    })();`});
+  // The actual loopback service accepts synthetic telemetry. Keep the
+  // credential and job capabilities outside the browser process.
+  const key = readFileSync(db+'.token','utf8'), worker = '127.0.0.1:' + (+new URL(base).port + 1);
+  const send = (route, payload, lease='') => fetch('http://'+worker+route, {
+    method:'POST', headers:{Authorization:'Bearer '+key,'X-Model':'mel-ht-v1','X-Lease':lease},
+    body:JSON.stringify(payload)
+  });
+  const card = (id, reason) => ({id,reason,busy:15,encode:reason==='video'?35:0,decode:0,free:17280,
+    week:Array.from({length:168},(_,i)=>i<24?-1:i%24>=16&&i%24<22?72:5)});
+  const report = active => send('/status',{
+    device:active?'cuda:0':'',slot:42,active,short:false,progress:active ? 0.47 : 0,
+    devices:[card('cuda:0',active?'':'video'),card('cuda:1','memory'),card('cpu','disabled')]
+  });
   await p.go('/beheer?tab=server');
-  check(await p.until(`return document.querySelector('#admStems dd')?.textContent==='24' &&
+  check(await p.until(`return document.querySelector('#admStems')?.textContent.includes('Geen verbinding')`),'waiting for the first device sample');
+  check((await report(false)).ok,'loopback accepts synthetic device measurements');
+  await p.click('#admStems button');
+  check(await p.until(`return document.querySelector('#admStems dd')?.textContent==='${ff?1:0}' &&
     document.querySelector('#admStems')?.textContent.includes('Videoverwerking bezig')`),'Partijen shows aggregate backlog and live veto');
   await p.click('#admStems summary');
   check(await p.ev(`return document.querySelectorAll('#admStems details[open] .admweek i').length===168 &&
@@ -78,7 +73,7 @@ try {
     await p.size(w,h);
     await p.ev(`document.getElementById('admStems').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
-    check(await p.ev(`return [...document.querySelectorAll('#admStems, #admStems dl, #admStems details[open] .admweek, #admStems summary')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'Partijen queue and profile fit at '+w);
+    check(await p.ev(`const chart=document.querySelector('#admStems details[open] .admweek');return chart && chart.offsetHeight<=190 && chart.querySelectorAll('i').length===168 && [...chart.querySelectorAll('i')].every(e=>e.offsetWidth>=5 && e.offsetWidth<42 && e.offsetHeight===13) && [...document.querySelectorAll('#admStems, #admStems dl, #admStems details[open] .admweek, #admStems summary')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'Partijen queue and profile fit at '+w);
     if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/stems-'+w+'.png');
     await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
@@ -89,12 +84,12 @@ try {
     check(await p.ev(`return [...document.querySelectorAll('#admJobs,.admjob,#admJobs button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'jobs fit at '+w);
     if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/jobs-'+w+'.png');
   }
-  await p.ev(`window.fixtureWorker='active';document.querySelector('#admStems button').click()`);
+  await report(true);
+  await p.click('#admStems button');
   check(await p.until(`return document.querySelector('#admStems progress')?.value===.47 && !!document.querySelector('#admStems details[open]')`),'refresh shows active separation and retains the expanded profile');
-  await p.ev(`window.fixtureWorker='offline';document.querySelector('#admStems button').click()`);
-  check(await p.until(`return document.querySelector('#admStems').textContent.includes('Geen verbinding') && !document.querySelector('#admStems progress')`),'offline worker clears stale progress');
-  await p.ev('window.restoreFetch()');
-  await p.send('Page.removeScriptToEvaluateOnNewDocument', {identifier:fixture.identifier});
+  await report(false);
+  await p.click('#admStems button');
+  check(await p.until(`return !document.querySelector('#admStems progress')`),'idle worker clears stale progress');
   if(ff){
     const j=jobs.find(j=>j.kind==='proxy');
     await p.click('#admJobs [data-retry]');
@@ -114,13 +109,22 @@ try {
       UPDATE jobs SET state='leased',runner_id='local',lease_until=1 WHERE kind='proxy';
       INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,created_at,updated_at)
       VALUES (2,2,'peaks','{}',1,1),(2,2,'proxy','{}',2,2);`);
-    server = spawn(bin,['-addr',addr,'-data',db],{stdio:'ignore'});
+    server = spawn(bin,['-addr',addr,'-data',db,'-stems-listen',worker,'-stems-token-file',db+'.token'],{stdio:'ignore'});
     for(let i=0;i<100 && sql("SELECT count(*) FROM jobs WHERE state!='done' AND kind!='parts'")!=='0';i++) await sleep(100);
     check(sql("SELECT count(*) FROM jobs WHERE state!='done' AND kind!='parts'")==='0', 'restarted server finishes queued and expired jobs');
     check(sql("SELECT count(*) FROM jobs WHERE kind='parts' AND state='queued' AND attempt=0")==='2',
       'startup backfills the second original and the encoder leaves both parts jobs untouched');
     check(sql("SELECT group_concat(workspace_id) FROM (SELECT workspace_id FROM jobs WHERE kind IN ('proxy','peaks') ORDER BY served)")==='2,1,2,1','the least recently served band gets the next turn');
     check(sql("SELECT attempt FROM jobs WHERE recording_id=1 AND kind='proxy'")==='3','restart reclaimed the expired lease on the same row');
+    check((await send('/status',{device:'cpu',devices:[{id:'cpu',free:12345,week:Array(168).fill(-1)}]})).status===204,'loopback worker reports readiness');
+    const {lease}=await (await send('/claim',{short:false})).json();
+    check(!!lease && (await send('/heartbeat',{progress:.4},lease)).ok,'the worker picks up a pre-existing original');
+    await p.go('/beheer?tab=server');
+    check(await p.until(`return [...document.querySelectorAll('#admStems dd')].map(e=>e.textContent).join()==='1,1,0,0'`),'real admin counts include the running backfill and queued recording');
+    check((await send('/yield',{},lease)).ok && (await send('/heartbeat',{progress:.8},lease)).status===409, 'released lease cannot write progress');
+    check(sql("SELECT count(*) FROM jobs WHERE kind='parts' AND state='queued' AND failures=0")==='2','backfill yields without burning retries');
+    await p.click('#admStems button');
+    check(await p.until(`return [...document.querySelectorAll('#admStems dd')].map(e=>e.textContent).join()==='2,0,0,0'`),'refreshed counts reflect released work');
   }
 } catch(e){finish(e)}
 finally { server?.kill() }

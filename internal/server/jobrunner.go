@@ -261,7 +261,7 @@ func (j *jobRunner) execute(c store.Job) {
 }
 
 func (s *server) retryKinds() []string {
-	if s.parts != nil {
+	if s.partsAvailable() {
 		return append(slices.Clone(s.jobs.kinds), "parts")
 	}
 	return s.jobs.kinds

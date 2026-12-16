@@ -1,0 +1,306 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/stemload"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// The first real model supersedes the phase-one placeholder generation.
+const stemsGeneration = 2
+const stemsModel = "mel-ht-v1"
+
+// SHA-256 of the concatenated lowercase export hashes in tools/stems/weights.py.
+const stemsWeights = "455a8c456ecd1a6bd6d362636cd775048ded8b13873d9a6029cae810c5edbb2e"
+
+// StemsOption binds a separate socket. Never register worker routes on the
+// app, even when the reverse proxy itself runs on loopback.
+func StemsOption(addr, path string, fake bool) (Option, error) {
+	if addr == "" && path == "" {
+		return func(*server) {}, nil
+	}
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil || !ap.Addr().IsLoopback() || ap.Addr().Zone() != "" || fake {
+		return nil, errors.New("need a literal loopback address and no test separator")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	token := strings.TrimSpace(string(b))
+	if len(token) < 32 || len(token) > 512 || strings.ContainsAny(token, " \r\n\t") {
+		return nil, errors.New("invalid stems token file")
+	}
+	ln, err := net.Listen("tcp", ap.String())
+	if err != nil {
+		return nil, err
+	}
+	return func(s *server) { s.stems = &stemsBridge{listener: ln, auth: sha256.Sum256([]byte("Bearer " + token))} }, nil
+}
+
+type stemsBridge struct {
+	listener net.Listener
+	auth     [32]byte
+	mu       sync.Mutex
+	last     time.Time
+	snapshot *stemload.Status
+	current  *stemAttempt
+}
+
+type stemAttempt struct {
+	lease    string
+	claim    store.Job
+	set      store.PartSet
+	q        *job
+	ctx      context.Context
+	size     int64
+	duration float64
+	probed   bool
+	ext      string
+}
+
+func (b *stemsBridge) runner(s *server) store.LocalRunner {
+	return store.LocalRunner{Store: s.st, ID: "stems", Kinds: []string{"parts"}, Limit: 1}
+}
+func (b *stemsBridge) status() *stemload.Status {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if time.Since(b.last) > 90*time.Second {
+		return nil
+	}
+	return b.snapshot
+}
+
+func (s *server) partsAvailable() bool {
+	return s.parts != nil && (s.stems == nil || s.stems.status() != nil)
+}
+
+func (b *stemsBridge) start(s *server) {
+	srv := &http.Server{Handler: http.HandlerFunc(s.stemRequest), ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout: time.Minute, ReadTimeout: time.Hour, WriteTimeout: 2 * time.Hour, MaxHeaderBytes: 8192,
+		BaseContext: func(net.Listener) context.Context { return s.parts.ctx }}
+	s.parts.wg.Add(2)
+	go func() {
+		defer s.parts.wg.Done()
+		if err := srv.Serve(b.listener); !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("parts listener", "err", err)
+		}
+	}()
+	go func() {
+		defer s.parts.wg.Done()
+		<-s.parts.ctx.Done()
+		srv.Close()
+		// A planned restart should not consume an attempt for private jobs.
+		b.mu.Lock()
+		a := b.current
+		b.mu.Unlock()
+		if a != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			b.runner(s).Yield(ctx, a.claim, time.Second)
+		}
+	}()
+}
+
+func stemJSON(r *http.Request, dst any) bool {
+	data, err := io.ReadAll(io.LimitReader(r.Body, 65537))
+	return err == nil && len(data) <= 65536 && json.Unmarshal(data, dst) == nil
+}
+
+func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
+	b := s.stems
+	w.Header().Set("Cache-Control", "no-store")
+	auth := sha256.Sum256([]byte(r.Header.Get("Authorization")))
+	if subtle.ConstantTimeCompare(auth[:], b.auth[:]) != 1 || r.Header.Get("Origin") != "" {
+		w.WriteHeader(403)
+		return
+	}
+	route := r.Method + " " + r.URL.Path
+	switch route {
+	case "POST /status":
+		var st stemload.Status
+		if !stemJSON(r, &st) || !st.Valid() {
+			w.WriteHeader(400)
+			return
+		}
+		b.mu.Lock()
+		b.snapshot = &st
+		b.last = time.Now()
+		b.mu.Unlock()
+		w.WriteHeader(204)
+		return
+	case "POST /claim":
+		s.claimStem(w, r)
+		return
+	case "GET /source", "POST /heartbeat", "POST /yield", "POST /complete", "POST /fail":
+	default:
+		w.WriteHeader(404)
+		return
+	}
+	b.mu.Lock()
+	a := b.current
+	b.mu.Unlock()
+	if a == nil || a.ctx.Err() != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Lease")), []byte(a.lease)) != 1 {
+		w.WriteHeader(409)
+		return
+	}
+	ctx, cancel := context.WithCancel(store.WithLease(r.Context(), a.claim))
+	defer cancel()
+	stop := context.AfterFunc(a.ctx, cancel)
+	defer stop()
+	runner := b.runner(s)
+	if err := runner.Heartbeat(ctx, a.claim); err != nil {
+		w.WriteHeader(409)
+		return
+	}
+	switch route {
+	case "GET /source":
+		src, err := s.original(ctx, a.claim.Recording, a.ext)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		defer src.Close()
+		// Opening the file may race with publication of replacement audio.
+		if err = runner.Heartbeat(ctx, a.claim); err != nil {
+			w.WriteHeader(409)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Length", fmt.Sprint(a.size))
+		io.CopyN(w, src, a.size)
+		return
+	case "POST /heartbeat":
+		var v struct{ Progress float64 }
+		if !stemJSON(r, &v) || v.Progress < 0 || v.Progress > 1 {
+			w.WriteHeader(400)
+			return
+		}
+		s.progress(a.q, v.Progress)
+		w.WriteHeader(204)
+		return
+	case "POST /complete":
+		if err := s.stemOutput(ctx, r, a); err != nil {
+			switch {
+			case errors.Is(err, store.ErrStale), errors.Is(err, store.ErrLease):
+				runner.Yield(ctx, a.claim, time.Second)
+				w.WriteHeader(409)
+			case errors.Is(err, errDiskFull):
+				w.WriteHeader(507)
+			case errors.Is(err, errChecksum):
+				w.WriteHeader(422)
+			default:
+				w.WriteHeader(503)
+			}
+			return
+		}
+	}
+	var err error
+	state := "queued"
+	switch route {
+	case "POST /complete":
+		err = runner.Complete(ctx, a.claim, 0)
+		state = "done"
+	case "POST /yield":
+		err = runner.Yield(ctx, a.claim, 30*time.Second)
+	case "POST /fail":
+		err = runner.Fail(ctx, a.claim, "processing failed", true)
+		if a.claim.Failures+1 >= store.MaxJobAttempts {
+			state = "failed"
+		}
+	}
+	if err != nil {
+		w.WriteHeader(409)
+		return
+	}
+	s.parts.mu.Lock()
+	a.q.State = state
+	a.q.Progress = 0
+	if state == "done" {
+		a.q.Progress = 1
+	}
+	if s.parts.cur == a.q {
+		s.parts.cur = nil
+	}
+	s.parts.mu.Unlock()
+	b.mu.Lock()
+	if b.current == a {
+		b.current = nil
+	}
+	b.mu.Unlock()
+	a.q.cancel()
+	s.publishJob(a.q, true)
+	w.WriteHeader(204)
+}
+
+func (s *server) claimStem(w http.ResponseWriter, r *http.Request) {
+	var spec struct{ Short bool }
+	if r.Header.Get("X-Model") != stemsModel || !stemJSON(r, &spec) {
+		w.WriteHeader(400)
+		return
+	}
+	b := s.stems
+	runner := b.runner(s)
+	ctx := r.Context()
+	c, err := runner.ClaimParts(ctx, spec.Short)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(204)
+		return
+	}
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	p, err := s.st.Parts(ctx, c.Workspace, c.Recording, 0)
+	if err != nil || p.JobID != c.ID || p.Attempt != c.Attempt || c.Input.Gen != stemsGeneration {
+		runner.Yield(ctx, c, time.Minute)
+		w.WriteHeader(409)
+		return
+	}
+	if p.Gen >= c.Input.Gen {
+		// Previous worker committed the object before losing its connection.
+		runner.Complete(ctx, c, 0)
+		w.WriteHeader(204)
+		return
+	}
+	rec, err := s.st.Recording(ctx, c.Workspace, c.Recording)
+	if err != nil {
+		runner.Yield(ctx, c, time.Minute)
+		w.WriteHeader(409)
+		return
+	}
+	life, cancel := context.WithCancel(s.parts.ctx)
+	q := &job{jobView: viewOf(c), ws: c.Workspace, attempt: c.Attempt, cancel: cancel}
+	a := &stemAttempt{lease: rand.Text(), claim: c, set: p, q: q, ctx: life, size: rec.Size, duration: rec.Duration, probed: rec.Probed, ext: rec.Ext}
+	b.mu.Lock()
+	if b.current != nil {
+		b.current.q.cancel()
+	}
+	b.current = a
+	b.mu.Unlock()
+	s.parts.mu.Lock()
+	s.parts.cur = q
+	s.parts.mu.Unlock()
+	s.publishJob(q, true)
+	// The job's AUTOINCREMENT id survives yield, never reuse checkpoints
+	// across replacements, installations or generations. The worker also hashes the source bytes.
+	key := sha256.Sum256(fmt.Appendf(nil, "%x/%d/%d/%d/%d/%d/%d", b.auth, c.ID, c.Workspace, c.Recording, p.AudioRev, c.Input.Gen, rec.Size))
+	writeJSON(w, 200, map[string]any{"lease": a.lease, "key": fmt.Sprintf("%x", key), "size": rec.Size, "duration": rec.Duration})
+}

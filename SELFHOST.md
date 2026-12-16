@@ -47,6 +47,7 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-data` | `akkoord.db` | The SQLite database. |
 | `-public-url` | `$AKKOORD_PUBLIC_URL` | The address people use, e.g. `https://akkoord.example`. Passkeys need it (its host is the relying party). |
 | `-recordings` | `recordings/` next to the database | Session recordings (audio files). |
+| `-stems-listen`, `-stems-token-file` | off | Optional [local Partijen worker](deploy/stems/README.md). Use a dedicated loopback address and private token file. Enabling processing also covers existing recordings. |
 | `-max-recording-mb` | 2048 | Largest recording upload. |
 | `-media` | `media/` next to the database | Session photos and videos. |
 | `-media-max-file` | 4096 | Largest photo or video upload in MB (0: no limit). |

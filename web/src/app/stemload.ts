@@ -25,14 +25,14 @@ export const stemLoadCSS = `
 #admStemList summary{cursor:pointer;min-height:44px;padding-block:12px 4px;line-height:1.55}
 #admStemList summary .small{display:block}
 #admStemList summary b{margin-right:8px}
-#admStemList progress{display:block;width:100%;height:8px;accent-color:var(--action);margin-top:8px}
+#admStemList progress{display:block;width:100%;height:8px;accent-color:var(--acc);margin-top:8px}
 .admweek{display:grid;grid-template-columns:24px repeat(24,minmax(0,1fr));gap:3px;margin:12px 0;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
 .admweek span{grid-column:span 6}
 .admweek i{height:13px;border-radius:2px;background:var(--line)}
-.admweek .quiet{background:color-mix(in srgb,var(--ink) 35%,transparent)}
-.admweek .busy{background:var(--accent-text)}
-.admweek .now{outline:2px solid var(--ink);outline-offset:1px}
-.admweek .empty{background:repeating-linear-gradient(45deg,transparent 0 2px,var(--line) 2px 4px)}
+.admweek .sw-quiet{background:color-mix(in srgb,var(--ink) 35%,transparent)}
+.admweek .sw-busy{background:var(--accent-text)}
+.admweek .sw-now{outline:2px solid var(--ink);outline-offset:1px}
+.admweek .sw-empty{background:repeating-linear-gradient(45deg,transparent 0 2px,var(--line) 2px 4px)}
 @container admin (max-width:500px){.admweek{column-gap:2px}#admStems button{min-height:44px}}
 `;
 
@@ -51,7 +51,7 @@ function profile(d:Device, slot:number) {
   const cells = d.week.map((n,i)=>{
     const tip = stamp(i)+(n<0?' · geen metingen':' · '+n+'% bezet');
     return (i%24===0?'<b>'+days[i/24]+'</b>':'')+
-      `<i title="${tip}" class="${n<0?'empty':n<40?'quiet':'busy'}${i===slot?' now':''}"></i>`;
+      `<i title="${tip}" class="${n<0?'sw-empty':n<40?'sw-quiet':'sw-busy'}${i===slot?' sw-now':''}"></i>`;
   }).join('');
   return `<div class="admweek" role="img" aria-label="Weekprofiel in servertijd. ${labels}">
     <b></b><span>00</span><span>06</span><span>12</span><span>18</span>${cells}</div>

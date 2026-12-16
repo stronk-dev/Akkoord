@@ -158,3 +158,10 @@ continuous inference, simulate interruption and reject corrupt downloads.
 The CLI tests exercise actual ffmpeg encoding, checkpoint and yield handling,
 resumption and all eight AAC outputs. The test graphs have the exports'
 tensor interfaces and synthetic arithmetic.
+
+From the repository root, exercise the Go client, loopback listener, generated
+ONNX graphs, interruption, resume, AAC upload and database install together.
+
+```sh
+AKKOORD_TEST_STEMS_PYTHON="$py" go test ./cmd/akkoord-stems -run TestStemsPipeline -count=1
+```

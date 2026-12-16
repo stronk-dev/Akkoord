@@ -11,6 +11,7 @@
 // PORT+10k and CDP_PORT+10k), E2E_TIMEOUT (seconds per script, default 600),
 // E2E_ALLOW_FLAKY=1 (a script that fails and then passes alone does not fail
 // the run), CHROME (browser binary, as in cdp.mjs).
+import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, createWriteStream, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir, availableParallelism } from 'node:os';
@@ -35,7 +36,10 @@ const JOBS = {
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
   play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
-  jobs:           { est: 9, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
+  jobs:           { est: 12, server: c => {
+    writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
+    return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token'];
+  }, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   capture:        { est: 14, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1), c.newBand('Zijband')] },
   judge:          { est: 16, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1)] },
