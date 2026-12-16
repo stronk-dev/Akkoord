@@ -1631,6 +1631,7 @@ async function action(b: HTMLElement, a: string, i: number) {
         if (!u.ok) { toast('Ongedaan maken lukte niet.', 5000, 'shake'); return }
         refs = [...refs.filter(x => x.song !== song), ...(was ? [u.j as SongRef] : [])];
         for (const x of list) x.reference = refs.some(y => y.recording === x.id);
+        c.reference = refs.some(y => y.recording === c.id); // the open take is its own object
         libChanged(); drawList(); drawMain(); toast('Ongedaan gemaakt.', 2500);
       }, 8000, c.reference ? 'nod' : undefined);
       drawList(); drawMain(); break;
