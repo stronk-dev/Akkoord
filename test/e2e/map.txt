@@ -41,7 +41,7 @@ web/src/app/main.ts             ALL
 web/src/app/icons.ts            ALL
 web/src/app/live.ts             ALL
 web/src/app/presencepure.ts     ALL
-web/src/app/avatar.ts           ALL
+web/src/app/avatar.ts           ALL walkthrough
 web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
 test/e2e/run.sh                 ALL
@@ -77,8 +77,9 @@ test/e2e/run-screenshots.sh     NONE
 test/e2e/screenshots.mjs        NONE
 
 # ---- the scripts and their helpers -------------------------------------------
+test/e2e/demo-band.mjs          walkthrough
 test/e2e/*.mjs                  SELF
-test/e2e/menus.mjs              bands
+test/e2e/menus.mjs              bands walkthrough
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
@@ -181,7 +182,7 @@ web/src/app/player.ts           play embed tracksplay
 web/src/app/metronome.ts        play practice
 web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions widescreen offlinenext judge
 web/src/app/sethints.ts         songs played gig
-web/src/app/practice.ts         practice reeks widescreen
+web/src/app/practice.ts         practice reeks widescreen walkthrough
 web/src/app/reeks.ts            reeks practice
 web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
@@ -265,7 +266,7 @@ internal/store/tracks.go        recchanges
 internal/store/versions.go      recchanges judge
 internal/server/tracks.go       recchanges
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player playerfull recordings songrecs played
@@ -341,15 +342,15 @@ internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller widescreen offlinenext
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller widescreen offlinenext walkthrough
 web/src/app/agenda.ts           overleg availability tiers
-web/src/app/repetitie.ts        overleg availability
+web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/threads.ts          overleg social
 web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
 web/src/app/talkcss.ts          overleg social
-web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek
+web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek walkthrough
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
 web/src/app/convcss.ts          social review pleinen
 web/src/app/convpop.ts          social review pleinen
@@ -475,7 +476,7 @@ test/e2e/moments.mjs            SELF
 web/src/app/ik.ts               moments
 web/src/app/band.ts             moments
 web/src/app/prikbord.ts         moments
-web/src/app/planner.ts          moments widescreen
+web/src/app/planner.ts          moments widescreen walkthrough
 web/src/app/invaller.ts         moments
 internal/store/invaller.go      moments
 internal/store/datarights.go    moments
