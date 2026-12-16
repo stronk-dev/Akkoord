@@ -6,6 +6,7 @@
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 //	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
+//	akkoord healthcheck [-addr 127.0.0.1:8080]   exit 0 if /healthz answers ok (the container HEALTHCHECK)
 package main
 
 import (
@@ -36,6 +37,8 @@ func main() {
 		err = linkAccounts(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "admin" {
 		err = admin(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		err = healthcheck(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		showVersion := flag.Bool("version", false, "print the version and exit")

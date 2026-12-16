@@ -1,0 +1,32 @@
+# Litestream for Akkoord (compose.yaml, the litestream service): replicates
+# /data/akkoord.db continuously, a few seconds behind, to S3-compatible
+# storage or a folder. Values like ${LITESTREAM_BUCKET} come from the
+# environment (a .env file next to compose.yaml). Credentials are read from
+# LITESTREAM_ACCESS_KEY_ID and LITESTREAM_SECRET_ACCESS_KEY.
+#
+# Recordings (/recordings) and photos and videos (/media) are NOT covered:
+# back up those volumes with rsync or restic (SELFHOST.md "Backups").
+#
+# Restore (the database volume must not hold a database yet):
+#
+#   docker compose stop akkoord litestream
+#   docker compose run --rm litestream restore -if-replica-exists /data/akkoord.db
+#   docker compose up -d
+#
+# To restore over an existing database, move it aside first, e.g. with
+#   docker run --rm -v <project>_akkoord-data:/data busybox mv /data/akkoord.db /data/akkoord.db.old
+# (and the -wal / -shm files next to it). `litestream restore -o /data/test.db`
+# restores to another file, to check a backup without touching anything.
+dbs:
+  - path: /data/akkoord.db
+    replicas:
+      # S3, Backblaze B2, Cloudflare R2, MinIO: set the endpoint for anything
+      # but AWS (e.g. https://<account>.r2.cloudflarestorage.com).
+      - type: s3
+        bucket: ${LITESTREAM_BUCKET}
+        path: akkoord
+        endpoint: ${LITESTREAM_ENDPOINT}
+        retention: 168h      # keep a week of history
+      # Or a folder (mount it in compose.yaml at /backup, owned by uid 65532):
+      # - type: file
+      #   path: /backup/akkoord
