@@ -74,8 +74,9 @@ try {
   const auto = await Kp.ev(`const a=document.querySelector('#inspB .plpart[data-part=avond] .plauto');return a&&{t:a.textContent,href:a.querySelector('a')?.getAttribute('href')}`);
   check(auto && auto.t.includes('automatisch') && auto.t.includes('Bezet bij De Wolven') && auto.t.includes('(optie)'), 'De Kraaien: marked automatisch · Bezet bij De Wolven (optie)', auto);
   check(auto && auto.href === `/overleg/band/${wolvenId}`, 'De Kraaien: "De Wolven" links to the band page', auto);
-  const ktext = await Kp.ev(`return document.body.textContent+JSON.stringify(await (await fetch('/api/planner?from=2027-03-01&to=2027-03-31')).json())`);
-  check(!ktext.includes('Paradiso') && !ktext.includes('21:00') && !ktext.includes('optreden'), 'privacy: no venue, time or kind from De Wolven in De Kraaien');
+  const kjson = await Kp.ev(`return JSON.stringify(await (await fetch('/api/planner?from=2027-03-01&to=2027-03-31')).json())`);
+  const ktext = (await Kp.ev(`return document.body.textContent`)) + kjson;
+  check(!ktext.includes('Paradiso') && !ktext.includes('21:00') && !kjson.includes('optreden'), 'privacy: no venue, time or kind from De Wolven in De Kraaien', ['Paradiso','21:00','optreden'].filter(w=>ktext.includes(w)).map(w=>{const i=ktext.indexOf(w);return w+' @ '+ktext.slice(Math.max(0,i-120),i+60)}));
 
   // ---------- bevestigd → kan niet ----------
   await move(L, 'bevestigd');
