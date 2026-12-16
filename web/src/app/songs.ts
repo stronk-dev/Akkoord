@@ -1562,7 +1562,7 @@ function stagePosition() {
   const st=$('stage');
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
   const sections=[...(page?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
-  const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.clientHeight*.16) : sections[0];
+  const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.getBoundingClientRect().top+st.clientHeight*.16) : sections[0];
   return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1)};
 }
 function jumpToCue(p:{index:number;page:number;section:number}) {
@@ -1612,6 +1612,10 @@ export function printSet(name: string, sub: string, entries: SetEntry[]) {
 
 function stageRender() {
   const e = curEntry();
+  // Reserve the same space across page turns. The clock and next-song
+  // cue must never obscure a chord even when the last page is full.
+  $('stage').classList.toggle('in-set', !!queue);
+  $('stage').classList.toggle('has-next', !!queue?.slice(qi + 1).some(x => x.kind === 'song'));
   if (e?.kind === 'break') {
     scrolling = false; stagePage = 0;
     const st = $('stage'); st.classList.remove('scroll');
@@ -1622,7 +1626,7 @@ function stageRender() {
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   scrolling = stageMode() === 'scroll';
   const size = stageSize();
-  const { f, html } = stageLayout(v, scrolling, size.width, size.height);
+  const { f, html } = stageLayout(v, scrolling, size.width, queue ? Math.max(100, $('stage').clientHeight) : size.height);
   scrolling ||= f.over;
   // My view plus the temporary ±; the gig's transpose is the set's, not mine.
   const own = (e ? e.mine?.semis ?? 0 : trying ? 0 : mine.semis) + viewSemis;
@@ -1738,7 +1742,7 @@ function stageFollow(seq: number) {
   const st = $('stage'), el = st.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
   if (st.hidden || !el) return;
   if (auto) autoStop();
-  if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - innerHeight * 0.15), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
+  if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - (remoteTurn ? 12 : innerHeight * 0.15)), behavior: remoteTurn || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
   const pg = +(el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1;
   if (pg !== stagePage) { autoP = 0; turnTo(pg); drawAuto() }
 }
