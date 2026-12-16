@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-16-volume",
+    "date": "2026-12-16",
+    "title": "Volume in elke speler",
+    "items": [
+      "Elke speler heeft nu een volumeknop: de opname en de take, Nu speelt, de minispeler, Meespelen, Meezingen en de meespeelsporen van een jam. Klik op de luidspreker om het geluid uit en weer aan te zetten, of schuif.",
+      "Tot 200 %: een zachte repetitieopname zet je harder dan hij is opgenomen, zonder dat hij gaat kraken. Dubbelklik of houd de knop even vast, en hij staat weer op 100 %.",
+      "Het volume geldt voor alle spelers tegelijk en blijft bewaard op dit apparaat. Met de focus in een speler zet je het met ↑ en ↓ telkens 5 % harder of zachter.",
+      "In Meespelen staan er twee: Muziek en Klik. De klik van de metronoom houdt zijn eigen volume.",
+      "Op een iPhone of iPad werken de schuifjes van de partijen (stems) nu ook.",
+      "YouTube gaat tot 100 %. Spotify laat het volume niet instellen: gebruik daar het volume van de Spotify-speler of van je apparaat."
+    ]
+  },
+  {
     "id": "2026-12-16-uitagenda",
     "date": "2026-12-16",
     "title": "De uitagenda: openbaar voor iedereen",

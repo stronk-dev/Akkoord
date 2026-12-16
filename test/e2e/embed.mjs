@@ -4,6 +4,8 @@
 // remembered pick, failure states with "Openen in nieuw tabblad", the setting
 // that switches embeds off, and that nothing goes to YouTube or Spotify for a
 // song without a link or with the setting off.
+// The listening volume: YouTube gets it via setVolume/mute (capped at 100 %),
+// Spotify (no volume in its API) shows the control disabled.
 // No network: every request to a YouTube/Spotify host is intercepted (CDP
 // Fetch) and answered with a stub of the provider's API (a fake YT.Player and
 // onSpotifyIframeApiReady that emit state events), or failed on purpose.
@@ -63,6 +65,9 @@ const YT_STUB = `(function(){
   Player.prototype.playVideo = function(){ log.calls.push('play'); this.set(1) };
   Player.prototype.pauseVideo = function(){ log.calls.push('pause'); this.set(2) };
   Player.prototype.seekTo = function(t){ log.calls.push('seek:' + Math.round(t)); this.t = t };
+  Player.prototype.setVolume = function(v){ log.calls.push('vol:' + v) };
+  Player.prototype.mute = function(){ log.calls.push('mute') };
+  Player.prototype.unMute = function(){ log.calls.push('unmute') };
   Player.prototype.destroy = function(){ log.calls.push('destroy'); clearInterval(this.iv); this.el.remove() };
   window.YT = { Player: Player, PlayerState: { PLAYING: 1, PAUSED: 2 } };
   window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
@@ -164,6 +169,15 @@ try {
   const shot = async n => { if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/${n}.png`) };
   await shot('dock-desktop');
   check(await A.ev(`return document.querySelector('#dock [data-src=m0]').getAttribute('aria-pressed')==='true'&&document.getElementById('dkHint').hidden`), 'dock: YouTube Music pressed, synced (no manual hint)');
+  // The listening volume (listen.ts): YouTube's own volume, capped at 100 % (it cannot boost).
+  check(await A.until(`const v=document.querySelector('#dkMus [data-lv]');return v&&!!v.dataset.lvCap&&v.querySelector('.vc-r').max==='100'&&window.__yt.calls.includes('vol:100')&&window.__yt.calls.includes('unmute')`), 'YouTube: the music volume goes to the player (setVolume(100)), its slider capped at 100 %', await A.ev(`return window.__yt.calls`));
+  await A.ev(`const r=document.querySelector('#dkMus .vc-r');r.value='40';r.dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await A.until(`return window.__yt.calls.includes('vol:40')`), 'YouTube: 40 % is setVolume(40)');
+  await A.click('#dkMus [data-lvb]');
+  check(await A.until(`return window.__yt.calls.at(-1)==='mute'`), 'YouTube: the speaker mutes the player', await A.ev(`return window.__yt.calls.slice(-3)`));
+  await A.click('#dkMus [data-lvb]');
+  await A.ev(`document.querySelector('#dkMus .vc-r').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+  check(await A.until(`return window.__yt.calls.slice(-2).join()==='vol:100,unmute'`), 'YouTube: unmuted and back to 100 %', await A.ev(`return window.__yt.calls.slice(-4)`));
   await countOff();
   await A.click('#dkPlay');
   check(await A.until(`return window.__yt.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'transport play → playVideo, shown as playing');
@@ -214,6 +228,11 @@ try {
   await A.click('#dock [data-src=m1]');
   check(await A.until(`return window.__sp?.uris.at(-1)==='spotify:track:${SP_ID}'&&!!document.querySelector('#dkMedia iframe.sp-stub')`), 'Spotify: the iFrame API controller loads the track uri');
   check(hits.some(u => u.startsWith('https://open.spotify.com/embed/iframe-api/v1')), 'Spotify API script from open.spotify.com/embed/iframe-api/v1', hits);
+  // Spotify's iFrame API has no volume: the control is there but off, and says why.
+  const spv = await A.until(`const v=document.querySelector('#dkMus [data-lv]');return v&&v.dataset.lvOff&&{off:v.dataset.lvOff,dis:v.querySelector('.vc-r').disabled,aria:v.querySelector('[data-lvb]').getAttribute('aria-disabled'),tip:v.querySelector('[data-lvb]').dataset.tip}`);
+  check(spv && /Spotify/.test(spv.off) && /Spotify-speler/.test(spv.tip) && spv.dis && spv.aria === 'true', 'Spotify: the volume is shown disabled, the tooltip says to use Spotify\'s player or the device', spv);
+  await A.click('#dkMus [data-lvb]');
+  check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&/Spotify-speler/.test(t.textContent)`), 'Spotify: a tap on it says so too');
   // The dock takes the source once the controller says ready; a click on play before that has nothing to start.
   await A.until(`return window.__sp.ready`);
   await countOff();
