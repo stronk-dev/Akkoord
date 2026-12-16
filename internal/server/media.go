@@ -1339,37 +1339,58 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 	if _, err := os.Stat(orig); err != nil {
 		return errGone
 	}
+	// Render privately into attempt-scoped files. Publish only under the
+	// matching lease, even after a worker pause or a concurrent deletion.
+	outputs := []string{}
+	staged := func(name string) string { return q.temp(s.media.Path(name)) }
+	defer func() {
+		for _, name := range outputs {
+			os.Remove(staged(name))
+		}
+	}()
+	var remove string
+	stream := false
+	it.Error = ""
 	fail := func(msg string, err error) error {
+		if ctx.Err() != nil || q.failures+1 < store.MaxJobAttempts {
+			return err
+		}
 		it.State, it.Error = "failed", msg
 		if it.Kind == "video" && it.Warn == "" {
 			it.State = "ready" // the original is clean already; it just has no copies
 		}
 		it.Bytes = s.itemBytes(it)
-		s.st.SaveMedia(context.Background(), it)
+		s.st.SaveProcessedMedia(ctx, it, func(*store.Media) error { return nil })
 		return err
 	}
 	switch q.Kind {
 	case "mprep":
 		if it.Kind == "photo" && it.Ext == "heic" {
-			jp := s.media.Path(mOrig(it.ID, "jpg"))
-			if err := s.ff.heicToJPEG(ctx, orig, jp); err != nil {
+			jpg, display, thumb := mOrig(it.ID, "jpg"), mDisplay(it.ID), mThumb(it.ID)
+			outputs = append(outputs, jpg, display, thumb)
+			if err := s.ff.heicToJPEG(ctx, orig, staged(jpg)); err != nil {
 				return fail("heic", err)
 			}
-			os.Remove(orig)
+			s.imgSem <- struct{}{}
+			w, h, err := photoCopies(staged(jpg), staged(display), staged(thumb), 1)
+			<-s.imgSem
+			if err != nil {
+				return fail("heic", err)
+			}
+			it.Width, it.Height, it.Display, it.Thumb = w, h, true, true
 			it.Ext, it.Mime = "jpg", "image/jpeg"
-			if err := s.photoDerive(&it, 1); err != nil {
-				return fail("heic", err)
-			}
+			remove = orig
 			it.State = "ready"
 			break
 		}
 		if it.Kind != "video" {
 			return nil
 		}
-		if it.State == "processing" {
-			clean := orig + ".clean"
+		if it.State == "processing" || it.Warn != "" {
+			clean := staged(mOrig(it.ID, it.Ext))
 			if err := s.ff.remuxClean(ctx, orig, clean, it.Ext); err == nil {
-				os.Rename(clean, orig)
+				outputs = append(outputs, mOrig(it.ID, it.Ext))
+				orig = clean
 				it.Warn = ""
 			} else {
 				os.Remove(clean)
@@ -1388,9 +1409,12 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 			it.Duration = vm.Duration
 		}
 		if !it.Poster {
-			p := s.media.Path(mPoster(it.ID))
+			p := staged(mPoster(it.ID))
+			defer os.Remove(p)
+			defer os.Remove(staged(mThumb(it.ID)))
 			if err := s.ff.poster(ctx, orig, p, min(1, it.Duration/3), vm.HDR); err == nil {
-				if _, _, err := thumbFrom(p, s.media.Path(mThumb(it.ID))); err == nil {
+				if _, _, err := thumbFrom(p, staged(mThumb(it.ID))); err == nil {
+					outputs = append(outputs, mPoster(it.ID), mThumb(it.ID))
 					it.Poster, it.Thumb = true, true
 				}
 			}
@@ -1400,7 +1424,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 			if playsAsIs(vm, it.Ext) {
 				it.Stream = "orig"
 			} else {
-				defer s.jobs.addMedia(it.Workspace, it.ID, "mstream")
+				stream = true
 			}
 		}
 	case "mstream":
@@ -1414,7 +1438,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		if free, ok := s.media.Free(); ok && free < uint64(it.Size)+diskReserve {
 			return errDiskFull
 		}
-		out := s.media.Path(mStream(it.ID))
+		out := staged(mStream(it.ID))
 		total := max(it.Duration, 1)
 		err = s.ff.streamCopy(ctx, orig, out+".part", vm, func(sec float64) {
 			s.jobs.mu.Lock()
@@ -1428,18 +1452,36 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 			}
 			return fail("stream", err)
 		}
-		os.Rename(out+".part", out)
-		s.media.Commit(mStream(it.ID))
+		if err := os.Rename(out+".part", out); err != nil {
+			return err
+		}
+		outputs = append(outputs, mStream(it.ID))
 		it.Stream = "copy"
 	default:
 		return fmt.Errorf("unknown media job %q", q.Kind)
 	}
-	if _, err := s.st.MediaByID(context.Background(), q.ws, it.ID); err != nil { // deleted meanwhile
-		s.media.RemoveItem(it.ID)
-		return errGone
+	err = s.st.SaveProcessedMedia(ctx, it, func(m *store.Media) error {
+		for _, name := range outputs {
+			if err := os.Rename(staged(name), s.media.Path(name)); err != nil {
+				return err
+			}
+			if err := s.media.Commit(name); err != nil {
+				return err
+			}
+		}
+		m.Bytes = s.itemBytes(*m)
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	it.Bytes = s.itemBytes(it)
-	return s.st.SaveMedia(context.Background(), it)
+	if remove != "" {
+		os.Remove(remove)
+	}
+	if stream {
+		s.jobs.addMedia(it.Workspace, it.ID, "mstream")
+	}
+	return nil
 }
 
 // mediaJobDone tells those who may see the item that it changed.

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,13 +15,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// The ffmpeg job queue (DESIGN §9): one job at a time, in order, each with a
+// The ffmpeg job queue (DESIGN §9): one job at a time, rotating bands, each with a
 // timeout; progress goes out on the live channel (type "job", topic
 // "recordings") to the members who may see the recording, and a "changed"
 // event when a job changed what the recording offers.
@@ -53,43 +53,23 @@ type jobView struct {
 
 type job struct {
 	jobView
-	ws, by  int64
-	rev     int64 // publish: the source revision that was selected
-	media   int64 // a photo or video job (media.go), not a recording's
-	ended   time.Time
-	lastPub time.Time
-	cancel  context.CancelFunc
-}
-
-type jobRunner struct {
-	s       *server
-	mu      sync.Mutex
-	queue   []*job
-	cur     *job
-	done    []*job
-	next    int64
-	wake    chan struct{}
-	ctx     context.Context
-	stop    context.CancelFunc
-	timeout func(duration float64) time.Duration
-	idle    *sync.Cond // tests wait for an empty queue
-}
-
-func newJobRunner(s *server) *jobRunner {
-	ctx, stop := context.WithCancel(context.Background())
-	j := &jobRunner{s: s, wake: make(chan struct{}, 1), ctx: ctx, stop: stop,
-		timeout: func(d float64) time.Duration { return jobBaseTimeout + 2*time.Duration(d*float64(time.Second)) }}
-	j.idle = sync.NewCond(&j.mu)
-	return j
+	ws, by            int64
+	rev               int64 // publish: the source revision that was selected
+	media             int64 // a photo or video job (media.go), not a recording's
+	attempt, failures int64
+	lastPub           time.Time
+	cancel            context.CancelFunc
 }
 
 func (s *server) ffEnabled() bool { return s.ff.ffmpeg != "" && s.recDir != "" }
 
 // start runs the worker and queues what existing recordings still miss.
 func (j *jobRunner) start() {
+	j.wg.Add(3)
 	go j.work()
-	go j.s.deriveMedia()
+	go func() { defer j.wg.Done(); j.s.deriveMedia() }()
 	go func() {
+		defer j.wg.Done()
 		if !j.s.ffEnabled() {
 			return
 		}
@@ -105,167 +85,6 @@ func (j *jobRunner) start() {
 	}()
 }
 
-func (j *jobRunner) close() { j.stop() }
-
-// add queues a job unless the same one is already waiting. by: who asked (0: the server).
-func (j *jobRunner) add(ws, rec, by int64, kind, chapter string) jobView {
-	return j.addRev(ws, rec, by, 0, kind, chapter)
-}
-
-// addRev is add for a job that works on one revision of the edit document.
-func (j *jobRunner) addRev(ws, rec, by, rev int64, kind, chapter string) jobView {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	for _, q := range j.queue {
-		if q.Recording == rec && q.Kind == kind && q.Chapter == chapter && q.rev == rev {
-			return q.jobView
-		}
-	}
-	if j.cur != nil && kind == "publish" && j.cur.Recording == rec && j.cur.Kind == kind && j.cur.rev == rev {
-		return j.cur.jobView // the same selection is being cut right now
-	}
-	j.next++
-	q := &job{jobView: jobView{ID: j.next, Recording: rec, Kind: kind, Chapter: chapter, State: "queued"}, ws: ws, by: by, rev: rev}
-	j.queue = append(j.queue, q)
-	select {
-	case j.wake <- struct{}{}:
-	default:
-	}
-	return q.jobView
-}
-
-// addMedia queues a photo or video job unless the same one is waiting.
-func (j *jobRunner) addMedia(ws, id int64, kind string) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	for _, q := range j.queue {
-		if q.media == id && q.Kind == kind {
-			return
-		}
-	}
-	j.next++
-	j.queue = append(j.queue, &job{jobView: jobView{ID: j.next, Kind: kind, State: "queued"}, ws: ws, media: id})
-	select {
-	case j.wake <- struct{}{}:
-	default:
-	}
-}
-
-// forgetMedia drops the waiting jobs of an item and stops its running one.
-func (j *jobRunner) forgetMedia(id int64) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.queue = slices.DeleteFunc(j.queue, func(q *job) bool { return q.media == id })
-	if j.cur != nil && j.cur.media == id && j.cur.cancel != nil {
-		j.cur.cancel()
-	}
-}
-
-// of lists the jobs of a recording: waiting, running and recently finished.
-func (j *jobRunner) of(rec int64) []jobView {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	var out []jobView
-	for _, q := range j.done {
-		if q.Recording == rec && q.media == 0 {
-			out = append(out, q.jobView)
-		}
-	}
-	if j.cur != nil && j.cur.Recording == rec && j.cur.media == 0 {
-		out = append(out, j.cur.jobView)
-	}
-	for _, q := range j.queue {
-		if q.Recording == rec && q.media == 0 {
-			out = append(out, q.jobView)
-		}
-	}
-	return out
-}
-
-// forget drops the waiting jobs of a recording and stops its running one.
-func (j *jobRunner) forget(rec int64) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.queue = slices.DeleteFunc(j.queue, func(q *job) bool { return q.Recording == rec && q.media == 0 })
-	if j.cur != nil && j.cur.Recording == rec && j.cur.media == 0 && j.cur.cancel != nil {
-		j.cur.cancel()
-	}
-}
-
-// waitIdle blocks until nothing is queued or running (tests).
-func (j *jobRunner) waitIdle() {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	for len(j.queue) > 0 || j.cur != nil {
-		j.idle.Wait()
-	}
-}
-
-func (j *jobRunner) work() {
-	for {
-		j.mu.Lock()
-		now := time.Now()
-		j.done = slices.DeleteFunc(j.done, func(q *job) bool { return now.Sub(q.ended) > jobKeep })
-		if len(j.queue) == 0 {
-			j.cur = nil
-			j.idle.Broadcast()
-			j.mu.Unlock()
-			select {
-			case <-j.wake:
-				continue
-			case <-j.ctx.Done():
-				return
-			}
-		}
-		q := j.queue[0]
-		j.queue = j.queue[1:]
-		ctx, cancel := context.WithCancel(j.ctx)
-		q.cancel, q.State = cancel, "running"
-		j.cur = q
-		j.mu.Unlock()
-
-		if q.media == 0 {
-			j.s.publishJob(q, true)
-		}
-		var err error
-		if q.media != 0 {
-			err = j.s.runMediaJob(ctx, q)
-		} else {
-			err = j.s.runJob(ctx, q)
-		}
-		cancel()
-
-		j.mu.Lock()
-		q.ended = time.Now()
-		switch {
-		case err == nil:
-			q.State, q.Progress = "done", 1
-		case errors.Is(err, errGone):
-			q.State = "done"
-		default:
-			q.State, q.Error = "failed", jobError(err)
-			if j.ctx.Err() == nil && !errors.Is(err, context.Canceled) { // cancelled: the recording was deleted
-				slog.Warn("job failed", "recording", q.Recording, "media", q.media, "kind", q.Kind, "err", err)
-			}
-		}
-		j.done = append(j.done, q)
-		j.cur = nil
-		j.mu.Unlock()
-		if j.ctx.Err() != nil {
-			return
-		}
-		if q.media != 0 {
-			j.s.mediaJobDone(q, err)
-		} else {
-			j.s.publishJob(q, true)
-			if err == nil {
-				j.s.publishChanged(q.ws, q.Recording)
-			}
-		}
-		j.s.sweepRenders()
-	}
-}
-
 var errGone = errors.New("recording is gone")
 
 // jobError is what members see: short, no paths.
@@ -278,11 +97,10 @@ func jobError(err error) string {
 	case errors.Is(err, errDiskFull):
 		return "disk full"
 	}
-	msg := err.Error()
-	if len(msg) > 200 {
-		msg = msg[:200]
+	if errors.Is(err, store.ErrLease) || errors.Is(err, store.ErrStale) {
+		return "stale"
 	}
-	return msg
+	return "processing failed"
 }
 
 var errDiskFull = errors.New("not enough disk space")
@@ -336,13 +154,13 @@ func (s *server) deriveMissing(u store.Underived) {
 		return
 	}
 	if !u.Probed && s.ff.ffprobe != "" {
-		s.jobs.add(u.Workspace, u.ID, 0, "probe", "")
+		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "probe"})
 	}
 	if !u.Peaks || !u.Probed {
-		s.jobs.add(u.Workspace, u.ID, 0, "peaks", "") // also measures the exact duration
+		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "peaks"}) // also measures the exact duration
 	}
 	if !u.Proxy {
-		s.jobs.add(u.Workspace, u.ID, 0, "proxy", "")
+		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "proxy"})
 	}
 }
 
@@ -401,6 +219,9 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 	if err != nil {
 		return err
 	}
+	if q.rev != 0 && rec.Rev != q.rev {
+		return store.ErrStale
+	}
 	tctx, cancel := context.WithTimeout(ctx, s.jobs.timeout(rec.Duration))
 	defer cancel()
 	ctx = tctx
@@ -429,7 +250,12 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 			return err
 		}
 		est := float64(max(rec.Duration, 1) * peakRate)
-		n, err := s.ff.peaks(ctx, file, func(spp int) string { return s.derivedPath(rec.ID, "peaks."+strconv.Itoa(spp)) },
+		peak := func(spp int) string { return s.derivedPath(rec.ID, "peaks."+strconv.Itoa(spp)) }
+		for _, spp := range peakLevels {
+			defer os.Remove(q.temp(peak(spp)))
+			defer os.Remove(q.temp(peak(spp)) + ".part")
+		}
+		n, err := s.ff.peaks(ctx, file, func(spp int) string { return q.temp(peak(spp)) },
 			func(samples int64) { s.progress(q, float64(samples)/est) })
 		if err != nil {
 			return err
@@ -440,7 +266,14 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 		if err := s.measured(ctx, q.ws, rec.ID, roundMS(float64(n)/peakRate)); err != nil {
 			return err
 		}
-		return s.st.SetPeakRate(ctx, rec.ID, peakRate)
+		return s.st.SetPeakRate(ctx, rec.ID, peakRate, func() error {
+			for _, spp := range peakLevels {
+				if err := os.Rename(q.temp(peak(spp)), peak(spp)); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 	case "proxy":
 		if err := s.roomFor(need); err != nil {
 			return err
@@ -448,14 +281,11 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 		var meta probeMeta
 		json.Unmarshal(rec.Meta, &meta)
 		out := s.derivedPath(rec.ID, "proxy.webm")
-		if err := s.ff.proxy(ctx, file, out, meta.Channels, func(sec float64) { s.progress(q, sec/max(rec.Duration, 1)) }); err != nil {
+		defer os.Remove(q.temp(out))
+		if err := s.ff.proxy(ctx, file, q.temp(out), meta.Channels, func(sec float64) { s.progress(q, sec/max(rec.Duration, 1)) }); err != nil {
 			return err
 		}
-		if _, err := s.st.Recording(ctx, q.ws, rec.ID); err != nil { // deleted meanwhile
-			os.Remove(out)
-			return errGone
-		}
-		return s.st.SetProxy(ctx, rec.ID, "webm")
+		return s.st.SetProxy(ctx, rec.ID, "webm", func() error { return os.Rename(q.temp(out), out) })
 	case "short", "chapter":
 		if err := s.roomFor(need); err != nil {
 			return err
@@ -525,9 +355,14 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 	progress := func(f float64) { s.progress(q, f) }
 	if q.Kind == "chapter" {
 		out := s.derivedPath(rec.ID, chapterFile(q.Chapter))
-		return s.ff.render(ctx, file, out, c, renderOpts{norm: rec.Norm, limiter: limiter}, progress)
+		defer os.Remove(q.temp(out))
+		if err := s.ff.render(ctx, file, q.temp(out), c, renderOpts{norm: rec.Norm, limiter: limiter}, progress); err != nil {
+			return err
+		}
+		return store.CommitJobOutput(ctx, s.st.DB, func(*sql.Tx) error { return os.Rename(q.temp(out), out) })
 	}
-	tmp := s.derivedPath(rec.ID, "short.webm")
+	tmp := q.temp(s.derivedPath(rec.ID, "short.webm"))
+	defer os.Remove(tmp)
 	if err := s.ff.render(ctx, file, tmp, c, renderOpts{norm: rec.Norm, limiter: limiter}, progress); err != nil {
 		return err
 	}
@@ -537,16 +372,12 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 	}
 	short := store.Recording{Ext: "webm", Mime: "audio/webm", Size: st.Size(), Duration: roundMS(float64(c.total) / renderRate)}
 	short.Cuts, _ = json.Marshal(cutsOfKeeps(keeps, rec.Duration))
-	id, err := s.st.CompleteShort(ctx, q.ws, rec.ID, q.by, short)
+	id, err := s.st.CompleteShort(ctx, q.ws, rec.ID, q.by, short, func(id int64) error { return os.Rename(tmp, s.audioPath(id, "webm")) })
 	if err != nil {
 		os.Remove(tmp)
 		if errors.Is(err, store.ErrNotFound) {
 			return errGone
 		}
-		return err
-	}
-	if err := os.Rename(tmp, s.audioPath(id, "webm")); err != nil {
-		s.st.DeleteRecording(ctx, q.ws, id)
 		return err
 	}
 	s.dropShorts(ctx, q.ws, rec.ID, id)
@@ -639,7 +470,12 @@ func (s *server) renderRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	s.recAudience(w, r, rec)
-	writeJSON(w, http.StatusAccepted, s.jobs.add(m.Workspace.ID, rec.ID, m.ID, q.Kind, q.Chapter))
+	v, err := s.jobs.enqueue(store.JobSpec{Workspace: m.Workspace.ID, Recording: rec.ID, Kind: q.Kind, Chapter: q.Chapter, Input: store.JobInput{By: m.ID, Rev: rec.Rev}})
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, v)
 }
 
 func (s *server) renderedChapter(w http.ResponseWriter, r *http.Request) {

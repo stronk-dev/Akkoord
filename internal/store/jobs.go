@@ -1,0 +1,269 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Specs contain identifiers only. Local handlers load the source on demand.
+// Chapter is the stable id on the timeline, never a title or a filename.
+type JobSpec struct {
+	Workspace, Recording, Media int64
+	Kind, Chapter               string
+	Input                       JobInput
+}
+type JobInput struct {
+	By  int64 `json:"by,omitempty"`
+	Rev int64 `json:"rev,omitempty"`
+}
+type Job struct {
+	JobSpec
+	ID, Attempt, Failures, Result int64
+	State, RunnerID, Error        string
+}
+
+var ErrLease = errors.New("job lease lost")
+
+const MaxJobAttempts = 3
+const JobLease = time.Minute
+
+// Runner owns the worker side of a queue, including its identity and
+// capabilities. A remote implementation can use the same lease contract.
+type Runner interface {
+	Claim(context.Context) (Job, error)
+	Heartbeat(context.Context, Job) error
+	Complete(context.Context, Job, int64) error
+	Fail(context.Context, Job, string, bool) error
+}
+
+type LocalRunner struct {
+	Store *Store
+	Kinds []string
+	ID    string
+	Limit int
+}
+
+const jobColumns = `id, workspace_id, coalesce(recording_id,0), coalesce(media_id,0), kind, chapter, spec_json, state, runner_id, attempt, failures, result, error`
+
+func scanJob(row interface{ Scan(...any) error }) (Job, error) {
+	var j Job
+	var spec string
+	if err := row.Scan(&j.ID, &j.Workspace, &j.Recording, &j.Media, &j.Kind, &j.Chapter, &spec, &j.State, &j.RunnerID, &j.Attempt, &j.Failures, &j.Result, &j.Error); err != nil {
+		return j, err
+	}
+	return j, json.Unmarshal([]byte(spec), &j.Input)
+}
+
+// EnqueueJob folds duplicate requests, even during execution. An explicit
+// export or a newer selection may replace a finished job. Derivation scans
+// must never renew an exhausted retry budget. Attempts only increase.
+func (s *Store) EnqueueJob(ctx context.Context, spec JobSpec) (Job, error) {
+	b, err := json.Marshal(spec.Input)
+	if err != nil {
+		return Job{}, err
+	}
+	now := nowMS()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Job{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,media_id,kind,chapter,spec_json,created_at,updated_at)
+ SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM recordings WHERE workspace_id=?1 AND id=?2)
+ OR EXISTS(SELECT 1 FROM media WHERE workspace_id=?1 AND id=?3)
+ ON CONFLICT DO UPDATE SET state='queued',spec_json=excluded.spec_json,runner_id='',lease_until=0,not_before=0,
+ result=0,error='',failures=0,created_at=excluded.created_at,updated_at=excluded.updated_at
+ WHERE jobs.workspace_id=excluded.workspace_id AND (
+ (jobs.state IN ('failed','done') AND ?) OR
+ coalesce(json_extract(excluded.spec_json,'$.rev'),0)>coalesce(json_extract(jobs.spec_json,'$.rev'),0))`,
+		spec.Workspace, nullable(spec.Recording), nullable(spec.Media), spec.Kind, spec.Chapter, string(b), now, now, spec.Input.By != 0)
+	if err != nil {
+		return Job{}, err
+	}
+	j, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE workspace_id=? AND recording_id IS ? AND media_id IS ? AND kind=? AND chapter=?`,
+		spec.Workspace, nullable(spec.Recording), nullable(spec.Media), spec.Kind, spec.Chapter))
+	if err != nil {
+		return j, err
+	}
+	return j, tx.Commit()
+}
+
+// A write first takes SQLite's writer lock. Expired attempts consume the
+// same retry budget as explicit failures. Each band gets a turn before the
+// last served band, then audio comes before video within a band.
+func (r LocalRunner) Claim(ctx context.Context) (Job, error) {
+	if len(r.Kinds) == 0 || r.ID == "" || r.Limit < 1 {
+		return Job{}, sql.ErrNoRows
+	}
+	tx, err := r.Store.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Job{}, err
+	}
+	defer tx.Rollback()
+	now := nowMS()
+	_, err = tx.ExecContext(ctx, `UPDATE jobs SET `+failJob+` WHERE state='leased' AND lease_until<=?1`, now, "lease expired", true, MaxJobAttempts)
+	if err != nil {
+		return Job{}, err
+	}
+	args := []any{now, r.ID, now + JobLease.Milliseconds(), r.Limit}
+	for _, kind := range r.Kinds {
+		args = append(args, kind)
+	}
+	kinds := strings.TrimSuffix(strings.Repeat("?,", len(r.Kinds)), ",")
+	j, err := scanJob(tx.QueryRowContext(ctx, `UPDATE jobs SET state='leased',runner_id=?2,lease_until=?3,
+ updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs)
+ WHERE id=(
+ SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
+ AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2)<?4
+ AND q.kind IN (`+kinds+`)
+ ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
+ q.media_id IS NOT NULL, q.created_at,q.id LIMIT 1) RETURNING `+jobColumns, args...))
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return j, err
+	}
+	if e := tx.Commit(); e != nil {
+		return Job{}, e
+	}
+	return j, err
+}
+
+const failJob = `updated_at=?1,error=?2,lease_until=0,failures=failures+1,
+ state=CASE WHEN ?3 AND failures+1<?4 THEN 'queued' ELSE 'failed' END,
+ not_before=?1+1000*(1<<failures)`
+
+func (r LocalRunner) finish(ctx context.Context, j Job, set string, args ...any) error {
+	args = append([]any{nowMS()}, args...)
+	args = append(args, j.ID, j.Attempt, r.ID)
+	res, err := r.Store.DB.ExecContext(ctx, `UPDATE jobs SET `+set+` WHERE id=? AND attempt=? AND runner_id=? AND state='leased' AND lease_until>?1`, args...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrLease
+	}
+	return nil
+}
+func (r LocalRunner) Heartbeat(ctx context.Context, j Job) error {
+	return r.finish(ctx, j, `updated_at=?1,lease_until=?1+?2`, JobLease.Milliseconds())
+}
+func (r LocalRunner) Complete(ctx context.Context, j Job, result int64) error {
+	return r.finish(ctx, j, `updated_at=?1,result=?2,state='done',lease_until=0`, result)
+}
+func (r LocalRunner) Fail(ctx context.Context, j Job, msg string, retry bool) error {
+	return r.finish(ctx, j, failJob, msg, retry, MaxJobAttempts)
+}
+
+type leaseKey struct{}
+
+func WithLease(ctx context.Context, j Job) context.Context {
+	return context.WithValue(ctx, leaseKey{}, j)
+}
+
+// checkLease runs inside the transaction that installs an output. A lease
+// superseded during encoding cannot publish files, rows or stale revisions.
+// Browser uploads share some of these writes and have no worker context.
+func checkLease(ctx context.Context, tx *sql.Tx) error {
+	j, ok := ctx.Value(leaseKey{}).(Job)
+	if !ok {
+		return nil
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE jobs SET updated_at=? WHERE id=? AND attempt=? AND runner_id=? AND state='leased'
+ AND lease_until>?1 AND (?=0 OR EXISTS(SELECT 1 FROM recordings r WHERE r.id=jobs.recording_id AND r.rev=?5))`,
+		nowMS(), j.ID, j.Attempt, j.RunnerID, j.Input.Rev)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrLease
+	}
+	return nil
+}
+
+func CommitJobOutput(ctx context.Context, db *sql.DB, apply func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := checkLease(ctx, tx); err != nil {
+		return err
+	}
+	if err := apply(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) RecordingJobs(ctx context.Context, id, after int64) ([]Job, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE recording_id=? AND (updated_at>=? OR state IN ('queued','leased')) ORDER BY id`, id, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var js []Job
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		js = append(js, j)
+	}
+	return js, rows.Err()
+}
+
+// AdminJob deliberately omits the subject, its title, paths, editor and
+// even its error (ffmpeg diagnostics can identify a private recording).
+type AdminJob struct {
+	ID      int64  `json:"id"`
+	Band    string `json:"band"`
+	Kind    string `json:"kind"`
+	State   string `json:"state"`
+	Since   int64  `json:"since"`
+	Attempt int64  `json:"attempt"`
+	Retry   bool   `json:"retry"`
+}
+
+func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt
+ FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
+ ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	js := []AdminJob{}
+	for rows.Next() {
+		var j AdminJob
+		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt); err != nil {
+			return nil, err
+		}
+		js = append(js, j)
+	}
+	return js, rows.Err()
+}
+
+func (s *Store) RetryJob(ctx context.Context, id int64, a Actor, kinds []string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var kind string
+		err := tx.QueryRowContext(ctx, `UPDATE jobs SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?
+ WHERE id=? AND state='failed' AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
+ EXISTS(SELECT 1 FROM recordings WHERE id=jobs.recording_id AND rev=json_extract(jobs.spec_json,'$.rev')))
+ RETURNING kind`, nowMS(), id).Scan(&kind)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrStale
+		}
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(kinds, kind) {
+			return ErrStale
+		}
+		return s.logTx(ctx, tx, a, "job_retry", strconv.FormatInt(id, 10), kind)
+	})
+}

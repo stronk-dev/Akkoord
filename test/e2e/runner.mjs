@@ -34,6 +34,7 @@ const JOBS = {
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
   play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
+  jobs:           { est: 9, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },
   recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },
