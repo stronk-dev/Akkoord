@@ -92,6 +92,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
 	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
+	o.json("jamvergelijkingen.json", x.Docs["jam_comparisons"])
 	o.json("tips.json", map[string]any{"schakelaar": first(x.Docs["moment_switch"]), "getoond": x.Docs["moment_cards"], "niet_nu": x.Docs["moment_mutes"]})
 	if err := o.close(); err != nil {
 		slog.Error("my export", "account", m.Account, "err", err)
@@ -133,6 +134,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        je eigen lijst op de Muzikantkaart (titel en
                        artiest). Uitkomsten van vergelijkingen worden
                        nergens bewaard.
+  jamvergelijkingen.json
+                       het nummer van de jam en het tijdstip waarop de
+                       wachttijd van een uur inging.
   tips.json            "Tips op het juiste moment": of de schakelaar aan
                        staat, welke tips je kreeg en wat je ermee deed, en
                        welke soorten je met Niet nu stilzette.

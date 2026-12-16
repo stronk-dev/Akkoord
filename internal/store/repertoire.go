@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,8 +17,8 @@ import (
 // Decision 2, docs/discovery/06 §2.4): a band sees what fraction of a song
 // list a candidate knows ("kent 9 van de 14"), never which songs.
 //
-//   - Opt-in per band (Bandinstellingen, a lid): "Repertoire-overlap tonen
-//     bij invallers en het prikbord". Off by default. On, the band's song
+//   - Opt-in per band (Bandinstellingen, a lid): "Overlap tonen bij
+//     invallers, prikbord en jams". Off by default. On, the band's song
 //     titles plus artists are compared on this server, normalised (case,
 //     accents, punctuation, a leading "The", bracketed suffixes like
 //     "(Live)", "feat. …"); never lyrics, chords or sheets. Only a band
@@ -320,18 +321,36 @@ func (s *Store) tuneSnap(ctx context.Context, acct int64) map[string]bool {
 	return out
 }
 
-// knownKeys: what acct knows, as seen from asking band ask.
-func (s *Store) knownKeys(ctx context.Context, acct, ask int64) map[string]bool {
+// comparisonBands loads each eligible band once per comparison, even if it
+// contributes songs to both the musician's list and the jam.
+func (s *Store) comparisonBands(ctx context.Context, host int64) func(int64) map[int64]snapRow {
+	snapshots := map[int64]map[int64]snapRow{}
+	return func(ws int64) map[int64]snapRow {
+		if _, ok := snapshots[ws]; !ok {
+			blocked, err := s.blocked(ctx, host, ws)
+			if err != nil || blocked {
+				snapshots[ws] = nil
+			} else {
+				snapshots[ws] = s.bandSnap(ctx, ws)
+			}
+		}
+		return snapshots[ws]
+	}
+}
+
+// knownKeys excludes the asking band when answering about a candidate.
+// A musician asking about themselves at a jam can count their own band.
+func (s *Store) knownKeys(ctx context.Context, acct, exclude int64, snapshot func(int64) map[int64]snapRow) map[string]bool {
+	ms, err := s.AccountMembers(ctx, acct)
+	if err != nil {
+		return nil
+	}
 	known := s.tuneSnap(ctx, acct)
-	ms, _ := s.AccountMembers(ctx, acct)
 	for _, m := range ms {
-		if !Full(m.Tier) || m.Workspace.ID == ask {
+		if !Full(m.Tier) || m.Workspace.ID == exclude {
 			continue
 		}
-		if bl, _ := s.blocked(ctx, ask, m.Workspace.ID); bl {
-			continue
-		}
-		for _, r := range s.bandSnap(ctx, m.Workspace.ID) {
+		for _, r := range snapshot(m.Workspace.ID) {
 			if r.key != "" {
 				known[r.key] = true
 			}
@@ -449,7 +468,7 @@ func (a *RepAsk) Knows(ctx context.Context, acct int64) *Knows {
 	if a == nil || acct == 0 || a.s.MinorAccount(ctx, acct) {
 		return nil
 	}
-	known := a.s.knownKeys(ctx, acct, a.ws)
+	known := a.s.knownKeys(ctx, acct, a.ws, a.s.comparisonBands(ctx, a.ws))
 	if len(known) < RepertoireMinOverlap {
 		return nil
 	}
@@ -595,4 +614,79 @@ func (s *Store) DeleteTune(ctx context.Context, acct, id int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// JamKnows is private to the musician viewing an insider-only pool. Unlike
+// the candidate answers, nobody is asking about somebody else's repertoire.
+// The host's own playing members may count that band's opted-in songs too.
+func (s *Store) JamKnows(ctx context.Context, e SceneEvent, viewer Member, pool []PoolItem) *Knows {
+	acct := viewer.Account
+	if e.Kind != "jam" || acct == 0 || !Full(viewer.Tier) || len(pool) < RepertoireMinList ||
+		s.MinorAccount(ctx, acct) || !s.RepertoireOn(ctx, e.Band) {
+		return nil
+	}
+	if ok, _ := s.BandAgeOK(ctx, e.Band); !ok {
+		return nil
+	}
+	// Pool returns entries in id order. Pending suggestions and vote changes
+	// cannot influence the denominator or spend a comparison.
+	var songs []PoolItem
+	h := sha256.New()
+	for _, p := range pool {
+		if !p.Added {
+			continue
+		}
+		songs = append(songs, p)
+		fmt.Fprintf(h, "%d/%d/%d/%t;", p.ID, p.ws, p.song, p.Original)
+	}
+	if len(songs) < RepertoireMinList || !s.allowJamPool(ctx, e.ID, acct, h.Sum(nil)) {
+		return nil
+	}
+
+	// Bare titles and originals count towards pool size only.
+	snapshot := s.comparisonBands(ctx, e.Band)
+	known := s.knownKeys(ctx, acct, 0, snapshot)
+	if len(known) < RepertoireMinOverlap {
+		return nil
+	}
+	matched := 0
+	distinct := map[string]bool{}
+	for _, p := range songs {
+		if p.Original || p.song == 0 {
+			continue
+		}
+		if key := snapshot(p.ws)[p.song].key; key != "" && known[key] {
+			matched++
+			distinct[key] = true
+		}
+	}
+	if len(distinct) < RepertoireMinOverlap {
+		return nil
+	}
+	return &Knows{Known: matched, Of: len(songs)}
+}
+
+// The same question can be reopened. Suppress changed lists until the
+// hour expires, including after a restart. No stale score is ever shown.
+// The conditional upsert serializes concurrent first reads.
+func (s *Store) allowJamPool(ctx context.Context, event, acct int64, hash []byte) bool {
+	now := s.clock()
+	var current []byte
+	var at int64
+	err := s.DB.QueryRowContext(ctx, `SELECT fingerprint,at FROM jam_comparisons WHERE event_id=? AND account_id=?`, event, acct).Scan(&current, &at)
+	if err == nil && at > now-3600 {
+		return slices.Equal(current, hash)
+	}
+	if err != nil && err != sql.ErrNoRows {
+		return false
+	}
+	err = s.DB.QueryRowContext(ctx, `INSERT INTO jam_comparisons(event_id,account_id,fingerprint,at) VALUES (?,?,?,?)
+ ON CONFLICT(event_id,account_id) DO UPDATE SET fingerprint=excluded.fingerprint,at=excluded.at
+ WHERE jam_comparisons.at<=excluded.at-3600 RETURNING fingerprint`, event, acct, hash, now).Scan(&current)
+	if err == sql.ErrNoRows {
+		err = s.DB.QueryRowContext(ctx, `SELECT fingerprint FROM jam_comparisons WHERE event_id=? AND account_id=?`, event, acct).Scan(&current)
+	} else if err == nil {
+		s.DB.ExecContext(ctx, `DELETE FROM jam_comparisons WHERE at<=?`, now-3600)
+	}
+	return err == nil && slices.Equal(current, hash)
 }

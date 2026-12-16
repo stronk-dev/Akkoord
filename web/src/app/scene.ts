@@ -1,3 +1,5 @@
+import { knowsText } from './reppure.ts';
+import type { Knows } from './repertoire.ts';
 import { viewSwitch } from './regionmap.ts';
 import { eventPath } from './destinations.ts';
 // The scene (the Scene rail item, sceneview.ts): the hub agenda of events bands share beyond
@@ -36,7 +38,7 @@ interface Take { song?: string; publisher?: string; linked?: boolean; id: number
 interface Page {
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
   can_play: boolean; mine?: RSVP; going: Record<string, number>; waitlist: number; people: Person[]; rsvps?: RSVP[];
-  instruments?: Inst[]; pool?: Pool[]; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
+  instruments?: Inst[]; pool?: Pool[]; pool_knows?: Knows; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
   samen?: Samen; // "Nog eens samen spelen?" (samen.ts): players, from the day after
   public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
   // The jam-oproep (invaller.ts), the acting host only: what was called, what may be, the weekly dates.
@@ -62,6 +64,7 @@ const CSS = `
 .scsec{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);display:grid;gap:8px}
 .scsec h3{margin:0;font-size:15px;display:flex;gap:6px;align-items:center}
 .scppl{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.scsec .scpoolhead{flex-wrap:wrap;gap:6px 10px}.scpoolhead .scmine{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:500;color:var(--mut)}.scmine .ic{width:14px;height:14px}
 .scpool{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .scpool li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .scpool li .grow{flex:1;min-width:140px}
@@ -266,7 +269,8 @@ function poolHtml(p: Page) {
       ${p.acting ? `${x.added ? '' : `<button class="sm pri" data-sc="take" data-id="${x.id}">In de pool</button>`}
         ${x.from_host ? `<label class="small"><input type="checkbox" data-sc="orig" data-id="${x.id}"${x.original ? ' checked' : ''}> eigen nummer</label>` : ''}
         <button class="sm" data-sc="drop" data-id="${x.id}" aria-label="Uit de pool">${icon('x')}</button>` : ''}</li>`;
-  return `<section class="scsec" id="scPool"><h3>${icon('list')} Nummers</h3>
+  return `<section class="scsec" id="scPool"><h3 class="scpoolhead">${icon('list')} Nummers
+    ${p.pool_knows ? `<span class="scmine" data-tip="Alleen jij ziet dit. Gebaseerd op je bands en Nummers die ik ken.">${icon('lock')} Je ${knowsText(p.pool_knows)}</span>` : ''}</h3>
     <p class="small">Akkoorden en scat: de tekst blijft bij de band.${p.lyrics_now ? ' Van eigen nummers van de host deelt die vanavond de tekst met wie meespeelt.' : ''}${voter ? ` Je hebt 3 stemmen; nog ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ' Stemmen is gesloten.' : ''}</p>
     <ul class="scpool">${pool.map(item).join('') || '<li class="small">Nog geen nummers.</li>'}</ul>
     ${voter || p.acting ? `<form id="scSuggest" class="row">

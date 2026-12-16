@@ -1,7 +1,6 @@
 // Repertoire answers (DESIGN §10.12, UX §4y, docs/DISCOVERY.md §2 item 4):
 //
-//   - Bandinstellingen: "Repertoire-overlap tonen bij invallers en het
-//     prikbord", a lid switches it (bandRepertoire).
+//   - Bandinstellingen: "Overlap tonen bij invallers, prikbord en jams", a lid switches it (bandRepertoire).
 //   - Ik → Muzikantkaart: "Nummers die ik ken", a private list (tunebook).
 //   - The fraction next to a name (knowsHint): invaller results ("kent 9 van
 //     de 14"), prikbord reactions and samen spelen ("kent 9 van jullie 40").
@@ -94,12 +93,13 @@ export async function bandRepertoire(el: HTMLElement) {
   el.innerHTML = `<section class="rpsec flat" id="rpBand" aria-labelledby="rpBandH">
     <h3 id="rpBandH">Repertoire-overlap</h3>
     <p class="rplead">Zoeken jullie een invaller of reageert iemand op jullie prikbordbericht, dan zie je hoeveel van jullie nummers die persoon kent: <i>kent 9 van de 14</i>. Alleen het getal, nooit welke nummers. Standaard staat dit uit.</p>
-    <label class="rpsw${lid ? '' : ' dim'}"><span><b>Repertoire-overlap tonen bij invallers en het prikbord</b><span class="small">${lid ? 'Geldt voor de hele band.' : 'Een lid zet dit aan of uit.'}</span></span>
-      <input type="checkbox" class="rptg" role="switch" id="rpOn"${i.on ? ' checked' : ''}${lid ? '' : ' disabled'} aria-label="Repertoire-overlap tonen bij invallers en het prikbord"></label>
+    <label class="rpsw${lid ? '' : ' dim'}"><span><b>Overlap tonen bij invallers, prikbord en jams</b><span class="small">${lid ? 'Geldt voor de hele band.' : 'Een lid zet dit aan of uit.'}</span></span>
+      <input type="checkbox" class="rptg" role="switch" id="rpOn"${i.on ? ' checked' : ''}${lid ? '' : ' disabled'} aria-label="Overlap tonen bij invallers, prikbord en jams"></label>
     <ul class="rpfacts">
       <li>${icon('check')}<span>Akkoord vergelijkt de <b>titel en artiest</b> van jullie nummers, alleen op deze server. Hoofdletters, accenten, leestekens en “The” tellen niet.</span></li>
       <li class="no">${icon('lock')}<span>Nooit songteksten, akkoorden of grepen, en nooit welke nummers het zijn of van welke band.</span></li>
       <li class="no">${icon('lock')}<span>Eigen nummers (zonder artiest, of met jullie bandnaam als artiest) tellen buiten jullie band nooit mee.</span></li>
+      <li>${icon('lock')}<span>Bij jullie open jams ziet elke speler hoeveel nummers die zelf kent. Alleen covers van bands die dit aanzetten kunnen een match geven. Verandert de lijst? Dan kan het een uur duren voor je het getal weer ziet.</span></li>
       <li>${icon('users')}<span>Andersom tellen jullie nummers mee voor wat jullie leden en invallers kennen, als een andere band die dit ook aanzette naar hen kijkt.</span></li>
     </ul>
     ${i.on ? `<div class="rpstat" id="rpStat"><div><b>${i.songs}</b><span>actieve nummers</span></div><div><b>${i.songs - i.originals}</b><span>covers</span></div><div><b>${i.originals}</b><span>eigen nummers</span></div></div>
