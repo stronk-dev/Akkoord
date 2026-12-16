@@ -315,7 +315,7 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 .edtools button,.edtools select{padding:3px 9px;font-size:13px;min-height:32px;display:inline-flex;align-items:center;gap:5px}
 .edwrap{position:relative;flex:1;min-height:0}
 textarea#src,#srcHl{position:absolute;inset:0;margin:0;width:100%;height:100%;border:0;padding:12px 14px;font:13.5px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;tab-size:4;white-space:pre;overflow:auto;letter-spacing:0}
-textarea#src{resize:none;background:transparent;color:transparent;caret-color:var(--ink);z-index:1}textarea#src.on-chord{cursor:pointer}
+textarea#src{resize:none;background:transparent;color:transparent;caret-color:var(--ink);z-index:1}textarea#src.on-chord{cursor:pointer}textarea#src.on-bar{cursor:ew-resize}textarea#src.on-head{cursor:ns-resize}
 textarea#src::selection{background:color-mix(in srgb,var(--acc) 30%,transparent);color:transparent}
 textarea#src[readonly]{caret-color:transparent}
 #srcHl{overflow:hidden;background:var(--bg);color:var(--ink);pointer-events:none}
@@ -323,11 +323,18 @@ textarea#src[readonly]{caret-color:transparent}
 #srcHl .h-s{color:var(--sup,#7a5cff);font-weight:700}
 #srcHl .h-k{color:var(--mut)}#srcHl .h-v{color:var(--ink);font-weight:600}
 #srcHl .h-n{color:light-dark(#2f5fa7,#93baff);background:#2f5fa714}#srcHl .h-t{color:var(--mut)}#srcHl .h-g{color:var(--mut)}#srcHl .h-x{text-decoration:wavy underline var(--acc)}
+#srcHl .h-b{color:var(--mut);font-weight:700}
+#srcHl .h-b.h-hot,#srcHl .h-s.h-hot{position:relative;color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:3px}
+#srcHl .h-b.h-hot::after{content:"";position:absolute;left:50%;top:-.4em;width:.6em;height:.3em;margin-left:-.3em;background:radial-gradient(currentColor 35%,transparent 40%) 0 0/.2em .15em}
+#srcHl .h-s.h-hot::before{content:"";position:absolute;left:-.8em;top:50%;width:.45em;height:.9em;margin-top:-.45em;background:radial-gradient(currentColor 35%,transparent 40%) 0 0/.22em .22em;opacity:.8}
+#srcHl .h-drag{opacity:.45}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #srcHl .h-a{background:linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text)))}
 .edtools #edFollow[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .ed-ghost{position:fixed;z-index:50;pointer-events:none;white-space:pre;color:var(--editor-chord,var(--accent-text));font-weight:var(--ak-chord-w,700);border-left:1.5px solid var(--editor-chord,var(--accent-text));padding-left:0;background:color-mix(in srgb,var(--acc) 12%,transparent);border-radius:0 3px 3px 0}
 body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none}
+#akSecGo.ed span{left:auto;right:0;bottom:auto;top:.2em}
+.ed-ghost.ed-gbar{color:var(--acc);border:0;border-radius:0;background:linear-gradient(var(--acc),var(--acc)) 50% 0/2px 100% no-repeat}
 .edwarn{border-top:1px solid var(--line);padding:6px 12px;font-size:12.5px;color:var(--accent-text);max-height:5.5em;overflow:auto}
 .edwarn button{font-size:12px;padding:1px 6px;margin-left:4px}
 .pop{position:fixed;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);padding:8px;display:grid;gap:6px;max-width:260px;font-size:13px}

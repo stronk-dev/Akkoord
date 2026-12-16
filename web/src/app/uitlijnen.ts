@@ -4,7 +4,8 @@
 // its base) or the import preview. Every change goes through the host as new
 // plain text; the mode keeps its own undo/redo. See docs/ANCHORING.md §6.
 
-import { tokenize, isChordToken, bareToken } from '../song/chord.ts';
+import { tokenize, isChordToken, bareToken, isBarMark, type Token } from '../song/chord.ts';
+import { moveBarAt, snapBar, stepBarAt } from '../song/bars.ts';
 import { moveChord } from '../song/anchor.ts';
 import { syllables, snapCol, type Syl } from '../song/syllable.ts';
 import { editRow, stepChord, shiftLine, shiftSection, removeAt, renameChord, copyTargets, copySection, sectionOfRow, sectionsOf, songEnglish, type SectionRef } from '../song/realign.ts';
@@ -41,6 +42,7 @@ const CSS = `
 .alLine{position:relative;font-family:${MONO};font-size:28px;line-height:1.25;white-space:pre;width:max-content;min-width:100%;user-select:none;-webkit-user-select:none}
 .alChords{position:relative;height:1.45em}
 .alChip{position:absolute;top:0;font:inherit;font-weight:700;line-height:1.2;min-height:0;height:1.25em;padding:0 .12em 0 0;margin:0;border:0;border-left:3px solid var(--acc);margin-left:-3px;border-radius:0 .2em .2em 0;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc);cursor:grab;touch-action:none;white-space:pre}
+.alChip.bar{cursor:ew-resize;color:var(--mut);border-left-style:dotted}
 .alChip:hover{background:color-mix(in srgb,var(--acc) 22%,transparent)}
 .alChip.sel{background:var(--acc);color:#fff;outline:2px solid color-mix(in srgb,var(--acc) 40%,transparent);outline-offset:1px}
 .alChip.drag{cursor:grabbing;z-index:3;box-shadow:0 6px 18px #0003}
@@ -81,6 +83,7 @@ const CSS = `
 @media (pointer:coarse){#alignDlg .kbd{display:none}}@media (pointer:fine){#alignDlg .touch{display:none}}
 @media (max-width:600px){dialog#alignDlg{inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:var(--safe-w);max-width:var(--safe-w);height:var(--safe-h);max-height:var(--safe-h);border-radius:0;margin:0}#alignDlg .grp{border-right:0}}
 `;
+const isBar = (t?: Token) => !!t && !t.chord && isBarMark(t.text);
 let cssDone = false;
 function css() { if (cssDone) return; cssDone = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
@@ -151,8 +154,15 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
   const doUndo = () => back(undo, redo, 'before');
   const doRedo = () => back(redo, undo, 'after');
 
+  // A bar line chip moves like a bar on the sheet (bars.ts): to the gap before a word or a syllable, never pushing a chord off its syllable.
   const moveTo = (t: number, col: number) => {
     const c = cur(); if (!c) return;
+    if (isBar(tokenize(c.p.chords)[t])) {
+      const m = moveBarAt(host.text(), c.p.row, t, col);
+      if (!m) { say('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.'); return }
+      commit(m.text); sel = m.tok; draw();
+      return;
+    }
     let landed = -1;
     const next = editRow(host.text(), c.p.row, (ch, ly) => { const m = moveChord(ch, ly, t, col); landed = m.col; return [m.chords, m.lyric] });
     commit(next);
@@ -161,6 +171,12 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
   const step = (dir: 1 | -1, unit: 'syl' | 'char') => {
     const c = cur(); if (!c) return;
     const before = tokenize(c.p.chords)[sel]?.text;
+    if (isBar(tokenize(c.p.chords)[sel])) {
+      const m = stepBarAt(host.text(), c.p.row, sel, dir, unit, en());
+      if (!m) { say(dir < 0 ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.'); return }
+      commit(m.text); sel = m.tok; draw();
+      return;
+    }
     commit(editRow(host.text(), c.p.row, (ch, ly) => stepChord(ch, ly, sel, dir, unit, en())), dir < 0 ? 'Begin van de regel bereikt.' : '');
     const toks = tokenize(cur()!.p.chords);
     if (toks[sel]?.text !== before) sel = Math.max(0, toks.findIndex(x => x.text === before));
@@ -184,7 +200,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
       at = y.end;
     });
     ly += esc(p.lyric.slice(at)) + `<span class="alTrail" data-c="${p.lyric.replace(/\s+$/, '').length + 1}" data-tip="Na de laatste lettergreep"> </span>`;
-    const chips = toks.map((t, i) => `<button class="alChip${i === sel ? ' sel' : ''}${doubt.has(p.row) && t.chord ? ' doubt' : ''}" data-t="${i}" tabindex="${i === sel ? 0 : -1}" style="left:${t.col}ch" aria-label="Akkoord ${esc(t.text)}" ${ro ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
+    const chips = toks.map((t, i) => `<button class="alChip${isBar(t) ? ' bar' : ''}${i === sel ? ' sel' : ''}${doubt.has(p.row) && t.chord ? ' doubt' : ''}" data-t="${i}" tabindex="${i === sel ? 0 : -1}" style="left:${t.col}ch" aria-label="${isBar(t) ? 'Maatstreep' : 'Akkoord'} ${esc(t.text)}" ${ro ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
     const targets = copyTargets(host.text(), p.row);
     const name = s.name || 'Liedje';
     dlg.innerHTML = `<div class="alWrap">
@@ -244,7 +260,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     if (!drag.on && Math.abs(dx) < Math.max(5, cw * 0.4)) return;
     drag.on = true; drag.el.classList.add('drag');
     const raw = Math.max(0, drag.col0 + Math.round(dx / cw));
-    drag.to = e.altKey ? raw : snapCol(lyric(), raw, en());
+    drag.to = e.altKey ? raw : isBar(tokenize(cur()!.p.chords)[drag.tok]) ? snapBar(lyric(), raw, en()) : snapCol(lyric(), raw, en());
     drag.el.style.left = `${drag.to}ch`;
     mark(drag.to);
   });
