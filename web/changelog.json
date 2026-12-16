@@ -1,11 +1,30 @@
 [
   {
+    "id": "2026-12-16-serveridentiteit",
+    "date": "2026-12-16",
+    "title": "Een eigen sleutel voor elke server",
+    "items": [
+      "Elke Akkoord-server heeft nu een eigen digitale handtekening. Daarmee kan een apparaat straks controleren van welke server een opdracht komt.",
+      "Op de openbare serverpagina staan de publieke sleutel, de versie en de gegevens van de beheerder die al in Over Akkoord staan. Akkoord deelt geen bandgegevens met andere servers."
+    ]
+  },
+  {
+    "id": "2026-12-16-bandposter",
+    "date": "2026-12-16",
+    "title": "Een platenhoes voor je band",
+    "items": [
+      "Op je openbare bandpagina staat nu een platenhoes met jullie logo of initialen. Bezoekers kunnen meteen luisteren naar jullie nieuwste openbare opname en optredens in hun agenda zetten.",
+      "Ga naar Band → Profiel → Openbaar om de pagina te bekijken of de link te kopiëren. Jullie kiezen zelf wat iedereen mag zien. Aanhang komt er alleen bij op uitnodiging."
+    ]
+  },
+  {
     "id": "2026-12-16-zoeken-instellingen",
     "date": "2026-12-16",
     "title": "Zoeken vindt ook instellingen",
     "items": [
       "Typ in Zoeken bijvoorbeeld pedaal, bluetooth, podiumlicht of uitnodigen: je gaat meteen naar die pagina of instelling, en die licht even op.",
-      "Mijn agenda bleef op laden staan. Dat is opgelost."
+      "Mijn agenda bleef op laden staan. Dat is opgelost.",
+      "De kaart “… is uit de band” verscheen ook als iemand nog gewoon in de band zit, bijvoorbeeld na het opruimen van een tweede profiel. Dat gebeurt niet meer."
     ]
   },
   {

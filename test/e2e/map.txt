@@ -116,7 +116,9 @@ internal/store/admin.go         admin trust profile lineup datarights notify
 web/src/app/about.ts            about admin
 internal/server/about.go        about
 internal/store/about.go         about
-internal/version/**             about
+internal/version/**             about identity
+internal/fed/**                 identity
+internal/server/fed_test.go     identity
 web/notices.txt                 about
 web/contributors.txt            about
 web/changelog.json              about
@@ -341,6 +343,7 @@ internal/server/bandpage.go     profile social samenspelen
 internal/server/publicpage.go   profile
 internal/server/bandpage.go     profile social
 internal/server/publicpage.go   profile agenda
+internal/server/publicposter.go profile agenda
 internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile samenspelen
