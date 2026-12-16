@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-16-liedje-toevoegen",
+    "date": "2026-12-16",
+    "title": "Eén knop om een liedje toe te voegen",
+    "items": [
+      "Bovenaan de liedjeslijst staat nu één knop: + Liedje. Die zegt per keuze wat je ermee doet: Opzoeken (artiest en titel, eerst een voorbeeld), Leeg liedblad, Plakken of bestand (één liedje) en Hele map of zip (al je liedjes in één keer naar de band)."
+    ]
+  },
+  {
     "id": "2026-12-16-wie-waar",
     "date": "2026-12-16",
     "title": "Zien waar je band is",

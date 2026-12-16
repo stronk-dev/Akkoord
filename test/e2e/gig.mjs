@@ -22,8 +22,8 @@ try {
 
   // ---------- Verhuizen naar Akkoord: a zip ----------
   check(await A.ev(`return !document.getElementById('sBulk').hidden`), 'Verhuizen naar Akkoord on the Liedjes list');
-  await A.click('#sBulk');
-  check(await A.until(`return document.getElementById('bulkImport')?.open`), 'the dialog opens');
+  await A.click('#sAdd'); await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Hele map of zip')).click()`);
+  check(await A.until(`return document.getElementById('bulkImport')?.open`), 'song create: Hele map of zip opens Verhuizen naar Akkoord');
   // Build the zip in the page (zip.ts writes deflated entries) and hand it to the file input.
   const files = [
     { name: 'Charts/kade.onsong', data: fx('kade.onsong') }, { name: 'Charts/fiets.txt', data: fx('fiets.txt') },
