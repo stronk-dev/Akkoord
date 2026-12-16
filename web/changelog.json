@@ -9,6 +9,15 @@
     ]
   },
   {
+    "id": "2026-12-16-verwerking",
+    "date": "2026-12-16",
+    "title": "Opnames verder verwerken na een herstart",
+    "items": [
+      "Start de server opnieuw op terwijl hij een opname of video verwerkt? Akkoord pakt de taak vanzelf weer op. Als meerdere bands tegelijk iets laten verwerken, komen ze om de beurt aan bod.",
+      "Beheerders kunnen onder Beheer → Mededeling en server → Verwerking zien welke taken nog lopen en een mislukte taak opnieuw starten. Titels en bestanden blijven privé."
+    ]
+  },
+  {
     "id": "2026-12-16-offline-bibliotheek",
     "date": "2026-12-16",
     "title": "De hele liedjesbibliotheek offline",
