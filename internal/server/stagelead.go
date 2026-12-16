@@ -45,7 +45,7 @@ type stageAction struct {
 // count of activity in other bands. Unix microseconds fit JS integers.
 // Followers resync on reconnect and periodically, also after a dropped cue.
 func (s *server) lead(k stageKey, rev, member int64, client string, a stageAction, now time.Time) (stageCue, bool) {
-	l := &s.stage
+	l := &s.leads
 	l.Lock()
 	defer l.Unlock()
 	if l.leases == nil {
