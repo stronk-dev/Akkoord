@@ -94,8 +94,10 @@ function sideHtml() {
     ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
   const scene = sceneSide(route.kind === 'scene' || route.kind === 'sceneEvent'); // the hub agenda (scene.ts)
   const pleinen = pleinSide({ plein: route.kind === 'plein' ? route.id : 0, all: route.kind === 'pleinen' });
-  if (!full()) return `<h4>Kanalen</h4>${chanList}${scene}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), the scene, pleinen open to aanhang
-  return `<h4>Kanalen<span class="sp"></span><a class="sm btn" href="/overleg/nieuw" data-tip="Nieuw kanaal" aria-label="Nieuw kanaal">${icon('plus')}</a></h4>
+  const anyUnread = (counts?.unread ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length > 0;
+  const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="Alles gelezen" aria-label="Alles gelezen">${icon('check')}</button>` : '';
+  if (!full()) return `<h4>Kanalen<span class="sp"></span>${allRead}</h4>${chanList}${scene}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), the scene, pleinen open to aanhang
+  return `<h4>Kanalen<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="Nieuw kanaal" aria-label="Nieuw kanaal">${icon('plus')}</a></h4>
     ${chanList}
     <h4>Onderwerpen</h4>
     <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">Onderwerpen en voorstellen</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
@@ -355,6 +357,14 @@ async function click(e: MouseEvent) {
   if (!b || b.closest('.cv')) return;
   const id = +(b.dataset.id ?? 0);
   switch (b.dataset.a) {
+    case 'allread': {
+      const r = await api('POST', '/api/convs/seen');
+      if (!r.ok) return;
+      for (const c of [...chans, ...Object.values(spaceChans).flat()]) c.unread = 0;
+      await refreshTalk(); drawSide();
+      if (route.kind === 'topics') showTalk();
+      return;
+    }
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
     case 'rename': {
       const c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);

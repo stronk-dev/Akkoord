@@ -177,6 +177,23 @@ try {
   check(await B.until(`return [...document.querySelectorAll('#bTalk .tkarch li')].some(l=>l.textContent.includes('Overlegnummer'))`), 'archive: listed on the Band page');
   await B.ev(`document.querySelector('#bTalk .tkdone').open=true;[...document.querySelectorAll('#bTalk .tkarch li')].find(l=>l.textContent.includes('Overlegnummer')).querySelector('[data-restore]').click()`);
   check(await B.until(`return (await (await fetch('/api/songs')).json()).some(s=>s.id===${song.id})`), 'archive: Terughalen brings it back');
+  // Read is read: the bell's "Alles gelezen" also clears the channel's dot, and
+  // Overleg has its own "Alles gelezen" for messages without a notice.
+  const alg = (await call(B, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen').id;
+  await A.go('/overleg/onderwerpen');
+  await call(B, 'POST', `/api/convs/${alg}/messages`, { text: '@Anna kijk je even?' });
+  const chUnread = `const c=await (await fetch('/api/convs/counts')).json();return c.channels['${alg}']`;
+  check(await A.until(`return (${'async()=>{' + chUnread + '}'})().then(n=>n>0)`), 'read: the mention makes Algemeen unread');
+  await A.until(`return !!document.querySelector('#noticeBtn .nb')`);
+  await A.click('#noticeBtn');
+  await A.until(`return !!document.querySelector('#inspB [data-a=allread]')`);
+  await A.click('#inspB [data-a=allread]');
+  check(await A.until(`return (${'async()=>{' + chUnread + '}'})().then(n=>n===0)`), 'read: bell Alles gelezen also reads the channel');
+  check(await A.until(`return !document.querySelector('#noticeBtn .nb')&&!document.querySelector('#vTalk .tch[href$="/overleg/${alg}"] .udot')`), 'read: bell count and the channel dot gone');
+  await call(B, 'POST', `/api/convs/${alg}/messages`, { text: 'zonder vermelding' });
+  check(await A.until(`return !!document.querySelector('#tAllRead')`), 'read: Overleg offers Alles gelezen when something is unread');
+  await A.click('#tAllRead');
+  check(await A.until(`return (${'async()=>{' + chUnread + '}'})().then(n=>n===0)&&!document.querySelector('#tAllRead')&&!document.querySelector('[data-nav=overleg]').classList.contains('tkunread')`), 'read: Overleg Alles gelezen clears every dot');
   if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await B.ev(`document.getElementById('bTalk').scrollIntoView()`); await B.click('#bTalk .tkrow'); await B.until(`return !!document.querySelector('#inspB .tkh')`); await B.shot(process.env.SHOTS + '/band.png') }
 } catch (e) { finish(e) }
 finish();

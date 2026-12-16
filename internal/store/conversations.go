@@ -564,6 +564,32 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 	return out, err
 }
 
+// UnreadConvs lists the conversations with something unread for m: the
+// band's and those of its spaces (what TalkCounts counts).
+func (s *Store) UnreadConvs(ctx context.Context, m Member) ([]int64, error) {
+	filters := []ConvFilter{{}}
+	spaces, err := s.mySpaceIDs(ctx, m.Workspace.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, sp := range spaces {
+		filters = append(filters, ConvFilter{Space: sp})
+	}
+	var out []int64
+	for _, f := range filters {
+		cs, err := s.convs(ctx, m, f)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cs {
+			if c.Unread > 0 {
+				out = append(out, c.ID)
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) mySpaceIDs(ctx context.Context, ws int64) ([]int64, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT space_id FROM space_bands WHERE workspace_id = ? ORDER BY space_id`, ws)
 	if err != nil {

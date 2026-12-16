@@ -321,6 +321,38 @@ func TestPersonalAcrossBandsAndNotices(t *testing.T) {
 	if counts.Notices != 0 {
 		t.Fatalf("read in band 1, still unread in band 2: %d", counts.Notices)
 	}
+	// Reading the bell reads the conversation too (Overleg's dots): "Alles
+	// gelezen", then one notice by id.
+	var ch struct{ Channels map[string]int }
+	a.do("GET", "/api/b/"+s2+"/convs/counts", nil, &ch)
+	if ch.Channels[itoa(alg)] != 0 {
+		t.Fatalf("bell Alles gelezen left the channel unread: %+v", ch)
+	}
+	post(t, b, alg, map[string]any{"text": "@Anna en nu?"})
+	raw = nil
+	a.do("GET", "/api/b/"+s1+"/notices", nil, &raw)
+	nid := int64(raw[0]["id"].(float64))
+	a.do("POST", "/api/b/"+s1+"/notices/seen", map[string]any{"ids": []int64{nid}}, nil)
+	ch.Channels = nil
+	a.do("GET", "/api/b/"+s2+"/convs/counts", nil, &ch)
+	if ch.Channels[itoa(alg)] != 0 {
+		t.Fatalf("clicking the notice left the channel unread: %+v", ch)
+	}
+	// Overleg's own "Alles gelezen": a message without a mention (no notice).
+	post(t, b, alg, map[string]any{"text": "zonder vermelding"})
+	ch.Channels = nil
+	a.do("GET", "/api/b/"+s2+"/convs/counts", nil, &ch)
+	if ch.Channels[itoa(alg)] == 0 {
+		t.Fatalf("new message not unread: %+v", ch)
+	}
+	if code := a.do("POST", "/api/b/"+s2+"/convs/seen", nil, nil); code != 204 {
+		t.Fatalf("convs/seen = %d", code)
+	}
+	ch.Channels = nil
+	a.do("GET", "/api/b/"+s2+"/convs/counts", nil, &ch)
+	if ch.Channels[itoa(alg)] != 0 {
+		t.Fatalf("Overleg Alles gelezen left it unread: %+v", ch)
+	}
 	// The combined agenda: events of both bands, only for Anna.
 	a.do("POST", "/api/b/"+s1+"/planner/events", map[string]any{"day": "2027-03-14", "part": "avond", "kind": "repetitie"}, nil)
 	b.do("POST", "/api/planner/events", map[string]any{"day": "2027-03-14", "part": "avond", "kind": "optreden"}, nil)

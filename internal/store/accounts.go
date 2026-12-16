@@ -214,7 +214,18 @@ func (s *Store) AccountNotices(ctx context.Context, acct int64) ([]BandNotice, e
 // (ids; all when empty).
 func (s *Store) SeenAccountNotices(ctx context.Context, acct int64, ids []int64) error {
 	const mine = `member_id IN (SELECT id FROM members WHERE account_id = ?)`
+	// Reading a notice reads its conversation too (the Overleg dots), for the
+	// member the notice was for: before the notices are marked.
+	readConvs := func(where string, args ...any) error {
+		_, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at)
+			SELECT member_id, conversation_id, ? FROM notices WHERE read_at IS NULL AND conversation_id IS NOT NULL AND `+where+`
+			ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, append([]any{nowMS()}, args...)...)
+		return err
+	}
 	if len(ids) == 0 {
+		if err := readConvs(mine, acct); err != nil {
+			return err
+		}
 		if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET read_at = ? WHERE read_at IS NULL AND account_id = ?`, nowMS(), acct); err != nil {
 			return err
 		}
@@ -229,6 +240,9 @@ func (s *Store) SeenAccountNotices(ctx context.Context, acct int64, ids []int64)
 			continue
 		}
 		// The same message reached several of my members: read is read everywhere.
+		if err := readConvs(mine+` AND (id = ? OR message_id = (SELECT message_id FROM notices WHERE id = ? AND `+mine+`))`, acct, id, id, acct); err != nil {
+			return err
+		}
 		if _, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE read_at IS NULL AND `+mine+`
 			AND (id = ? OR message_id = (SELECT message_id FROM notices WHERE id = ? AND `+mine+`))`, nowMS(), acct, id, id, acct); err != nil {
 			return err
