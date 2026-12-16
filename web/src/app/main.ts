@@ -1,7 +1,7 @@
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -41,7 +41,7 @@ import { initBeheer, showBeheer } from './beheer.ts';
 import { initReport } from './report.ts';
 import { showAanvraag } from './aanvraag.ts';
 import { refusedText } from './badges.ts';
-import { initAbout, showOver, type OverTab } from './about.ts';
+import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route() {
   const p = here();
@@ -84,7 +84,7 @@ async function route() {
     if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('railMore').classList.toggle('on', ['oefenen','overleg','grepen','band'].includes(v));
+  $('railMore').classList.toggle('on', ['oefenen','overleg','grepen','band','ik'].includes(v));
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
@@ -125,9 +125,21 @@ function drawWho() {
   drawChip();
   if (me) rememberAvatars([me]);
   $('who').innerHTML = me
-    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="Mijn profiel, instellingen en account" aria-label="Ik: ${esc(me.name)} (menu)"><span class="whot"><span>${esc(me.name)}</span></span>${avatar(me, 30)}</button>`
-    : `<button id="whoBtn" aria-haspopup="menu" data-tip="Instellingen en account herstellen" aria-label="Niet aangemeld (menu)"><span class="whot"><span>Niet aangemeld</span></span><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></button>`;
+    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="Instellingen, probleem melden, wat is nieuw" aria-label="Ik: ${esc(me.name)} (menu)"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
+    : `<button id="whoBtn" aria-haspopup="menu" data-tip="Inloggen, instellingen, account herstellen" aria-label="Niet aangemeld (menu)"><span class="whot"><span>Niet aangemeld</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
+  // Ik in the rail: your own small picture. Signed out, Instellingen (per device) is what works.
+  const ik = $('railIk') as HTMLAnchorElement;
+  ik.querySelector('.railav')!.innerHTML = me ? avatar(me, 24) : icon('user');
+  ik.setAttribute('href', me ? '/ik' : '/ik/instellingen');
+  drawNewsDot();
 }
+// A Wat is nieuw entry this device has not seen: a dot on your picture (and in the menu).
+function drawNewsDot() {
+  const n = hasNews();
+  $('who').classList.toggle('news', n);
+  document.getElementById('whoBtn')?.setAttribute('aria-label', (app.me ? `Ik: ${app.me.name}` : 'Niet aangemeld') + (n ? ', iets nieuws' : '') + ' (menu)');
+}
+onNews(drawNewsDot);
 
 // ---------- links: /i/<token> (invite / device), /s/<token> (shared collectie), #ak2… (code) ----------
 function banner(textHtml: string, buttons: [string, () => void][], input = false) {
@@ -333,10 +345,13 @@ addEventListener('popstate', route);
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda' && a.dataset.nav !== 'ik');
-  menu(b, links.map(a => ({
-    label: [a.querySelector('svg')?.nextSibling?.textContent, a.querySelector('span:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!, lead: a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
-  })), 'Meer', 'end');
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda');
+  const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
+  // The band's work first; Ik (yours) apart at the bottom, as in the rail.
+  menu(b, links.flatMap((a): CtxItem[] => [...(a.dataset.nav === 'ik' ? ['-' as const] : []), {
+    label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
+    lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
+  }]), 'Meer', 'end');
 };
 $('logo').addEventListener('click', () => mascot('nod'));
 addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });

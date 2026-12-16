@@ -153,8 +153,17 @@ async function drawNieuw(body: HTMLElement) {
   if (entries[0]) markSeen(entries[0].id);
 }
 
+// ---------- the dot on your picture: a Wat is nieuw entry this device has not seen ----------
+let latest = '';
+const newsFns: (() => void)[] = [];
+/** A newer changelog entry than this device saw (never on a first visit, never signed out). */
+export const hasNews = () => { const s = stored(SEEN); return !!app.me && !!latest && !!s && s !== latest };
+export function onNews(f: () => void) { newsFns.push(f) }
+const newsChanged = () => { for (const f of newsFns) f() };
+
 function markSeen(id: string) {
   store(SEEN, id);
+  newsChanged();
   document.getElementById('newsCard')?.setAttribute('hidden', '');
 }
 
@@ -219,7 +228,9 @@ export function checkStatus() {
     bars();
     $('reloadBar').hidden = !mine || mine === '__BUILD__' || mine === r.j.build;
     if (r.j.news !== (log?.[0]?.id ?? r.j.news)) log = null; // a new changelog behind the same page
+    latest = r.j.news;
     await drawNews(r.j.news);
+    newsChanged();
   })();
   return checking;
 }
