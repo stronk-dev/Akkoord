@@ -544,8 +544,9 @@ func TestRecordingKeepAndArchive(t *testing.T) {
 		c.do("GET", "/api/recordings", nil, &l)
 		return l
 	}
-	if l := listed(a); len(l) != 1 || !l[0].Archived {
-		t.Fatalf("old recording not archived: %+v", l)
+	// Nothing archives by age (the archive is by hand: TestNightArchive).
+	if l := listed(a); len(l) != 1 || l[0].Archived {
+		t.Fatalf("an old recording is archived by age: %+v", l)
 	}
 	if code := b.do("PUT", path+"/keep", map[string]any{"kept": true}, nil); code != 404 {
 		t.Fatalf("keep a private round = %d, want 404", code)
@@ -557,18 +558,23 @@ func TestRecordingKeepAndArchive(t *testing.T) {
 	if code := b.do("PUT", path+"/keep", map[string]any{"kept": true}, nil); code != 200 {
 		t.Fatalf("keep = %d", code)
 	}
-	if l := listed(a); !l[0].Kept || l[0].Archived {
-		t.Fatalf("kept: %+v", l)
+	// Bewaard spares it when its night is archived: still listed, marked.
+	b.do("PUT", "/api/recordings/archive", map[string]any{"night": "n2020-01-01__0", "archived": true}, nil)
+	if l := listed(a); len(l) != 1 || !l[0].Kept || !l[0].Archived {
+		t.Fatalf("kept in an archived night: %+v", l)
 	}
 	a.do("PUT", path+"/keep", map[string]any{"kept": false}, nil)
+	if l := listed(a); len(l) != 0 {
+		t.Fatalf("not kept, its night archived: %+v", l)
+	}
 	a.do("GET", path, nil, &rec)
-	// A kept chapter (a keeper take) keeps the recording out of the archive too.
+	// A kept chapter (a keeper take) spares the recording too.
 	edit := map[string]any{"name": "Oud", "day": "2020-01-01", "state": "draft", "duration": 300, "rev": rec.Rev,
 		"chapters": []any{map[string]any{"start": 10, "end": 100, "title": "Een", "keep": true}}}
 	if code := a.do("PUT", path, edit, &rec); code != 200 || !rec.Chapters[0].Keep {
 		t.Fatalf("keep chapter = %d %+v", code, rec.Chapters)
 	}
-	if l := listed(b); l[0].Kept || l[0].Archived {
+	if l := listed(b); len(l) != 1 || l[0].Kept || !l[0].Archived {
 		t.Fatalf("kept chapter: %+v", l)
 	}
 }
