@@ -1,0 +1,804 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/scat"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Pleinen (docs/SOCIAL.md §6, DESIGN §10.4, UX "Pleinen"): signed-in
+// channels for the scene. The messages go through the normal conversation
+// endpoints (talk.go: /api/convs/{id}, /api/messages/{id}), which call into
+// this file for a plein's rules; what is plein-only lives here:
+//
+//	GET  /api/pleinen                          the pleinen I may see (+ my band's proposals, my prefs)
+//	POST /api/pleinen/propose {title, kind, region?, about?, audience}   a lid proposes one
+//	POST /api/pleinen/{id}/join {on}           join or leave (per person)
+//	PUT  /api/pleinen/{id}/slow {secs}         moderators
+//	PUT  /api/pleinen/{id}/moderators {members}  a lid of the owner band, or an admin
+//	POST /api/pleinen/{id}/messages/{msg}/hide {hide, reason}  moderators
+//	GET  /api/pleinen/{id}/log                 moderators
+//	GET  /api/pleinen/{id}/messages/{msg}/scat a song card: scat only
+//	GET  /api/pleinen/{id}/messages/{msg}/audio  a take card (a take in the hub)
+//	GET  /api/pleinen/prefs, PUT /api/pleinen/prefs   quiet hours, the weekly digest
+//	GET  /api/pleinen/digest                   "uit je pleinen" (joined, this week)
+//	GET  /api/pleinen/hubtakes                 my band's takes in the hub (the card picker)
+//	PUT  /api/recordings/{id}/hub {on}         a published take into the hub (uploader or lid)
+//
+// Admin (/beheer, admin.go's gate): GET/POST /api/admin/pleinen,
+// POST /api/admin/pleinen/{id} {approve, note}, PUT /api/admin/pleinen/{id},
+// GET /api/admin/pleinen/log.
+
+// pleinRegions: the fixed city-region list. Agent P's web/src/app/regions.ts
+// (Muzikantkaart) holds the same kind of list: dedupe when merging.
+var pleinRegions = []string{"Amsterdam", "Rotterdam", "Den Haag", "Utrecht", "Eindhoven", "Groningen", "Tilburg", "Almere", "Breda", "Nijmegen",
+	"Arnhem", "Haarlem", "Enschede", "Amersfoort", "Apeldoorn", "Den Bosch", "Zwolle", "Leiden", "Maastricht", "Leeuwarden", "Deventer", "Delft", "Alkmaar", "Middelburg"}
+
+// pleinSlow: the slow-mode steps a moderator can pick (seconds).
+var pleinSlow = []int{0, 30, 120, 600, 3600}
+
+const promoWeek = 7 * 24 * time.Hour
+
+func (s *server) pleinRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/pleinen", s.auth(s.listPleinen))
+	mux.Handle("POST /api/pleinen/propose", s.auth(s.proposePlein))
+	mux.Handle("GET /api/pleinen/prefs", s.auth(s.getPleinPrefs))
+	mux.Handle("PUT /api/pleinen/prefs", s.auth(s.putPleinPrefs))
+	mux.Handle("GET /api/pleinen/digest", s.auth(s.pleinDigest))
+	mux.Handle("GET /api/pleinen/hubtakes", s.auth(s.hubTakes))
+	mux.Handle("POST /api/pleinen/{id}/join", s.auth(s.joinPlein))
+	mux.Handle("PUT /api/pleinen/{id}/slow", s.auth(s.slowPlein))
+	mux.Handle("PUT /api/pleinen/{id}/moderators", s.auth(s.pleinModerators))
+	mux.Handle("GET /api/pleinen/{id}/log", s.auth(s.pleinLog))
+	mux.Handle("POST /api/pleinen/{id}/messages/{msg}/hide", s.auth(s.hidePleinMessage))
+	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/scat", s.auth(s.pleinScat))
+	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/audio", s.auth(s.pleinAudio))
+	mux.Handle("PUT /api/recordings/{id}/hub", s.auth(s.setHubTake))
+}
+
+// ---------- listing, joining, proposing ----------
+
+func (s *server) listPleinen(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	ps, err := s.st.Pleinen(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	mine := []store.Plein{}
+	if m.Tier == store.TierLid {
+		if mine, err = s.st.MyProposals(r.Context(), m.Workspace.ID); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"pleinen": ps, "proposals": mine, "regions": pleinRegions, "slow": pleinSlow,
+		"prefs": s.st.PleinPrefsOf(r.Context(), m.Account), "admin": s.st.IsAdmin(r.Context(), m.Account)})
+}
+
+func (s *server) joinPlein(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		On bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if err := s.st.JoinPlein(r.Context(), m, id, req.On); err != nil {
+		storeErr(w, err)
+		return
+	}
+	p, err := s.st.Plein(r.Context(), m, id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// pleinReq is what an admin seeds (owner: a band id) or a band proposes.
+type pleinReq struct {
+	Title    string `json:"title"`
+	Kind     string `json:"kind"`
+	Region   string `json:"region"`
+	About    string `json:"about"`
+	Audience string `json:"audience"`
+	Owner    int64  `json:"owner"`
+}
+
+// pleinIn cleans and checks a pleinReq.
+func pleinIn(w http.ResponseWriter, req pleinReq) (store.PleinIn, bool) {
+	in := store.PleinIn{Title: cleanName(req.Title, 60), Kind: req.Kind, Region: req.Region, About: cleanName(req.About, 280), Audience: req.Audience}
+	if in.Audience == "" {
+		in.Audience = store.AudienceMusicians
+	}
+	if in.Kind == "regio" {
+		if !slices.Contains(pleinRegions, in.Region) {
+			writeErr(w, http.StatusBadRequest, "region must be one of the list")
+			return in, false
+		}
+		if in.Title == "" {
+			in.Title = in.Region
+		}
+	} else {
+		in.Region = ""
+	}
+	if in.Title == "" || !slices.Contains(store.PleinKinds, in.Kind) || (in.Audience != store.AudienceMusicians && in.Audience != store.AudienceAll) {
+		writeErr(w, http.StatusBadRequest, "title, kind (regio, genre, instrument, onderwerp) and audience (muzikanten, iedereen) required")
+		return in, false
+	}
+	return in, true
+}
+
+// proposePlein: a lid proposes a plein for the band; an admin decides.
+func (s *server) proposePlein(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if err := s.mayReach(r.Context(), m.Account, 0, "channel-create"); err != nil {
+		trustErr(w, err)
+		return
+	}
+	var req pleinReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	in, ok := pleinIn(w, req)
+	if !ok {
+		return
+	}
+	p, err := s.st.CreatePlein(r.Context(), store.Actor{}, in, m.Workspace.ID, m, store.PleinProposed)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.adminChanged()
+	writeJSON(w, http.StatusCreated, p)
+}
+
+// trustErr answers a refusal of the trust layer (mayReach) in Dutch.
+func trustErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errProbation):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Nieuwe accounts kunnen dit pas na hun proeftijd.", "probation": true})
+	case errors.Is(err, errBlocked):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Dat kan niet.", "blocked": true})
+	case errors.Is(err, errMinor):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Dat kan niet voor accounts jonger dan 16.", "minor": true})
+	default:
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Dat kan niet."})
+	}
+}
+
+// ---------- moderation ----------
+
+// pleinFor loads plein {id} for the member (404 unless they may see it).
+func (s *server) pleinFor(w http.ResponseWriter, r *http.Request) (store.Plein, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return store.Plein{}, false
+	}
+	p, err := s.st.Plein(r.Context(), member(r), id)
+	if err != nil {
+		storeErr(w, err)
+		return p, false
+	}
+	return p, true
+}
+
+func (s *server) slowPlein(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Secs int `json:"secs"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !p.Moderator {
+		writeErr(w, http.StatusForbidden, "moderators only")
+		return
+	}
+	if !slices.Contains(pleinSlow, req.Secs) {
+		writeErr(w, http.StatusBadRequest, "secs must be 0, 30, 120, 600 or 3600")
+		return
+	}
+	if err := s.st.SetPleinSlow(r.Context(), s.actor(r), p.ID, req.Secs); err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.pingPleinList(r, p)
+	p.Slow = req.Secs
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) pleinModerators(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Members []int64 `json:"members"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !p.Manager {
+		writeErr(w, http.StatusForbidden, "a lid of the owner band")
+		return
+	}
+	if _, err := s.st.SetPleinModerators(r.Context(), s.actor(r), p.ID, req.Members); err != nil {
+		if errors.Is(err, store.ErrPlein) {
+			writeErr(w, http.StatusBadRequest, "1 to 3 members of the owner band")
+			return
+		}
+		storeErr(w, err)
+		return
+	}
+	s.pingPleinList(r, p)
+	out, err := s.st.Plein(r.Context(), member(r), p.ID)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) pleinLog(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return
+	}
+	if !p.Moderator {
+		writeErr(w, http.StatusForbidden, "moderators only")
+		return
+	}
+	l, err := s.st.PleinLog(r.Context(), p.ID, 200)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
+}
+
+// hidePleinMessage: {hide, reason}. A moderator hides a message; its author
+// sees the reason, everyone else that a moderator hid it.
+func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return
+	}
+	msg, err := strconv.ParseInt(r.PathValue("msg"), 10, 64)
+	if err != nil || msg <= 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var req struct {
+		Hide   *bool  `json:"hide"`
+		Reason string `json:"reason"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !p.Moderator {
+		writeErr(w, http.StatusForbidden, "moderators only")
+		return
+	}
+	hide := req.Hide == nil || *req.Hide
+	reason := cleanName(req.Reason, 200)
+	if hide && reason == "" {
+		writeErr(w, http.StatusBadRequest, "a reason, for the author")
+		return
+	}
+	if err := s.st.HidePleinMessage(r.Context(), s.actor(r), p.ID, msg, hide, reason); err != nil {
+		storeErr(w, err)
+		return
+	}
+	if c, err := s.st.Conv(r.Context(), member(r), p.Conv); err == nil {
+		s.pingConv(r, c)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------- prefs and the digest ----------
+
+func (s *server) getPleinPrefs(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.st.PleinPrefsOf(r.Context(), member(r).Account))
+}
+
+func (s *server) putPleinPrefs(w http.ResponseWriter, r *http.Request) {
+	var p store.PleinPrefs
+	if !readJSON(w, r, &p) {
+		return
+	}
+	if err := s.st.PutPleinPrefs(r.Context(), member(r).Account, p); err != nil {
+		writeErr(w, http.StatusBadRequest, "hours 0–23, tz in minutes")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.st.PleinPrefsOf(r.Context(), member(r).Account))
+}
+
+// pleinDigest: "uit je pleinen", when switched on (optional, off by default).
+func (s *server) pleinDigest(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if !s.st.PleinPrefsOf(r.Context(), m.Account).Digest {
+		writeJSON(w, http.StatusOK, map[string]any{"on": false, "pleinen": []any{}})
+		return
+	}
+	d, err := s.st.Digest(r.Context(), m, s.now())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"on": true, "pleinen": d})
+}
+
+// ---------- takes in the hub ----------
+
+// setHubTake: {on}. A published take goes "in de hub": from then on the
+// band may post it as a card in a plein. Its uploader or a lid.
+func (s *server) setHubTake(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.recording(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if req.On == nil || !rec.Take || rec.Visibility != "band" || rec.Parent != 0 {
+		writeErr(w, http.StatusBadRequest, "only a published take of the band")
+		return
+	}
+	if rec.Uploader != m.ID && m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "the uploader or a lid")
+		return
+	}
+	if err := s.st.SetHubTake(r.Context(), m.Workspace.ID, rec.ID, m.ID, *req.On); err != nil {
+		serverErr(w, err)
+		return
+	}
+	liveAudience(w, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"hub": *req.On})
+}
+
+// hubTakes: my band's takes in the hub, for the card picker.
+func (s *server) hubTakes(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out := []map[string]any{}
+	if !store.Full(m.Tier) {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	for _, id := range s.st.HubTakes(r.Context(), m.Workspace.ID) {
+		rec, err := s.st.Recording(r.Context(), m.Workspace.ID, id)
+		if err != nil || !hubShareable(rec) {
+			continue
+		}
+		out = append(out, map[string]any{"id": rec.ID, "title": rec.Name, "subtitle": rec.Subtitle, "day": rec.Day, "duration": rec.Duration})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func hubShareable(rec store.Recording) bool {
+	return rec.Take && rec.Visibility == "band" && rec.Parent == 0 && rec.State != "uploading"
+}
+
+// ---------- posting in a plein (called from talk.go) ----------
+
+var linkRe = regexp.MustCompile(`(?i)(https?://|www\.)\S`)
+
+// everyoneRe: no @iedereen (or its siblings) in a plein (04 §1 rule 5).
+var everyoneRe = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])@(iedereen|everyone|allen|alle|here|hier|channel|kanaal|plein)([^\p{L}\p{N}]|$)`)
+
+// pleinText checks text a member writes in a plein (post or edit): no
+// @iedereen, and links only for accounts past probation (mayReach "link").
+func (s *server) pleinText(w http.ResponseWriter, r *http.Request, text string) bool {
+	m := member(r)
+	if everyoneRe.MatchString(text) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Iedereen tegelijk noemen kan niet in een plein.", "everyone": true})
+		return false
+	}
+	if linkRe.MatchString(text) {
+		if err := s.mayReach(r.Context(), m.Account, 0, "link"); err != nil {
+			trustErr(w, err)
+			return false
+		}
+	}
+	return true
+}
+
+// postPlein: a new message in a plein. The rules: tier (the audience already
+// decided who can read it, wacht never gets here), the trust layer, as band
+// (lid only), slow mode (moderators exempt), cards (scat songs, takes in the
+// hub, the band's gigs as promo, one promo per band per week per plein).
+func (s *server) postPlein(w http.ResponseWriter, r *http.Request, c store.Conv, msg store.Message, card *cardIn, asBand bool) {
+	ctx, m := r.Context(), member(r)
+	p, err := s.st.Plein(ctx, m, c.Plein)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if err := s.mayReach(ctx, m.Account, 0, "post"); err != nil {
+		trustErr(w, err)
+		return
+	}
+	if !s.pleinText(w, r, msg.Body) {
+		return
+	}
+	if asBand && m.Tier != store.TierLid {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Alleen leden posten als band.", "as_band": true})
+		return
+	}
+	if p.Slow > 0 && !p.Moderator {
+		if last := s.st.LastPleinPost(ctx, c.ID, m.Account); last > 0 {
+			wait := time.Duration(p.Slow)*time.Second - s.now().Sub(time.UnixMilli(last))
+			if wait > 0 {
+				secs := int(wait.Seconds() + 0.999)
+				w.Header().Set("Retry-After", strconv.Itoa(secs))
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Langzame modus: even wachten.", "slow": p.Slow, "wait": secs})
+				return
+			}
+		}
+	}
+	if card != nil {
+		raw, promo, code, err := s.pleinCardRef(r, *card)
+		if err != nil {
+			writeJSON(w, code, map[string]any{"error": err.Error()})
+			return
+		}
+		if promo && s.st.PromoSince(ctx, c.ID, m.Workspace.ID, s.now().Add(-promoWeek).UnixMilli()) {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Eén promo per band per week in dit plein.", "promo": true})
+			return
+		}
+		msg.Card = raw
+	}
+	if !s.allowPost(w, m) {
+		return
+	}
+	msg.AsBand = asBand
+	out, err := s.st.AddMessage(ctx, m, msg)
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, "archived")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	people, _ := s.st.People(ctx, m, c)
+	s.pingNotices(r, s.st.NotifyPlein(ctx, m, c, out, people, s.now()))
+	s.pingConv(r, c)
+	ms := []store.Message{out}
+	s.cards(r, c, ms)
+	writeJSON(w, http.StatusCreated, ms[0])
+}
+
+// pleinCard is what a plein message stores for a card: the band's own row,
+// a random scat seed for a song (never sent), and whether it is promo.
+type pleinCard struct {
+	Kind  string `json:"kind"`
+	ID    int64  `json:"id"`
+	Band  int64  `json:"band"`
+	Seed  string `json:"seed,omitempty"`
+	Promo bool   `json:"promo,omitempty"`
+}
+
+var errPleinCard = errors.New("Die kaart kan niet in een plein.")
+
+// pleinCardRef checks a card for a plein: a song of the band (shown as scat),
+// a take the band put in the hub, or one of the band's gigs (promo). Aanhang
+// cards nothing. A take may be posted as promo too.
+func (s *server) pleinCardRef(r *http.Request, in cardIn) (json.RawMessage, bool, int, error) {
+	ctx, m := r.Context(), member(r)
+	if !store.Full(m.Tier) || in.ID <= 0 || in.Chapter != "" {
+		return nil, false, http.StatusBadRequest, errPleinCard
+	}
+	ws := m.Workspace.ID
+	pc := pleinCard{Kind: in.Kind, ID: in.ID, Band: ws}
+	switch in.Kind {
+	case "song":
+		if _, err := s.st.Song(ctx, ws, in.ID); err != nil {
+			return nil, false, http.StatusBadRequest, errPleinCard
+		}
+		pc.Seed = newSeed()
+	case "recording":
+		rec, err := s.st.Recording(ctx, ws, in.ID)
+		if err != nil || !hubShareable(rec) || !s.st.IsHubTake(ctx, ws, rec.ID) {
+			return nil, false, http.StatusBadRequest, errors.New("Alleen takes die je band in de hub zette.")
+		}
+		if ok, err := s.st.RecordingVisible(ctx, rec.ID, m); err != nil || !ok {
+			return nil, false, http.StatusBadRequest, errPleinCard
+		}
+		pc.Promo = in.Promo
+	case "event":
+		ev, err := s.st.Event(ctx, ws, in.ID)
+		if err != nil || ev.Kind != "optreden" {
+			return nil, false, http.StatusBadRequest, errors.New("Alleen optredens van je band.")
+		}
+		pc.Promo = true
+	default:
+		return nil, false, http.StatusBadRequest, errPleinCard
+	}
+	return jsonRaw(pc), pc.Promo, 0, nil
+}
+
+func newSeed() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// pleinCardOut: a card in a plein, for any viewer of it. A song: title,
+// artist, key, capo and a scat view; never its text. A take: title, day,
+// length and a plein-scoped audio stream, while it stays in the hub. A gig:
+// date, time, place and kind; never the band's notes, never an RSVP.
+func (s *server) pleinCardOut(r *http.Request, c store.Conv, msgID int64, raw json.RawMessage) map[string]any {
+	ctx, m := r.Context(), member(r)
+	var pc pleinCard
+	if json.Unmarshal(raw, &pc) != nil || pc.Band == 0 {
+		return gone("song")
+	}
+	base := "/api/pleinen/" + strconv.FormatInt(c.Plein, 10) + "/messages/" + strconv.FormatInt(msgID, 10)
+	var band string
+	s.st.DB.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id = ?`, pc.Band).Scan(&band)
+	mine := pc.Band == m.Workspace.ID && store.Full(m.Tier)
+	out := map[string]any{"kind": pc.Kind, "band": band, "promo": pc.Promo}
+	switch pc.Kind {
+	case "song":
+		d, err := s.st.Song(ctx, pc.Band, pc.ID)
+		if err != nil {
+			return gone(pc.Kind)
+		}
+		out["title"], out["artist"], out["key"], out["capo"], out["view"] = d.Title, d.Artist, d.Key, d.Capo, base+"/scat"
+		if mine {
+			out["href"] = "/liedjes/" + strconv.FormatInt(d.ID, 10)
+		}
+	case "recording":
+		rec, ok := s.hubRecording(ctx, pc)
+		if !ok {
+			return gone(pc.Kind)
+		}
+		out["title"], out["day"], out["duration"], out["take"], out["audio"] = rec.Name, rec.Day, rec.Duration, true, base+"/audio"
+		if rec.Subtitle != "" {
+			out["subtitle"] = rec.Subtitle
+		}
+		out["wave"] = miniWave(rec, 0, rec.Duration)
+	case "event":
+		ev, err := s.st.Event(ctx, pc.Band, pc.ID)
+		if err != nil || ev.Kind != "optreden" {
+			return gone(pc.Kind)
+		}
+		out["event_kind"], out["day"], out["part"], out["start"], out["place"] = ev.Kind, ev.Day, partLabel[ev.Part], ev.Start, ev.Place
+	default:
+		return gone(pc.Kind)
+	}
+	return out
+}
+
+// hubRecording: the take of a card, while it is still in the hub.
+func (s *server) hubRecording(ctx context.Context, pc pleinCard) (store.Recording, bool) {
+	rec, err := s.st.Recording(ctx, pc.Band, pc.ID)
+	if err != nil || !hubShareable(rec) || !s.st.IsHubTake(ctx, pc.Band, rec.ID) {
+		return store.Recording{}, false
+	}
+	return rec, true
+}
+
+// pleinMsgCard loads the card of message {msg} in plein {id} for the viewer.
+func (s *server) pleinMsgCard(w http.ResponseWriter, r *http.Request) (pleinCard, bool) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return pleinCard{}, false
+	}
+	msgID, err := strconv.ParseInt(r.PathValue("msg"), 10, 64)
+	if err != nil || msgID <= 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return pleinCard{}, false
+	}
+	msg, err := s.st.Message(r.Context(), member(r), msgID)
+	var pc pleinCard
+	if err != nil || msg.Conv != p.Conv || msg.Deleted || len(msg.Card) == 0 || json.Unmarshal(msg.Card, &pc) != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return pc, false
+	}
+	return pc, true
+}
+
+// pleinScat: a song card's view: scat (seeded per card, the seed never
+// leaves the server), chords and structure. Never the text (AGENTS rule 1).
+func (s *server) pleinScat(w http.ResponseWriter, r *http.Request) {
+	pc, ok := s.pleinMsgCard(w, r)
+	if !ok {
+		return
+	}
+	if pc.Kind != "song" || pc.Seed == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	d, err := s.st.Song(r.Context(), pc.Band, pc.ID)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	chords := []Grip{}
+	if d.Sheet != nil {
+		if c, ok := sheetOut(*d.Sheet)["chords"].([]Grip); ok {
+			chords = c
+		}
+	}
+	var band string
+	s.st.DB.QueryRowContext(r.Context(), `SELECT name FROM workspaces WHERE id = ?`, pc.Band).Scan(&band)
+	writeJSON(w, http.StatusOK, map[string]any{"kind": "scat", "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo,
+		"body": scat.Render(d.Body, scatSeed("plein\x00"+pc.Seed)), "chords": chords, "band": band})
+}
+
+// pleinAudio streams a take card while the take stays in the hub.
+func (s *server) pleinAudio(w http.ResponseWriter, r *http.Request) {
+	pc, ok := s.pleinMsgCard(w, r)
+	if !ok {
+		return
+	}
+	if pc.Kind != "recording" || s.recDir == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	rec, ok := s.hubRecording(r.Context(), pc)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "not in the hub anymore")
+		return
+	}
+	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "file missing")
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", rec.Mime)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
+}
+
+// ---------- live ----------
+
+// pingPlein tells everyone who may read the plein's conversation that it
+// changed. Only the topic and path travel (never who is in the audience).
+func (s *server) pingPlein(r *http.Request, c store.Conv) {
+	p, err := s.st.PleinByID(r.Context(), c.Plein)
+	if err != nil {
+		return
+	}
+	m := member(r)
+	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), Member: m.ID, Client: clientID(r)}
+	s.hub.publishMembers(s.st.PleinAudience(r.Context(), p.Audience), ev)
+}
+
+// pingPleinList: a plein's settings changed (or a new one opened).
+func (s *server) pingPleinList(r *http.Request, p store.Plein) {
+	s.hub.publishMembers(s.st.PleinAudience(r.Context(), p.Audience), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: clientID(r)})
+}
+
+// releaseHeld delivers held plein notices whose quiet hours are over.
+func (s *server) releaseHeld(r *http.Request) {
+	s.pingNotices(r, s.st.ReleaseHeld(r.Context(), s.now()))
+}
+
+// ---------- admin ----------
+
+func (s *server) adminPleinen(w http.ResponseWriter, r *http.Request) {
+	ps, err := s.st.AllPleinen(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"pleinen": ps, "regions": pleinRegions})
+}
+
+// adminCreatePlein: an admin seeds a plein. owner: a band id (default the
+// admin's own band); its first moderator is the admin there, else that band's first lid.
+func (s *server) adminCreatePlein(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	var req pleinReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	in, ok := pleinIn(w, req)
+	if !ok {
+		return
+	}
+	owner := req.Owner
+	if owner == 0 {
+		owner = m.Workspace.ID
+	}
+	p, err := s.st.CreatePlein(r.Context(), s.actor(r), in, owner, m, store.PleinOpen)
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.adminChanged()
+	s.pingPleinList(r, p)
+	writeJSON(w, http.StatusCreated, p)
+}
+
+func (s *server) adminDecidePlein(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Approve *bool  `json:"approve"`
+		Note    string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Approve == nil {
+		writeErr(w, http.StatusBadRequest, "approve required")
+		return
+	}
+	p, err := s.st.DecidePlein(r.Context(), s.actor(r), id, *req.Approve, cleanName(req.Note, 280))
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.adminChanged()
+	s.pingPleinList(r, p)
+	s.pingBandLids(r, p.OwnerID)
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) adminUpdatePlein(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Title    string `json:"title"`
+		About    string `json:"about"`
+		Audience string `json:"audience"`
+		State    string `json:"state"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	p, err := s.st.UpdatePlein(r.Context(), s.actor(r), id, store.PleinIn{Title: cleanName(req.Title, 60), About: cleanName(req.About, 280), Audience: req.Audience}, req.State)
+	if errors.Is(err, store.ErrPlein) {
+		writeErr(w, http.StatusBadRequest, "audience muzikanten or iedereen; state open or gesloten")
+		return
+	}
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.adminChanged()
+	s.pingPleinList(r, p)
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) adminPleinLog(w http.ResponseWriter, r *http.Request) {
+	l, err := s.st.PleinLog(r.Context(), 0, 300)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
+}

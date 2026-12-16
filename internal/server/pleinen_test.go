@@ -1,0 +1,447 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+type pleinRes struct {
+	ID         int64
+	Conv       int64
+	Title      string
+	Audience   string
+	State      string
+	Slow       int
+	Joined     bool
+	Unread     bool
+	Moderator  bool
+	Moderators []store.PleinPerson
+}
+
+type pleinMsg struct {
+	ID           int64
+	Author       int64
+	AuthorName   string `json:"author_name"`
+	Band         string
+	Body         string
+	AsBand       bool   `json:"as_band"`
+	Hidden       bool   `json:"hidden"`
+	HiddenReason string `json:"hidden_reason"`
+	Card         map[string]any
+}
+
+// bandOfClient: a client that speaks in one band (/api/b/{slug}/…).
+var bandOfClient = map[*client]string{}
+
+func ap(c *client, path string) string {
+	if p := bandOfClient[c]; p != "" {
+		return strings.Replace(path, "/api/", p+"/", 1)
+	}
+	return path
+}
+
+// raw: a GET's body as text (for "this must not appear anywhere" checks).
+func raw(t *testing.T, c *client, path string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest("GET", c.url+ap(c, path), nil)
+	res, err := c.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+func setTierDB(t *testing.T, st *store.Store, c *client, tier string) {
+	t.Helper()
+	if _, err := st.DB.Exec(`UPDATE members SET tier = ? WHERE id = ?`, tier, memberID(t, c)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func listPleinen(t *testing.T, c *client) []pleinRes {
+	t.Helper()
+	var out struct{ Pleinen []pleinRes }
+	want(t, c.do("GET", "/api/pleinen", nil, &out), 200)
+	return out.Pleinen
+}
+
+func seedPlein(t *testing.T, admin *client, title, kind, region, audience string) pleinRes {
+	t.Helper()
+	var p pleinRes
+	want(t, admin.do("POST", "/api/admin/pleinen", map[string]any{"title": title, "kind": kind, "region": region, "audience": audience}, &p), 201)
+	return p
+}
+
+func pleinPost(t *testing.T, c *client, conv int64, body map[string]any) (int, pleinMsg, map[string]any) {
+	t.Helper()
+	req, _ := json.Marshal(body)
+	hr, _ := http.NewRequest("POST", c.url+ap(c, "/api/convs/"+itoa(conv)+"/messages"), strings.NewReader(string(req)))
+	hr.Header.Set("Content-Type", "application/json")
+	hr.Header.Set("X-Akkoord", "1")
+	res, err := c.c.Do(hr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	var m pleinMsg
+	var any map[string]any
+	json.Unmarshal(b, &m)
+	json.Unmarshal(b, &any)
+	return res.StatusCode, m, any
+}
+
+func pleinMsgs(t *testing.T, c *client, conv int64) []pleinMsg {
+	t.Helper()
+	var out struct{ Messages []pleinMsg }
+	want(t, c.do("GET", ap(c, "/api/convs/"+itoa(conv)), nil, &out), 200)
+	return out.Messages
+}
+
+// Pleinen: the audience (aanhang only in iedereen pleinen, wacht nowhere),
+// speaking as "Naam · Band" or as the band without pictures or other bands,
+// scat-only song cards, one promo per band per week, slow mode, a moderator
+// hiding a message (the author sees why), proposals, and no counts anywhere.
+func TestPleinen(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	wolven, _ := st.CreateWorkspace(ctx, "De Wolven")
+	koper, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	geheim, _ := st.CreateWorkspace(ctx, "Geheime Band")
+	sanne := joined(t, ts, st, wolven, "Sanne")
+	lotte := joined(t, ts, st, wolven, "Lotte") // made aanhang below
+	inv := joined(t, ts, st, wolven, "Ivo")     // invaller
+	kees := joined(t, ts, st, koper, "Kees")    // admin
+	wacht := joined(t, ts, st, koper, "Wim")
+	setTierDB(t, st, lotte, store.TierAanhang)
+	setTierDB(t, st, inv, store.TierInvaller)
+	setTierDB(t, st, wacht, store.TierWacht)
+	makeAdmin(t, st, kees)
+	// Sanne is also in Geheime Band (same account): nobody may learn that.
+	if code := joinWith(t, sanne, st, geheim, "Sanne G"); code != 200 {
+		t.Fatalf("second band join = %d", code)
+	}
+	sw := "/api/b/" + slugOf(t, st, wolven)
+	bandOfClient[sanne] = sw
+	t.Cleanup(func() { delete(bandOfClient, sanne) })
+
+	// ---- admin seeds; non-admins cannot ----
+	if code := sanne.do("POST", "/api/admin/pleinen", map[string]any{"title": "X", "kind": "onderwerp", "audience": "iedereen"}, nil); code != 404 {
+		t.Fatalf("non-admin seeds = %d, want 404", code)
+	}
+	if code := kees.do("POST", "/api/admin/pleinen", map[string]any{"kind": "regio", "region": "Atlantis", "audience": "iedereen"}, nil); code != 400 {
+		t.Fatalf("unknown region = %d", code)
+	}
+	utrecht := seedPlein(t, kees, "", "regio", "Utrecht", "iedereen")
+	gear := seedPlein(t, kees, "Gear", "onderwerp", "", "muzikanten")
+	if utrecht.Title != "Utrecht" || utrecht.State != "open" || len(gear.Moderators) != 1 || gear.Moderators[0].Name != "Kees" || gear.Moderators[0].Band != "Koperkapel" {
+		t.Fatalf("seeded = %+v %+v", utrecht, gear)
+	}
+
+	// ---- audience ----
+	ls := listPleinen(t, lotte)
+	if len(ls) != 1 || ls[0].ID != utrecht.ID {
+		t.Fatalf("aanhang sees %+v, want only Utrecht", ls)
+	}
+	if code := lotte.do("GET", "/api/convs/"+itoa(gear.Conv), nil, nil); code != 404 {
+		t.Fatalf("aanhang reads muzikanten plein = %d", code)
+	}
+	if code, _, _ := pleinPost(t, lotte, gear.Conv, map[string]any{"text": "hoi"}); code != 404 {
+		t.Fatalf("aanhang writes muzikanten plein = %d", code)
+	}
+	if code, m, _ := pleinPost(t, lotte, utrecht.Conv, map[string]any{"text": "Wie speelt zaterdag?"}); code != 201 || m.AuthorName != "Lotte" || m.Band != "De Wolven" {
+		t.Fatalf("aanhang writes iedereen plein = %d %+v", code, m)
+	}
+	if code, _, _ := pleinPost(t, lotte, utrecht.Conv, map[string]any{"text": "x", "as_band": true}); code != 403 {
+		t.Fatalf("aanhang posts as band = %d", code)
+	}
+	if code := wacht.do("GET", "/api/pleinen", nil, nil); code != 403 {
+		t.Fatalf("wacht lists pleinen = %d", code)
+	}
+	if code := wacht.do("GET", "/api/convs/"+itoa(utrecht.Conv), nil, nil); code != 403 {
+		t.Fatalf("wacht reads a plein = %d", code)
+	}
+	if len(listPleinen(t, inv)) != 2 {
+		t.Fatal("an invaller sees both pleinen")
+	}
+	// A plein is nobody's to rename, archive or delete through Overleg.
+	if code := kees.do("PUT", "/api/convs/"+itoa(gear.Conv), map[string]string{"title": "Gekaapt"}, nil); code != 403 {
+		t.Fatalf("rename plein conv = %d", code)
+	}
+	if code := sanne.do("PUT", "/api/convs/"+itoa(gear.Conv)+"/archived", map[string]bool{"archived": true}, nil); code != 403 {
+		t.Fatalf("archive plein conv = %d", code)
+	}
+	// Not in any band's lists.
+	var cs []store.Conv
+	sanne.do("GET", "/api/convs", nil, &cs)
+	for _, c := range cs {
+		if c.Plein != 0 {
+			t.Fatalf("a plein in the band's conversations: %+v", c)
+		}
+	}
+
+	// ---- identity: "Sanne · De Wolven", as band, no pictures, no other band ----
+	code, m1, anyM := pleinPost(t, sanne, gear.Conv, map[string]any{"text": "Welke pedalen gebruiken jullie?"})
+	if code != 201 || m1.AuthorName != "Sanne" || m1.Band != "De Wolven" {
+		t.Fatalf("post = %d %+v", code, m1)
+	}
+	if _, ok := anyM["avatar"]; ok {
+		t.Fatalf("a picture in a plein message: %v", anyM)
+	}
+	_, mb, _ := pleinPost(t, sanne, gear.Conv, map[string]any{"text": "Wij zoeken een bassist.", "as_band": true})
+	if !mb.AsBand || mb.AuthorName != "De Wolven" {
+		t.Fatalf("as band = %+v", mb)
+	}
+	if code, _, _ := pleinPost(t, inv, gear.Conv, map[string]any{"text": "x", "as_band": true}); code != 403 {
+		t.Fatalf("invaller posts as band = %d", code)
+	}
+	for _, m := range pleinMsgs(t, kees, gear.Conv) {
+		if m.ID == mb.ID && (m.Author != 0 || m.AuthorName != "De Wolven") {
+			t.Fatalf("as band reveals the member: %+v", m)
+		}
+	}
+	_, body := raw(t, kees, "/api/convs/"+itoa(gear.Conv))
+	_, people := raw(t, kees, "/api/convs/"+itoa(gear.Conv)+"/people")
+	for _, s := range []string{body, people} {
+		if strings.Contains(s, "Geheime") || strings.Contains(s, "Sanne G") || strings.Contains(s, `"avatar"`) || strings.Contains(s, "account") {
+			t.Fatalf("plein JSON leaks another band, a picture or the account: %s", s)
+		}
+	}
+	if !strings.Contains(people, `"Sanne"`) || !strings.Contains(people, "De Wolven") || strings.Contains(people, "Ivo") {
+		t.Fatalf("people = only who wrote here, as Naam · Band: %s", people)
+	}
+	// No @iedereen.
+	if code, _, _ := pleinPost(t, sanne, gear.Conv, map[string]any{"text": "@iedereen kijk!"}); code != 400 {
+		t.Fatalf("@iedereen = %d", code)
+	}
+
+	// ---- song cards: scat only ----
+	var song struct{ ID int64 }
+	want(t, sanne.do("POST", sw+"/songs", map[string]string{"body": "Title: Nachtlied\nKey: Am\n\n[Couplet]\nAm      F\nzilveren maanlicht valt\n"}, &song), 201)
+	code, sm, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "song", "id": song.ID}})
+	if code != 201 || sm.Card["title"] != "Nachtlied" || sm.Card["view"] == nil {
+		t.Fatalf("song card = %d %+v", code, sm.Card)
+	}
+	view, _ := sm.Card["view"].(string)
+	for _, c := range []*client{kees, lotte} {
+		_, b1 := raw(t, c, "/api/convs/"+itoa(utrecht.Conv))
+		code, b2 := raw(t, c, view)
+		if code != 200 || strings.Contains(b1, "maanlicht") || strings.Contains(b2, "maanlicht") || strings.Contains(b2, "zilveren") || !strings.Contains(b2, `"scat"`) {
+			t.Fatalf("song card leaks lyrics (%d): %s / %s", code, b1, b2)
+		}
+	}
+	if code, _, _ := pleinPost(t, lotte, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "song", "id": song.ID}}); code != 400 {
+		t.Fatalf("aanhang posts a card = %d", code)
+	}
+	// A recording that is not in the hub: no card.
+	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "recording", "id": 1}}); code != 400 {
+		t.Fatalf("recording not in the hub = %d", code)
+	}
+
+	// ---- promo: gigs only, one per band per week per plein ----
+	var gig, reh struct{ ID int64 }
+	want(t, sanne.do("POST", sw+"/planner/events", map[string]any{"day": "2027-03-13", "part": "avond", "kind": "optreden", "place": "Tivoli"}, &gig), 201)
+	want(t, sanne.do("POST", sw+"/planner/events", map[string]any{"day": "2027-03-10", "part": "avond", "kind": "repetitie"}, &reh), 201)
+	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": reh.ID}}); code != 400 {
+		t.Fatalf("a rehearsal as card = %d", code)
+	}
+	code, gm, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"text": "Komen jullie?", "card": map[string]any{"kind": "event", "id": gig.ID}})
+	if code != 201 || gm.Card["promo"] != true || gm.Card["place"] != "Tivoli" || gm.Card["rsvp"] != nil {
+		t.Fatalf("gig card = %d %+v", code, gm.Card)
+	}
+	if code, _, j := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 429 || j["promo"] != true {
+		t.Fatalf("second promo this week = %d %v", code, j)
+	}
+	if code, _, _ := pleinPost(t, sanne, gear.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 201 {
+		t.Fatalf("promo in another plein = %d", code)
+	}
+	st.DB.Exec(`UPDATE messages SET created_at = created_at - 8*86400000 WHERE id = ?`, gm.ID)
+	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 201 {
+		t.Fatalf("promo a week later = %d", code)
+	}
+
+	// ---- slow mode: moderators set it, are exempt ----
+	if code := sanne.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/slow", map[string]int{"secs": 30}, nil); code != 403 {
+		t.Fatalf("non-moderator sets slow mode = %d", code)
+	}
+	if code := kees.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/slow", map[string]int{"secs": 45}, nil); code != 400 {
+		t.Fatalf("slow 45 = %d", code)
+	}
+	want(t, kees.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/slow", map[string]int{"secs": 30}, nil), 200)
+	if code, _, j := pleinPost(t, sanne, gear.Conv, map[string]any{"text": "nog eentje"}); code != 429 || j["slow"] != 30.0 {
+		t.Fatalf("slow mode = %d %v", code, j)
+	}
+	pleinPost(t, kees, gear.Conv, map[string]any{"text": "moderator 1"})
+	if code, _, _ := pleinPost(t, kees, gear.Conv, map[string]any{"text": "moderator 2"}); code != 201 {
+		t.Fatalf("moderator in slow mode = %d", code)
+	}
+	st.DB.Exec(`UPDATE messages SET created_at = created_at - 31000 WHERE conversation_id = ?`, gear.Conv)
+	if code, _, _ := pleinPost(t, sanne, gear.Conv, map[string]any{"text": "na 30 seconden"}); code != 201 {
+		t.Fatalf("after the wait = %d", code)
+	}
+
+	// ---- moderator hides; the author sees why ----
+	if code := sanne.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/messages/"+itoa(m1.ID)+"/hide", map[string]any{"reason": "x"}, nil); code != 403 {
+		t.Fatalf("non-moderator hides = %d", code)
+	}
+	if code := kees.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/messages/"+itoa(m1.ID)+"/hide", map[string]any{}, nil); code != 400 {
+		t.Fatalf("hide without a reason = %d", code)
+	}
+	want(t, kees.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/messages/"+itoa(m1.ID)+"/hide", map[string]any{"reason": "Geen reclame hier"}, nil), 204)
+	for _, m := range pleinMsgs(t, sanne, gear.Conv) {
+		if m.ID == m1.ID && (!m.Hidden || m.HiddenReason != "Geen reclame hier" || m.Body == "") {
+			t.Fatalf("author's view of the hidden message = %+v", m)
+		}
+	}
+	for _, m := range pleinMsgs(t, inv, gear.Conv) {
+		if m.ID == m1.ID && (!m.Hidden || m.Body != "" || m.HiddenReason != "") {
+			t.Fatalf("others' view of the hidden message = %+v", m)
+		}
+	}
+	var log []store.PleinLogEntry
+	want(t, kees.do("GET", "/api/pleinen/"+itoa(gear.ID)+"/log", nil, &log), 200)
+	if len(log) < 2 || log[0].Action != "verborgen" || log[0].Snapshot != "Welke pedalen gebruiken jullie?" || log[0].Reason != "Geen reclame hier" || log[1].Action != "slow" {
+		t.Fatalf("log = %+v", log)
+	}
+	if code := sanne.do("GET", "/api/pleinen/"+itoa(gear.ID)+"/log", nil, nil); code != 403 {
+		t.Fatalf("non-moderator reads the log = %d", code)
+	}
+
+	// ---- joining: explicit; the unread dot only when joined ----
+	ls = listPleinen(t, inv)
+	for _, p := range ls {
+		if p.Joined || p.Unread {
+			t.Fatalf("not joined, no dot: %+v", p)
+		}
+	}
+	var jp pleinRes
+	want(t, inv.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/join", map[string]bool{"on": true}, &jp), 200)
+	if !jp.Joined || jp.Unread {
+		t.Fatalf("just joined = %+v", jp)
+	}
+	pleinPost(t, kees, gear.Conv, map[string]any{"text": "Welkom!"})
+	for _, p := range listPleinen(t, inv) {
+		if p.ID == gear.ID && !p.Unread {
+			t.Fatal("a new message: a dot for the joined plein")
+		}
+	}
+	want(t, inv.do("POST", "/api/convs/"+itoa(gear.Conv)+"/seen", nil, nil), 204)
+	for _, p := range listPleinen(t, inv) {
+		if p.ID == gear.ID && p.Unread {
+			t.Fatal("read: no dot")
+		}
+	}
+
+	// ---- proposals: a lid proposes, an admin approves ----
+	if code := inv.do("POST", "/api/pleinen/propose", map[string]any{"title": "Drummers", "kind": "instrument", "audience": "muzikanten"}, nil); code != 403 {
+		t.Fatalf("invaller proposes = %d", code)
+	}
+	var prop pleinRes
+	want(t, sanne.do("POST", sw+"/pleinen/propose", map[string]any{"title": "Drummers", "kind": "instrument", "audience": "muzikanten"}, &prop), 201)
+	if prop.State != "voorgesteld" {
+		t.Fatalf("proposal = %+v", prop)
+	}
+	for _, p := range listPleinen(t, kees) {
+		if p.ID == prop.ID {
+			t.Fatal("a proposal is not listed before approval")
+		}
+	}
+	if code := kees.do("GET", "/api/convs/"+itoa(prop.Conv), nil, nil); code != 404 {
+		t.Fatalf("a proposal's conversation = %d", code)
+	}
+	want(t, kees.do("POST", "/api/admin/pleinen/"+itoa(prop.ID), map[string]any{"approve": true}, nil), 200)
+	found := false
+	for _, p := range listPleinen(t, kees) {
+		if p.ID == prop.ID {
+			found = p.State == "open" && len(p.Moderators) == 1 && p.Moderators[0].Name == "Sanne"
+		}
+	}
+	if !found {
+		t.Fatal("approved: listed, with the proposer as moderator")
+	}
+
+	// ---- no counts in any plein response ----
+	countKeys := []string{`"members"`, `"member_count"`, `"views"`, `"followers"`, `"count"`, `"messages":1`, `"messages":2`, `"messages":3`, `"unread":1`, `"unread":2`}
+	want(t, inv.do("PUT", "/api/pleinen/prefs", map[string]any{"quiet": true, "from": 23, "to": 9, "tz": 60, "digest": true}, nil), 200)
+	for _, p := range []string{"/api/pleinen", "/api/convs/" + itoa(gear.Conv), "/api/convs/" + itoa(utrecht.Conv), "/api/convs/" + itoa(gear.Conv) + "/people", "/api/pleinen/digest", "/api/pleinen/prefs"} {
+		code, b := raw(t, inv, p)
+		if code != 200 {
+			t.Fatalf("%s = %d", p, code)
+		}
+		for _, k := range countKeys {
+			if strings.Contains(b, k) {
+				t.Fatalf("%s carries a count (%s): %s", p, k, b)
+			}
+		}
+	}
+	var dg struct {
+		On      bool
+		Pleinen []store.DigestPlein
+	}
+	want(t, inv.do("GET", "/api/pleinen/digest", nil, &dg), 200)
+	if !dg.On || len(dg.Pleinen) != 1 || dg.Pleinen[0].Title != "Gear" || len(dg.Pleinen[0].Lines) == 0 {
+		t.Fatalf("digest = %+v", dg)
+	}
+}
+
+// Quiet hours: a reply in a plein during someone's quiet hours is held and
+// delivered once they end.
+func TestPleinQuietHours(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	w1, _ := st.CreateWorkspace(ctx, "Een")
+	w2, _ := st.CreateWorkspace(ctx, "Twee")
+	a := joined(t, ts, st, w1, "Anna")
+	b := joined(t, ts, st, w2, "Bas")
+	makeAdmin(t, st, a)
+	p := seedPlein(t, a, "Algemeen", "onderwerp", "", "muzikanten")
+	_, m1, _ := pleinPost(t, b, p.Conv, map[string]any{"text": "Vraagje"})
+	// Bas: quiet all day long (from 0 to 23 in his zone covers nearly every hour).
+	want(t, b.do("PUT", "/api/pleinen/prefs", map[string]any{"quiet": true, "from": 0, "to": 23, "tz": 0}, nil), 200)
+	st.DB.Exec(`UPDATE plein_prefs SET quiet_from = (CAST(strftime('%H','now') AS INTEGER) + 23) % 24, quiet_to = (CAST(strftime('%H','now') AS INTEGER) + 1) % 24`)
+	pleinPost(t, a, p.Conv, map[string]any{"text": "Antwoord", "parent": m1.ID})
+	var ns []store.Notice
+	want(t, b.do("GET", "/api/notices", nil, &ns), 200)
+	if len(ns) != 0 {
+		t.Fatalf("quiet hours: notices = %+v", ns)
+	}
+	var held int
+	st.DB.QueryRow(`SELECT count(*) FROM plein_held`).Scan(&held)
+	if held != 1 {
+		t.Fatalf("held = %d", held)
+	}
+	st.DB.Exec(`UPDATE plein_held SET release_at = 0`)
+	want(t, b.do("GET", "/api/notices", nil, &ns), 200)
+	if len(ns) != 1 || ns[0].Kind != "reply" {
+		t.Fatalf("after quiet hours: notices = %+v", ns)
+	}
+}
+
+// The region list in the app (web/src/app/pleinregions.ts) is the server's.
+func TestPleinRegionsMatchApp(t *testing.T) {
+	b, err := os.ReadFile("../../web/src/app/pleinregions.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)export const REGIONS = \[(.*?)\];`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("REGIONS not found")
+	}
+	var got []string
+	for _, q := range regexp.MustCompile(`'([^']+)'`).FindAllSubmatch(m[1], -1) {
+		got = append(got, string(q[1]))
+	}
+	if strings.Join(got, "|") != strings.Join(pleinRegions, "|") {
+		t.Fatalf("app regions %v != server %v", got, pleinRegions)
+	}
+}

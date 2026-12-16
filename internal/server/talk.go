@@ -44,6 +44,7 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("GET /api/notices", s.auth(s.listNotices))
 	mux.Handle("POST /api/notices/seen", s.auth(s.seenNotices))
 	s.spaceRoutes(mux, limits)
+	s.pleinRoutes(mux)
 }
 
 // ---------- live pings, to the conversation's audience only ----------
@@ -51,6 +52,10 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 // pingConv tells everyone who can read c that it changed (topic "talk"):
 // exactly the People of c (CanSeeConversation), whatever their band.
 func (s *server) pingConv(r *http.Request, c store.Conv) {
+	if c.Scope == store.ScopePlein {
+		s.pingPlein(r, c)
+		return
+	}
 	m := member(r)
 	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), By: m.DisplayName, Member: m.ID, Client: clientID(r)}
 	ps, err := s.st.People(r.Context(), m, c)
@@ -166,6 +171,7 @@ func (s *server) listThreads(w http.ResponseWriter, r *http.Request) {
 // talkCounts: the unread dots — per song, channel, space, recording,
 // setlist, band-wide, and the unread notices.
 func (s *server) talkCounts(w http.ResponseWriter, r *http.Request) {
+	s.releaseHeld(r)
 	c, err := s.st.TalkCounts(r.Context(), member(r))
 	if err != nil {
 		serverErr(w, err)
@@ -515,6 +521,7 @@ type cardIn struct {
 	Kind    string `json:"kind"`
 	ID      int64  `json:"id"`
 	Chapter string `json:"chapter,omitempty"`
+	Promo   bool   `json:"promo,omitempty"` // a plein: a take posted as promo (a gig always is)
 }
 
 // postMessage: {text, parent?, at?, end?, card?}. A position needs a
@@ -531,6 +538,7 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		At     *float64 `json:"at"`
 		End    *float64 `json:"end"`
 		Card   *cardIn  `json:"card"`
+		AsBand bool     `json:"as_band"` // a plein: post as the band (lid only)
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -547,6 +555,18 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := store.Message{Conv: id, Body: text, Parent: req.Parent}
+	if c.Scope == store.ScopePlein {
+		if req.At != nil || req.End != nil {
+			writeErr(w, http.StatusBadRequest, "a position needs a recording")
+			return
+		}
+		s.postPlein(w, r, c, msg, req.Card, req.AsBand)
+		return
+	}
+	if req.AsBand {
+		writeErr(w, http.StatusBadRequest, "as_band is for pleinen")
+		return
+	}
 	if req.At != nil || req.End != nil {
 		if c.Recording == 0 || req.At == nil {
 			writeErr(w, http.StatusBadRequest, "a position needs a recording")
@@ -642,6 +662,11 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "text required")
 		return
+	}
+	if old, err := s.st.Message(r.Context(), member(r), id); err == nil {
+		if cv, err := s.st.Conv(r.Context(), member(r), old.Conv); err == nil && cv.Scope == store.ScopePlein && !s.pleinText(w, r, text) {
+			return
+		}
 	}
 	c, err := s.st.EditMessage(r.Context(), member(r), id, text)
 	if err != nil {
@@ -795,6 +820,7 @@ func (s *server) closeProposal(w http.ResponseWriter, r *http.Request) {
 // ---------- notices ----------
 
 func (s *server) listNotices(w http.ResponseWriter, r *http.Request) {
+	s.releaseHeld(r) // plein notices held in quiet hours
 	ns, err := s.st.AccountNotices(r.Context(), member(r).Account) // one bell for all the person's bands
 	if err != nil {
 		serverErr(w, err)

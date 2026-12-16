@@ -78,6 +78,10 @@ var aanhangRoutes = []string{
 	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
 	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
+	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
+	// CanSeeConversation); no proposing, moderating or cards.
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 }
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
@@ -90,6 +94,7 @@ var lidOnly = []string{
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
 	"PUT /api/spaces/{id}/items/{item}/copyable",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
+	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 }
 

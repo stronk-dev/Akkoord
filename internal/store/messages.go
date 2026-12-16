@@ -59,6 +59,12 @@ type Message struct {
 	CreatedAt  int64           `json:"created_at"`         // unix ms
 	EditedAt   int64           `json:"edited_at,omitempty"`
 	UpdatedAt  int64           `json:"updated_at"`
+	// Pleinen (pleinen.go): posted as the band (lid only; then the author
+	// is only sent to the author), or hidden by a moderator (others get no
+	// body; the author sees it with the reason).
+	AsBand       bool   `json:"as_band,omitempty"`
+	Hidden       bool   `json:"hidden,omitempty"`
+	HiddenReason string `json:"hidden_reason,omitempty"`
 }
 
 // Comment is the old name of a message.
@@ -70,10 +76,11 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		m.item, coalesce(m.author_id, 0), coalesce(am.display_name, ''), m.workspace_id, coalesce(w.name, ''), v.scope, m.body, m.card_json,
 		coalesce(m.parent_id, 0), m.at, m.at_end, m.deleted, coalesce(m.promoted_rev, 0), m.created_at, coalesce(m.edited_at, 0), m.updated_at,
 		coalesce(pm.display_name, ''), coalesce(p.body, ''), coalesce(p.deleted, 0), p.id IS NOT NULL,
-		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0)
+		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0),
+		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, '')
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = m.workspace_id
-		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id
+		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
 		WHERE `+where+` ORDER BY m.id`, args...)
 	if err != nil {
 		return nil, err
@@ -83,11 +90,28 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		var c Message
 		var scope, card, qa, qb string
 		var at, end sql.NullFloat64
-		var qdel, hasParent bool
+		var qdel, hasParent, qBand, qHidden bool
+		var qBandName string
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
-			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies); err != nil {
+			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies,
+			&c.AsBand, &c.Hidden, &c.HiddenReason, &qBand, &qHidden, &qBandName); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if c.AsBand {
+			c.AuthorName = c.Band // "De Wolven": which member wrote it is the band's business
+			if c.Author != viewer.ID {
+				c.Author = 0
+			}
+		}
+		if c.Hidden && c.Author != viewer.ID {
+			c.Body, card, c.HiddenReason = "", "", "" // hidden by a moderator: the author alone sees what and why
+		}
+		if qBand {
+			qa = qBandName
+		}
+		if qHidden {
+			qb = ""
 		}
 		if scope != ScopeSpace {
 			c.Band, c.BandID = "", 0
@@ -350,8 +374,8 @@ func (s *Store) AddMessage(ctx context.Context, m Member, c Message) (Message, e
 	if c.End != nil {
 		endv = *c.End
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Conv, m.Workspace.ID, m.ID, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Conv, m.Workspace.ID, m.ID, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, c.AsBand && conv.Scope == ScopePlein)
 	if err != nil {
 		return Message{}, err
 	}
