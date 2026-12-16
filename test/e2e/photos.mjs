@@ -24,6 +24,13 @@ const MHOST = BASE.replace('127.0.0.1', 'localhost');
 const mre = (id, v) => `/^${MHOST.replace(/[/.]/g, '\\$&')}\\/m\\/\\d+\\/${id}\\/${v}\\?e=\\d+&t=/`;
 const DAY = '2026-12-12', NIGHT = 'n2026-12-12_avond_0';
 const START = Date.parse('2026-12-12T20:00:00Z'); // the rehearsal recording's start (device clock)
+const SHOTS = process.env.SHOTS; // optional folder: screenshots of the quick Foto/video at phone, iPad and desktop widths
+const SIZES = [[390, 844, 'phone'], [820, 1180, 'ipad'], [1180, 820, 'ipad-land'], [1400, 900, 'desktop']];
+async function shots(P, name, before = async () => {}) {
+  if (!SHOTS) return;
+  for (const [w, h, n] of SIZES) { await P.size(w, h); await before(); await sleep(300); await P.shot(`${SHOTS}/${name}-${n}.png`) }
+  await P.size(1400, 900);
+}
 const bare = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 
 // A generated clip (ffmpeg testsrc), or none.
@@ -221,5 +228,75 @@ try {
   q = await quota();
   check(q?.max === 1000 << 20 && !q.warn, 'the admin raises the plan: room again, no warning', q);
   check((await mpost(1 << 20, 'after')).s === 201, 'after raising: uploads are accepted again');
+
+  // ----- during a session: the quick Foto/video into tonight's album -----
+  // Tonight's rehearsal in the planner (the session day: before 04:00 it is still last night).
+  await A.size(1400, 900); await A.send('Page.bringToFront');
+  const TONIGHT = await A.ev(`const n=new Date();if(n.getHours()<4)n.setDate(n.getDate()-1);return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0')`);
+  const reh = await A.ev(`return (await fetch('/api/planner/events',{method:'POST',headers:${H},body:JSON.stringify({day:'${TONIGHT}',part:'avond',kind:'repetitie',state:'bevestigd',start:'20:00',place:'Oefenruimte'})})).json()`);
+  const EVN = `n${TONIGHT}_avond_${reh.id}`;
+  const tray = n => `return (await (await fetch('/api/media?night=${n}')).json()).tray.length`;
+  // The camera itself cannot open headless: record what is clicked, then hand the input a photo as the camera app would.
+  const SHOOT = (name, hue) => `const c=document.createElement('canvas');c.width=800;c.height=600;const g=c.getContext('2d');g.fillStyle='hsl(${hue} 70% 50%)';g.fillRect(0,0,800,600);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));const dt=new DataTransfer();dt.items.add(new File([b],'${name}.jpg',{type:'image/jpeg',lastModified:Date.now()}));
+    const i=document.getElementById('mShot');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true`;
+  const TOAST = `const t=document.getElementById('toast');return !t.hidden&&[...t.querySelectorAll('button')].map(b=>b.textContent.trim()).join('|')==='Bekijk album|Nog een'&&t.textContent`;
+  await A.go('/planner/' + TONIGHT.slice(0, 7));
+  await A.click(`.pday[data-day="${TONIGHT}"] .dn`);
+  check(await A.until(`const b=document.querySelector('#inspB .plnow[data-ev="${reh.id}"] [data-m=shot]');return b&&b.dataset.night==='${EVN}'&&b.textContent.trim()==='Foto/video'&&b.querySelector('svg')&&document.querySelector('#inspB .plday').firstElementChild.classList.contains('plnow')`), 'planner: tonight\'s rehearsal on top of its day, with Foto/video (camera icon) for its night',
+    await A.ev(`return document.querySelector('#inspB .plday')?.innerHTML.slice(0,500)`));
+  await shots(A, 'shot-planner', async () => { await A.click(`.pday[data-day="${TONIGHT}"] .dn`); await A.until(`return document.querySelector('#inspB [data-m=shot]')`) });
+  await A.ev(`window.__clicked=[];window.__click??=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){window.__clicked.push(this.id)}`);
+  await A.click(`#inspB .plnow[data-ev="${reh.id}"] [data-m=shot]`);
+  check(await A.until(`const i=document.getElementById('mShot');return window.__clicked.includes('mShot')&&i.getAttribute('capture')==='environment'&&i.accept==='image/*,video/*'&&i.dataset.night==='${EVN}'`),
+    'Foto/video opens the camera: photo or video, the back camera', await A.ev(`return document.getElementById('mShot')?.outerHTML`));
+  await A.ev(SHOOT('shot1', 30));
+  const t1 = await A.until(TOAST, 15000);
+  check(t1 && /Foto in je uploads van vanavond/.test(t1), 'after the upload: a toast with Bekijk album and Nog een', await A.ev(`return document.getElementById('toast').textContent`));
+  check(await A.until(`${tray(EVN)}===1`), 'the shot is in tonight\'s album (the uploader\'s tray)');
+  await shots(A, 'shot-toast', async () => { await A.ev(`const t=document.getElementById('toast');t.hidden=false`) });
+  // Several in a row: Nog een opens the camera again.
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Nog een')).click()`);
+  check(await A.until(`return window.__clicked.filter(x=>x==='mShot').length===2`), 'Nog een opens the camera again');
+  await A.ev(SHOOT('shot2', 200));
+  check(await A.until(`${tray(EVN)}===2`, 15000) && await A.until(TOAST, 15000), 'a second shot lands too, and the toast offers the next');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Bekijk album')).click()`);
+  check(await A.until(`return ${bare}==='/opnames/album/${EVN}'&&document.querySelectorAll('#rMain .mtray .mtile').length===2`, 8000), 'Bekijk album: tonight\'s album with both shots in the tray');
+
+  // The recording screen: while recording, next to Stoppen; just after, in the night's header.
+  await A.go('/opnames');
+  await A.click('#rNew');
+  await A.until(`return document.querySelector('#rForm [data-a=record]')`);
+  await A.ev(`document.querySelector('#rForm [name=name]').value='Avondopname'`);
+  await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
+  const recId = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(${bare});return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
+  check(recId > 0, 'recording in the browser');
+  const recNight = await A.ev(`const r=await (await fetch('/api/recordings/${recId}')).json();return 'n'+r.day+'_'+(r.part||'')+'_'+(r.event||0)`);
+  check(await A.until(`const b=document.querySelector('#rMain .rrec [data-m=shot]');return b&&b.dataset.night==='${recNight}'&&b.previousElementSibling?.dataset.a==='recstop'`), 'while recording: Foto/video next to Stoppen, for the recording\'s night',
+    await A.ev(`return document.querySelector('#rMain .rrec')?.innerHTML.slice(-600)`));
+  check(await A.ev(`return !document.querySelector('#rnHead [data-m=shot]')`), 'while recording: only once on the screen');
+  await shots(A, 'shot-recording');
+  await A.ev(`window.__clicked=[];window.__click??=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){window.__clicked.push(this.id)}`);
+  await A.click('#rMain .rrec [data-m=shot]');
+  await A.until(`return window.__clicked.includes('mShot')`);
+  const before = await A.ev(tray(recNight));
+  await A.ev(SHOOT('rec1', 300));
+  check(await A.until(`${tray(recNight)}===${before + 1}`, 15000), 'a shot while recording lands in the recording\'s night', recNight);
+  await A.click('[data-a=recstop]');
+  await A.until(`const r=await (await fetch('/api/recordings/${recId}')).json();return r.state==='draft'`, 30000);
+  check(await A.until(`const b=document.querySelector('#rnHead [data-m=shot]');return b&&b.dataset.night==='${recNight}'`, 10000), 'just after: Foto/video in the night\'s header (tonight)',
+    await A.ev(`return document.getElementById('rnHead')?.innerHTML.slice(0,500)`));
+  await shots(A, 'shot-after');
+  await A.ev(`HTMLInputElement.prototype.click=window.__click`);
+
+  // Aanhang never add: no Foto/video, and the server refuses.
+  const bas = await A.ev(`return (await (await fetch('/api/members')).json()).find(m=>m.name==='Bas').id`);
+  check(await A.ev(`return (await fetch('/api/members/${bas}/tier',{method:'PUT',headers:${H},body:JSON.stringify({tier:'aanhang'})})).status`) === 200, 'Bas becomes aanhang');
+  await A.ev(`const i=document.querySelector('#rMain .maanh input');if(i&&!i.checked){i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))}`);
+  await A.ev(`return (await fetch('/api/media/night?night=${EVN}',{method:'PUT',headers:${H},body:JSON.stringify({aanhang:true})})).status`);
+  await B.size(1400, 900);
+  await B.go(`/opnames/album/${EVN}`);
+  check(await B.until(`return document.querySelector('#rMain .malb-h')`, 8000) && await B.ev(`return !document.querySelector('[data-m=shot]')&&!document.querySelector('#rMain [data-m=add]')`), 'aanhang: no Foto/video and no add on tonight\'s album');
+  check(await B.ev(`return (await fetch('/api/media',{method:'POST',headers:${H},body:JSON.stringify({night:'${EVN}',name:'x.jpg',size:10,type:'image/jpeg',client_key:'x'})})).status`) === 403, 'aanhang: the server refuses an upload');
   finish();
 } catch (e) { finish(e) }
