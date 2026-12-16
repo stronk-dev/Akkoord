@@ -22,6 +22,8 @@ type recDoc struct {
 	ID       int64
 	Name     string
 	Day      string
+	Part     string
+	Event    int64
 	State    string
 	Ext      string
 	Type     string
@@ -400,5 +402,53 @@ func TestRecordingsDisabled(t *testing.T) {
 	a := joined(t, ts, st, ws, "Anna")
 	if code := a.do("GET", "/api/recordings", nil, nil); code != 503 {
 		t.Fatalf("without a recordings dir = %d", code)
+	}
+}
+
+// A recording started in the browser tonight joins tonight's planned event
+// (the nearest by start; after midnight still the evening's), not the plain day.
+func TestRecordingStartedJoinsTonightsEvent(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws, "Anna")
+	event := func(start, state string) int64 {
+		var ev struct{ ID int64 }
+		if code := a.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-16", "part": "avond", "kind": "repetitie", "start": start, "state": state}, &ev); code != 201 && code != 200 {
+			t.Fatalf("event = %d", code)
+		}
+		return ev.ID
+	}
+	early, late := event("19:00", "bevestigd"), event("22:00", "optie")
+	event("23:30", "voorstel") // not planned: never picked
+	create := func(body map[string]any) recDoc {
+		var rec recDoc
+		body["size"], body["type"] = 1000, "audio/webm"
+		if code := a.do("POST", "/api/recordings", body, &rec); code != 201 {
+			t.Fatalf("create %v = %d", body, code)
+		}
+		return rec
+	}
+	for _, c := range []struct {
+		started string
+		want    int64
+	}{{"2026-12-16T19:20", early}, {"2026-12-16T21:50", late}, {"2026-12-17T00:30", late}} {
+		r := create(map[string]any{"day": c.started[:10], "started": c.started})
+		if r.Event != c.want || r.Day != "2026-12-16" || r.Part != "avond" {
+			t.Errorf("started %s: day %s part %s event %d, want event %d", c.started, r.Day, r.Part, r.Event, c.want)
+		}
+	}
+	// An event picked by hand stays; an upload (no started) keeps its day; no event that night: the session day.
+	if r := create(map[string]any{"day": "2026-12-16", "event": early, "started": "2026-12-16T22:00"}); r.Event != early {
+		t.Errorf("manual event = %d", r.Event)
+	}
+	if r := create(map[string]any{"day": "2026-12-17", "part": "avond"}); r.Event != 0 || r.Day != "2026-12-17" {
+		t.Errorf("upload = %s %d", r.Day, r.Event)
+	}
+	if r := create(map[string]any{"day": "2026-12-19", "started": "2026-12-19T01:00"}); r.Event != 0 || r.Day != "2026-12-18" {
+		t.Errorf("no event = %s %d", r.Day, r.Event)
+	}
+	if code := a.do("POST", "/api/recordings", map[string]any{"day": "2026-12-16", "started": "gisteren", "size": 10}, nil); code != 400 {
+		t.Errorf("bad started = %d", code)
 	}
 }

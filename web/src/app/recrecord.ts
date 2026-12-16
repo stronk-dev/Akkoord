@@ -14,7 +14,7 @@ import { setDoing } from './live.ts';
 import { Analyzer, Resampler, type Analysis } from '../music/segment.ts';
 
 interface Host { opened(id: number): Promise<void>; analysed(id: number, a: Analysis, duration: number): void; complete(id: number): Promise<void>; redraw(): void }
-interface Meta { name: string; day: string; part: string; event: number; setlist: number }
+interface Meta { name: string; day: string; part: string; event: number; setlist: number; started?: string }
 interface Live {
   id: number; mr: MediaRecorder; stream: MediaStream; ctx: AudioContext; meter: AnalyserNode; proc: ScriptProcessorNode;
   an: Analyzer; rs: Resampler; started: number; bytes: number; sent: number; seq: number; level: number; peak: number;

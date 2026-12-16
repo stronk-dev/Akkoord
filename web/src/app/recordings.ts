@@ -45,6 +45,7 @@ import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSourc
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
 import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips, shotButton, isTonight } from './media.ts';
+import { sessionDay } from './mediapure.ts';
 import * as L from '../music/levels.ts';
 import { KIND_NL, kindChip, kindPicker, isLoose, otherArtists, ownWorkKind, mayLeave, newStemGroup, sporenHtml, RIGHTS_NOTE, OWN_TIP, TRACKS_CSS, LOOSE_KINDS, type Kind, type Tracks } from './tracks.ts';
 import * as V from '../music/viewport.ts';
@@ -121,7 +122,7 @@ const toasted = new Set<number>(); // batches announced by a toast in this tab
 const dayEvents = new Map<string, EvInfo[]>();
 let editing = false; // the editor (recstudio.ts) is open for cur
 /** The upload form: the file(s) and what they are (kind '' : still to ask); song and kind come preset from a song's panel. */
-interface NewForm { day: string; file: File | null; files?: File[]; manualDay?: boolean; kind: Kind | ''; song: number; own?: boolean; name?: string; labels?: string[] }
+interface NewForm { day: string; file: File | null; files?: File[]; manualDay?: boolean; manualEvent?: boolean; kind: Kind | ''; song: number; own?: boolean; name?: string; labels?: string[] }
 let newForm: NewForm | null = null;
 let zoom = 1, viewStart = 0;
 let idleT = 0; // position shown for a recording the player is not playing
@@ -853,6 +854,16 @@ function formMeta(): UpMeta {
   const own = (f?.elements.namedItem('own') as HTMLInputElement | null)?.checked ?? false;
   return { name: v('name').trim(), day: v('day') || isoDay(Date.now()), part: '', event: 0, setlist: 0, kind, song: +v('song') || 0, own_work: own };
 }
+/**
+ * A session recorded in the browser tonight (the form's day is the session day, until 04:00 the
+ * evening before, or the calendar day) and no event picked by hand: the server puts it on
+ * tonight's planned event, the nearest by start time (store.PickEvent). Its local clock goes along.
+ */
+function liveMeta(meta: UpMeta, manualEvent: boolean): UpMeta & { started?: string } {
+  const now = new Date(), p = (n: number) => String(n).padStart(2, '0');
+  if ((meta.kind ?? 'session') !== 'session' || manualEvent || (meta.day !== sessionDay(now) && meta.day !== isoDay(now.getTime()))) return meta;
+  return { ...meta, event: 0, started: `${isoDay(now.getTime())}T${p(now.getHours())}:${p(now.getMinutes())}` };
+}
 async function fillFormEvents() {
   const f = document.getElementById('rForm') as HTMLFormElement | null;
   if (!f) return;
@@ -1495,7 +1506,7 @@ function bind() {
   $('vRec').addEventListener('click', async e => {
     if (!(e.target as HTMLElement).closest('#rNew')) return;
     if (!await flushRecording()) return;
-    cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null, kind: 'session', song: 0 }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
+    cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: sessionDay(new Date()), file: null, kind: 'session', song: 0 }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
   $('rClose').onclick = () => $('rBack').click();
@@ -1516,7 +1527,8 @@ function bind() {
       return;
     }
     if (t.id === 'rResume' && cur && t.files?.[0]) { resume(cur, t.files[0]); return }
-    if (t.name === 'day' && newForm) { newForm.manualDay = true; newForm.day = t.value; fillFormEvents(); return }
+    if (t.name === 'day' && newForm) { newForm.manualDay = true; newForm.manualEvent = false; newForm.day = t.value; fillFormEvents(); return }
+    if (t.name === 'event' && newForm) { newForm.manualEvent = true; return }
     if (t.name === 'song' && newForm) { newForm.song = +t.value || 0; return }
     if (t.id === 'rSpeed') { P.setSpeed(+t.value); return }
     if (t.id === 'rAll') { P.setAll(t.checked); drawMain(); return }
@@ -1598,7 +1610,7 @@ async function resume(r: Rec, f: File) {
 
 async function action(b: HTMLElement, a: string, i: number) {
   if (a === 'cancel') { newForm = null; history.pushState(null, '', '/opnames' + libQS()); drawMain(); return }
-  if (a === 'record') { const meta = formMeta(); newForm = null; await recorderAction('start', meta); return }
+  if (a === 'record') { const meta = liveMeta(formMeta(), !!newForm?.manualEvent); newForm = null; await recorderAction('start', meta); return }
   if (a?.startsWith('rec')) { await recorderAction(a, formMeta()); return }
   if (a === 'nrec') { recOpen = !recOpen; drawMain(); return }
   if (a === 'npick') { const id = +b.dataset.id!; if (nightCur) await openNight(nightCur.key, true, { rec: id }); else await openRec(id); return }

@@ -238,6 +238,9 @@ type recReq struct {
 	StemLabel string `json:"stem_label"`
 	OwnWork   bool   `json:"own_work"`
 	Version   int64  `json:"version"` // the song version (migration 0049)
+	// create: a session started now in the browser, its local wall-clock time
+	// ("2006-01-02T15:04"); without an event it joins tonight's (startedNight).
+	Started string `json:"started"`
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -605,6 +608,9 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rec, msg = q.meta()
 		if msg == "" {
+			msg = s.startedNight(r, &q, &rec)
+		}
+		if msg == "" {
 			msg = s.applyTrack(r.Context(), member(r).Workspace.ID, &rec, q.Kind, q.Song, q.Version, q.StemGroup, q.StemLabel, q.OwnWork)
 		}
 	}
@@ -643,6 +649,26 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, rec)
+}
+
+// startedNight puts a session recorded in the browser right now, without an
+// event of its own, on tonight's planner event (store.PickEvent), or else on
+// the session day (until 04:00 the evening before). An upload of a file, or a
+// recording whose event was picked by hand, keeps what it says.
+func (s *server) startedNight(r *http.Request, q *recReq, rec *store.Recording) string {
+	if q.Started == "" || q.Event != 0 || (q.Kind != "" && q.Kind != store.KindSession) {
+		return ""
+	}
+	now, err := time.Parse("2006-01-02T15:04", q.Started)
+	if err != nil {
+		return "started must be YYYY-MM-DDTHH:MM"
+	}
+	rec.Day = store.SessionDay(now)
+	ev, ok, err := s.st.EventAt(r.Context(), member(r).Workspace.ID, now)
+	if err == nil && ok {
+		rec.Day, rec.Part, rec.Event = ev.Day, ev.Part, ev.ID
+	}
+	return ""
 }
 
 // purgeAbandoned drops uploads nobody continued for a week.
