@@ -67,6 +67,9 @@ type Recording struct {
 	Batch     int64 `json:"batch,omitempty"`     // the publish batch ("sessie") of a take
 	Faved     bool  `json:"faved,omitempty"`     // someone's favourite take
 	Reference bool  `json:"reference,omitempty"` // the band's reference take of its song
+	// Tiers (migration 0025): a published take the uploader or a lid marked
+	// "Voor aanhang". The only recordings an aanhang member ever sees.
+	ForAanhang bool `json:"aanhang,omitempty"`
 	// A take's name, derived on read (takename.go): Name is its song's current
 	// title when linked, else its chapter's title; Subtitle the chapter's own
 	// title next to the song ("warmup"). Never stored.
@@ -92,10 +95,21 @@ func (r Recording) VisibleTo(m int64) bool {
 	return slices.Contains(r.Helpers, m)
 }
 
-// visibleSQL is the SQL form of VisibleTo (without the uploading rule) for
-// recordings alias r and the viewer's member id as parameter v (e.g. "?2").
+// visibleSQL is the SQL form of VisibleTo (without the uploading rule) plus
+// the tier rule of CanSee, for recordings alias r and the viewer's member id
+// as parameter v (e.g. "?2"): a viewer who is not lid or invaller sees only
+// published takes the band marked for aanhang.
 func visibleSQL(v string) string {
-	return `(r.visibility = 'band' OR r.uploaded_by = ` + v + ` OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ` + v + `))`
+	return `((r.visibility = 'band' OR r.uploaded_by = ` + v + ` OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ` + v + `))
+	AND (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier IN ('lid', 'invaller')) OR ` + aanhangSQL + `))`
+}
+
+// aanhangSQL: recording r is a published take of the band marked for aanhang.
+const aanhangSQL = `(r.for_aanhang = 1 AND r.visibility = 'band' AND r.source_rev > 0 AND r.parent_id IS NULL AND r.state != 'uploading')`
+
+// ForAanhangOK: r is a published take of the band marked for aanhang (the Go form of aanhangSQL).
+func (r Recording) ForAanhangOK() bool {
+	return r.ForAanhang && r.Visibility == "band" && r.SourceRev > 0 && r.Parent == 0 && r.State != "uploading"
 }
 
 // CanSee reports whether member m may see rec; a condensed version is
@@ -103,6 +117,9 @@ func visibleSQL(v string) string {
 func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (bool, error) {
 	if rec.State == "uploading" && rec.Uploader != m {
 		return false, nil
+	}
+	if tier, err := s.TierOf(ctx, m); err != nil || !Full(tier) {
+		return err == nil && rec.ForAanhangOK(), err // aanhang: only takes marked for them, never a condensed child
 	}
 	if rec.Parent != 0 {
 		p, err := s.Recording(ctx, ws, rec.Parent)
@@ -125,7 +142,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.source_rev, r.source_spec, r.kept,
 	coalesce(r.batch_id, 0), EXISTS (SELECT 1 FROM recording_takes f WHERE f.recording_id = r.id), EXISTS (SELECT 1 FROM song_refs x WHERE x.recording_id = r.id),
 	CASE WHEN r.source_rev > 0 THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL
-		AND s.id = json_extract(r.chapters_json, '$[0].song')), '') ELSE '' END`
+		AND s.id = json_extract(r.chapters_json, '$[0].song')), '') ELSE '' END, r.for_aanhang`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -140,7 +157,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
 		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept,
-		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle}, extra...)...)
+		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}

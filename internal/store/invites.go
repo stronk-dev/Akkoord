@@ -11,22 +11,27 @@ import (
 
 type Issued struct{ Token, Ref string }
 
-func (s *Store) CreateInvite(ctx context.Context, ws, creator int64, ttl time.Duration) (Issued, error) {
-	return s.issue(ctx, ws, creator, ttl, false, false)
+// CreateInvite makes a band invite that grants tier (lid, invaller or
+// aanhang; tiers.go decides when a second lid must agree).
+func (s *Store) CreateInvite(ctx context.Context, ws, creator int64, ttl time.Duration, tier string) (Issued, error) {
+	if !ValidTier(tier) {
+		return Issued{}, ErrTier
+	}
+	return s.issue(ctx, ws, creator, ttl, false, false, tier)
 }
 
 // CreateSetup is reserved for the admin CLI. Long, single-use codes allow
 // entry to an empty band or recovery if all devices have been lost.
 func (s *Store) CreateSetup(ctx context.Context, ws int64, ttl time.Duration) (string, error) {
-	link, err := s.issue(ctx, ws, 0, ttl, false, true)
+	link, err := s.issue(ctx, ws, 0, ttl, false, true, TierLid)
 	return link.Token, err
 }
 
 func (s *Store) CreateDeviceLink(ctx context.Context, ws, member int64, ttl time.Duration) (Issued, error) {
-	return s.issue(ctx, ws, member, ttl, true, false)
+	return s.issue(ctx, ws, member, ttl, true, false, TierLid)
 }
 
-func (s *Store) issue(ctx context.Context, ws, creator int64, ttl time.Duration, device, direct bool) (Issued, error) {
+func (s *Store) issue(ctx context.Context, ws, creator int64, ttl time.Duration, device, direct bool, tier string) (Issued, error) {
 	var name string
 	if err := s.DB.QueryRowContext(ctx, "SELECT name FROM workspaces WHERE id=?", ws).Scan(&name); err != nil {
 		return Issued{}, err
@@ -56,9 +61,9 @@ func (s *Store) issue(ctx context.Context, ws, creator int64, ttl time.Duration,
 		}
 		var ref string
 		err := s.DB.QueryRowContext(ctx, `INSERT INTO invites
-    (token_hash,workspace_id,created_by,member_id,expires_at,max_uses,approval,ref)
-    VALUES(?,?,?,?,?,?,?,lower(hex(randomblob(12)))) ON CONFLICT(token_hash) DO NOTHING RETURNING ref`,
-			HashToken(tok), ws, by, bound, exp, limit, !direct && !device).Scan(&ref)
+    (token_hash,workspace_id,created_by,member_id,expires_at,max_uses,approval,ref,tier)
+    VALUES(?,?,?,?,?,?,?,lower(hex(randomblob(12))),?) ON CONFLICT(token_hash) DO NOTHING RETURNING ref`,
+			HashToken(tok), ws, by, bound, exp, limit, !direct && !device, tier).Scan(&ref)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -75,6 +80,7 @@ type InviteInfo struct {
 	Member    string    `json:"member,omitempty"`
 	Approval  bool      `json:"approval"`
 	Device    bool      `json:"device"`
+	Tier      string    `json:"tier,omitempty"` // what a band invite makes you (lid, invaller, aanhang)
 }
 
 // Use the same eligibility check at lookup, approval and redemption.
@@ -86,9 +92,9 @@ const validInvite = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
 func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	token, _ = invite.Canon(token) // a pairing code as typed: k7qm 3xpa
 	var in InviteInfo
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL,i.tier
  FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id
- WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device)
+ WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier)
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, ErrNotFound
 	}
@@ -96,6 +102,7 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	if in.Device {
 		in.Member = ""
 		in.Workspace = Workspace{}
+		in.Tier = ""
 	}
 	return in, err
 }
@@ -211,11 +218,12 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		return "", 0, err
 	}
 	defer tx.Rollback()
+	var approver sql.NullInt64 // who let the join in (approval invites)
 	if ticket != nil {
 		var asked sql.NullInt64
 		err = tx.QueryRowContext(ctx, `DELETE FROM join_requests WHERE ticket_hash=? AND expires_at>unixepoch()
    AND approved_by IN (SELECT id FROM members WHERE removed_at IS NULL)
-   RETURNING invite_hash,display_name,account_id`, ticket).Scan(&hash, &name, &asked)
+   RETURNING invite_hash,display_name,account_id,approved_by`, ticket).Scan(&hash, &name, &asked, &approver)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", 0, ErrNotFound
 		}
@@ -227,9 +235,10 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		}
 	}
 	var ws int64
-	var bound sql.NullInt64
+	var bound, creator sql.NullInt64
+	var tier string
 	err = tx.QueryRowContext(ctx, `UPDATE invites AS i SET uses=uses+1
- WHERE token_hash=? AND approval=? AND `+validInvite+` RETURNING workspace_id,member_id`, hash, ticket != nil).Scan(&ws, &bound)
+ WHERE token_hash=? AND approval=? AND `+validInvite+` RETURNING workspace_id,member_id,tier,created_by`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -265,6 +274,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := copyAvatar(ctx, tx, acct, id); err != nil {
 			return "", 0, err
 		}
+		if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil); err != nil {
+			return "", 0, err
+		}
 		return "", id, tx.Commit()
 	}
 	res, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
@@ -277,6 +289,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		return "", 0, err
 	}
 	id, _ = res.LastInsertId()
+	if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil); err != nil {
+		return "", 0, err
+	}
 	tok, err := newSession(ctx, tx, newAcct, ws)
 	if err != nil {
 		return "", 0, err
@@ -295,13 +310,14 @@ type Request struct {
 	Device  bool   `json:"device"`
 	Check   string `json:"check"`
 	Expires int64  `json:"expires"`
+	Tier    string `json:"tier,omitempty"` // a band invite: the tier it grants
 }
 
 const canApprove = `i.workspace_id=? AND (i.member_id IS NULL OR i.member_id=?)
  AND i.approval=1 AND ` + validInvite
 
 func (s *Store) Requests(ctx context.Context, m Member) ([]Request, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id,r.display_name,i.member_id IS NOT NULL,r.check_code,r.expires_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id,r.display_name,i.member_id IS NOT NULL,r.check_code,r.expires_at,CASE WHEN i.member_id IS NULL THEN i.tier ELSE '' END
  FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
  WHERE r.approved_by IS NULL AND r.expires_at>unixepoch() AND `+canApprove+` ORDER BY r.id`, m.Workspace.ID, m.ID)
 	if err != nil {
@@ -311,7 +327,7 @@ func (s *Store) Requests(ctx context.Context, m Member) ([]Request, error) {
 	list := []Request{}
 	for rows.Next() {
 		var r Request
-		if err := rows.Scan(&r.ID, &r.Name, &r.Device, &r.Check, &r.Expires); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Device, &r.Check, &r.Expires, &r.Tier); err != nil {
 			return nil, err
 		}
 		list = append(list, r)

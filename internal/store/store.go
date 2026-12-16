@@ -116,6 +116,9 @@ type Member struct {
 	Avatar int64    `json:"avatar,omitempty"` // avatar version (unix ms), 0 = none
 	Roles  []string `json:"roles,omitempty"`
 	Joined int64    `json:"joined,omitempty"` // unix s; filled by Members (the band page marks new members)
+	// Tier in this band (lid | invaller | aanhang | wacht), filled by session
+	// lookups and Members; "" = not loaded (MemberTier looks it up).
+	Tier string `json:"tier,omitempty"`
 }
 
 // ErrNoBand: the session is valid but its account is not a member of the
@@ -151,10 +154,10 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 	if err != nil {
 		return m, false, err
 	}
-	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, '') FROM members m JOIN workspaces w ON w.id = m.workspace_id
+	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier FROM members m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.account_id = ? AND m.removed_at IS NULL`
 	if slug != "" {
-		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
+		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
 		if errors.Is(err, sql.ErrNoRows) {
 			// Still say whether the session itself is alive.
 			var any bool
@@ -166,7 +169,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 		}
 	} else {
 		err = s.DB.QueryRowContext(ctx, cols+` ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
-			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
+			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
 		if errors.Is(err, sql.ErrNoRows) {
 			return m, false, ErrNotFound
 		}
@@ -198,7 +201,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 }
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -206,7 +209,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	var out []Member
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier); err != nil {
 			rows.Close()
 			return nil, err
 		}

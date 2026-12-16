@@ -4,7 +4,7 @@ import { batch } from './batch.ts';
 // with connection requests and blocks, and the notice list in the top bar.
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full } from './core.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -19,7 +19,7 @@ interface Space { id: number; name: string; created_at: number; bands: SpaceBand
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
 interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number }
+interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
 
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'home' };
 
@@ -53,7 +53,8 @@ let sideVersion = 0;
 async function loadSide() {
   const ticket = ++sideVersion, who = app.me;
   const current = () => ticket === sideVersion && app.me === who && $('vTalk').classList.contains('active');
-  const [c, s] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), api<Space[]>('GET', '/api/spaces', undefined, true)]);
+  // Aanhang: their channels only (spaces between bands are the band's business).
+  const [c, s] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), full() ? api<Space[]>('GET', '/api/spaces', undefined, true) : Promise.resolve({ ok: true, status: 200, j: [] as Space[] })]);
   if (!current()) return false;
   const rooms = s.ok ? s.j : spaces;
   const per = await batch(rooms, sp => api<Chan[]>('GET', `/api/convs?space=${sp.id}&kind=channel`, undefined, true), current);
@@ -73,9 +74,11 @@ function chanLink(c: Chan, on: boolean) {
 function sideHtml() {
   const cur = route.kind === 'conv' ? route.id : 0, open = chans.filter(c => !c.archived_at), gone = chans.filter(c => c.archived_at);
   const topicsUnread = (counts?.unread ?? 0) > 0;
+  const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
+    ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
+  if (!full()) return `<h4>Kanalen</h4>${chanList}`; // aanhang: the Aanhang channel (and private ones they are in)
   return `<h4>Kanalen<span class="sp"></span><a class="sm btn" href="/overleg/nieuw" data-tip="Nieuw kanaal" aria-label="Nieuw kanaal">${icon('plus')}</a></h4>
-    ${open.map(c => chanLink(c, c.id === cur)).join('')}
-    ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}
+    ${chanList}
     <h4>Onderwerpen</h4>
     <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">Onderwerpen en voorstellen</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
     <h4>Andere bands</h4>
@@ -377,8 +380,9 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
   takes: n => `<b>${esc(n.by)}</b> publiceerde ${n.count ?? 0} ${n.count === 1 ? 'take' : 'takes'}${n.rec_name ? ` van ${esc(n.rec_name)}` : n.day ? ` van ${esc(n.day)}` : ''}`,
   comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
+  approval: n => `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
-const NOTICE_ICON: Record<string, string> = { mention: 'chat', reply: 'reply', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat' };
+const NOTICE_ICON: Record<string, string> = { mention: 'chat', reply: 'reply', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -411,7 +415,8 @@ async function openNotices() {
       switchTo(n.home_slug, n.kind === 'connect' ? '/overleg/banden' : n.kind === 'space' && n.space ? `/overleg/ruimte/${n.space}` : n.conv ? `/overleg/${n.conv}` : '/overleg');
       return;
     }
-    if (n.kind === 'connect') go('/overleg/banden');
+    if (n.kind === 'approval') go('/band/leden');
+    else if (n.kind === 'connect') go('/overleg/banden');
     else if (n.kind === 'space' && n.space) go(`/overleg/ruimte/${n.space}`);
     else if (n.kind === 'takes' && n.batch) go(`/opnames/sessie/${n.batch}`);
     else if (n.kind === 'comment' && n.recording) go(`/opnames/${n.recording}${n.t != null ? `?t=${n.t}` : ''}`);

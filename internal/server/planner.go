@@ -64,6 +64,7 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	s.plannerFor(r, member(r).Tier, &p) // tiers.go
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -122,6 +123,9 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 // unseen: how many planner changes by others since my last visit (rail badge).
 func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
 	n, err := s.st.Unseen(r.Context(), member(r))
+	if !store.Full(member(r).Tier) {
+		n, err = s.st.UnseenGigs(r.Context(), member(r))
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

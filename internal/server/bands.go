@@ -235,7 +235,7 @@ func (s *server) copySong(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	var to int64
 	for _, b := range mustBands(s, r, m.Account) {
-		if b.Slug == req.To && b.ID != m.Workspace.ID {
+		if b.Slug == req.To && b.ID != m.Workspace.ID && store.Full(b.Tier) { // never into a band where I am aanhang
 			to = b.ID
 		}
 	}

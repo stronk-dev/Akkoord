@@ -1,0 +1,101 @@
+// Tiers in the client (docs/UX.md §4i). The server decides what each tier
+// may see (internal/server/tiers.go); this module only shapes the shell:
+//   - body[data-tier] slims the rail (CSS in app.html): aanhang gets
+//     Overleg, Agenda, Opnames and Ik; someone waiting only Ik;
+//   - Agenda (/agenda): aanhang's list of gigs with the setlist's titles;
+//   - the waiting screen for a member whose invite still needs a second lid;
+//   - when my tier changes (live), the page reloads into the new shape.
+import { $, api, app, esc, on, tier, TIER_NAME, TIER_HINT, type Me, type Tier } from './core.ts';
+import { onLive } from './live.ts';
+
+interface Gig { id: number; day: string; part: string; start: string; place: string; setlist_name?: string; setlist_titles?: string[] }
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
+export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' {
+  if (!app.me) return v;
+  const t = tier();
+  if (t === 'wacht') return v === 'ik' ? v : 'wacht';
+  if (t === 'aanhang') {
+    if (v === 'planner' || v === 'repetitie') return 'agenda';
+    return ['overleg', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
+  }
+  return v === 'agenda' ? 'planner' as V : v;
+}
+
+function gigHTML(g: Gig, past: boolean) {
+  const titles = g.setlist_titles ?? [];
+  return `<li class="gig${past ? ' past' : ''}" data-gig="${g.id}"><h3>${esc(g.place || 'Optreden')}</h3>
+    <span class="small">${esc(longDay(g.day))} · ${esc(g.start || (g.part === 'middag' ? 'middag' : 'avond'))}</span>
+    ${titles.length ? `<div class="small">Setlijst${g.setlist_name ? ' “' + esc(g.setlist_name) + '”' : ''}:</div><ol>${titles.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`
+      : g.setlist_name ? `<div class="small">Setlijst “${esc(g.setlist_name)}”</div>` : ''}</li>`;
+}
+
+/** Agenda for aanhang: the band's gigs, upcoming first. */
+export async function showAgenda() {
+  document.title = 'Agenda · Akkoord';
+  const box = $('agWrap');
+  if (!box.innerHTML) box.innerHTML = '<p class="small">Laden…</p>';
+  const now = new Date(), from = new Date(now), to = new Date(now);
+  from.setDate(from.getDate() - 30); to.setDate(to.getDate() + 365); // within the planner's 400 days
+  const r = await api<{ events: Gig[] }>('GET', `/api/planner?from=${iso(from)}&to=${iso(to)}&seen=1`);
+  if (!r.ok) { box.innerHTML = '<p class="small">De agenda is nu niet te laden.</p>'; return }
+  const today = iso(now), gigs = r.j.events ?? [];
+  const next = gigs.filter(g => g.day >= today).sort((a, b) => a.day.localeCompare(b.day));
+  const past = gigs.filter(g => g.day < today).sort((a, b) => b.day.localeCompare(a.day));
+  box.innerHTML = `<h2>Optredens van ${esc(app.me?.workspace.name ?? 'de band')}</h2>
+    <p class="small">Je bent hier ${esc(TIER_NAME[tier()].toLowerCase())}: je ziet de optredens met de liedjes op de setlijst, het kanaal Aanhang en de opnames die de band met je deelt.</p>
+    ${next.length ? `<ul class="gigs" id="gigsNext">${next.map(g => gigHTML(g, false)).join('')}</ul>` : '<p id="gigsNone">Nog geen optredens gepland.</p>'}
+    ${past.length ? `<h3>Eerder</h3><ul class="gigs">${past.map(g => gigHTML(g, true)).join('')}</ul>` : ''}`;
+  $('gigBadge').hidden = true;
+}
+
+/** The waiting screen: in the band, but a second lid has not approved yet. */
+export async function showWait() {
+  document.title = 'Wacht op goedkeuring · Akkoord';
+  const r = await api<{ tier: Tier; asker?: string }[]>('GET', '/api/approvals');
+  const q = r.ok ? r.j[0] : undefined;
+  $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
+    <h2 id="waitTitle">Wacht op goedkeuring</h2>
+    <p>Je bent uitgenodigd bij <b>${esc(app.me?.workspace.name ?? 'de band')}</b>${q ? ` als <b>${esc(TIER_NAME[q.tier].toLowerCase())}</b>` : ''}${q?.asker ? ` door ${esc(q.asker)}` : ''}.
+      Een tweede lid van de band moet dat nog goedkeuren. Zodra dat gebeurt, gaat de band hier vanzelf open.</p>
+    ${q ? `<p class="small">${esc(TIER_HINT[q.tier])}</p>` : ''}
+    <p class="small">Je kunt deze pagina sluiten; je blijft ingelogd. Je eigen instellingen vind je onder <a href="/ik">Ik</a>.</p>`;
+}
+
+async function gigBadge() {
+  if (tier() !== 'aanhang' || $('vAgenda').classList.contains('active')) return;
+  const r = await api<{ count: number }>('GET', '/api/planner/unseen', undefined, true);
+  const b = $('gigBadge');
+  b.hidden = !(r.ok && r.j.count);
+  if (r.ok) b.textContent = String(r.j.count);
+}
+
+/** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
+async function recheck() {
+  const was = app.me?.tier;
+  if (!app.me) return;
+  const r = await api<Me>('GET', '/api/me', undefined, true);
+  if (r.ok && r.j.tier !== was && r.j.id === app.me?.id) location.reload();
+}
+
+export function initTiers() {
+  on('me', () => {
+    document.body.dataset.tier = app.me ? tier() : '';
+    gigBadge();
+  });
+  onLive(e => {
+    if (e.type !== 'changed') return;
+    if (e.topic === 'members' || e.topic === 'bands') recheck();
+    if (e.topic === 'planner') {
+      gigBadge();
+      if (tier() === 'aanhang' && $('vAgenda').classList.contains('active')) showAgenda();
+    }
+  });
+  // Someone waiting has no member list to watch: look now and then as well.
+  setInterval(() => { if (!document.hidden && tier() === 'wacht') recheck() }, 10000);
+  // A hidden tab may miss the live event (the stream rests): look on return.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck() });
+}

@@ -41,10 +41,10 @@ function draw() {
   root.innerHTML = `<h2>Mijn profiel</h2><p class="small">Zo zien je bandleden je: in de ledenlijst, de planner, bij aantekeningen en wie er meekijkt.</p><div class="prof">
     ${head(me)}
     <label class="small" for="prName">Naam</label><input id="prName" maxlength="40" value="${esc(me.name)}">
-    <h3>Mijn rollen</h3>
+    <div class="fullonly"><h3>Mijn rollen</h3>
     <p class="small">Wat speel jij? Daarmee ziet de band in de planner of elke vereiste rol gedekt is.</p>
     <span class="chips" id="prRoles"></span>
-    <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen"><button class="sm" aria-label="Rol toevoegen" data-tip="Rol toevoegen aan jouw rollen">${icon('plus')}</button></form>
+    <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen"><button class="sm" aria-label="Rol toevoegen" data-tip="Rol toevoegen aan jouw rollen">${icon('plus')}</button></form></div>
   </div>`;
   fillRoles(me);
 }

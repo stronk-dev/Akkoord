@@ -69,6 +69,9 @@ func shareableRec(rec store.Recording, chapter string, space bool) bool {
 // (into a space when space is set).
 func (s *server) checkItem(ctx context.Context, m store.Member, in cardIn, space bool) error {
 	ws := m.Workspace.ID
+	if t, err := s.st.MemberTier(ctx, m); err != nil || !store.Full(t) {
+		return errCard // aanhang cards nothing of the band
+	}
 	var err error
 	switch in.Kind {
 	case "song":
@@ -159,6 +162,9 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 	ws := c.Band()
 	if ws != m.Workspace.ID || c.Scope == store.ScopeAanhang {
 		return gone(sc.Kind)
+	}
+	if t, err := s.st.MemberTier(ctx, m); err != nil || !store.Full(t) && sc.Kind != "recording" {
+		return gone(sc.Kind) // aanhang in a private conversation: no band material (a take only when marked for them)
 	}
 	id := strconv.FormatInt(sc.ID, 10)
 	switch sc.Kind {

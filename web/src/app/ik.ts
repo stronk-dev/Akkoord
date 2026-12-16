@@ -121,7 +121,7 @@ function drawSettings() {
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
     `<h3>Dit apparaat</h3>
-    <div class="field"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
+    <div class="field fullonly"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
 }
 

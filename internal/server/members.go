@@ -120,6 +120,7 @@ func (s *server) joinedBand(w http.ResponseWriter, r *http.Request, acct, id int
 				serverErr(w, err)
 				return
 			}
+			s.joinPing(r, m)
 			writeJSON(w, http.StatusOK, s.meOut(r, m))
 			return
 		}
@@ -137,7 +138,17 @@ func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 		serverErr(w, err)
 		return
 	}
+	s.joinPing(r, m)
 	writeJSON(w, http.StatusOK, s.meOut(r, m))
+}
+
+// joinPing: someone came in (or signed in on a device): the band's member
+// lists refresh, and when they wait for a second lid, the lids' bells too.
+func (s *server) joinPing(r *http.Request, m store.Member) {
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "members"})
+	if m.Tier == store.TierWacht {
+		s.pingBandLids(r, m.Workspace.ID)
+	}
 }
 
 // meOut is /api/me: the member in this band plus what only the person sees:
@@ -145,8 +156,9 @@ func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 // band's instrument.
 func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	bands, _ := s.st.Bands(r.Context(), m.Account)
+	tier, _ := s.st.MemberTier(r.Context(), m)
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands,
-		"instrument": s.st.Instrument(r.Context(), m.ID)}
+		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier}
 	if m.Avatar != 0 {
 		out["avatar"] = m.Avatar
 	}
@@ -219,12 +231,25 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	link, err := s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL)
+	var req struct {
+		Tier string `json:"tier"`
+	}
+	if r.ContentLength != 0 && !readJSON(w, r, &req) {
+		return
+	}
+	if req.Tier == "" {
+		req.Tier = store.TierLid
+	}
+	link, err := s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL, req.Tier)
+	if errors.Is(err, store.ErrTier) {
+		writeErr(w, http.StatusBadRequest, "tier must be lid, invaller or aanhang")
+		return
+	}
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24)})
+	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24), "tier": req.Tier})
 }
 
 const deviceLinkTTL = 5 * time.Minute
@@ -244,6 +269,12 @@ func (s *server) removeMember(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
+	}
+	if t, _ := s.st.TierOf(r.Context(), id); t == store.TierLid {
+		if n, err := s.st.LidCount(r.Context(), member(r).Workspace.ID); err == nil && n <= 1 {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": store.ErrLastLid.Error(), "last_lid": true})
+			return
+		}
 	}
 	err := s.st.RemoveMember(r.Context(), member(r).Workspace.ID, id)
 	if err == nil {

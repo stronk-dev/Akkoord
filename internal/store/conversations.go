@@ -27,19 +27,39 @@ const (
 	ScopeSpace    = "space"    // lid + invaller of every band in the space
 )
 
-// Member tiers. Every member is a lid until tiers are built; MemberTier is the
-// one place that will look it up.
+// Member tiers (members.tier, migration 0025; tiers.go). MemberTier is the
+// one place that looks a member's tier up.
 const (
-	TierLid      = "lid"
-	TierInvaller = "invaller"
-	TierAanhang  = "aanhang"
+	TierLid      = "lid"      // full member
+	TierInvaller = "invaller" // fill-in: everything but "Alleen leden" talk and band management
+	TierAanhang  = "aanhang"  // groupies, partners, crew: never lyrics (AGENTS rule 1)
+	TierWacht    = "wacht"    // joined, waiting for a second lid's OK: sees nothing of the band
 )
+
+// Full: lid or invaller, the tiers that see band material (songs, setlists,
+// rehearsals, practice, every recording the band sees).
+func Full(tier string) bool { return tier == TierLid || tier == TierInvaller }
 
 // DefaultChannels: every band starts with these (title, scope).
 var DefaultChannels = [][2]string{{"Algemeen", ScopeBand}, {"Kroeg", ScopeBand}, {"Aanhang", ScopeAanhang}}
 
-// MemberTier returns m's tier in their band. Today: lid for everyone.
-func (s *Store) MemberTier(ctx context.Context, m Member) (string, error) { return TierLid, nil }
+// MemberTier returns m's tier in their band ("" for a member that is gone).
+func (s *Store) MemberTier(ctx context.Context, m Member) (string, error) {
+	if m.Tier != "" {
+		return m.Tier, nil
+	}
+	return s.TierOf(ctx, m.ID)
+}
+
+// TierOf is MemberTier by member id.
+func (s *Store) TierOf(ctx context.Context, member int64) (string, error) {
+	var t string
+	err := s.DB.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ? AND removed_at IS NULL`, member).Scan(&t)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return t, err
+}
 
 // TierSees: which tiers a scope admits (private and space add their own checks).
 func TierSees(scope, tier string) bool {
@@ -51,7 +71,7 @@ func TierSees(scope, tier string) bool {
 	case ScopeBand, ScopeSpace:
 		return tier == TierLid || tier == TierInvaller
 	case ScopePrivate:
-		return true // explicitly added people
+		return Full(tier) || tier == TierAanhang // explicitly added people (never someone still waiting)
 	}
 	return false
 }
@@ -217,6 +237,11 @@ func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool
 	tier, err := s.MemberTier(ctx, m)
 	if err != nil || !TierSees(c.Scope, tier) {
 		return false, err
+	}
+	// Aanhang never sees a conversation about band material, not even a
+	// private one they were added to: an anchor can carry a song's sections.
+	if !Full(tier) && (c.Song != 0 || c.Setlist != 0 || c.Event != 0 || c.Recording != 0 || c.Item != "" || c.SpaceItem != 0) {
+		return false, nil
 	}
 	switch c.Scope {
 	case ScopeBand, ScopeInternal, ScopeAanhang:

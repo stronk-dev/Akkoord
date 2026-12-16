@@ -63,6 +63,10 @@ func (s *server) claim(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) requests(w http.ResponseWriter, r *http.Request) {
+	if member(r).Tier != store.TierLid { // letting people in is a lid's job (tiers.go)
+		writeJSON(w, 200, []store.Request{})
+		return
+	}
 	v, err := s.st.Requests(r.Context(), member(r))
 	if err != nil {
 		serverErr(w, err)
