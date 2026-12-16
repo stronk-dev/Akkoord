@@ -23,7 +23,7 @@ import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, stor
 import { onLive } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock } from './editor.ts';
+import { initEditor, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
@@ -1520,7 +1520,7 @@ function bind() {
     sectionGrips(sec) { view.focus = sec; setMode('grips') },
     chords: () => song.chords,
     warnings: () => song.warnings,
-    chordMenu: (row, tok, x, y) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok)]),
+    chordMenu: (row, tok, x, y, extra) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok), ...(extra.length ? ['-' as const, ...extra] : [])]),
     fromCollectie: () => insertPanel({ names: song.sections.map(x => x.name).filter(Boolean), insert: insertBlock, addPicks: change => { void saveSheet(change) } }),
   });
   // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
@@ -1607,6 +1607,9 @@ function bind() {
     text: () => src().value,
     apply: next => applySource(next),
     menu: (t, x, y) => { const items = pagesCtx(t, { x, y }); if (items) ctxMenu(x, y, items) },
+    // One undo history with the editor when it is shown: Ctrl+Z on the sheet or in the text undoes either.
+    native: editorNative,
+    history: editorHistory,
   }).items;
   bindChordProPaste(src());
   src().addEventListener('input', () => {
