@@ -1,19 +1,8 @@
-// Offline by default (DESIGN §9d): which band data a member's device keeps for
-// what's next, and what it may drop again. Pure (no DOM, no fetch), so the
-// selection and eviction rules are unit-tested (offlineplan.test.ts);
-// offline.ts fetches, the service worker stores, this decides.
-//
-// What's next: the next NEXT gigs and the next NEXT rehearsals from today on
-// (today included, cancelled ones left out). For each: its planner month, its
-// setlist (the linked one, else the one setlist dated that day), the songs on
-// it with their pinned and other live versions, and per song the member's own
-// view (transpose/capo), their ink and the version list. A rehearsal also
-// keeps its agenda. Everything is text; recordings and backing tracks never.
+// The device keeps each full membership's text library (DESIGN §9d).
+// Selection, pruning and badges are independent of storage and networking.
+import { addMonths, monthGrid } from './quorum.ts';
 
-import { monthGrid } from './quorum.ts';
-
-export const NEXT = 2;
-
+export interface Head { id: number; rev: number; parent?: number; old?: boolean; ink?: string }
 export interface PEvent { id: number; day: string; kind: 'repetitie' | 'optreden'; state?: string; start?: string; setlist?: number }
 export interface PSet { id: number; date?: string; items: { song?: number; version?: number; break?: boolean }[] }
 
@@ -23,11 +12,8 @@ export interface Keep { events: KeptEvent[]; sets: number[]; songs: number[]; mo
 
 const order = (a: PEvent, b: PEvent) => a.day.localeCompare(b.day) || (a.start || '99:99').localeCompare(b.start || '99:99') || a.id - b.id;
 
-/** The next n gigs and n rehearsals from today on, in time order. */
-export function nextEvents(events: PEvent[], today: string, n = NEXT): PEvent[] {
-  const ahead = events.filter(e => e.day >= today && e.state !== 'geschrapt').sort(order);
-  const gigs = ahead.filter(e => e.kind === 'optreden').slice(0, n), reps = ahead.filter(e => e.kind === 'repetitie').slice(0, n);
-  return [...gigs, ...reps].sort(order);
+export function nextEvents(events: PEvent[], today: string): PEvent[] {
+  return events.filter(e => e.day >= today && e.state !== 'geschrapt').sort(order);
 }
 
 /** The setlist of an event: the linked one; without a link, the one setlist dated that day. */
@@ -42,13 +28,18 @@ export function songsOf(set: PSet): number[] {
   return [...new Set(set.items.flatMap(it => it.song ? (it.version ? [it.song, it.version] : [it.song]) : []))];
 }
 
-/** Everything the device should keep for what's next. */
-export function selection(events: PEvent[], sets: PSet[], today: string, n = NEXT): Keep {
-  const evs = nextEvents(events, today, n).map(e => ({ id: e.id, day: e.day, kind: e.kind, set: setFor(e, sets) }));
-  const setIds = [...new Set(evs.flatMap(e => e.set ? [e.set] : []))];
-  const songs = [...new Set(setIds.flatMap(id => songsOf(sets.find(s => s.id === id)!)))];
-  const months = [...new Set([today.slice(0, 7), ...evs.map(e => e.day.slice(0, 7))])].sort();
-  return { events: evs.map(e => e.set ? e : { id: e.id, day: e.day, kind: e.kind }), sets: setIds, songs, months };
+// A past gig's setlist stays usable. Old arrangements stay only when pinned.
+export function selection(events: PEvent[], sets: PSet[], today: string, heads: Head[] = []): Keep {
+  const evs = nextEvents(events, today).map(e => ({ id: e.id, day: e.day, kind: e.kind, set: setFor(e, sets) }));
+  const songs = new Set(heads.filter(h => !h.parent).map(h => h.id));
+  const months = new Set([-1, 0, 1, 2].map(n => addMonths(today.slice(0,7), n)));
+  for (const e of evs) months.add(e.day.slice(0,7)); // distant gigs need their draaiboek too
+  return { events: evs, sets: sets.map(s => s.id), songs: [...songs], months: [...months].sort() };
+}
+
+export function keptVersions(heads: Head[], sets: PSet[]) {
+  const pins = new Set(sets.flatMap(songsOf));
+  return heads.filter(h => h.parent && (!h.old || pins.has(h.id))).map(h => h.id);
 }
 
 /** The planner request for one month, exactly as the planner page makes it (its grid of whole weeks). */
@@ -58,8 +49,8 @@ export function plannerPath(month: string): string {
 }
 
 /** The lists every kept page needs. */
-export const BASE = ['/api/songs', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews'];
-/** Per song: the document, and (nice to have) the member's own view, ink and the version list. */
+export const BASE = ['/api/songs', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews'];
+/** Per song: the document, and the member's own view, ink and the version list. */
 export const songPaths = (id: number) => [`/api/songs/${id}`, `/api/songs/${id}/myview`, `/api/songs/${id}/versions`, `/api/ink/${id}`];
 
 /** All paths to keep. extra: song ids of other live versions found while fetching (their documents only). */
@@ -73,23 +64,16 @@ export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
   return out;
 }
 
-/** Song library paths that "Ook alle liedjes offline" keeps regardless of what's next. */
-const LIBRARY = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions))?)?|setlists(?:\/\d+)?|sheets|members|myviews|ink\/\d+)$/;
-
-/**
- * Cached paths to drop: whatever is not kept. With all songs on, the song
- * library stays and only past planner months and agendas go.
- */
-export function evictions(cached: string[], keep: Set<string>, all: boolean): string[] {
-  return cached.filter(p => !keep.has(p) && !(all && LIBRARY.test(p)));
+export function evictions(cached: string[], keep: Set<string>): string[] {
+  return cached.filter(p => !keep.has(p));
 }
 
 /** What an item needs to open offline (the nice-to-haves left out). */
 export function needsOfSet(id: number, set: PSet | undefined): string[] {
-  return ['/api/songs', '/api/setlists', `/api/setlists/${id}`, ...(set ? songsOf(set).map(s => `/api/songs/${s}`) : [])];
+  return ['/api/songs', '/api/setlists', `/api/setlists/${id}`, ...(set ? [...new Set(set.items.flatMap(it => it.song ? [...songPaths(it.song), ...(it.version ? [`/api/songs/${it.version}`] : [])] : []))] : [])];
 }
 export function needsOfEvent(e: KeptEvent, sets: PSet[]): string[] {
-  return [plannerPath(e.day.slice(0, 7)), ...(e.set ? needsOfSet(e.set, sets.find(s => s.id === e.set)) : [])];
+  return [plannerPath(e.day.slice(0, 7)), ...(e.kind === 'repetitie' ? [`/api/agenda/${e.id}`] : []), ...(e.set ? needsOfSet(e.set, sets.find(s => s.id === e.set)) : [])];
 }
 
 /** How many of the needed paths are missing, and how many of those are songs. */

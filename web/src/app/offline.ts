@@ -2,24 +2,16 @@
 // data when the network is gone; this module registers it, shows when you are
 // looking at an offline copy, and keeps the cache filled while online.
 //
-// Two layers (DESIGN §9d):
-// - Offline by default: without any setting, a member's (lid or invaller)
-//   device keeps what the next 2 gigs and 2 rehearsals need (offlineplan.ts
-//   decides), refreshed on app open, on live changes and when the connection
-//   returns, and pruned once an event is over. Ik → Instellingen → "Wat er
-//   komt offline" switches it off on this device.
-// - Ook alle liedjes offline (the older opt-in, per band): every song and
-//   setlist, refreshed at most every six hours.
-// Text only; recordings and backing tracks stay online. Sign-out, leaving the
-// band or another account on this browser wipes it.
+// One device switch covers every band with full access. A revision index
+// keeps refreshes small even when a band has never made a setlist (DESIGN §9d).
 
-import { $, app, on, owner, removeStored, band, full, esc } from './core.ts';
+import { $, app, on, owner, removeStored, band, full, esc, type MyBand, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
 import {
   selection, keepPaths, evictions, needsOfSet, needsOfEvent, missing, relPath, reasonText, BASE, plannerPath, songPaths,
-  type Keep, type PEvent, type PSet,
+  keptVersions, type Keep, type PEvent, type PSet, type Head,
 } from './offlineplan.ts';
 
 let offline = false;
@@ -33,13 +25,9 @@ export function noteNet(fromNetwork: boolean) {
   paint();
 }
 
-// The opt-in is kept per band: akkoord.offline.warm.{band}.{owner}; what's
-// next for that member in {that}.next (ids and days only). Both go with
-// clearOffline(). The device switch is akkoord.offline.auto ('0' = off).
-const WARM_KEY = 'akkoord.offline.warm', WARM_EVERY = 6 * 3600 * 1000, AUTO_KEY = 'akkoord.offline.auto';
-const warmKey = () => WARM_KEY + '.' + band() + '.' + owner();
-/** Ook alle liedjes offline: on for this band and member on this device. */
-export const allSongsOn = () => { try { return !!localStorage.getItem(warmKey()) } catch { return false } };
+// Leave the former per-band opt-in untouched. It no longer controls caching.
+const WARM_KEY = 'akkoord.offline.warm', AUTO_KEY = 'akkoord.offline.auto';
+const nextKey = (slug = band(), who = owner()) => `${WARM_KEY}.${slug}.${who}.next`;
 /** Wat er komt offline: on unless switched off on this device. */
 export const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) !== '0' } catch { return false } };
 const canKeep = () => 'serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href);
@@ -55,47 +43,42 @@ async function getFor(who: string, p: string, opts: { download?: boolean; keep?:
   } catch { return { j: null, why: 'network' } }
 }
 
-/** Fetch everything the band has, so the service worker has a copy for the studio. */
 let generation = 0;
-export async function warm(force = false): Promise<number> {
-  if (!app.me || !band() || !full() || !navigator.serviceWorker?.controller) return 0; // aanhang: no lyrics to keep
-  const ticket = generation, who = owner(), key = WARM_KEY + '.' + band() + '.' + who;
-  const old = WARM_KEY + '.' + who; // before bands: adopt that opt-in
-  if (!localStorage.getItem(key) && localStorage.getItem(old)) { localStorage.setItem(key, localStorage.getItem(old)!); removeStored(old) }
-  const last = +(localStorage.getItem(key) ?? 0);
-  if (!force && !last) return 0;
-  if (!force && Date.now() - last < WARM_EVERY) return 0;
-  // Opted in on this device (now or before): the identity may be stored again.
-  const get = async (p: string) => (await getFor(who, p, { download: p === '/api/me' })).j;
-  const me = await get('/api/me');
-  if (!me || ticket !== generation || who !== owner()) return -1;
-  const [songs, sets, sheets, members] = await Promise.all(['/api/songs','/api/setlists','/api/sheets','/api/members'].map(get));
-  if (![songs, sets, sheets, members].every(Array.isArray) || ticket !== generation || owner() !== who) return -1;
-  let n = 0;
-  for (let i = 0; i < songs.length; i += 4) { // a few at a time; this is background work
-    if (ticket !== generation || owner() !== who) return -1;
-    const got = await Promise.all(songs.slice(i, i + 4).map((s: { id: number }) => get(`/api/songs/${s.id}`)));
-    n += got.filter(Boolean).length;
-  }
-  if (n !== songs.length || ticket !== generation || owner() !== who) return -1;
-  localStorage.setItem(key, String(Date.now()));
-  return n;
+// Only ids, revision stamps, counts and dates in localStorage. The service
+// worker owns all private content and checks the owner on every cache hit.
+interface Stamp extends Head { versions: boolean; semis?: number; capo?: number | null }
+interface Saved { keep: Keep; sets: PSet[]; extra: number[]; why: Why; stamps: Record<number,Stamp>; pending: string[] }
+interface OfflineIndex { songs: Head[]; events: PEvent[] }
+type View = { song: number; semis: number; capo: number | null };
+let capacity = '', persistInfo = '', requested = false;
+let storedSongs = 0, storedSets = 0;
+async function measureStorage(request: boolean) {
+  const storage = navigator.storage;
+  if (!storage) return;
+  try {
+    let durable = await storage.persisted?.();
+    if (!durable && request && !requested && storage.persist) {
+      requested = true;
+      durable = await storage.persist();
+    }
+    persistInfo = durable ? 'Blijft bewaard.' : 'De browser kan dit opruimen. Zet Akkoord op je beginscherm.';
+  } catch { persistInfo = 'De browser kan dit opruimen.' }
+  try {
+    const bytes = (await storage.estimate()).usage;
+    capacity = bytes == null ? '' : (bytes / 1e6).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
+  } catch { capacity = '' }
 }
 
-// ---------- offline by default: what's next ----------
-/** What this device keeps for what's next, remembered between visits (no names, no lyrics). */
-interface Saved { at: number; deep: number; keep: Keep; sets: PSet[]; extra: number[]; why: Why }
 type Phase = 'bezig' | 'klaar' | 'deels' | 'geen';
 let phase: Phase | null = null, saved: Saved | null = null;
 const ready = new Map<string, { total: number; songs: number }>(); // 'set:11' / 'ev:3' → missing
 let running: Promise<void> | null = null, again = false, liveT = 0;
 
-const nextKey = () => warmKey() + '.next';
 const bucket = (who: string) => 'akkoord-data-member-' + who;
-function loadSaved(): Saved | null {
-  try { const s = JSON.parse(localStorage.getItem(nextKey()) ?? 'null'); return s?.keep ? s : null } catch { return null }
+function loadSaved(key = nextKey()): Saved | null {
+  try { const s = JSON.parse(localStorage.getItem(key) ?? 'null'); return s?.stamps ? s : null } catch { return null }
 }
-function reset() { phase = null; saved = null; ready.clear(); paint() }
+function reset() { storedSongs = storedSets = 0; phase = null; saved = null; ready.clear(); paint() }
 
 /** Paths in this member's offline bucket. */
 async function cachedPaths(who: string): Promise<Map<string, Request>> {
@@ -111,6 +94,10 @@ async function verify(who: string, settle = true) {
   const have = new Set((await cachedPaths(who)).keys());
   if (who !== owner() || !saved) return;
   ready.clear();
+  for (const p of saved.pending) have.delete(p);
+  storedSongs = saved.keep.songs.filter(id => have.has(`/api/songs/${id}`)).length;
+  storedSets = saved.keep.sets.filter(id => have.has(`/api/setlists/${id}`)).length;
+  ready.set('all', missing([...keepPaths(saved.keep, saved.extra)], have));
   for (const id of saved.keep.sets) ready.set('set:' + id, missing(needsOfSet(id, saved.sets.find(s => s.id === id)), have));
   for (const e of saved.keep.events) ready.set('ev:' + e.id, missing(needsOfEvent(e, saved.sets), have));
   if (settle) phase = [...ready.values()].every(m => !m.total) ? 'klaar' : 'deels';
@@ -122,89 +109,122 @@ async function settle(who: string, why: Why) {
   paint();
 }
 
-/**
- * Keep what's next on this device: fetch it (the service worker stores each
- * answer), drop what is no longer needed, and tell the badges. Without a
- * connection it only checks what is already here.
- */
-export function refreshNext(force = false): Promise<void> {
+// Serialise refreshes. Prefer the visible band so the reader needn't wait for
+// all the other memberships. Never change the tab's active band to fetch one.
+export function refreshNext(): Promise<void> {
   if (running) { again = true; return running }
   running = (async () => {
-    try { await keepNext(force) } catch { await settle(owner(), 'storage').catch(() => {}) } // background work: never stuck on Bezig…
-    running = null;
-    if (again) { again = false; await refreshNext() }
-  })();
+    do {
+      again = false;
+      try { await refreshBands() }
+      catch { await settle(owner(), 'storage').catch(() => {}) }
+    } while (again);
+  })().finally(() => { running = null });
   return running;
 }
 
-async function keepNext(force: boolean) {
-  if (!app.me || !band() || !full() || !autoOn()) { reset(); return }
-  const who = owner(), ticket = generation, stale = () => ticket !== generation || who !== owner();
-  if (!saved) saved = loadSaved();
-  if (!canKeep()) { await cannotKeep(who); return }
-  const sw = navigator.serviceWorker;
-  if (!sw.controller) { await Promise.race([sw.ready, new Promise(r => setTimeout(r, 4000))]); if (!sw.controller) { await settle(who, saved?.why ?? ''); return } }
-  if (!navigator.onLine) { await settle(who, 'network'); return }
-  phase = 'bezig'; paint();
-  let why: Why = '';
-  const get = async (p: string, o?: { download?: boolean; keep?: boolean }) => { const r = await getFor(who, p, o); if (r.why && why !== 'storage') why = r.why; return r.j };
-  // The identity first: it lets the service worker keep this member's copies.
-  const me = await get('/api/me', { download: true });
+async function refreshBands() {
+  if (!app.me || !band() || !autoOn()) { reset(); return }
+  const who = owner(), ticket = generation;
+  const stale = () => ticket !== generation || owner() !== who || !autoOn();
+  if (!saved && full()) saved = loadSaved();
+  if (!canKeep()) { phase = 'geen'; paint(); return }
+  if (!navigator.serviceWorker.controller) {
+    await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 4000))]);
+    if (stale() || !navigator.serviceWorker.controller) return;
+  }
+  if (!navigator.onLine) { await settle(who,'network'); await measureStorage(false); paint(); return }
+  if (full()) { phase = 'bezig'; paint() }
+  const { j, why } = await getFor(who, '/api/me', {download: full()});
+  const me = j as Me | null;
   if (stale()) return;
-  if (!me) { await settle(who, why || 'network'); return }
-  const today = isoLocal(new Date()), until = isoLocal(new Date(Date.now() + 365 * 864e5));
-  // Which events are next: one look a year ahead, not stored (keep: false).
-  const [plan, sets, songs] = await Promise.all([get(`/api/planner?from=${today}&to=${until}`, { keep: false }), get('/api/setlists'), get('/api/songs')]);
-  if (stale()) return;
-  if (!plan || !Array.isArray(sets) || !Array.isArray(songs)) { await settle(who, why || 'network'); return }
-  const keep = selection(plan.events as PEvent[], sets as PSet[], today);
-  const keptSets: PSet[] = (sets as PSet[]).filter(s => keep.sets.includes(s.id)).map(s => ({ id: s.id, date: s.date, items: s.items.map(it => ({ song: it.song, version: it.version })) }));
-  const prev = saved, fresh = !!prev && Date.now() - (prev.deep ?? 0) < WARM_EVERY && !force;
-  // Show what's next at once: items already complete stay calm, the rest say Bezig….
-  saved = { at: prev?.at ?? 0, deep: prev?.deep ?? 0, keep, sets: keptSets, extra: prev?.extra ?? [], why: '' };
-  await verify(who, false); paint();
-  const cache = await cachedPaths(who);
-  const rev = new Map((songs as { id: number; rev: number }[]).map(s => [s.id, s.rev]));
-  // Lists, months, setlists and rehearsal agendas: small, always.
-  const fixed = [...BASE.filter(p => p !== '/api/songs' && p !== '/api/setlists'), ...keep.months.map(plannerPath), ...keep.sets.map(id => `/api/setlists/${id}`),
-    ...keep.events.filter(e => e.kind === 'repetitie').map(e => `/api/agenda/${e.id}`)];
-  await batch(fixed, p => get(p), stale);
-  // Per song: skip when the cached copy has the same rev and was checked lately.
-  const extra = new Set<number>();
-  const sameRev = async (id: number) => {
-    const r = cache.get(`/api/songs/${id}`);
-    if (!r || !fresh) return false;
-    try { const hit = await (await caches.open(bucket(who))).match(r); return !!hit && rev.has(id) && (await hit.json()).rev === rev.get(id) } catch { return false }
-  };
-  await batch(keep.songs, async id => {
-    if (await sameRev(id) && songPaths(id).every(p => cache.has(p) || p.startsWith('/api/ink/') || p.endsWith('/myview'))) {
-      for (const v of prev?.extra ?? []) extra.add(v);
-      return;
-    }
-    const [, vs] = await Promise.all([get(`/api/songs/${id}`), get(`/api/songs/${id}/versions`), get(`/api/songs/${id}/myview`), get(`/api/ink/${id}`)]);
-    for (const v of (vs?.versions ?? []) as { id: number; old?: number }[]) if (!v.old && v.id !== id && !keep.songs.includes(v.id)) { extra.add(v.id); await get(`/api/songs/${v.id}`) }
-  }, stale);
-  if (stale()) return;
-  // Drop what is no longer needed (after the event; browsed but not planned).
-  const keepSet = keepPaths(keep, [...extra]), all = allSongsOn();
-  const now = await cachedPaths(who);
-  const c = await caches.open(bucket(who));
-  for (const p of evictions([...now.keys()], keepSet, all)) await c.delete(now.get(p)!);
-  if (stale()) return;
-  saved = { at: Date.now(), deep: fresh ? prev!.deep : Date.now(), keep, sets: keptSets, extra: [...extra], why };
-  try { localStorage.setItem(nextKey(), JSON.stringify(saved)) } catch { /* full: the cache still holds it */ }
-  await verify(who);
-  paint();
+  if (!me || who !== `${me.workspace.id}.${me.id}` || !Array.isArray(me.bands)) {
+    await settle(who, why || 'network');
+    return;
+  }
+  const bands = me.bands.filter(b => b.tier === 'lid' || b.tier === 'invaller');
+  const keys = new Set(bands.map(b => nextKey(b.slug, `${b.id}.${b.member}`)));
+  for (const k of Object.keys(localStorage)) {
+    if (k.startsWith(WARM_KEY+'.') && k.endsWith('.next') && !keys.has(k)) removeStored(k);
+  }
+  if (!keys.has(nextKey())) reset();
+  for (const b of bands.sort((a,b) => Number(b.slug === band()) - Number(a.slug === band()))) {
+    if (stale()) return;
+    try { await keepBand(b, stale) }
+    catch { if (!stale() && b.slug === band()) await settle(who,'storage') }
+  }
+  if (!stale() && bands.length) { await measureStorage(true); paint() }
 }
 
-/** No service worker here (plain http, some private windows): say so on what's next. */
-async function cannotKeep(who: string) {
-  if (!navigator.onLine) return;
-  const today = isoLocal(new Date()), until = isoLocal(new Date(Date.now() + 365 * 864e5));
-  const [plan, sets] = await Promise.all([getFor(who, `/api/planner?from=${today}&to=${until}`, { keep: false }), getFor(who, '/api/setlists', { keep: false })]);
-  if (who !== owner() || !plan.j || !Array.isArray(sets.j)) return;
-  saved = { at: 0, deep: 0, keep: selection(plan.j.events, sets.j, today), sets: [], extra: [], why: '' };
-  phase = 'geen'; paint();
+async function keepBand(b: MyBand, stale: () => boolean) {
+  const who = `${b.id}.${b.member}`, active = b.slug === band();
+  const key = nextKey(b.slug, who), prev = loadSaved(key);
+  let why: Why = '';
+  const pending = new Set<string>();
+  const get = async (p: string, download = false) => {
+    if (stale()) return null;
+    const r = await getFor(who, '/api/b/'+b.slug+p.slice(4), {download});
+    if (r.why && why !== 'storage') why = r.why;
+    if (r.j == null) pending.add(p);
+    return r.j;
+  };
+  if (!active) {
+    const m: Me = await get('/api/me', true);
+    if (!m || m.id !== b.member || m.workspace.id !== b.id || !['lid','invaller'].includes(m.tier!)) return;
+  }
+  const today = isoLocal(new Date());
+  const [index, sets, views]: [OfflineIndex, PSet[], View[]] = await Promise.all([
+    get('/api/offline?from='+today), get('/api/setlists'), get('/api/myviews')
+  ]);
+  if (stale()) return;
+  if (!index || !Array.isArray(sets) || !Array.isArray(views)) {
+    if (active) await settle(who, why || 'network');
+    return;
+  }
+  const keep = selection(index.events, sets, today, index.songs);
+  const extra = keptVersions(index.songs, sets);
+  const keptSets = sets.map(s => ({id:s.id, items:s.items.map(it => ({ song:it.song, version:it.version }))}));
+  const stamps: Record<number,Stamp> = {};
+  const result = (): Saved => ({ keep, sets:keptSets, extra, stamps, why, pending:[...pending] });
+  if (active) { saved = result(); await verify(who,false); paint() }
+  const cache = await cachedPaths(who);
+  const fixed = [...BASE.filter(p => p !== '/api/myviews' && p !== '/api/setlists'), ...keep.months.map(plannerPath),
+    ...keep.sets.map(id => `/api/setlists/${id}`), ...keep.events.filter(e => e.kind === 'repetitie').map(e => `/api/agenda/${e.id}`)];
+  await batch(fixed, p => get(p), stale);
+
+  // The head revision includes the song's grips. Views, extra versions and
+  // ink have independent lifecycles, even on an otherwise untouched song.
+  const transposes = new Map(views.map(v => [v.song, v]));
+  const versions = new Set(index.songs.map(h => h.parent).filter(Boolean));
+  const live = new Set(extra);
+  await batch(index.songs, async h => {
+    if (h.parent && !live.has(h.id)) return;
+    const paths = h.parent ? [`/api/songs/${h.id}`] : songPaths(h.id);
+    const v = transposes.get(h.id);
+    const stamp: Stamp = { ...h, versions: versions.has(h.id), semis: v?.semis, capo: v?.capo };
+    const old = prev?.stamps[h.id];
+    const dirty = [
+      old?.rev !== h.rev || old.parent !== h.parent || old.old !== h.old,
+      old?.semis !== stamp.semis || old?.capo !== stamp.capo,
+      stamp.versions || old?.versions !== stamp.versions,
+      old?.ink !== h.ink,
+    ];
+    for (const [i,p] of paths.entries()) {
+      if (dirty[i] || !cache.has(p) || prev?.pending.includes(p)) await get(p);
+    }
+    stamps[h.id] = stamp;
+  }, stale);
+  if (stale()) return;
+  const keepSet = keepPaths(keep, extra);
+  const c = await caches.open(bucket(who));
+  for (const p of evictions([...cache.keys()], keepSet)) {
+    if (stale()) return;
+    await c.delete(cache.get(p)!);
+  }
+  if (stale()) return;
+  const current = result();
+  try { localStorage.setItem(key, JSON.stringify(current)) } catch { /* cache remains usable */ }
+  if (active) { saved = current; await verify(who); paint() }
 }
 
 /** Run f over items, four at a time, while current() holds. */
@@ -215,28 +235,21 @@ async function batch<T>(items: T[], f: (x: T) => Promise<unknown>, stale: () => 
   }
 }
 
-/** Switch "Wat er komt offline" on this device. Off (and not all songs): the band's copies go. */
-export function setAuto(onNow: boolean) {
-  try { if (onNow) removeStored(AUTO_KEY); else localStorage.setItem(AUTO_KEY, '0') } catch { /* storage disabled */ }
-  if (onNow) { void refreshNext(true); return }
-  removeStored(nextKey()); reset();
-  if (!allSongsOn() && band()) clearOffline(band());
-}
-/** Switch "Ook alle liedjes offline" off: keep only what's next (or nothing). */
-export function allSongsOff() {
-  removeStored(warmKey());
-  if (autoOn()) void refreshNext(true);
-  else if (band()) clearOffline(band());
+// The device switch covers every band, including ones not open in a tab.
+export function setAuto(enabled: boolean) {
+  try { if (enabled) removeStored(AUTO_KEY); else localStorage.setItem(AUTO_KEY, '0') } catch { /* storage disabled */ }
+  if (enabled) void refreshNext();
+  else clearOffline(undefined, true);
 }
 
 // ---------- the badge ----------
 type Kind = 'set' | 'ev';
 function stateOf(kind: Kind, id: number): { st: 'klaar' | 'bezig' | 'deels'; reason: string } | null {
   if (!app.me || !full() || !autoOn() || !phase) return null;
+  if (phase === 'geen') return { st: 'deels', reason: 'Deze browser bewaart hier niets offline' };
   if (!saved) return null;
   const kept = kind === 'set' ? saved.keep.sets.includes(id) : saved.keep.events.some(e => e.id === id);
   if (!kept) return null;
-  if (phase === 'geen') return { st: 'deels', reason: 'Deze browser bewaart hier niets offline' };
   const m = ready.get(kind + ':' + id);
   if (phase === 'bezig' && (!m || m.total)) return { st: 'bezig', reason: '' };
   if (!m) return null;
@@ -264,8 +277,6 @@ const subs: Array<() => void> = [];
 /** Called when what's offline changes (Ik → Instellingen shows the summary). */
 export const onOfflineChange = (f: () => void) => { subs.push(f) };
 function paint() {
-  // What a list may dim while offline: only what's next is here (not all songs).
-  document.body.dataset.offkeep = app.me && full() && autoOn() && saved && phase && phase !== 'geen' ? (allSongsOn() ? 'all' : 'next') : '';
   for (const el of document.querySelectorAll<HTMLElement>('[data-off]')) {
     const [kind, id] = el.dataset.off!.split(':'), [st, html] = inner(kind as Kind, +id, el.dataset.compact === '1');
     if (st) el.dataset.st = st; else delete el.dataset.st;
@@ -275,52 +286,56 @@ function paint() {
 }
 
 const mark = (st: string, ic: string) => `<span class="offb" data-st="${st}">${icon(ic)}</span>`;
-/** One line for Ik → Instellingen. */
 export function offlineSummary(): string {
-  if (!autoOn()) return allSongsOn() ? 'Uit. Alle liedjes staan wel op dit apparaat.' : 'Uit op dit apparaat.';
+  if (!autoOn()) return 'Uit op dit apparaat.';
   if (!app.me || !full()) return '';
   if (phase === 'geen') return `${mark('deels', 'devpart')}Deze browser bewaart hier niets offline (alleen via https).`;
-  if (!saved || !phase) return '';
   if (phase === 'bezig') return `${mark('bezig', 'devdl')}Bezig met bewaren…`;
-  const gigs = saved.keep.events.filter(e => e.kind === 'optreden').length, reps = saved.keep.events.length - gigs, n = saved.keep.songs.length;
-  if (!saved.keep.events.length) return `${mark('', 'devok')}Er staat nog niets gepland. Zodra er een optreden of repetitie is, wordt die hier bewaard.`;
-  const what = [gigs && `${gigs} optreden${gigs === 1 ? '' : 's'}`, reps && `${reps} repetitie${reps === 1 ? '' : 's'}`, `${n} liedje${n === 1 ? '' : 's'}`].filter(Boolean).join(', ');
-  if (phase === 'klaar') return `${mark('klaar', 'devok')}Klaar voor offline: ${what}.`;
-  const m = [...ready.values()].reduce((a, x) => ({ total: a.total + x.total, songs: a.songs + x.songs }), { total: 0, songs: 0 });
-  return `${mark('deels', 'devpart')}Niet alles offline (${esc(reasonText(m, saved.why).toLowerCase())}): ${what}.`;
+  if (!saved || !phase) return '';
+  const count = `${storedSongs} liedje${storedSongs === 1 ? '' : 's'}, ${storedSets} setlijst${storedSets === 1 ? '' : 'en'}`;
+  const what = `Offline in deze band: ${count}.`;
+  const usage = [capacity && `Akkoord gebruikt ongeveer ${capacity} op dit apparaat.`, persistInfo].filter(Boolean).join(' ');
+  const status = phase === 'klaar' ? `${mark('klaar','devok')}Klaar voor offline` :
+    `${mark('deels','devpart')}Niet alles offline · ${esc(reasonText(ready.get('all')!,saved.why))}`;
+  return `<strong>${status}</strong><br>${what}${usage ? '<br>'+esc(usage) : ''}`;
 }
 
 /** Drop cached band data from this device: one band (left it, or switched off), or all (logout). */
-export function clearOffline(slug?: string) {
+export function clearOffline(slug?: string, keepBandChoice = false) {
   ++generation;
   removeStored(WARM_KEY);
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : ''))) removeStored(key);
   } catch { /* unavailable */ }
-  if (!slug) removeStored('akkoord.band');
+  clearTimeout(liveT);
+  if (!slug && !keepBandChoice) removeStored('akkoord.band');
   navigator.serviceWorker?.controller?.postMessage(slug ? { clear: slug } : 'clear');
   reset();
 }
 
 let lastOwner = '';
 export function initOffline() {
-  addEventListener('online', () => { warm().catch(() => -1); void refreshNext() });
+  const schedule = (ms = 3000) => {
+    clearTimeout(liveT);
+    if (app.me && autoOn()) liveT = window.setTimeout(() => void refreshNext(), ms);
+  };
+  addEventListener('online', () => void refreshNext());
+  addEventListener('storage', e => {
+    if (e.key !== AUTO_KEY) return;
+    generation++;
+    reset(); schedule();
+  });
   addEventListener('offline', () => noteNet(false));
   if (!navigator.onLine) noteNet(false);
   on('me', () => {
     if (!app.me) { clearOffline(); lastOwner = ''; return }
-    if (owner() !== lastOwner) {
-      reset(); lastOwner = owner();
-      // Another account in this band on this browser: forget the other one's note (its copies go in the service worker).
-      try { for (const k of Object.keys(localStorage)) if (k.startsWith(`${WARM_KEY}.${band()}.`) && k.endsWith('.next') && k !== nextKey()) removeStored(k) } catch { /* unavailable */ }
-    }
-    setTimeout(() => { warm().catch(() => -1); void refreshNext() }, 3000);
+    if (owner() !== lastOwner) { reset(); lastOwner = owner() }
+    schedule();
   });
-  // Live changes by others to what's next: refresh a moment later, in one go.
+  addEventListener('akkoord-library-changed', () => schedule(4000));
   onLive(e => {
-    if (e.type !== 'changed' || !['songs', 'setlists', 'sheets', 'planner', 'ink', 'agenda'].includes(e.topic ?? '') || !autoOn()) return;
-    clearTimeout(liveT); liveT = window.setTimeout(() => void refreshNext(), 4000);
+    if (e.type === 'changed' && ['songs','setlists','sheets','planner','ink','agenda','members'].includes(e.topic ?? '')) schedule(4000);
   });
   if (!canKeep()) return;
-  navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => setTimeout(() => { warm().catch(() => -1); void refreshNext() }, 3000)).catch(() => { /* unsupported */ });
+  navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => schedule()).catch(() => { /* unsupported */ });
 }
