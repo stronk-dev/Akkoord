@@ -127,9 +127,13 @@ try {
   check(ed.status === 403 && ed.j?.reason === 'rustend', 'rust: edits are refused', ed);
   check((await call(A, 'GET', `/api/songs/${songs[0]}`)).status === 200, 'rust: reading works');
   await A.go('/band/instellingen');
-  const zip = await A.until(`const a=document.getElementById('exportBtn');if(!a)return null;const r=await fetch(a.getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());const s=new TextDecoder('latin1').decode(b);
-    return {status:r.status,type:r.headers.get('Content-Type'),cd:r.headers.get('Content-Disposition'),pk:s.startsWith('PK'),index:s.includes('index.json'),song:s.includes('havenlicht.txt'),sets:s.includes('setlijsten.json')}`);
-  check(zip && zip.status === 200 && zip.type === 'application/zip' && /attachment/.test(zip.cd) && zip.pk && zip.index && zip.song && zip.sets, 'rust: the export downloads (zip with songs, setlists, index)', zip);
+  // One band export (Exporteren, lid only); the old /api/export path answers with the same zip.
+  check(await A.until(`return !document.getElementById('exportBtn')&&document.querySelectorAll('#bExport').length===1`), 'one export button in Bandinstellingen (Exporteren)');
+  const zip = await A.until(`const a=document.getElementById('bExport');if(!a)return null;const r=await fetch(a.getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());const s=new TextDecoder('latin1').decode(b);
+    const o=await fetch('/api/export');const ob=new TextDecoder('latin1').decode(new Uint8Array(await o.arrayBuffer()));
+    return {status:r.status,type:r.headers.get('Content-Type'),cd:r.headers.get('Content-Disposition'),pk:s.startsWith('PK'),index:s.includes('index.json'),song:/liedjes\\/Havenlicht-\\d+\\.txt/.test(s),vers:s.includes('/versies/'),
+      old:o.status===200&&ob.startsWith('PK')&&ob.includes('README.txt')&&ob.includes('/versies/')}`);
+  check(zip && zip.status === 200 && zip.type === 'application/zip' && /attachment/.test(zip.cd) && zip.pk && zip.index && zip.song && zip.vers && zip.old, 'rust: the export downloads (zip with songs, versions, index); the old path gives the same format', zip);
   await A.go('/band#kroniek');
   const kr = await A.until(`const t=document.getElementById('bKron')?.textContent||'';return t.includes('De band gaat rusten')&&t`);
   check(kr && kr.includes('Sanne neemt afscheid (drums)') && kr.includes('Eerste liedje') && kr.includes('Nina komt erbij'), 'rust: the Kroniek shows', kr);

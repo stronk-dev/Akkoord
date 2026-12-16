@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -273,7 +275,9 @@ func TestTrackRightsStayInTheBand(t *testing.T) {
 		{rec("original", true), shareSpace, false},
 		{rec("backing", true), shareProfile, false},
 		{rec("karaoke", false), shareBandCopy, false},
-		{rec("backing", false), shareJam, false}, // until the jam branch allows it
+		{rec("backing", false), shareJam, true}, // the jam exception (the caller checks night and players)
+		{rec("karaoke", false), shareJam, true},
+		{rec("original", true), shareJam, false},
 		{rec("stem", false), shareSpace, false},
 		{rec("stem", true), shareSpace, true},
 		{rec("home", false), shareProfile, false},
@@ -283,5 +287,136 @@ func TestTrackRightsStayInTheBand(t *testing.T) {
 		if got := mayShareTrack(c.r, c.target); got != c.want {
 			t.Errorf("mayShareTrack(%s own=%v, %d) = %v, want %v", c.r.Kind, c.r.OwnWork, c.target, got, c.want)
 		}
+	}
+}
+
+// TestJamBackingTracks: the one exception to "other artists' tracks stay in
+// the band" (docs/TRACKS.md): a jam host shares a backing or karaoke track
+// with the jam's players, from the pool, for the jam's day plus 24 hours.
+func TestJamBackingTracks(t *testing.T) {
+	// The rule itself: players only, and only in the window.
+	day := "2026-12-16"
+	at := func(s string) time.Time { tm, _ := time.ParseInLocation("2006-01-02 15:04", s, time.Local); return tm }
+	bk := store.Recording{Kind: "backing", Visibility: "band"}
+	for _, c := range []struct {
+		r            store.Recording
+		host, player bool
+		now          string
+		want         bool
+	}{
+		{bk, false, true, "2026-12-16 21:00", true},
+		{bk, false, true, "2026-12-17 23:00", true},   // the day after: still
+		{bk, false, true, "2026-12-18 00:00", false},  // expired
+		{bk, false, true, "2026-12-15 21:00", false},  // not yet
+		{bk, false, false, "2026-12-16 21:00", false}, // not a player
+		{bk, true, false, "2026-12-20 12:00", true},   // the host band itself
+		{store.Recording{Kind: "original", Visibility: "band"}, false, true, "2026-12-16 21:00", false},
+		{store.Recording{Kind: "backing", Visibility: "private"}, false, true, "2026-12-16 21:00", false},
+	} {
+		if got := mayHearJamTrack(c.r, c.host, c.player, day, at(c.now)); got != c.want {
+			t.Errorf("mayHearJamTrack(%s host=%v player=%v %s) = %v, want %v", c.r.Kind, c.host, c.player, c.now, got, c.want)
+		}
+	}
+
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	wolven, _ := st.CreateWorkspace(ctx, "De Wolven")
+	koper, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	sw := slugOf(t, st, wolven)
+	lars := joined(t, ts, st, wolven, "Lars")  // host
+	sanne := joined(t, ts, st, koper, "Sanne") // player
+	kees := joined(t, ts, st, koper, "Kees")   // publiek
+	piet := joined(t, ts, st, koper, "Piet")   // only looks
+	st.DB.Exec(`UPDATE accounts SET probation_off = unixepoch()`)
+
+	today := time.Now().Format("2006-01-02")
+	var ev store.Event
+	if code := lars.do("POST", "/api/planner/events", map[string]any{"day": today, "part": "avond", "kind": "optreden", "start": "20:00", "state": "optie"}, &ev); code != 201 {
+		t.Fatalf("event = %d", code)
+	}
+	setState(t, lars, sw, &ev, "bevestigd")
+	evp := "/api/scene/events/" + itoa(ev.ID)
+	if code := lars.do("PUT", evp, map[string]any{"visibility": "hub", "kind": "jam", "region": "Utrecht", "instruments": map[string]int{"gitaar": 2}}, nil); code != 200 {
+		t.Fatalf("jam = %d", code)
+	}
+	if code := sanne.do("PUT", evp+"/rsvp", map[string]any{"category": "meespelen", "instrument": "gitaar", "rules": true}, nil); code != 200 {
+		t.Fatalf("sanne plays = %d", code)
+	}
+	if code := kees.do("PUT", evp+"/rsvp", map[string]any{"category": "publiek"}, nil); code != 200 {
+		t.Fatalf("kees listens = %d", code)
+	}
+
+	song, _ := mkSong(t, lars, "Title: Cover\nArtist: Iemand anders\n\n[Couplet]\nC\nzilvermeeuwen\n")
+	mk := func(kind string) trackDoc {
+		r := upTrack(t, lars, map[string]any{"name": kind, "kind": kind, "song": song})
+		share(t, lars, r.ID)
+		return r
+	}
+	backing, orig := mk("backing"), mk("original")
+	var pe struct{ ID int64 }
+	if code := lars.do("POST", evp+"/pool", map[string]any{"song": song}, &pe); code != 201 {
+		t.Fatalf("pool = %d", code)
+	}
+	pool := evp + "/pool/" + itoa(pe.ID)
+	type poolSong struct {
+		Kind   string           `json:"kind"`
+		Tracks []store.JamTrack `json:"tracks"`
+	}
+	var ps poolSong
+	lars.do("GET", pool, nil, &ps)
+	if len(ps.Tracks) != 1 || ps.Tracks[0].ID != backing.ID || ps.Tracks[0].Shared {
+		t.Fatalf("the host picks from the band's backing tracks: %+v", ps.Tracks)
+	}
+	if code := lars.do("PUT", pool+"/tracks", map[string]any{"recording": orig.ID, "on": true}, nil); code != 400 {
+		t.Fatalf("an original to the jam = %d, want 400", code)
+	}
+	if code := sanne.do("PUT", pool+"/tracks", map[string]any{"recording": backing.ID, "on": true}, nil); code != 403 {
+		t.Fatalf("a player shares = %d, want 403", code)
+	}
+	if code := lars.do("PUT", pool+"/tracks", map[string]any{"recording": backing.ID, "on": true}, nil); code != 204 {
+		t.Fatalf("share the backing track = %d", code)
+	}
+	audio := pool + "/tracks/" + itoa(backing.ID) + "/audio"
+	ps = poolSong{}
+	var raw map[string]any
+	sanne.do("GET", pool, nil, &ps)
+	sanne.do("GET", pool, nil, &raw)
+	if ps.Kind != "scat" || len(ps.Tracks) != 1 || ps.Tracks[0].ID != backing.ID || strings.Contains(raw["body"].(string), "zilvermeeuw") {
+		t.Fatalf("the player sees the track with scat, never the words: %+v", ps)
+	}
+	code, _, hdr := sanne.raw("GET", audio, nil, nil)
+	if code != 200 || !strings.Contains(hdr.Get("Cache-Control"), "no-store") {
+		t.Fatalf("the player hears it = %d %q", code, hdr.Get("Cache-Control"))
+	}
+	for name, c := range map[string]*client{"publiek": kees, "outsider": piet} {
+		if code, _, _ := c.raw("GET", audio, nil, nil); code == 200 {
+			t.Fatalf("%s hears the backing track", name)
+		}
+	}
+	// Not in the night's takes, not in the band's other channels.
+	var page map[string]any
+	sanne.do("GET", evp, nil, &page)
+	if takes, _ := page["takes"].([]any); len(takes) != 0 {
+		t.Fatalf("a backing track among the takes: %v", takes)
+	}
+	// After the jam's day plus 24 hours: gone for the players; the host still has it.
+	old := time.Now().AddDate(0, 0, -3).Format("2006-01-02")
+	st.DB.Exec(`UPDATE events SET day = ? WHERE id = ?`, old, ev.ID)
+	if code, _, _ := sanne.raw("GET", audio, nil, nil); code == 200 {
+		t.Fatal("the player still hears it after expiry")
+	}
+	ps = poolSong{}
+	sanne.do("GET", pool, nil, &ps)
+	if len(ps.Tracks) != 0 {
+		t.Fatalf("tracks after expiry: %+v", ps.Tracks)
+	}
+	if code, _, _ := lars.raw("GET", audio, nil, nil); code != 200 {
+		t.Fatalf("the host = %d", code)
+	}
+	// Stopping the share stops it at once.
+	lars.do("PUT", pool+"/tracks", map[string]any{"recording": backing.ID, "on": false}, nil)
+	st.DB.Exec(`UPDATE events SET day = ? WHERE id = ?`, today, ev.ID)
+	if code, _, _ := sanne.raw("GET", audio, nil, nil); code == 200 {
+		t.Fatal("unshared, still streams")
 	}
 }

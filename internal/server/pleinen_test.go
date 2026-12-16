@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -526,24 +524,5 @@ func TestPleinQuietHours(t *testing.T) {
 	want(t, b.do("GET", "/api/notices", nil, &ns), 200)
 	if len(ns) != 1 || ns[0].Kind != "reply" {
 		t.Fatalf("after quiet hours: notices = %+v", ns)
-	}
-}
-
-// The region list in the app (web/src/app/pleinregions.ts) is the server's.
-func TestPleinRegionsMatchApp(t *testing.T) {
-	b, err := os.ReadFile("../../web/src/app/pleinregions.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`(?s)export const REGIONS = \[(.*?)\];`).FindSubmatch(b)
-	if m == nil {
-		t.Fatal("REGIONS not found")
-	}
-	var got []string
-	for _, q := range regexp.MustCompile(`'([^']+)'`).FindAllSubmatch(m[1], -1) {
-		got = append(got, string(q[1]))
-	}
-	if strings.Join(got, "|") != strings.Join(pleinRegions, "|") {
-		t.Fatalf("app regions %v != server %v", got, pleinRegions)
 	}
 }

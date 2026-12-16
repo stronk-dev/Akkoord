@@ -256,7 +256,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.aboutRoutes(mux)
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
-	s.sceneRoutes(mux) // social events and open jams (social.go)
+	s.sceneRoutes(mux)                               // social events and open jams (social.go)
+	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
+	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)
 	s.dataRoutes(mux)
 	go s.sweepReclaims()
 

@@ -21,7 +21,8 @@ import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
 import { mountConv, type Msg } from './conv.ts';
-import { REGIONS, PLEIN_KINDS, AUDIENCE, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
+import { PLEIN_KINDS, AUDIENCE, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
+import type { Region } from './regions.ts';
 
 export interface Plein {
   id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string; owner: string; owner_id: number;
@@ -29,7 +30,7 @@ export interface Plein {
   joined?: boolean; unread?: boolean; moderator?: boolean; manager?: boolean;
 }
 interface Prefs { quiet: boolean; from: number; to: number; tz: number; digest: boolean }
-interface Data { pleinen: Plein[]; proposals: Plein[]; regions: string[]; prefs: Prefs; admin: boolean }
+interface Data { pleinen: Plein[]; proposals: Plein[]; regions: Region[]; prefs: Prefs; admin: boolean }
 
 let data: Data | null = null;
 let view: { sync(): void } | null = null; // the open plein's conversation
@@ -115,7 +116,7 @@ function proposeHtml(d: Data): string {
         <label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="bv. Drummers, Oefenruimtes, Wie heeft een PA"></label>
         <label class="field"><span>Soort</span><select name="kind" id="plKind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === 'onderwerp' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       </div>
-      <label class="field" id="plRegion" hidden><span>Regio</span><select name="region">${(d.regions.length ? d.regions : REGIONS).map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
+      <label class="field" id="plRegion" hidden><span>Regio</span><select name="region">${d.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Waarover (kort)</span><input name="about" maxlength="280"></label>
       <fieldset class="field"><legend>Voor wie</legend><div class="checks">
         ${Object.entries(AUDIENCE).map(([k, [l, tip]], i) => `<label class="check"><input type="radio" name="aud" value="${k}"${i ? '' : ' checked'}><span>${esc(l)}<span class="small">${esc(tip)}</span></span></label>`).join('')}</div></fieldset>
@@ -264,7 +265,7 @@ function showEdit(p: Plein, then: () => void, proposal = false) {
     <label class="field"><span>Naam</span><input name="title" maxlength="60" required value="${esc(p.title)}"></label>
     <label class="field"><span>Waarover (kort)</span><textarea name="about" maxlength="280" rows="3">${esc(p.about ?? '')}</textarea></label>
     ${all ? `<label class="field"><span>Soort</span><select name="kind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === p.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="field" data-region${p.kind === 'regio' ? '' : ' hidden'}><span>Regio</span><select name="region">${(data?.regions.length ? data.regions : REGIONS).map(x => `<option${x === p.region ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label class="field" data-region${p.kind === 'regio' ? '' : ' hidden'}><span>Regio</span><select name="region">${(data?.regions ?? []).map(x => `<option value="${esc(x.id)}"${x.id === p.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <fieldset class="field"><legend>Voor wie</legend><div class="checks">
         ${Object.entries(AUDIENCE).map(([k, [l, tip]]) => `<label class="check"><input type="radio" name="aud" value="${k}"${k === p.audience ? ' checked' : ''}><span>${esc(l)}<span class="small">${esc(tip)}</span></span></label>`).join('')}</div></fieldset>` : ''}
     ${admin ? `<label class="check"><input type="checkbox" name="closed"${p.state === 'gesloten' ? ' checked' : ''}><span>Gesloten<span class="small">Alleen-lezen: niemand kan er nog in schrijven.</span></span></label>` : ''}

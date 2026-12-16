@@ -17,6 +17,8 @@ const CSS = `
 #scatView{position:fixed;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);box-shadow:0 0 0 100vmax var(--desk);z-index:50;background:var(--desk);overflow:auto;display:flex;flex-direction:column}
 #scatView .bar{position:sticky;flex:none;z-index:2;top:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 #scatView .bar .ic{width:20px;height:20px;color:var(--acc)}
+#scatView .scjt:not(:empty){flex:none;display:grid;gap:6px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#scatView .scjt .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #scatView .bar .grow{flex:1;min-width:180px;display:grid}
 #scatView .bar .grow .small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-width:600px){

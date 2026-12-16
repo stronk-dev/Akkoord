@@ -1,5 +1,27 @@
 [
   {
+    "id": "2026-12-16-wiebetaaldwat",
+    "date": "2026-12-16",
+    "title": "Wie betaalde wat",
+    "items": [
+      "Pizza na de jam, drankjes na de repetitie? Bij elke avond staat nu Kosten: wie betaalde, voor wie, en hoeveel. Ook voor mensen van andere banden die er waren.",
+      "Iedereen telt standaard 1. Ging iemand eerder weg, zet die dan op ½ of 1 en de rest op 2. Je ziet meteen wat ieder betaalt, tot op de cent. Precieze bedragen per persoon kan ook.",
+      "Onder Ik → Wie betaalde wat zie je je stand met iedereen, over alle avonden heen. Niemand hoeft af te rekenen. Als je iets terugbetaalt, noteer je een Betaling en de ander zegt of het klopt.",
+      "Sta je ver in het rood, dan zie je een voorstel met zo min mogelijk betalingen. De rode vlag staat op € 30; een lid kan dat aanpassen.",
+      "Alleen wie betaalde en wie meedeelt ziet een uitgave. Akkoord betaalt en int niets en stuurt geen betaalverzoeken."
+    ]
+  },
+  {
+    "id": "2026-12-16-jamsporen",
+    "date": "2026-12-16",
+    "title": "Meespeelsporen bij de jam",
+    "items": [
+      "Organiseer je een open jam? Deel bij een nummer in de pool een instrumentaal- of karaokespoor met wie meespeelt. Zij horen het bij de akkoorden, alleen op de jamdag en de dag erna. De tekst blijft scat.",
+      "Exporteren staat nu op één plek: Bandinstellingen → Exporteren, voor leden. Alles van de band in één zip, met de bandafspraken erbij.",
+      "Regio's komen overal uit dezelfde lijst: bij de bandpagina, de Muzikantkaart, pleinen en evenementen in de scene."
+    ]
+  },
+  {
     "id": "2026-12-16-transponeren",
     "date": "2026-12-16",
     "title": "Transponeren alleen voor jou",

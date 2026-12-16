@@ -685,7 +685,7 @@ async function drawLog(body: HTMLElement) {
 // who a plein is for or close it, and read every plein's
 // moderation log. Moderators come from the owner band (pleinen.ts).
 async function drawPleinen(body: HTMLElement) {
-  const [r, bands, log] = await Promise.all([adm<{ pleinen: Plein[]; regions: string[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands'), adm<PleinLog[]>('GET', '/api/admin/pleinen/log')]);
+  const [r, bands, log] = await Promise.all([adm<{ pleinen: Plein[]; regions: { id: string; name: string }[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands'), adm<PleinLog[]>('GET', '/api/admin/pleinen/log')]);
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const ps = r.j.pleinen, prop = ps.filter(p => p.state === 'voorgesteld'), live = ps.filter(p => p.state === 'open' || p.state === 'gesloten');
@@ -696,7 +696,7 @@ async function drawPleinen(body: HTMLElement) {
     <form class="form" id="admPlein">
       <div class="field-pair"><label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="Bij een regio mag dit leeg"></label>
         <label class="field"><span>Soort</span><select name="kind" id="admPKind"><option value="regio">Regio</option><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label></div>
-      <label class="field" id="admPRegion" hidden><span>Regio</span><select name="region">${r.j.regions.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
+      <label class="field" id="admPRegion" hidden><span>Regio</span><select name="region">${r.j.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Waarover</span><input name="about" maxlength="280"></label>
       <fieldset class="field"><legend>Voor wie</legend><div class="checks">
         <label class="check"><input type="radio" name="aud" value="muzikanten" checked><span>Muzikanten (geen aanhang)</span></label>

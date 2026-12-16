@@ -93,7 +93,7 @@ web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers lineup
 web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig
-web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig
+web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
@@ -127,7 +127,7 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw
 internal/store/tiers.go         tiers social band nightpage lineup
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -135,7 +135,7 @@ internal/webauthn/**            signin
 # Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
 web/src/app/datarights.ts       datarights admin signin bands band
 internal/server/datarights.go   datarights admin
-internal/server/export.go       datarights
+internal/server/export.go       datarights lineup
 internal/server/policy.go       datarights
 internal/store/datarights.go    datarights admin
 
@@ -257,7 +257,7 @@ web/src/music/export.ts         recordings recedit recformats songrecs player
 web/src/music/edition.ts        recordings recedit songrecs
 internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks samples
 internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage lineup tracks samples
-internal/server/tracks.go       tracks recordings songrecs social
+internal/server/tracks.go       tracks recordings songrecs social jam
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
@@ -283,13 +283,13 @@ internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
 web/src/app/overleg.ts          overleg social review tiers nightpage
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
@@ -299,7 +299,7 @@ web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
 internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam gig
-internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot gig
+internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot gig wbw
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin trust jam pleinen
@@ -320,15 +320,15 @@ test/e2e/trust.mjs              SELF
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
 web/src/app/muzikant.ts         profile
-web/src/app/regions.ts          profile
+web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social
 internal/server/publicpage.go   profile
-internal/server/regions.go      profile
+internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile
 
 # ---- social events and open jams ----------------------------------------------
-web/src/app/scene.ts            jam
+web/src/app/scene.ts            jam wbw
 internal/server/social.go       jam
 internal/store/social.go        jam
 internal/store/lineup.go        jam
@@ -339,6 +339,15 @@ internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
 internal/store/rooms.go         pot
-web/src/app/pot.ts              pot
+web/src/app/pot.ts              pot wbw
 web/src/app/potrooms.ts         pot
-web/src/app/potmoney.ts         pot
+web/src/app/potmoney.ts         pot wbw
+
+# ---- Wie betaalde wat (DESIGN §10.7) -------------------------------------------
+internal/pot/wbw*.go            wbw
+internal/server/wbw*.go         wbw
+internal/store/wbw.go           wbw
+web/src/app/wbw.ts              wbw jam
+web/src/app/wbwmoney.ts         wbw
+web/src/app/wbwmoney.test.ts    NONE
+test/e2e/wbw.mjs                SELF
