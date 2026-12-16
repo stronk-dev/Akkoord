@@ -198,6 +198,11 @@ func (s *Store) AccountNotices(ctx context.Context, acct int64) ([]BandNotice, e
 			out = append(out, BandNotice{Notice: n, Home: m.Workspace.Name, HomeSlug: m.Workspace.Slug})
 		}
 	}
+	scene, err := s.sceneNotices(ctx, acct) // social events (social.go)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, scene...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
 	if len(out) > 60 {
 		out = out[:60]
@@ -210,10 +215,19 @@ func (s *Store) AccountNotices(ctx context.Context, acct int64) ([]BandNotice, e
 func (s *Store) SeenAccountNotices(ctx context.Context, acct int64, ids []int64) error {
 	const mine = `member_id IN (SELECT id FROM members WHERE account_id = ?)`
 	if len(ids) == 0 {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET read_at = ? WHERE read_at IS NULL AND account_id = ?`, nowMS(), acct); err != nil {
+			return err
+		}
 		_, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE read_at IS NULL AND `+mine, nowMS(), acct)
 		return err
 	}
 	for _, id := range ids {
+		if id < 0 { // a scene notice (social.go)
+			if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET read_at = ? WHERE read_at IS NULL AND account_id = ? AND id = ?`, nowMS(), acct, -id); err != nil {
+				return err
+			}
+			continue
+		}
 		// The same message reached several of my members: read is read everywhere.
 		if _, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE read_at IS NULL AND `+mine+`
 			AND (id = ? OR message_id = (SELECT message_id FROM notices WHERE id = ? AND `+mine+`))`, nowMS(), acct, id, id, acct); err != nil {

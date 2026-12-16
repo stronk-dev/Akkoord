@@ -229,6 +229,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.aboutRoutes(mux)
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
+	s.sceneRoutes(mux) // social events and open jams (social.go)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}

@@ -75,8 +75,9 @@ try {
   check(await G.until(`${path}.startsWith('/overleg')&&document.getElementById('vTalk').classList.contains('active')`), 'aanhang: Liedjes leads to Overleg', await G.ev(path));
   const rail = await railShown(G);
   check(JSON.stringify(rail) === JSON.stringify(['opnames', 'overleg', 'agenda', 'ik']), 'aanhang: rail is Opnames, Overleg, Agenda, Ik', rail);
-  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim());return t.length===1&&t[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
+  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch:not(#tScene)')].map(a=>a.textContent.trim());return t.length===1&&t[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
     await G.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
+  check(await G.ev(`return !!document.querySelector('#vTalk .tkside #tScene')`), 'aanhang: the Scene-agenda is in Overleg');
   check(await G.until(`return document.getElementById('vTalk').textContent.includes('Welkom bij de aanhang')`), 'aanhang: reads the Aanhang channel');
   check(!(await G.ev(`return !!document.querySelector('#vTalk .cvshare')`)), 'aanhang: no "Delen…" for cards');
   await G.go('/agenda');

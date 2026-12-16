@@ -255,6 +255,7 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.ID = id
+	before, social := s.sceneBefore(r, id) // social.go
 	cur, err := s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -262,6 +263,9 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		eventErr(w, err)
 	default:
+		if social {
+			s.sceneChanged(r, before, false)
+		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
 	}
@@ -287,6 +291,7 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "state (voorstel, optie, bevestigd, geschrapt) and rev required")
 		return
 	}
+	before, social := s.sceneBefore(r, id) // social.go
 	cur, err := s.st.SetEventState(r.Context(), member(r), id, req.Rev, req.State)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -296,6 +301,9 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		eventErr(w, err)
 	default:
+		if social {
+			s.sceneChanged(r, before, false)
+		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
 	}
@@ -319,9 +327,17 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	before, social := s.sceneBefore(r, id) // social.go
+	if social {
+		before.ID = 0 // the notices outlive the event (band name and day say which)
+	}
+	accts := s.st.RSVPAccounts(r.Context(), id)
 	if err := s.st.DeleteEvent(r.Context(), member(r), id); err != nil {
 		eventErr(w, err)
 		return
+	}
+	if social {
+		s.sceneNotify(r, before, "event", accts, "cancelled")
 	}
 	s.pingLinkedBands(r)
 	w.WriteHeader(http.StatusNoContent)
