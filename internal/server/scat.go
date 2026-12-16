@@ -18,7 +18,10 @@ func (s *server) shareSong(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req struct{ Days int }
+	var req struct {
+		Days    int
+		Version int64 // a version of the song (0: the Bandversie, following it)
+	}
 	if r.ContentLength != 0 && !readJSON(w, r, &req) {
 		return
 	}
@@ -27,8 +30,8 @@ func (s *server) shareSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if _, err := s.st.Song(r.Context(), m.Workspace.ID, id); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+	if d, err := s.st.Song(r.Context(), m.Workspace.ID, id); err != nil || d.VersionOf != 0 {
+		if err == nil || errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -36,6 +39,13 @@ func (s *server) shareSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := store.ShareLink{WorkspaceID: m.Workspace.ID, Kind: "song", TargetID: id, Rights: "public-scat"}
+	if req.Version != 0 {
+		if v, err := s.st.Song(r.Context(), m.Workspace.ID, req.Version); err != nil || v.VersionOf != id {
+			writeErr(w, http.StatusBadRequest, "unknown version")
+			return
+		}
+		l.Version = req.Version
+	}
 	if req.Days > 0 {
 		l.Expires = time.Now().Add(time.Duration(req.Days) * 24 * time.Hour).Unix()
 	}
@@ -63,6 +73,15 @@ func (s *server) sharedScat(w http.ResponseWriter, r *http.Request, l store.Shar
 		return
 	}
 	d, err := s.st.Song(r.Context(), l.WorkspaceID, l.TargetID)
+	if err == nil && d.VersionOf != 0 {
+		err = store.ErrNotFound // a song that became a version links through its song
+	}
+	if l.Version != 0 && err == nil {
+		// A pinned version, while it is one of this song; else the Bandversie.
+		if v, verr := s.st.Song(r.Context(), l.WorkspaceID, l.Version); verr == nil && v.VersionOf == l.TargetID {
+			d = v
+		}
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "link invalid or expired")
 		return

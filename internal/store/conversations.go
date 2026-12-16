@@ -149,6 +149,8 @@ type Conv struct {
 	SongTitle     string  `json:"song_title,omitempty"`
 	SongStatus    string  `json:"song_status,omitempty"`
 	SongArchived  bool    `json:"song_archived,omitempty"`
+	Version       int64   `json:"version,omitempty"`      // the song version it is about (migration 0049)
+	VersionName   string  `json:"version_name,omitempty"` // its name
 	Section       string  `json:"section,omitempty"`
 	Setlist       int64   `json:"setlist,omitempty"`
 	SetlistName   string  `json:"setlist_name,omitempty"`
@@ -322,6 +324,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	seen := `coalesce(r.seen_at, (SELECT created_at * 1000 FROM members WHERE id = ?1))`
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
 		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
+		coalesce(c.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = c.version_id AND v.deleted_at IS NULL), ''),
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
@@ -346,7 +349,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	for rows.Next() {
 		var c Conv
 		var last string
-		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived,
+		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
 			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
 			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &c.Archived, &c.Plein, &c.plAudience, &c.plState,
 			&c.Messages, &c.Unread, &last); err != nil {
@@ -604,7 +607,7 @@ func (s *Store) checkSong(ctx context.Context, ws, id int64) error {
 		return nil
 	}
 	var ok bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL)`, id, ws).Scan(&ok); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL AND version_of IS NULL)`, id, ws).Scan(&ok); err != nil {
 		return err
 	}
 	if !ok {
@@ -658,6 +661,13 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		if err := s.checkSong(ctx, ws, c.Song); err != nil {
 			return Conv{}, err
 		}
+		if c.Version != 0 {
+			var ok bool
+			s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND version_of = ? AND deleted_at IS NULL)`, c.Version, c.Song).Scan(&ok)
+			if !ok || c.Song == 0 {
+				c.Version = 0
+			}
+		}
 		if err := s.checkIn(ctx, "setlists", ws, c.Setlist); err != nil {
 			return Conv{}, err
 		}
@@ -685,9 +695,9 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		return Conv{}, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, space_id, kind, title, song_id, section, setlist_id, event_id, recording_id, artist, link, created_by, created_at, last_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scope, wsArg, spaceArg, c.Kind, c.Title, nullable(c.Song), c.Section, nullable(c.Setlist), nullable(c.Event), nullable(c.Recording),
-		c.Artist, c.Link, m.ID, at, at)
+	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, space_id, kind, title, song_id, section, setlist_id, event_id, recording_id, artist, link, created_by, created_at, last_at, version_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scope, wsArg, spaceArg, c.Kind, c.Title, nullable(c.Song), c.Section, nullable(c.Setlist), nullable(c.Event), nullable(c.Recording),
+		c.Artist, c.Link, m.ID, at, at, nullable(c.Version))
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return Conv{}, ErrConflict

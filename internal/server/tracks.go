@@ -63,7 +63,7 @@ var stemGroupRE = regexp.MustCompile(`^[a-z0-9]{8,16}$`)
 // applyTrack validates what a new or changed recording is and sets it on rec
 // (a message for a 400, or ""). A loose recording is no night's: its part,
 // event and setlist go.
-func (s *server) applyTrack(ctx context.Context, ws int64, rec *store.Recording, kind string, song int64, group, label string, own bool) string {
+func (s *server) applyTrack(ctx context.Context, ws int64, rec *store.Recording, kind string, song, version int64, group, label string, own bool) string {
 	if kind == "" {
 		kind = store.KindSession
 	}
@@ -71,7 +71,7 @@ func (s *server) applyTrack(ctx context.Context, ws int64, rec *store.Recording,
 		return "kind must be session, home, original, backing, karaoke or stem"
 	}
 	if kind == store.KindSession {
-		rec.Kind, rec.SongID, rec.StemGroup, rec.StemLabel, rec.OwnWork = kind, 0, "", "", false
+		rec.Kind, rec.SongID, rec.StemGroup, rec.StemLabel, rec.OwnWork, rec.Version = kind, 0, "", "", false, 0
 		return ""
 	}
 	if song < 0 {
@@ -82,6 +82,17 @@ func (s *server) applyTrack(ctx context.Context, ws int64, rec *store.Recording,
 		if err != nil || !ids[song] {
 			return "unknown song"
 		}
+		// The version tag: the one asked for, else the Bandversie of now.
+		vm, err := s.st.Versioning(ctx, ws)
+		if err != nil {
+			return "unknown song"
+		}
+		if version == 0 && rec.SongID == song && rec.Version != 0 && vm.Of[rec.Version] == song {
+			version = rec.Version // unchanged song: the tag stays
+		}
+		rec.Version = vm.Tag(song, version)
+	} else {
+		rec.Version = 0
 	}
 	if kind == store.KindStem {
 		if group != "" && !stemGroupRE.MatchString(group) {
@@ -108,6 +119,7 @@ func (s *server) putTrack(w http.ResponseWriter, r *http.Request) {
 		StemGroup string  `json:"stem_group"`
 		StemLabel string  `json:"stem_label"`
 		OwnWork   bool    `json:"own_work"`
+		Version   int64   `json:"version"`
 	}
 	if !readJSON(w, r, &q) {
 		return
@@ -126,7 +138,7 @@ func (s *server) putTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cand := rec
-	if msg := s.applyTrack(r.Context(), m.Workspace.ID, &cand, q.Kind, q.Song, q.StemGroup, q.StemLabel, q.OwnWork); msg != "" {
+	if msg := s.applyTrack(r.Context(), m.Workspace.ID, &cand, q.Kind, q.Song, q.Version, q.StemGroup, q.StemLabel, q.OwnWork); msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
@@ -140,7 +152,7 @@ func (s *server) putTrack(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recAudience(w, r, rec)
 	out, err := s.st.SetTrack(r.Context(), m.Workspace.ID, rec.ID, store.TrackMeta{Name: name, Kind: cand.Kind, Song: cand.SongID,
-		StemGroup: cand.StemGroup, StemLabel: cand.StemLabel, OwnWork: cand.OwnWork})
+		StemGroup: cand.StemGroup, StemLabel: cand.StemLabel, OwnWork: cand.OwnWork, Version: cand.Version})
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return

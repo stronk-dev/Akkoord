@@ -123,6 +123,7 @@ var lidOnly = []string{
 	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
 	"PUT /api/spaces/{id}/items/{item}/copyable",
+	"DELETE /api/songs/{id}/versions/{vid}", // Oude versies are deleted by a lid (versions.go)
 	// The band page and its public version (bandpage.go). My own name on it
 	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
 	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
