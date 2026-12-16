@@ -3,7 +3,8 @@
 // votes; Joris (De Wolven's aanhang) comes as publiek; the line-up shows;
 // Kees (Koperkapel, not signed up) sees the region but no address; Sanne
 // sees chords + scat and never the words, until the host shares the words
-// of their own original (and then only that one).
+// of their own original (and then only that one); the host edits the time,
+// address and text on the event page and Sanne hears it moved.
 // usage: node test/e2e/jam.mjs <baseURL> <newWolven> <newKoperkapel> <directWolven> <directKoperkapel> <bin> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish } from './cdp.mjs';
@@ -123,6 +124,20 @@ try {
   l = await leak(Kp, [ORIG, COVER]);
   check(!l.dom, 'Kees: no words at all', l);
 
+
+  // ---------- the host edits it on the event page: time, place, text ----------
+  // (16 Dec — the sweep: an event's
+  // time was only in the planner.) Sanne, signed up, hears it moved.
+  await L.send('Page.bringToFront');
+  await L.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await L.until(`return !!document.querySelector('#scHost [name=start]')`);
+  check(await L.ev(`const f=document.getElementById('scHost');return f.elements.day.value===${JSON.stringify(TODAY)}&&f.elements.start.value==='20:30'&&f.elements.part.value==='avond'`), 'host form: the date, day part and start of the event');
+  await L.ev(`const f=document.getElementById('scHost');f.elements.start.value='21:15';f.elements.blurb.value='Blues, funk en soul';f.elements.address.value='Kerkstraat 14';f.requestSubmit()`);
+  check(await L.until(`const t=document.querySelector('#scEvent .scfacts')?.textContent||'';return t.includes('21:15')&&t.includes('Blues, funk en soul')&&t.includes('Kerkstraat 14')`), 'host: the new time, text and address on the event page');
+  const pe = (await call(L, 'GET', `/api/planner?from=${TODAY}&to=${TODAY}`)).j;
+  check(JSON.stringify(pe ?? '').includes('21:15'), 'planner: the event moved there too');
+  const sn = (await call(S, 'GET', '/api/notices')).j;
+  check((sn?.notices ?? sn ?? []).some?.(n => n.kind === 'scene-event' && n.what === 'moved'), 'Sanne (signed up): a notice that it moved', sn);
 
   // ---------- Volgen: followed bands first, no counts ----------
   await S.click('#scFollow');

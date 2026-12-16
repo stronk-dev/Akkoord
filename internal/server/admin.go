@@ -34,6 +34,9 @@ import (
 //	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
 //	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
 //	GET    /api/admin/pleinen/log                    every plein's moderation log
+//	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
+//	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
+//	GET    /api/admin/health                   disk, database, version, uptime, backup age
 //
 // Becoming admin (signed in, any band):
 //
@@ -49,6 +52,7 @@ var adminRoutes = []string{
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
+	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -65,6 +69,9 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
+		// Data rights and operator pages (datarights.go).
+		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
+		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
 	}
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
@@ -137,7 +144,7 @@ func adminErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
 	case errors.Is(err, store.ErrPlanInUse):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "in_use": true})
-	case errors.Is(err, store.ErrPlan), errors.Is(err, store.ErrBadge), errors.Is(err, store.ErrBandStatus):
+	case errors.Is(err, store.ErrPlan), errors.Is(err, store.ErrBadge), errors.Is(err, store.ErrBandStatus), errors.Is(err, store.ErrPolicy):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	default:
 		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "unknown pause") || strings.Contains(err.Error(), "–") {
@@ -172,7 +179,7 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	held, _ := s.st.HeldInvites(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": open,
-		"open_reports": s.st.OpenReports(r.Context()), "held_invites": len(held),
+		"open_reports": s.st.OpenReports(r.Context()), "held_invites": len(held), "open_problems": s.st.OpenProblems(r.Context()),
 		"badges": store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
 }
 

@@ -8,6 +8,7 @@
 // booking in someone's other band fills in their answer here automatically
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
+import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
 import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
@@ -23,7 +24,7 @@ import {
 } from './quorum.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; rev: number; state: EvState }
+interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; rev: number; state: EvState; details?: Details }
 /** Another band of the member's that has them booked (only band and state cross). */
 interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
@@ -249,9 +250,10 @@ function partHtml(day: string, part: Part) {
       <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <b>${icon('calendar')} ${KIND_NL[e.kind]}</b>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
       <div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
+      ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.kind === 'repetitie' ? agendaSlot(e.id) : ''}
-      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button><a class="btn sm" href="/overleg/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Scene</a>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button><a class="btn sm" href="/overleg/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Scene</a>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
     <h3>${PART_NL[part]} <span class="small">${countLabel(c)}</span></h3>
@@ -284,6 +286,7 @@ function formHtml() {
     <label class="small">Plaats of zaal<input name="place" maxlength="120" value="${esc(e.place ?? '')}" aria-label="Plaats"></label>
     <label class="small">Setlijst<select name="setlist" aria-label="Setlijst"><option value="0">Geen setlijst</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select></label>
     <label class="small">Notitie<textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. soundcheck 19:00" aria-label="Notitie">${esc(e.note ?? '')}</textarea></label>
+    ${detailsForm(e.details ?? {}, e.kind !== 'optreden', e.start ?? '')}
     <div class="row"><button class="pri" type="submit">Opslaan</button><button type="button" data-a="cancel">Annuleren</button></div>
   </form>`;
 }
@@ -323,7 +326,8 @@ async function loadSetlists() {
 
 async function saveEvent(f: HTMLFormElement) {
   const e = editing!.ev, fd = new FormData(f);
-  const body = { day: openDay, part: fd.get('part'), kind: e.kind, start: fd.get('start') || '', place: fd.get('place'), note: fd.get('note'), setlist: +(fd.get('setlist') || 0), rev: e.rev, state: e.id ? undefined : e.state ?? 'bevestigd' };
+  const body = { day: openDay, part: fd.get('part'), kind: e.kind, start: fd.get('start') || '', place: fd.get('place'), note: fd.get('note'), setlist: +(fd.get('setlist') || 0), rev: e.rev, state: e.id ? undefined : e.state ?? 'bevestigd',
+    details: e.kind === 'optreden' ? detailsOf(fd) : e.details ?? {} };
   const r = await api<any>(e.id ? 'PUT' : 'POST', e.id ? `/api/planner/events/${e.id}` : '/api/planner/events', body);
   if (r.status === 409) {
     const i = plan.events.findIndex(x => x.id === e.id);
@@ -466,7 +470,7 @@ function dayClick(e: MouseEvent) {
   const ans = t.closest<HTMLElement>('[data-ans]');
   if (ans) { setAnswer(d, ans.closest<HTMLElement>('[data-part]')!.dataset.part as Part, (ans.dataset.ans || undefined) as Answer | undefined); return }
   const kind = t.closest<HTMLElement>('[data-kind]');
-  if (kind && editing) { editing.ev.kind = kind.dataset.kind as Ev['kind']; kind.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === kind)); return }
+  if (kind && editing) { editing.ev.kind = kind.dataset.kind as Ev['kind']; kind.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === kind)); const db = document.querySelector<HTMLElement>('#plForm .pldb'); if (db) db.hidden = editing.ev.kind !== 'optreden'; return }
   const st = t.closest<HTMLElement>('[data-state]');
   if (st && editing) { editing.ev.state = st.dataset.state as EvState; st.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === st)); return }
   const b = t.closest<HTMLElement>('[data-a]');
@@ -477,6 +481,7 @@ function dayClick(e: MouseEvent) {
     case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;
     case 'cancel': editing = null; drawDay(); break;
     case 'played': if (ev) markPlayed({ event: ev }); break;
+    case 'sheet': if (ev) openDaySheet(ev); break;
     case 'state': if (ev) { const to = b.dataset.to as EvState; if (to === 'geschrapt') arm(b, 'Echt schrappen?', () => moveEvent(ev, to)); else moveEvent(ev, to) } break;
     case 'del': if (ev) arm(b, 'Echt verwijderen?', async () => {
       const r = await api('DELETE', `/api/planner/events/${ev.id}`);

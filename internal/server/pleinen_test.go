@@ -399,6 +399,103 @@ func TestPleinen(t *testing.T) {
 	}
 }
 
+// Editing a plein: a lid of the owner band changes the title and the
+// description (not who it is for), anyone else is refused, an admin changes
+// everything, a band edits its pending proposal, and each change is logged.
+func TestPleinEdit(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	wolven, _ := st.CreateWorkspace(ctx, "De Wolven")
+	koper, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	kees := joined(t, ts, st, koper, "Kees") // admin, Koperkapel
+	sanne := joined(t, ts, st, wolven, "Sanne")
+	ivo := joined(t, ts, st, wolven, "Ivo") // invaller of the owner band
+	piet := joined(t, ts, st, koper, "Piet")
+	setTierDB(t, st, ivo, store.TierInvaller)
+	makeAdmin(t, st, kees)
+	var gear pleinRes
+	want(t, kees.do("POST", "/api/admin/pleinen", map[string]any{"title": "Gear", "kind": "onderwerp", "audience": "muzikanten", "owner": wolven}, &gear), 201)
+	path := "/api/pleinen/" + itoa(gear.ID)
+
+	type edited struct {
+		pleinRes
+		About   string
+		Manager bool
+	}
+	var out edited
+	want(t, sanne.do("PUT", path, map[string]any{"title": "Gear en pedalen", "about": "Alles over versterkers", "audience": "iedereen"}, &out), 200)
+	if out.Title != "Gear en pedalen" || out.About != "Alles over versterkers" || out.Audience != "muzikanten" || !out.Manager {
+		t.Fatalf("manager edit = %+v (audience must stay muzikanten)", out)
+	}
+	if code := sanne.do("PUT", path, map[string]any{"title": "  "}, nil); code != 400 {
+		t.Fatalf("empty title = %d", code)
+	}
+	if code := ivo.do("PUT", path, map[string]any{"title": "Gekaapt"}, nil); code != 403 {
+		t.Fatalf("invaller of the owner band = %d, want 403", code)
+	}
+	if code := piet.do("PUT", path, map[string]any{"title": "Gekaapt"}, nil); code != 403 {
+		t.Fatalf("lid of another band = %d, want 403", code)
+	}
+	if code := piet.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"title": "Gekaapt"}, nil); code != 404 {
+		t.Fatalf("non-admin on the admin route = %d", code)
+	}
+	// The conversation carries the new title too.
+	var conv struct{ Conv store.Conv }
+	want(t, kees.do("GET", "/api/convs/"+itoa(gear.Conv), nil, &conv), 200)
+	if conv.Conv.Title != "Gear en pedalen" {
+		t.Fatalf("conv title = %q", conv.Conv.Title)
+	}
+
+	// An admin: everything (here via the admin route), in the admin log too.
+	out = edited{}
+	want(t, kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"title": "Gear", "about": "", "audience": "iedereen", "kind": "regio", "region": "Utrecht", "state": "gesloten"}, &out), 200)
+	if out.Title != "Gear" || out.About != "" || out.Audience != "iedereen" || out.State != "gesloten" {
+		t.Fatalf("admin edit = %+v", out)
+	}
+	if code := kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"kind": "regio", "region": "Atlantis"}, nil); code != 400 {
+		t.Fatalf("admin, unknown region = %d", code)
+	}
+	// An admin may also use the band route for title and about.
+	want(t, kees.do("PUT", path, map[string]any{"about": "Weer open voor gesprek"}, &out), 200)
+
+	// The log: who changed what, from and to.
+	var log []store.PleinLogEntry
+	want(t, sanne.do("GET", path+"/log", nil, &log), 200)
+	var lines []string
+	for _, e := range log {
+		lines = append(lines, e.Actor+": "+e.Action+": "+e.Reason)
+	}
+	all := strings.Join(lines, "\n")
+	for _, w := range []string{"Sanne · De Wolven: bijgewerkt: titel gewijzigd van “Gear” naar “Gear en pedalen”", "omschrijving: “Alles over versterkers”",
+		"Kees: bijgewerkt: titel gewijzigd van “Gear en pedalen” naar “Gear”", "omschrijving weggehaald", "voor iedereen (was muzikanten)", "gesloten"} {
+		if !strings.Contains(all, w) {
+			t.Fatalf("log misses %q:\n%s", w, all)
+		}
+	}
+	var adminLog []store.LogEntry
+	want(t, kees.do("GET", "/api/admin/log", nil, &adminLog), 200)
+	if len(adminLog) == 0 || adminLog[0].Action != "plein-update" {
+		t.Fatalf("admin log = %+v", adminLog)
+	}
+
+	// A pending proposal: its band's lids change all of it; nobody else sees it.
+	st.DB.Exec(`UPDATE accounts SET probation_off = unixepoch()`)
+	var prop pleinRes
+	want(t, piet.do("POST", "/api/pleinen/propose", map[string]any{"title": "Drumers", "kind": "instrument", "audience": "muzikanten"}, &prop), 201)
+	out = edited{}
+	want(t, piet.do("PUT", "/api/pleinen/"+itoa(prop.ID), map[string]any{"title": "Drummers", "about": "Stokken en vellen", "kind": "onderwerp", "audience": "iedereen"}, &out), 200)
+	if out.Title != "Drummers" || out.About != "Stokken en vellen" || out.Audience != "iedereen" || out.State != "voorgesteld" {
+		t.Fatalf("proposal edit = %+v", out)
+	}
+	if code := sanne.do("PUT", "/api/pleinen/"+itoa(prop.ID), map[string]any{"title": "x"}, nil); code != 404 {
+		t.Fatalf("another band edits a proposal = %d, want 404", code)
+	}
+	want(t, kees.do("POST", "/api/admin/pleinen/"+itoa(prop.ID), map[string]any{"approve": false, "note": "dubbel"}, nil), 200)
+	if code := piet.do("PUT", "/api/pleinen/"+itoa(prop.ID), map[string]any{"title": "Toch"}, nil); code != 404 {
+		t.Fatalf("edit a rejected proposal = %d, want 404", code)
+	}
+}
+
 // Quiet hours: a reply in a plein during someone's quiet hours is held and
 // delivered once they end.
 func TestPleinQuietHours(t *testing.T) {

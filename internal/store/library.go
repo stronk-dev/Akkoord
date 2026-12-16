@@ -57,6 +57,7 @@ type LibQuery struct {
 	Uploader int64   // member
 	Archived string  // "" hides the archive (grouped: counts it), "only" shows only it, "all" both
 	Batch    int64   // one publish batch
+	RKind    string  // what it is (migration 0040): a kind (session, home, original, backing, karaoke, stem), "loose" (any but session) or "track" (original, backing, karaoke)
 	Night    string  // one night (NightKey)
 	IDs      []int64 // search matches (nil: no search)
 	Text     string  // search text: private sources the viewer sees match it by name too
@@ -94,7 +95,11 @@ type LibRow struct {
 	Chapters   int     `json:"chapters"` // how many songs (a source); 1 for a take
 	Size       int64   `json:"size"`
 	Received   int64   `json:"received"`
-	Group      string  `json:"group"` // the group key: n<day>_<part>_<event>, s<song>, r<id>
+	Group      string  `json:"group"` // the group key: n<day>_<part>_<event>, l (loose recordings), s<song>, r<id>
+	Kind       string  `json:"kind"`
+	StemGroup  string  `json:"stem_group,omitempty"`
+	StemLabel  string  `json:"stem_label,omitempty"`
+	OwnWork    bool    `json:"own_work,omitempty"`
 }
 
 // LibBatch is one member's publication inside a night: who and their line.
@@ -167,14 +172,18 @@ const spareSQL = `(r.kept = 1 OR EXISTS (SELECT 1 FROM recording_takes f WHERE f
 		OR EXISTS (SELECT 1 FROM song_refs x WHERE x.recording_id = r.id)
 		OR EXISTS (SELECT 1 FROM json_each(r.chapters_json) j WHERE json_extract(j.value, '$.keep')))`
 
-// nightArchSQL: recording r's night was archived.
-const nightArchSQL = `EXISTS (SELECT 1 FROM archived_nights an WHERE an.workspace_id = r.workspace_id AND an.night = (` + NightSQL + `))`
+// nightArchSQL: recording r's night was archived (a loose recording has no night).
+const nightArchSQL = `(r.kind = 'session' AND EXISTS (SELECT 1 FROM archived_nights an WHERE an.workspace_id = r.workspace_id AND an.night = (` + NightSQL + `)))`
 
 // shelvedSQL: r is out of the band's lists: its night is archived and nobody kept, favoured or referenced it.
 const shelvedSQL = `(` + nightArchSQL + ` AND NOT ` + spareSQL + `)`
 
-// songOfSQL: a take's song (its one chapter's), 0 for anything else.
-const songOfSQL = `CASE WHEN r.source_rev > 0 THEN coalesce(json_extract(r.chapters_json, '$[0].song'), 0) ELSE 0 END`
+// songOfSQL: a take's song (its one chapter's), a home take's, 0 for anything else.
+const songOfSQL = `CASE WHEN r.source_rev > 0 THEN coalesce(json_extract(r.chapters_json, '$[0].song'), 0) WHEN r.kind = 'home' THEN coalesce(r.song_id, 0) ELSE 0 END`
+
+// LooseKey is the library's one group of loose recordings (home takes and
+// song tracks: no night), after the nights.
+const LooseKey = "l"
 
 // Library returns one page of what viewer sees in band ws.
 func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibPage, error) {
@@ -183,16 +192,27 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 	where := []string{`r.workspace_id = ?1`, `r.parent_id IS NULL`, `(r.state != 'uploading' OR r.uploaded_by = ?2)`, visibleSQL("?2")}
 	switch q.Kind {
 	case "takes":
-		where = append(where, `r.source_rev > 0`)
+		where = append(where, `(r.source_rev > 0 OR r.kind = 'home')`)
 	case "bronnen":
 		where = append(where, `r.visibility = 'private' AND r.source_rev = 0`)
 	case "alles":
 	default:
-		where = append(where, `(r.visibility = 'band' OR r.source_rev > 0)`)
+		// The viewer's own loose recordings too (visibleSQL keeps them theirs): they have no night to sit in.
+		where = append(where, `(r.visibility = 'band' OR r.source_rev > 0 OR r.kind != 'session')`)
+	}
+	switch q.RKind {
+	case "":
+	case "loose":
+		where = append(where, `r.kind != 'session'`)
+	case "track":
+		where = append(where, `r.kind IN ('original', 'backing', 'karaoke')`)
+	default:
+		where = append(where, `r.kind = `+p(q.RKind))
 	}
 	if q.Song != 0 {
 		v := p(q.Song)
 		where = append(where, `(CASE WHEN r.source_rev > 0 THEN json_extract(r.chapters_json, '$[0].song') = `+v+`
+			WHEN r.kind != 'session' THEN r.song_id = `+v+`
 			ELSE EXISTS (SELECT 1 FROM json_each(r.chapters_json) j WHERE json_extract(j.value, '$.song') = `+v+`) END)`)
 	}
 	if q.From != "" {
@@ -263,7 +283,7 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 	case "flat":
 	default:
 		q.Group = "sessie"
-		group = NightSQL
+		group = `CASE WHEN r.kind = 'session' THEN ` + NightSQL + ` ELSE '` + LooseKey + `' END`
 	}
 	dir := func(up bool) string {
 		if up {
@@ -297,8 +317,8 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 		// takes in the order of the night (a take's place in its source: used for the order only,
 		// never sent), then the sources, unless another column sorts.
 		up := q.Sort == "day" && asc
-		gorder = `g.garch, g.gday ` + dir(up) + `, g.gpart ` + dir(up) + `, g.gk`
-		within = `r.source_rev = 0, coalesce(r.batch_id, 0), coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 1e9), r.id`
+		gorder = `g.garch, g.gk = '` + LooseKey + `', g.gday ` + dir(up) + `, g.gpart ` + dir(up) + `, g.gk`
+		within = `r.kind != 'session', CASE WHEN r.kind = 'session' THEN '' ELSE r.day END DESC, r.source_rev = 0, coalesce(r.batch_id, 0), coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 1e9), r.id`
 		if q.Sort != "day" {
 			within = key + `, r.id`
 		}
@@ -395,7 +415,7 @@ func libRow(r Recording, unread, mine, arch bool, gk string) LibRow {
 		Event: r.Event, EventKind: r.EventKind, Setlist: r.Setlist, SetName: r.SetName, Duration: r.Duration, Uploader: r.Uploader,
 		UploadedBy: r.UploadedBy, Take: r.Take, Batch: r.Batch, Kept: r.Kept, Faved: r.Faved, MyFav: mine, Reference: r.Reference,
 		Archived: arch, Unread: unread, Visibility: r.Visibility, State: r.State, Helpers: r.Helpers, Chapters: n, Size: r.Size,
-		Received: r.Received, Group: gk}
+		Received: r.Received, Group: gk, Kind: r.Kind, StemGroup: r.StemGroup, StemLabel: r.StemLabel, OwnWork: r.OwnWork}
 }
 
 // libGroups describes the groups keys (all rows of each under the filter,
@@ -468,6 +488,9 @@ func (s *Store) libGroups(ctx context.Context, ws, viewer int64, with string, ar
 					g.Text = b.Text
 				}
 			}
+		case 'l':
+			g.Title = "Losse opnames"
+			g.Day, g.Part, g.Event, g.EventKind, g.SetName = "", "", 0, "", ""
 		case 's':
 			if id, _ := strconv.ParseInt(k[1:], 10, 64); id != 0 {
 				s.DB.QueryRowContext(ctx, `SELECT title FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`, id, ws).Scan(&g.Title)

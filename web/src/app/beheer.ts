@@ -1,10 +1,13 @@
 // Server admin (/beheer, DESIGN §6.4): pauses, access (open or only allowed
 // bands) and plans, the Band aanvragen queue, bands (plan, allowlist, pause,
 // badges), admins, the broadcast and Over deze server (about.ts), and the audit log. The server answers 404 to anyone who
-// is not an admin and asks for a fresh sign-in (reauth). Also here: the
+// is not an admin and asks for a fresh sign-in (reauth). Data rights and
+// operator pages (DESIGN §6.7): Probleem melden (under Meldingen, after the
+// reports), Beleid (the /privacy, /huisregels and /cookies texts) and the
+// server's health (under Mededeling en server). Also here: the
 // "Beheerder worden" box in Ik → Account and the bar in a band whose plan runs
 // out or that is read-only.
-import { $, api, app, esc, on, toast, mascot, arm, modal, nav, type ApiRes } from './core.ts';
+import { $, api, app, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -14,21 +17,27 @@ import { drawServerTab } from './about.ts';
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number }
 interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
-interface Overview { config: Config; plans: Plan[]; open_requests: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
+interface Overview { config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; minor?: boolean; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
 interface Held { ref: string; band: string; band_id: number; by: string; tier: string; created: number }
 interface Trust { probation_until?: number; frozen_until?: number; minor?: boolean; invited_by?: string[]; actions?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
-interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan'; note?: string; since?: number }
+interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
 interface ABand { id: number; name: string; slug: string; members: number; storage: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean }
 interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust }
 interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
 interface PleinLog { id: number; plein: number; at: number; actor: string; action: string; reason?: string; snapshot?: string }
 
-const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['meldingen', 'Meldingen'], ['bands', 'Bands'], ['pleinen', 'Pleinen'], ['beheerders', 'Accounts'], ['server', 'Mededeling en server'], ['logboek', 'Logboek']] as const;
+interface Problem { id: number; name: string; note: string; route: string; version: string; browser: string; screen?: string; errors?: string; created: number; done?: number; done_by?: string }
+interface Policy { key: string; title: string; text: string; updated: number; template: string }
+interface Disk { path?: string; bytes: number; free?: number }
+interface Health { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
+  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
+
+const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['meldingen', 'Meldingen'], ['bands', 'Bands'], ['pleinen', 'Pleinen'], ['beheerders', 'Accounts'], ['beleid', 'Beleid'], ['server', 'Mededeling en server'], ['logboek', 'Logboek']] as const;
 type Tab = typeof TABS[number][0];
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
@@ -43,6 +52,8 @@ const ACTION: Record<string, string> = {
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
   about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
   'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
+  account_delete: 'account verwijderd (door zichzelf)', band_orphaned: 'band zonder lid, alleen-lezen', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
+  problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
 };
 
 const CSS = `
@@ -57,7 +68,7 @@ const CSS = `
 .admheading{display:grid;gap:4px}
 .admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
 .admwrap button.sm{min-height:38px;padding-inline:12px}
-.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:1.75fr 1.15fr 1.15fr .8fr .85fr 1fr 1.95fr .95fr;gap:5px}
+.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:1.75fr 1.15fr 1.15fr .8fr .85fr 1fr .85fr 1.95fr .95fr;gap:5px}
 .admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
@@ -80,6 +91,7 @@ const CSS = `
 .admswitch>.ic{flex:none;width:17px;height:17px}
 .admswitch .small{font-weight:400}
 .admcard.on{border-color:var(--acc)}
+.admpedit{display:grid;gap:6px}.admpedit[hidden]{display:none}.admpedit label{display:grid;gap:2px;font-size:14px}.admpedit input,.admpedit textarea{width:100%;box-sizing:border-box}
 .admpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--line)}
 .admpill.warn{background:var(--action);color:#fff}
 #admPauses,.admchoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -158,6 +170,8 @@ const CSS = `
   #admPauses .admmessage button{justify-self:stretch}
   .admbandplan{gap:4px}
 }
+.admerr{white-space:pre-wrap;margin:0;background:var(--bg);padding:6px 8px;border-radius:8px;overflow-wrap:anywhere}
+.admcard textarea{width:100%;min-width:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-sizing:border-box}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
 #bandPausedBar[data-state=grace]{background:var(--card);color:var(--ink);border-bottom:2px solid var(--acc)}
@@ -197,7 +211,7 @@ export async function showBeheer() {
   ov = r.j;
   root.innerHTML = `<h2 id="admH">${icon('key')} Beheer van deze server</h2>
     <p class="small">Alleen voor beheerders. Alles wat je hier doet komt in het logboek. Inloggen (codes, passkeys, wachtwoorden, terugkoppelen) staat nooit op pauze.</p>
-    <div class="admtabs" role="tablist" aria-label="Beheer">${TABS.map(([k, l]) => `<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k === tab ? 0 : -1}" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}${k === 'meldingen' && (ov!.open_reports + ov!.held_invites) ? ` <span class="admpill warn" id="admReportsN">${ov!.open_reports + ov!.held_invites}</span>` : ''}</button>`).join('')}</div>
+    <div class="admtabs" role="tablist" aria-label="Beheer">${TABS.map(([k, l]) => `<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k === tab ? 0 : -1}" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}${k === 'meldingen' && ov!.open_problems ? ` <span class="admpill" id="admProbN" data-tip="Probleem melden">${ov!.open_problems}</span>` : ''}${k === 'meldingen' && (ov!.open_reports + ov!.held_invites) ? ` <span class="admpill warn" id="admReportsN">${ov!.open_reports + ov!.held_invites}</span>` : ''}</button>`).join('')}</div>
     <div id="admBody"></div>`;
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('.admtabs button')];
   for (const [i, b] of tabs.entries()) {
@@ -231,11 +245,20 @@ function drawTab() {
   switch (tab) {
     case 'algemeen': return drawGeneral(body);
     case 'aanvragen': return drawRequests(body);
-    case 'meldingen': return drawReports(body);
+    case 'meldingen': {
+      // Melden (reports about people and messages), then Probleem melden (something broke).
+      body.innerHTML = '<div id="admRepBox"></div><div id="admProbBox"></div>';
+      return Promise.all([drawReports($('admRepBox')), drawProblems($('admProbBox'))]);
+    }
     case 'bands': return drawBands(body);
     case 'pleinen': return drawPleinen(body);
     case 'beheerders': return drawAdmins(body);
-    case 'server': return drawServerTab(body, adm, saved);
+    case 'beleid': return drawPolicies(body);
+    case 'server': {
+      // The broadcast and Over deze server (about.ts), then the server's health (data rights).
+      body.innerHTML = '<div id="admAboutBox"></div><div id="admHealthBox"></div>';
+      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox'))]);
+    }
     case 'logboek': return drawLog(body);
   }
 }
@@ -422,7 +445,7 @@ async function drawBands(body: HTMLElement) {
   });
 }
 
-const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.state === 'readonly' ? (s.reason === 'plan' ? 'Alleen-lezen: plan verlopen' : 'Alleen-lezen: gepauzeerd') : '';
+const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.state === 'readonly' ? (s.reason === 'plan' ? 'Alleen-lezen: plan verlopen' : s.reason === 'rustend' ? 'Rustend (door de band)' : 'Alleen-lezen: gepauzeerd') : '';
 
 /** A band's state: active, grace (the plan runs out; it still works) or
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */
@@ -578,6 +601,75 @@ async function drawReports(body: HTMLElement) {
   };
 }
 
+// ---------- Probleem melden ----------
+function issueText(p: Problem) {
+  return `### Wat ging er mis\n\n${p.note}\n\n### Omgeving\n\n- Versie: ${p.version}\n- Browser: ${p.browser}${p.screen ? `\n- Scherm: ${p.screen}` : ''}\n- Pagina: \`${p.route}\`\n${p.errors ? `\n### Foutmeldingen\n\n\`\`\`\n${p.errors}\n\`\`\`\n` : ''}\n_Gemeld via Probleem melden; geen namen of songteksten._\n`;
+}
+
+async function drawProblems(body: HTMLElement) {
+  const r = await adm<Problem[]>('GET', '/api/admin/problems');
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  const open = r.j.filter(p => !p.done), done = r.j.filter(p => p.done);
+  const card = (p: Problem) => `<div class="admcard${p.done ? '' : ' on'}" data-prob="${p.id}"><h3>${esc(p.name || 'Iemand')} <span class="small">${day(p.created)}</span>${p.done ? ` <span class="admpill">afgehandeld</span>` : ''}</h3>
+    <p>${esc(p.note)}</p>
+    <p class="small">Pagina <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
+    ${p.errors ? `<pre class="small admerr">${esc(p.errors)}</pre>` : ''}
+    ${p.done ? `<p class="small">Afgehandeld door ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
+    <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">Weer open</button>` : `<button class="sm pri" data-done="${p.id}">${icon('check')} Afgehandeld</button>`}
+      <button class="sm" data-issue="${p.id}">${icon('copy')} Kopiëren als GitHub-issue</button></div></div>`;
+  body.innerHTML = `<section><h3>${icon('flag')} Probleem melden (${open.length} open)</h3>
+    <p class="small">Wat leden melden met <i>Probleem melden</i>. De pagina staat er zonder band of nummers in, foutmeldingen zonder tekst tussen aanhalingstekens. Ziet het eruit als een fout in Akkoord zelf? Kopieer het als GitHub-issue en plak het in je eigen browser op github.com/stronk-dev/Akkoord/issues. Er gaat niets vanzelf naar buiten.</p></section>
+    <div class="admgrid" id="admProbs">${open.map(card).join('') || '<p class="small">Geen open meldingen.</p>'}</div>
+    ${done.length ? `<details><summary>Afgehandeld (${done.length})</summary><div class="admgrid">${done.map(card).join('')}</div></details>` : ''}`;
+  body.onclick = async e => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-done],[data-reopen],[data-issue]');
+    if (!t) return;
+    if (t.dataset.issue) { const p = r.j.find(x => x.id === +t.dataset.issue!)!; toast(await copy(issueText(p)) ? 'Gekopieerd als GitHub-issue.' : 'Kopiëren lukte niet.', 4000, 'nod'); return }
+    const id = t.dataset.done ?? t.dataset.reopen;
+    if (saved(await adm('PUT', '/api/admin/problems/' + id, { done: !!t.dataset.done }), t.dataset.done ? 'Afgehandeld.' : 'Weer open.')) reload();
+  };
+}
+
+// ---------- policy pages ----------
+async function drawPolicies(body: HTMLElement) {
+  const r = await adm<Policy[]>('GET', '/api/admin/policies');
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  body.innerHTML = `<section><h3>${icon('file')} Beleid</h3>
+    <p class="small">Deze pagina's zijn voor iedereen te lezen, ook zonder in te loggen, en staan onder het inlogvak. Ze beginnen als sjabloon dat past bij wat Akkoord echt bewaart. Vul de stukken tussen <code>[[ ]]</code> in (wie je bent, waar de server staat, hoe lang back-ups blijven) en pas de rest aan. Opmaak: <code>## kop</code>, <code>- punt</code>, <code>1. punt</code>, <code>**vet**</code>, een lege regel tussen alinea's. Geen juridisch advies.</p></section>
+    ${r.j.map(p => `<form class="admcard" data-policy="${p.key}"><h3>${esc(p.title)} <a class="small" href="/${p.key}" target="_blank" rel="noopener">/${p.key}</a>
+        <span class="admpill${p.updated ? '' : ' warn'}">${p.updated ? 'laatst gewijzigd ' + day(p.updated) : 'nog het sjabloon'}</span></h3>
+      <textarea name="text" rows="14" maxlength="30000" aria-label="Tekst van ${esc(p.title)}">${esc(p.text || p.template)}</textarea>
+      <div class="admrow"><button class="pri sm">Opslaan</button>${p.updated ? '<button type="button" class="sm" data-reset>Terug naar het sjabloon</button>' : ''}</div></form>`).join('')}`;
+  body.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
+    const key = f.dataset.policy!;
+    f.onsubmit = async e => { e.preventDefault(); if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: (f.elements.namedItem('text') as HTMLTextAreaElement).value }))) drawPolicies(body) };
+    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt terug?', async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), 'Terug naar het sjabloon.')) drawPolicies(body) }));
+  });
+}
+
+// ---------- server health ----------
+const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
+
+async function drawHealth(body: HTMLElement) {
+  const r = await adm<Health>('GET', '/api/admin/health');
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  const h = r.j, b = h.backup;
+  const disk = (label: string, d: Disk, hint: string) => `<div class="admcard"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
+    <p class="small">${d.free ? `${size(d.free)} vrij op die schijf. ` : ''}${hint}</p></div>`;
+  const backup = !b.configured ? `<p>Niet ingesteld.</p><p class="small">Start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>). Dan zie je hier hoe oud de laatste is.</p>`
+    : b.missing ? `<p><b>${icon('warn')} Nog nooit</b></p><p class="small">Het stempelbestand bestaat (nog) niet. Draait de back-up wel?</p>`
+    : `<p><b>${b.stale ? icon('warn') + ' ' : ''}${ago(b.age ?? 0)} geleden</b> <span class="small">(${day(b.at)})</span></p>${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : '<p class="small">In orde.</p>'}`;
+  body.innerHTML = `<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten.</p></section>
+    <div class="admgrid" id="admHealth">
+      <div class="admcard"><h3>Akkoord</h3><p>Versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">Draait sinds ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
+      <div class="admcard${b.configured && !b.stale ? '' : ' on'}" id="admBackup" data-stale="${!!b.stale}"><h3>${icon('archive')} Laatste back-up</h3>${backup}</div>
+      ${disk('Database', h.db, 'Met het WAL-bestand.')}
+      ${disk('Opnames', h.recordings, 'Originelen, afgeleide bestanden en takes.')}
+      ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
+    </div>
+    <section><h3>Per band</h3><div class="admtable" id="admUsage">${h.bands.map(x => `<div class="admrow"><b class="grow">${esc(x.name)}</b><span class="small">opnames ${size(x.recordings)} · foto's en video's ${size(x.media)}</span></div>`).join('') || '<p class="small">Nog geen bands.</p>'}</div></section>`;
+}
+
 // ---------- the audit log ----------
 async function drawLog(body: HTMLElement) {
   const r = await adm<Entry[]>('GET', '/api/admin/log');
@@ -589,7 +681,8 @@ async function drawLog(body: HTMLElement) {
 
 // ---------- pleinen ----------
 // Seed pleinen (region, genre, instrument, topic), decide the bands'
-// proposals, change who a plein is for or close it, and read every plein's
+// proposals, rename a plein or change its description (Bewerken), change
+// who a plein is for or close it, and read every plein's
 // moderation log. Moderators come from the owner band (pleinen.ts).
 async function drawPleinen(body: HTMLElement) {
   const [r, bands, log] = await Promise.all([adm<{ pleinen: Plein[]; regions: string[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands'), adm<PleinLog[]>('GET', '/api/admin/pleinen/log')]);
@@ -615,9 +708,13 @@ async function drawPleinen(body: HTMLElement) {
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · ${p.audience === 'iedereen' ? 'iedereen, ook aanhang' : 'muzikanten'} · moderatie: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
     <section><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}</h3>
-      <p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
+      <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
+        <label>Waarover <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
+        <div class="admrow"><button class="pri sm">Bewaren</button><button type="button" class="sm" data-pcancel>Annuleren</button></div></form>
       <label class="field"><span>Voor wie</span><select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
-        <div class="admrow"><button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
+        <div class="admrow"><button class="sm" data-pedit-open>${icon('pencil')} Bewerken</button>
+        <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
     <section><h3>${icon('list')} Moderatie in de pleinen</h3><ul class="admlog" id="admPLog">${(log.ok ? log.j : []).map(e => `<li><span class="small">${day(Math.round(e.at / 1000))}</span><b>${esc(e.actor || 'Beheer')}</b><span>${esc(ps.find(p => p.id === e.plein)?.title ?? '')}: ${esc(e.action)}${e.reason ? ` (${esc(e.reason)})` : ''}${e.snapshot ? ` <span class="small">“${esc(e.snapshot.slice(0, 140))}”</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul></section>`;
   const f = $<HTMLFormElement>('admPlein');
   f.onchange = () => { $('admPRegion').hidden = (f.elements.namedItem('kind') as HTMLSelectElement).value !== 'regio' };
@@ -639,6 +736,21 @@ async function drawPleinen(body: HTMLElement) {
       return;
     }
     if (st) { const id = st.closest<HTMLElement>('[data-plein]')!.dataset.plein; if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { state: st.dataset.pstate }))) drawPleinen(body) }
+    const ed = t.closest<HTMLElement>('[data-pedit-open],[data-pcancel]');
+    if (ed) {
+      const card = ed.closest<HTMLElement>('[data-plein]')!, f = card.querySelector<HTMLFormElement>('[data-pedit]')!;
+      f.hidden = !!ed.dataset.pcancel || !f.hidden;
+      card.querySelector<HTMLElement>('[data-pedit-open]')!.hidden = !f.hidden;
+      if (!f.hidden) f.querySelector<HTMLInputElement>('[name=title]')!.focus();
+    }
+  };
+  body.onsubmit = async e => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-pedit]');
+    if (!f) return;
+    e.preventDefault();
+    const id = f.closest<HTMLElement>('[data-plein]')!.dataset.plein;
+    const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+    if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { title: v('title'), about: v('about') }), 'Bewaard.')) drawPleinen(body);
   };
   body.querySelectorAll<HTMLSelectElement>('[data-paud]').forEach(s => s.onchange = async () => {
     const id = s.closest<HTMLElement>('[data-plein]')!.dataset.plein;
@@ -737,7 +849,7 @@ async function drawAdmBtn(refresh = false) {
   const r = await api<Overview>('GET', '/api/admin', undefined, true);
   if (r.ok && panel?.isConnected && $('vAdmin').classList.contains('active')) {
     ov = r.j;
-    for (const [name, id, count] of [['aanvragen', 'admOpen', ov.open_requests], ['meldingen', 'admReportsN', ov.open_reports + ov.held_invites]] as const) {
+    for (const [name, id, count] of [['aanvragen', 'admOpen', ov.open_requests], ['meldingen', 'admReportsN', ov.open_reports + ov.held_invites + (ov.open_problems ?? 0)]] as const) {
       document.getElementById(id)?.remove();
       if (count) document.getElementById('admTab-' + name)?.insertAdjacentHTML('beforeend', ` <span class="admpill warn" id="${id}">${count}</span>`);
     }

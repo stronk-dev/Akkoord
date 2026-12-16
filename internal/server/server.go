@@ -57,6 +57,8 @@ type server struct {
 	reqGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff bool
+	// data rights and health (datarights.go): the file the backup job touches
+	backupStamp string
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -95,7 +97,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/aanvragen"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/pot", "/band/rechten", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/aanvragen"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -125,6 +127,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /api/join", limits.limit(s.join))
 	mux.HandleFunc("GET /api/s/{token}", limits.limit(s.getShared))
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
+	mux.HandleFunc("GET /podiumplan/{token}", limits.limit(s.publicPlot))
 
 	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
 	mux.HandleFunc("GET /koppel/{code}", s.page(s.app)) // pairing: the URL in the QR on the waiting device
@@ -185,8 +188,17 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
 	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
 	mux.Handle("PUT /api/planner/events/{id}/state", s.auth(s.putEventState))
+	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
+	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))
+	mux.Handle("POST /api/stageplot/links", s.auth(s.createPlotLink))
+	mux.Handle("DELETE /api/stageplot/links/{ref}", s.auth(s.revokePlotLink))
+	mux.Handle("GET /api/songs/{id}/files", s.auth(s.listSongFiles))
+	mux.Handle("POST /api/songs/{id}/files", s.auth(s.addSongFile))
+	mux.Handle("GET /api/songs/{id}/files/{fid}", s.auth(s.getSongFile))
+	mux.Handle("DELETE /api/songs/{id}/files/{fid}", s.auth(s.deleteSongFile))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
+	s.potRoutes(mux) // pot.go: the band pot, shared costs, shared rooms
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/played", s.auth(s.listPlayed))
 	mux.Handle("POST /api/played", s.auth(s.createPlayed))
@@ -195,6 +207,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/played/{id}", s.auth(s.deletePlayed))
 	mux.Handle("POST /api/played/{id}/reset", s.auth(s.resetPlayed))
 	mux.Handle("POST /api/played/{id}/adopt", s.auth(s.adoptPlayed))
+	s.rightsRoutes(mux) // credits, splits, registration, Buma setlists (rights.go)
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/chord-search", s.auth(searchChords))
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
@@ -219,6 +232,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.talkRoutes(mux, limits)
 	s.searchRoutes(mux)
 	s.mediaRoutes(mux)
+	s.lineupRoutes(mux)
 
 	s.bandRoutes(mux, limits)
 	s.bandPageRoutes(mux)
@@ -230,6 +244,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
 	s.sceneRoutes(mux) // social events and open jams (social.go)
+	s.dataRoutes(mux)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
@@ -409,7 +424,8 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// A read-only band (paused by the admin, or its plan expired;
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !gateHas(wachtGate, r) {
+		// A resting band (lineup.go) still takes its wake votes and the directory choice.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !gateHas(wachtGate, r) && !gateHas(restGate, r) {
 			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note})
 				return

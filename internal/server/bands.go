@@ -243,6 +243,9 @@ func (s *server) linkAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 // copySong {to: slug}: "Kopie naar <band>" for a band of the same person.
+// The copy is the song's text only: its tracks (Sporen) and recordings stay in
+// this band. Should a copy ever take recordings along, each must pass
+// mayShareTrack(rec, shareBandCopy) (tracks.go).
 func (s *server) copySong(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

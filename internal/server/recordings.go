@@ -111,6 +111,7 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/recordings/{id}/publish", s.auth(s.recEnabled(s.publishTakes)))
 	mux.Handle("PUT /api/recordings/{id}/keep", s.auth(s.recEnabled(s.keepRecording)))
 	mux.Handle("PUT /api/recordings/{id}/aanhang", s.auth(s.recEnabled(s.setRecAanhang)))
+	s.trackRoutes(mux)
 }
 
 func (s *server) recEnabled(h http.HandlerFunc) http.HandlerFunc {
@@ -227,6 +228,12 @@ type recReq struct {
 	Cuts     []recSpan    `json:"cuts"`     // create with parent: what was cut out
 	TakeOf   int64        `json:"take_of"`  // create: a take of this recording's chapter at rev, rendered in the browser
 	Chapter  string       `json:"chapter"`  // create with take_of
+	// create: what it is (migration 0040, tracks.go); absent: a session.
+	Kind      string `json:"kind"`
+	Song      int64  `json:"song"`
+	StemGroup string `json:"stem_group"`
+	StemLabel string `json:"stem_label"`
+	OwnWork   bool   `json:"own_work"`
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -593,6 +600,9 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		rec, msg = q.meta()
+		if msg == "" {
+			msg = s.applyTrack(r.Context(), member(r).Workspace.ID, &rec, q.Kind, q.Song, q.StemGroup, q.StemLabel, q.OwnWork)
+		}
 	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
@@ -959,6 +969,9 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.ID = id
+	if old.Loose() {
+		rec = keepTrack(old, rec)
+	}
 	if !s.mayEditTake(r.Context(), old, m.ID) {
 		// Someone else's take: only its markers change; everything else stays
 		// as its uploader left it (levels included).

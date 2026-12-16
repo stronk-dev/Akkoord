@@ -4,7 +4,9 @@
 // exactly that, through the message-scoped route; a post als band shows the
 // band logo; an aanhang gets 403 on a muzikanten plein's picture; an aanhang sees only the `iedereen` plein and posts
 // there; a lid of another band proposes a plein and the admin approves it;
-// the moderator hides a post and its author sees why; the phone layout.
+// the moderator hides a post and its author sees why; editing (16 Dec): Koperkapel edits its pending proposal, Sanne (a lid of the
+// owner band) renames Gear and Kees sees the new title live while he has no
+// Bewerken button, the admin edits a description in /beheer; the phone layout.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -112,6 +114,12 @@ try {
   await K.until(`return !!document.getElementById('plPropose')`);
   await K.ev(`const f=document.getElementById('plPropose');f.elements.title.value='Drummers';f.elements.kind.value='instrument';f.elements.about.value='Stokken, vellen, oefenpads';f.requestSubmit()`);
   check(await K.until(`return document.getElementById('plMine')?.textContent.includes('wacht op de beheerder')`), 'propose: waits for the admin');
+  // While it waits, the band may still change it.
+  await K.click('#plMine [data-pa=editprop]');
+  await K.until(`return !!document.getElementById('plEditF')`);
+  check(await K.ev(`const f=document.getElementById('plEditF');return !!f.elements.kind&&!!f.querySelector('[name=aud]')&&!f.elements.closed`), 'proposal edit: kind and audience, no open/gesloten');
+  await K.ev(`const f=document.getElementById('plEditF');f.elements.about.value='Stokken, vellen, oefenpads en metronomen';f.requestSubmit()`);
+  check(await K.until(`return document.getElementById('plMine')?.textContent.includes('oefenpads en metronomen')`), 'proposal edit: the new description in the waiting list');
   await A.go('/beheer');
   await A.click('#admWrap [data-tab=pleinen]');
   await A.until(`return [...document.querySelectorAll('#admPProps [data-plein]')].some(c=>c.textContent.includes('Drummers'))`, 15000);
@@ -143,6 +151,40 @@ try {
   await A.send('Page.bringToFront');
   await A.click('#plActs [data-pa=log]');
   check(await A.until(`return document.getElementById('plLog')?.textContent.includes('Verkoop graag')`), 'log: the hide with its reason');
+
+  // ---- editing: the owner band's lid renames Gear, Kees sees it live ----
+  await S.send('Page.bringToFront');
+  await S.go(`/overleg/plein/${gear.id}`);
+  await S.until(`return !!document.getElementById('plEdit')`);
+  await S.click('#plEdit');
+  const ef = await S.until(`const f=document.getElementById('plEditF');return f&&{title:f.elements.title.value,aud:!!f.querySelector('[name=aud]'),kind:!!f.elements.kind,closed:!!f.elements.closed}`);
+  check(ef && ef.title === 'Gear' && !ef.aud && !ef.kind && !ef.closed, 'manager edit: only the title and the description', ef);
+  await S.ev(`const f=document.getElementById('plEditF');f.elements.title.value='Gear en pedalen';f.elements.about.value='Versterkers, pedalen, DI-boxen: vraag en deel'`);
+  if (process.env.SHOT_DIR) await S.shot(`${process.env.SHOT_DIR}/plein-edit.png`);
+  // A fresh tab for Kees: the one in view (live needs a visible tab; older background tabs stay hidden in headless).
+  const K2 = await K.newTab();
+  await K2.go(`/overleg/plein/${gear.id}`);
+  await K2.until(`return document.querySelector('#vTalk h2.tkh')?.textContent==='Gear'`);
+  check(await K2.ev(`return !document.getElementById('plEdit')`), 'non-manager: no Bewerken button');
+  await K2.until(`return !document.hidden`, 3000);
+  await sleep(400); // the live stream is up
+  await S.ev(`document.getElementById('plEditF').requestSubmit()`);
+  check(await K2.until(`return document.querySelector('#vTalk h2.tkh')?.textContent==='Gear en pedalen'&&document.getElementById('plInfo').textContent.includes('DI-boxen: vraag en deel')`, 8000), 'live: Kees sees the new title and description without reloading', await K2.ev(`return [document.querySelector('#vTalk h2.tkh')?.textContent, document.getElementById('plInfo')?.textContent, document.hidden, location.pathname, (await (await fetch('/api/pleinen')).json()).pleinen.map(p=>p.title).join('|')]`));
+  check((await call(K, 'PUT', `/api/pleinen/${gear.id}`, { title: 'Gekaapt' })).status === 403, 'non-manager: the API refuses too');
+  await K2.closeTab();
+  await S.send('Page.bringToFront');
+  check(await S.until(`return document.querySelector('#vTalk h2.tkh')?.textContent==='Gear en pedalen'`), 'manager: the header shows the new title');
+  await A.send('Page.bringToFront');
+  await A.go(`/overleg/plein/${gear.id}`);
+  await A.click('#plActs [data-pa=log]');
+  check(await A.until(`return document.getElementById('plLog')?.textContent.includes('titel gewijzigd van “Gear” naar “Gear en pedalen”')`), 'log: the rename, from and to');
+  // The admin: Bewerken on a plein card in /beheer.
+  await A.go('/beheer');
+  await A.click('#admWrap [data-tab=pleinen]');
+  await A.until(`return !!document.querySelector('#admPList [data-plein="${utrecht.id}"] [data-pedit-open]')`, 15000);
+  await A.click(`#admPList [data-plein="${utrecht.id}"] [data-pedit-open]`);
+  await A.ev(`const f=document.querySelector('#admPList [data-plein="${utrecht.id}"] [data-pedit]');f.elements.about.value='Alles over spelen in Utrecht';f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('#admPList [data-plein="${utrecht.id}"]')?.textContent.includes('Alles over spelen in Utrecht')`), 'beheer: Bewerken changes the description');
 
   // ---- phone ----
   await S.send('Page.bringToFront');
