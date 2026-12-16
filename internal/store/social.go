@@ -709,7 +709,7 @@ func (s *Store) AttachTake(ctx context.Context, ev, rec int64, on bool) error {
 // the host band only: an unpublished or deleted one drops out).
 func (s *Store) EventTakes(ctx context.Context, e SceneEvent) ([]EventTake, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.name, r.day, r.duration FROM event_takes t JOIN recordings r ON r.id = t.recording_id
-		WHERE t.event_id = ? AND r.workspace_id = ? AND r.visibility = 'band' AND r.source_rev > 0 AND r.parent_id IS NULL ORDER BY t.added_at, r.id`, e.ID, e.Band)
+		WHERE t.event_id = ? AND r.workspace_id = ? AND r.kind = 'session' AND r.visibility = 'band' AND r.source_rev > 0 AND r.parent_id IS NULL ORDER BY t.added_at, r.id`, e.ID, e.Band)
 	if err != nil {
 		return nil, err
 	}
@@ -721,6 +721,52 @@ func (s *Store) EventTakes(ctx context.Context, e SceneEvent) ([]EventTake, erro
 			return nil, err
 		}
 		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// JamTrackWindow: a backing track a jam host shares with the night's players
+// plays from the start of the jam's day until 24 hours after that day ends
+// (docs/TRACKS.md, "Band-private + jam participants").
+func JamTrackWindow(day string, now time.Time) bool {
+	d, err := time.ParseInLocation("2006-01-02", day, time.Local)
+	if err != nil {
+		return false
+	}
+	return !now.Before(d) && now.Before(d.AddDate(0, 0, 2))
+}
+
+// JamTrack is a backing or karaoke track the host band shares with a jam's
+// players, from the pool (it rides on event_takes: no migration).
+type JamTrack struct {
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	Kind     string  `json:"kind"`
+	Duration float64 `json:"duration"`
+	Shared   bool    `json:"shared"`
+}
+
+// JamTracks lists the host band's band-visible backing and karaoke tracks of
+// song: all of them (each marked shared or not) when all is set (the host
+// choosing), else only those shared with the jam.
+func (s *Store) JamTracks(ctx context.Context, e SceneEvent, song int64, all bool) ([]JamTrack, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.name, r.kind, r.duration,
+		EXISTS (SELECT 1 FROM event_takes t WHERE t.event_id = ?1 AND t.recording_id = r.id)
+		FROM recordings r WHERE r.workspace_id = ?2 AND r.song_id = ?3 AND r.kind IN ('backing', 'karaoke')
+		AND r.visibility = 'band' AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, e.ID, e.Band, song)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []JamTrack{}
+	for rows.Next() {
+		var t JamTrack
+		if err := rows.Scan(&t.ID, &t.Name, &t.Kind, &t.Duration, &t.Shared); err != nil {
+			return nil, err
+		}
+		if all || t.Shared {
+			out = append(out, t)
+		}
 	}
 	return out, rows.Err()
 }

@@ -307,12 +307,43 @@ async function click(e: MouseEvent) {
 }
 
 async function openSong(pid: number) {
-  const r = await api<Scat & { kind: string; key?: string; band?: string }>('GET', evPath(`/pool/${pid}`));
+  const r = await api<Scat & { kind: string; key?: string; band?: string; tracks?: JamTrack[] }>('GET', evPath(`/pool/${pid}`));
   if (!r.ok) { toast('Openen lukte niet.', 3000, 'shake'); return }
-  if (r.j.kind === 'scat') { showScat(r.j as Scat, () => document.getElementById('scatView')?.remove()); return }
+  if (r.j.kind === 'scat') {
+    showScat(r.j as Scat, () => document.getElementById('scatView')?.remove());
+    document.querySelector('#scatView .bar')?.after(jamTracks(pid, r.j.tracks));
+    return;
+  }
   // The host's own original, its words shared for tonight.
   const b = inspector(r.j.title);
   b.innerHTML = `<p class="small">Tekst gedeeld door de host: alleen voor wie meespeelt, alleen vanavond.</p><pre class="sclyr" id="scLyrics">${esc(r.j.body)}</pre>`;
+  b.prepend(jamTracks(pid, r.j.tracks));
+}
+
+/** A backing or karaoke track the host band shares with the jam's players (docs/TRACKS.md). */
+interface JamTrack { id: number; name: string; kind: string; duration: number; shared: boolean }
+
+/** The pool song's shared backing tracks: players get a player (the jam's day
+ *  plus 24 hours, the server decides); the acting host ticks which to share. */
+function jamTracks(pid: number, tracks: JamTrack[] | undefined): HTMLElement {
+  const box = Object.assign(document.createElement('div'), { id: 'scJamTracks', className: 'scjt' });
+  if (!tracks?.length || !cur) return box;
+  const host = cur.acting, label = (t: JamTrack) => `${t.kind === 'karaoke' ? 'Karaoke' : 'Instrumentaal'}: ${esc(t.name)}`;
+  const shared = tracks.filter(t => t.shared || !host);
+  box.innerHTML = (host
+    ? `<p class="small"><b>Meespeelsporen</b> Deel een instrumentaal of karaokespoor met wie meespeelt: alleen hier, alleen op de jamdag en de dag erna.</p>`
+      + tracks.map(t => `<label class="row"><input type="checkbox" data-jt="${t.id}"${t.shared ? ' checked' : ''}> ${label(t)}</label>`).join('')
+    : `<p class="small"><b>Meespeelspoor</b> Gedeeld door de host: alleen voor wie meespeelt, tot een dag na de jam.</p>`)
+    + shared.map(t => `<div class="row"><span>${label(t)}</span> <audio controls preload="none" src="${evPath(`/pool/${pid}/tracks/${t.id}/audio`)}"></audio></div>`).join('');
+  box.addEventListener('change', async e => {
+    const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-jt]');
+    if (!c) return;
+    const r = await api('PUT', evPath(`/pool/${pid}/tracks`), { recording: +c.dataset.jt!, on: c.checked });
+    if (!r.ok) { c.checked = !c.checked; toast('Dat lukte niet.', 3000, 'shake'); return }
+    toast(c.checked ? 'Gedeeld met wie meespeelt.' : 'Niet meer gedeeld.', 2500, 'nod');
+    openSong(pid);
+  });
+  return box;
 }
 
 async function submit(e: SubmitEvent) {
