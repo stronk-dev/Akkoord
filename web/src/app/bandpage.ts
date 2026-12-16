@@ -8,7 +8,7 @@
 // wherever it is switched on); everything is revocable at any time. Every
 // member decides for themselves whether their name is on the public page.
 
-import { api, esc, toast, tier, app } from './core.ts';
+import { api, copy, owner, esc, toast, tier, app } from './core.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
 
@@ -26,6 +26,7 @@ export const LINKS: [keyof Links, string, string][] = [
 const SHOW: [keyof PublicPage, string][] = [['bio', 'Over de band'], ['logo', 'Logo'], ['links', 'Links'], ['gigs', 'Optredens die openbaar zijn (met een .ics)'], ['takes', 'Takes die Openbaar zijn']];
 
 let doc: Doc | null = null;
+let pageRead = 0;
 
 const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -38,10 +39,18 @@ export function pageFacts(p: Page | null) {
 }
 
 export async function showBandPage(el: HTMLElement) {
+  const request = ++pageRead, who = owner();
   const [r] = await Promise.all([api<Doc>('GET', '/api/band/page', undefined, true), loadRegions()]);
+  if (request !== pageRead || who !== owner() || !el.isConnected) return;
   if (!r.ok) { el.innerHTML = ''; doc = null; fillFacts(); return }
+  // A visibility toggle must not wipe a separate profile draft, including
+  // edits made while the refresh was in flight. Never carry it across bands.
+  const draft = el.querySelector<HTMLFormElement>('#bpForm');
   doc = r.j;
   draw(el);
+  if (draft?.dataset.dirty && draft.dataset.owner === who && tier() === 'lid') {
+    el.querySelector('#bpForm')?.replaceWith(draft);
+  }
   fillFacts();
 }
 
@@ -69,12 +78,14 @@ function draw(el: HTMLElement) {
     + (lid ? `<div class="row bptakeadd"><button type="button" class="sm" data-bp="tpick">${icon('plus')} Take kiezen…</button></div>` : '');
   const pub = !d.public_allowed ? `<p class="small" id="bpOff">${icon('lock')} ${d.public_refused === 'plan' ? 'Jullie plan heeft geen openbare bandpagina.' : 'Openbare bandpagina’s staan op deze server uit.'}</p>`
     : `<label class="check"><input type="checkbox" id="bpOn"${p.public.on ? ' checked' : ''}${lid ? '' : ' disabled'}><span>Openbare bandpagina<span class="small">Voor mensen zonder account, op een eigen adres. Nooit teksten, akkoorden, setlijsten of namen van leden (behalve wie dat zelf aanzet).</span></span></label>
-      ${p.public.on ? `<p id="bpUrl">${d.public_url ? `<a href="${esc(d.public_url)}" target="_blank" rel="noopener" data-band-link>${icon('open')} ${esc(location.origin + d.public_url)}</a>` : ''}</p>
+      ${p.public.on ? `<div id="bpUrl">${d.public_url ? `<a href="${esc(d.public_url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} Bandpagina bekijken</a>
+        <button type="button" class="sm" data-bp="copy">${icon('copy')} Link kopiëren</button>
+        <span class="small">${esc(location.origin + d.public_url)}</span>` : ''}</div>
       <fieldset class="bpshow"><legend class="small">Wat staat erop</legend>${SHOW.map(([k, l]) => `<label class="check"><input type="checkbox" data-show="${k}"${p.public[k] ? ' checked' : ''}${lid ? '' : ' disabled'}><span>${esc(l)}</span></label>`).join('')}
         <label class="check"><input type="checkbox" data-show="indexable"${p.public.indexable ? ' checked' : ''}${lid ? '' : ' disabled'}><span>Vindbaar voor zoekmachines<span class="small">Uit: de pagina vraagt zoekmachines hem over te slaan.</span></span></label></fieldset>` : ''}`;
   el.innerHTML = `<h3>${icon('globe')} Bandpagina</h3>
     <p class="small">Wat andere bands op deze server zien als jullie in de bandgids staan of een ruimte delen. ${lid ? '' : 'Alleen leden passen dit aan.'}</p>
-    <form id="bpForm" class="form">
+    <form id="bpForm" data-owner="${owner()}" class="form">
       <div class="field-pair">
         <label class="field"><span>Regio</span><select name="region"${lid ? '' : ' disabled'}>${regionOptions(p.region)}</select></label>
         <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(p.genres.join(', '))}" placeholder="bv. folk, americana"${lid ? '' : ' disabled'}></label>
@@ -85,8 +96,8 @@ function draw(el: HTMLElement) {
     </form>
     <h3>Optredens op de bandpagina</h3>${gigs}
     <h3>Takes op de bandpagina</h3>${takes}
-    <h3>Openbaar</h3>${pub}
-    <label class="check" id="bpMine"><input type="checkbox" id="bpName"${d.my_name ? ' checked' : ''}><span>Mijn naam${app.me ? ` (${esc(app.me.name)})` : ''} op de openbare pagina<span class="small">Alleen jij zet dit aan of uit, met je rollen erbij.</span></span></label>`;
+    <div class="bpPublic"><h3>${icon('globe')} Openbaar</h3>${pub}
+    <label class="check" id="bpMine"><input type="checkbox" id="bpName"${d.my_name ? ' checked' : ''}><span>Mijn naam${app.me ? ` (${esc(app.me.name)})` : ''} op de openbare pagina<span class="small">Alleen jij zet dit aan of uit, met je rollen erbij.</span></span></label></div>`;
 }
 
 async function savePage(patch: Partial<Page> & { public?: PublicPage }) {
@@ -101,14 +112,23 @@ async function savePage(patch: Partial<Page> & { public?: PublicPage }) {
 
 export function initBandPage(el: HTMLElement) {
   const reload = () => showBandPage(el);
+  el.addEventListener('input', e => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('#bpForm');
+    if (f) f.dataset.dirty = String(1 + Number(f.dataset.dirty || 0));
+  });
   el.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
     if (f.id !== 'bpForm') return;
     e.preventDefault();
     const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+    const stamp = f.dataset.dirty;
     const links: Links = {};
     for (const [k] of LINKS) links[k] = v(k);
-    if (await savePage({ region: v('region'), genres: v('genres').split(',').map(x => x.trim()).filter(Boolean), links })) { toast('Bandpagina bewaard.', 3000, 'nod'); reload() }
+    if (await savePage({ region: v('region'), genres: v('genres').split(',').map(x => x.trim()).filter(Boolean), links })) {
+      if (f.dataset.dirty === stamp) delete f.dataset.dirty;
+      toast('Bandpagina bewaard.', 3000, 'nod');
+      reload();
+    }
   });
   el.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement, d = doc;
@@ -119,9 +139,12 @@ export function initBandPage(el: HTMLElement) {
       return;
     }
     if (t.id === 'bpOn' || t.dataset.show) {
+      const switches = el.querySelectorAll<HTMLInputElement>('#bpOn,[data-show]');
+      switches.forEach(input => input.disabled = true);
       const pub = { ...d.page.public };
       if (t.id === 'bpOn') pub.on = t.checked; else (pub as any)[t.dataset.show!] = t.checked;
-      if (await savePage({ public: pub })) { if (t.id === 'bpOn') toast(t.checked ? 'De openbare bandpagina staat aan.' : 'De openbare bandpagina staat uit.', 4000, 'nod'); reload() } else t.checked = !t.checked;
+      if (await savePage({ public: pub })) { if (t.id === 'bpOn') toast(t.checked ? 'De openbare bandpagina staat aan.' : 'De openbare bandpagina staat uit.', 4000, 'nod'); await reload() }
+      else { t.checked = !t.checked; switches.forEach(input => input.disabled = false) }
       return;
     }
     const gig = t.closest<HTMLElement>('[data-gig]');
@@ -135,6 +158,16 @@ export function initBandPage(el: HTMLElement) {
     }
   });
   el.addEventListener('click', async e => {
+    if ((e.target as HTMLElement).closest('[data-bp=copy]') && doc?.public_url) {
+      const link = location.origin + doc.public_url;
+      if (await copy(link)) toast('Link naar de bandpagina gekopieerd.');
+      else {
+        const node = el.querySelector('#bpUrl .small');
+        if (node) window.getSelection()?.selectAllChildren(node);
+        toast('Kopieer de geselecteerde link.');
+      }
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-bp=tpick],[data-bp=tbands],[data-bp=tpub],[data-bp=tdel]');
     if (!b || !doc || b.disabled) return;
     e.preventDefault();
