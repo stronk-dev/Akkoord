@@ -481,8 +481,9 @@ try {
   // ChordPro: pasting it into a new song offers to convert; "meer" downloads it as .cho.
   const cho = readFileSync(new URL('../../testdata/chordpro/fietsbel.cho', import.meta.url), 'utf8');
   await A.go('/liedjes');
-  await A.click('#sNew');
+  await A.click('#sAdd'); await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Leeg liedblad')).click()`); // song create menu
   const cpId = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]!==${id}&&document.getElementById('src').value.startsWith('Title: Nieuw liedje')&&+m[1]`);
+  check(!!cpId, 'song create: Leeg liedblad opens a new song sheet');
   await A.ev(`const t=document.getElementById('src'),d=new DataTransfer();d.setData('text/plain',${JSON.stringify(cho)});
     t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));
     t.value=${JSON.stringify(cho)};t.dispatchEvent(new Event('input'))`);

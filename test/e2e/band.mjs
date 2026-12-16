@@ -113,7 +113,39 @@ try {
     await B.ev(`return document.getElementById('bGallery')?.textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
-  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&(t=>['profiel','leden','leerlijst','afspraken','kroniek','instellingen'].every(x=>t.includes(x)))([...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab))`), 'band: Profiel / Leden / Leerlijst / Afspraken / Kroniek / Bandinstellingen tabs (at least)', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='profiel,leden,pot,podium,instellingen'`), 'band: five tabs, Profiel / Leden / Pot / Podium / Bandinstellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
+  // The band tabs (16 Dec): never cut off. At each width every tab is wholly inside the bar, or the bar
+  // scrolls (fading at the edge that has more) with the current tab in view; no tab is wider than its label.
+  const tabsFit = w => B.ev(`await new Promise(r=>setTimeout(r,250));const n=document.getElementById('bTabs'),nb=n.getBoundingClientRect(),as=[...n.querySelectorAll('a')];
+    const on=n.querySelector('a.on').getBoundingClientRect(),scroll=n.scrollWidth>n.clientWidth+1;
+    const clipped=as.filter(a=>a.scrollWidth>a.clientWidth+1).map(a=>a.dataset.tab);
+    const outside=scroll?[]:as.filter(a=>{const r=a.getBoundingClientRect();return r.left<nb.left-1||r.right>nb.right+1}).map(a=>a.dataset.tab);
+    return {w:${w},bar:Math.round(nb.width),scroll,clipped,outside,onIn:on.left>=nb.left-1&&on.right<=nb.right+1,fade:!scroll||n.classList.contains('fade-r')||n.classList.contains('fade-l'),page:document.documentElement.scrollWidth<=innerWidth}`);
+  for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1366, 860]]) {
+    await B.size(w, h);
+    for (const t of ['/band/instellingen', '/band']) {
+      await B.go(t);
+      const f = await tabsFit(w);
+      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: five tabs, none cut off at ${w}px (${t})`, f);
+      if (process.env.E2E_SHOTS && (w === 390 || w === 1366)) await B.shot(`${process.env.E2E_SHOTS}/bandtabs-${w}${t === '/band' ? '' : '-instellingen'}.png`);
+    }
+  }
+  check(await B.ev(`const a=document.querySelector('#bTabs a[data-tab=instellingen]');return a.getAttribute('aria-label')==='Bandinstellingen'&&getComputedStyle(a.querySelector('.tlong')).display!=='none'`), 'band tabs: Bandinstellingen in full on a wide screen');
+  await B.size(390, 844); await B.go('/band');
+  check(await B.ev(`return getComputedStyle(document.querySelector('#bTabs .tshort')).display!=='none'&&getComputedStyle(document.querySelector('#bTabs .tlong')).display==='none'`), 'band tabs: "Instellingen" on a phone');
+  // The old tabs land on their sections: the parent tab, the new URL with an anchor, scrolled there.
+  for (const [old, to, sec] of [['/band/kroniek', '/band', 'kroniek'], ['/band/afspraken', '/band/leden', 'afspraken'], ['/band/leerlijst', '/band/leden', 'leerlijst']]) {
+    await B.go(old);
+    // The section's own content has loaded and the view has scrolled to it (it may settle for a moment).
+    const at = `const s=document.getElementById('${sec}'),v=document.getElementById('vBand');if(!s||s.hidden||!s.querySelector('.bpane')?.childElementCount)return null;const t=s.getBoundingClientRect().top-v.getBoundingClientRect().top;
+      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,scrolled:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it
+    const r = await B.until(`const r=await (async()=>{${at}})();return r?.scrolled?r:null`, 8000) || await B.ev(at);
+    check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'profiel' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
+  }
+  await B.go('/band/podiumplan');
+  check(await B.until(`return location.pathname.endsWith('/band/podium')&&document.querySelector('#bTabs a.on')?.dataset.tab==='podium'&&!!document.querySelector('#bPodium #bPlot:not([hidden])')`), 'band tabs: /band/podiumplan is the Podium tab');
+  check(await B.ev(`return !!document.querySelector('#kroniek')?.hidden&&!document.getElementById('bTabs').hidden`), 'band tabs: Podium keeps the tab bar, the other sections hide');
+  await B.size(1280, 900); await B.go('/band');
   const [cx, cy] = await B.ev(`const c=[...document.querySelectorAll('#bGallery .mcard')].find(x=>x.textContent.includes('Anna'));c.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: cx, y: cy, button: 'right', buttons: 2, clickCount: 1 });
   items = await B.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);

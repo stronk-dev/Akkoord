@@ -199,7 +199,7 @@ func (s *server) getRevision(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	// chords: the grips of that time; null when unknown (before migration 0045).
+	// chords: the grips of that time; null when unknown (before migration 0046).
 	var chords any
 	if d.Sheet != nil {
 		var b sheetBody

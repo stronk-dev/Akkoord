@@ -88,6 +88,8 @@ type SongInfo struct {
 	// A copy from another band: its name then and when (display only, no link).
 	Origin   string `json:"origin,omitempty"`
 	OriginAt int64  `json:"origin_at,omitempty"`
+	// A sample song ("Voorbeeld", migration 0045, samples.go): removed together.
+	Sample bool `json:"sample,omitempty"`
 }
 
 type SongDoc struct {
@@ -101,11 +103,11 @@ var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar"}
 
 const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
-	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0), s.origin_band, coalesce(s.origin_at, 0)`
+	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0), s.origin_band, coalesce(s.origin_at, 0), s.sample IS NOT NULL`
 
 func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
 	var s SongInfo
-	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt}, extra...)...)
+	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt, &s.Sample}, extra...)...)
 	return s, err
 }
 
@@ -227,7 +229,7 @@ func sheetSnapshot(ctx context.Context, tx *sql.Tx, songID int64) (string, error
 // the kind stays the same and neither carries a label.
 const CoalesceWindow = 10 * time.Minute
 
-// RevisionKinds: what a revision changed (migration 0045).
+// RevisionKinds: what a revision changed (migration 0046).
 var RevisionKinds = []string{"text", "transpose", "grips", "status", "restore", "import"}
 
 // Edit is one band change to a song: its text and, optionally, its grips,
@@ -514,7 +516,7 @@ type Revision struct {
 	Size      int    `json:"size"`
 	Kind      string `json:"kind"`
 	Label     string `json:"label"`
-	Grips     bool   `json:"grips"` // the grips of that time are known (saved since migration 0045)
+	Grips     bool   `json:"grips"` // the grips of that time are known (saved since migration 0046)
 }
 
 func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Revision, error) {

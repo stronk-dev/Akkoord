@@ -10,6 +10,7 @@ Background: [docs/DESIGN.md](docs/DESIGN.md) (§6 sign-in and admin, §9 recordi
 - **To build:** Go (the version in [go.mod](go.mod)). The web bundle (`web/dist`) is committed, so Node isn't needed to build. Node is only used for the tests.
 - **For other people to use it:** a domain name and a reverse proxy with HTTPS (below). Passkeys only work over HTTPS on a real hostname, or on `localhost`.
 - **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups.
+- **Or:** Docker, with the published images ([below](#with-docker)).
 
 The core works without any external service. Akkoord sends no telemetry and checks for no updates. What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): Google Fonts, and, for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players.
 
@@ -64,16 +65,118 @@ Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`), and `AKKOORD_
 
 ### With Docker
 
-A [Dockerfile](Dockerfile) and [compose.yaml](compose.yaml) are included for building locally. No image is published; build it yourself:
+Images are published for linux/amd64 and linux/arm64 on every release tag:
+
+| Image | What's in it |
+|---|---|
+| `ghcr.io/stronk-dev/akkoord:latest`, `:vYYYY.MM.DD` | Debian slim with ffmpeg (recording proxies, waveforms, renders, video thumbnails) |
+| `ghcr.io/stronk-dev/akkoord:slim`, `:vYYYY.MM.DD-slim` | Distroless, no ffmpeg, no shell. Everything still works; recordings are analysed in the browser |
+
+The same images are mirrored to Docker Hub. Both run as uid 65532, listen on port 8080, and keep their data in three volumes: `/data` (the database), `/recordings` and `/media`. Both have a `HEALTHCHECK` (`akkoord healthcheck`, which asks `/healthz`; no curl needed). To build one yourself: `docker build -t akkoord .` (with ffmpeg) or `docker build -t akkoord:slim --target slim .`; add `--build-arg VERSION=$(deploy/version.sh)` for the version `/healthz` shows.
+
+#### First steps
+
+[compose.yaml](compose.yaml) runs Akkoord on this machine only (`http://localhost:8080`), with nothing else needed:
 
 ```sh
-docker build -t akkoord .                          # distroless, non-root, no ffmpeg
-docker build -t akkoord:ffmpeg --target ffmpeg .   # Debian slim with ffmpeg
-docker compose up -d --build                       # data, recordings and media in named volumes
-docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url https://akkoord.example -new-workspace "De Band"
+curl -O https://raw.githubusercontent.com/stronk-dev/Akkoord/master/compose.yaml   # or clone the repo
+docker compose up -d
+docker compose ps                     # STATUS says (healthy) after a few seconds
 ```
 
-The container listens on port 8080; compose publishes it on `127.0.0.1` only, for your reverse proxy. Set `AKKOORD_PUBLIC_URL` in compose.yaml. The volumes are `/data` (the database), `/recordings` and `/media`; back them up as below.
+Then the first band, and its setup link (use your public address as `-base-url` once you have one):
+
+```sh
+docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http://localhost:8080 -new-workspace "De Band"
+```
+
+Open the printed link and join. On a server without an admin, that first account is offered *Maak mij beheerder* once (Ik → Account). If you skipped it, or later want another admin:
+
+```sh
+docker compose exec akkoord akkoord admin claim -data /data/akkoord.db
+```
+
+prints a one-time code (valid 10 minutes); signed in, open Ik → Account → *Beheerder worden* and type it. `docker compose exec akkoord akkoord admin help` lists the other admin commands. Every CLI command needs `-data /data/akkoord.db` in the container.
+
+compose.yaml has three optional parts, commented out and explained in the file: a Caddy service for HTTPS, a Litestream service for database backups, and a healthcheck override. Settings go in a `.env` file next to compose.yaml:
+
+```sh
+AKKOORD_DOMAIN=akkoord.example
+AKKOORD_PUBLIC_URL=https://akkoord.example
+```
+
+#### Choosing a reverse proxy
+
+For anyone but you, Akkoord needs HTTPS in front of it ([Reverse proxy and HTTPS](#reverse-proxy-and-https) has the details). Passkeys only work over HTTPS, and only on the exact address in `AKKOORD_PUBLIC_URL`: a passkey made on `https://akkoord.example` doesn't work on `https://www.akkoord.example` or an IP address. Whatever proxy you use, two headers matter:
+
+- `X-Forwarded-Proto: https`, so session cookies are marked secure. Akkoord believes it from whoever reaches its port, so publish the port only to the proxy (compose binds it to `127.0.0.1`).
+- `X-Real-IP` with the visitor's address. Akkoord believes it only from the address in `AKKOORD_TRUSTED_PROXY`; without it every visitor shares one rate limit on sign-in, invites and *Band aanvragen*.
+
+**Caddy** (the example in compose.yaml, recommended if you have no proxy yet). It gets and renews a Let's Encrypt certificate by itself, sends `X-Forwarded-Proto` on its own, and needs only a few lines of configuration: [deploy/docker/Caddyfile](deploy/docker/Caddyfile). Point a DNS name at the machine, open ports 80 and 443, set the `.env` above, and uncomment the `caddy` service, its volumes, the `networks:` lines and `AKKOORD_TRUSTED_PROXY`. The compose network has a fixed range so that Caddy's address (`172.30.80.2`) never changes, because `AKKOORD_TRUSTED_PROXY` takes one address.
+
+**nginx** if it already runs on the machine. Get a certificate with certbot (`certbot --nginx -d akkoord.example`), then in the `server` block:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_http_version 1.1;
+    proxy_buffering off;          # /api/live is a server-sent event stream
+    proxy_read_timeout 1h;
+    client_max_body_size 32m;     # uploads come in 16 MiB chunks
+}
+```
+
+and `AKKOORD_TRUSTED_PROXY` set to the address nginx reaches the container from: with the port published on `127.0.0.1`, that is usually the Docker bridge gateway (`172.17.0.1`, or the compose network's gateway; `docker network inspect` shows it).
+
+**Traefik** if your other containers already use it. Drop the `ports:` of the akkoord service, join Traefik's network, and add labels:
+
+```yaml
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.akkoord.rule: Host(`akkoord.example`)
+      traefik.http.routers.akkoord.entrypoints: websecure
+      traefik.http.routers.akkoord.tls.certresolver: letsencrypt
+      traefik.http.services.akkoord.loadbalancer.server.port: "8080"
+```
+
+Traefik sends `X-Forwarded-Proto` but not `X-Real-IP` by default: add a headers middleware or accept the shared rate limit, and give Traefik a fixed address for `AKKOORD_TRUSTED_PROXY`.
+
+HAProxy, a Cloudflare tunnel or anything else works the same way: TLS, the two headers, no buffering for `/api/live`, uploads of 32 MiB.
+
+#### Backups with Litestream
+
+[Litestream](https://litestream.io) is a small program that watches the SQLite database and copies every change, a few seconds after it happens, to S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, MinIO) or a folder. If the server dies you lose seconds, not a day, and you can restore the database as of any moment in the retention window. It runs beside Akkoord, not in it. In compose.yaml, uncomment the `litestream` service, configure [deploy/docker/litestream.yml](deploy/docker/litestream.yml), and put the credentials in `.env`:
+
+```sh
+LITESTREAM_BUCKET=my-band-backups
+LITESTREAM_ENDPOINT=https://<account>.r2.cloudflarestorage.com   # leave out for AWS S3
+LITESTREAM_ACCESS_KEY_ID=…
+LITESTREAM_SECRET_ACCESS_KEY=…
+```
+
+To restore onto an empty `/data` volume (a new machine, or after moving the broken database aside):
+
+```sh
+docker compose stop akkoord litestream
+docker compose run --rm litestream restore -if-replica-exists /data/akkoord.db
+docker compose up -d
+```
+
+`litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
+
+Litestream doesn't cover recordings or photos and videos. Back up the `recordings` and `media` volumes with rsync or [restic](https://restic.net), as described under [Backups](#backups); on the Docker host they are under `docker volume inspect <project>_akkoord-recordings` (the `Mountpoint`).
+
+#### Upgrading the container
+
+```sh
+docker compose pull            # or pin a tag: image: ghcr.io/stronk-dev/akkoord:v2026.12.16
+docker compose up -d
+```
+
+Migrations run at startup and only forward: there is no way back to an older image once a newer one has opened the database (an older binary refuses to start on it). **Back up first**: with Litestream, check it is current (`docker compose logs litestream`); without, stop the container and copy the `/data` volume. To rehearse an upgrade on a private copy of the database, after the pull and before `up`: `docker compose run --rm akkoord -check-migrations`. Pinning a tag instead of `latest` means you choose when to upgrade.
 
 ## Reverse proxy and HTTPS
 
@@ -135,7 +238,7 @@ bin/akkoord -check-migrations -data /var/lib/akkoord/akkoord.db   # rehearses on
 - Migrations are numbered SQL files in [internal/db/migrations](internal/db/migrations), applied in order at startup, each in its own transaction. They are **forward only**: there is no downgrade. **Back up before upgrading.**
 - A binary refuses to start on a database newer than itself, so an accidental downgrade fails safely instead of damaging data.
 - `deploy/deploy.sh` runs `-check-migrations` before it swaps the binary and keeps the old one if the check fails.
-- There are no releases or tags yet: run the latest `master`. Developer-facing changes are noted in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+- Releases are tagged `vYYYY.MM.DD` (calendar versions); each tag publishes the Docker images. Developer-facing changes are noted in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Security
 
