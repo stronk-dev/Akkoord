@@ -81,6 +81,19 @@ akkoord-mascot{display:inline-block;width:64px}
 @media (max-width:520px){#here .hdot:nth-child(n+4){display:none}#here{gap:0}#here .hdot+.hdot{margin-left:-9px}.top{gap:8px}.top h1{display:none}}
 #who b{color:#f4ece4;font-weight:600}
 #logo+#bandBtn{margin-left:4px}
+@media(max-width:520px){
+  body>.top{gap:5px;padding-inline:8px}
+  .top :is(#admBtn,#srchBtn,#noticeBtn){flex:none;width:36px;min-height:36px;margin-right:0}
+  .top #bandBtn{min-width:0}
+  .top #whoBtn{padding-left:0;gap:5px}
+}
+@media(max-width:380px){
+  body>.top{gap:3px;padding-inline:6px}
+  .top #logo+#bandBtn{margin-left:0}
+  .top #here .hdot:nth-child(n+2),.top:has(#admBtn:not([hidden])) .whot{display:none}
+  .top #here{margin-right:0}
+  .top:has(#admBtn:not([hidden])) #who{flex:none}
+}
 #whoBtn{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;padding:2px 2px 2px 8px;min-height:0;border-radius:22px;font-weight:400;line-height:1.2}
 #whoBtn:hover,#whoBtn[aria-expanded=true]{background:#ffffff18}
 .top :focus-visible{outline-color:#a9b9ff}
@@ -569,8 +582,13 @@ textarea#src:focus-visible{outline:none}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
 .plev.ev-optreden{border-left-color:var(--acc)}.plev a{color:var(--sup)}
 .plnote{white-space:pre-wrap}
-.plform{display:grid;gap:6px;background:var(--card);border-radius:10px;padding:10px}
-.plform label{display:inline-flex;align-items:center;gap:6px}
+.plform{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;background:var(--card);border-radius:10px;padding:10px}
+.plform label{display:grid;gap:4px;min-width:0}
+.plform .field-pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.plform :is(select,input,textarea){min-width:0;width:100%}
+.plform .seg{display:flex;min-width:0}
+.plform .seg.plstate button{flex:1 1 auto;padding-inline:2px;font-size:13px}
+.plform .seg button{flex:1;min-width:0;padding-inline:4px;white-space:normal}
 .plform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 @media (max-width:700px){.plwrap{padding:10px 6px 30px}.plgrid{gap:2px}.pday{min-height:72px;padding:2px;border-radius:7px}
   .pp .avs{grid-column:1/-1;grid-row:2;justify-self:start;min-height:11px}.pp .avs .av{width:11px;height:11px;font-size:0!important}.pp .avs .av+.av{margin-left:-3px}.pp .avs .av.more{font-size:7px!important;width:auto;padding:0 2px;border-radius:6px}
@@ -586,7 +604,6 @@ textarea#src:focus-visible{outline:none}
   .plmine [data-ans]:not([data-ans=""]) .ic{display:none}
   .plwho{grid-template-columns:auto minmax(0,1fr)}
   .plwho dd,.plwho dd>*{min-width:0;overflow-wrap:anywhere}
-  .plform .row:has([name=part]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .plform label{display:grid;gap:3px}
   .plform input,.plform select,.plform textarea{width:100%;max-width:100%;min-width:0;font-size:16px}
   .plform .seg button{flex:1;min-height:36px;padding:0 5px}
@@ -662,7 +679,7 @@ textarea#src:focus-visible{outline:none}
 .bppicklist button:not(:disabled):hover{border-color:var(--ink)}
 .bppicklist button .grow{flex:1;min-width:0}.bppicklist button>.ic{flex:none;width:16px;height:16px;color:var(--mut)}
 .bppicklist button:disabled{opacity:.65;cursor:default}.bppicklist .bpon{display:inline-flex;gap:4px;align-items:center;flex:none;white-space:nowrap}.bppicklist .bpon .ic{width:14px;height:14px}
-.bpshow,.mkbands{border:0;padding:0;margin:0;display:grid;gap:6px}
+.bpshow,.mkbands{min-width:0;border:0;padding:0;margin:0;display:grid;gap:6px}
 #bPageBox .form,#ikCard .form{max-width:560px}
 .mkcard{display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1}.mkcard .grow{min-width:0}
 .bpane{display:grid;gap:8px;align-content:start}
@@ -709,8 +726,22 @@ a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:v
 .field{display:grid;gap:4px;margin-top:6px;min-width:0}.field>span,.field>label,.field>legend{font-size:13px;color:var(--mut)}
 /* Form primitives (Overleg, directory, band settings): labels above their control,
    one left edge, full-width fields up to the form's width, one button row. */
-.form{display:grid;gap:14px;max-width:560px;width:100%;min-width:0;align-content:start}
-.form .field{margin:0}
+.form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:560px;width:100%;min-width:0;align-content:start}
+/* Pair related controls only when both fit in their actual panel. */
+.field-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:end;min-width:0}
+.form .field,.field-pair .field{margin:0;grid-template-columns:minmax(0,1fr)}
+.field-pair.hours{grid-template-columns:repeat(2,minmax(0,1fr))}
+.field-pair .field>:is(select,input,textarea){min-width:0;width:100%}
+.form p{margin:0}
+.form .actions,.form .checks{min-width:0}
+.form .check{min-height:28px;overflow-wrap:anywhere}
+.form .check input{width:19px;height:19px}
+#pwForm .small a,#vBand .small :is(a[href="/band/leden"],a[href="/ik/account"]){display:inline-block;line-height:26px}
+.form .field select{white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:700px){
+  .form :is(input,textarea,select):not([type=checkbox],[type=radio]),.field-pair :is(input,select){font-size:16px;min-height:42px}
+  .form .actions button{min-height:42px;white-space:normal}
+}
 .form .field>input,.form .field>textarea,.form .field>select,.form .field .inline>input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .form .field textarea{resize:vertical}
 fieldset.field{border:0;padding:0;margin:0}fieldset.field>legend{padding:0;margin-bottom:6px}

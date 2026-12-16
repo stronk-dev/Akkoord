@@ -337,6 +337,33 @@ func TestSocialEventsAndJam(t *testing.T) {
 	if len(ns) == 0 || ns[0].Kind != "scene-event" || ns[0].What != "moved" || ns[0].Day != tomorrow {
 		t.Fatalf("joris hears of the move: %+v", ns)
 	}
+
+	// ---- the host edits it on the event page: description, place, time ----
+	before := len(ns)
+	if code := put(lars, map[string]any{"start": "25:00"}); code != 400 {
+		t.Fatalf("a bad start = %d", code)
+	}
+	if code := put(lars, map[string]any{"start": "21:30", "blurb": "Blues, funk en soul", "address": "Kerkstraat 2"}); code != 200 {
+		t.Fatalf("host edits time and text = %d", code)
+	}
+	pl, _ := st.Event(ctx, wolven, ev.ID)
+	if pl.Start != "21:30" || pl.Day != tomorrow {
+		t.Fatalf("the planner event did not move: %+v", pl)
+	}
+	sc, _, _ := sceneOf(t, lars, ev.ID)
+	if sc.Event.Blurb != "Blues, funk en soul" || sc.Event.Address != "Kerkstraat 2" || sc.Event.Start != "21:30" {
+		t.Fatalf("event page after the edit = %+v", sc.Event)
+	}
+	joris.do("GET", "/api/notices", nil, &ns)
+	if len(ns) <= before || ns[0].What != "moved" {
+		t.Fatalf("a new time: joris hears it moved again: %+v", ns)
+	}
+	if code := put(sanne, map[string]any{"start": "22:00"}); code != 403 {
+		t.Fatalf("a guest moves it = %d, want 403", code)
+	}
+	if pl, _ := st.Event(ctx, wolven, ev.ID); pl.Start != "21:30" {
+		t.Fatalf("a refused move changed the time: %+v", pl)
+	}
 }
 
 func TestSceneDigest(t *testing.T) {

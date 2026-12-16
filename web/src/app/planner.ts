@@ -281,11 +281,11 @@ function formHtml() {
   return `<form class="plform" id="plForm">
     <div class="seg" role="group" aria-label="Soort">${(['repetitie', 'optreden'] as const).map(k => `<button type="button" data-kind="${k}" class="${e.kind === k ? 'on' : ''}">${KIND_NL[k]}</button>`).join('')}</div>
     ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="Status">${(['voorstel', 'optie', 'bevestigd'] as const).map(k => `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(STATE_TIP[k])}">${icon(STATE_IC[k])} ${STATE_NL[k]}</button>`).join('')}</div>`}
-    <div class="row"><label class="small">Dagdeel <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${PART_NL[p]}</option>`).join('')}</select></label>
+    <div class="field-pair"><label class="small">Dagdeel <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${PART_NL[p]}</option>`).join('')}</select></label>
       <label class="small">Begint <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="Optioneel. Zonder tijd staat het als hele dag in je agenda."></label></div>
-    <input name="place" maxlength="120" placeholder="Plaats of zaal" value="${esc(e.place ?? '')}" aria-label="Plaats">
-    <select name="setlist" aria-label="Setlijst"><option value="0">Geen setlijst</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select>
-    <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. soundcheck 19:00" aria-label="Notitie">${esc(e.note ?? '')}</textarea>
+    <label class="small">Plaats of zaal<input name="place" maxlength="120" value="${esc(e.place ?? '')}" aria-label="Plaats"></label>
+    <label class="small">Setlijst<select name="setlist" aria-label="Setlijst"><option value="0">Geen setlijst</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select></label>
+    <label class="small">Notitie<textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. soundcheck 19:00" aria-label="Notitie">${esc(e.note ?? '')}</textarea></label>
     ${detailsForm(e.details ?? {}, e.kind !== 'optreden', e.start ?? '')}
     <div class="row"><button class="pri" type="submit">Opslaan</button><button type="button" data-a="cancel">Annuleren</button></div>
   </form>`;

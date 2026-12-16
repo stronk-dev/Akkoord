@@ -52,11 +52,16 @@ try {
   await A.until(`return !!document.querySelector('#admWrap [data-tab=server]')`);
   await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
   check(await A.until(`return !!document.getElementById('admAbout')`), '/beheer: the Mededeling en server tab opens');
+  await A.type('#admNoticeMsg','Concept');
+  await A.click('#admAbout [name=support_mode][value=custom]');
+  check(await A.ev(`const r=[...document.querySelectorAll('#admLinks input')].map(x=>x.getBoundingClientRect());
+    return r.length>=4&&r[0].width>0&&r[0].left===r[2].left&&r[1].left===r[3].left&&r[0].top===r[1].top`),'support link names and addresses line up in columns');
   await A.type('#admOpName', 'Marco');
   await A.type('#admOpContact', 'Vraag het in Overleg bij de Wolven');
   await A.ev(`document.querySelector('#admAbout [name=support_mode][value=hidden]').checked=true`);
   await A.click('#admAboutSave');
   await sleep(600);
+  check(await A.ev(`return document.getElementById('admNoticeMsg').value==='Concept'`),'saving server information preserves the draft broadcast');
   await P.go('/over');
   check(await P.until(`return document.getElementById('ovOperator')?.textContent.includes('Marco')`) && await P.ev(`return document.getElementById('ovOperator').textContent.includes('Vraag het in Overleg')`), 'Over Akkoord (signed out) shows the operator once set');
   check(await P.ev(`return !document.getElementById('ovSupport')`), 'Steun Akkoord is gone once the admin hides it');

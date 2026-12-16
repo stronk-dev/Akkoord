@@ -52,7 +52,6 @@ const CSS = `
 #reloadBar button.pri,#newsCard button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 #reloadBar button:not(.pri),#newsCard button:not(.pri){background:transparent;color:var(--bg);border-color:transparent}
 .admabout textarea{min-height:150px;font:inherit}
-.admabout .admrow input{min-width:0}
 `;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -243,38 +242,49 @@ const localInput = (unix: number) => { const d = new Date(unix * 1000); d.setMin
 export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiRes, ok?: string) => boolean) {
   style();
   const r = await adm<AdminAbout>('GET', '/api/admin/about');
+  if (!body.isConnected) return;
   if (!r.ok) { body.innerHTML = '<section><p>Laden lukte niet.</p></section>'; return }
   const { about: a, default_support: defs, default_shutdown: defText, notice } = r.j;
   const links = [...a.support_links, { label: '', url: '' }, { label: '', url: '' }].slice(0, Math.max(2, a.support_links.length));
-  body.innerHTML = `<div class="admabout" style="display:grid;gap:10px">
-    <form class="admcard" id="admNotice"><h3>${icon('bell')} Mededeling</h3>
+  body.innerHTML = `<div class="admabout">
+    <form class="admcard form" id="admNotice"><h3>${icon('bell')} Mededeling</h3>
       <p class="small">Een balk bovenin op elke pagina, voor iedereen (ook wie niet is ingelogd). Bijvoorbeeld: “Zondag 22:00 onderhoud, opnames uploaden kan dan even niet.” Tijdens een deploy zet deploy.sh hier zelf “Akkoord wordt bijgewerkt”.</p>
-      <label class="small" for="admNoticeMsg">Bericht</label>
-      <input id="admNoticeMsg" name="message" maxlength="200" value="${esc(notice?.message ?? '')}" placeholder="Leeg: geen mededeling">
-      <label class="small" for="admNoticeUntil">Tot (leeg: tot je hem weghaalt)</label>
-      <input id="admNoticeUntil" name="until" type="datetime-local" value="${notice?.until ? localInput(notice.until) : ''}">
+      <div class="field-pair">
+        <div class="field"><label class="small" for="admNoticeMsg">Bericht</label><input id="admNoticeMsg" name="message" maxlength="200" value="${esc(notice?.message ?? '')}" placeholder="Leeg: geen mededeling"></div>
+        <div class="field"><label class="small" for="admNoticeUntil">Tot (leeg: tot je hem weghaalt)</label><input id="admNoticeUntil" name="until" type="datetime-local" value="${notice?.until ? localInput(notice.until) : ''}"></div>
+      </div>
       <div class="admrow"><button class="pri sm" id="admNoticeSave">Tonen</button><button type="button" class="sm" id="admNoticeClear"${notice ? '' : ' disabled'}>Weghalen</button>
-        <span class="small">${notice ? 'Nu zichtbaar.' : 'Er staat nu niets.'}</span></div>
+        <span class="small" role="status">${notice ? 'Nu zichtbaar.' : 'Er staat nu niets.'}</span></div>
     </form>
-    <form class="admcard" id="admAbout"><h3>${icon('info')} Over deze server</h3>
+    <form class="admcard form" id="admAbout"><h3>${icon('info')} Over deze server</h3>
       <p class="small">Staat op Over Akkoord en Onze afspraken. Leeg: dat stuk wordt niet getoond.</p>
-      <label class="small" for="admOpName">Wie draait deze server (naam of bijnaam)</label>
-      <input id="admOpName" name="operator_name" maxlength="80" value="${esc(a.operator_name)}">
-      <label class="small" for="admOpContact">Hoe bereik je de beheerder</label>
-      <input id="admOpContact" name="operator_contact" maxlength="200" value="${esc(a.operator_contact)}" placeholder="Bijvoorbeeld: via Overleg in De Wolven, of een webadres">
+      <div class="field-pair">
+        <div class="field"><label class="small" for="admOpName">Wie draait deze server (naam of bijnaam)</label><input id="admOpName" name="operator_name" maxlength="80" value="${esc(a.operator_name)}"></div>
+        <div class="field"><label class="small" for="admOpContact">Hoe bereik je de beheerder</label><input id="admOpContact" name="operator_contact" maxlength="200" value="${esc(a.operator_contact)}" placeholder="Bijvoorbeeld: via Overleg in De Wolven, of een webadres"></div>
+      </div>
       <h3>${icon('heart')} Steun Akkoord</h3>
-      <label class="admswitch"><input type="radio" name="support_mode" value=""${a.support_mode === '' ? ' checked' : ''}> De links van Akkoord (${esc(defs.map(l => l.label).join(' en '))})</label>
-      <label class="admswitch"><input type="radio" name="support_mode" value="hidden"${a.support_mode === 'hidden' ? ' checked' : ''}> Verbergen</label>
-      <label class="admswitch"><input type="radio" name="support_mode" value="custom"${a.support_mode === 'custom' ? ' checked' : ''}> Eigen links (bijvoorbeeld de kosten van deze server)</label>
-      <div id="admLinks" style="display:grid;gap:6px"${a.support_mode === 'custom' ? '' : ' hidden'}>${links.map((l, i) => `<div class="admrow"><input name="label${i}" maxlength="40" placeholder="Naam" value="${esc(l.label)}" aria-label="Naam van link ${i + 1}" style="flex:0 1 160px"><input name="url${i}" class="grow" maxlength="300" placeholder="https://…" value="${esc(l.url)}" aria-label="Adres van link ${i + 1}"></div>`).join('')}</div>
+      <div class="checks" role="radiogroup" aria-label="Steun Akkoord">
+        <label class="check"><input type="radio" name="support_mode" value=""${a.support_mode === '' ? ' checked' : ''}><span>De links van Akkoord (${esc(defs.map(l => l.label).join(' en '))})</span></label>
+        <label class="check"><input type="radio" name="support_mode" value="hidden"${a.support_mode === 'hidden' ? ' checked' : ''}><span>Verbergen</span></label>
+        <label class="check"><input type="radio" name="support_mode" value="custom"${a.support_mode === 'custom' ? ' checked' : ''}><span>Eigen links (bijvoorbeeld de kosten van deze server)</span></label>
+      </div>
+      <div id="admLinks"${a.support_mode === 'custom' ? '' : ' hidden'}>${links.map((l, i) => `<div class="field-pair">
+        <label class="field"><span>Naam van link ${i + 1}</span><input name="label${i}" maxlength="40" value="${esc(l.label)}"></label>
+        <label class="field"><span>Adres van link ${i + 1}</span><input name="url${i}" maxlength="300" placeholder="https://…" value="${esc(l.url)}"></label>
+      </div>`).join('')}</div>
       <h3>${icon('archive')} Als het stopt</h3>
       <p class="small">Wat je belooft als deze server ooit stopt. Regels die met “- ” beginnen worden een lijst.</p>
       <textarea id="admShutdown" name="shutdown_terms" maxlength="3000" aria-label="Als het stopt">${esc(a.shutdown_terms)}</textarea>
-      <div class="admrow"><button class="pri sm" id="admAboutSave">Opslaan</button><button type="button" class="sm" id="admShutdownReset">Standaardtekst terugzetten</button><a href="/over" class="small">Over Akkoord bekijken</a></div>
+      <div class="actions"><button class="pri sm" id="admAboutSave">Opslaan</button><button type="button" class="sm" id="admShutdownReset">Standaardtekst terugzetten</button><a href="/over" class="small">Over Akkoord bekijken</a></div>
     </form></div>`;
   const nf = $<HTMLFormElement>('admNotice'), af = $<HTMLFormElement>('admAbout');
   const sendNotice = async (message: string, until: number) => {
-    if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? 'De mededeling staat erop.' : 'De mededeling is weg.')) { drawServerTab(body, adm, saved); checkStatus() }
+    if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? 'De mededeling staat erop.' : 'De mededeling is weg.')) {
+      if (!message) for (const i of nf.querySelectorAll('input')) i.value = '';
+      nf.querySelector<HTMLButtonElement>('#admNoticeClear')!.disabled = !message;
+      nf.querySelector('[role=status]')!.textContent = message ? 'Nu zichtbaar.' : 'Er staat nu niets.';
+      checkStatus();
+    }
   };
   nf.onsubmit = e => {
     e.preventDefault();
@@ -290,6 +300,6 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
     const mode = (af.querySelector<HTMLInputElement>('[name=support_mode]:checked')?.value ?? '') as AdminAbout['about']['support_mode'];
     const support_links = links.map((_, i) => ({ label: f('label' + i), url: f('url' + i) })).filter(l => l.label || l.url);
     const res = await adm('PUT', '/api/admin/about', { operator_name: f('operator_name'), operator_contact: f('operator_contact'), support_mode: mode, support_links: mode === 'custom' ? support_links : [], shutdown_terms: $<HTMLTextAreaElement>('admShutdown').value });
-    if (saved(res)) { about = null; drawServerTab(body, adm, saved) }
+    if (saved(res)) about = null;
   };
 }
