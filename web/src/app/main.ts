@@ -18,6 +18,7 @@ import { initPlanner, showPlanner } from './planner.ts';
 import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings, leaveEditor } from './recordings.ts';
 import { initNowPlaying } from './nowplaying.ts';
+import { initListen } from './listen.ts';
 import { initMedia } from './media.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
@@ -281,6 +282,8 @@ function offer(s: any) {
 // ---------- start ----------
 applyTheme();
 initTips();
+// The listening volume: before the views, so its slider keys come before their key handlers.
+initListen();
 setNetHook(noteNet);
 initOffline();
 initLive();

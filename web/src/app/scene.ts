@@ -8,6 +8,7 @@
 import { $, esc, api, toast, inspector, tier, full } from './core.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
+import { volHtml } from './listen.ts';
 import { switchTo } from './bands.ts';
 import { showScat, type Scat } from './scat.ts';
 import { reportButton } from './report.ts';
@@ -232,7 +233,7 @@ function lineupHtml(p: Page) {
 }
 
 function takesHtml(p: Page) {
-  return `<section class="scsec" id="scTakes"><h3>${icon('wave')} Opnames van de avond</h3>
+  return `<section class="scsec" id="scTakes" data-lv-scope><div class="vcrow"><h3>${icon('wave')} Opnames van de avond</h3>${p.takes?.length ? volHtml() : ''}</div>
     ${(p.takes ?? []).map(t => `<div><b>${esc(t.name)}</b><br><audio controls preload="none" src="/api/scene/events/${p.event.id}/takes/${t.id}/audio"></audio></div>`).join('')}</section>`;
 }
 
@@ -363,6 +364,7 @@ function jamTracks(pid: number, tracks: JamTrack[] | undefined): HTMLElement {
     ? `<p class="small"><b>Meespeelsporen</b> Deel een instrumentaal of karaokespoor met wie meespeelt: alleen hier, alleen op de jamdag en de dag erna.</p>`
       + tracks.map(t => `<label class="row"><input type="checkbox" data-jt="${t.id}"${t.shared ? ' checked' : ''}> ${label(t)}</label>`).join('')
     : `<p class="small"><b>Meespeelspoor</b> Gedeeld door de host: alleen voor wie meespeelt, tot een dag na de jam.</p>`)
+    + (shared.length ? `<div class="vcrow" data-lv-scope><span class="small">Volume, voor elke speler op dit apparaat</span>${volHtml()}</div>` : '')
     + shared.map(t => `<div class="row"><span>${label(t)}</span> <audio controls preload="none" src="${evPath(`/pool/${pid}/tracks/${t.id}/audio`)}"></audio></div>`).join('');
   box.addEventListener('change', async e => {
     const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-jt]');
