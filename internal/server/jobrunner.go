@@ -1,0 +1,255 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// SQLite owns the queue. Only progress, heartbeat and cancellation of the
+// current local worker belong in memory. Keep the existing one-encoder limit.
+type jobRunner struct {
+	s       *server
+	runner  store.Runner
+	kinds   []string
+	mu      sync.Mutex
+	cur     *job
+	wake    chan struct{}
+	ctx     context.Context
+	stop    context.CancelFunc
+	wg      sync.WaitGroup
+	timeout func(float64) time.Duration
+}
+
+func newJobRunner(s *server) *jobRunner {
+	ctx, stop := context.WithCancel(context.Background())
+	var kinds []string
+	if s.ffEnabled() {
+		kinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
+		if s.ff.ffprobe != "" {
+			kinds = append(kinds, "probe")
+		}
+	}
+	if s.mediaFF() {
+		kinds = append(kinds, "mprep", "mstream")
+	}
+	return &jobRunner{s: s, ctx: ctx, stop: stop, kinds: kinds, wake: make(chan struct{}, 1),
+		runner:  store.LocalRunner{Store: s.st, ID: "local", Limit: 1, Kinds: kinds},
+		timeout: func(d float64) time.Duration { return jobBaseTimeout + 2*time.Duration(d*float64(time.Second)) }}
+}
+
+func (j *jobRunner) close() { j.stop(); j.wg.Wait() }
+func (j *jobRunner) signal() {
+	select {
+	case j.wake <- struct{}{}:
+	default:
+	}
+}
+
+func viewOf(q store.Job) jobView {
+	v := jobView{ID: q.ID, Recording: q.Recording, Kind: q.Kind, Chapter: q.Chapter, State: q.State, Error: q.Error, Result: q.Result}
+	if v.State == "leased" {
+		v.State = "running"
+	}
+	if v.State == "done" {
+		v.Progress = 1
+	}
+	return v
+}
+
+func (j *jobRunner) enqueue(spec store.JobSpec) (jobView, error) {
+	q, err := j.s.st.EnqueueJob(j.ctx, spec)
+	if err != nil {
+		return jobView{}, err
+	}
+	if q.State == "queued" {
+		j.signal()
+	}
+	return viewOf(q), nil
+}
+func (j *jobRunner) derive(spec store.JobSpec) {
+	if _, err := j.enqueue(spec); err != nil && !errors.Is(err, sql.ErrNoRows) && j.ctx.Err() == nil {
+		slog.Error("enqueue derivation", "kind", spec.Kind, "err", err)
+	}
+}
+
+func (j *jobRunner) addMedia(ws, id int64, kind string) {
+	j.derive(store.JobSpec{Workspace: ws, Media: id, Kind: kind})
+}
+func (j *jobRunner) of(id int64) []jobView {
+	if !j.s.ffEnabled() {
+		return nil
+	}
+	js, err := j.s.st.RecordingJobs(j.ctx, id, time.Now().Add(-jobKeep).UnixMilli())
+	if err != nil {
+		return nil
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var vs []jobView
+	for _, q := range js {
+		v := viewOf(q)
+		if j.cur != nil && j.cur.ID == q.ID && j.cur.attempt == q.Attempt && q.State == "leased" {
+			v = j.cur.jobView
+		}
+		vs = append(vs, v)
+	}
+	return vs
+}
+
+// Foreign keys remove queue entries on subject deletion. When audio is
+// replaced the store removes the old entries inside the replacement tx.
+func (j *jobRunner) forget(rec int64)     { j.cancelSubject(rec, 0) }
+func (j *jobRunner) forgetMedia(id int64) { j.cancelSubject(0, id) }
+func (j *jobRunner) cancelSubject(rec, media int64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.cur != nil && j.cur.Recording == rec && j.cur.media == media {
+		j.cur.cancel()
+	}
+}
+
+func (j *jobRunner) work() {
+	defer j.wg.Done()
+	for j.ctx.Err() == nil {
+		claim, err := j.runner.Claim(j.ctx)
+		if err == nil {
+			j.execute(claim)
+			continue
+		}
+		delay := time.Second
+		if errors.Is(err, sql.ErrNoRows) {
+			// Sleep until the next retry or lease expiration. The periodic sweep
+			// also picks up queue changes from outside this process.
+			delay = 30 * time.Second
+			var at sql.NullInt64
+			if j.s.st.DB.QueryRowContext(j.ctx, `SELECT min(CASE WHEN state='leased' THEN lease_until ELSE not_before END)
+ FROM jobs WHERE state IN ('queued','leased') AND (state='leased' OR not_before>?)`, time.Now().UnixMilli()).Scan(&at) == nil && at.Valid {
+				delay = min(delay, max(100*time.Millisecond, time.Until(time.UnixMilli(at.Int64))))
+			}
+		} else if j.ctx.Err() == nil {
+			slog.Error("claim job", "err", err)
+		}
+		select {
+		case <-j.ctx.Done():
+			return
+		case <-j.wake:
+		case <-time.After(delay):
+		}
+	}
+}
+
+func (j *jobRunner) execute(c store.Job) {
+	ctx, cancel := context.WithCancel(store.WithLease(j.ctx, c))
+	q := &job{jobView: viewOf(c), ws: c.Workspace, media: c.Media, attempt: c.Attempt, failures: c.Failures, rev: c.Input.Rev, by: c.Input.By, cancel: cancel}
+	j.mu.Lock()
+	j.cur = q
+	j.mu.Unlock()
+	defer func() { j.mu.Lock(); j.cur = nil; j.mu.Unlock() }()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		t := time.NewTicker(store.JobLease / 4)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := j.runner.Heartbeat(ctx, c); err != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	var err error
+	if q.media != 0 {
+		err = j.s.runMediaJob(ctx, q)
+	} else {
+		j.s.publishJob(q, true)
+		err = j.s.runJob(ctx, q)
+	}
+	cancel()
+	<-stopped
+	if j.ctx.Err() != nil {
+		return
+	} // interrupted lease is reclaimed after restart
+	var finish error
+	if err == nil {
+		finish = j.runner.Complete(j.ctx, c, q.Result)
+		j.mu.Lock()
+		q.State, q.Progress = "done", 1
+		j.mu.Unlock()
+	} else {
+		msg := jobError(err)
+		retry := !errors.Is(err, errGone) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, store.ErrLease) && !errors.Is(err, store.ErrStale)
+		finish = j.runner.Fail(j.ctx, c, msg, retry)
+		if finish == nil {
+			j.mu.Lock()
+			q.State, q.Error = "failed", msg
+			if retry && c.Failures+1 < store.MaxJobAttempts {
+				q.State, q.Progress, q.Error = "queued", 0, ""
+			}
+			j.mu.Unlock()
+			slog.Warn("job attempt failed", "job", q.ID, "kind", q.Kind, "attempt", c.Attempt, "err", err)
+		}
+	}
+	if finish != nil {
+		if !errors.Is(finish, store.ErrLease) {
+			slog.Error("finish job", "err", finish)
+		}
+		return
+	}
+	if q.media != 0 {
+		j.s.mediaJobDone(q, err)
+	} else {
+		j.s.publishJob(q, true)
+		if err == nil {
+			j.s.publishChanged(q.ws, q.Recording)
+		}
+	}
+	j.s.sweepRenders()
+}
+
+func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.st.AdminJobs(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for i := range rows {
+		rows[i].Retry = rows[i].Retry && slices.Contains(s.jobs.kinds, rows[i].Kind)
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *server) adminRetryJob(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	err := s.st.RetryJob(r.Context(), id, s.actor(r), s.jobs.kinds)
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, 409, "cannot retry")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.jobs.signal()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// temp isolates simultaneous attempts. ffmpeg writes its own .part
+// underneath this name until the store transaction installs the result.
+func (q *job) temp(path string) string { return fmt.Sprintf("%s.job-%d-%d", path, q.ID, q.attempt) }

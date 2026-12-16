@@ -17,7 +17,7 @@ import { takeName, takeLine } from './takename.ts';
 
 export interface Span { start: number; end: number }
 export interface Mark { t: number; label: string }
-export interface TChapter extends Span { title: string; id?: string; song?: number; item?: number; marks?: Mark[]; gain?: number }
+export interface TChapter extends Span { title: string; id?: string; song?: number; version?: number; item?: number; marks?: Mark[]; gain?: number }
 export interface Doc<C extends TChapter = TChapter> { chapters: C[]; skips: Span[]; bounds?: number[] }
 export type Kind = 'song' | 'pause';
 /** ch: the chapter index for a song segment, -1 for a pause. */
@@ -136,7 +136,7 @@ export function split<C extends TChapter>(doc: Doc<C>, duration: number, t: numb
     const a = { ...s, end: r3(t) }, b = { ...s, start: r3(t) };
     if (s.kind === 'song') {
       const src = chs[s.ch];
-      const { id: _i, song: _s, item: _it, ...rest } = src;
+      const { id: _i, song: _s, version: _v, item: _it, ...rest } = src;
       chs.push({ ...(rest as C), title: title2, marks: (src.marks ?? []).filter(m => m.t >= t) });
       chs[s.ch] = { ...src, marks: (src.marks ?? []).filter(m => m.t < t) };
       const nc = chs.length - 1;
@@ -189,6 +189,7 @@ export function link<C extends TChapter>(doc: Doc<C>, duration: number, i: numbe
     const named = (c: TChapter) => fresh(c, titleOf) ? (song && titleOf(song) ? '' : 'Nummer') : c.title;
     if (s.kind === 'song') {
       const c = chs[s.ch], n = { ...c, title: named(c) } as C;
+      if (c.song !== song || !song) delete n.version;
       if (song) n.song = song; else delete n.song;
       delete n.item;
       chs[s.ch] = n;

@@ -9,6 +9,49 @@
     ]
   },
   {
+    "id": "2026-12-16-verwerking",
+    "date": "2026-12-16",
+    "title": "Opnames verder verwerken na een herstart",
+    "items": [
+      "Start de server opnieuw op terwijl hij een opname of video verwerkt? Akkoord pakt de taak vanzelf weer op. Als meerdere bands tegelijk iets laten verwerken, komen ze om de beurt aan bod.",
+      "Beheerders kunnen onder Beheer → Mededeling en server → Verwerking zien welke taken nog lopen en een mislukte taak opnieuw starten. Titels en bestanden blijven privé."
+    ]
+  },
+  {
+    "id": "2026-12-16-offline-bibliotheek",
+    "date": "2026-12-16",
+    "title": "De hele liedjesbibliotheek offline",
+    "items": [
+      "Ook als je zonder setlijst repeteert, kun je alle liedjes, versies, grepen en aantekeningen zonder internet openen. Dat geldt voor elke band waar je lid of invaller bent.",
+      "Je setlijsten, planner, repetitieagenda’s en draaiboeken gaan ook mee. Opnames, foto's en gesprekken blijven online.",
+      "Kijk bij Ik → Instellingen → Dit apparaat hoeveel er is bewaard. Daar kun je de kopieën bijwerken of offline bewaren voor al je bands uitzetten."
+    ]
+  },
+  {
+    "id": "2026-12-16-samen-bands",
+    "date": "2026-12-16",
+    "title": "Met welke bands praat je?",
+    "items": [
+      "Na een jam zie je bij Contact opnemen welke twee bands kunnen meelezen als je voor een gedeelde ruimte kiest. Een gesprek met z’n tweeën blijft de standaard."
+    ]
+  },
+  {
+    "id": "2026-12-16-invaller-labels",
+    "date": "2026-12-16",
+    "title": "Beschikbaarheid per instrument",
+    "items": [
+      "Op je Muzikantkaart staan de instrumenten bij de Invallerlijst nu in dezelfde kleur als de rest van het label. Tik op de naam of de schakelaar om je beschikbaarheid te wijzigen."
+    ]
+  },
+  {
+    "id": "2026-12-16-versie-hoofdstuk",
+    "date": "2026-12-16",
+    "title": "Welke versie speelden jullie?",
+    "items": [
+      "Kies in de opname-editor bij een gekoppeld liedje de versie die je hoort. Zo open je vanuit dat hoofdstuk ook later het juiste blad."
+    ]
+  },
+  {
     "id": "2026-12-16-serveridentiteit",
     "date": "2026-12-16",
     "title": "Een eigen sleutel voor elke server",

@@ -17,14 +17,15 @@ try {
   await shot(a, 'phone');
   await a.click('#sInstallGo');
   await shot(a, 'steps');
-  check((await a.text(dialog)).includes('Zet op beginscherm') && (await a.text(dialog)).includes('Offline bewaren'), 'Safari steps explain separate offline download');
+  check((await a.text(dialog)).includes('Zet op beginscherm') && (await a.text(dialog)).includes('Wat er komt offline'), 'Safari steps explain offline status');
   check(await a.ev('const d=document.querySelector("dialog[open]"); return d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().right<=innerWidth+1'), 'instructions fit phone width');
   await a.click(dialog + ' button');
   await a.click('#sInstallHide');
   await a.go('/liedjes');
   check(!await a.ev(card), 'dismissal survives reload');
   await a.go('/ik/instellingen');
-  await a.click(action);
+  check(await a.ev(`return document.querySelector('[data-ios-offline]')?.textContent.includes('zeven dagen')`), 'Safari storage advice');
+  await a.click('[data-ios-offline] [data-ik=install]');
   check((await a.text(dialog)).includes('Safari'), 'settings still offers installation');
   await a.ev("localStorage.removeItem('akkoord.install.hidden')");
   await a.size(1024, 820);

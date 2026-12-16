@@ -98,11 +98,13 @@ web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline offlinenext bands
+internal/server/offline.go      offline offlinenext bands
+internal/store/offline.go       offline offlinenext bands
 web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           admin about trust profile pleinen lineup datarights notify agenda
+web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band datarights
@@ -111,7 +113,7 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks
-internal/server/admin.go        admin about trust profile pleinen datarights notify
+internal/server/admin.go        jobs admin about trust profile pleinen datarights notify
 internal/store/admin.go         admin trust profile lineup datarights notify
 web/src/app/about.ts            about admin
 internal/server/about.go        about
@@ -272,7 +274,9 @@ internal/server/tracks.go       tracks recordings songrecs social jam
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
-internal/server/recjobs.go      recordings recedit recformats songrecs nightpage
+internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos
+internal/store/jobs.go           jobs recordings recnoff recedit recformats photos
+internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage
