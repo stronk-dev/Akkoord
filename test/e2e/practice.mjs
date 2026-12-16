@@ -72,6 +72,13 @@ try {
   await A.click('#prAddGo');
   l = await A.until(`return document.querySelectorAll('#prWork li').length===3 && 1`) && await list();
   check(l && l[2] === 'Ander||tempo 100 halen|', 'added from the Oefenen view', l);
+  for (const w of [1920, 390]) {
+    await A.size(w, w > 700 ? 1080 : 844); await sleep(250);
+    const g = await A.ev(`const ls=[...document.querySelectorAll('#prWork li')].map(l=>l.getBoundingClientRect()),wr=document.querySelector('.prwrap').getBoundingClientRect(),m=document.querySelector('#vPractice, .prwrap').parentElement.getBoundingClientRect();return {gaps:ls.slice(1).map((r,i)=>r.top-ls[i].bottom),over:Math.max(...[...document.querySelectorAll('#prWork li, #prWork .prbtns button')].map(e=>e.getBoundingClientRect().right))-innerWidth,ctr:Math.abs((wr.left-m.left)-(m.right-wr.right))}`);
+    check(g.gaps.every(x => x >= 6) && g.over <= 0 && (w < 700 || g.ctr < 4), `werklijst at ${w}: entries apart (not touching), nothing past the edge${w > 700 ? ', centred' : ''}`, g);
+  }
+  await A.size(1280, 800);
+  if (process.env.SHOT_DIR) for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) { await A.size(w, h); await sleep(300); await A.shot(`${process.env.SHOT_DIR}/oefenen-${w}.png`) } if (process.env.SHOT_DIR) await A.size(1280, 800);
 
   // Tick off the Couplet: it moves to Klaar with a date; reopen brings it back at the end.
   await A.click('#prWork li:nth-child(1) [data-done]');

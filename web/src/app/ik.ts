@@ -21,6 +21,7 @@ import { showProfile, initProfile } from './profile.ts';
 import { showAccount, initAccount, logout } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
 import { warm, clearOffline } from './offline.ts';
+import { initInstall, installHtml } from './install.ts';
 import { showAgenda } from './bands.ts';
 import { openLogin } from './login.ts';
 import { showPrivacy, initPrivacy } from './privacy.ts';
@@ -138,7 +139,7 @@ function drawSettings() {
   const root = $('ikSettings');
   if ((document.activeElement as HTMLInputElement | null)?.matches?.('#ikSettings [data-range]')) return; // don't break a drag
   const screen = new Set<string>(SCREEN_KEYS);
-  root.innerHTML = `<h2>Instellingen</h2>
+  root.innerHTML = `<h2>Instellingen</h2>${installHtml()}
     <p class="small">Hoe jij liedjes, grepen en het podium ziet: op al je apparaten hetzelfde. Wat van het scherm afhangt kun je per apparaat anders zetten met <i>alleen op dit apparaat</i>.</p>
     <p class="small ikSync" id="ikSync">${syncLine()}</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
@@ -159,6 +160,7 @@ export function initIk() {
   initAccount();
   initPrivacy(() => active() && tab === 'privacy');
   const root = $('ikSettings');
+  initInstall(root);
   wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   wireMomentSwitch(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   root.addEventListener('input', e => {
