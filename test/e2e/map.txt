@@ -115,8 +115,8 @@ internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player
+web/src/song/**                 history songs align anchor chords import play embed practice reeks
+web/src/app/songs.ts            history songs align anchor chords import play embed practice reeks offline search tiers bands player
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
@@ -127,6 +127,8 @@ web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import
 web/src/app/ink.ts              songs
+web/src/app/histdiff.ts         history songs
+web/src/app/undotoast.ts        history songs
 web/src/app/scat.ts             songs review
 web/src/app/grepen.ts           chords reeks practice band songs
 web/src/app/picker.ts           chords reeks songs
@@ -142,10 +144,10 @@ web/src/app/search.ts           search
 web/src/app/played.ts           played songs
 web/src/app/playlog.ts          played songs
 web/src/app/stats.ts            played songs
-internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands
-internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands
-internal/server/sheets.go       band chords reeks practice tiers
-internal/store/sheets.go        band chords reeks practice tiers
+internal/server/songs.go        history songs align anchor chords import play embed practice reeks offline search tiers bands
+internal/store/songs.go         history songs align anchor chords import play embed practice reeks offline search tiers bands
+internal/server/sheets.go       history band chords reeks practice tiers
+internal/store/sheets.go        history band chords reeks practice tiers
 internal/server/chordsearch.go  chords
 internal/catalog/**             chords
 internal/server/ink.go          songs

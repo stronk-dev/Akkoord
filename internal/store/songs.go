@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strconv"
@@ -185,8 +186,12 @@ func createSong(ctx context.Context, tx *sql.Tx, workspaceID, authorID int64, bo
 }
 
 func writeRevision(ctx context.Context, tx *sql.Tx, songID int64, parent *int64, authorID int64, body string, t int64) error {
-	res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at) VALUES (?,?,?,?,?)`,
-		songID, parent, authorID, body, t)
+	snap, err := sheetSnapshot(ctx, tx, songID)
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at, kind, label, sheet_json) VALUES (?,?,?,?,?,'text','',?)`,
+		songID, parent, authorID, body, t, snap)
 	if err != nil {
 		return err
 	}
@@ -201,53 +206,177 @@ func setHead(ctx context.Context, tx *sql.Tx, songID, rid int64, body string, t 
 	return err
 }
 
+// emptySheet is the snapshot of a song without a grepenset.
+const emptySheet = `{"chords":[]}`
+
+// sheetSnapshot: the song's grepenset as it is now in tx, for a revision.
+func sheetSnapshot(ctx context.Context, tx *sql.Tx, songID int64) (string, error) {
+	var body sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT v.body_json FROM songs s LEFT JOIN voicing_sheets v ON v.id = s.voicing_sheet_id WHERE s.id = ?`, songID).Scan(&body)
+	if err != nil {
+		return "", err
+	}
+	if !body.Valid || body.String == "" {
+		return emptySheet, nil
+	}
+	return body.String, nil
+}
+
 // CoalesceWindow: consecutive saves by the same member within this window
-// update their head revision instead of adding one per autosave.
+// update their head revision instead of adding one per autosave, as long as
+// the kind stays the same and neither carries a label.
 const CoalesceWindow = 10 * time.Minute
+
+// RevisionKinds: what a revision changed (migration 0046).
+var RevisionKinds = []string{"text", "transpose", "grips", "status", "restore", "import"}
+
+// Edit is one band change to a song: its text and, optionally, its grips,
+// saved as one revision.
+type Edit struct {
+	Body       string
+	Checkpoint bool   // never merge into the head (imports, restores)
+	Kind       string // one of RevisionKinds; "" derives it (import, text or grips)
+	Label      string // optional summary shown in the history
+	Sheet      *Sheet // the grips: ID 0 creates the song's sheet; Rev is the base it was edited on
+}
 
 // SaveSong stores body as a new head revision if base is still the head.
 // Otherwise it returns ErrStale with the current document; nothing is overwritten.
 func (s *Store) SaveSong(ctx context.Context, workspaceID, id, base, authorID int64, body string, checkpoint bool) (SongDoc, error) {
-	return s.SaveSongWithSheet(ctx, workspaceID, id, base, authorID, body, checkpoint, nil)
+	return s.SaveSongEdit(ctx, workspaceID, id, base, authorID, Edit{Body: body, Checkpoint: checkpoint})
 }
 
-// SaveSongWithSheet applies an optional existing sheet change in the same
-// transaction. Either stale revision aborts both parts of the edit.
+// SaveSongWithSheet applies an optional sheet change in the same transaction.
 func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, authorID int64, body string, checkpoint bool, sheet *Sheet) (SongDoc, error) {
+	return s.SaveSongEdit(ctx, workspaceID, id, base, authorID, Edit{Body: body, Checkpoint: checkpoint, Sheet: sheet})
+}
+
+// songHead is the head revision of a song, read inside a transaction.
+type songHead struct {
+	id        int64
+	author    sql.NullInt64
+	body      string
+	at        int64
+	hasParent bool
+	kind      string
+	label     string
+	sheetID   sql.NullInt64
+}
+
+func readHead(ctx context.Context, tx *sql.Tx, workspaceID, id int64) (songHead, error) {
+	var h songHead
+	err := tx.QueryRowContext(ctx, `SELECT s.head_revision_id, r.author_id, r.body, r.created_at, r.parent_id IS NOT NULL, r.kind, r.label, s.voicing_sheet_id
+		FROM songs s JOIN revisions r ON r.id = s.head_revision_id
+		WHERE s.workspace_id = ? AND s.id = ? AND s.deleted_at IS NULL`, workspaceID, id).
+		Scan(&h.id, &h.author, &h.body, &h.at, &h.hasParent, &h.kind, &h.label, &h.sheetID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return h, ErrNotFound
+	}
+	return h, err
+}
+
+// applySheet writes the song's grips in tx. stale: the sheet is not the one
+// the edit was made on (another rev, or created meanwhile).
+func applySheet(ctx context.Context, tx *sql.Tx, workspaceID, songID int64, cur sql.NullInt64, sh *Sheet) (changed, stale bool, err error) {
+	t := now()
+	if sh.ID == 0 {
+		if cur.Valid {
+			return false, true, nil
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO voicing_sheets(workspace_id, song_id, name, body_json, created_at, updated_at) VALUES (?,?,'',?,?,?)`,
+			workspaceID, songID, string(sh.Body), t, t)
+		if err != nil {
+			return false, false, err
+		}
+		sid, _ := res.LastInsertId()
+		if _, err := tx.ExecContext(ctx, `UPDATE songs SET voicing_sheet_id = ? WHERE id = ?`, sid, songID); err != nil {
+			return false, false, err
+		}
+		return string(sh.Body) != emptySheet, false, nil
+	}
+	if !cur.Valid || cur.Int64 != sh.ID {
+		return false, true, nil
+	}
+	var rev int64
+	var body string
+	if err := tx.QueryRowContext(ctx, `SELECT rev, body_json FROM voicing_sheets WHERE id = ?`, sh.ID).Scan(&rev, &body); err != nil {
+		return false, false, err
+	}
+	if rev != sh.Rev {
+		return false, true, nil
+	}
+	if body == string(sh.Body) {
+		return false, false, nil
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE voicing_sheets SET body_json = ?, rev = rev + 1, updated_at = ? WHERE id = ?`, string(sh.Body), t, sh.ID)
+	return err == nil, false, err
+}
+
+// commitRevision makes body, with the song's grips as they are now in tx,
+// the new head on top of h. Saves by the same member within CoalesceWindow
+// replace the head instead, unless the kind changes, either has a label,
+// checkpoint is set, or the head is the song's first revision.
+func commitRevision(ctx context.Context, tx *sql.Tx, songID int64, h songHead, authorID int64, body, kind, label string, checkpoint bool) error {
+	snap, err := sheetSnapshot(ctx, tx, songID)
+	if err != nil {
+		return err
+	}
+	t := now()
+	if !checkpoint && h.hasParent && h.author.Valid && h.author.Int64 == authorID && t-h.at < int64(CoalesceWindow/time.Second) &&
+		h.kind == kind && h.label == "" && label == "" {
+		// Replace the head with a new row rather than updating it in place:
+		// the revision id is the version token clients save against, so it
+		// must change with every save, or a member holding the old id could
+		// overwrite this edit without a conflict.
+		res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at, kind, label, sheet_json)
+			SELECT song_id, parent_id, author_id, ?, created_at, ?, '', ? FROM revisions WHERE id = ?`, body, kind, snap, h.id)
+		if err != nil {
+			return err
+		}
+		rid, _ := res.LastInsertId()
+		if err := setHead(ctx, tx, songID, rid, body, t); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM revisions WHERE id = ?`, h.id)
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at, kind, label, sheet_json) VALUES (?,?,?,?,?,?,?,?)`,
+		songID, h.id, authorID, body, t, kind, label, snap)
+	if err != nil {
+		return err
+	}
+	rid, _ := res.LastInsertId()
+	return setHead(ctx, tx, songID, rid, body, t)
+}
+
+// cleanLabel trims a revision label to one short line.
+func cleanLabel(l string) string {
+	l = strings.Join(strings.Fields(l), " ")
+	if r := []rune(l); len(r) > 80 {
+		l = string(r[:80])
+	}
+	return l
+}
+
+// SaveSongEdit saves the text and the grips of e as one revision on top of
+// base. If base is no longer the head, or the grips were changed meanwhile,
+// it returns ErrStale with the current document and writes nothing (rule 4).
+func (s *Store) SaveSongEdit(ctx context.Context, workspaceID, id, base, authorID int64, e Edit) (SongDoc, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return SongDoc{}, err
 	}
 	defer tx.Rollback()
-	var head int64
-	var headAuthor sql.NullInt64
-	var headBody string
-	var headAt int64
-	var hasParent bool
-	err = tx.QueryRowContext(ctx, `SELECT s.head_revision_id, r.author_id, r.body, r.created_at, r.parent_id IS NOT NULL
-		FROM songs s JOIN revisions r ON r.id = s.head_revision_id
-		WHERE s.workspace_id = ? AND s.id = ? AND s.deleted_at IS NULL`, workspaceID, id).
-		Scan(&head, &headAuthor, &headBody, &headAt, &hasParent)
-	if errors.Is(err, sql.ErrNoRows) {
-		return SongDoc{}, ErrNotFound
-	}
+	h, err := readHead(ctx, tx, workspaceID, id)
 	if err != nil {
 		return SongDoc{}, err
 	}
-	stale := head != base
-	if !stale && sheet != nil && body != headBody {
-		res, err := tx.ExecContext(ctx, `UPDATE voicing_sheets SET body_json=?, rev=rev+1, updated_at=?
-			WHERE id=? AND workspace_id=? AND owner_id IS NULL AND rev=? AND id=(
-				SELECT voicing_sheet_id FROM songs WHERE id=? AND workspace_id=?)`,
-			[]byte(sheet.Body), now(), sheet.ID, workspaceID, sheet.Rev, id, workspaceID)
+	stale, gripsChanged := h.id != base, false
+	if !stale && e.Sheet != nil {
+		gripsChanged, stale, err = applySheet(ctx, tx, workspaceID, id, h.sheetID, e.Sheet)
 		if err != nil {
 			return SongDoc{}, err
 		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return SongDoc{}, err
-		}
-		stale = n != 1
 	}
 	if stale {
 		tx.Rollback()
@@ -257,29 +386,18 @@ func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, au
 		}
 		return cur, ErrStale
 	}
-	if body != headBody {
-		t := now()
-		// Coalesce an edit session, but never into the song's first revision,
-		// so the original text always stays retrievable.
-		// Imported text must leave the pre-import state in history.
-		if !checkpoint && hasParent && headAuthor.Valid && headAuthor.Int64 == authorID && t-headAt < int64(CoalesceWindow/time.Second) {
-			// Replace the head with a new row rather than updating it in place:
-			// the revision id is the version token clients save against, so it
-			// must change with every saved body, or a member holding the old id
-			// could overwrite this edit without a conflict.
-			res, err := tx.ExecContext(ctx, `INSERT INTO revisions(song_id, parent_id, author_id, body, created_at)
-				SELECT song_id, parent_id, author_id, ?, created_at FROM revisions WHERE id = ?`, body, head)
-			if err != nil {
-				return SongDoc{}, err
-			}
-			rid, _ := res.LastInsertId()
-			if err := setHead(ctx, tx, id, rid, body, t); err != nil {
-				return SongDoc{}, err
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM revisions WHERE id = ?`, head); err != nil {
-				return SongDoc{}, err
-			}
-		} else if err := writeRevision(ctx, tx, id, &head, authorID, body, t); err != nil {
+	if e.Body != h.body || gripsChanged {
+		kind := e.Kind
+		switch {
+		case kind != "":
+		case e.Checkpoint:
+			kind = "import"
+		case e.Body == h.body:
+			kind = "grips"
+		default:
+			kind = "text"
+		}
+		if err := commitRevision(ctx, tx, id, h, authorID, e.Body, kind, cleanLabel(e.Label), e.Checkpoint); err != nil {
 			return SongDoc{}, err
 		}
 	}
@@ -287,6 +405,93 @@ func (s *Store) SaveSongWithSheet(ctx context.Context, workspaceID, id, base, au
 		return SongDoc{}, err
 	}
 	return s.Song(ctx, workspaceID, id)
+}
+
+// songSheetRevision records a grips change made through the sheet API
+// (PUT /api/sheets, POST /api/songs/{id}/sheet) as a "grips" revision of the
+// song the sheet belongs to, so no grip change escapes history. It returns
+// the head before and after (0, 0 for a sheet that is not a song's).
+func songSheetRevision(ctx context.Context, tx *sql.Tx, workspaceID, sheetID, authorID int64) (before, after int64, err error) {
+	var songID sql.NullInt64
+	err = tx.QueryRowContext(ctx, `SELECT s.id FROM songs s WHERE s.voicing_sheet_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL`, sheetID, workspaceID).Scan(&songID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, nil
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	h, err := readHead(ctx, tx, workspaceID, songID.Int64)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := commitRevision(ctx, tx, songID.Int64, h, authorID, h.body, "grips", "", false); err != nil {
+		return 0, 0, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT head_revision_id FROM songs WHERE id = ?`, songID.Int64).Scan(&after)
+	return h.id, after, err
+}
+
+// RestoreRevision saves revision revID as the new head (kind "restore"),
+// on top of base, with its grips. A revision from before grips were kept
+// (sheet_json NULL) restores the text only: gripsKnown is false and the
+// current grips stay.
+func (s *Store) RestoreRevision(ctx context.Context, workspaceID, id, revID, base, authorID int64, label string) (doc SongDoc, gripsKnown bool, err error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return SongDoc{}, false, err
+	}
+	defer tx.Rollback()
+	h, err := readHead(ctx, tx, workspaceID, id)
+	if err != nil {
+		return SongDoc{}, false, err
+	}
+	var body string
+	var grips sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT body, sheet_json FROM revisions WHERE id = ? AND song_id = ?`, revID, id).Scan(&body, &grips)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SongDoc{}, false, ErrNotFound
+	}
+	if err != nil {
+		return SongDoc{}, false, err
+	}
+	if h.id != base {
+		tx.Rollback()
+		cur, err := s.Song(ctx, workspaceID, id)
+		if err != nil {
+			return SongDoc{}, false, err
+		}
+		return cur, grips.Valid, ErrStale
+	}
+	changed := body != h.body
+	if grips.Valid {
+		sh := &Sheet{Body: json.RawMessage(grips.String)}
+		if h.sheetID.Valid {
+			sh.ID = h.sheetID.Int64
+			if err := tx.QueryRowContext(ctx, `SELECT rev FROM voicing_sheets WHERE id = ?`, sh.ID).Scan(&sh.Rev); err != nil {
+				return SongDoc{}, false, err
+			}
+		}
+		if h.sheetID.Valid || grips.String != emptySheet {
+			c, _, err := applySheet(ctx, tx, workspaceID, id, h.sheetID, sh)
+			if err != nil {
+				return SongDoc{}, false, err
+			}
+			changed = changed || c
+		}
+	}
+	if changed {
+		if label = cleanLabel(label); label == "" {
+			label = "Teruggezet"
+		}
+		if err := commitRevision(ctx, tx, id, h, authorID, body, "restore", label, true); err != nil {
+			return SongDoc{}, false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return SongDoc{}, false, err
+	}
+	doc, err = s.Song(ctx, workspaceID, id)
+	return doc, grips.Valid, err
 }
 
 func (s *Store) DeleteSong(ctx context.Context, workspaceID, id int64) error {
@@ -307,10 +512,13 @@ type Revision struct {
 	Author    string `json:"author"`
 	CreatedAt int64  `json:"created_at"`
 	Size      int    `json:"size"`
+	Kind      string `json:"kind"`
+	Label     string `json:"label"`
+	Grips     bool   `json:"grips"` // the grips of that time are known (saved since migration 0046)
 }
 
 func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Revision, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body)
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body), r.kind, r.label, r.sheet_json IS NOT NULL
 		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
 		WHERE s.workspace_id = ? AND s.id = ? ORDER BY r.id DESC LIMIT 500`, workspaceID, songID)
 	if err != nil {
@@ -320,7 +528,7 @@ func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Rev
 	out := []Revision{}
 	for rows.Next() {
 		var r Revision
-		if err := rows.Scan(&r.ID, &r.ParentID, &r.Author, &r.CreatedAt, &r.Size); err != nil {
+		if err := rows.Scan(&r.ID, &r.ParentID, &r.Author, &r.CreatedAt, &r.Size, &r.Kind, &r.Label, &r.Grips); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -328,12 +536,30 @@ func (s *Store) Revisions(ctx context.Context, workspaceID, songID int64) ([]Rev
 	return out, rows.Err()
 }
 
+// RevisionDoc is one revision with its text and grips (Sheet nil: unknown).
+type RevisionDoc struct {
+	Revision
+	Body  string
+	Sheet json.RawMessage
+}
+
 func (s *Store) RevisionBody(ctx context.Context, workspaceID, songID, revID int64) (string, error) {
-	var body string
-	err := s.DB.QueryRowContext(ctx, `SELECT r.body FROM revisions r JOIN songs s ON s.id = r.song_id
-		WHERE s.workspace_id = ? AND s.id = ? AND r.id = ?`, workspaceID, songID, revID).Scan(&body)
+	d, err := s.RevisionAt(ctx, workspaceID, songID, revID)
+	return d.Body, err
+}
+
+func (s *Store) RevisionAt(ctx context.Context, workspaceID, songID, revID int64) (RevisionDoc, error) {
+	var d RevisionDoc
+	var sheet sql.NullString
+	err := s.DB.QueryRowContext(ctx, `SELECT r.id, r.parent_id, COALESCE(m.display_name, ''), r.created_at, length(r.body), r.kind, r.label, r.sheet_json IS NOT NULL, r.body, r.sheet_json
+		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
+		WHERE s.workspace_id = ? AND s.id = ? AND r.id = ?`, workspaceID, songID, revID).
+		Scan(&d.ID, &d.ParentID, &d.Author, &d.CreatedAt, &d.Size, &d.Kind, &d.Label, &d.Grips, &d.Body, &sheet)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
+		return d, ErrNotFound
 	}
-	return body, err
+	if sheet.Valid {
+		d.Sheet = json.RawMessage(sheet.String)
+	}
+	return d, err
 }
