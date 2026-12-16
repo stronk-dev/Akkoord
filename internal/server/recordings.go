@@ -228,7 +228,7 @@ type recReq struct {
 	Cuts     []recSpan    `json:"cuts"`     // create with parent: what was cut out
 	TakeOf   int64        `json:"take_of"`  // create: a take of this recording's chapter at rev, rendered in the browser
 	Chapter  string       `json:"chapter"`  // create with take_of
-	// create: what it is (migration 0039, tracks.go); absent: a session.
+	// create: what it is (migration 0040, tracks.go); absent: a session.
 	Kind      string `json:"kind"`
 	Song      int64  `json:"song"`
 	StemGroup string `json:"stem_group"`

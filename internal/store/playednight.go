@@ -38,7 +38,7 @@ type nightEvent struct {
 var nightMu sync.Mutex
 
 // bandNightRec: a recording of this night that the whole band sees.
-// Loose recordings and song tracks (kind != 'session', migration 0039) are no night's.
+// Loose recordings and song tracks (kind != 'session', migration 0040) are no night's.
 const bandNightRec = `r.workspace_id = e.workspace_id AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band' AND r.kind = 'session'
 	AND (r.event_id = e.id OR (r.event_id IS NULL AND r.day = e.day AND (r.part = e.part OR (r.part IS NULL
 		AND (SELECT count(*) FROM events o WHERE o.workspace_id = e.workspace_id AND o.day = e.day) = 1))))`

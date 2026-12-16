@@ -76,7 +76,7 @@ type Recording struct {
 	SongTitle string `json:"song_title,omitempty"`
 	Subtitle  string `json:"subtitle,omitempty"`
 
-	// Loose recordings and song tracks (migration 0039, docs/TRACKS.md): what
+	// Loose recordings and song tracks (migration 0040, docs/TRACKS.md): what
 	// it is (Kinds), the song it belongs to (Song above, from song_id; a
 	// session links songs through its chapters), the stem group and part, and
 	// the "eigen werk" tick (only own work may ever leave the band).
@@ -87,7 +87,7 @@ type Recording struct {
 	OwnWork   bool   `json:"own_work"`
 }
 
-// The kinds of recording (migration 0039). session: a night's recording or a
+// The kinds of recording (migration 0040). session: a night's recording or a
 // take published from one; the rest are loose recordings, not of a night.
 const (
 	KindSession  = "session"

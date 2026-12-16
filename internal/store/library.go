@@ -57,7 +57,7 @@ type LibQuery struct {
 	Uploader int64   // member
 	Archived string  // "" hides the archive (grouped: counts it), "only" shows only it, "all" both
 	Batch    int64   // one publish batch
-	RKind    string  // what it is (migration 0039): a kind (session, home, original, backing, karaoke, stem), "loose" (any but session) or "track" (original, backing, karaoke)
+	RKind    string  // what it is (migration 0040): a kind (session, home, original, backing, karaoke, stem), "loose" (any but session) or "track" (original, backing, karaoke)
 	Night    string  // one night (NightKey)
 	IDs      []int64 // search matches (nil: no search)
 	Text     string  // search text: private sources the viewer sees match it by name too

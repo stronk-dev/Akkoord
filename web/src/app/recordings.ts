@@ -70,7 +70,7 @@ export interface Rec {
   hub?: boolean; // a take the band put "in de hub": plein cards may carry it (pleinen)
   // a take's name, derived by the server (takename.go): its song's live title and the chapter's own title as subtitle
   song?: number; song_title?: string; subtitle?: string;
-  // what it is (migration 0039, tracks.ts): a session, a home take or a track of song; stems share a group
+  // what it is (migration 0040, tracks.ts): a session, a home take or a track of song; stems share a group
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean;
 }
 /** A publish batch: the takes one member published from one night, as the viewer sees them. */
