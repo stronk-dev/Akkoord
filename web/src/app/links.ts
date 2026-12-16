@@ -7,8 +7,11 @@ import { refusedText } from './badges.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
-export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; at: number; can_decide: boolean; mine: boolean }
+export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; at: number; can_decide: boolean; mine: boolean }
 let approvalList: Approval[] = [];
+/** The band's "Een tweede lid keurt goed" as last loaded (band.ts sets it). */
+let secondLid = false;
+export const setSecondLid = (on: boolean) => { secondLid = on };
 /** The open approvals as last loaded (Leden marks the members they are about). */
 export const openApprovals = () => approvalList;
 interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
@@ -101,8 +104,9 @@ export async function refreshAccess() {
 
 /** Goedkeuren / Afwijzen of a tier (a new member waiting, or a raise). */
 function renderApprovals(box: HTMLElement | null) {
+  renderOneLid(document.getElementById('oneLidReq'));
   if (!box) return;
-  const qs = approvalList;
+  const qs = approvalList.filter(q => q.kind !== 'one_lid');
   box.hidden = !qs.length;
   changed(box, qs.length ? `<h3>Wacht op goedkeuring</h3>
     <p class="small">Invaller of lid worden vraagt het akkoord van een tweede lid: niet degene die het vroeg.</p>` + qs.map(q =>
@@ -110,6 +114,17 @@ function renderApprovals(box: HTMLElement | null) {
       <span class="small">${q.asker ? 'Gevraagd door ' + (q.mine ? 'jou' : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">Goedkeuren</button><button data-treject="${q.id}">Afwijzen</button>`
         : q.mine ? `<span class="small">Wacht op een ander lid.</span><button data-treject="${q.id}">Intrekken</button>` : '<span class="small">Wacht op een ander lid.</span>'}</div></div>`).join('') : '');
+}
+
+/** A lid asked to switch "Een tweede lid keurt goed" off (Bandinstellingen). */
+function renderOneLid(box: HTMLElement | null) {
+  if (!box) return;
+  const q = approvalList.find(a => a.kind === 'one_lid');
+  box.hidden = !q;
+  changed(box, q ? `<div class="grant" data-approval="${q.id}"><div><b>${q.mine ? 'Je vroeg' : esc(q.name) + ' vraagt'} om terug te gaan naar: wie uitnodigt, beslist</b>
+      <span class="small">${q.mine ? 'Een ander lid moet dat goedkeuren. Tot dan keurt een tweede lid nieuwe leden en invallers goed.' : 'Keur je het goed, dan is één lid weer genoeg; wat nu op goedkeuring wacht, gaat dan door.'}</span></div>
+      <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">Goedkeuren</button><button data-treject="${q.id}">Afwijzen</button>`
+        : q.mine ? `<button data-treject="${q.id}">Intrekken</button>` : '<span class="small">Wacht op een ander lid.</span>'}</div></div>` : '');
 }
 
 /** The tier picked for a new invite (Band → Leden). */
@@ -135,7 +150,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   holder.hidden = false;
   holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
     <span class="small">Typ deze code op je andere apparaat in het vak <b>Inloggen</b> (staat op elke pagina zolang je niet bent ingelogd). Eén keer geldig, 5 minuten. Je komt daar binnen in al je bands.</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
-    <span class="small">Uitnodiging als <b>${esc(TIER_NAME[t].toLowerCase())}</b>. 14 dagen geldig. Een lid laat elke aanvraag toe door het nummer te vergelijken${t === 'aanhang' ? '' : '; daarna keurt een tweede lid het goed (in een band met één lid ben jij dat)'}.</span>${r.j.held ? '<span class="small" id="bHeld"><b>Deze link wacht eerst op beheer.</b> Nieuwe uitnodigingen van jullie band gaan voorlopig langs de beheerders van deze server; de link werkt zodra die hem goedkeuren.</span>' : ''}`) + `
+    <span class="small">Uitnodiging als <b>${esc(TIER_NAME[t].toLowerCase())}</b>. 14 dagen geldig. Een lid laat elke aanvraag toe door het nummer te vergelijken${t === 'aanhang' || !secondLid ? '' : '; daarna keurt een tweede lid het goed (in een band met één lid ben jij dat)'}.</span>${r.j.held ? '<span class="small" id="bHeld"><b>Deze link wacht eerst op beheer.</b> Nieuwe uitnodigingen van jullie band gaan voorlopig langs de beheerders van deze server; de link werkt zodra die hem goedkeuren.</span>' : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : 'Link kopiëren'}</button>
     <span class="small">Kenmerk ${esc(r.j.ref.slice(0, 4))}</span></div>`;
@@ -188,7 +203,8 @@ export function initAccess(onMembers: () => void) {
         b.disabled = true;
         const r = await api('POST', '/api/approvals/' + (tapprove || treject), { approve: !!tapprove });
         b.disabled = false;
-        toast(!r.ok ? 'Dat lukte niet; misschien besliste een ander lid al.' : tapprove ? `${q?.name ?? 'Het lid'} is nu ${TIER_NAME[q?.tier ?? 'lid'].toLowerCase()}.`
+        toast(!r.ok ? 'Dat lukte niet; misschien besliste een ander lid al.' : q?.kind === 'one_lid' ? (tapprove ? 'Goedgekeurd: wie uitnodigt, beslist weer.' : q.mine ? 'Ingetrokken.' : 'Afgewezen: een tweede lid blijft goedkeuren.')
+          : tapprove ? `${q?.name ?? 'Het lid'} is nu ${TIER_NAME[q?.tier ?? 'lid'].toLowerCase()}.`
           : q?.mine ? 'Ingetrokken.' : q?.joining ? `${q.name} is niet toegelaten.` : 'Afgewezen.', 5000, r.ok && tapprove ? 'nod' : undefined);
         refreshAccess(); refreshMembers();
       };
