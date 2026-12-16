@@ -8,8 +8,10 @@ async function action(p,name){
   if(!await p.until(`return !!document.querySelector('${sel}')`,7000))throw Error(name+' unavailable: '+await p.text('#setLead'));
   await p.click(sel);
 }
-async function shot(p,w,h){
-  await p.size(w,h); await sleep(220);
+async function shot(p,w,h,section){
+  await p.size(w,h); await sleep(260);
+  check(await p.until(`const st=document.querySelector('#stage'),el=st.querySelector('[data-seq="${section}"]'),r=el?.getBoundingClientRect(),box=st.getBoundingClientRect();return !!r&&r.top>=box.top&&r.top<box.bottom&&r.left>=0&&r.left<box.right`),'the same section remains visible '+w);
+  check(await p.ev(`const top=document.querySelector('#stage').getBoundingClientRect().top;return document.querySelector('#stageStatus').getBoundingClientRect().bottom<=top`),'clock stays clear of the sheet '+w);
   check(await p.ev(`const bar=document.querySelector('#stageNav'),x=document.querySelector('#stageX'),b=document.querySelector('#setLead button');return bar.offsetWidth<=innerWidth&&x.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=x.getBoundingClientRect().left+1`),'lead control and exit fit '+w);
   if(process.env.SHOTS)await p.shot(`${process.env.SHOTS}/follow-${w}.png`);
 }
@@ -42,12 +44,17 @@ try {
   check(await b.until(`return document.getElementById('setLead').textContent.includes('Weer volgen')`),'manual turn pauses following');
   await action(b,'follow');
   check(await b.until(`return document.getElementById('stageP').textContent.startsWith('2/')`),'resume jumps back to the leader');
-  await shot(b,1440,900); await shot(b,1024,1366); await shot(b,390,844);
+  const section=await a.ev(`return document.querySelector('#stage .ak-page[data-page="2"] [data-seq]').dataset.seq`);
+  await shot(b,1440,900,section); await shot(b,1024,1366,section); await shot(b,390,844,section);
   await action(b,'take');
   check(await a.until(`return document.getElementById('setLead').textContent.includes('Pien leidt')`),'explicit takeover');
   await action(a,'follow');
   await b.click('#stageX');
   check(await a.until(`return !!document.querySelector('[data-set-action=lead]')`),'closing the leader releases the set');
+  await a.ev(`Object.defineProperty(navigator,'onLine',{configurable:true,value:false})`);
+  check(await a.until(`return document.getElementById('setLead').textContent.includes('Geen verbinding')`),'offline status without blocking the stage');
+  await key(a,'ArrowLeft');
+  check(await a.until(`return document.getElementById('stageP').textContent.startsWith('1/') || document.getElementById('stageQ').textContent.startsWith('1/2')`),'local controls still work');
   await a.click('#stageX');
 } catch(e){finish(e)}
 finish();
