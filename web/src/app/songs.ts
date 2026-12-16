@@ -1885,7 +1885,8 @@ function typing() {
   typingT = window.setTimeout(idle, 30_000);
 }
 function drawCoEdit() {
-  // Not while on stage: the note changes the sheet's height, which lays the stage's pages out again.
+  // Not while on stage (no DOM writes outside the header's dots there). The note floats and takes no space,
+  // so it never changes the sheet's size either way (that would lay the stage's pages out again).
   if (!$('stage').hidden) return;
   const el = $('coEdit');
   const names = cur?.kind === 'band' && $('vSongs').classList.contains('active') ? editingHere(`/liedjes/${cur.id}`) : [];
