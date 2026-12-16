@@ -8,6 +8,8 @@
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
+import { openPedal } from './stagepack.ts';
+import { openTuner } from './tuner.ts';
 import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
@@ -102,6 +104,7 @@ const SETTINGS: [string, Field[]][] = [
   ['Podium en app', [
     ['stageLayout', 'Podium', [['auto', 'Automatisch'], ['pages', 'Pagina’s'], ['scroll', 'Scrollen']], 'Automatisch: staand scherm scrolt, liggend bladert.'],
     ['stageScale', 'Letters op het podium', [[0.8, 'Klein'], [1, 'Normaal'], [1.25, 'Groot'], [1.5, 'Extra groot']]],
+    ['stageLight', 'Podiumlicht', [['normal', 'Normaal'], ['amber', 'Amber op zwart'], ['red', 'Rood op zwart']], 'Op een donker podium: het blad licht niet op. Ook met de knop Licht op het podium.'],
     ['theme', 'Thema', [['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']]],
   ]],
   ['Luisteren', [
@@ -137,6 +140,7 @@ function drawSettings() {
     }).join('')).join('') +
     `<h3>Dit apparaat</h3>
     <div class="field fullonly"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
+    <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
 }
 
@@ -166,6 +170,8 @@ export function initIk() {
       return;
     }
     const a = t.closest<HTMLButtonElement>('[data-ik]');
+    if (a?.dataset.ik === 'pedal') openPedal();
+    if (a?.dataset.ik === 'tuner') openTuner();
     if (a?.dataset.ik === 'clearOffline') {
       clearOffline(); toast('Offline kopieën worden gewist. Je eigen concepten blijven bewaard.');
     }

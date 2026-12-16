@@ -1,4 +1,5 @@
 import { $, esc, app, on } from './core.ts';
+import { openBulkImport } from './bulkimport.ts';
 import { collecties } from './grepen.ts';
 import { instOf, instrument } from '../music/instrument.ts';
 import { parseChord } from '../song/chord.ts';
@@ -518,7 +519,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
 }
 
 export function bindImport(open: (existing: boolean, file?: File, pasted?: string, search?: boolean) => void) {
-  const update=()=>{ $('sLookup').hidden=!app.me };
+  const update=()=>{ $('sLookup').hidden=!app.me; $('sBulk').hidden=!app.me };
   update();
   on('me',()=>{ update(); document.querySelector<HTMLDialogElement>('#songImport')?.close() });
   $('sLookup').onclick = () => open(false,undefined,undefined,true);
@@ -526,7 +527,13 @@ export function bindImport(open: (existing: boolean, file?: File, pasted?: strin
   $('vSongs').addEventListener('dragover', e => {
     if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
   });
+  $('sBulk').onclick = () => openBulkImport();
   $('vSongs').addEventListener('drop', e => {
+    // A folder, a zip, several files, a PDF or OnSong: Verhuizen naar Akkoord (bulkimport.ts).
+    const dt = e.dataTransfer, items = dt ? [...dt.items] : [];
+    if (dt && app.me && (dt.files.length > 1 || items.some(i => (i as any).webkitGetAsEntry?.()?.isDirectory) || [...dt.files].some(f => /\.(zip|pdf|onsong)$/i.test(f.name)))) {
+      e.preventDefault(); openBulkImport(dt); return;
+    }
     const f = e.dataTransfer?.files[0];
     if (!f || !/\.(txt|lrc|json|cho|chopro|chordpro|crd|pro)$/i.test(f.name)) return;
     e.preventDefault();

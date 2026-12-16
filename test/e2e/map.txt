@@ -91,8 +91,8 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers lineup
-web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot lineup datarights
-web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights
+web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot lineup datarights gig
+web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
@@ -126,7 +126,7 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig
 internal/store/tiers.go         tiers social band nightpage lineup
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -139,13 +139,13 @@ internal/server/policy.go       datarights
 internal/store/datarights.go    datarights admin
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights tracksplay
+web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights tracksplay gig
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
-web/src/app/import.ts           import
+web/src/app/import.ts           import gig
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
@@ -161,10 +161,10 @@ web/src/music/stems.ts          tracksplay play embed
 web/src/app/player.ts           play embed tracksplay
 web/src/app/metronome.ts        play practice
 web/src/app/setlists.ts         songs practice review played recordings songrecs
-web/src/app/sethints.ts         songs played
+web/src/app/sethints.ts         songs played gig
 web/src/app/practice.ts         practice reeks
 web/src/app/reeks.ts            reeks practice
-web/src/app/batch.ts            reeks practice social review
+web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
 web/src/app/played.ts           played songs rights
 web/src/app/playlog.ts          played songs
@@ -213,8 +213,20 @@ web/src/music/find.ts           chords songs
 web/src/music/grips.ts          chords reeks practice
 web/src/music/theory.ts         chords reeks practice songs
 web/src/music/instrument.ts     chords reeks practice songs band
-web/src/music/tuning.ts         chords practice songs
+web/src/music/tuning.ts         chords practice songs gig
 web/src/music/share.ts          band chords
+
+# ---- gig pack: bulk import, draaiboek, stage pack, stage plot, tuner ----------
+web/src/app/bulkimport.ts       gig import
+web/src/app/zip.ts              gig
+web/src/app/draaiboek.ts        gig availability
+web/src/app/settimes.ts         gig
+web/src/app/stagepack.ts        gig songs play
+web/src/app/tuner.ts            gig
+web/src/app/plot.ts             gig band
+web/src/music/pitch.ts          gig
+internal/server/gig.go          gig availability
+internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks
@@ -271,7 +283,7 @@ internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
@@ -286,8 +298,8 @@ web/src/app/convpop.ts          social review pleinen
 web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
-internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam
-internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot
+internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam gig
+internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot gig
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin trust jam pleinen
