@@ -54,7 +54,7 @@ export async function showCardEditor() {
       <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je planner.</span></label>
       <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
       <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
-      <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>Foto tonen<span class="small">Je foto uit de eerste band die je hierboven aanvinkt. Uit: je beginletters.</span></span></label>
+      <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>Foto tonen<span class="small">Je foto uit de eerste band die je hierboven aanvinkt. Uit: je beginletters. <a href="/ik" id="mkPhotoSet">Foto kiezen of maken</a> doe je in Mijn profiel.</span></span></label>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
     </form>`;
   $('mkForm').onsubmit = async e => {

@@ -44,7 +44,7 @@ import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './tak
 import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
-import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips } from './media.ts';
+import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips, shotButton, isTonight } from './media.ts';
 import * as L from '../music/levels.ts';
 import { KIND_NL, kindChip, kindPicker, isLoose, otherArtists, ownWorkKind, mayLeave, newStemGroup, sporenHtml, RIGHTS_NOTE, OWN_TIP, TRACKS_CSS, LOOSE_KINDS, type Kind, type Tracks } from './tracks.ts';
 import * as V from '../music/viewport.ts';
@@ -867,7 +867,7 @@ async function fillFormEvents() {
 }
 
 function uploadingHtml(r: Rec) {
-  const rec = recorderHtml(r.id);
+  const rec = recorderHtml(r.id, nightCur?.key || nightOf(r));
   if (rec) return rec;
   const u = ups.get(r.id), a = analyses.get(r.id);
   if (!u) {
@@ -1193,7 +1193,7 @@ function drawNightParts() {
   const h = document.getElementById('rnHead'), tk = document.getElementById('rnTakes');
   if (!h || !tk) return;
   const n = nightCur, playing = P.isPlaying() ? P.playing()?.id ?? 0 : 0;
-  h.innerHTML = n ? nightHtml(n) : '';
+  h.innerHTML = n ? nightHtml(n, isTonight(n.key, new Date()) && !recorderBusy() ? shotButton(n.key) : '') : '';
   if (n) {
     fillChips(h);
     // Keep the session shortcut when the current player shows a different

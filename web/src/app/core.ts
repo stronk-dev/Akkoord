@@ -264,18 +264,22 @@ export function toast(t: string, ms = 5000, mood?: Mood) {
  * 8 s like the sheet-drag undo; it waits while the pointer is on it.
  */
 export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod') {
+  actToast(label, [{ label: 'Ongedaan maken', icon: 'undo', run: async () => { try { await undo() } catch { toast('Ongedaan maken lukte niet.', 5000, 'shake') } } }], ms, mood);
+}
+/** A toast with one or two actions (buttons); it waits while the pointer is on it. */
+export function actToast(label: string, acts: { label: string; icon?: string; run: () => unknown; cls?: string }[], ms = 8000, mood?: Mood) {
   if (mood) setTimeout(() => mascot(mood), 30);
   const el = $('toast');
-  const b = document.createElement('button');
-  b.type = 'button'; b.className = 'undo'; b.innerHTML = `${icon('undo')} Ongedaan maken`;
   const span = document.createElement('span'); span.textContent = label;
-  el.replaceChildren(span, b); el.classList.add('act'); el.hidden = false;
+  const btns = acts.map(a => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'undo' + (a.cls ? ' ' + a.cls : ''); b.innerHTML = `${a.icon ? icon(a.icon) + ' ' : ''}${esc(a.label)}`;
+    b.onclick = () => { clearTimeout(toastT); el.hidden = true; el.classList.remove('act'); void a.run() };
+    return b;
+  });
+  el.replaceChildren(span, ...btns); el.classList.add('act'); el.hidden = false;
   const arm = () => { clearTimeout(toastT); toastT = window.setTimeout(() => { el.hidden = true }, ms) };
   el.onmouseenter = () => clearTimeout(toastT); el.onmouseleave = arm;
-  b.onclick = async () => {
-    clearTimeout(toastT); el.hidden = true; el.classList.remove('act');
-    try { await undo() } catch { toast('Ongedaan maken lukte niet.', 5000, 'shake') }
-  };
   arm();
 }
 
