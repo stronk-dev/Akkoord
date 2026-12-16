@@ -180,7 +180,7 @@ body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body:has(#inbox:not([hidden])) #insp{grid-row:3}
 #toast{position:fixed;left:var(--safe-center);bottom:calc(22px + var(--safe-end));pointer-events:none;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,calc(var(--safe-w) - 24px));overflow-wrap:anywhere;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
 #toast.act{pointer-events:auto;display:flex;gap:12px;align-items:center}#toast.act[hidden]{display:none}
-#toast .undo{background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--bg) 45%,transparent);border-radius:9px;padding:4px 10px;display:inline-flex;gap:6px;align-items:center;font:inherit;cursor:pointer;white-space:nowrap}#toast .undo svg{width:15px;height:15px}
+#toast .undo{background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--bg) 45%,transparent);border-radius:9px;padding:4px 10px;display:inline-flex;gap:6px;align-items:center;font:inherit;cursor:pointer;white-space:nowrap;flex:none}#toast .undo svg{width:15px;height:15px}
 
 /* ---- liedjes ---- */
 #net{margin-left:auto;margin-right:4px;background:#d9a400;color:#1d1a17;font-weight:700;font-size:12px;border-radius:20px;padding:3px 10px}
@@ -354,7 +354,35 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
   .sbar .stat .k{display:none}
   #sLinks{flex-basis:160px}
 }
-#sTitle{font-size:19px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sTitle{font-size:19px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.strow{display:flex;align-items:center;gap:8px;min-width:0}
+.strow #sTitle{flex:0 1 auto;min-width:4em}
+.verchip{flex:0 4 auto;min-width:46px;overflow:hidden;display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:0 6px 0 8px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12.5px;font-weight:600;white-space:nowrap;max-width:220px}
+.verchip[hidden]{display:none}.verchip>span{overflow:hidden;text-overflow:ellipsis}.verchip .k{color:var(--mut);font-weight:500}
+.verchip .ic{width:14px;height:14px;flex:none}.verchip .ic:first-child{color:var(--mut)}
+.verchip.alt{border-color:color-mix(in srgb,var(--acc) 55%,transparent);background:color-mix(in srgb,var(--acc) 12%,var(--bg))}
+.vernote:not([hidden]){display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.vernote>.ic{flex:none;width:16px;height:16px;color:var(--mut)}.vernote .vt{flex:1 1 240px;min-width:0}
+.vertag{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:999px;border:1px solid var(--line);font-size:11.5px;line-height:18px;color:var(--mut);font-weight:500;white-space:nowrap;vertical-align:1px}
+.vertag .ic{width:11px;height:11px}
+.vercount{color:var(--mut);font-weight:500;font-size:12px;margin-left:6px;white-space:nowrap}
+.dupehint{display:grid;gap:6px;margin:4px 0 8px;padding:9px 10px;border:1px solid color-mix(in srgb,var(--acc) 40%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--acc) 7%,var(--bg));font-size:13px}
+.dupehint .dh{display:flex;gap:7px;align-items:flex-start}.dupehint .dh .ic{flex:none;width:16px;height:16px;margin-top:1px;color:var(--accent-text)}
+.dupehint .row{gap:6px;flex-wrap:wrap}
+.verlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.verlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.verlist li.on{border-color:var(--acc)}
+.verlist .vn{display:flex;gap:6px;align-items:center;min-width:0;font-weight:600}.verlist .vn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.verlist .vm{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.verlist .small{grid-column:1/-1}
+.badge-band{display:inline-flex;align-items:center;gap:3px;padding:0 7px;border-radius:999px;background:color-mix(in srgb,var(--acc) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);font-size:11.5px;line-height:18px;font-weight:600;white-space:nowrap}
+.mergedlg .mcounts{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:14px}
+.mergedlg .mcounts li{display:flex;gap:8px;align-items:center}.mergedlg .mcounts .ic{width:15px;height:15px;color:var(--mut);flex:none}
+.mergedlg .mpair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.mergedlg .mpair b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mergedlg .mpair .small{display:block}
+.mergedlg .mpair>.ic{width:18px;height:18px;color:var(--mut)}
+.mergedlg .mnames{display:grid;gap:8px}
+.mergedlg select{width:100%}
 #sLinks{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:3px;font-size:12.5px}#sLinks:empty{display:none}#sLinks a{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .ssub{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sBack{display:none}
@@ -975,15 +1003,15 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar>.stitle{display:contents}
   .sbar>button,.sbar .song-tools>button{padding:0 4px;min-height:38px;justify-content:center;min-width:0}
   #sBack{grid-area:1/1}
-  #sTitle,.ssub{grid-area:1/2/2/5;margin-inline:3px}
-  #sTitle{align-self:start;font-size:16px;line-height:20px}
+  .strow,.ssub{grid-area:1/2/2/5;margin-inline:3px}
+  .strow{align-self:start;gap:6px}#sTitle{font-size:16px;line-height:20px}.verchip{min-height:20px;font-size:11.5px;max-width:45%}.verchip .k{display:none}
   .ssub{align-self:end;font-size:12px;line-height:17px}
   .ssub:has(.warn){margin-top:20px;white-space:normal;overflow-wrap:anywhere}
   .ssub:has(.warn) #sSub,#vSongs[data-edit="1"] #sSub{display:none}
   #vSongs[data-edit="1"] #sStatus::before,.warn#sStatus::before{content:none}
   #sTalk{grid-area:1/6;position:relative}
   #sRecBtn{grid-area:1/5;position:relative}
-  .sbar:not(:has(:is(#sRecBtn,#sTalk):not([hidden]))) :is(#sTitle,.ssub){grid-column-end:7}
+  .sbar:not(:has(:is(#sRecBtn,#sTalk):not([hidden]))) :is(.strow,.ssub){grid-column-end:7}
   #sTalk .tkn,#sRecBtn .tkn{position:absolute;top:-3px;right:-2px}
   #sActions{display:inline-flex;grid-area:1/7;align-items:center}
   #sActions .ic{width:20px;height:20px}
@@ -1064,6 +1092,7 @@ dialog.pdfsplit:not([open]){display:none}
 #pInfo{flex:1;min-width:0}
 #edHelp{background:none;border:0;color:var(--mut);display:inline-flex;justify-content:center;align-items:center;min-height:32px;min-width:32px;padding:0}
 #vSongs[data-tab=grips] #edHelp{display:none}
+#edFork{display:inline-flex;align-items:center;gap:4px}#edFork[hidden]{display:none}@media (max-width:700px){#edFork .efl{display:none}}
 @media(max-width:370px){
   #bTabs a,#ikTabs a{font-size:13px;padding-inline:3px}
   #bTabs .tabn{min-width:16px;line-height:16px}
@@ -1230,7 +1259,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
     <section class="song" aria-label="Liedje">
       <div class="sbar">
         <button id="sBack" aria-label="Terug naar de lijst"><span data-ic="back"></span></button>
-        <div class="stitle"><span id="sTitle"></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
+        <div class="stitle"><span class="strow"><span id="sTitle"></span><button id="sVer" class="verchip" hidden aria-haspopup="menu"></button></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
         <button id="sActions" class="sm" aria-expanded="false" aria-label="Liedacties, status en luisterlinks"><span data-ic="down"></span></button>
         <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst."></button>
         <div id="sTranspose" role="group" aria-label="Transponeren">
@@ -1252,6 +1281,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
       </div>
       <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>
       <div class="note" id="histNote" hidden></div>
+      <div class="note vernote" id="verNote" role="status" hidden></div>
       <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden><button id="tryBack"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
@@ -1264,6 +1294,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
             <button role="tab" id="gripTab" aria-controls="gm" data-tab="grips" data-tip="Welke greep je speelt, voor het hele liedje en per sectie">Grepen</button>
             </div>
             <span class="sp"></span>
+            <button id="edFork" class="sm" hidden aria-label="Nieuwe versie" data-tip="Een nieuwe versie van dit liedje om mee te spelen: een kopie van deze tekst en grepen. De bandversie blijft zoals hij is."><span data-ic="branch"></span><span class="efl"> Nieuwe versie</span></button>
             <button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?">?</button>
             <button class="close" id="pEditX" aria-label="Bewerken sluiten" data-tip="Bewerken sluiten"><span data-ic="x"></span></button>
           </div>

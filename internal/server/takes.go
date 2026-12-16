@@ -47,6 +47,7 @@ type takeSpec struct {
 	Norm    bool      `json:"n,omitempty"`  // the recording is normalised
 	Title   string    `json:"t,omitempty"`
 	Song    int64     `json:"s,omitempty"`
+	Version int64     `json:"v,omitempty"` // the song version (migration 0049)
 	Item    *int      `json:"i,omitempty"`
 	Marks   []recMark `json:"m,omitempty"`
 }
@@ -83,7 +84,7 @@ func planTake(src store.Recording, skips []recSpan, c recChapter, baked bool) *t
 	if len(keeps) == 0 {
 		return nil
 	}
-	p := &takePlan{spec: takeSpec{Keeps: keeps, Gain: c.Gain, RecGain: src.Gain, Norm: src.Norm, Title: c.Title, Song: c.Song, Item: c.Item, Marks: c.Marks}, baked: baked}
+	p := &takePlan{spec: takeSpec{Keeps: keeps, Gain: c.Gain, RecGain: src.Gain, Norm: src.Norm, Title: c.Title, Song: c.Song, Version: c.Version, Item: c.Item, Marks: c.Marks}, baked: baked}
 	var marks []recMark
 	used := make([]bool, len(c.Marks))
 	for _, k := range keeps {
@@ -95,7 +96,7 @@ func planTake(src store.Recording, skips []recSpan, c recChapter, baked bool) *t
 		}
 		p.duration = roundMS(p.duration + k.End - k.Start)
 	}
-	p.chapter = recChapter{Start: 0, End: p.duration, Title: c.Title, Song: c.Song, Item: c.Item, Marks: marks, Keep: c.Keep}
+	p.chapter = recChapter{Start: 0, End: p.duration, Title: c.Title, Song: c.Song, Version: c.Version, Item: c.Item, Marks: marks, Keep: c.Keep}
 	if !baked {
 		p.chapter.Gain = c.Gain
 	}

@@ -27,6 +27,7 @@ type TrackMeta struct {
 	StemGroup string
 	StemLabel string
 	OwnWork   bool
+	Version   int64 // the song version (0: untagged); checked by the caller
 }
 
 // SetTrack changes what recording id is (kind, song, stem group and part, the
@@ -45,7 +46,13 @@ func (s *Store) SetTrack(ctx context.Context, ws, id int64, t TrackMeta) (Record
 			for _, c := range chs {
 				if t.Kind == KindHome && t.Song != 0 {
 					c["song"] = t.Song
+					if t.Version != 0 {
+						c["version"] = t.Version
+					} else {
+						delete(c, "version")
+					}
 				} else {
+					delete(c, "version")
 					delete(c, "song")
 					delete(c, "item")
 				}
@@ -60,9 +67,9 @@ func (s *Store) SetTrack(ctx context.Context, ws, id int64, t TrackMeta) (Record
 		part, event, setlist = nil, nil, nil // a loose recording is no night's
 	}
 	_, err = s.DB.ExecContext(ctx, `UPDATE recordings SET name = ?, kind = ?, song_id = ?, stem_group = ?, stem_label = ?, own_work = ?,
-		chapters_json = ?, part = ?, event_id = ?, setlist_id = ?, rev = rev + 1, updated_at = ?
+		chapters_json = ?, part = ?, event_id = ?, setlist_id = ?, rev = rev + 1, updated_at = ?, version_id = ?
 		WHERE workspace_id = ? AND id = ? AND parent_id IS NULL AND source_rev = 0`,
-		t.Name, t.Kind, nullable(t.Song), nullable(t.StemGroup), t.StemLabel, t.OwnWork, chapters, part, event, setlist, now(), ws, id)
+		t.Name, t.Kind, nullable(t.Song), nullable(t.StemGroup), t.StemLabel, t.OwnWork, chapters, part, event, setlist, now(), nullable(t.Version), ws, id)
 	if err != nil {
 		return cur, err
 	}

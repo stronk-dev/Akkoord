@@ -212,7 +212,7 @@ func (s *Store) nightItems(ctx context.Context, ws int64, e nightEvent) ([]Playe
 
 	// A title-only song named like a band song is that song.
 	byTitle := map[string]int64{}
-	srows, err := s.DB.QueryContext(ctx, `SELECT id, title FROM songs WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY id DESC`, ws)
+	srows, err := s.DB.QueryContext(ctx, `SELECT id, title FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND version_of IS NULL ORDER BY id DESC`, ws)
 	if err != nil {
 		return nil, err
 	}

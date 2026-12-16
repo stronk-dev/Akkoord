@@ -21,6 +21,7 @@ type playedItemReq struct {
 	Title     string `json:"title"`
 	Transpose int    `json:"transpose"`
 	Capo      *int   `json:"capo"`
+	Version   int64  `json:"version"` // the song version played (a pinned setlist item); 0: the Bandversie
 }
 
 type playedReq struct {
@@ -72,7 +73,7 @@ func (q playedReq) played() (store.Played, string) {
 		if it.Transpose < -11 || it.Transpose > 11 || (it.Capo != nil && (*it.Capo < 0 || *it.Capo > 12)) {
 			return store.Played{}, "transpose or capo out of range"
 		}
-		p.Items = append(p.Items, store.PlayedItem{Song: it.Song, Title: title, Transpose: it.Transpose, Capo: it.Capo})
+		p.Items = append(p.Items, store.PlayedItem{Song: it.Song, Title: title, Transpose: it.Transpose, Capo: it.Capo, Version: it.Version})
 	}
 	return p, ""
 }

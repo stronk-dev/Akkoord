@@ -504,7 +504,7 @@ func (s *Store) MarkPromoted(ctx context.Context, m Member, id, rev int64) (Comm
 		return c, err
 	}
 	var ok bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM revisions r JOIN songs sg ON sg.id = r.song_id WHERE r.id = ? AND r.song_id = ? AND sg.workspace_id = ?)`,
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM revisions r JOIN songs sg ON sg.id = r.song_id WHERE r.id = ? AND (sg.id = ?2 OR sg.version_of = ?2) AND sg.workspace_id = ?)`,
 		rev, c.Song, m.Workspace.ID).Scan(&ok); err != nil {
 		return c, err
 	}

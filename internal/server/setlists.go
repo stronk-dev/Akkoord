@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 // to this gig only; the song itself is not changed.
 type SetItem struct {
 	Song      int64  `json:"song,omitempty"`
+	Version   int64  `json:"version,omitempty"` // pinned to this version of the song (0: the Bandversie)
 	Break     bool   `json:"break,omitempty"`
 	Transpose int    `json:"transpose,omitempty"`
 	Capo      *int   `json:"capo,omitempty"` // nil: the song's own capo; 0: none
@@ -104,6 +106,9 @@ func (s *server) createSetlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, body, msg := req.validate()
+	if msg == "" {
+		body, msg = s.setVersions(r.Context(), member(r).Workspace.ID, body)
+	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
@@ -131,6 +136,9 @@ func (s *server) putSetlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, body, msg := req.validate()
+	if msg == "" {
+		body, msg = s.setVersions(r.Context(), member(r).Workspace.ID, body)
+	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
@@ -158,4 +166,30 @@ func (s *server) deleteSetlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// setVersions checks the versions setlist items are pinned to: each must be a
+// version of the item's song (DESIGN §4b).
+func (s *server) setVersions(ctx context.Context, ws int64, body []byte) ([]byte, string) {
+	var b setBody
+	if json.Unmarshal(body, &b) != nil {
+		return body, ""
+	}
+	pinned := false
+	for _, it := range b.Items {
+		pinned = pinned || it.Version != 0
+	}
+	if !pinned {
+		return body, ""
+	}
+	vm, err := s.st.Versioning(ctx, ws)
+	if err != nil {
+		return body, "versions unavailable"
+	}
+	for _, it := range b.Items {
+		if it.Version != 0 && vm.Of[it.Version] != it.Song {
+			return body, "unknown version"
+		}
+	}
+	return body, ""
 }

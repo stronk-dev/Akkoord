@@ -9,6 +9,7 @@ export interface Vote { member: number; name: string; choice: Choice }
 export interface Thread {
   id: number; kind: Kind; title: string;
   song?: number; song_title?: string; song_status?: string; song_archived?: boolean; section?: string;
+  version?: number; version_name?: string; // the song version it is about (DESIGN §4b)
   setlist?: number; setlist_name?: string; event?: number; event_day?: string; item?: string;
   recording?: number; recording_name?: string; // a take's (or band recording's) comments
   artist?: string; link?: string;

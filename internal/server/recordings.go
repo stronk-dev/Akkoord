@@ -161,16 +161,19 @@ func sniffAudio(b []byte) (ext, mime string) {
 // ---------- validation ----------
 
 type recChapter struct {
-	ID    string    `json:"id,omitempty"` // stable across edits (favourite takes point at it); assigned here
-	Start float64   `json:"start"`
-	End   float64   `json:"end"`
-	Title string    `json:"title"`
-	Song  int64     `json:"song,omitempty"`
-	Item  *int      `json:"item,omitempty"` // setlist item index
-	Marks []recMark `json:"marks,omitempty"`
-	Gain  float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
-	Omit  bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
-	Keep  bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
+	ID    string  `json:"id,omitempty"` // stable across edits (favourite takes point at it); assigned here
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+	Title string  `json:"title"`
+	Song  int64   `json:"song,omitempty"`
+	// Version: the song version this chapter is (migration 0049). A newly
+	// linked chapter gets the Bandversie of that moment; it can be changed.
+	Version int64     `json:"version,omitempty"`
+	Item    *int      `json:"item,omitempty"` // setlist item index
+	Marks   []recMark `json:"marks,omitempty"`
+	Gain    float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
+	Omit    bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
+	Keep    bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
 }
 
 // recMark is a named point inside a chapter ("solo begint", "fout").
@@ -234,6 +237,7 @@ type recReq struct {
 	StemGroup string `json:"stem_group"`
 	StemLabel string `json:"stem_label"`
 	OwnWork   bool   `json:"own_work"`
+	Version   int64  `json:"version"` // the song version (migration 0049)
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -396,7 +400,7 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 			marks = append(marks, recMark{T: roundMS(min(max(mk.T, c.Start), c.End)), Label: label})
 		}
 		slices.SortStableFunc(marks, func(a, b recMark) int { return cmp.Compare(a.T, b.T) })
-		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Marks: marks,
+		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Version: c.Version, Item: c.Item, Marks: marks,
 			Gain: math.Round(c.Gain*10) / 10, Omit: c.Omit, Keep: c.Keep}
 	}
 	sks := make([]recSpan, len(q.Skips))
@@ -601,7 +605,7 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rec, msg = q.meta()
 		if msg == "" {
-			msg = s.applyTrack(r.Context(), member(r).Workspace.ID, &rec, q.Kind, q.Song, q.StemGroup, q.StemLabel, q.OwnWork)
+			msg = s.applyTrack(r.Context(), member(r).Workspace.ID, &rec, q.Kind, q.Song, q.Version, q.StemGroup, q.StemLabel, q.OwnWork)
 		}
 	}
 	if msg != "" {
@@ -960,6 +964,12 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, msg := q.edit(songs)
+	if msg == "" {
+		if rec.Chapters, err = s.tagChapters(r.Context(), m.Workspace.ID, rec.Chapters, old.Chapters); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
 	lv, msg2 := q.levels()
 	if msg == "" {
 		msg = msg2
