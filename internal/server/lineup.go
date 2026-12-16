@@ -1,18 +1,13 @@
 package server
 
 import (
-	"archive/zip"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -43,7 +38,7 @@ import (
 //	GET    /api/afspraken                        Bandafspraken
 //	PUT    /api/afspraken {base, body}           a lid proposes a version
 //	POST   /api/afspraken/{id}/vote {choice}     a lid: ja | nee
-//	GET    /api/export                           lid or invaller: the band as a zip
+//	GET    /api/export                           an alias of GET /api/band/export (export.go)
 
 func (s *server) lineupRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/departures", s.auth(s.listDepartures))
@@ -71,7 +66,7 @@ func (s *server) lineupRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/afspraken", s.auth(s.getAfspraken))
 	mux.Handle("PUT /api/afspraken", s.auth(s.putAfspraken))
 	mux.Handle("POST /api/afspraken/{id}/vote", s.auth(s.voteAfspraken))
-	mux.Handle("GET /api/export", s.auth(s.exportBand))
+	mux.Handle("GET /api/export", s.auth(s.bandExport)) // the old path of the one band export (export.go)
 }
 
 // lineupChanged: tiers or the band's state changed: every page of the band
@@ -653,188 +648,6 @@ func safeName(s, def string) string {
 	out := strings.Trim(b.String(), "-")
 	if out == "" {
 		return def
-	}
-	return out
-}
-
-type exportIndex struct {
-	Band       string        `json:"band"`
-	At         string        `json:"exported_at"`
-	By         string        `json:"by"`
-	Resting    bool          `json:"resting"`
-	Songs      []exportSong  `json:"songs"`
-	Setlists   []exportSet   `json:"setlists"`
-	Recordings []exportFile  `json:"recordings"`
-	Media      []exportFile  `json:"photos"`
-	Agreement  *exportAgreed `json:"agreement,omitempty"`
-}
-type exportSong struct {
-	ID        int64    `json:"id"`
-	Title     string   `json:"title"`
-	File      string   `json:"file"`
-	Revisions []string `json:"revisions"`
-}
-type exportSet struct {
-	ID    int64    `json:"id"`
-	Name  string   `json:"name"`
-	Songs []string `json:"songs"`
-}
-type exportFile struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Day  string `json:"day"`
-	By   string `json:"by,omitempty"`
-	File string `json:"file"`
-}
-type exportAgreed struct {
-	Version int64  `json:"version"`
-	File    string `json:"file"`
-}
-
-// exportBand streams the whole band as a zip: every song as text with all
-// its revisions, the setlists, the recording originals and photos the viewer
-// may see (the same visibility as everywhere: private rounds of others stay
-// out), the accepted Bandafspraken, and index.json. Only the viewer's band.
-// Works while the band rests (a GET). Audio and photos are stored, not
-// compressed. Lid or invaller (lyrics; aanhang never, tiers.go).
-func (s *server) exportBand(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	m := member(r)
-	ws := m.Workspace.ID
-	songs, err := s.st.Songs(ctx, ws, false)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	if old, err := s.st.Songs(ctx, ws, true); err == nil { // taken out of the repertoire: still the band's
-		songs = append(songs, old...)
-	}
-	stamp := time.Now().Format("2006-01-02")
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(safeName(m.Workspace.Name, "band")+"-akkoord-"+stamp+".zip"))
-	zw := zip.NewWriter(w)
-	defer zw.Close()
-	idx := exportIndex{Band: m.Workspace.Name, At: time.Now().Format(time.RFC3339), By: m.DisplayName, Resting: s.st.Resting(ctx, ws),
-		Songs: []exportSong{}, Setlists: []exportSet{}, Recordings: []exportFile{}, Media: []exportFile{}}
-	text := func(name, body string) error {
-		f, err := zw.Create(name)
-		if err == nil {
-			_, err = io.WriteString(f, body)
-		}
-		return err
-	}
-	stored := func(name, path string) error {
-		src, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-		f, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store, Modified: time.Now()})
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(f, src)
-		return err
-	}
-	// Songs: the current text, and every revision oldest first.
-	for _, sg := range songs {
-		doc, err := s.st.Song(ctx, ws, sg.ID)
-		if err != nil {
-			continue
-		}
-		base := fmt.Sprintf("liedjes/%d-%s", sg.ID, safeName(doc.Title, "liedje"))
-		es := exportSong{ID: sg.ID, Title: doc.Title, File: base + ".txt", Revisions: []string{}}
-		if text(es.File, doc.Body) != nil {
-			return
-		}
-		revs, _ := s.st.Revisions(ctx, ws, sg.ID)
-		for i := len(revs) - 1; i >= 0; i-- {
-			body, err := s.st.RevisionBody(ctx, ws, sg.ID, revs[i].ID)
-			if err != nil {
-				continue
-			}
-			name := fmt.Sprintf("%s/revisies/%03d-%s.txt", base, len(revs)-i, time.Unix(revs[i].CreatedAt, 0).Format("2006-01-02"))
-			if text(name, body) != nil {
-				return
-			}
-			es.Revisions = append(es.Revisions, name)
-		}
-		idx.Songs = append(idx.Songs, es)
-	}
-	// Setlists: names and song titles (the full bodies are in setlijsten.json).
-	if sls, err := s.st.Setlists(ctx, ws); err == nil {
-		var full []json.RawMessage
-		for _, sl := range sls {
-			es := exportSet{ID: sl.ID, Name: sl.Name, Songs: []string{}}
-			for _, x := range s.setlistSongs(ctx, ws, sl) {
-				es.Songs = append(es.Songs, x.Title)
-			}
-			idx.Setlists = append(idx.Setlists, es)
-			b, _ := json.Marshal(map[string]any{"id": sl.ID, "name": sl.Name, "body": sl.Body})
-			full = append(full, b)
-		}
-		b, _ := json.MarshalIndent(full, "", "  ")
-		if text("setlijsten.json", string(b)) != nil {
-			return
-		}
-	}
-	// The accepted Bandafspraken.
-	if ag, err := s.st.AgreementsOf(ctx, m); err == nil && ag.Current != nil {
-		idx.Agreement = &exportAgreed{Version: ag.Current.Version, File: "bandafspraken.txt"}
-		if text("bandafspraken.txt", ag.Current.Body) != nil {
-			return
-		}
-	}
-	// Recording originals the viewer may see (uploads, not derived takes).
-	if s.recDir != "" {
-		for _, id := range s.exportRecordingIDs(ctx, ws) {
-			rec, err := s.st.Recording(ctx, ws, id)
-			if err != nil || rec.State == "uploading" || rec.Parent != 0 || rec.SourceRev != 0 || rec.Ext == "" {
-				continue
-			}
-			if see, err := s.st.CanSee(ctx, ws, rec, m.ID); err != nil || !see {
-				continue
-			}
-			name := fmt.Sprintf("opnames/%s-%d-%s.%s", rec.Day, rec.ID, safeName(rec.Name, "opname"), rec.Ext)
-			if stored(name, s.audioPath(rec.ID, rec.Ext)) != nil {
-				continue // a missing file: the rest still comes
-			}
-			idx.Recordings = append(idx.Recordings, exportFile{ID: rec.ID, Name: rec.Name, Day: rec.Day, By: rec.UploadedBy, File: name})
-		}
-	}
-	// Photos and videos the viewer may see.
-	if s.media != nil {
-		v := s.viewerOf(r)
-		if all, err := s.st.BandMedia(ctx, ws); err == nil {
-			for _, it := range all {
-				if it.State != "ready" || !s.sees(ctx, v, it) {
-					continue
-				}
-				name := fmt.Sprintf("fotos/%s-%d-%s.%s", it.Night.Day, it.ID, safeName(strings.TrimSuffix(it.Name, pathExt(it.Name)), "foto"), it.Ext)
-				if stored(name, s.media.Path(mOrig(it.ID, it.Ext))) != nil {
-					continue
-				}
-				idx.Media = append(idx.Media, exportFile{ID: it.ID, Name: it.Name, Day: it.Night.Day, By: it.UploadedBy, File: name})
-			}
-		}
-	}
-	b, _ := json.MarshalIndent(idx, "", "  ")
-	text("index.json", string(b))
-}
-
-// exportRecordingIDs: the band's top-level recordings, oldest first.
-func (s *server) exportRecordingIDs(ctx context.Context, ws int64) []int64 {
-	rows, err := s.st.DB.QueryContext(ctx, `SELECT id FROM recordings WHERE workspace_id = ? AND parent_id IS NULL AND source_rev = 0 AND state != 'uploading' ORDER BY day, id`, ws)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if rows.Scan(&id) == nil {
-			out = append(out, id)
-		}
 	}
 	return out
 }

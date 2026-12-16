@@ -135,7 +135,7 @@ internal/webauthn/**            signin
 # Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
 web/src/app/datarights.ts       datarights admin signin bands band
 internal/server/datarights.go   datarights admin
-internal/server/export.go       datarights
+internal/server/export.go       datarights lineup
 internal/server/policy.go       datarights
 internal/store/datarights.go    datarights admin
 
@@ -257,7 +257,7 @@ web/src/music/export.ts         recordings recedit recformats songrecs player
 web/src/music/edition.ts        recordings recedit songrecs
 internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks samples
 internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage lineup tracks samples
-internal/server/tracks.go       tracks recordings songrecs social
+internal/server/tracks.go       tracks recordings songrecs social jam
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
@@ -320,10 +320,10 @@ test/e2e/trust.mjs              SELF
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
 web/src/app/muzikant.ts         profile
-web/src/app/regions.ts          profile
+web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social
 internal/server/publicpage.go   profile
-internal/server/regions.go      profile
+internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile
 

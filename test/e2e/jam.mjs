@@ -4,7 +4,8 @@
 // Kees (Koperkapel, not signed up) sees the region but no address; Sanne
 // sees chords + scat and never the words, until the host shares the words
 // of their own original (and then only that one); the host edits the time,
-// address and text on the event page and Sanne hears it moved.
+// address and text on the event page and Sanne hears it moved. The host
+// shares a backing track of a pool song with the players (Sanne hears it, Kees not).
 // usage: node test/e2e/jam.mjs <baseURL> <newWolven> <newKoperkapel> <directWolven> <directKoperkapel> <bin> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish } from './cdp.mjs';
@@ -49,7 +50,7 @@ try {
   await L.click(`#inspB [data-scene="${ev.id}"]`);
   check(await L.until(`return location.pathname.endsWith('/overleg/scene/${ev.id}')&&!!document.getElementById('scHost')`), 'Scene link opens the event page with the host form');
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';
-    f.querySelector('[name=region]').value='Utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
+    f.querySelector('[name=region]').value='utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
   check(await L.until(`return !!document.querySelector('#scHost [name=instruments]')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=instruments]').value='gitaar:2, drums:1';f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';f.requestSubmit()`);
   check(await L.until(`return [...document.querySelectorAll('#scHost [name=instruments]')].some(i=>i.value.includes('gitaar:2'))`), 'host: instruments with places and house rules');
@@ -65,7 +66,8 @@ try {
   // ---------- a musician of another band signs up on guitar ----------
   await S.go(`/b/${K}/overleg/scene`);
   check(await S.until(`return !!document.querySelector('#tScene')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
-  check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht')`), 'agenda: region shown');
+  check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht e.o.')`), 'agenda: region shown (its label from the one list)');
+  check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
   await S.click(`#scList [data-ev="${ev.id}"]`);
   await S.until(`return !!document.getElementById('scRsvp')`);
   check(!(await S.ev(`return document.getElementById('scEvent').textContent.includes('Kerkstraat')`)), 'Sanne before signing up: no address');
@@ -123,6 +125,40 @@ try {
   check(!l.dom && !l.net.length, 'the cover\'s words never reach Sanne', l);
   l = await leak(Kp, [ORIG, COVER]);
   check(!l.dom, 'Kees: no words at all', l);
+
+  // ---------- a backing track for the night's players (TRACKS.md, the jam exception) ----------
+  // Lars uploads an instrumental of the cover and shares it with the band; in
+  // the pool he ticks it for the jam. Sanne (playing) gets a player in the
+  // scat sheet; Kees (not playing) gets nothing. Expiry: Go TestJamBackingTracks.
+  const bt = await L.ev(`const rate=8000,n=rate*2,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+    for(let i=0;i<n;i++)v.setInt16(44+2*i,Math.round(8000*Math.sin(2*Math.PI*220*i/rate)),true);
+    const h={'Content-Type':'application/json','X-Akkoord':'1'};
+    const r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:'Waterweg instrumentaal',kind:'backing',song:${cover.id},size:b.length,day:'${TODAY}'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:h});
+    await fetch('/api/recordings/'+r.id+'/share',{method:'POST',headers:h,body:JSON.stringify({band:true})});
+    return r.id`);
+  await L.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await L.until(`return document.querySelectorAll('#scPool [data-sc=open]').length===2`);
+  await L.ev(`document.querySelectorAll('#scPool [data-sc=open]')[1].click()`);
+  check(await L.until(`return !!document.querySelector('#scJamTracks [data-jt="${bt}"]')`, 8000), 'host: the pool song offers the band\'s backing track to share');
+  await L.ev(`document.querySelector('#scJamTracks [data-jt="${bt}"]').click()`);
+  check(await L.until(`return !!document.querySelector('#scJamTracks [data-jt="${bt}"]:checked')&&!!document.querySelector('#scJamTracks audio')`), 'host: shared with the players');
+  await L.ev(`document.getElementById('scatX').click()`);
+  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.until(`return document.querySelectorAll('#scPool [data-sc=open]').length===2`);
+  await S.ev(`document.querySelectorAll('#scPool [data-sc=open]')[1].click()`);
+  check(await S.until(`return !!document.querySelector('#scatView .pages .ak-page')&&document.querySelector('#scJamTracks audio')?.getAttribute('src')?.endsWith('/tracks/${bt}/audio')`), 'Sanne (playing): the backing track plays in the scat sheet');
+  check(!(await S.ev(`return !!document.querySelector('#scJamTracks [data-jt]')`)), 'Sanne: listen only, no share switch');
+  const sa = await S.ev(`const r=await fetch(document.querySelector('#scJamTracks audio').getAttribute('src'));return {s:r.status,c:r.headers.get('Cache-Control')}`);
+  check(sa.s === 200 && /no-store/.test(sa.c), 'Sanne: the audio streams, never cached', sa);
+  await S.ev(`document.getElementById('scatX').click()`);
+  l = await leak(S, [COVER]);
+  check(!l.dom && !l.net.length, 'with the backing track: still no words of the cover', l);
+  const ka = await Kp.ev(`return (await fetch('/api/scene/events/${ev.id}/pool/2/tracks/${bt}/audio')).status`);
+  check(ka !== 200, 'Kees (not playing): no backing track', ka);
 
 
   // ---------- the host edits it on the event page: time, place, text ----------

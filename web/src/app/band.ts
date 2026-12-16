@@ -238,7 +238,7 @@ function confPane() {
     <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
     <div id="activeLinks"></div>
     ${tier() === 'lid' ? `<h3 id="bExportH">Exporteren</h3>
-    <p class="small">Alles van de band in één zip: elk liedje als tekst met al zijn versies, de setlijsten, de planner, wat er gespeeld is, de opnames en takes die de hele band hoort en de gedeelde foto's en video's. Om te bewaren, of om mee te verhuizen. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.</p>
+    <p class="small">Alles van de band in één zip: elk liedje als tekst met al zijn versies, de setlijsten, de planner, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto's en video's en de bandafspraken. Om te bewaren, of om mee te verhuizen. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.</p>
     <div class="row"><a class="btn" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} Alles downloaden</a></div>` : ''}
     ${enterCode}
     <div id="rustBox" class="bpane"></div>`;

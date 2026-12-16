@@ -349,47 +349,62 @@ func TestRustendAndExport(t *testing.T) {
 		}
 	}
 
-	// The export: songs with revisions, the setlist, Anna's visible
-	// recordings, an index; not Bas's private take nor anything of Kraaien.
-	code, body, hdr := a.raw("GET", "/api/export", nil, nil)
-	if code != 200 || hdr.Get("Content-Type") != "application/zip" {
-		t.Fatalf("export = %d %v", code, hdr)
-	}
-	files := zipFiles(t, body)
-	var names []string
-	for n := range files {
-		names = append(names, n)
-	}
-	has := func(pred func(string) bool) bool { return slices.ContainsFunc(names, pred) }
-	if !has(func(n string) bool { return strings.HasPrefix(n, "liedjes/") && strings.HasSuffix(n, "havenlicht.txt") && strings.Contains(files[n], "tweede versie") }) {
-		t.Errorf("export lacks the song: %v", names)
-	}
-	revs := 0
-	for _, n := range names {
-		if strings.Contains(n, "/revisies/") {
-			revs++
+	// The export (one band export, export.go; /api/export is the old path of
+	// /api/band/export): songs with every version, the setlist, the band's
+	// shared recording, an index; not Bas's private take nor anything of
+	// Kraaien. Lid only: the invaller gets 403 on both paths.
+	for _, path := range []string{"/api/export", "/api/band/export"} {
+		code, body, hdr := a.raw("GET", path, nil, nil)
+		if code != 200 || hdr.Get("Content-Type") != "application/zip" {
+			t.Fatalf("export %s = %d %v", path, code, hdr)
 		}
-	}
-	if revs != 2 {
-		t.Errorf("export revisions = %d (%v)", revs, names)
-	}
-	if !strings.Contains(files["setlijsten.json"], "Zomer") {
-		t.Errorf("export setlists = %q", files["setlijsten.json"])
-	}
-	var idx exportIndex
-	if err := json.Unmarshal([]byte(files["index.json"]), &idx); err != nil || idx.Band != "Wolven" || len(idx.Songs) != 1 || len(idx.Recordings) != 1 || idx.Recordings[0].ID != shared || !idx.Resting {
-		t.Errorf("export index = %+v (%v)", idx, err)
-	}
-	for _, n := range names {
-		if strings.Contains(files[n], "andere band") || strings.Contains(n, "kraaien") || strings.Contains(n, "-"+itoa(private)+"-") {
-			t.Errorf("export leaks %s", n)
+		files := zipFiles(t, body)
+		var names []string
+		for n := range files {
+			names = append(names, n)
+		}
+		has := func(pred func(string) bool) bool { return slices.ContainsFunc(names, pred) }
+		if !has(func(n string) bool { return strings.HasPrefix(n, "liedjes/Havenlicht-") && strings.HasSuffix(n, ".txt") && strings.Contains(files[n], "tweede versie") }) {
+			t.Errorf("%s lacks the song: %v", path, names)
+		}
+		revs := 0
+		for _, n := range names {
+			if strings.Contains(n, "/versies/") {
+				revs++
+			}
+		}
+		if revs != 2 {
+			t.Errorf("%s versions = %d (%v)", path, revs, names)
+		}
+		var idx struct {
+			Format     string
+			Resting    bool
+			Band       struct{ Name string }
+			Songs      []map[string]any
+			Setlists   []map[string]any
+			Recordings []struct{ ID int64 }
+		}
+		if err := json.Unmarshal([]byte(files["index.json"]), &idx); err != nil || idx.Format != "akkoord-band-export" || idx.Band.Name != "Wolven" || len(idx.Songs) != 1 ||
+			len(idx.Setlists) != 1 || idx.Setlists[0]["name"] != "Zomer" || len(idx.Recordings) != 1 || idx.Recordings[0].ID != shared || !idx.Resting {
+			t.Errorf("%s index = %+v (%v)", path, idx, err)
+		}
+		for _, n := range names {
+			if strings.Contains(files[n], "andere band") || strings.Contains(n, "Kraaien") || strings.Contains(n, "/"+itoa(private)+"-") {
+				t.Errorf("%s leaks %s", path, n)
+			}
 		}
 	}
 	// The other band's export has nothing of this one.
-	_, body, _ = x.raw("GET", "/api/export", nil, nil)
+	_, body, _ := x.raw("GET", "/api/export", nil, nil)
 	for n, c := range zipFiles(t, body) {
-		if strings.Contains(n, "havenlicht") || strings.Contains(c, "versie") || strings.Contains(c, "Wolven") {
+		if strings.Contains(n, "Havenlicht") || strings.Contains(c, "tweede versie") || strings.Contains(n, "Repetitie") {
 			t.Errorf("Kraaien's export leaks %s", n)
+		}
+	}
+	st.DB.Exec(`UPDATE members SET tier = 'invaller' WHERE id = ?`, meID(b)) // the band rests: no tier changes through the API
+	for _, path := range []string{"/api/export", "/api/band/export"} {
+		if code, _, _ := b.raw("GET", path, nil, nil); code != 403 {
+			t.Errorf("invaller %s = %d, want 403", path, code)
 		}
 	}
 }
@@ -509,6 +524,14 @@ func TestBandafspraken(t *testing.T) {
 		t.Fatalf("rejected v2 = %+v", ag)
 	}
 	want(t, c.do("POST", "/api/afspraken/"+itoa(ag.Draft.ID)+"/vote", map[string]string{"choice": "ja"}, nil), 409) // decided
+	// The band export carries the accepted version (never the rejected draft).
+	if _, body, _ := a.raw("GET", "/api/band/export", nil, nil); true {
+		files := zipFiles(t, body)
+		if !strings.Contains(files["bandafspraken.txt"], "blijft bij de band") || strings.Contains(files["bandafspraken.txt"], "van Cas") ||
+			!strings.Contains(files["index.json"], `"file": "bandafspraken.txt"`) {
+			t.Errorf("export agreement: %q", files["bandafspraken.txt"])
+		}
+	}
 	// Shown when someone leaves: the leaver (and later the oud-lid) reads it.
 	var d depDoc
 	want(t, c.do("POST", "/api/departures", map[string]any{}, &d), 200)

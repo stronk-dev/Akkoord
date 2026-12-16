@@ -10,7 +10,7 @@
 
 import { api, esc, toast, tier, app } from './core.ts';
 import { icon } from './icons.ts';
-import { regionOptions, regionName } from './regions.ts';
+import { regionOptions, regionName, loadRegions } from './regions.ts';
 
 interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagram?: string; website?: string }
 interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean }
@@ -38,7 +38,7 @@ export function pageFacts(p: Page | null) {
 }
 
 export async function showBandPage(el: HTMLElement) {
-  const r = await api<Doc>('GET', '/api/band/page', undefined, true);
+  const [r] = await Promise.all([api<Doc>('GET', '/api/band/page', undefined, true), loadRegions()]);
   if (!r.ok) { el.innerHTML = ''; doc = null; fillFacts(); return }
   doc = r.j;
   draw(el);

@@ -7,14 +7,21 @@
 // someone else's photo, a camera mark on the take's waveform that opens the
 // lightbox, the clock nudge in the editor, the thumbnails on the sessie card
 // in Overleg, and the phone layout. The video parts need ffmpeg (skipped
-// without it).
-// usage: node test/e2e/photos.mjs <baseURL> <invite1> <invite2>
+// without it). The server runs with -media-max-file 8 and -media-url on
+// localhost (runner.mjs): files come from the media host with signed links,
+// never cached; at the end an admin plan sets a small band quota: the 80%
+// warning, the refusal over it, 413 over the file limit, and raising it.
+// usage: node test/e2e/photos.mjs <baseURL> <invite1> <invite2> <bin> <db>
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV1, INV2] = process.argv.slice(2);
+const [BASE, INV1, INV2, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+// A media file's URL: the signed link on the media host (-media-url) or the API path.
+const MHOST = BASE.replace('127.0.0.1', 'localhost');
+const mre = (id, v) => `/^${MHOST.replace(/[/.]/g, '\\$&')}\\/m\\/\\d+\\/${id}\\/${v}\\?e=\\d+&t=/`;
 const DAY = '2026-12-12', NIGHT = 'n2026-12-12_avond_0';
 const START = Date.parse('2026-12-12T20:00:00Z'); // the rehearsal recording's start (device clock)
 const bare = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
@@ -107,7 +114,7 @@ try {
 
   // ----- the lightbox -----
   await B.click(`#rMain .malb .mth[data-id="${solo.id}"]`);
-  check(await B.until(`const d=document.querySelector('dialog.mlb');return d?.open&&d.querySelector('.mlb-i')?.src.includes('/media/${solo.id}/file?v=d')`), 'the lightbox opens on the photo (display copy)');
+  check(await B.until(`const d=document.querySelector('dialog.mlb');return d?.open&&${mre(solo.id, 'd')}.test(d.querySelector('.mlb-i')?.src)`), 'the lightbox opens on the photo (display copy)');
   check(await B.ev(`return document.querySelector('.mlb-f').textContent.includes('Anna')&&document.querySelector('.mlb-f').textContent.includes('1 van ${nFiles - 1}')`), 'who and which');
   check(await B.ev(`return /dl=1/.test(document.querySelector('.mlb a[download]').href)&&document.querySelector('.mlb a[download]').textContent.includes('Origineel downloaden')`), 'download the original');
   await B.ev(`document.querySelector('dialog.mlb').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
@@ -115,7 +122,7 @@ try {
   await B.ev(`document.querySelector('dialog.mlb').dispatchEvent(new KeyboardEvent('keydown',{key:'+',bubbles:true}))`);
   if (clip) {
     await B.ev(`document.querySelector('dialog.mlb').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
-    check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');return v&&/\\/media\\/${video.id}\\/file\\?v=[so]/.test(v.src)`), 'the video plays in the lightbox');
+    check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');return v&&${mre(video.id, '[so]')}.test(v.src)`), 'the video plays in the lightbox');
     check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');return v&&v.readyState>=1&&v.duration>1`, 15000), 'the video loads (Range requests)');
   }
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -124,11 +131,11 @@ try {
 
   // ----- the cover in the library, the aanhang switch -----
   await B.go('/opnames');
-  check(await B.until(`const c=document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c img');return c&&c.src.includes('/media/${solo.id}/file?v=t')`, 8000), 'library row: the session shows its cover thumbnail (the first landscape photo)',
+  check(await B.until(`const c=document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c img');return c&&${mre(solo.id, 't')}.test(c.src)`, 8000), 'library row: the session shows its cover thumbnail (the first landscape photo)',
     await B.ev(`return document.querySelector('#rList .rl-sh')?.outerHTML.slice(0,600)`));
   check(await B.ev(`return document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c').textContent.trim()==='${nFiles - 1}'`), 'library row: and its count');
   await B.click('#rLib [data-view=grid]');
-  check(await B.until(`const c=document.querySelector('#rList .rl-card[data-key="${NIGHT}"] [data-cover] img');return c&&c.src.includes('/media/${solo.id}/file?v=t')`, 8000), 'library grid: the card\'s cover slot shows the cover');
+  check(await B.until(`const c=document.querySelector('#rList .rl-card[data-key="${NIGHT}"] [data-cover] img');return c&&${mre(solo.id, 't')}.test(c.src)`, 8000), 'library grid: the card\'s cover slot shows the cover');
   await B.click('#rLib [data-view=rows]');
   await A.go(`/opnames/album/${NIGHT}`);
   check(await A.until(`return ${bare}==='/opnames/album/${NIGHT}'&&document.querySelectorAll('#rMain .malb .mgrid .mtile').length>=${nFiles - 1}`), 'the album page of the night');
@@ -156,7 +163,7 @@ try {
   const at = await B.ev(`return (await (await fetch('/api/media/marks?recording=${take.id}')).json()).marks.find(m=>m.id===${solo.id})?.t`);
   check(at === 3, 'the mark sits where it was taken (4 s into the rehearsal, 3 s into the song)', at);
   await B.ev(`document.querySelector('#rCl .mmk[data-mm="${solo.id}"]').click()`);
-  check(await B.until(`return document.querySelector('dialog.mlb')?.open&&document.querySelector('.mlb-i')?.src.includes('/media/${solo.id}/')`), 'clicking the mark opens the photo');
+  check(await B.until(`return document.querySelector('dialog.mlb')?.open&&${mre(solo.id, 'd')}.test(document.querySelector('.mlb-i')?.src)`), 'clicking the mark opens the photo');
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
 
   // The clock nudge (only the recording's uploader has it).
@@ -169,7 +176,7 @@ try {
   // ----- Overleg: the sessie card shows thumbnails -----
   await B.go('/overleg');
   check(await B.until(`return document.querySelectorAll('.cvcard.k-sessie .cvmedia img').length>=1`, 10000), 'Overleg: the sessie card shows the night\'s thumbnails');
-  check(await B.ev(`return ![...document.querySelectorAll('.cvcard.k-sessie .cvmedia img')].some(i=>i.src.includes('/media/${secret.id}/'))`), '… never a tray item');
+  check(await B.ev(`return ![...document.querySelectorAll('.cvcard.k-sessie .cvmedia img')].some(i=>i.src.includes('/${secret.id}/'))`), '… never a tray item');
 
   // ----- the phone -----
   await B.size(390, 844);
@@ -180,5 +187,39 @@ try {
   check(await B.until(`const d=document.querySelector('dialog.mlb');if(!d?.open)return false;const r=d.getBoundingClientRect(),f=d.querySelector('.mlb-f').getBoundingClientRect();return r.width===390&&f.bottom<=844&&getComputedStyle(d.querySelector('.mlb-nav')||document.body).display!=='flex'`), 'phone: the lightbox fills the screen, the footer fits');
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await sleep(100);
+
+  // ----- the media host: signed links, never cached -----
+  const thumb = (await A.ev(`return (await (await fetch('/api/media?night=${NIGHT}')).json()).items.find(i=>i.id===${solo.id})?.src?.t`));
+  check(new RegExp(mre(solo.id, 't').slice(1, -1)).test(thumb ?? ''), '-media-url: the item\'s URL is a signed link on the media host', thumb);
+  const signed = await fetch(thumb);
+  check(signed.status === 200 && /no-store/.test(signed.headers.get('cache-control') ?? '') && /private/.test(signed.headers.get('cache-control') ?? ''),
+    'media host: the signed link works without a cookie and is never cached', [signed.status, signed.headers.get('cache-control')]);
+  check((await fetch(thumb.replace(/t=[^&]+/, 't=AAAAAAAAAAAAAAAAAAAAAAAA'))).status === 404, 'media host: a forged token is 404');
+  const api = await B.ev(`const r=await fetch('/api/media/${solo.id}/file?v=t');return {s:r.status,c:r.headers.get('Cache-Control')}`);
+  check(api.s === 200 && /private/.test(api.c) && /no-store/.test(api.c), 'the API path: private, no-store too', api);
+
+  // ----- limits: per file (-media-max-file 8 MB here) and the band quota (an admin plan) -----
+  const mpost = (size, key) => A.ev(`const r=await fetch('/api/media',{method:'POST',headers:${H},body:JSON.stringify({night:'${NIGHT}',name:'vulling.jpg',size:${size},client_key:'${key}'})});return {s:r.status,j:await r.json().catch(()=>null)}`);
+  const quota = async () => (await A.ev(`return (await (await fetch('/api/media?night=${NIGHT}')).json()).quota`));
+  const big = await mpost(9 << 20, 'big');
+  check(big.s === 413 && big.j?.max === 8 << 20, 'a file over the server\'s file limit is refused (413)', big);
+  cli('plan', '-key', 'klein', '-label', 'Klein', '-media-mb', '20');
+  cli('band', '-id', '1', '-plan', 'klein');
+  let q = await quota();
+  check(q?.max === 20 << 20 && !q.warn, 'an admin plan sets the band\'s media quota (no warning yet)', q);
+  for (let i = 0; q && q.used < 0.85 * q.max && i < 10; i++) {
+    const r = await mpost(Math.min(8 << 20, Math.ceil(0.85 * q.max) - q.used), 'fill' + i);
+    if (r.s !== 201) { check(false, 'filling towards the quota', r); break }
+    q = await quota();
+  }
+  check(q?.warn && q.used >= 0.8 * q.max, 'from 80% the band sees the quota warning (API)', q);
+  await A.go(`/opnames/album/${NIGHT}`);
+  check(await A.until(`return document.querySelector('#rMain .malb .rnote')?.textContent.includes('bijna op')`, 8000), 'from 80%: the warning on the album');
+  const over = await mpost(q.max - q.used + 1, 'over');
+  check(over.s === 507 && over.j?.error === 'quota', 'over the quota: refused (507 quota)', over);
+  cli('plan', '-key', 'klein', '-label', 'Klein', '-media-mb', '1000');
+  q = await quota();
+  check(q?.max === 1000 << 20 && !q.warn, 'the admin raises the plan: room again, no warning', q);
+  check((await mpost(1 << 20, 'after')).s === 201, 'after raising: uploads are accepted again');
   finish();
 } catch (e) { finish(e) }

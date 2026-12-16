@@ -18,7 +18,7 @@ import (
 // Exports as zip files, streamed straight to the client: no temp file, and
 // at most one page of revision texts in memory (SCALE §4.4, §11).
 //
-//	GET /api/band/export     Band → Bandinstellingen → Exporteren (lid only)
+//	GET /api/band/export     Band → Bandinstellingen → Exporteren (lid only; GET /api/export is the same)
 //	GET /api/account/export  Ik → Account → Mijn gegevens downloaden (datarights.go)
 //
 // Both are reads, so they keep working in a read-only band.
@@ -193,13 +193,22 @@ func (s *server) revisionFiles(r *http.Request, o *zipOut, ws, acct int64, path 
 // bandExport: Band → Exporteren. Every song as plain text (the head, and
 // each revision under revisions/), setlists, planner events and the played
 // log in index.json, the recordings and published takes the whole band can
-// see, and the shared photos and videos. Lid only (tiers.go lidOnly).
+// see, the shared photos and videos, and the accepted Bandafspraken. The one
+// band export: GET /api/export (once a second, thinner format for lids and
+// invallers) answers with it too. Lid only (tiers.go lidOnly): it holds
+// everything, the planner and the played log included. Works while the band
+// rests (a read).
 func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	x, err := s.st.BandData(r.Context(), m.Workspace.ID)
 	if err != nil {
 		serverErr(w, err)
 		return
+	}
+	var agreement any // the accepted Bandafspraken
+	agreed := ""
+	if ag, err := s.st.AgreementsOf(r.Context(), m); err == nil && ag.Current != nil {
+		agreement, agreed = map[string]any{"version": ag.Current.Version, "file": "bandafspraken.txt"}, ag.Current.Body
 	}
 	slug := m.Workspace.Slug
 	if slug == "" {
@@ -235,6 +244,9 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 		id, _ := rv["id"].(int64)
 		rv["file"] = revPaths[id]
 	}
+	if agreement != nil {
+		o.bytes("bandafspraken.txt", []byte(agreed))
+	}
 	s.copyFiles(o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
 	s.copyFiles(o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
 	o.json("index.json", map[string]any{
@@ -242,6 +254,7 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 		"band": first(x.Docs["band"]), "members": x.Docs["members"], "songs": songs, "revisions": x.Docs["revisions"],
 		"setlists": x.Docs["setlists"], "events": x.Docs["events"], "played": x.Docs["played"],
 		"recordings": x.Docs["recordings"], "media": x.Docs["media"],
+		"agreement": agreement, "resting": s.st.Resting(r.Context(), m.Workspace.ID),
 	})
 	if err := o.close(); err != nil {
 		slog.Error("band export", "band", m.Workspace.ID, "err", err)
@@ -273,6 +286,7 @@ verhuizen naar een andere server.
                        die de hele band hoort. Privé-opnames van leden zitten
                        er niet in: die kan elk lid zelf downloaden.
   fotos-en-videos/     de gedeelde foto's en video's, als origineel.
+  bandafspraken.txt    de afgesproken versie van de bandafspraken (als die er is).
 
 Songteksten zijn alleen voor de band. Deel dit bestand niet openbaar.
 `

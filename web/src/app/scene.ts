@@ -6,6 +6,7 @@
 // DESIGN §7.0.2, UX §4n.
 
 import { $, esc, api, toast, inspector, tier } from './core.ts';
+import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { switchTo } from './bands.ts';
 import { showScat, type Scat } from './scat.ts';
@@ -15,7 +16,7 @@ export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
 interface Ev {
   id: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
-  visibility: string; effective: string; kind: string; region: string; address?: string; blurb: string; approval: boolean;
+  visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean;
 }
 interface Item extends Ev { followed: boolean; mine?: string; going: number; host?: boolean }
@@ -82,15 +83,15 @@ export async function showScene(main: HTMLElement, r: SceneRoute) {
 // ---------- the hub agenda ----------
 async function showAgenda(main: HTMLElement) {
   document.title = 'Scene · Akkoord';
-  const r = await api<{ items: Item[]; regions: string[] }>('GET', '/api/scene/agenda');
+  const r = await api<{ items: Item[]; regions: Region[] }>('GET', '/api/scene/agenda');
   const items = r.ok ? r.j.items : [], regions = r.ok ? r.j.regions : [];
-  if (regionFilter && !regions.includes(regionFilter)) regionFilter = '';
+  if (regionFilter && !regions.some(x => x.id === regionFilter)) regionFilter = '';
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter));
     const followed = shown.filter(i => i.followed), rest = shown.filter(i => !i.followed);
     const li = (i: Item) => `<li><a href="/overleg/scene/${i.id}" data-ev="${i.id}">
       <span class="scdate"><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
-      <span><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><br><span class="small">${esc([longDay(i.day) + (i.start ? ' ' + i.start : ''), i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span></span>
+      <span><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><br><span class="small">${esc([longDay(i.day) + (i.start ? ' ' + i.start : ''), i.region_name || i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span></span>
       <span class="small">${i.mine ? `<span class="scpill ${i.mine === 'going' ? 'going' : ''}">${esc(i.mine === 'going' ? 'Je gaat' : i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span> ` : ''}${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></a></li>`;
     wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
       + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
@@ -102,7 +103,7 @@ async function showAgenda(main: HTMLElement) {
       <p class="small">Wat bands op deze server delen: optredens, open jams en open repetities. Alleen voor wie is ingelogd. Bands die je volgt staan bovenaan; niemand ziet wie wie volgt.</p>
       <div class="scfilter" role="group" aria-label="Soort">
         ${[['', 'Alles'], ['gig', 'Optredens'], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
-        ${regions.length ? `<label class="small">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option${x === regionFilter ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
+        ${regions.length ? `<label class="small">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option value="${esc(x.id)}"${x.id === regionFilter ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
       </div>
       <div id="scList"></div>
     </div>`;
@@ -122,7 +123,7 @@ async function showAgenda(main: HTMLElement) {
 let cur: Page | null = null;
 
 async function showEvent(main: HTMLElement, id: number) {
-  const r = await api<Page>('GET', `/api/scene/events/${id}`, undefined, true);
+  const [r] = await Promise.all([api<Page>('GET', `/api/scene/events/${id}`, undefined, true), loadRegions()]);
   if (!r.ok) {
     main.innerHTML = `<header>${back('/overleg/scene', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
@@ -136,7 +137,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
       <div class="scfacts">
         <div><b>${esc(when(e))}</b></div>
-        <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
+        <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}</div>
       </div>
@@ -234,7 +235,7 @@ function hostHtml(p: Page) {
       <p class="small">Verschuif je de datum of tijd, dan hoort iedereen die zich aanmeldde het meteen. Het verandert ook in de planner.</p>
       <div class="field-pair">
         <label class="field"><span>Soort</span><select name="kind">${Object.entries(KIND_NL).map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field"><span>Regio</span><input name="region" value="${esc(e.region)}" maxlength="60" placeholder="bv. Utrecht"></label>
+        <label class="field"><span>Regio</span><select name="region">${regionOptions(e.region)}</select></label>
       </div>
       <label class="field">Adres <input name="address" value="${esc(e.address ?? '')}" maxlength="200" placeholder="alleen voor wie is aangemeld"></label>
       <label class="field">Tekst <textarea name="blurb" rows="2" maxlength="1000">${esc(e.blurb)}</textarea></label>
@@ -307,12 +308,43 @@ async function click(e: MouseEvent) {
 }
 
 async function openSong(pid: number) {
-  const r = await api<Scat & { kind: string; key?: string; band?: string }>('GET', evPath(`/pool/${pid}`));
+  const r = await api<Scat & { kind: string; key?: string; band?: string; tracks?: JamTrack[] }>('GET', evPath(`/pool/${pid}`));
   if (!r.ok) { toast('Openen lukte niet.', 3000, 'shake'); return }
-  if (r.j.kind === 'scat') { showScat(r.j as Scat, () => document.getElementById('scatView')?.remove()); return }
+  if (r.j.kind === 'scat') {
+    showScat(r.j as Scat, () => document.getElementById('scatView')?.remove());
+    document.querySelector('#scatView .bar')?.after(jamTracks(pid, r.j.tracks));
+    return;
+  }
   // The host's own original, its words shared for tonight.
   const b = inspector(r.j.title);
   b.innerHTML = `<p class="small">Tekst gedeeld door de host: alleen voor wie meespeelt, alleen vanavond.</p><pre class="sclyr" id="scLyrics">${esc(r.j.body)}</pre>`;
+  b.prepend(jamTracks(pid, r.j.tracks));
+}
+
+/** A backing or karaoke track the host band shares with the jam's players (docs/TRACKS.md). */
+interface JamTrack { id: number; name: string; kind: string; duration: number; shared: boolean }
+
+/** The pool song's shared backing tracks: players get a player (the jam's day
+ *  plus 24 hours, the server decides); the acting host ticks which to share. */
+function jamTracks(pid: number, tracks: JamTrack[] | undefined): HTMLElement {
+  const box = Object.assign(document.createElement('div'), { id: 'scJamTracks', className: 'scjt' });
+  if (!tracks?.length || !cur) return box;
+  const host = cur.acting, label = (t: JamTrack) => `${t.kind === 'karaoke' ? 'Karaoke' : 'Instrumentaal'}: ${esc(t.name)}`;
+  const shared = tracks.filter(t => t.shared || !host);
+  box.innerHTML = (host
+    ? `<p class="small"><b>Meespeelsporen</b> Deel een instrumentaal of karaokespoor met wie meespeelt: alleen hier, alleen op de jamdag en de dag erna.</p>`
+      + tracks.map(t => `<label class="row"><input type="checkbox" data-jt="${t.id}"${t.shared ? ' checked' : ''}> ${label(t)}</label>`).join('')
+    : `<p class="small"><b>Meespeelspoor</b> Gedeeld door de host: alleen voor wie meespeelt, tot een dag na de jam.</p>`)
+    + shared.map(t => `<div class="row"><span>${label(t)}</span> <audio controls preload="none" src="${evPath(`/pool/${pid}/tracks/${t.id}/audio`)}"></audio></div>`).join('');
+  box.addEventListener('change', async e => {
+    const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-jt]');
+    if (!c) return;
+    const r = await api('PUT', evPath(`/pool/${pid}/tracks`), { recording: +c.dataset.jt!, on: c.checked });
+    if (!r.ok) { c.checked = !c.checked; toast('Dat lukte niet.', 3000, 'shake'); return }
+    toast(c.checked ? 'Gedeeld met wie meespeelt.' : 'Niet meer gedeeld.', 2500, 'nod');
+    openSong(pid);
+  });
+  return box;
 }
 
 async function submit(e: SubmitEvent) {

@@ -44,9 +44,11 @@ try {
   await A.until(`return !!document.getElementById('admPlein')`);
   const seed = async (title, kind, aud, region = '') => {
     await A.ev(`const f=document.getElementById('admPlein');f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.querySelector('[name=aud][value=${aud}]').checked=true;f.requestSubmit()`);
-    return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || region)}))`);
+    return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || 'Utrecht')}))`);
   };
-  check(await seed('', 'regio', 'iedereen', 'Utrecht'), 'beheer: Utrecht seeded (title from the region)');
+  // The region select holds the server's one list (GET /api/regions): ids, with their labels.
+  check(await A.ev(`const o=document.querySelector('#admPlein [name=region] option[value=utrecht]');return o?.textContent==='Utrecht e.o.'&&document.querySelectorAll('#admPlein [name=region] option').length===(await (await fetch('/api/regions')).json()).length`), 'beheer: the region select is the server\'s one list');
+  check(await seed('', 'regio', 'iedereen', 'utrecht'), 'beheer: Utrecht seeded (title from the region)');
   check(await seed('Gear', 'onderwerp', 'muzikanten'), 'beheer: Gear seeded');
   const all = await pleinen(A), utrecht = all.find(p => p.title === 'Utrecht'), gear = all.find(p => p.title === 'Gear');
   check(utrecht?.audience === 'iedereen' && gear?.audience === 'muzikanten' && gear.owner === 'De Wolven' && gear.moderators[0]?.name === 'Anna', 'beheer: audiences, owner band, admin is the first moderator', all);

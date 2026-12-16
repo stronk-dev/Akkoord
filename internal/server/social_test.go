@@ -94,7 +94,7 @@ func TestSocialEventsAndJam(t *testing.T) {
 		t.Fatalf("hub on a bevestigd event = %d", code)
 	}
 	p, code, raw := sceneOf(t, sanne, ev.ID)
-	if code != 200 || p.Event.Region != "Utrecht" || strings.Contains(raw, "Kerkstraat") || strings.Contains(raw, "Café") {
+	if code != 200 || p.Event.Region != "utrecht" || p.Event.RegionName != "Utrecht e.o." || strings.Contains(raw, "Kerkstraat") || strings.Contains(raw, "Café") {
 		t.Fatalf("hub event for another band: %d %s", code, raw)
 	}
 	// Back to optie: off the hub again (effective aanhang), and off the agenda.
@@ -104,13 +104,27 @@ func TestSocialEventsAndJam(t *testing.T) {
 	}
 	setState(t, lars, sw, &ev, "bevestigd")
 
+	// The region comes from the one list (regions.go): a city name maps to its
+	// id; something else is refused; an older free text stays while untouched.
+	if code := put(lars, map[string]any{"region": "Atlantis"}); code != 400 {
+		t.Fatalf("a region not on the list = %d", code)
+	}
+	st.DB.Exec(`UPDATE social_events SET region = 'Achter de molen' WHERE event_id = ?`, ev.ID)
+	if code := put(lars, map[string]any{"region": "Achter de molen"}); code != 200 {
+		t.Fatalf("an older free-text region, untouched = %d", code)
+	}
+	if p, _, _ := sceneOf(t, sanne, ev.ID); p.Event.Region != "Achter de molen" || p.Event.RegionName != "Achter de molen" {
+		t.Fatalf("older free text shown as is: %+v", p.Event)
+	}
+	put(lars, map[string]any{"region": "Utrecht"})
+
 	// ---- the agenda and following ----
 	var ag struct {
-		Items   []store.AgendaItem `json:"items"`
-		Regions []string           `json:"regions"`
+		Items   []store.AgendaItem  `json:"items"`
+		Regions []map[string]string `json:"regions"`
 	}
 	sanne.do("GET", "/api/scene/agenda", nil, &ag)
-	if len(ag.Items) != 1 || ag.Items[0].ID != ev.ID || ag.Items[0].Followed || ag.Items[0].Address != "" || len(ag.Regions) != 1 {
+	if len(ag.Items) != 1 || ag.Items[0].ID != ev.ID || ag.Items[0].Followed || ag.Items[0].Address != "" || len(ag.Regions) != 1 || ag.Regions[0]["id"] != "utrecht" || ag.Items[0].RegionName != "Utrecht e.o." {
 		t.Fatalf("agenda: %+v", ag)
 	}
 	if code := sanne.do("PUT", "/api/scene/follow/"+itoa(wolven), map[string]bool{"on": true}, nil); code != 200 {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -36,7 +37,7 @@ const (
 	shareSpace                       // a shared space with other bands ("Delen met andere band")
 	shareProfile                     // the band's public profile (none yet: the hook is here for it)
 	shareBandCopy                    // another band's copy of the song (Kopie naar <band>: the text only, never tracks)
-	shareJam                         // a jam's participants (agent E's jam branch)
+	shareJam                         // a jam's players, from its song pool (mayHearJamTrack)
 )
 
 // mayShareTrack is the one rights rule for loose recordings and tracks:
@@ -49,13 +50,23 @@ func mayShareTrack(rec store.Recording, target shareTarget) bool {
 		return true
 	}
 	if rec.OtherArtists() {
-		// TODO(jam, agent E): a jam host may share a backing track with that
-		// jam's participants for the night only (docs/TRACKS.md: "One
-		// exception"): allow target == shareJam here for kind backing, checked
-		// against the jam's night and participants by the caller.
-		return false
+		// The one exception (docs/TRACKS.md): a jam host may share a backing
+		// or karaoke track with that jam's players, for the night only. The
+		// caller checks the night and the players (mayHearJamTrack).
+		return target == shareJam && (rec.Kind == store.KindBacking || rec.Kind == store.KindKaraoke)
 	}
 	return rec.OwnWork // home, stem
+}
+
+// mayHearJamTrack: may a jam's insider hear rec, a track the host band shared
+// with the jam? The host band always; a player (signed up to play, accepted)
+// only from the jam's day until 24 hours after it (store.JamTrackWindow).
+// Anyone else, or after that, never. Read-only, and never the lyrics.
+func mayHearJamTrack(rec store.Recording, host, player bool, day string, now time.Time) bool {
+	if !mayShareTrack(rec, shareJam) || rec.Visibility != "band" {
+		return false
+	}
+	return host || player && store.JamTrackWindow(day, now)
 }
 
 var stemGroupRE = regexp.MustCompile(`^[a-z0-9]{8,16}$`)

@@ -396,6 +396,10 @@ func TestMediaUploadResumeDedupe(t *testing.T) {
 }
 
 func TestMediaLimitsAndQuota(t *testing.T) {
+	// The defaults (DESIGN §9b): 4 GB a file, 500 GB a band, a warning from 80%.
+	if DefaultMediaMaxMB != 4096 || DefaultMediaQuotaGB != 500 || mediaQuotaWarn != 0.8 {
+		t.Fatalf("defaults: %d MB, %d GB, %v", DefaultMediaMaxMB, DefaultMediaQuotaGB, mediaQuotaWarn)
+	}
 	ts, st, _ := setupMedia(t, 50_000, 100_000)
 	ws, _ := st.CreateWorkspace(context.Background(), "One")
 	a := joined(t, ts, st, ws, "Anna")

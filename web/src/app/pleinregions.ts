@@ -1,10 +1,6 @@
-// Pleinen: the kinds and the fixed city-region list (server/pleinen.go
-// pleinRegions holds the same list). Pure: no DOM. Agent P's regions.ts
-// (Muzikantkaart) is the same idea: dedupe when merging.
-
-/** The fixed city-region list (a Go test keeps it equal to pleinRegions). */
-export const REGIONS = ['Amsterdam', 'Rotterdam', 'Den Haag', 'Utrecht', 'Eindhoven', 'Groningen', 'Tilburg', 'Almere', 'Breda', 'Nijmegen',
-  'Arnhem', 'Haarlem', 'Enschede', 'Amersfoort', 'Apeldoorn', 'Den Bosch', 'Zwolle', 'Leiden', 'Maastricht', 'Leeuwarden', 'Deventer', 'Delft', 'Alkmaar', 'Middelburg'];
+// Pleinen: the kinds, audiences and slow-mode steps. Pure: no DOM. The
+// region list is the server's one list (GET /api/regions and the pleinen
+// answers' `regions`, internal/server/regions.go), never a copy here.
 
 export const PLEIN_KINDS: [kind: string, label: string, group: string][] = [
   ['regio', 'Regio', "Regio's"], ['genre', 'Genre', 'Genres'], ['instrument', 'Instrument', 'Instrumenten'], ['onderwerp', 'Onderwerp', 'Onderwerpen'],

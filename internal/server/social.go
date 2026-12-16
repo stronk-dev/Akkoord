@@ -29,6 +29,8 @@ import (
 //	PUT    /api/scene/events/{id}/pool/{pid} {added, original, remove}   host
 //	GET    /api/scene/events/{id}/pool/{pid}        chords + scat (participants and host)
 //	POST   /api/scene/events/{id}/votes   {pool, on}      participants: 3 votes
+//	PUT    /api/scene/events/{id}/pool/{pid}/tracks {recording, on}  host: share a backing/karaoke track with the players
+//	GET    /api/scene/events/{id}/pool/{pid}/tracks/{rid}/audio     players (the jam's day + 24 h) and host
 //	PUT    /api/scene/events/{id}/takes   {recording, on} host: the night's takes
 //	GET    /api/scene/events/{id}/takes/{rid}/audio       participants and host
 
@@ -43,6 +45,8 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/scene/events/{id}/pool", s.auth(s.addPool))
 	mux.Handle("PUT /api/scene/events/{id}/pool/{pid}", s.auth(s.putPool))
 	mux.Handle("GET /api/scene/events/{id}/pool/{pid}", s.auth(s.getPoolSong))
+	mux.Handle("PUT /api/scene/events/{id}/pool/{pid}/tracks", s.auth(s.putJamTrack))
+	mux.Handle("GET /api/scene/events/{id}/pool/{pid}/tracks/{rid}/audio", s.auth(s.jamTrackAudio))
 	mux.Handle("POST /api/scene/events/{id}/votes", s.auth(s.jamVote))
 	mux.Handle("PUT /api/scene/events/{id}/takes", s.auth(s.putEventTake))
 	mux.Handle("GET /api/scene/events/{id}/takes/{rid}/audio", s.auth(s.eventTakeAudio))
@@ -176,17 +180,19 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	regions := map[string]bool{}
-	for _, it := range items {
-		if it.Region != "" {
-			regions[it.Region] = true
+	// The regions of what is on, for the filter: {id, name} like GET /api/regions.
+	names := map[string]string{}
+	for i := range items {
+		items[i].Region, items[i].RegionName = shownRegion(items[i].Region)
+		if items[i].Region != "" {
+			names[items[i].Region] = items[i].RegionName
 		}
 	}
-	rl := []string{}
-	for k := range regions {
-		rl = append(rl, k)
+	rl := []map[string]string{}
+	for id, n := range names {
+		rl = append(rl, map[string]string{"id": id, "name": n})
 	}
-	sort.Strings(rl)
+	sort.Slice(rl, func(i, j int) bool { return rl[i]["name"] < rl[j]["name"] })
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl})
 }
 
@@ -229,6 +235,7 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	if !store.ShowAddress(v.host, v.rsvp.Status) {
 		e.Address = ""
 	}
+	e.Region, e.RegionName = shownRegion(e.Region)
 	tier, _ := s.st.MemberTier(ctx, m)
 	follows, _ := s.st.Follows(ctx, m.Account)
 	out := map[string]any{
@@ -345,7 +352,14 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 	if in.Kind == "" {
 		in.Kind = v.e.Kind
 	}
-	in.Region = cleanName(in.Region, 60)
+	// A region from the one list (regions.go), stored as its id; an older
+	// free text stays as long as the host leaves it alone.
+	if k := regionKey(in.Region); k != "" {
+		in.Region = k
+	} else if in.Region = cleanName(in.Region, 60); in.Region != "" && in.Region != v.e.Region {
+		writeErr(w, http.StatusBadRequest, "unknown region")
+		return
+	}
 	in.Address = cleanName(in.Address, 200)
 	var okText bool
 	if in.Blurb, okText = cleanText(in.Blurb, 1000); !okText && in.Blurb != "" {
@@ -645,8 +659,110 @@ func (s *server) getPoolSong(w http.ResponseWriter, r *http.Request) {
 	if lyrics {
 		body, kind = d.Body, "lyrics"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo,
-		"body": body, "chords": chords, "band": p.Item.Band})
+	out := map[string]any{"kind": kind, "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo,
+		"body": body, "chords": chords, "band": p.Item.Band}
+	// Backing tracks the host shared with the players (TRACKS.md): only here,
+	// from the pool; the acting host also gets the band's others to pick from.
+	if p.Band == v.e.Band && (v.host || v.participant() && store.JamTrackWindow(v.e.Day, time.Now())) {
+		if ts, err := s.st.JamTracks(r.Context(), v.e, p.Song, v.acting); err == nil {
+			out["tracks"] = ts
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// jamPoolSong: the pool entry {pid} of a jam, when it is a song of the host band.
+func (s *server) jamPoolSong(w http.ResponseWriter, r *http.Request, v sceneView) (store.PoolSong, bool) {
+	pid, err := strconv.ParseInt(r.PathValue("pid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return store.PoolSong{}, false
+	}
+	p, err := s.st.PoolEntry(r.Context(), v.e, pid)
+	if err != nil || p.Song == 0 || p.Band != v.e.Band || !p.Item.Added && !v.host {
+		writeErr(w, http.StatusNotFound, "not found")
+		return store.PoolSong{}, false
+	}
+	return p, true
+}
+
+// putJamTrack {recording, on}: the host shares (or stops sharing) one of the
+// band's backing or karaoke tracks of a pool song with the jam's players.
+func (s *server) putJamTrack(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.hostScene(w, r)
+	if !ok || !jamOnly(w, v) {
+		return
+	}
+	p, ok := s.jamPoolSong(w, r, v)
+	if !ok {
+		return
+	}
+	var req struct {
+		Recording int64 `json:"recording"`
+		On        bool  `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.On {
+		rec, err := s.st.Recording(r.Context(), v.e.Band, req.Recording)
+		if err != nil || rec.SongID != p.Song || rec.Parent != 0 || rec.State == "uploading" || rec.Visibility != "band" || !mayShareTrack(rec, shareJam) {
+			writeErr(w, http.StatusBadRequest, "only a backing or karaoke track of this song, shared with the band")
+			return
+		}
+	}
+	if err := s.st.AttachTake(r.Context(), v.e.ID, req.Recording, req.On); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.pingScene(r, v.e)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// jamTrackAudio streams a shared backing track to the host band and, for the
+// jam's day plus 24 hours, to its players. Never cached.
+func (s *server) jamTrackAudio(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok || !jamOnly(w, v) {
+		return
+	}
+	if !v.insider() || s.recDir == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	p, ok := s.jamPoolSong(w, r, v)
+	if !ok {
+		return
+	}
+	rid, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	ts, err := s.st.JamTracks(r.Context(), v.e, p.Song, false)
+	found := false
+	for _, t := range ts {
+		found = found || t.ID == rid
+	}
+	if err != nil || !found {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	rec, err := s.st.Recording(r.Context(), v.e.Band, rid)
+	if err != nil || !mayHearJamTrack(rec, v.host, v.participant(), v.e.Day, time.Now()) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "file missing")
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", rec.Mime)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
 }
 
 func (s *server) jamVote(w http.ResponseWriter, r *http.Request) {

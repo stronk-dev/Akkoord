@@ -332,18 +332,35 @@ func TestMuzikantkaart(t *testing.T) {
 	}
 }
 
-func TestRegionsInStep(t *testing.T) {
-	src, err := os.ReadFile("../../web/src/app/regions.ts")
-	if err != nil {
-		t.Fatal(err)
+// TestOneRegionList: one list in Go (regions.go), served at GET /api/regions
+// (signed out too); the app keeps no copy; older values (pleinen stored a
+// city name, scene events free text) map to its ids.
+func TestOneRegionList(t *testing.T) {
+	ts, _ := setup(t)
+	var got []struct{ ID, Name string }
+	c := &client{t: t, url: ts.URL, c: ts.Client()}
+	if code := c.do("GET", "/api/regions", nil, &got); code != 200 || len(got) != len(regions) || len(got) < 30 || got[0].ID != regions[0][0] || got[0].Name != regions[0][1] {
+		t.Fatalf("GET /api/regions = %d %+v", code, got)
 	}
-	ids := regexp.MustCompile(`\['([a-z-]+)', `).FindAllStringSubmatch(string(src), -1)
-	if len(ids) != len(regions) || len(regions) < 30 {
-		t.Fatalf("regions.ts has %d, regions.go %d", len(ids), len(regions))
+	for v, want := range map[string]string{
+		"utrecht": "utrecht", "Utrecht": "utrecht", "Utrecht e.o.": "utrecht", " Den Haag ": "den-haag", "Den Bosch": "den-bosch",
+		"'s-Hertogenbosch e.o.": "den-bosch", "Twente": "enschede", "Hilversum en 't Gooi": "gooi", "Atlantis": "", "": "",
+	} {
+		if k := regionKey(v); k != want {
+			t.Errorf("regionKey(%q) = %q, want %q", v, k, want)
+		}
 	}
-	for i, m := range ids {
-		if regions[i][0] != m[1] || !strings.Contains(string(src), regions[i][1]) {
-			t.Fatalf("region %d: %s vs %v", i, m[1], regions[i])
+	// Every city name pleinen stored before the one list maps.
+	for _, old := range []string{"Amsterdam", "Rotterdam", "Den Haag", "Utrecht", "Eindhoven", "Groningen", "Tilburg", "Almere", "Breda", "Nijmegen",
+		"Arnhem", "Haarlem", "Enschede", "Amersfoort", "Apeldoorn", "Den Bosch", "Zwolle", "Leiden", "Maastricht", "Leeuwarden", "Deventer", "Delft", "Alkmaar", "Middelburg"} {
+		if regionKey(old) == "" {
+			t.Errorf("old plein region %q has no id", old)
+		}
+	}
+	// The app keeps no copy of the list.
+	for _, f := range []string{"../../web/src/app/regions.ts", "../../web/src/app/pleinregions.ts"} {
+		if src, err := os.ReadFile(f); err == nil && strings.Contains(string(src), "Zaanstreek") {
+			t.Errorf("%s still holds a region list", f)
 		}
 	}
 }

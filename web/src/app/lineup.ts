@@ -244,18 +244,16 @@ export async function kroniekPane(box: HTMLElement, limit = 0) {
     ${shown.length < all.length ? `<div class="row"><button class="sm" id="kronAll">Alles tonen (${all.length})</button></div>` : ''}`;
 }
 
-// ---------- Rusten, Wekken and the export (Bandinstellingen) ----------
+// ---------- Rusten and Wekken (Bandinstellingen) ----------
 
 export async function rustPane(box: HTMLElement) {
   const r = await api<RestState>('GET', '/api/rust', undefined, true);
   if (!r.ok) { box.innerHTML = ''; return }
   const s = r.j, lid = tier() === 'lid';
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} van ${s.need} nodig)` : `nog niemand (${s.need} nodig)`;
-  box.innerHTML = `<h3>Alles downloaden</h3>
-    <p class="small">Alle liedjes als tekst met hun versies, de setlijsten, de opnames en foto's die jij mag zien, de bandafspraken en een overzicht (index.json), in één zip.</p>
-    <div class="row"><a class="btn" id="exportBtn" href="${bp('/api/export')}" download>${icon('download')} Alles downloaden (zip)</a></div>
-    <h3>${s.resting ? 'De band rust' : 'De band laten rusten'}</h3>
-    ${s.resting ? `<p id="rustState">Sinds ${s.since ? msDay(s.since) : 'kort'} rust de band: alles is alleen-lezen en blijft bewaard. Lezen, afspelen, de <a href="/band#kroniek">Bandkroniek</a> en alles downloaden werkt.</p>
+  // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
+  box.innerHTML = `<h3>${s.resting ? 'De band rust' : 'De band laten rusten'}</h3>
+    ${s.resting ? `<p id="rustState">Sinds ${s.since ? msDay(s.since) : 'kort'} rust de band: alles is alleen-lezen en blijft bewaard. Lezen, afspelen, de <a href="/band#kroniek">Bandkroniek</a> en exporteren (leden) werkt.</p>
       ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> Zichtbaar blijven in de bandgids</label>` : ''}
       <p class="small">Wekken: ${votes}. Twee leden van toen (of het enige lid) wekken de band; ieder krijgt zijn plek terug.</p>
       ${s.can_vote ? `<div class="row"><button class="pri" id="wakeBtn"${s.mine ? ' disabled' : ''}>${icon('play')} ${s.mine ? 'Je wilt wekken' : 'Band wekken'}</button></div>` : ''}`

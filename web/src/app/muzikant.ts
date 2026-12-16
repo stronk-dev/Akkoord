@@ -8,7 +8,7 @@
 import { $, api, bp, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
-import { regionOptions } from './regions.ts';
+import { regionOptions, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
 
 export interface PublicCard { id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string; bands: { id: number; name: string }[]; mine?: boolean; photo?: string }
@@ -36,7 +36,7 @@ const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 
 export async function showCardEditor() {
   const el = $('ikCard');
-  const r = await api<{ card: MyCard; bands: { id: number; name: string }[] }>('GET', '/api/me/muzikantkaart');
+  const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[] }>('GET', '/api/me/muzikantkaart'), loadRegions()]);
   if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">De Muzikantkaart is er voor leden en invallers.</p>'; return }
   const c = r.j.card, bands = r.j.bands;
   el.innerHTML = `<h2>Muzikantkaart</h2>
