@@ -336,8 +336,8 @@ function bind() {
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (j < 0 || j >= c.items.length) return; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; queueSave(); drawMain(); document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break }
       case 'rm': bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
-      case 'play': { const before = c.items.slice(0, i).filter(x => !x.song || docs.has(x.song)).length; playSet(await entries(), before); break }
-      case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es); break }
+      case 'play': { const before = c.items.slice(0, i).filter(x => !x.song || docs.has(x.song)).length; const es = await entries(); playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
+      case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'space': void shareCard(b,'setlist',c.id,c.name); break;
       case 'discuss': void discuss('setlist', c.id, c.name || 'Setlijst'); break;
       case 'played': {

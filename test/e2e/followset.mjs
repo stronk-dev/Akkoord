@@ -1,0 +1,53 @@
+// Two visible stage screens, one set. No shared login or external data.
+import {page, check, finish, sleep} from './cdp.mjs';
+const [base,invite,second]=process.argv.slice(2);
+const add=(p,url,body)=>p.ev(`const r=await fetch('${url}',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});if(!r.ok)throw Error('fixture '+r.status);return r.json()`);
+const key=(p,k)=>p.ev(`document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true}))`);
+async function action(p,name){
+  const sel='[data-set-action="'+name+'"]';
+  if(!await p.until(`return !!document.querySelector('${sel}')`,7000))throw Error(name+' unavailable: '+await p.text('#setLead'));
+  await p.click(sel);
+}
+async function shot(p,w,h){
+  await p.size(w,h); await sleep(220);
+  check(await p.ev(`const bar=document.querySelector('#stageNav'),x=document.querySelector('#stageX'),b=document.querySelector('#setLead button');return bar.offsetWidth<=innerWidth&&x.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=x.getBoundingClientRect().left+1`),'lead control and exit fit '+w);
+  if(process.env.SHOTS)await p.shot(`${process.env.SHOTS}/follow-${w}.png`);
+}
+try {
+  const a=await page(base),b=await page(base);
+  for(const p of [a,b])await p.send('Page.addScriptToEvaluateOnNewDocument',{source:`Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});HTMLElement.prototype.requestFullscreen=async()=>{}`});
+  await a.join(invite,'Lars');await b.join(second,'Pien');
+  const first=await add(a,'/api/songs',{body:'Title: De steiger\n\n[Intro]\nG D\n'});
+  const long=Array.from({length:28},(_,i)=>'[Ronde '+(i+1)+']\nG       D\nLangs het water '+(i+1)+'\nEm      C\nOnder de maan\n').join('\n');
+  const song=await add(a,'/api/songs',{body:'Title: Havenlicht\n\n'+long});
+  const set=await add(a,'/api/setlists',{name:'Op het water',items:[{song:first.id},{song:song.id}]});
+  for(const p of [a,b]){
+    await p.size(1440,900);
+    await p.go('/setlijsten/'+set.id);
+    await p.until(`return !!document.querySelector('#lMain [data-a=playall]')`);
+    await p.click('#lMain [data-a=playall]');
+    check(await p.until(`return document.querySelector('#stageQ').textContent.startsWith('1/2')`),'on stage');
+  }
+  await action(a,'lead');
+  check(await b.until(`return document.getElementById('setLead').textContent.includes('Lars leidt')`),'the other player sees Lars');
+  await action(b,'follow');
+  await key(a,'ArrowRight');
+  check(await b.until(`return document.getElementById('stageQ').textContent.startsWith('2/2')`),'song turn reaches the follower');
+  await b.click('#stageUp');
+  const transpose=await b.text('#stageT');
+  await key(a,'ArrowRight');
+  check(await b.until(`return document.getElementById('stageP').textContent.startsWith('2/')`),'turn reaches the matching section');
+  check(transpose===await b.text('#stageT') && transpose!==await a.text('#stageT'),'separate transpose');
+  await key(b,'ArrowLeft');
+  check(await b.until(`return document.getElementById('setLead').textContent.includes('Weer volgen')`),'manual turn pauses following');
+  await action(b,'follow');
+  check(await b.until(`return document.getElementById('stageP').textContent.startsWith('2/')`),'resume jumps back to the leader');
+  await shot(b,1440,900); await shot(b,1024,1366); await shot(b,390,844);
+  await action(b,'take');
+  check(await a.until(`return document.getElementById('setLead').textContent.includes('Pien leidt')`),'explicit takeover');
+  await action(a,'follow');
+  await b.click('#stageX');
+  check(await a.until(`return !!document.querySelector('[data-set-action=lead]')`),'closing the leader releases the set');
+  await a.click('#stageX');
+} catch(e){finish(e)}
+finish();
