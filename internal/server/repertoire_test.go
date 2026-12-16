@@ -334,3 +334,143 @@ func TestRepertoireOwnListExportAndDeletion(t *testing.T) {
 		}
 	}
 }
+
+// An accepted player's count belongs only to that viewer. The pre-existing
+// pool contains titles, but the comparison object must contain neither
+// songs nor artists nor hints about other people's repertoires.
+func TestJamRepertoire(t *testing.T) {
+	w := newRepWorld(t)
+	path := "/api/scene/events/" + itoa(w.ev.ID)
+	want(t, w.lars.do("PUT", path, map[string]any{"visibility": "hub", "kind": "jam", "region": "utrecht", "instruments": map[string]int{"bas": 0, "gitaar": 0}}, nil), 200)
+	join := func(c *client, inst string) {
+		t.Helper()
+		var reply store.RSVP
+		want(t, c.do("PUT", path+"/rsvp", map[string]any{"category": "meespelen", "instrument": inst, "rules": true}, &reply), 200)
+		if reply.Status != "going" {
+			t.Fatalf("RSVP: %+v", reply)
+		}
+	}
+	join(w.kees, "bas")
+	join(w.sanne, "gitaar")
+	add := func(c *client, song int64) int64 {
+		t.Helper()
+		var p store.PoolItem
+		want(t, c.do("POST", path+"/pool", map[string]any{"song": song}, &p), 201)
+		return p.ID
+	}
+	expect := func(c *client, expected string) {
+		t.Helper()
+		var raw map[string]json.RawMessage
+		want(t, c.do("GET", path, nil, &raw), 200)
+		if got := string(raw["pool_knows"]); got != expected {
+			t.Fatalf("want %q got %q", expected, got)
+		}
+	}
+	for _, song := range w.wolf[:7] {
+		add(w.lars, song)
+	}
+	w.optIn(w.kees, true)
+	expect(w.kees, "") // no host opt-in and too short
+	add(w.lars, w.wolf[9])
+	expect(w.kees, "") // host opt-in required
+	w.optIn(w.lars, true)
+	expect(w.kees, `{"known":7,"of":8}`)
+	expect(w.kees, `{"known":7,"of":8}`)
+	expect(w.eva, "")                    // outside the pool
+	expect(w.lars, `{"known":8,"of":8}`) // the host sees their own list
+	if _, err := w.st.DB.Exec(`UPDATE members SET minor=1 WHERE display_name='Kees'`); err != nil {
+		t.Fatal(err)
+	}
+	expect(w.kees, "")
+	if _, err := w.st.DB.Exec(`UPDATE members SET minor=0 WHERE display_name='Kees'`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Kees suggests a song from his own opted-in band. Pending until approved.
+	var song int64
+	if err := w.st.DB.QueryRow(`SELECT id FROM songs WHERE workspace_id=? ORDER BY id LIMIT 1 OFFSET 7`, w.wsOf("Koperkapel")).Scan(&song); err != nil {
+		t.Fatal(err)
+	}
+	id := add(w.kees, song)
+	expect(w.kees, `{"known":7,"of":8}`)
+	want(t, w.lars.do("PUT", path+"/pool/"+itoa(id), map[string]bool{"added": true}, nil), 204)
+	expect(w.kees, "") // changed pool, first hour
+	// A different viewer with only a tunebook gets an independent result.
+	var tunes []store.TuneIn
+	for _, i := range []int{0, 3, 7} {
+		tunes = append(tunes, store.TuneIn{Title: wolfCovers[i][0], Artist: wolfCovers[i][1]})
+	}
+	if _, _, _, err := w.st.AddTunes(context.Background(), w.accts["Sanne"], tunes); err != nil {
+		t.Fatal(err)
+	}
+	expect(w.sanne, `{"known":3,"of":9}`)
+	// A fresh store sees the same limit right up to the exact hour.
+	var at int64
+	if err := w.st.DB.QueryRow(`SELECT at FROM jam_comparisons WHERE account_id=?`, w.accts["Kees"]).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	e := store.SceneEvent{ID: w.ev.ID, Kind: "jam", Band: w.wsOf("De Wolven")}
+	player := store.Member{Tier: store.TierLid, Account: w.accts["Kees"]}
+	pool, err := w.st.Pool(ctx, e, player.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.clock = time.Unix(at+3599, 0)
+	if got := w.st.JamKnows(ctx, e, player, pool); got != nil {
+		t.Fatalf("reopened too early: %+v", got)
+	}
+	w.clock = w.clock.Add(time.Second)
+	if got := w.st.JamKnows(ctx, e, player, pool); got == nil || got.Known != 8 || got.Of != 9 {
+		t.Fatalf("one hour later: %+v", got)
+	}
+	expect(w.kees, `{"known":8,"of":9}`)
+	w.optIn(w.kees, false)
+	expect(w.kees, "")
+	expect(w.sanne, "") // two matches once the guest band opts out
+	w.optIn(w.lars, false)
+	expect(w.lars, "")
+
+	_, body, _ := w.kees.raw("GET", "/api/account/export", nil, nil)
+	var limits []map[string]int64
+	raw := unzip(t, body)["jamvergelijkingen.json"]
+	if err := json.Unmarshal(raw, &limits); err != nil || len(limits) != 1 || len(limits[0]) != 2 || limits[0]["event_id"] != w.ev.ID || limits[0]["at"] != w.clock.Unix() {
+		t.Fatalf("private export of the limit: %s (%v)", raw, err)
+	}
+	want(t, w.kees.do("POST", "/api/account/delete", map[string]any{"confirm": "verwijderen", "orphan_ok": true}, nil), 200)
+	var n int
+	if err := w.st.DB.QueryRow(`SELECT count(*) FROM jam_comparisons WHERE account_id=?`, w.accts["Kees"]).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("limits left after deletion: %d (%v)", n, err)
+	}
+}
+
+func TestJamRepertoireMinPool(t *testing.T) {
+	w := newRepWorld(t)
+	w.optIn(w.lars, true)
+	ctx := context.Background()
+	viewer := w.larsM()
+	e := store.SceneEvent{ID: w.ev.ID, Kind: "jam", Band: viewer.Workspace.ID}
+	for _, song := range w.wolf[:7] {
+		if _, err := w.st.AddPool(ctx, e, e.Band, song, "", viewer, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pool, err := w.st.Pool(ctx, e, viewer.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.st.JamKnows(ctx, e, viewer, pool); got != nil {
+		t.Fatal("too few songs", got)
+	}
+	if _, err := w.st.AddPool(ctx, e, 0, 0, "Only a title", viewer, true); err != nil {
+		t.Fatal(err)
+	}
+	pool, err = w.st.Pool(ctx, e, viewer.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool[0].Original = true
+	if got := w.st.JamKnows(ctx, e, viewer, pool); got == nil || got.Known != 6 || got.Of != 8 {
+		t.Fatalf("originals and bare titles: %+v", got)
+	}
+}

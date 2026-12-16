@@ -125,6 +125,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		FROM invaller_optin o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE o.account_id = ?`, acct)
 	// Nummers die ik ken (repertoire.go): my own list. Never a comparison
 	// result: none is stored.
+	// A temporary rate limit, exported without the pool fingerprint.
+	q("jam_comparisons", `SELECT event_id, at FROM jam_comparisons WHERE account_id = ? ORDER BY at`, acct)
 	q("tunebook", `SELECT title, artist, created_at FROM tunebook WHERE account_id = ? ORDER BY id`, acct)
 	q("invaller_answers", `SELECT w.name AS band, q.kind, q.instrument, q.day, q.part, k.answer, k.answered_at, k.picked
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id WHERE k.account_id = ? ORDER BY k.id`, acct)
@@ -278,6 +280,9 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 		r.chapters_json, r.skips_json, r.source_id AS take_of, r.source_chapter AS take_chapter, r.for_aanhang, r.created_at
 		FROM recordings r LEFT JOIN members m ON m.id = r.uploaded_by
 		WHERE r.workspace_id = ? AND r.visibility = 'band' AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`)
+	q("recording_revisions", `SELECT h.recording_id,h.rev,coalesce(m.display_name,'') AS author,h.created_at,h.edit_json
+ FROM recording_revisions h JOIN recordings r ON r.id=h.recording_id LEFT JOIN members m ON m.id=h.author_id
+ WHERE r.workspace_id=? AND r.visibility='band' AND h.band=1 ORDER BY h.recording_id,h.rev`)
 	q("media", `SELECT x.id, x.name, x.kind, x.day, x.part, x.event_id, coalesce(m.display_name, '') AS uploaded_by, x.ext, x.mime, x.size, x.taken_at, x.width, x.height, x.duration
 		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' ORDER BY x.id`)
 	if err != nil {
@@ -400,6 +405,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM tunebook WHERE account_id = ?`,
 			`DELETE FROM tunebook_snap WHERE account_id = ?`,
 			`DELETE FROM tunebook_snap_at WHERE account_id = ?`,
+			`DELETE FROM jam_comparisons WHERE account_id = ?`,
 			`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
 			`DELETE FROM push_marks WHERE account_id = ?`,
 			`DELETE FROM sessions WHERE account_id = ?`,

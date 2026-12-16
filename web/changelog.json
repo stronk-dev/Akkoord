@@ -18,6 +18,24 @@
     ]
   },
   {
+    "id": "2026-12-16-jampool",
+    "date": "2026-12-16",
+    "title": "Hoeveel nummers ken je op de jam?",
+    "items": [
+      "Speel je mee bij een open jam? Bij Nummers zie je bijvoorbeeld ‘Je kent 7 van de 20’. Alleen jij ziet dat getal. Je bands en je eigen lijst Nummers die ik ken tellen mee.",
+      "De organiserende band zet dit aan via Bandinstellingen → Repertoire-overlap. Het getal verschijnt vanaf acht nummers en drie overeenkomsten. Wijzigt de lijst, dan kan het een uur duren voordat je het weer ziet."
+    ]
+  },
+  {
+    "id": "2026-12-16-opnamewijzigingen",
+    "date": "2026-12-16",
+    "title": "Hoor wat er in een opname is veranderd",
+    "items": [
+      "Kies Wijzigingen bekijken bij de opname of in de editor. Je ziet wie een grens verschoof, een stuk oversloeg of een liedje anders noemde. Met Voor en Na beluister je hetzelfde stukje zoals het toen en nu klinkt.",
+      "Zet één wijziging terug zonder de andere te verliezen. Met Klaar of Alles gezien werk je je eigen lijst bij. Als je het venster alleen sluit, kun je er later op terugkomen."
+    ]
+  },
+  {
     "id": "2026-12-16-verwerking",
     "date": "2026-12-16",
     "title": "Opnames verder verwerken na een herstart",

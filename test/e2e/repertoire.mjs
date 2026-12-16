@@ -1,13 +1,14 @@
 // Browser test of repertoire answers (DESIGN §10.12, UX §4y). Lars switches
-// on "Repertoire-overlap tonen bij invallers en het prikbord" in De Wolven's
+// on "Overlap tonen bij invallers, prikbord en jams" in De Wolven's
 // Bandinstellingen (off by default) and sees the band's own list in numbers.
 // Koperkapel (Kees) opts in too. Sanne (Uilen, no band list) pastes her own
-// "Nummers die ik ken" on the Muzikantkaart. Then the fraction shows in three
+// "Nummers die ik ken" on the Muzikantkaart. Then the fraction shows in four
 // places, and only the number: Kees in De Wolven's invaller results ("kent 9
 // van de 14", the gig's setlist; the two originals never match), Sanne's
 // reaction to De Wolven's Gezocht ("kent 6 van jullie 14"), and Kees's samen
 // spelen card after a jam ("kent 3 van jullie 11" for Sanne; nothing for
-// Dirk, who knows too little). No title leaves its band in any answer, and
+// Dirk, who knows too little). Each player at the jam can see only their
+// own match count for the pool. No title leaves its band in any answer, and
 // switching off removes it.
 // SHOTS=<dir>: screenshots at 1440 and 390 of the setting, the list and the
 // fraction in each place.
@@ -30,6 +31,10 @@ async function shots(p, name, el) {
     await p.size(w, h); await sleep(300);
     if (el) await p.ev(`const e=document.querySelector(${JSON.stringify(el)});if(e){e.scrollIntoView({block:'start'});let s=e.parentElement;while(s&&s.scrollHeight<=s.clientHeight+1)s=s.parentElement;(s||document.scrollingElement).scrollBy(0,-72)}`);
     await sleep(150);
+    if (name === 'jam') check(await p.ev(`return [...document.querySelectorAll('#scPool .scpool li')].every(row => {
+      const open = row.querySelector('[data-sc="open"]'), vote = row.querySelector('[data-sc="vote"]');
+      return open && vote && open.offsetTop === vote.offsetTop && vote.getBoundingClientRect().right <= innerWidth;
+    })`), `jam pool: open and vote stay aligned at ${w}px`);
     await p.shot(`${SHOTS}/repertoire-${name}-${w}.png`);
   }
   await p.size(1280, 900); await sleep(200);
@@ -66,6 +71,7 @@ try {
   check(await L.until(`return !!document.querySelector('#rpBand #rpOn')`), 'Bandinstellingen: the Repertoire-overlap section');
   check(await L.ev(`return !document.getElementById('rpOn').checked&&document.querySelector('#rpBand .rplead').textContent.includes('Standaard staat dit uit')`), 'off by default, and it says so');
   check(await L.ev(`const t=document.getElementById('rpBand').textContent;return t.includes('titel en artiest')&&t.includes('Nooit songteksten, akkoorden of grepen')&&t.includes('Eigen nummers')`), 'it says what is compared and what never is');
+  check(await L.ev(`return document.getElementById('rpOn').getAttribute('aria-label').includes('jams') && document.getElementById('rpBand').textContent.includes('een uur')`), 'the switch explains the jam comparison and its limit');
   check(!(await L.ev(`return !!document.getElementById('rpStat')`)), 'off: no numbers');
   await L.ev(`document.getElementById('rpOn').click()`);
   check(await toast(L, /Repertoire-overlap staat aan/), 'switch on: toast');
@@ -129,7 +135,22 @@ try {
     const r = await call(p, 'PUT', `/api/scene/events/${jam.id}/rsvp`, { category: 'meespelen', instrument: inst, show_name: true, rules: true });
     check(r.status === 200 && r.j.status === 'going', `setup: ${inst} played`, r);
   }
+  // The viewer's own overlap on a jam, independent of samen spelen below.
+  const path = `/api/scene/events/${jam.id}`;
+  for (const song of wolf.slice(0, 7)) await call(L, 'POST', path + '/pool', { song });
+  check(!(await call(K, 'GET', path)).j.pool_knows, 'seven songs: no pool comparison yet');
+  await call(L, 'POST', path + '/pool', { song: wolf[9] });
+  const page = (await call(K, 'GET', path)).j;
+  check(JSON.stringify(page.pool_knows) === '{"known":7,"of":8}', 'jam pool: only the count for the signed-in player', page.pool_knows);
+  check(!(await call(D, 'GET', path)).j.pool_knows, 'jam pool: no fraction for Dirk below the threshold');
+  const vote = await call(K, 'POST', path + '/votes', { pool: page.pool[0].id, on: true });
+  check(vote.status === 204, 'voting keeps the same pool', vote);
   await K.go(`/scene/${jam.id}`);
+  check(await K.until(`return document.querySelector('#scPool .scmine')?.textContent.trim()==='Je kent 7 van de 8'`), 'jam pool: Je kent 7 van de 8 after a vote');
+  await shots(K, 'jam', '#scPool');
+  await call(L, 'POST', path + '/pool', { song: wolf[8] });
+  check(!(await call(K, 'GET', path)).j.pool_knows, 'the pool changed: no second comparison in the first hour');
+  check((await call(L, 'GET', path)).j.pool_knows?.known === 9, 'the host sees only their own fraction and has a separate limit');
   const srow = name => `[...document.querySelectorAll('#scSamen .smrow')].find(r=>r.querySelector('.smwho b')?.textContent===${JSON.stringify(name)})`;
   check(await K.until(`return ${srow('Sanne')}?.querySelector('.rphint')?.textContent==='kent 3 van jullie 11'`), 'samen spelen: Sanne "kent 3 van jullie 11"', await K.ev(`return document.getElementById('scSamen')?.textContent`));
   check(await K.ev(`return !!${srow('Dirk')}&&!${srow('Dirk')}.querySelector('.rphint')`), 'samen spelen: below the threshold, nothing for Dirk (not "0")');
@@ -141,6 +162,7 @@ try {
   await L.ev(`document.getElementById('rpOn').click()`);
   check(await toast(L, /staat uit/), 'Lars switches it off');
   check(!(await call(L, 'GET', `/api/planner/events/${ev.id}/invaller`)).t.includes('knows'), 'off: no fraction in the invaller results');
+  check(!(await call(L, 'GET', path)).j.pool_knows, 'off: no fraction in the jam');
   check(sql(`SELECT count(*) FROM repertoire_band WHERE workspace_id = (SELECT id FROM workspaces WHERE name = 'De Wolven')`) === '0', "off: De Wolven's snapshot is gone");
   finish();
 } catch (e) { finish(e) }

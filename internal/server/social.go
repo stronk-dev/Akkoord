@@ -326,6 +326,9 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			pool = kept
 		}
 		out["pool"] = pool
+		if k := s.st.JamKnows(ctx, e, m, pool); k != nil {
+			out["pool_knows"] = k
+		}
 		if lu, err := s.st.Lineup(ctx, e); err == nil {
 			out["lineup"] = lu
 		}
