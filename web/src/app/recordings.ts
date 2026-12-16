@@ -1406,6 +1406,7 @@ function bind() {
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
+  $('rClose').onclick = () => $('rBack').click();
   const m = $('rMain');
   m.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
@@ -1936,7 +1937,9 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
 const CSS = `${EDITION_CSS}
 #vRec{display:none}#vRec.active{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:0}
 #vRec.active>.recm{display:none}
-#vRec{position:relative}#rLibShow,#vRec>.vgrip{display:none}
+#vRec{position:relative}#rLibShow,#vRec>.vgrip,#rClose{display:none}
+#vRec.has-rec #rClose{display:inline-flex;align-items:center;justify-content:center;position:sticky;top:8px;float:right;z-index:6;margin:0 0 -40px 8px;min-width:36px;min-height:36px;border-radius:9px;background:var(--bg)}
+#vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:48px}
 /* Open next to the library on desktop and tablet: a divider sets the library's width (kept per device), the library can
    hide (also next to the editor, which then opens in the detail column); a page of its own on a phone. */
 @media (min-width:701px){
@@ -1982,7 +1985,7 @@ const CSS = `${EDITION_CSS}
   .rnight:not(.rec-open) .rn-body{display:none}
   .rn-bar .rn-pick{flex-basis:100%}
 }
-@media (max-width:700px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
+@media (max-width:700px){#vRec.has-rec #rClose{display:none!important}#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
 .rbar .rfav .avs{margin-left:4px}
@@ -2151,8 +2154,8 @@ const studioHost = {
 export function initRecordings() {
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
-    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="De bibliotheek weer tonen">${icon('sidebar')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
-    <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
+    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="Bibliotheek uitklappen">${icon('right')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
+    <section class="recm" aria-label="Opname"><button id="rClose" class="sm" aria-label="Sluiten" data-tip="Sluiten (Esc): terug naar alle opnames">${icon('x')}</button><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
   document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initLibrary($('rLib'), {
     open: r => openRow(r),

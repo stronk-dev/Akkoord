@@ -241,19 +241,20 @@ async function loadArchive(more = false) {
 // ---------- drawing ----------
 function topHtml() {
   return `<div class="rl-top">
-      <h2 class="rl-h"><button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek verbergen" aria-expanded="true" aria-controls="rLib" data-tip="De bibliotheek verbergen: de opname of de editor krijgt de hele breedte">${icon('sidebar')}</button>Opnames <span class="small" id="rlCount"></span></h2>
+      <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
+      <button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek inklappen" aria-expanded="true" aria-controls="rLib" data-tip="Bibliotheek inklappen: de sessie krijgt de hele breedte">${icon('left')}</button>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoeken: liedje, titel, markering, opmerking" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
       <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm${m === 'bronnen' ? ' fullonly' : ''}" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       <div class="seg rl-view" role="group" aria-label="Weergave">${viewBtns()}</div>
       <label class="small rl-grp">Groeperen <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>per sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>per liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>niet</option></select></label>
-      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')} Filters<b id="rlFiltN"></b></button>
-      <button class="pri fullonly" id="rNew">${icon('upload')} Opname toevoegen</button>
+      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="Filters" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')}<span class="lbl"> Filters</span><b id="rlFiltN"></b></button>
+      <button class="pri fullonly" id="rNew" aria-label="Opname toevoegen">${icon('upload')}<span class="lbl"> Opname toevoegen</span></button>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="Filters">${filtersHtml()}</div>`;
 }
 function viewBtns() {
   const dis = o.group !== 'sessie' ? ' disabled data-tip="Raster: alleen per sessie"' : '';
-  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')} Rijen</button><button class="sm" data-view="grid" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')} Raster</button>`;
+  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" aria-label="Rijen" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')}<span class="lbl"> Rijen</span></button><button class="sm" data-view="grid" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')}<span class="lbl"> Raster</span></button>`;
 }
 function filtersHtml() {
   const songs = host.songs(), sets = host.sets(), ms = host.members();
@@ -813,7 +814,12 @@ body.has-recmini .rl-body{padding-bottom:110px}
 #vRec.has-rec .rl-row .c-ctx,#vRec.has-rec .rl-row .c-who,#vRec.has-rec .rl-row .c-flags,#vRec.has-rec .rl-part{display:none}
 #vRec.has-rec .rl-filters,#vRec.has-rec .rl-grp{display:none}
 #vRec.has-rec .rlib.rl-fopen .rl-filters{display:flex}
-#vRec.has-rec .rl-q{flex-basis:100%;max-width:none;order:5}
+#vRec.has-rec .rl-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new hide" "mode mode mode" "q view filt";gap:8px;align-items:center;padding:10px 12px 8px}
+#vRec.has-rec .rl-h{grid-area:h;margin:0;font-size:18px}#vRec.has-rec #rNew{grid-area:new;justify-self:end;min-height:32px;padding:0 9px}#vRec.has-rec #rlHide{grid-area:hide}
+#vRec.has-rec .rmode{grid-area:mode;display:flex}#vRec.has-rec .rmode button{flex:1}
+#vRec.has-rec .rl-q{grid-area:q;max-width:none}#vRec.has-rec .rl-view{grid-area:view;justify-self:end}#vRec.has-rec .rl-fb{grid-area:filt}
+#vRec.has-rec .rl-top .lbl{display:none}
+.rl-hide{border:0;background:none;color:var(--mut);min-width:32px;min-height:32px;justify-content:center;align-items:center;align-self:center}.rl-hide:hover{color:var(--ink);background:var(--card)}
 #vRec.has-rec .rl-sa .lbl{display:none}
 #vRec.has-rec .rl-sh{grid-template-columns:14px minmax(0,1fr);align-items:start}#vRec.has-rec .rl-sh .rl-chev{margin-top:3px}#vRec.has-rec .rl-sa{grid-column:2;flex-wrap:wrap}
 #vRec.has-rec .rl-sm,#vRec.has-rec .rl-rm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
