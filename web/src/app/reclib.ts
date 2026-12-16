@@ -30,6 +30,7 @@
 
 import { esc, api, load, store, app, toast } from './core.ts';
 import { icon } from './icons.ts';
+import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 
@@ -370,7 +371,7 @@ function soonHtml(g: LibGroup, k: string) {
 }
 function sessActions(g: LibGroup, k: string) {
   const ed = (g.recordings ?? []).find(r => r.edit);
-  return (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
+  return (k.startsWith('n') ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
     + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" aria-label="Bewerken" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : '')
     + (k.startsWith('n') ? g.archived
       ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="Terughalen" data-tip="Uit het archief halen: de takes staan weer bij hun liedjes">${icon('undo')}<span class="lbl"> Terughalen</span></button>`
@@ -447,7 +448,7 @@ function cardHtml(k: string, cur: { id: number; night: string }) {
   if (!g) return '';
   const ctx = [PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ');
   return `<div class="rl-card${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" role="treeitem" tabindex="-1" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" data-card="1" aria-label="${esc(nightTitle(g))}">
-    <div class="rl-cover" data-cover aria-hidden="true">${icon('image')}</div>
+    <div class="rl-cover" data-cover aria-hidden="true">${coverHtml(k)}</div>
     <div class="rl-cb"><span class="rl-stt"><b>${esc(fmtLong(g.day ?? ''))}</b>${sessBadges(g)}</span>${ctx ? `<span class="small">${esc(ctx)}</span>` : ''}<span class="small rl-sm">${esc(sessMeta(g, k))}</span>${soonHtml(g, k)}</div>
     <div class="rl-ca">${sessActions(g, k)}</div>
   </div>`;
@@ -697,7 +698,7 @@ export async function loadNight(key: string): Promise<Night | null> {
 export function nightHtml(n: Night, cur: number): string {
   const g = n.g;
   return `<div class="rhead rl-night" data-key="${esc(n.key)}">
-      <div class="rl-cover big" data-cover aria-hidden="true">${icon('image')}</div>
+      <div class="rl-cover big" data-cover aria-hidden="true">${coverHtml(n.key)}</div>
       <h2>${esc(nightTitle(g))}</h2>
       <p class="small">${esc(sessMeta(g, n.key))} ${sessBadges(g)}</p>${soonHtml(g, n.key)}
       <div class="row rbar">${sessActions(g, n.key).replace(/<span class="lbl">/g, '<span>')}</div>
