@@ -37,6 +37,7 @@ web/src/app/core.ts             ALL
 web/src/app/main.ts             ALL
 web/src/app/icons.ts            ALL
 web/src/app/live.ts             ALL
+web/src/app/presencepure.ts     ALL
 web/src/app/avatar.ts           ALL
 web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
@@ -280,7 +281,7 @@ internal/store/notices.go       social bands recordings songrecs jam pleinen
 internal/server/trust.go        trust social
 internal/store/trust.go         trust social
 web/src/app/report.ts           trust social
-web/src/app/privacy.ts          trust
+web/src/app/privacy.ts          trust songs
 test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----

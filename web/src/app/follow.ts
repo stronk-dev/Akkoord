@@ -15,6 +15,7 @@ import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, manualClock, youtubeSource, spotifySource, type Source, type EmbedProblem } from './player.ts';
 import { songReference } from './recordings.ts';
+import { setDoing } from './live.ts';
 
 export interface Shown { key: string; body: string; editable: boolean; song?: number } // song: the band song's id (for its reference take)
 export interface FollowHooks {
@@ -171,6 +172,7 @@ function tick() {
   const mi = tl.findIndex(x => !x.timed);
   $('dkMark').textContent = mi >= 0 ? tl[mi].name : '';
   const p = playing() || busy;
+  setDoing('play', playing()); // presence: "Anna speelt mee"
   const pb = $('dkPlay');
   if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : 'Afspelen') }
 }
@@ -364,7 +366,7 @@ export async function playLink(url: string) {
 }
 export function closeDock() {
   if (!dock) return;
-  stopAll(); clearInterval(timer); watch.disconnect();
+  stopAll(); clearInterval(timer); watch.disconnect(); setDoing('play', false);
   dock.remove(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;

@@ -74,8 +74,9 @@ akkoord-mascot{display:inline-block;width:64px}
 #net:not([hidden])+#who{margin-left:0}
 #here{margin-left:auto;display:flex;gap:4px;margin-right:6px}
 #here[hidden]{display:none}
-#here:not([hidden])~#who,#net:not([hidden])~#here{margin-left:0}
-#here .hdot{display:inline-flex;border-radius:50%;border:2px solid transparent}
+#here:not([hidden])~:is(#who,#srchBtn,#admBtn,#noticeBtn),#net:not([hidden])~#here{margin-left:0}
+#here .hdot{display:inline-flex;border-radius:50%;border:2px solid transparent;background:none;padding:0;min-height:0;cursor:pointer}
+#here .hdot:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 #here .hdot.same{border-color:var(--acc)}
 #logo{flex:none}#who{min-width:0}#whoBtn{min-width:0}.whot{min-width:0}.whot>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:520px){#here .hdot:nth-child(n+4){display:none}#here{gap:0}#here .hdot+.hdot{margin-left:-9px}.top{gap:8px}.top h1{display:none}}
@@ -417,6 +418,7 @@ body>.pop:is(.wide,.cvpop,.smenu,.linkpop,.ctx){max-width:min(var(--pop-max,100v
 .ctx .mi-r .ic{width:14px;height:14px}.ctx button.on .mi-r .ic{color:var(--accent-text)}
 .ctx kbd{font:inherit;font-size:11px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:5px;padding:0 5px;line-height:17px;background:var(--bg);color:var(--mut)}
 .ctx .mi-b{background:var(--acc);color:#fff;border-radius:9px;min-width:18px;padding:0 5px;line-height:17px;text-align:center;font-weight:600;font-size:11px}
+.ctx .ctxi{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;align-items:center;padding:6px 8px;min-height:32px;font-size:13px;font-weight:500;color:var(--ink)}
 .ctx hr{border:0;border-top:1px solid var(--line);margin:3px 2px}.ctx .ctxh{font-size:11px;color:var(--mut);padding:5px 8px 2px;font-weight:600}
 /* One small modal (core.ts modal): a bottom sheet on a phone. */
 dialog.dlg{position:fixed;inset:0;margin:auto;width:min(440px,calc(var(--safe-w) - 24px));max-width:none;max-height:calc(var(--safe-h) - 24px);overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
@@ -483,6 +485,7 @@ textarea#src:focus-visible{outline:none}
 .banner{background:var(--acc);color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .banner button{background:#fff;color:#141210;border-color:#fff}.banner button+button{background:transparent;color:#fff}
 .note{background:var(--card);padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.note.coedit:not([hidden]){display:flex;gap:8px;align-items:center}.note.coedit .ic{flex:none;width:16px;height:16px;color:var(--acc)}
 
 /* ---- planner ---- */
 #vPlan{overflow:auto;width:100%}
@@ -1085,6 +1088,7 @@ body:is([data-tier=aanhang],[data-tier=wacht]) .fullonly{display:none!important}
       </div>
       <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>
       <div class="note" id="histNote" hidden></div>
+      <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Klik er een om een andere te kiezen; onder Bewerken → Grepen zie je ook de afwijkingen per sectie."></div>
       <div class="sbody">
         <div class="left">
