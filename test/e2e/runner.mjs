@@ -31,7 +31,7 @@ process.chdir(ROOT);
 const JOBS = {
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
-  play:           { est: 10,  setup: () => [] },
+  play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },
   recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },
@@ -56,6 +56,7 @@ const JOBS = {
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
   player:         { est: 45,  setup: c => [c.newBand('Spelerband')] },
   nightpage:      { est: 40,  setup: c => [c.newBand('Nachtband'), c.direct(1)] },
+  signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // A fresh server: no admin yet; pauses and the access mode stay here.

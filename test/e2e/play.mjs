@@ -1,9 +1,9 @@
 // Browser test of play-along: timed sections on the sheet, the dock with a
 // local (generated, silent) audio file, seeking and section follow, Markeer,
 // the metronome clock and stage follow. No network: nothing third-party loads.
-// usage: node test/e2e/play.mjs <baseURL>
+// usage: node test/e2e/play.mjs <baseURL> <invite>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE] = process.argv.slice(2);
+const [BASE, INV] = process.argv.slice(2);
 
 const SONG = `Title: Meespelen
 Tempo: 120
@@ -29,6 +29,10 @@ try {
   const tap = sel => A.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)}).click()`, userGesture: true });
   const now = () => A.ev(`return [...document.querySelectorAll('#pages .ak-now')].map(e=>e.dataset.seq).join(',')`);
 
+  await A.join(INV, 'Anna'); // Liedjes needs a band (signed out it is a skeleton)
+  // This script is about the manual clock: embedded players off (Instellingen).
+  await A.go('/ik/instellingen'); await A.until(`return document.querySelector('[data-set=embeds][data-v=false]')`); await A.click('[data-set=embeds][data-v=false]');
+  await A.until(`return (await (await fetch('/api/me/settings')).json()).settings?.embeds===false`);
   await A.go('/liedjes');
   await A.ev(`const t=document.getElementById('src');t.value=${JSON.stringify(SONG)};t.dispatchEvent(new Event('input'))`);
   await A.until(`return document.querySelectorAll('#pages .ak-sh').length===4`);

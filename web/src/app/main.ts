@@ -3,7 +3,9 @@
 import '../../brand/akkoord-mascot.js';
 import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
-import { drawLogin, koppelLink } from './login.ts';
+import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
+import { showLanding, hideLanding } from './landing.ts';
+import { skeletonHtml, shapeFor, SKELETON_CSS } from './skeleton.ts';
 import { initSongs, showSongs } from './songs.ts';
 import { fillIcons, icon } from './icons.ts';
 import { initOffline, noteNet } from './offline.ts';
@@ -63,13 +65,23 @@ async function route() {
     v = tv;
     if (v !== 'wacht') { history.replaceState(null, '', '/' + v); id = null; batch = 0; edit = false }
   }
-  for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', k === v);
+  if (landing()) { // signed out at /: the landing page, not the app
+    for (const el of [...Object.values(VIEWS), 'vSkel']) $(el).classList.remove('active');
+    closeInspector(); leaveEditor(false);
+    showLanding(openLogin); drawLogin();
+    return;
+  }
+  hideLanding();
+  const skel = gated();
+  for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', !skel && k === v);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   $('railMore').classList.toggle('on', ['oefenen','overleg','grepen','band'].includes(v));
   closeInspector();
+  if (skel) { skeleton(v); return }
+  $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
   if (v === 'liedjes') await showSongs(id);
   if (v === 'setlijsten') await showSets(id);
   if (v === 'planner') await showPlanner(month);
@@ -84,7 +96,20 @@ async function route() {
   if (v === 'agenda') await showAgenda();
   if (v === 'wacht') await showWait();
   if (v === 'beheer') await showBeheer();
-  if (v === 'aanvragen') { drawLogin(); await showAanvraag() } // the Inloggen card steps aside here
+  if (v === 'aanvragen') await showAanvraag(); // a full page: no Inloggen dialog over it
+}
+
+// Signed out on a band page: the page's shape in grey blocks under the
+// Inloggen dialog (login.ts). No show*(): nothing of the band is fetched.
+let skelCss = false;
+function skeleton(v: View) {
+  if (!skelCss) { skelCss = true; const s = document.createElement('style'); s.textContent = SKELETON_CSS; document.head.append(s) }
+  leaveEditor(false);
+  const el = $('vSkel');
+  el.innerHTML = skeletonHtml(v);
+  el.classList.add('active');
+  document.title = shapeFor(v).title + ' · Akkoord';
+  drawLogin();
 }
 
 function drawWho() {
@@ -267,7 +292,7 @@ initNowPlaying();
 on('me', drawWho);
 // The band's name or logo changed: the chip (and the list of bands) follows.
 on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });
-on('me', drawLogin);
+on('me', () => { drawLogin(); if (gated() && document.body.dataset.ready && !$('vSkel').classList.contains('active')) route() });
 addEventListener('popstate', drawLogin);
 on('profile', drawWho);
 // Your picture in the header opens the Ik menu (click, right click or long press).

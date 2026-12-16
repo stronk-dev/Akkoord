@@ -71,19 +71,21 @@ test/e2e/menus.mjs              bands
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
-web/src/app/login.ts            band bands signin admin
+web/src/app/login.ts            band bands signin admin signedout
+web/src/app/skeleton.ts         signedout
+web/src/app/landing.ts          signedout
 web/src/app/passkey.ts          signin
 web/src/app/qr.ts               signin bands
 web/src/app/security.ts         signin bands admin
 web/src/app/pow.ts              admin bands
-web/src/app/aanvraag.ts         admin bands
-web/src/app/account.ts          bands signin admin band
+web/src/app/aanvraag.ts         admin bands signedout
+web/src/app/account.ts          bands signin admin band signedout
 web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
 web/src/app/band.ts             band bands tiers social played admin signin
-web/src/app/ik.ts               band bands offline embed signin admin
+web/src/app/ik.ts               band bands offline embed signin admin signedout
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands

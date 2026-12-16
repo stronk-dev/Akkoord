@@ -215,14 +215,14 @@ try {
   const code = await A.until(`return document.getElementById('devCode')?.textContent`);
   check(/^[2-9A-HJKMNP-TW-Z]{4}-[2-9A-HJKMNP-TW-Z]{4}$/.test(code), 'device code: short, grouped, unambiguous', code);
   const E = await page();
-  await E.go('/');
+  await E.go('/liedjes');
   check(await E.until(`return !document.getElementById('loginCard')?.hidden&&!!document.getElementById('loginCode')`), 'signed out: the Inloggen card is there');
   await E.type('#loginCode', code.toLowerCase().replace('-', ' '));
   await E.ev(`document.getElementById('loginForm').requestSubmit()`);
   check(await E.until(`return location.pathname.startsWith('/b/')&&document.body.dataset.ready==='1'&&(await (await fetch('/api/me')).json()).name==='Anna'`, 10000), 'code login: typed lower case with a space, signed in as Anna', await path(E));
   // Used once.
   const F = await page();
-  await F.go('/');
+  await F.go('/liedjes');
   await F.type('#loginCode', code); await F.ev(`document.getElementById('loginForm').requestSubmit()`);
   check(await F.until(`return document.getElementById('loginMsg')?.textContent.includes('klopt niet')`), 'code login: a used code is refused', await F.ev(`return document.getElementById('loginMsg')?.textContent`));
   // Expired.
@@ -235,7 +235,7 @@ try {
 
   // ---------- the other way round: this device shows a code ----------
   const G = await page();
-  await G.go('/');
+  await G.go('/liedjes');
   await G.ev(`document.querySelector('#loginCard [data-l=pair]').click()`);
   const shown = await G.until(`return document.getElementById('pairCode')?.textContent`);
   check(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(shown) && await G.ev(`return !!document.querySelector('.pairQr svg path')`), 'pairing: code and QR shown', shown);
@@ -270,7 +270,7 @@ try {
 
   // ---------- the rate limit (last) ----------
   const H = await page();
-  await H.go('/');
+  await H.go('/liedjes');
   let msg = '';
   // The limit counts failures per IP per clock minute: start well inside one, so the
   // guesses do not straddle the turn (that reset the count and made this flaky).
