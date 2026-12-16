@@ -21,7 +21,7 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
+import { $, esc, api, app, owner, toast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -1617,7 +1617,7 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'cplay': seek(ch.start); if (!P.isPlaying()) P.play(); break;
     case 'edit': if (!c.read_only) enterEditor(); break;
     case 'ref': {
-      const song = takeSong(c);
+      const song = takeSong(c), was = refs.find(x => x.song === song);
       const r = c.reference ? await api('DELETE', `/api/recordings/refs?song=${song}`) : await api<SongRef>('PUT', '/api/recordings/refs', { song, recording: c.id });
       if (!r.ok) { toast(r.status === 403 ? 'Alleen bandleden kiezen de referentie.' : 'Dat lukte niet.'); return }
       refs = refs.filter(x => x.song !== song);
@@ -1625,7 +1625,14 @@ async function action(b: HTMLElement, a: string, i: number) {
       for (const x of list) x.reference = refs.some(y => y.recording === x.id);
       c.reference = !c.reference;
       libChanged(); // the song's other take may have been the reference
-      toast(c.reference ? `De referentie voor ${songTitle(song) || 'dit liedje'}: de band speelt en luistert hiermee.` : 'Geen referentie meer voor dit liedje.', 4000, c.reference ? 'nod' : undefined);
+      // Undo puts back whatever was the reference before (or none).
+      undoToast(c.reference ? `De referentie voor ${songTitle(song) || 'dit liedje'}, voor de band: de band speelt en luistert hiermee.` : 'Geen referentie meer voor dit liedje, voor de band.', async () => {
+        const u = was ? await api<SongRef>('PUT', '/api/recordings/refs', { song, recording: was.recording }) : await api('DELETE', `/api/recordings/refs?song=${song}`);
+        if (!u.ok) { toast('Ongedaan maken lukte niet.', 5000, 'shake'); return }
+        refs = [...refs.filter(x => x.song !== song), ...(was ? [u.j as SongRef] : [])];
+        for (const x of list) x.reference = refs.some(y => y.recording === x.id);
+        libChanged(); drawList(); drawMain(); toast('Ongedaan gemaakt.', 2500);
+      }, 8000, c.reference ? 'nod' : undefined);
       drawList(); drawMain(); break;
     }
     case 'xshare': await shareToSpace(b, c); break;

@@ -140,8 +140,8 @@ internal/store/datarights.go    datarights admin
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights tracksplay gig history
-web/src/app/editor.ts           songs align anchor chords player
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player rights tracksplay gig history editview
+web/src/app/editor.ts           songs align anchor chords player editview
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
@@ -161,7 +161,7 @@ web/src/app/trackplay.ts        tracksplay
 web/src/music/stems.ts          tracksplay play embed
 web/src/app/player.ts           play embed tracksplay
 web/src/app/metronome.ts        play practice
-web/src/app/setlists.ts         songs practice review played recordings songrecs
+web/src/app/setlists.ts         songs practice review played recordings songrecs editview
 web/src/app/sethints.ts         songs played gig
 web/src/app/practice.ts         practice reeks
 web/src/app/reeks.ts            reeks practice
@@ -170,10 +170,11 @@ web/src/app/search.ts           search
 web/src/app/played.ts           played songs rights
 web/src/app/playlog.ts          played songs
 web/src/app/stats.ts            played songs rights
-internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history
-internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands history
+internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history editview
+internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands history editview
 internal/server/sheets.go       band chords reeks practice tiers history
 internal/store/sheets.go        band chords reeks practice tiers history
+internal/store/songviews.go     editview songs
 internal/server/chordsearch.go  chords
 internal/catalog/**             chords
 internal/server/ink.go          songs
@@ -183,7 +184,7 @@ internal/store/lineup.go        lineup tiers
 web/src/app/lineup.ts           lineup
 internal/server/scat.go         songs review
 internal/scat/**                songs review
-internal/server/setlists.go     songs practice review played recordings tiers songrecs
+internal/server/setlists.go     songs practice review played recordings tiers songrecs editview
 internal/store/setlists.go      songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
@@ -230,7 +231,7 @@ internal/server/gig.go          gig availability
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
-web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks
+web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks
 web/src/app/tracks.ts           tracks recordings songrecs nightpage
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
@@ -284,7 +285,7 @@ internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social

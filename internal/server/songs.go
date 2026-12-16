@@ -255,3 +255,62 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, songOut(d))
 }
+
+// getMyView: the member's own view of a song (Bekijken): {semis, capo}.
+func (s *server) getMyView(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	v, err := s.st.MySongView(r.Context(), m.Workspace.ID, m.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// putMyView stores the member's own view of a song; {semis: 0} clears it.
+// Nobody else sees it and the song itself never changes.
+func (s *server) putMyView(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req store.SongView
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Semis < -11 || req.Semis > 11 || (req.Capo != nil && (*req.Capo < 0 || *req.Capo > 12)) {
+		writeErr(w, http.StatusBadRequest, "semis -11..11, capo 0..12")
+		return
+	}
+	req.Song = 0
+	m := member(r)
+	err := s.st.SetMySongView(r.Context(), m.Workspace.ID, m.ID, id, req)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+// listMyViews: all of the member's song views in this band (setlists add them on stage).
+func (s *server) listMyViews(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out, err := s.st.MySongViews(r.Context(), m.Workspace.ID, m.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}

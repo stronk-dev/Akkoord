@@ -46,12 +46,20 @@ let ac: { items: string[]; i: number; moved: boolean; from: number; to: number }
 let hoverT = 0, hoverKey = '';
 
 // ---------- highlight ----------
+// Proberen (docs/EDITING.md): the text before a tried change. Changed chords
+// (and other changed lines) are marked against it until it is cleared.
+let diffBase: string[] | null = null;
+export function setDiff(before: string | null) { diffBase = before === null ? null : before.split('\n'); highlight() }
 export function highlight() {
   if (!ta) return;
   const lines = ta.value.split('\n');
   kinds = lineKinds(ta.value);
   pairs = pairRows(ta.value);
-  hl.innerHTML = lines.map((l, i) => pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' }, i)).join('\n') + '\n ';
+  const changed = (l: string, i: number) => !!diffBase && diffBase[i] !== l && kinds[i]?.kind !== 'chord';
+  hl.innerHTML = lines.map((l, i) => {
+    const h = pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' }, i);
+    return changed(l, i) ? `<span class="h-dif">${h}</span>` : h;
+  }).join('\n') + '\n ';
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
@@ -89,10 +97,12 @@ function lineHtml(l: string, k: LineKind, row = -1): string {
       return `<span class="h-k${k.known ? '' : ' h-x'}">${esc(l.slice(0, c))}</span><span class="h-v">${esc(l.slice(c))}</span>`;
     }
     case 'chord': {
-      let out = '', at = 0;
+      let out = '', at = 0, ci = 0;
+      const old = diffBase && row >= 0 && diffBase[row] !== l ? tokenize(diffBase[row] ?? '').filter(t => t.chord).map(t => t.text) : null;
       for (const [i, t] of tokenize(l).entries()) {
         out += esc(l.slice(at, t.col));
-        out += t.chord ? `<span class="h-c${t.text.replace(/^\|+|\|+$/g, '') === active ? ' h-on' : ''}">${esc(t.text)}</span>`
+        const dif = t.chord && old && old[ci++] !== t.text ? ' h-dif' : '';
+        out += t.chord ? `<span class="h-c${t.text.replace(/^\|+|\|+$/g, '') === active ? ' h-on' : ''}${dif}">${esc(t.text)}</span>`
           : isBarMark(t.text) ? `<span class="h-b${hotCls(row, i)}">${esc(t.text)}</span>` : esc(t.text);
         at = t.col + t.text.length;
       }
@@ -185,6 +195,8 @@ function onPopClick(e: MouseEvent) {
 // ---------- edits (through the undo stack where possible) ----------
 let nativeLast = false; // the last edit went into the textarea's own undo history
 function replaceRange(from: number, to: number, text: string, caret = from + text.length) {
+  // Paused (an old version, another key just for you, or a try-out): no edits from the toolbar either.
+  if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
   ta.focus(); ta.setSelectionRange(from, to);
   // execCommand types into whatever has focus: only use it when the textarea really has it (it may be hidden).
   nativeLast = document.activeElement === ta && !!document.execCommand?.('insertText', false, text);

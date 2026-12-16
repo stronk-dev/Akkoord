@@ -84,8 +84,8 @@ try {
   check(await A.until(`return document.getElementById('src').value===${JSON.stringify(BODY)} && !document.getElementById('src').readOnly && document.getElementById('histNote').hidden`), 'the editor shows the restored version');
 
   // Undo: a new revision with the text and grips from before.
-  check(await A.until(`const t=document.getElementById('undoToast');return t && !t.hidden && !!t.querySelector('[data-undo]')`), 'an undo toast');
-  await A.click('#undoToast [data-undo]');
+  check(await A.until(`const t=document.getElementById('toast');return t && !t.hidden && !!t.querySelector('button.undo')`), 'an undo toast');
+  await A.click('#toast button.undo');
   d = await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.body===${JSON.stringify(CHANGED)}&&d`);
   check(d && cFrets(d) === second, 'undo brings back the text and grips from before the restore', d && { body: d.body, c: cFrets(d) });
   r = await revs(A, id);
