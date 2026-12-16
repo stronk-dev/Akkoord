@@ -72,7 +72,30 @@ export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroni
   await load();
   if (tt === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
   await lineupPane();
-  if (section && open()) { document.getElementById(section)?.scrollIntoView({ block: 'start' }); section = '' }
+  if (section && open()) { toSection(section); section = '' }
+}
+
+/** Scroll the Band view to a section once it has content, and again while
+ *  the page above it still settles (the band page, the gallery) for about a
+ *  second, unless the person scrolls themselves. */
+function toSection(id: string) {
+  const v = $('vBand'), el = document.getElementById(id);
+  if (!el) return;
+  let mine = false, last = -1;
+  const stop = () => { mine = true };
+  const opts = { passive: true, once: true } as const;
+  for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown']) v.addEventListener(t, stop, opts);
+  const go = () => {
+    if (mine || !open() || el.hidden) return;
+    const top = el.getBoundingClientRect().top - v.getBoundingClientRect().top;
+    if (Math.abs(top) > 2 && top !== last) { el.scrollIntoView({ block: 'start' }); last = el.getBoundingClientRect().top - v.getBoundingClientRect().top }
+  };
+  const ro = new ResizeObserver(go);
+  ro.observe($('bBand'));
+  go();
+  const t0 = performance.now();
+  const tick = () => { go(); if (!mine && performance.now() - t0 < 1200) requestAnimationFrame(tick); else { ro.disconnect(); for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown']) v.removeEventListener(t, stop) } };
+  requestAnimationFrame(tick);
 }
 
 const KRON_SHOWN = 8; // Profiel shows the latest entries of the Kroniek, Alles tonen the rest
