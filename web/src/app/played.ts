@@ -103,8 +103,7 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
   let entry = src.entry;
   if (event) {
     const r = await api<Played[]>('GET', `/api/played?event=${event.id}`, undefined, true);
-    if (!r.ok) { toast('Het logboek is niet bereikbaar. Probeer het opnieuw.'); return }
-    entry = r.j[0];
+    entry = r.ok ? r.j[0] : undefined;
   }
   const base = { plan, setName: setlist?.name ?? '' };
   draft = entry ? fromEntry(entry, base) : {

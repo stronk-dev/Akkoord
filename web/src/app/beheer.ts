@@ -68,7 +68,6 @@ const CSS = `
 .admheading{display:grid;gap:4px}
 .admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
 .admwrap button.sm{min-height:38px;padding-inline:12px}
-.admSelect{display:none}
 .admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:1.75fr 1.15fr 1.15fr .8fr .85fr 1fr .85fr 1.95fr .95fr;gap:5px}
 .admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -147,9 +146,7 @@ const CSS = `
 @container admin (max-width:660px){
   .admwrap{padding:12px;gap:12px}
   .admwrap h2{font-size:19px}
-  .admtabs{display:none}
-  .admSelect{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
-  .admSelect select{width:100%;font-size:16px}
+  .admtabs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .admtabs button{font-size:13px;padding-inline:3px}
   .admwrap>section,#admBody>section,.admcard{padding:12px}
   .admwrap button.sm,.admwrap :is(select,input:not([type=checkbox],[type=radio])){min-height:42px}
@@ -200,8 +197,6 @@ let ov: Overview | null = null;
 
 export async function showBeheer() {
   style();
-  const requested = new URLSearchParams(location.search).get('tab');
-  tab = TABS.find(([key]) => requested === key)?.[0] ?? 'algemeen';
   document.title = 'Beheer · Akkoord';
   const root = $('admWrap');
   if (!app.me?.admin) { root.innerHTML = '<section><h2>Niet gevonden</h2><p>Deze pagina bestaat niet.</p></section>'; return }
@@ -216,18 +211,13 @@ export async function showBeheer() {
   ov = r.j;
   root.innerHTML = `<h2 id="admH">${icon('key')} Beheer van deze server</h2>
     <p class="small">Alleen voor beheerders. Alles wat je hier doet komt in het logboek. Inloggen (codes, passkeys, wachtwoorden, terugkoppelen) staat nooit op pauze.</p>
-    <label class="admSelect">Onderdeel<select aria-label="Beheeronderdeel">${TABS.map(([k,l])=>`<option value="${k}"${k===tab?' selected':''}>${esc(l)}${k==='aanvragen' && ov!.open_requests ? ' ('+ov!.open_requests+')' : k==='meldingen' && (ov!.open_problems+ov!.open_reports+ov!.held_invites) ? ' ('+(ov!.open_problems+ov!.open_reports+ov!.held_invites)+')' : ''}</option>`).join('')}</select></label>
     <div class="admtabs" role="tablist" aria-label="Beheer">${TABS.map(([k, l]) => `<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k === tab ? 0 : -1}" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}${k === 'meldingen' && ov!.open_problems ? ` <span class="admpill" id="admProbN" data-tip="Probleem melden">${ov!.open_problems}</span>` : ''}${k === 'meldingen' && (ov!.open_reports + ov!.held_invites) ? ` <span class="admpill warn" id="admReportsN">${ov!.open_reports + ov!.held_invites}</span>` : ''}</button>`).join('')}</div>
     <div id="admBody"></div>`;
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('.admtabs button')];
-  const selector = root.querySelector<HTMLSelectElement>('.admSelect select')!;
-  selector.onchange = () => tabs.find(b=>b.dataset.tab===selector.value)?.click();
   for (const [i, b] of tabs.entries()) {
     b.onclick = () => {
       if (b.getAttribute('aria-selected') === 'true') return;
       tab = b.dataset.tab as Tab;
-      selector.value = tab;
-      history.pushState(null,'','/beheer?tab='+tab);
       for (const x of tabs) { x.setAttribute('aria-selected', String(x === b)); x.tabIndex = x === b ? 0 : -1 }
       drawTab();
     };
@@ -643,22 +633,19 @@ async function drawProblems(body: HTMLElement) {
 }
 
 // ---------- policy pages ----------
-async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
+async function drawPolicies(body: HTMLElement) {
   const r = await adm<Policy[]>('GET', '/api/admin/policies');
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  if (savedForm && !body.contains(savedForm)) return;
-  const target = savedForm ? document.createElement('div') : body;
-  target.innerHTML = `<section><h3>${icon('file')} Beleid</h3>
+  body.innerHTML = `<section><h3>${icon('file')} Beleid</h3>
     <p class="small">Deze pagina's zijn voor iedereen te lezen, ook zonder in te loggen, en staan onder het inlogvak. Ze beginnen als sjabloon dat past bij wat Akkoord echt bewaart. Vul de stukken tussen <code>[[ ]]</code> in (wie je bent, waar de server staat, hoe lang back-ups blijven) en pas de rest aan. Opmaak: <code>## kop</code>, <code>- punt</code>, <code>1. punt</code>, <code>**vet**</code>, een lege regel tussen alinea's. Geen juridisch advies.</p></section>
     ${r.j.map(p => `<form class="admcard" data-policy="${p.key}"><h3>${esc(p.title)} <a class="small" href="/${p.key}" target="_blank" rel="noopener">/${p.key}</a>
         <span class="admpill${p.updated ? '' : ' warn'}">${p.updated ? 'laatst gewijzigd ' + day(p.updated) : 'nog het sjabloon'}</span></h3>
       <textarea name="text" rows="14" maxlength="30000" aria-label="Tekst van ${esc(p.title)}">${esc(p.text || p.template)}</textarea>
       <div class="admrow"><button class="pri sm">Opslaan</button>${p.updated ? '<button type="button" class="sm" data-reset>Terug naar het sjabloon</button>' : ''}</div></form>`).join('')}`;
-  target.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
+  body.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
     const key = f.dataset.policy!;
-    f.onsubmit = async e => { e.preventDefault(); if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: (f.elements.namedItem('text') as HTMLTextAreaElement).value }))) drawPolicies(body, f) };
-    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt terug?', async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), 'Terug naar het sjabloon.')) drawPolicies(body, f) }));
-    if (savedForm?.dataset.policy === key) savedForm.replaceWith(f);
+    f.onsubmit = async e => { e.preventDefault(); if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: (f.elements.namedItem('text') as HTMLTextAreaElement).value }))) drawPolicies(body) };
+    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt terug?', async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), 'Terug naar het sjabloon.')) drawPolicies(body) }));
   });
 }
 

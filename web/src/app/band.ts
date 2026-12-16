@@ -35,9 +35,9 @@ import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, membe
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
-const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan' };
+const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podium' };
 /** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
-const SECTION_TAB: Record<string, BandTab> = { bPageBox:'profiel', bGids:'instellingen', uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
+const SECTION_TAB: Record<string, BandTab> = { kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
 
 let members: Member[] = [];
@@ -71,7 +71,7 @@ export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroni
   draw();
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
-  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
+  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podium · Akkoord' }
   await load();
   if (tt === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
   await lineupPane();
@@ -145,8 +145,8 @@ function gallery(id: number) {
 
 function memberRows(id: number) {
   const on = online();
-  return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="Profiel van ${esc(m.name)}">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
-      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></button>
+  return members.map(m => `<li data-mid="${m.id}"><span class="mem">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
+      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></span>
     <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
     ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
 }
@@ -191,7 +191,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band" data-tab="profiel">${icon('mic')} Profiel</a>
       <a href="/band/leden" data-tab="leden" data-tip="Wie er in de band zit, de bandafspraken en leerlijsten">${icon('people')} Leden<span class="tabn" id="bReqN" hidden></span></a>
       ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
-      <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
+      <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podium</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} <span class="tlong">Bandinstellingen</span><span class="tshort">Instellingen</span></a>
     </nav>`;
 }
@@ -215,10 +215,6 @@ function profilePane(me: NonNullable<typeof app.me>) {
       <div class="bslot" data-slot="directory-edit" hidden></div>
       <div class="row"><button class="pri">Opslaan</button><button type="button" data-b="noedit">Annuleren</button></div>
     </form>` : `<div class="row"><button data-b="edit">${icon('pencil')} Profiel bewerken</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button></div>`}
-    <nav class="jlinks" aria-label="Waar is de band zichtbaar?">
-      <a href="/band#bPageBox">Bandpagina en openbare agenda</a>
-      <a href="/band/instellingen#bGids">Vermelding in de bandgids</a>
-    </nav>
     <h3>Leden</h3>
     <ul class="gallery" id="bGallery">${gallery(me.id)}</ul>`;
 }
@@ -228,14 +224,11 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     <div id="requests" aria-live="polite" hidden></div>
     <div id="approvals" aria-live="polite" hidden></div>
     <div id="reclaims" aria-live="polite" hidden></div>
-    <div class="jhead"><h3>Leden</h3><div class="jlinks">
-      <a class="btn sm" href="/band/leerlijst">Leerlijsten</a>
-      <a class="btn sm lidonly" href="/band/leden#uitnodigen">${icon('plus')} Uitnodigen</a>
-    </div></div>
-    <p class="small">Open een profiel via de naam. Houd ingedrukt of klik rechts voor meer acties.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
+    <h3>Leden</h3>
+    <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
     <ul class="members">${memberRows(me.id)}</ul>
     <section id="lnPrikbord" class="lnprik" hidden></section>
-    <div class="lidonly" id="uitnodigen"><h3>Iemand uitnodigen</h3>
+    <div class="lidonly"><h3>Iemand uitnodigen</h3>
     <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
       `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
     <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
@@ -262,7 +255,7 @@ function confPane() {
   return `<h3><label for="bNameIn">Bandnaam</label></h3>
     <div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>
-    <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
+    <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
     <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
@@ -319,7 +312,11 @@ function draw() {
     refreshAccess();
     // The band directory opt-in (Scene → Bands) also lives in Bandinstellingen.
     const dir = $('bConf').querySelector<HTMLElement>('[data-slot="directory-settings"]');
-    if (dir && dir.hidden && tab === 'instellingen') { dir.hidden = false; directorySettings(dir) }
+    if (dir && dir.hidden && tab === 'instellingen') {
+      dir.hidden = false;
+      // From a moment card (moments.ts): /band/instellingen#bandgids lands on the listing.
+      directorySettings(dir).then(() => { if (location.hash === '#bandgids') { history.replaceState(null, '', location.pathname); dir.scrollIntoView({ block: 'start', behavior: 'smooth' }); dir.querySelector<HTMLInputElement>('[name=listed]')?.focus({ preventScroll: true }) } });
+    }
     const rep = $('bConf').querySelector<HTMLElement>('[data-slot="repertoire-settings"]');
     if (rep && rep.hidden && !rep.dataset.bound && tab === 'instellingen') { rep.dataset.bound = '1'; bandRepertoire(rep) }
   }
@@ -343,10 +340,7 @@ function memberPanel(m: Member) {
     <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${tierPill(m.tier, true)}</div>
     <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
     <h3>Rollen</h3><p>${m.roles?.length ? esc(m.roles.join(', ')) : '<span class="small">Nog geen rollen</span>'}</p>
-    <div class="jlinks">
-      ${me ? '<a class="btn" href="/ik">Mijn profiel bewerken</a>' : ''}
-      ${tier()==='lid' && (!m.tier || ['lid','invaller'].includes(m.tier)) ? `<a class="btn" href="/band/leden?voor=${m.id}#leerlijst">Leerlijst maken</a>` : ''}
-    </div></div>`;
+    ${me ? '<div class="row"><a class="btn" href="/ik">Mijn profiel bewerken</a></div>' : ''}</div>`;
   b.onclick = e => { if ((e.target as HTMLElement).closest('a[href="/ik"]')) { e.preventDefault(); nav('/ik') } };
   b.onchange = null; b.onsubmit = null; b.oninput = null;
 }
@@ -418,8 +412,6 @@ export function initBand() {
     const t = e.target as HTMLElement;
     if (t.closest('#kronAll')) { kronAll = true; kroniekPane($('bKron')); return }
     const card = t.closest<HTMLElement>('.mcard');
-    const person = (e.target as Element).closest<HTMLElement>('[data-person]');
-    if (person) { const m = members.find(x=>x.id===Number(person.dataset.person)); if (m) memberPanel(m); return }
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }

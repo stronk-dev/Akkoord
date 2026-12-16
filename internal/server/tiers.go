@@ -70,6 +70,8 @@ var personalRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
+	// Moment cards (moments.go): the person's own switch and their own cards' state.
+	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of

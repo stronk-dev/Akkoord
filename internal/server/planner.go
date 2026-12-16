@@ -222,25 +222,6 @@ func eventErr(w http.ResponseWriter, err error) {
 	serverErr(w, err)
 }
 
-// Resolve a moved event from an older link, within this workspace.
-func (s *server) getPlannerEvent(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	m := member(r)
-	if !store.Full(m.Tier) {
-		writeErr(w, 403, "forbidden")
-		return
-	}
-	ev, err := s.st.Event(r.Context(), m.Workspace.ID, id)
-	if err != nil {
-		eventErr(w, err)
-		return
-	}
-	writeJSON(w, 200, ev)
-}
-
 func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 	var req eventReq
 	if !readJSON(w, r, &req) {
@@ -365,20 +346,8 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		before.ID = 0 // the notices outlive the event (band name and day say which)
 	}
 	accts := s.st.RSVPAccounts(r.Context(), id)
-	old, err := s.st.Event(r.Context(), member(r).Workspace.ID, id)
-	if err != nil {
-		eventErr(w, err)
-		return
-	}
-	if rev := r.URL.Query().Get("rev"); rev != "" && rev != fmt.Sprint(old.Rev) {
-		writeErr(w, 409, "stale")
-		return
-	}
-	if err := s.st.DeleteEvent(r.Context(), member(r), id, old.Rev); err != nil {
-		if errors.Is(err, store.ErrStale) {
-			writeErr(w, 409, "stale")
-			return
-		}
+	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
+	if err := s.st.DeleteEvent(r.Context(), member(r), id); err != nil {
 		eventErr(w, err)
 		return
 	}

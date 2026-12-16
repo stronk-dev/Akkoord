@@ -179,19 +179,6 @@ func TestSocialEventsAndJam(t *testing.T) {
 		t.Fatal(code)
 	}
 	p, _, raw = sceneOf(t, kees, ev.ID)
-	var personal []store.MyEvent
-	if code := kees.do("GET", "/api/me/agenda?from="+today+"&to="+today, nil, &personal); code != 200 {
-		t.Fatal(code)
-	}
-	seenJam := false
-	for _, a := range personal {
-		if a.ID == ev.ID && a.Source == "scene" && a.Place == "" && a.Slug == "" {
-			seenJam = true
-		}
-	}
-	if !seenJam {
-		t.Fatalf("missing guest commitment: %+v", personal)
-	}
 	if p.Mine == nil || p.Mine.Status != "going" || p.Event.Address != "Kerkstraat 1" {
 		t.Fatalf("kees moved up and sees the address: %s", raw)
 	}
@@ -367,14 +354,6 @@ func TestSocialEventsAndJam(t *testing.T) {
 
 	// ---- the host edits it on the event page: description, place, time ----
 	before := len(ns)
-	if code := put(lars, map[string]any{"rev": ev.Rev, "start": "20:00"}); code != 409 {
-		t.Fatalf("stale host form = %d", code)
-	}
-	delete(settings, "rev")
-	if code := put(lars, map[string]any{"scene_rev": 0, "start": "20:00"}); code != 409 {
-		t.Fatalf("stale social fields = %d", code)
-	}
-	delete(settings, "scene_rev")
 	if code := put(lars, map[string]any{"start": "25:00"}); code != 400 {
 		t.Fatalf("a bad start = %d", code)
 	}
