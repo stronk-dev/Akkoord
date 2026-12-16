@@ -348,11 +348,15 @@ function ask(label: string, value: string, run: (v: string) => void, optional = 
   f.innerHTML = `<label class="field"><span>${esc(label)}</span><input maxlength="120" value="${esc(value)}"${optional ? '' : ' required'}></label><div class="actions"><button class="pri">OK</button><button type="button">Annuleren</button></div>`;
   const head = main.querySelector('header');
   if (head) head.after(f); else main.prepend(f);
+  // On a phone Overleg's home shows only the side list: open the pane for the form (and close it again).
+  const v = $('vTalk'), opened = !host && !v.classList.contains('open');
+  if (opened) v.classList.add('open');
+  const close = () => { f.remove(); if (opened && !main.firstElementChild) v.classList.remove('open') };
   const inp = f.querySelector('input')!;
   inp.focus(); inp.select();
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => f.remove();
-  inp.onkeydown = e => { if (e.key === 'Escape') f.remove() };
-  f.onsubmit = e => { e.preventDefault(); e.stopPropagation(); const v = inp.value.trim(); if (!v && !optional) return; f.remove(); run(v) };
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = close;
+  inp.onkeydown = e => { if (e.key === 'Escape') close() };
+  f.onsubmit = e => { e.preventDefault(); e.stopPropagation(); const v = inp.value.trim(); if (!v && !optional) return; close(); run(v) };
 }
 
 async function click(e: MouseEvent) {

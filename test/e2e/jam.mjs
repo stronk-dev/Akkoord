@@ -65,7 +65,7 @@ try {
 
   // ---------- a musician of another band signs up on guitar ----------
   await S.go(`/b/${K}/scene`);
-  check(await S.until(`return !!document.querySelector('#tScene')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
+  check(await S.until(`return !!document.querySelector('#scAgenda')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
   check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht e.o.')`), 'agenda: region shown (its label from the one list)');
   check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
   await S.click(`#scList [data-ev="${ev.id}"]`);

@@ -33,7 +33,7 @@ try {
   const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'Oefenhok Noord', note: 'Geheime notitie' })).j;
 
   // ---------- the host: Openbaar under Scene ----------
-  await L.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await L.go(`/b/${W}/scene/${ev.id}`);
   check(await L.until(`return !!document.getElementById('scHost')`), 'host: Organiseren');
   check(await L.ev(`return document.getElementById('scPublic')?.hidden===true`), 'Openbaar hidden while the event is band-only');
   await L.ev(`document.querySelector('#scHost [name=vis][value=hub]').click()`);
@@ -91,20 +91,23 @@ try {
   // ---------- Aanmelden: sign in first, with a reason ----------
   await plain(V, '/uitagenda');
   await V.click(`${card} .btn`);
-  check(await V.until(`return location.pathname==='/overleg/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Aanmelden opens the event page and asks to sign in');
+  check(await V.until(`return location.pathname==='/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Aanmelden opens the event page and asks to sign in');
   check(await V.ev(`return document.getElementById('loginH').textContent.includes('Inloggen om je aan te melden')&&!!document.querySelector('#loginSceneNew a[href="/uitagenda"]')`), 'the dialog says why, and leads back to the agenda');
   if (process.env.SHOTS) { await V.shot(`${process.env.SHOTS}/agenda-signin.png`); await V.size(390, 844); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-signin-390.png`); await V.size(1440, 1000) }
   // Signed in (Sanne), the same address opens the event itself.
+  await S.go(`/scene/${ev.id}`);
+  check(await S.until(`return !!document.getElementById('scEvent')&&!document.getElementById('loginCard')?.open`), 'signed in: /scene/{id} is the event page');
+  // An old link (an Aanmelden from before the move) still lands on the event.
   await S.go(`/overleg/scene/${ev.id}`);
-  check(await S.until(`return !!document.getElementById('scEvent')&&!document.getElementById('loginCard')?.open`), 'signed in: /overleg/scene/{id} is the event page');
+  check(await S.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/scene/${ev.id}'&&!!document.getElementById('scEvent')`), 'signed in: /overleg/scene/{id} redirects to /scene/{id}');
 
   // ---------- the admin switch ----------
   cli('set', 'public_agenda', 'off');
   check((await fetchText(V, '/uitagenda')).status === 404 && (await fetchText(V, '/uitagenda.ics')).status === 404 && (await fetchText(V, '/uitagenda.rss')).status === 404, 'admin off: page and feeds 404');
-  await L.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await L.go(`/b/${W}/scene/${ev.id}`);
   check(await L.until(`return !!document.getElementById('scHost')`) && !(await L.ev(`return !!document.getElementById('scPublic')`)), 'admin off: no Openbaar tick');
   cli('set', 'public_agenda', 'on');
-  await L.go(`/b/${W}/overleg/scene/${ev.id}`);
+  await L.go(`/b/${W}/scene/${ev.id}`);
   await L.until(`return !!document.querySelector('#scPublic [name=public]')`);
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=public]').checked=false;f.requestSubmit()`);
   check(await L.until(`return !document.getElementById('scIsPublic')`), 'host: unticks Openbaar');
