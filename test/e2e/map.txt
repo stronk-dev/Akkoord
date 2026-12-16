@@ -90,10 +90,10 @@ web/src/app/aanvraag.ts         admin bands signedout
 web/src/app/account.ts          bands signin admin band signedout datarights notify
 web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
-web/src/app/bands.ts            bands band signin availability admin
+web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup
-web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire
-web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw notify
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen
+web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
@@ -145,7 +145,7 @@ internal/store/datarights.go    datarights admin notify samenspelen gesprek inva
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen
 web/src/app/editor.ts           songs align anchor chords player editview
 internal/samples/**             samples
 internal/server/samples.go      samples
@@ -161,7 +161,7 @@ web/src/app/lookup.ts           import
 web/src/app/ink.ts              songs lineup
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
-web/src/app/grepen.ts           chords reeks practice band songs
+web/src/app/grepen.ts           chords reeks practice band songs widescreen
 web/src/app/picker.ts           chords reeks songs
 web/src/app/follow.ts           play embed practice songs tracksplay samples
 web/src/app/sing.ts             tracksplay samples
@@ -171,9 +171,9 @@ web/src/music/volume.ts         tracksplay player recordings embed
 web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played
 web/src/app/player.ts           play embed tracksplay
 web/src/app/metronome.ts        play practice
-web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions
+web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions widescreen
 web/src/app/sethints.ts         songs played gig
-web/src/app/practice.ts         practice reeks
+web/src/app/practice.ts         practice reeks widescreen
 web/src/app/reeks.ts            reeks practice
 web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
@@ -235,8 +235,8 @@ internal/server/gig.go          gig availability
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
-web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples
+web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player recordings songrecs played
@@ -283,7 +283,7 @@ internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 
 # ---- prikbord ----------------------------------------------------------------
-web/src/app/prikbord.ts         prikbord repertoire
+web/src/app/prikbord.ts         prikbord repertoire widescreen
 internal/server/prikbord.go     prikbord
 internal/store/prikbord.go      prikbord repertoire
 test/e2e/prikbord.mjs           SELF
@@ -296,13 +296,13 @@ internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller widescreen
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
-web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek
+web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
@@ -332,7 +332,7 @@ test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
-web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire
+web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire widescreen
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social samenspelen
 internal/server/publicpage.go   profile
@@ -343,8 +343,8 @@ internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile samenspelen
 
 # ---- social events and open jams ----------------------------------------------
-web/src/app/scene.ts            jam wbw samenspelen prikbord invaller
-web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review
+web/src/app/scene.ts            jam wbw samenspelen prikbord invaller widescreen
+web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen
 internal/server/social.go       jam samenspelen invaller
 internal/store/social.go        jam notify samenspelen prikbord invaller
 internal/server/samen.go        samenspelen
