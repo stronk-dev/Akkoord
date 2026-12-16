@@ -112,6 +112,13 @@ try {
   await plain(P, '/cookies');
   check(await P.ev(`return document.body.textContent.includes('geen cookiebanner')`), '/cookies: the template says why there is no banner');
 
+  // ---- in a band tab, the policy links keep pointing at the server pages ----
+  await B.go('/liedjes');
+  const hrefs = await B.ev(`const out={};for(const h of ['/privacy','/huisregels','/cookies','/licenties','/liedjes']){const a=document.createElement('a');a.href=h;a.target='_blank';a.textContent=h;document.body.append(a);a.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));out[h]=a.getAttribute('href');a.remove()}return {hrefs:out,path:location.pathname}`);
+  check(hrefs.path.startsWith('/b/') && hrefs.hrefs['/privacy'] === '/privacy' && hrefs.hrefs['/huisregels'] === '/huisregels' && hrefs.hrefs['/cookies'] === '/cookies' && hrefs.hrefs['/licenties'] === '/licenties' && hrefs.hrefs['/liedjes'].startsWith('/b/'), 'in a band tab: privacy, huisregels, cookies and licenties links are not band-prefixed (in-app links still are)', hrefs);
+  const redir = await B.ev(`const base=location.pathname.split('/liedjes')[0];const r=await fetch(base+'/privacy',{redirect:'manual'});const f=await fetch(base+'/huisregels');return {type:r.type,status:r.status,url:f.url,ok:f.ok}`);
+  check((redir.type === 'opaqueredirect' || redir.status === 301) && new URL(redir.url).pathname==='/huisregels' && !redir.url.includes('/b/') && redir.ok, 'an old /b/{band}/privacy link redirects to /privacy', redir);
+
   // ---- Probleem melden → /beheer ----
   await B.go('/liedjes');
   await B.ev(`dispatchEvent(new ErrorEvent('error',{message:'Kapot bij "de geheime regel van ons nieuwe lied" in /b/wolven/liedjes/42'}))`);

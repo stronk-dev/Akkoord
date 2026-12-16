@@ -61,7 +61,9 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 Alleen als jij er zelf om vraagt:
 - **LRCLIB** krijgt artiest en titel als je in de importer een songtekst opzoekt.
 - **YouTube** (youtube-nocookie.com) en **Spotify** krijgen het nummer van de video of het lied als je op een ingesloten speler drukt. Uit te zetten in Ik → Instellingen.
-Verder verwerken voor ons: [[de hostingpartij en het land]] (de server) en [[eventueel Cloudflare of een andere proxy]]. Back-ups staan bij [[waar de back-ups staan]] en worden [[hoe lang]] bewaard.
+Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, in (land). Er is geen hostingbedrijf dat de gegevens bewaart." of "De server is gehuurd bij (hostingbedrijf) in (land), dat de gegevens voor ons bewaart."]]
+[[als er een proxy voor staat, bijvoorbeeld: "Het verkeer loopt via Cloudflare (VS), dat de verbinding beveiligt en doorgeeft. Cloudflare slaat geen liedjes, teksten of opnames op." Anders: haal deze regel weg.]]
+Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (bedrijf) in (land)"]] en worden [[hoe lang]] bewaard.
 
 ## Jouw rechten
 Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
