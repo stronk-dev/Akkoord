@@ -339,6 +339,7 @@ internal/server/bandpage.go     profile social samenspelen
 internal/server/publicpage.go   profile
 internal/server/bandpage.go     profile social
 internal/server/publicpage.go   profile agenda
+internal/server/publicposter.go profile agenda
 internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile samenspelen

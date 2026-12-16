@@ -59,6 +59,7 @@ try {
 
   // ---------- the visitor: /uitagenda ----------
   await plain(V, '/uitagenda');
+  check(await V.ev(`return !document.querySelector('form, [href^="/aanvragen"], [href^="/i/"]')`), 'a visitor cannot send requests to a band from the public agenda');
   const card = `#e${ev.id}`;
   check(await V.ev(`return !!document.querySelector('${card}')`), 'visitor: the jam is on /uitagenda');
   const txt = await V.ev(`return document.querySelector('${card}').textContent`);
