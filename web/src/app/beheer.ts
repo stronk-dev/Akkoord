@@ -57,31 +57,121 @@ const ACTION: Record<string, string> = {
 };
 
 const CSS = `
-#vAdmin{overflow:auto;width:100%}
-.admwrap{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:12px;align-content:start}
-.admwrap h2{margin:0;display:flex;gap:10px;align-items:center}
-.admwrap>section,.admcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px;align-content:start;min-width:0}
-.admtabs{display:flex;gap:4px;flex-wrap:wrap}
+#vAdmin{overflow:auto;width:100%;container:admin / inline-size}
+.admwrap{max-width:1024px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
+.admwrap h2,.admwrap h3{margin:0;display:flex;align-items:center;gap:8px;line-height:1.3}
+.admwrap h2{font-size:22px}
+.admwrap h3{font-size:17px;flex-wrap:wrap}
+.admwrap :is(h2,h3)>.ic{flex:none;color:var(--accent-text)}
+.admwrap p{margin:0;line-height:1.5}
+.admwrap>p{margin-top:-6px}
+.admheading{display:grid;gap:4px}
+.admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
+.admwrap button.sm{min-height:38px;padding-inline:12px}
+.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:1.75fr 1.15fr 1.15fr .8fr .85fr 1fr .85fr 1.95fr .95fr;gap:5px}
+.admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.admgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-.admrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
+.admwrap>section,#admBody>section,.admcard,#admBody>details{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-content:start}
+.admwrap>section,#admBody>section,.admcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+#admBody>section:has(.admgrid),#admBody>section.admplans{background:none;border:0;padding:4px 0}
+#admBody>details summary{cursor:pointer;padding:8px 0;font-weight:600}
+.admgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.admgrid>p:only-child{grid-column:1/-1}
+.admgrid>.admcard{display:flex;flex-direction:column;gap:10px}
+.admgrid>.admcard>.admrow:last-child{margin-top:auto}
+.admrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
 .admrow .grow{flex:1 1 200px;min-width:0}
-.admcard h3,.admwrap h3{margin:0;font-size:16px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.admcard p{margin:0;overflow-wrap:anywhere}
-.admswitch{display:flex;gap:8px;align-items:center;min-height:32px;font-weight:700}
-.admswitch input{width:22px;height:22px}
+.admwrap .form{max-width:none}
+.admwrap .field,.admwrap .form,.admwrap .admrow>*{min-width:0}
+.admwrap :is(input:not([type=checkbox],[type=radio]),select,textarea){min-width:0;max-width:100%;width:100%;text-overflow:ellipsis}
+.admwrap .field{margin:0}
+.admswitch{display:flex;gap:8px;align-items:center;min-height:32px;font-weight:600;cursor:pointer;min-width:0}
+.admswitch input{width:20px;height:20px;flex:none;margin:0}
+.admswitch>.ic{flex:none;width:17px;height:17px}
+.admswitch .small{font-weight:400}
 .admcard.on{border-color:var(--acc)}
+.admpedit{display:grid;gap:6px}.admpedit[hidden]{display:none}.admpedit label{display:grid;gap:2px;font-size:14px}.admpedit input,.admpedit textarea{width:100%;box-sizing:border-box}
 .admpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--line)}
-.admpill.warn{background:var(--acc);color:#fff}
-.admtable{display:grid;gap:6px}
-.admlog{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
-.admlog li{display:grid;grid-template-columns:150px 120px 1fr;gap:8px;padding:6px 8px;border-radius:8px;background:var(--card)}
-.admplans input[type=number]{width:90px}
+.admpill.warn{background:var(--action);color:#fff}
+#admPauses,.admchoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#admPauses p{flex:1}
+#admPauses .admswitch{line-height:1.3}
+#admPauses .admswitch:has(:checked){color:var(--accent-text)}
+.admwrap .admchoices .check{padding:12px;border:1px solid var(--line);border-radius:10px}
+.admchoices .check:has(:checked){border-color:var(--acc)}
+.admchoices .check>span{gap:4px}
+#admNums{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:12px;border-top:1px solid var(--line);padding-top:14px}
+.admplanfields{display:grid;gap:12px;grid-template-columns:1fr 1.65fr repeat(3,minmax(100px,.8fr));align-items:end}
+.admplanfields .plan-id{display:grid;gap:2px;align-self:center;line-height:1.3}
+.admplanfoot{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+.admplanfoot .admrow{margin-left:auto}
+.admplanfoot .admswitch{font-weight:500;font-size:14px}
+.admsearch,.admbandplan,.admmessage{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
+.admbandplan .admswitch{min-height:38px;font-size:14px}
+.admcard .admreason{margin-block:4px}
+#admPlein .checks,#admAbout .checks{gap:4px}
+#admPlein .check,#admAbout .check{align-items:center;min-height:36px}
+#admLinks{display:grid;gap:12px}
+#admLinks .field-pair{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+#admAbout>h3:not(:first-child){border-top:1px solid var(--line);padding-top:16px}
+#admShutdown{min-height:140px;resize:vertical;line-height:1.5}
+#admAbout .actions a{display:inline-flex;align-items:center;min-height:36px;margin-left:auto}
+#admStateDlg .admswitch{align-items:flex-start}
+#admStateDlg .admswitch input{margin-top:1px}
+:is(#admStateDlg,#admBadgeDlg) form{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+:is(#admStateDlg,#admBadgeDlg) .field{margin:0}
+:is(#admStateDlg,#admBadgeDlg) :is(input:not([type=checkbox],[type=radio]),select){width:100%;min-width:0}
+#admCustom:empty{display:none}
+#admCustom{display:grid;gap:10px}
+#admBadgeDlg fieldset{min-width:0;margin:0;border:1px solid var(--line);border-radius:10px;padding:12px}
+#admBadgeDlg .field-pair{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
+.admlog{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:14px}
+.admlog li{display:grid;grid-template-columns:145px minmax(100px,1fr) minmax(0,3fr);gap:8px;padding:10px;border-radius:8px;background:var(--card)}
+.admlog li>*{min-width:0}
+.admlog li:has(>span){border-bottom:1px solid var(--line)}
 .admsnap{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px}
 .admsnap li{overflow-wrap:anywhere}.admsnap li.rep{font-weight:600}
+@container admin (max-width:940px){
+  .admtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container admin (max-width:790px){
+  .admwrap{padding:14px}
+  .admplanfields{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .admplanfields>*{grid-column:span 2}
+  .admplanfields>:nth-child(-n+2){grid-column:span 3}
+  #admPauses .admmessage{grid-template-columns:minmax(0,1fr)}
+  #admPauses .admmessage button{justify-self:start}
+}
+@container admin (max-width:660px){
+  .admwrap{padding:12px;gap:12px}
+  .admwrap h2{font-size:19px}
+  .admtabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admtabs button{font-size:13px;padding-inline:3px}
+  .admwrap>section,#admBody>section,.admcard{padding:12px}
+  .admwrap button.sm,.admwrap :is(select,input:not([type=checkbox],[type=radio])){min-height:42px}
+  #admPauses,.admchoices,#admLinks .field-pair{grid-template-columns:minmax(0,1fr)}
+  #admPauses .admmessage{grid-template-columns:minmax(0,1fr) auto}
+  .admlog li{grid-template-columns:minmax(0,1fr);gap:4px}
+  #admNums{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #admNums button{grid-column:1/-1}
+  .admplanfoot{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+  .admplanfoot .admrow{margin:5px 0 0}
+  .admplanfoot button{flex:1}
+  .admplanfields{gap:10px 8px}
+  .admplanfields .field>span{font-size:12px}
+  .admwrap .admrow[data-held] .grow{flex-basis:100%}
+  #admAbout .actions button{flex:auto}
+  #admAbout .actions a{margin-left:0;width:100%;justify-content:center}
+  #admNotice .admrow .small{flex-basis:100%}
+}
+@container admin (max-width:420px){
+  #admPauses .admmessage,#admNums,.admbandplan{grid-template-columns:minmax(0,1fr)}
+  #admPauses .admmessage button{justify-self:stretch}
+  .admbandplan{gap:4px}
+}
 .admerr{white-space:pre-wrap;margin:0;background:var(--bg);padding:6px 8px;border-radius:8px;overflow-wrap:anywhere}
 .admcard textarea{width:100%;min-width:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-sizing:border-box}
-@media(max-width:700px){.admwrap{padding:8px}.admlog li{grid-template-columns:1fr}.admtabs button{flex:1 1 40%}}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
 #bandPausedBar[data-state=grace]{background:var(--card);color:var(--ink);border-bottom:2px solid var(--acc)}
@@ -121,41 +211,63 @@ export async function showBeheer() {
   ov = r.j;
   root.innerHTML = `<h2 id="admH">${icon('key')} Beheer van deze server</h2>
     <p class="small">Alleen voor beheerders. Alles wat je hier doet komt in het logboek. Inloggen (codes, passkeys, wachtwoorden, terugkoppelen) staat nooit op pauze.</p>
-    <div class="admtabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}${k === 'meldingen' && ov!.open_problems ? ` <span class="admpill" id="admProbN" data-tip="Probleem melden">${ov!.open_problems}</span>` : ''}${k === 'meldingen' && (ov!.open_reports + ov!.held_invites) ? ` <span class="admpill warn" id="admReportsN">${ov!.open_reports + ov!.held_invites}</span>` : ''}</button>`).join('')}</div>
+    <div class="admtabs" role="tablist" aria-label="Beheer">${TABS.map(([k, l]) => `<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k === tab ? 0 : -1}" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}${k === 'meldingen' && ov!.open_problems ? ` <span class="admpill" id="admProbN" data-tip="Probleem melden">${ov!.open_problems}</span>` : ''}${k === 'meldingen' && (ov!.open_reports + ov!.held_invites) ? ` <span class="admpill warn" id="admReportsN">${ov!.open_reports + ov!.held_invites}</span>` : ''}</button>`).join('')}</div>
     <div id="admBody"></div>`;
-  root.querySelector('.admtabs')!.addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
-    if (b) { tab = b.dataset.tab as Tab; for (const x of root.querySelectorAll('[data-tab]')) x.setAttribute('aria-selected', String(x === b)); drawTab() }
-  });
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('.admtabs button')];
+  for (const [i, b] of tabs.entries()) {
+    b.onclick = () => {
+      if (b.getAttribute('aria-selected') === 'true') return;
+      tab = b.dataset.tab as Tab;
+      for (const x of tabs) { x.setAttribute('aria-selected', String(x === b)); x.tabIndex = x === b ? 0 : -1 }
+      drawTab();
+    };
+    b.onkeydown = e => {
+      const col = getComputedStyle(b.parentElement!).gridTemplateColumns.split(' ').length;
+      const next = new Map([['ArrowLeft', i - 1], ['ArrowRight', i + 1], ['ArrowUp', i - col], ['ArrowDown', i + col], ['Home', 0], ['End', tabs.length - 1]]).get(e.key);
+      if (next === undefined) return;
+      e.preventDefault(); e.stopPropagation();
+      const dest = tabs[(next + tabs.length) % tabs.length];
+      dest.focus(); dest.click();
+    };
+  }
   drawTab();
 }
 
-async function drawTab() {
-  const body = $('admBody');
-  if (!body || !ov) return;
-  if (tab === 'algemeen') drawGeneral(body);
-  if (tab === 'aanvragen') await drawRequests(body);
-  if (tab === 'meldingen') {
-    // Melden (reports about people and messages), then Probleem melden (something broke).
-    body.innerHTML = '<div id="admRepBox"></div><div id="admProbBox"></div>';
-    await Promise.all([drawReports($('admRepBox')), drawProblems($('admProbBox'))]);
+function drawTab() {
+  const old = $('admBody');
+  if (!old || !ov) return;
+  // A slow response for a previous tab must never redraw the active panel.
+  const body = document.createElement('div');
+  body.id = 'admBody';
+  body.setAttribute('role', 'tabpanel');
+  body.setAttribute('aria-labelledby', 'admTab-' + tab);
+  old.replaceWith(body);
+  switch (tab) {
+    case 'algemeen': return drawGeneral(body);
+    case 'aanvragen': return drawRequests(body);
+    case 'meldingen': {
+      // Melden (reports about people and messages), then Probleem melden (something broke).
+      body.innerHTML = '<div id="admRepBox"></div><div id="admProbBox"></div>';
+      return Promise.all([drawReports($('admRepBox')), drawProblems($('admProbBox'))]);
+    }
+    case 'bands': return drawBands(body);
+    case 'pleinen': return drawPleinen(body);
+    case 'beheerders': return drawAdmins(body);
+    case 'beleid': return drawPolicies(body);
+    case 'server': {
+      // The broadcast and Over deze server (about.ts), then the server's health (data rights).
+      body.innerHTML = '<div id="admAboutBox"></div><div id="admHealthBox"></div>';
+      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox'))]);
+    }
+    case 'logboek': return drawLog(body);
   }
-  if (tab === 'bands') await drawBands(body);
-  if (tab === 'pleinen') await drawPleinen(body);
-  if (tab === 'beheerders') await drawAdmins(body);
-  if (tab === 'server') {
-    // The broadcast and Over deze server (about.ts), then the server's health (data rights).
-    body.innerHTML = '<div id="admAboutBox"></div><div id="admHealthBox"></div>';
-    await Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox'))]);
-  }
-  if (tab === 'beleid') await drawPolicies(body);
-  if (tab === 'logboek') await drawLog(body);
 }
 
 async function reload() {
+  const panel = $('admBody');
   const r = await adm<Overview>('GET', '/api/admin');
   if (r.ok) ov = r.j;
-  drawTab();
+  if (panel?.isConnected) drawTab();
 }
 
 function saved(r: ApiRes, ok = 'Opgeslagen.') {
@@ -167,65 +279,123 @@ function saved(r: ApiRes, ok = 'Opgeslagen.') {
 // ---------- pauses, access, plans ----------
 function drawGeneral(body: HTMLElement) {
   const c = ov!.config;
-  body.innerHTML = `<div class="admgrid" id="admPauses">${PAUSES.map(([k, l, d]) => `<form class="admcard${c.pauses[k]?.on ? ' on' : ''}" data-pause="${k}">
-      <label class="admswitch"><input type="checkbox" name="on"${c.pauses[k]?.on ? ' checked' : ''}> ${icon('pause')} ${esc(l)}</label>
+  body.innerHTML = `<div class="admheading"><h3>${icon('pause')} Pauzes</h3>
+    <p class="small">Aan- en uitzetten werkt meteen. Je kunt het bericht ook apart opslaan.</p></div>
+    <div class="admgrid" id="admPauses">${PAUSES.map(([k, l, d]) => `<form class="admcard form${c.pauses[k]?.on ? ' on' : ''}" data-pause="${k}">
+      <label class="admswitch"><input type="checkbox" name="on"${c.pauses[k]?.on ? ' checked' : ''}> ${esc(l)}</label>
       <p class="small">${esc(d)}</p>
-      <label class="small" for="pm-${k}">Bericht voor iedereen die het tegenkomt</label>
-      <input id="pm-${k}" name="message" maxlength="300" value="${esc(c.pauses[k]?.message ?? '')}" placeholder="Bijvoorbeeld: tot maandag dicht">
-      <div class="admrow"><button class="sm">Bericht opslaan</button></div></form>`).join('')}</div>
+      <div class="admmessage"><label class="field"><span>Bericht tijdens de pauze</span>
+      <input id="pm-${k}" name="message" maxlength="300" value="${esc(c.pauses[k]?.message ?? '')}" placeholder="Bijv. tot maandag dicht"></label>
+      <button class="sm">Bericht opslaan</button></div></form>`).join('')}</div>
     <section><h3>${icon('lock')} Toegang</h3>
-      <label class="admswitch"><input type="radio" name="access" value="open"${c.access === 'open' ? ' checked' : ''}> Open</label>
-      <p class="small">Elke band mag uitnodigen; elk goedgekeurd lid mag een band beginnen.</p>
-      <label class="admswitch"><input type="radio" name="access" value="allowlist"${c.access === 'allowlist' ? ' checked' : ''}> Alleen toegestane bands</label>
-      <p class="small">Alleen bands die je onder Bands toestaat mogen nieuwe mensen uitnodigen en nieuwe bands beginnen. De andere werken gewoon door, maar groeien niet.</p>
-      <form id="admNums" class="admrow"><label>Nieuwe bands per persoon per week <input type="number" name="bands_per_week" min="0" max="100" value="${c.bands_per_week}"></label>
-        <label>Rekenwerk tegen bots (bits) <input type="number" name="pow_bits" min="8" max="28" value="${c.pow_bits}"></label><button class="sm">Opslaan</button></form>
-      <p class="small">Het aanvraagformulier laat de browser eerst wat rekenen (zoals Anubis): 16 bits is een paar tellen op een telefoon, elke bit erbij verdubbelt het.</p></section>
+      <div class="admchoices" role="radiogroup" aria-label="Toegang">
+        <label class="check"><input type="radio" name="access" value="open"${c.access === 'open' ? ' checked' : ''}><span><b>Open</b>
+          <span class="small">Elke band mag uitnodigen. Elk goedgekeurd lid mag een band beginnen.</span></span></label>
+        <label class="check"><input type="radio" name="access" value="allowlist"${c.access === 'allowlist' ? ' checked' : ''}><span><b>Alleen toegestane bands</b>
+          <span class="small">Alleen de bands die je onder Bands toestaat mogen mensen uitnodigen en nieuwe bands beginnen. De andere werken gewoon door.</span></span></label>
+      </div>
+      <form id="admNums"><label class="field"><span>Nieuwe bands per persoon per week</span><input type="number" name="bands_per_week" min="0" max="100" required value="${c.bands_per_week}"></label>
+        <label class="field"><span>Rekenwerk tegen bots (bits)</span><input type="number" name="pow_bits" min="8" max="28" required value="${c.pow_bits}"></label><button class="sm">Opslaan</button></form>
+      <p class="small">Bij 16 bits rekent een telefoon een paar tellen om een band aan te vragen. Elke extra bit verdubbelt die tijd.</p></section>
     <section class="admplans"><h3>${icon('layers')} Plannen</h3>
-      <p class="small">Een plan zegt alleen hoeveel een band mag: leden, opslag, of hij mag uitnodigen en of hij een openbare bandpagina mag hebben. 0 is geen grens. Geen betalingen.</p>
+      <p class="small">Stel per plan de rechten en limieten van een band in. Gebruik 0 voor onbeperkt. Alle plannen zijn gratis.</p>
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0 })}</div></section>`;
+  // These forms are independent. Updating one must leave drafts and focus in the others alone.
   body.querySelectorAll<HTMLFormElement>('[data-pause]').forEach(f => {
+    const key = f.dataset.pause!, toggle = f.querySelector<HTMLInputElement>('[name=on]')!;
+    const submit = f.querySelector('button')!;
     const send = async () => {
-      const r = await adm('PUT', '/api/admin/pauses/' + f.dataset.pause, { on: (f.elements.namedItem('on') as HTMLInputElement).checked, message: (f.elements.namedItem('message') as HTMLInputElement).value });
-      if (saved(r, (f.elements.namedItem('on') as HTMLInputElement).checked ? 'Gepauzeerd.' : 'Pauze opgeheven.')) reload();
+      if (submit.disabled) return;
+      const pause = { on: toggle.checked, message: (f.elements.namedItem('message') as HTMLInputElement).value };
+      toggle.disabled = submit.disabled = true;
+      try {
+        const r = await adm('PUT', '/api/admin/pauses/' + key, pause);
+        if (saved(r, pause.on ? 'Gepauzeerd.' : 'Pauze opgeheven.')) {
+          c.pauses[key] = pause;
+          f.classList.toggle('on', pause.on);
+        } else toggle.checked = !!c.pauses[key]?.on;
+      } finally { toggle.disabled = submit.disabled = false }
     };
-    f.querySelector<HTMLInputElement>('[name=on]')!.onchange = send;
+    toggle.onchange = send;
     f.onsubmit = e => { e.preventDefault(); send() };
   });
-  body.querySelectorAll<HTMLInputElement>('[name=access]').forEach(x => x.onchange = async () => { if (saved(await adm('PUT', '/api/admin/access', { mode: x.value }))) reload() });
+  const access = body.querySelectorAll<HTMLInputElement>('[name=access]');
+  access.forEach(x => x.onchange = async () => {
+    access.forEach(b => b.disabled = true);
+    try {
+      if (saved(await adm('PUT', '/api/admin/access', { mode: x.value }))) c.access = x.value as Config['access'];
+      else access.forEach(b => b.checked = b.value === c.access);
+    } finally { access.forEach(b => b.disabled = false) }
+  });
   $<HTMLFormElement>('admNums').onsubmit = async e => {
     e.preventDefault();
     const f = e.target as HTMLFormElement, n = (k: string) => +(f.elements.namedItem(k) as HTMLInputElement).value;
-    if (saved(await adm('PUT', '/api/admin/numbers', { bands_per_week: n('bands_per_week'), pow_bits: n('pow_bits') }))) reload();
+    const values = { bands_per_week: n('bands_per_week'), pow_bits: n('pow_bits') };
+    if (saved(await adm('PUT', '/api/admin/numbers', values))) Object.assign(c, values);
   };
-  body.querySelectorAll<HTMLFormElement>('[data-plan]').forEach(f => {
+  const plans = body.querySelector<HTMLElement>('.admtable')!;
+  // Reconcile just the submitted row with the server's normalized plan.
+  // Leave other forms in place, including a half-filled new plan.
+  async function refreshPlan(f: HTMLFormElement) {
+    const r = await adm<Overview>('GET', '/api/admin');
+    if (!r.ok || !ov) return;
+    ov.plans = r.j.plans;
+    if (!body.isConnected) return;
+    const add = plans.querySelector<HTMLFormElement>('form[data-plan=""]')!;
+    const plan = ov.plans.find(p => p.key === f.dataset.plan);
+    if (plan) {
+      f.insertAdjacentHTML('afterend', planRow(plan));
+      bindPlan(f.nextElementSibling as HTMLFormElement);
+      f.remove();
+      return;
+    }
+    if (f === add) add.reset();
+    else f.remove();
+    const keys = new Set([...plans.querySelectorAll('form')].map(row => row.dataset.plan));
+    for (const p of ov.plans) {
+      if (keys.has(p.key)) continue;
+      add.insertAdjacentHTML('beforebegin', planRow(p));
+      bindPlan(add.previousElementSibling as HTMLFormElement);
+    }
+  }
+  function bindPlan(f: HTMLFormElement) {
     const val = (k: string) => (f.elements.namedItem(k) as HTMLInputElement);
     f.onsubmit = async e => {
       e.preventDefault();
       const key = f.dataset.plan || val('key').value.trim().toLowerCase();
-      if (!key) return;
+      if (!key) { val('key').focus(); return }
+      if (!f.dataset.plan && ov?.plans.some(p => p.key === key)) {
+        toast('Dit plan bestaat al. Pas het aan in de rij hierboven.', 5000, 'shake');
+        val('key').focus(); return;
+      }
       const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), { label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked, may_public: val('may_public').checked });
-      if (saved(r)) reload();
+      if (saved(r)) await refreshPlan(f);
     };
-    f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan), 'Plan verwijderd.')) reload() }));
-  });
+    f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan), 'Plan verwijderd.')) await refreshPlan(f) }));
+  }
+  plans.querySelectorAll<HTMLFormElement>('form').forEach(bindPlan);
 }
 
 function planRow(p: Plan) {
-  return `<form class="admcard admrow" data-plan="${esc(p.key)}">
-    ${p.key ? `<b class="grow">${esc(p.key)} <span class="small">${p.bands} band${p.bands === 1 ? '' : 's'}</span></b>` : '<label class="grow">Nieuw plan <input name="key" maxlength="24" placeholder="bijv. plus"></label>'}
-    <label>Naam <input name="label" maxlength="40" value="${esc(p.label)}"></label>
-    <label>Max. leden <input type="number" name="max_members" min="0" value="${p.max_members}"></label>
-    <label>Opslag (MB) <input type="number" name="storage_mb" min="0" value="${p.storage_mb}"></label>
-    <label>Media (MB) <input type="number" name="media_mb" min="0" value="${p.media_mb}"></label>
-    <label><input type="checkbox" name="may_invite"${p.may_invite ? ' checked' : ''}> Mag uitnodigen</label>
-    <label><input type="checkbox" name="may_public"${p.may_public !== false ? ' checked' : ''}> Openbare bandpagina</label>
-    <button class="sm">${p.key ? 'Opslaan' : 'Toevoegen'}</button>${p.key && p.key !== 'basis' ? '<button type="button" class="sm" data-del>Verwijderen</button>' : ''}</form>`;
+  return `<form class="admcard form" data-plan="${esc(p.key)}">
+    <div class="admplanfields">
+      ${p.key ? `<div class="plan-id"><b>${esc(p.key)}</b><span class="small">${p.bands} band${p.bands === 1 ? '' : 's'}</span></div>` : '<label class="field"><span>Nieuwe plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
+      <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
+      <label class="field"><span>Max. leden</span><input type="number" name="max_members" min="0" required value="${p.max_members}"></label>
+      <label class="field"><span>Opslag (MB)</span><input type="number" name="storage_mb" min="0" required value="${p.storage_mb}"></label>
+      <label class="field"><span>Media (MB)</span><input type="number" name="media_mb" min="0" required value="${p.media_mb}"></label>
+    </div>
+    <div class="admplanfoot">
+      <label class="admswitch"><input type="checkbox" name="may_invite"${p.may_invite ? ' checked' : ''}> Mag uitnodigen</label>
+      <label class="admswitch"><input type="checkbox" name="may_public"${p.may_public !== false ? ' checked' : ''}> Openbare bandpagina</label>
+      <div class="admrow">${p.key && p.key !== 'basis' ? '<button type="button" class="sm" data-del>Verwijderen</button>' : ''}<button type="submit" class="sm${p.key ? '' : ' pri'}">${p.key ? 'Opslaan' : 'Toevoegen'}</button></div>
+    </div></form>`;
 }
 
 // ---------- the request queue ----------
 async function drawRequests(body: HTMLElement) {
   const r = await adm<Req[]>('GET', '/api/admin/requests');
+  if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const open = r.j.filter(x => x.state === 'open'), done = r.j.filter(x => x.state !== 'open');
   const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${esc(x.band)} <span class="small">van ${esc(x.name)}</span>${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
@@ -250,15 +420,16 @@ async function drawRequests(body: HTMLElement) {
 // ---------- bands ----------
 async function drawBands(body: HTMLElement) {
   const r = await adm<ABand[]>('GET', '/api/admin/bands');
+  if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const allow = ov!.config.access === 'allowlist';
-  body.innerHTML = `<section><p class="small">${r.j.length} bands. ${allow ? 'Toegang staat op <b>alleen toegestane bands</b>: alleen aangevinkte bands groeien.' : 'Toegang staat op <b>open</b>: “Toegestaan” telt pas als je dat omzet.'} Status: <i>Plan loopt af</i> waarschuwt alleen; <i>Alleen-lezen</i> (gepauzeerd of plan verlopen) zet de hele band op slot voor wijzigingen, uploads en uitnodigingen, maar lezen, afspelen, downloaden en inloggen blijven werken en er gaat niets verloren. De leden zien waarom.</p>
-    <label class="admrow"><input id="admBandQ" aria-label="Zoek een band" placeholder="Zoek een band" class="grow"></label></section>
+  body.innerHTML = `<section><h3>${icon('users')} Bands (${r.j.length})</h3><p class="small"> ${allow ? 'Toegang staat op <b>alleen toegestane bands</b>: alleen aangevinkte bands groeien.' : 'Toegang staat op <b>open</b>: “Toegestaan” telt pas als je dat omzet.'} Status: <i>Plan loopt af</i> waarschuwt alleen; <i>Alleen-lezen</i> (gepauzeerd of plan verlopen) zet de hele band op slot voor wijzigingen, uploads en uitnodigingen, maar lezen, afspelen, downloaden en inloggen blijven werken en er gaat niets verloren. De leden zien waarom.</p>
+    <label class="field"><span>Zoek een band</span><input id="admBandQ" aria-label="Zoek een band" placeholder="Bandnaam"></label></section>
     <div class="admgrid" id="admBands">${r.j.map(b => `<div class="admcard${b.status.state !== 'active' ? ' on' : ''}" data-band="${b.id}" data-name="${esc(b.name.toLowerCase())}">
       <h3>${esc(b.name)} ${badgePills(b.badges)}${stateLabel(b.status) ? ` <span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>` : ''}</h3>
       <p class="small">${b.members} ${b.members === 1 ? 'lid' : 'leden'} · ${size(b.storage)} · actief ${day(b.last_active)} · sinds ${day(b.created)}</p>
       ${b.status.note ? `<p class="small">“${esc(b.status.note)}”${b.status.since ? ' · sinds ' + day(b.status.since) : ''}</p>` : ''}
-      <div class="admrow"><label>Plan <select data-plan>${ov!.plans.map(p => `<option value="${esc(p.key)}"${p.key === b.plan ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
+      <div class="admbandplan"><label class="field"><span>Plan</span><select data-plan>${ov!.plans.map(p => `<option value="${esc(p.key)}"${p.key === b.plan ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="admswitch"><input type="checkbox" data-allow${b.allowed ? ' checked' : ''}> Toegestaan</label></div>
       ${b.invite_review ? `<p class="small" data-review>${icon('lock')} <b>Uitnodigingen ter controle</b>: nieuwe links van deze band werken pas als een beheerder ze goedkeurt (na maatregelen tegen twee mensen die één lid uitnodigde). <button class="sm" data-unreview>Weer vrijgeven</button></p>` : ''}
       <div class="admrow"><button class="sm" data-statebtn>${icon('lock')} Status…</button><button class="sm" data-badges>${icon('star')} Badges…</button></div></div>`).join('')}</div>`;
@@ -280,14 +451,14 @@ const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.s
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */
 function stateDialog(b: ABand, save: (s: BandState) => void) {
   const d = document.createElement('dialog');
-  d.className = 'dlg'; d.id = 'admStateDlg';
+  d.className = 'dlg'; d.id = 'admStateDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const s = b.status, opt = (v: string, l: string, hint: string) => `<label class="admswitch"><input type="radio" name="state" value="${v}"${s.state === v ? ' checked' : ''}> <span>${l}<br><span class="small">${hint}</span></span></label>`;
-  d.innerHTML = `<form method="dialog"><h2>${icon('lock')}<span>Status van ${esc(b.name)}</span></h2>
+  d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>Status van ${esc(b.name)}</span></h2>
     ${opt('active', 'Actief', 'Alles werkt.')}
     ${opt('grace', 'Plan loopt af', 'Alles werkt nog; de leden zien een melding.')}
     ${opt('readonly', 'Alleen-lezen', 'De hele band: niets wijzigen, uploaden of uitnodigen. Lezen, afspelen, downloaden en inloggen werken; er wordt niets verwijderd.')}
-    <label for="admStateWhy">Reden</label><select id="admStateWhy" name="reason"><option value="admin"${s.reason !== 'plan' ? ' selected' : ''}>Gepauzeerd door de beheerder</option><option value="plan"${s.reason === 'plan' ? ' selected' : ''}>Plan verlopen</option></select>
-    <label for="admStateNote">Bericht voor de leden (niet verplicht)</label><input id="admStateNote" name="note" maxlength="300" value="${esc(s.note ?? '')}">
+    <div class="field"><label for="admStateWhy">Reden</label><select id="admStateWhy" name="reason"><option value="admin"${s.reason !== 'plan' ? ' selected' : ''}>Gepauzeerd door de beheerder</option><option value="plan"${s.reason === 'plan' ? ' selected' : ''}>Plan verlopen</option></select></div>
+    <div class="field"><label for="admStateNote">Bericht voor de leden (niet verplicht)</label><input id="admStateNote" name="note" maxlength="300" value="${esc(s.note ?? '')}"></div>
     <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">Opslaan</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!;
@@ -305,15 +476,15 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
 
 function badgeDialog(b: ABand, done: () => void) {
   const d = document.createElement('dialog');
-  d.className = 'dlg'; d.id = 'admBadgeDlg';
+  d.className = 'dlg'; d.id = 'admBadgeDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const has = new Set(b.badges.map(x => x.key));
   const custom = b.badges.filter(x => !ov!.badges.some(y => y.key === x.key));
-  d.innerHTML = `<form method="dialog"><h2>${icon('star')}<span>Badges van ${esc(b.name)}</span></h2>
+  d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('star')}<span>Badges van ${esc(b.name)}</span></h2>
     <p class="small">Te zien in de bandgids, op de bandpagina, in ruimtes en bij “Bezet bij”. Alleen beheerders zetten ze; bands kunnen dat niet zelf. “Beheer” is de band van de beheerders: die staat in de bandgids als <i>Contact met beheer</i>.</p>
     ${ov!.badges.map(x => `<label class="admswitch"><input type="checkbox" name="b" value="${x.key}"${has.has(x.key) ? ' checked' : ''}> ${badgePills([x])}</label>`).join('')}
     <div id="admCustom">${custom.map(x => `<label class="admswitch"><input type="checkbox" name="c" value="${esc(JSON.stringify(x))}" checked> ${badgePills([x])}</label>`).join('')}</div>
-    <fieldset class="admrow"><legend class="small">Eigen badge</legend><input name="label" maxlength="24" placeholder="bijv. Huisband" aria-label="Tekst van de badge">
-      <select name="icon" aria-label="Pictogram">${ov!.badge_icons.map(i => `<option value="${i}">${i}</option>`).join('')}</select></fieldset>
+    <fieldset><legend class="small">Eigen badge</legend><div class="field-pair"><label class="field"><span>Tekst</span><input name="label" maxlength="24" placeholder="bijv. Huisband" aria-label="Tekst van de badge"></label>
+      <label class="field"><span>Pictogram</span><select name="icon" aria-label="Pictogram">${ov!.badge_icons.map(i => `<option value="${i}">${i}</option>`).join('')}</select></label></div></fieldset>
     <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">Opslaan</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!;
@@ -334,11 +505,12 @@ function badgeDialog(b: ABand, done: () => void) {
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement, q = '') {
   const r = await adm<Acct[]>('GET', '/api/admin/accounts?q=' + encodeURIComponent(q));
+  if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const admins = r.j.filter(a => a.admin);
   body.innerHTML = `<section><h3>${icon('key')} Beheerders en accounts</h3>
     <p class="small">Elke beheerder kan beheerders toevoegen en intrekken; de laatste kan niet weg. Iedereen die het aangaat krijgt een melding. Zoek op naam, band of gebruikersnaam: dan zie je ook wie iemand uitnodigde, de proeftijd van nieuwe accounts (14 dagen) en een bevriezing. Alleen beheerders zien dit.</p>
-    <form id="admAcctQ" class="admrow"><input name="q" class="grow" value="${esc(q)}" placeholder="Zoek een account" aria-label="Zoek een account"><button class="sm">Zoeken</button></form></section>
+    <form id="admAcctQ" class="admsearch"><label class="field"><span>Zoek een account</span><input name="q" value="${esc(q)}" placeholder="Naam, gebruikersnaam of band" aria-label="Zoek een account"></label><button class="sm">Zoeken</button></form></section>
     <div class="admgrid" id="admAccts">${(q ? r.j : admins).map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}</h3>
       <p class="small">${esc(a.bands.join(', ') || 'geen band')}${a.names.length > 1 ? ' · ook bekend als ' + esc(a.names.slice(1).join(', ')) : ''}${a.username ? ' · gebruikersnaam ' + esc(a.username) : ''} · account ${a.id}</p>
       ${trustLine(a)}
@@ -383,6 +555,7 @@ const MOD: Record<string, string> = { hide: 'verborgen', freeze: 'bevroren', rea
 
 async function drawReports(body: HTMLElement) {
   const [r, h, l] = await Promise.all([adm<Report[]>('GET', '/api/admin/reports'), adm<Held[]>('GET', '/api/admin/invites'), adm<ModEntry[]>('GET', '/api/admin/modlog')]);
+  if (!body.isConnected) return;
   if (!r.ok || !h.ok || !l.ok) { body.textContent = 'Laden lukte niet.'; return }
   const open = r.j.filter(x => x.state === 'open'), done = r.j.filter(x => x.state !== 'open');
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
@@ -391,7 +564,8 @@ async function drawReports(body: HTMLElement) {
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
     <ol class="admsnap">${x.snapshot.map(s => `<li${s.reported ? ' class="rep"' : ''}><b>${esc(s.who ?? '')}</b> ${esc(s.text)}</li>`).join('')}</ol>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}</p>` : ''}
-    <div class="admrow"><input class="grow" data-why maxlength="500" placeholder="Toelichting voor de persoon (niet verplicht)" aria-label="Toelichting">
+    <label class="field admreason"><span>Toelichting voor de persoon (niet verplicht)</span><input data-why maxlength="500" aria-label="Toelichting"></label>
+    <div class="admrow">
       ${!x.hidden && x.kind !== 'band' ? `<button class="sm pri" data-act="hide">Verbergen</button>` : ''}
       ${x.kind !== 'band' && !x.frozen_until ? `<button class="sm" data-act="freeze">Bevriezen…</button>` : ''}
       ${x.target_band && x.band_state !== 'readonly' ? `<button class="sm" data-act="readonly">Band alleen-lezen</button>` : ''}
@@ -499,6 +673,7 @@ async function drawHealth(body: HTMLElement) {
 // ---------- the audit log ----------
 async function drawLog(body: HTMLElement) {
   const r = await adm<Entry[]>('GET', '/api/admin/log');
+  if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   body.innerHTML = `<section><h3>${icon('list')} Logboek</h3><p class="small">Elke beheeractie, ook die op de server zelf (CLI).</p></section>
     <ul class="admlog" id="admLog">${r.j.map(e => `<li><span class="small">${day(e.at)}</span><b>${esc(e.actor)}</b><span>${esc(ACTION[e.action] ?? e.action)}${e.target ? ': ' + esc(e.target) : ''}${e.detail ? ` <span class="small">(${esc(e.detail)})</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul>`;
@@ -506,10 +681,12 @@ async function drawLog(body: HTMLElement) {
 
 // ---------- pleinen ----------
 // Seed pleinen (region, genre, instrument, topic), decide the bands'
-// proposals, change who a plein is for or close it, and read every plein's
+// proposals, rename a plein or change its description (Bewerken), change
+// who a plein is for or close it, and read every plein's
 // moderation log. Moderators come from the owner band (pleinen.ts).
 async function drawPleinen(body: HTMLElement) {
   const [r, bands, log] = await Promise.all([adm<{ pleinen: Plein[]; regions: string[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands'), adm<PleinLog[]>('GET', '/api/admin/pleinen/log')]);
+  if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const ps = r.j.pleinen, prop = ps.filter(p => p.state === 'voorgesteld'), live = ps.filter(p => p.state === 'open' || p.state === 'gesloten');
   const mine = app.me?.workspace.id;
@@ -517,19 +694,26 @@ async function drawPleinen(body: HTMLElement) {
   body.innerHTML = `<section><h3>${icon('globe')} Een plein klaarzetten</h3>
     <p class="small">Pleinen zijn de kanalen van de scene, alleen voor wie is ingelogd. Een band beheert elk plein; de eerste moderator is jij (als het jouw band is) of het eerste lid van die band.</p>
     <form class="form" id="admPlein">
-      <div class="admrow"><label class="grow">Naam <input name="title" maxlength="60" placeholder="bij een regio mag dit leeg"></label>
-        <label>Soort <select name="kind" id="admPKind"><option value="regio">Regio</option><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label>
-        <label id="admPRegion" hidden>Regio <select name="region">${r.j.regions.map(x => `<option>${esc(x)}</option>`).join('')}</select></label></div>
-      <label>Waarover <input name="about" maxlength="280" class="grow"></label>
-      <div class="admrow"><label class="admswitch"><input type="radio" name="aud" value="muzikanten" checked> Muzikanten (geen aanhang)</label><label class="admswitch"><input type="radio" name="aud" value="iedereen"> Iedereen, ook aanhang</label></div>
-      <label>Band die het beheert <select name="owner">${(bands.ok ? bands.j : []).map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+      <div class="field-pair"><label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="Bij een regio mag dit leeg"></label>
+        <label class="field"><span>Soort</span><select name="kind" id="admPKind"><option value="regio">Regio</option><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label></div>
+      <label class="field" id="admPRegion" hidden><span>Regio</span><select name="region">${r.j.regions.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
+      <label class="field"><span>Waarover</span><input name="about" maxlength="280"></label>
+      <fieldset class="field"><legend>Voor wie</legend><div class="checks">
+        <label class="check"><input type="radio" name="aud" value="muzikanten" checked><span>Muzikanten (geen aanhang)</span></label>
+        <label class="check"><input type="radio" name="aud" value="iedereen"><span>Iedereen, ook aanhang</span></label>
+      </div></fieldset>
+      <label class="field"><span>Band die het beheert</span><select name="owner">${(bands.ok ? bands.j : []).map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
       <div class="admrow"><button class="pri">Klaarzetten</button></div></form></section>
     <section><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · ${p.audience === 'iedereen' ? 'iedereen, ook aanhang' : 'muzikanten'} · moderatie: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
     <section><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}</h3>
-      <p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
-      <div class="admrow"><label>Voor <select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
+      <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
+        <label>Waarover <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
+        <div class="admrow"><button class="pri sm">Bewaren</button><button type="button" class="sm" data-pcancel>Annuleren</button></div></form>
+      <label class="field"><span>Voor wie</span><select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
+        <div class="admrow"><button class="sm" data-pedit-open>${icon('pencil')} Bewerken</button>
         <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
     <section><h3>${icon('list')} Moderatie in de pleinen</h3><ul class="admlog" id="admPLog">${(log.ok ? log.j : []).map(e => `<li><span class="small">${day(Math.round(e.at / 1000))}</span><b>${esc(e.actor || 'Beheer')}</b><span>${esc(ps.find(p => p.id === e.plein)?.title ?? '')}: ${esc(e.action)}${e.reason ? ` (${esc(e.reason)})` : ''}${e.snapshot ? ` <span class="small">“${esc(e.snapshot.slice(0, 140))}”</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul></section>`;
   const f = $<HTMLFormElement>('admPlein');
@@ -552,6 +736,21 @@ async function drawPleinen(body: HTMLElement) {
       return;
     }
     if (st) { const id = st.closest<HTMLElement>('[data-plein]')!.dataset.plein; if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { state: st.dataset.pstate }))) drawPleinen(body) }
+    const ed = t.closest<HTMLElement>('[data-pedit-open],[data-pcancel]');
+    if (ed) {
+      const card = ed.closest<HTMLElement>('[data-plein]')!, f = card.querySelector<HTMLFormElement>('[data-pedit]')!;
+      f.hidden = !!ed.dataset.pcancel || !f.hidden;
+      card.querySelector<HTMLElement>('[data-pedit-open]')!.hidden = !f.hidden;
+      if (!f.hidden) f.querySelector<HTMLInputElement>('[name=title]')!.focus();
+    }
+  };
+  body.onsubmit = async e => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-pedit]');
+    if (!f) return;
+    e.preventDefault();
+    const id = f.closest<HTMLElement>('[data-plein]')!.dataset.plein;
+    const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+    if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { title: v('title'), about: v('about') }), 'Bewaard.')) drawPleinen(body);
   };
   body.querySelectorAll<HTMLSelectElement>('[data-paud]').forEach(s => s.onchange = async () => {
     const id = s.closest<HTMLElement>('[data-plein]')!.dataset.plein;
@@ -625,14 +824,38 @@ function drawPausedBar() {
 // The header button for admins (16 Dec): a lock icon
 // left of search, with a count of what waits (requests, reports, held invites). Only for admins.
 let admBtn: HTMLButtonElement | null = null;
-async function drawAdmBtn() {
+// The admin channel includes our own saves. Do not replace a panel with
+// unsaved fields, a search in progress or an open editing dialog.
+function editingPanel(panel: HTMLElement) {
+  if (document.querySelector('#admStateDlg[open],#admBadgeDlg[open]') ||
+      panel.querySelector('input:focus,select:focus,textarea:focus')) return true;
+  return [...panel.querySelectorAll('input,textarea,select')].some(el => {
+    if (el instanceof HTMLSelectElement) {
+      const initial = [...el.options].findIndex(o => o.defaultSelected);
+      return el.selectedIndex !== Math.max(0, initial);
+    }
+    if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) return el.checked !== el.defaultChecked;
+    return (el as HTMLInputElement).value !== (el as HTMLInputElement).defaultValue;
+  });
+}
+
+async function drawAdmBtn(refresh = false) {
   const b = admBtn; if (!b) return;
   const on_ = !!app.me?.admin;
   b.hidden = !on_;
   b.setAttribute('aria-current', location.pathname.replace(/^\/b\/[^/]+/, '').startsWith('/beheer') ? 'page' : 'false');
   if (!on_) return;
-  const r = await api<{ open_requests?: number; open_reports?: number; held_invites?: number; open_problems?: number }>('GET', '/api/admin', undefined, true);
-  const n = r.ok ? (r.j.open_requests ?? 0) + (r.j.open_reports ?? 0) + (r.j.held_invites ?? 0) + (r.j.open_problems ?? 0) : 0;
+  const panel = refresh && $('vAdmin')?.classList.contains('active') ? document.getElementById('admBody') : null;
+  const r = await api<Overview>('GET', '/api/admin', undefined, true);
+  if (r.ok && panel?.isConnected && $('vAdmin').classList.contains('active')) {
+    ov = r.j;
+    for (const [name, id, count] of [['aanvragen', 'admOpen', ov.open_requests], ['meldingen', 'admReportsN', ov.open_reports + ov.held_invites + (ov.open_problems ?? 0)]] as const) {
+      document.getElementById(id)?.remove();
+      if (count) document.getElementById('admTab-' + name)?.insertAdjacentHTML('beforeend', ` <span class="admpill warn" id="${id}">${count}</span>`);
+    }
+    if (!editingPanel(panel)) drawTab();
+  }
+  const n = r.ok ? (r.j.open_requests ?? 0) + (r.j.open_reports ?? 0) + (r.j.held_invites ?? 0) : 0;
   b.querySelector('.nb')?.remove();
   if (n) b.insertAdjacentHTML('beforeend', `<span class="nb" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
   b.setAttribute('aria-label', n ? `Beheer: ${n} ${n === 1 ? 'ding wacht' : 'dingen wachten'}` : 'Beheer');
@@ -650,8 +873,7 @@ export function initBeheer() {
   on('me', () => { drawPausedBar(); drawAdminBox(); void drawAdmBtn() });
   onLive(e => {
     if (e.type !== 'changed') return;
-    if (e.topic === 'admin') void drawAdmBtn();
-    if (e.topic === 'admin' && $('vAdmin')?.classList.contains('active')) drawTab();
+    if (e.topic === 'admin') void drawAdmBtn(true);
     if (e.topic === 'band' || e.topic === 'security') refreshMe();
   });
 }

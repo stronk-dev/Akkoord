@@ -105,8 +105,10 @@ export async function drawSignin(a: Acc) {
       ${pk ? `<div class="row"><button data-b="pkAdd"${a.passkeys.length ? '' : ' class="pri"'}>${icon('plus')} Passkey toevoegen</button></div>` : ''}</div>
     <form class="accountBox" id="pwForm" autocomplete="on"><b>Gebruikersnaam en wachtwoord</b>
       <span class="small">${a.password ? `Ingesteld als <b>${esc(a.username ?? '')}</b> sinds ${day(a.password)}.` : 'Nog niet ingesteld. Een gebruikersnaam is uniek op deze server; hoofdletters tellen niet.'}</span>
-      <label for="pwUser">Gebruikersnaam</label><input id="pwUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" value="${esc(a.username ?? '')}" required>
-      <label for="pwNew">${a.password ? 'Nieuw wachtwoord' : 'Wachtwoord'}</label><input id="pwNew" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required>
+      <div class="field-pair">
+        <div class="field"><label for="pwUser">Gebruikersnaam</label><input id="pwUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" value="${esc(a.username ?? '')}" required></div>
+        <div class="field"><label for="pwNew">${a.password ? 'Nieuw wachtwoord' : 'Wachtwoord'}</label><input id="pwNew" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></div>
+      </div>
       <span class="small">Minstens 10 tekens. ${FORGOT}</span>
       <div class="row"><button class="pri">${a.password ? 'Wachtwoord wijzigen' : 'Opslaan'}</button>${a.password ? '<button type="button" data-b="pwRm">Verwijderen</button>' : ''}</div>
       <span role="alert" id="pwMsg" class="small"></span></form>

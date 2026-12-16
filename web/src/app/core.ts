@@ -14,7 +14,7 @@ export interface MyBand { id: number; name: string; slug: string; logo?: number;
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }
+  admin?: boolean; admin_offer?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -414,7 +414,9 @@ let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
 function menuEl(items: CtxItem[], label: string) {
   const m = document.createElement('div');
   m.className = 'pop ctx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', label);
-  m.innerHTML = items.map((it, i) => it === '-' ? '<hr role="separator">' : !it.run && !it.sub ? `<div class="ctxh" role="presentation">${esc(it.label)}</div>`
+  m.innerHTML = items.map((it, i) => it === '-' ? '<hr role="separator">' : !it.run && !it.sub ? (it.lead || it.icon
+    ? `<div class="ctxi" role="presentation"><span class="mi-i" aria-hidden="true">${it.lead ?? icon(it.icon!)}</span><span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span></div>` // a line to read, not to pick
+    : `<div class="ctxh" role="presentation">${esc(it.label)}</div>`)
     : `<button type="button" role="menuitem" tabindex="-1" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.on ? ' aria-current="true"' : ''}${it.sub ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it.off ? ' disabled' : ''}>`
       + `<span class="mi-i" aria-hidden="true">${it.lead ?? (it.icon ? icon(it.icon) : '')}</span>`
       + `<span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span>`
