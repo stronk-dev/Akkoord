@@ -1,0 +1,21 @@
+import { api, actToast, nav, toast } from './core.ts';
+import { choose } from './choose.ts';
+
+export async function assignSong(song: number, title: string) {
+  const members = await api<{ id: number; name: string; tier?: string; roles?: string[] }[]>('GET','/api/members');
+  if (!members.ok) { toast('Leden laden lukte niet.'); return }
+  const who = await choose('Op leerlijst · ' + title, members.j
+    .filter(m => !m.tier || m.tier === 'lid' || m.tier === 'invaller')
+    .map(m => ({ id: m.id, name: m.name, detail: m.roles?.join(' · ') })));
+  if (!who) return;
+  const r = await api('POST','/api/leerlijsten',{member:who.id,song});
+  if (!r.ok) { toast('Toevoegen aan de leerlijst lukte niet.'); return }
+  actToast(`${title} staat op de leerlijst van ${who.name}.`, [{label:'Leerlijsten',run:()=>nav('/band/leerlijst')}]);
+}
+
+export async function practiceLater(song: number, section = '') {
+  // An empty note keeps the existing private note on an already-open item.
+  const r = await api('POST','/api/practice/work',{song,section,note:''});
+  if (!r.ok) { toast('Toevoegen aan je werklijst lukte niet.'); return }
+  actToast('Op je eigen werklijst.', [{label:'Oefenen',run:()=>nav('/oefenen?lijst=1')}]);
+}

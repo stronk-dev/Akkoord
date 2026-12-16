@@ -27,8 +27,9 @@ import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
+import { showToday, startToday } from './today.ts';
+type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over';
+const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
@@ -44,6 +45,7 @@ import { initBeheer, showBeheer } from './beheer.ts';
 import { initReport } from './report.ts';
 import { showAanvraag } from './aanvraag.ts';
 import { refusedText } from './badges.ts';
+import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route() {
@@ -52,7 +54,8 @@ async function route() {
   if (moved) history.replaceState(null, '', moved + location.search + location.hash);
   const p = here();
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
-  if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
+  if (/^\/vandaag\/?$/.test(p)) v = 'vandaag';
+  else if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
@@ -91,10 +94,11 @@ async function route() {
     if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('railMore').classList.toggle('on', ['oefenen','overleg','scene','grepen','band','ik'].includes(v));
+  $('railMore').classList.toggle('on', ['vandaag','oefenen','overleg','scene','grepen','band','ik'].includes(v));
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
+  if (v === 'vandaag') await showToday();
   if (v === 'liedjes') { await showSongs(id); fillMoment() }
   if (v === 'setlijsten') await showSets(id);
   if (v === 'planner') await showPlanner(month);
@@ -103,7 +107,7 @@ async function route() {
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album);
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
-  if (v === 'band') showBand(sub as Parameters<typeof showBand>[0]);
+  if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
   if (v === 'overleg') await showTalk();
   if (v === 'scene') await showSceneView();
@@ -335,13 +339,13 @@ document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
   // (Links may already carry this tab's band, see fixHref; another band's is a real navigation.)
   const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="/"]');
-  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
+  if (!a || e.defaultPrevented || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|scene|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|scene|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
-  if (here() !== h) history.pushState(null, '', h);
+  if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
 });
 // In-app links carry no band; for a new tab or a copied link they get this tab's.
@@ -351,14 +355,18 @@ const fixHref = (e: Event) => {
   if (a && h && !a.hasAttribute('download') && !a.hasAttribute('data-band-link')) { const p = pagePath(h); if (p !== h) a.setAttribute('href', p) }
 };
 for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.addEventListener(t, fixHref, true);
-addEventListener('popstate', route);
+addEventListener('popstate', async e => {
+  const restore = e.isTrusted ? returning() : null;
+  await route();
+  if (restore) requestAnimationFrame(restore);
+});
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda');
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda' && (a.dataset.nav !== 'vandaag' || !!app.me));
   const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
   // The band's work first; Ik (yours) apart at the bottom, as in the rail.
-  menu(b, links.flatMap((a): CtxItem[] => [...(a.dataset.nav === 'ik' ? ['-' as const] : []), {
+  menu(b, links.flatMap((a): CtxItem[] => [...(['overleg','band','ik'].includes(a.dataset.nav!) ? ['-' as const] : []), {
     label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
     lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
   }]), 'Meer', 'end');
@@ -382,7 +390,7 @@ onBandLost(slug => bandGone(slug));
       const m = re.exec(here());
       if (m) { const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${kind}=${m[1]}`, undefined, true); if (x.ok) to = x.j.slug }
     }
-    location.replace('/b/' + to + (here() === '/' ? '/liedjes' : here()).replace(/^\/songs/, '/liedjes') + location.search + location.hash); return;
+    location.replace('/b/' + to + here().replace(/^\/songs/, '/liedjes') + location.search + location.hash); return;
   }
   const r = await api<Me>('GET', '/api/me');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
@@ -393,7 +401,10 @@ onBandLost(slug => bandGone(slug));
       const m = re.exec(here());
       if (m) { const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${kind}=${m[1]}`, undefined, true); if (x.ok) to = x.j.slug }
     }
-    if (to) { location.replace('/b/' + to + (here() === '/' ? '/liedjes' : here()).replace(/^\/songs/, '/liedjes') + location.search + location.hash); return }
+    if (to) { location.replace('/b/' + to + here().replace(/^\/songs/, '/liedjes') + location.search + location.hash); return }
+  }
+  if (app.me && (here() === '/' || here()==='/liedjes' && location.search === '?start=1') && !location.hash) {
+    history.replaceState(null,'', startToday() && navigator.onLine ? '/vandaag' : '/liedjes');
   }
   if (band()) setAvatarBase('/api/b/' + band());
   if (band() && app.me) localStorage.setItem('akkoord.band', band());

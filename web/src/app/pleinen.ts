@@ -46,6 +46,7 @@ export async function loadPleinen(): Promise<boolean> {
 }
 
 /** The Pleinen part of the Overleg sidebar: joined pleinen (a dot when new), and "Alle pleinen". */
+export const joinedPleinen = () => data?.pleinen.filter(p=>p.joined) ?? [];
 export function pleinSide(cur: { plein?: number; all?: boolean }): string {
   if (!data || (!full() && !data.pleinen.length)) return ''; // aanhang: only when a plein is open to them
   const joined = data.pleinen.filter(p => p.joined);

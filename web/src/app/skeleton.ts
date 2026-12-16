@@ -18,6 +18,7 @@ export type Block =
 export interface Shape { title: string; side: number; main: Block[] }
 
 export const SHAPES: Record<string, Shape> = {
+  vandaag: { title: 'Vandaag', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
   liedjes: { title: 'Liedjes', side: 11, main: [{ k: 'head' }, { k: 'sheet', n: 18 }] },
   setlijsten: { title: 'Setlijsten', side: 6, main: [{ k: 'head' }, { k: 'rows', n: 12, lead: true }] },
   planner: { title: 'Planner', side: 0, main: [{ k: 'head' }, { k: 'grid', cols: 7, rows: 5 }] },

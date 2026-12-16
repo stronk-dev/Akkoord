@@ -1,3 +1,4 @@
+import { commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
 // One person, several bands (docs/BANDS.md): the band chip in the top bar and
 // its menu, switching (a full page load into /b/{slug}/…), starting a band,
 // joining another one with a code, the read-only agenda over all bands,
@@ -134,8 +135,8 @@ addEventListener('keydown', e => {
 });
 
 // ---------- Ik → Agenda: all my bands, read only ----------
-interface MyEvent { id: number; day: string; part: string; kind: string; start?: string; place?: string; band: string; slug: string; state?: string }
-const STATE_NL: Record<string, string> = { voorstel: 'voorstel', optie: 'optie', bevestigd: 'bevestigd', geschrapt: 'geschrapt' };
+type MyEvent = Commitment;
+const bookingKey = (e: MyEvent) => e.slug || e.source + ':' + (e.request || e.id);
 /** What a booking does to your answer in your other bands (docs/BANDS.md §13). */
 const autoEffect = (e: MyEvent) => e.state === 'optie' || e.state === 'bevestigd' ? (e.kind === 'optreden' && e.state === 'bevestigd' ? 'kan niet' : 'misschien') : '';
 const PARTS: Record<string, string> = { ochtend: 'ochtend', middag: 'middag', avond: 'avond', dag: 'hele dag' };
@@ -143,7 +144,7 @@ export async function showAgenda(root: HTMLElement) {
   style();
   const from = new Date(), to = new Date(); to.setDate(to.getDate() + 90);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  root.innerHTML = `<h2>Mijn agenda</h2><p class="small">Wat er in al je bands gepland staat, de komende drie maanden. Alleen jij ziet dit overzicht; je bands zien elkaars agenda niet. Aanpassen doe je in de planner van die band.</p>
+  root.innerHTML = `<h2>Mijn agenda</h2><p class="small">Je bands, aanmeldingen en invalbeurten in de komende drie maanden. Alleen jij ziet dit overzicht; je bands zien elkaars agenda niet. Open een afspraak via de bandnaam.</p>
     <p class="small agHow">${icon('auto')} Een optie of een repetitie zet je in je andere bands automatisch op <i>misschien</i>, een bevestigd optreden op <i>kan niet</i>. Zij zien dan alleen <i>Bezet bij</i> en de bandnaam. Vrijgeven of schrappen haalt het weg; je kunt het daar altijd zelf overschrijven.</p><div id="agBody" class="small">Laden…</div>`;
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);
   const body = root.querySelector('#agBody')!;
@@ -152,16 +153,16 @@ export async function showAgenda(root: HTMLElement) {
   // A clash: something of another band on the same day part. A cancelled
   // event never clashes; a proposal clashes softly (nothing is held yet).
   const busy = new Map<string, Set<string>>();
-  for (const e of r.j) if (e.state !== 'geschrapt') { const k = e.day + e.part; (busy.get(k) ?? busy.set(k, new Set()).get(k)!).add(e.slug) }
+  for (const e of r.j) if (e.state !== 'geschrapt') { const k = e.day + e.part; (busy.get(k) ?? busy.set(k, new Set()).get(k)!).add(bookingKey(e)) }
   body.outerHTML = `<ul class="agList">${r.j.map(e => {
-    const others = [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== e.slug);
+    const others = [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e));
     const clash = e.state !== 'geschrapt' && others.length > 0;
     const day = new Date(e.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-    const fx = autoEffect(e), st = e.state ?? 'bevestigd';
-    return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ' title="Op dit dagdeel staat ook iets bij een andere band"' : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE_NL[st] ?? st)}</span><span class="agw">${esc(e.kind)} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
-      ${clash ? `<span class="agclash">${icon('warn')} botst met ${esc(r.j.filter(o => others.includes(o.slug) && o.day === e.day && o.part === e.part && o.state !== 'geschrapt').map(o => o.band).filter((v, i, a) => a.indexOf(v) === i).join(', '))}</span>` : ''}
+    const fx = e.source ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
+    return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ' title="Op dit dagdeel staat ook iets bij een andere band"' : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE_NL[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
+      ${clash ? `<span class="agclash">${icon('warn')} botst met ${esc(r.j.filter(o => others.includes(bookingKey(o)) && o.day === e.day && o.part === e.part && o.state !== 'geschrapt').map(o => o.band).filter((v, i, a) => a.indexOf(v) === i).join(', '))}</span>` : ''}
       ${fx ? `<span class="small agfx">elders: ${fx}</span>` : ''}</span>
-      <a class="agb" href="/b/${esc(e.slug)}/planner/${e.day.slice(0, 7)}" data-band-link>${esc(e.band)}</a></li>`;
+      <a class="agb" href="${esc(commitmentPath(e))}" ${e.source ? '' : 'data-band-link'}>${esc(e.band)}</a></li>`;
   }).join('')}</ul>`;
 }
 

@@ -1,3 +1,8 @@
+import { dayRecordings } from './recordings.ts';
+import { discuss } from './overleg.ts';
+import { assignSong, practiceLater } from './prepare.ts';
+import { tier } from './core.ts';
+import { eventPath } from './destinations.ts';
 // Rehearsal agenda ("Repetitie"): an ordered list of songs (optionally one
 // section) and topics with a time box, on a planner rehearsal. Everyone edits
 // it, before and during the rehearsal; "Nu bezig", checks and notes follow live
@@ -135,7 +140,7 @@ function itemHtml(it: Item, i: number, n: number) {
   return `<li class="ritem${it.done ? ' done' : ''}${cur ? ' cur' : ''}${it.moved ? ' moved' : ''}" data-id="${esc(it.id)}">
     <button class="rchk" data-a="done" aria-pressed="${!!it.done}" aria-label="${it.done ? 'Niet meer afgevinkt' : 'Afvinken'}: ${esc(title(it))}" data-tip="Afvinken als gedaan">${icon('check')}</button>
     <div class="rmain">
-      <div class="rtitle">${it.song ? `${s ? `<i class="dot st-${s.status}"></i>` : ''}<a href="/liedjes/${it.song}">${esc(title(it))}</a>` : `<b>${esc(title(it))}</b>`}
+      <div class="rtitle">${it.song ? `${s ? `<i class="dot st-${s.status}"></i>` : ''}<a href="/liedjes/${it.song}${it.section ? `?oefen=${encodeURIComponent(it.section)}` : ''}">${esc(title(it))}</a>` : `<b>${esc(title(it))}</b>`}
         ${it.section ? `<span class="rsec">${esc(it.section)}</span>` : ''}
         ${it.minutes ? `<span class="small">${it.minutes} min</span>` : ''}
         ${cur ? `<span class="rnow">${icon('play')} Nu bezig</span>` : ''}
@@ -147,6 +152,11 @@ function itemHtml(it: Item, i: number, n: number) {
         <button class="sm" data-a="up" aria-label="Omhoog" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="sm" data-a="down" aria-label="Omlaag" ${i === n - 1 ? 'disabled' : ''}>${icon('down')}</button>
         <button class="sm" data-a="del" aria-label="Van de agenda halen" data-tip="Van de agenda halen">${icon('x')}</button>
       </div>
+      ${it.song ? `<div class="jlinks">
+        <a href="/oefenen?bron=song:${it.song}${it.section ? '&sectie='+encodeURIComponent(it.section) : ''}&oefening=reeks" class="btn sm">${icon('repeat')} Oefenen</a>
+        <button class="sm" data-a="work">Op mijn werklijst</button>
+        ${tier()==='lid' ? '<button class="sm" data-a="assign">Op leerlijst van…</button>' : ''}
+      </div>` : ''}
       ${notesHtml(it)}
       <form class="rnote" data-id="${esc(it.id)}"><input name="t" maxlength="2000" placeholder="Notitie…" aria-label="Notitie bij ${esc(title(it))}" autocomplete="off"><button class="sm">Toevoegen</button></form>
     </div></li>`;
@@ -192,8 +202,13 @@ function draw(force = true) {
   const keepAdd = keep('rAdd'), keepTopic = keep('rTopic');
   v.innerHTML = `<div class="rwrap">
     <div class="rhead"><button class="sm" data-a="back" aria-label="Terug naar de planner">${icon('back')}</button>
-      <div><h2>Repetitie</h2><div class="small">${eventLine(a.event)}${a.event.setlist ? ` · setlijst <a href="/setlijsten/${a.event.setlist}">${esc(a.event.setlist_name || 'setlijst')}</a>` : ''}</div></div></div>
+      <div><h2>Repetitie</h2><div class="small">${eventLine(a.event)}${a.event.setlist ? ` · setlijst <a href="/setlijsten/${a.event.setlist}?event=${a.event.id}">${esc(a.event.setlist_name || 'setlijst')}</a>` : ''}</div></div></div>
+    <div class="jlinks"><a class="btn sm" href="/opnames?dag=${a.event.day}&event=${a.event.id}">${icon('upload')} Opname toevoegen</a>
+      <button class="sm" data-a="discuss">Overleg</button>
+      ${a.event.setlist ? `<a class="btn sm" href="/oefenen?bron=setlist:${a.event.setlist}">Setlijst oefenen</a>` : ''}
+    </div>
     ${a.event.note ? `<p class="small plnote">${esc(a.event.note)}</p>` : ''}
+    ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
     <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || '<li class="small pad">Nog niets op de agenda. Voeg hieronder liedjes of onderwerpen toe.</li>'}</ol>
     <p class="small">${a.items.length ? `${a.items.reduce((t, i) => t + (i.minutes ?? 0), 0)} min gepland · ` : ''}${a.rev ? `bijgewerkt door ${esc(a.updated_by || '?')}` : 'nog niet opgeslagen'}</p>
@@ -202,7 +217,9 @@ function draw(force = true) {
       <form id="rTopicF" class="row"><input id="rTopic" maxlength="200" placeholder="Onderwerp…" aria-label="Onderwerp" value="${esc(keepTopic)}"><button>${icon('plus')} Onderwerp</button></form>
     </div>
     ${summaryHtml()}
+    <section id="rehRecs"></section>
   </div>`;
+  void dayRecordings($('rehRecs'), a.event.day, a.event.id);
   if (refocus) v.querySelector<HTMLElement>(refocus)?.focus();
 }
 function drawResults() {
@@ -338,13 +355,16 @@ function onClick(e: MouseEvent) {
   const add = t.closest<HTMLElement>('[data-add]');
   if (add) { addSong(+add.dataset.add!); return }
   const b = t.closest<HTMLElement>('[data-a]');
-  if (b?.dataset.a === 'back') { goTo(ag ? `/planner/${ag.event.day.slice(0, 7)}` : '/planner'); return }
+  if (b?.dataset.a === 'back') { goTo(ag ? eventPath(ag.event.day, ag.event.id) : '/planner'); return }
   if (!b || !ag) return;
   const id = b.closest<HTMLElement>('[data-id]')?.dataset.id ?? '';
   const i = ag.items.findIndex(x => x.id === id), it = ag.items[i];
   const note = ag.notes.find(n => n.id === +(b.dataset.note ?? 0));
   const now = Date.now();
   switch (b.dataset.a) {
+    case 'discuss': void discuss('event', ag.event.id, 'Repetitie · ' + ag.event.day); break;
+    case 'work': document.getElementById('rAdd')?.blur(); if (it?.song) void practiceLater(it.song,it.section); break;
+    case 'assign': if (it?.song) void assignSong(it.song,title(it)); break;
     case 'done': if (it) { apply(setDone(id, !it.done, now)); if (!it.done) mascot('nod') } break;
     case 'now': if (it) apply(setCurrent(ag.current === id ? '' : id, now)); break;
     case 'next': apply(setDone(b.dataset.id!, true, now)); mascot('nod'); break;

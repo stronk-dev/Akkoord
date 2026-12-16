@@ -695,11 +695,11 @@ func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []
 	return out, nil
 }
 
-func (s *Store) DeleteEvent(ctx context.Context, m Member, id int64) error {
+func (s *Store) DeleteEvent(ctx context.Context, m Member, id, rev int64) error {
 	var day, part, kind string
-	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? RETURNING day, part, kind`, m.Workspace.ID, id).Scan(&day, &part, &kind)
+	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? AND rev = ? RETURNING day, part, kind`, m.Workspace.ID, id, rev).Scan(&day, &part, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
+		return ErrStale
 	}
 	if err != nil {
 		return err

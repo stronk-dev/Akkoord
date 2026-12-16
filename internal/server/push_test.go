@@ -234,7 +234,7 @@ func TestPushSubscriptionsAndDelivery(t *testing.T) {
 	joris.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "start": "20:00", "place": "Paard"}, &ev)
 	joris.do("PUT", "/api/planner/events/"+itoa(ev.ID), map[string]any{"day": day, "part": "avond", "kind": "optreden", "start": "21:00", "place": "Paard", "rev": ev.Rev}, nil)
 	got := fp.waitFor(t, "/lars", 2)
-	if got[1].Kind != "events" || !strings.HasPrefix(got[1].Body, "Het optreden van ") || !strings.Contains(got[1].Body, "verplaatst") || got[1].Path != "/b/de-wolven/planner/"+day[:7] {
+	if got[1].Kind != "events" || !strings.HasPrefix(got[1].Body, "Het optreden van ") || !strings.Contains(got[1].Body, "verplaatst") || got[1].Path != "/b/de-wolven/planner/"+day[:7]+"?event="+itoa(ev.ID) {
 		t.Fatalf("moved gig = %+v", got[1])
 	}
 

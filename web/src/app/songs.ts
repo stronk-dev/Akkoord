@@ -19,7 +19,9 @@ import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
-import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
+import { assignSong, practiceLater } from './prepare.ts';
+import { choose } from './choose.ts';
+import { nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -28,6 +30,7 @@ import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
+import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord } from '../song/chord.ts';
@@ -169,6 +172,7 @@ export function initSongs() {
   initVersions({
     cur: () => (cur?.kind === 'band' ? cur : null),
     open: (id, v) => openBand(id, true, v),
+    history: historyPanel,
     flush,
     songs: () => band,
     refresh: refreshList,
@@ -606,7 +610,7 @@ function drawList() {
   const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
   const match = (t: string) => !q || t.toLowerCase().includes(q);
   const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false, versions = 0) =>
-    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}${versions > 1 ? `<span class="vercount" title="${versions} versies van dit liedje">${versions} versies</span>` : ''}</b><span class="small">${esc(sub)}</span></button></li>`;
+    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}${versions > 1 ? `<span class="vercount" title="${versions} versies van dit liedje">${versions} versies</span>` : ''}</b><span class="small">${esc(sub)}</span></button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="Acties voor ${esc(title)}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';
   if (app.me) {
     $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter);
@@ -690,7 +694,12 @@ export async function openBand(id: number, push = true, v?: number) {
   setText(r.j.body);
   src().setSelectionRange(0,0);
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
-  if (push) history.pushState(null, '', url); else if (location.pathname.endsWith(`/liedjes/${id}`) && location.search !== (v ? `?versie=${v}` : '')) history.replaceState(null, '', url);
+  if (push) history.pushState(null, '', url);
+  else if (location.pathname.endsWith(`/liedjes/${id}`)) {
+    const current = new URL(location.href);
+    if (v) current.searchParams.set('versie', String(v)); else current.searchParams.delete('versie');
+    if (current.href !== location.href) history.replaceState(null,'',current);
+  }
   const d = load<Draft | null>(LS_DRAFT() + (v || id), null);
   if (d && d.body !== r.j.body) {
     src().value = d.body; dirty = true; rerender();
@@ -1318,20 +1327,21 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 }
 
 function infoPanel() {
-  const b = inspector('Meer');
+  const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}
-    ${isBand ? `<h3>Versies</h3><div class="row"><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
+  b.innerHTML = `<div class="row">${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+    ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
     <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a style="display:inline-block;line-height:24px" href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
-    <h3>Delen</h3>
+    <h3>Delen en exporteren</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
     ${isBand && cur?.kind === 'band' ? (i => originLine(i?.origin, i?.origin_at))(band.find(x => x.id === (cur as { id: number }).id)) : ''}
     ${isBand && copyTargets().length ? `<div class="row">${copyTargets().map(o => `<button data-a="copyto" data-to="${esc(o.slug)}">${icon('copy')} Kopie naar ${esc(o.name)}</button>`).join('')}</div><p class="small">Een eigen kopie voor die band, met eigen geschiedenis. Wijzigingen hier gaan niet mee.</p>` : ''}
+    ${isBand ? `<div class="row"><button data-a="space">${icon('space')} Bandversie met andere band delen…</button></div>` : ''}
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
@@ -1345,6 +1355,7 @@ function infoPanel() {
   b.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
+    if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
     if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
@@ -1353,6 +1364,7 @@ function infoPanel() {
     if (t.dataset.a === 'merge' && cur.kind === 'band') { closeInspector(); void pickMerge(cur.id); return }
     if (t.dataset.a === 'copyto' && cur.kind === 'band') { const it = copyItems(cur.id).find((_, i) => copyTargets()[i].slug === t.dataset.to); if (it && it !== '-' && it.run) it.run(); return }
     if (chordProAction(t.dataset.a, src().value, create)) return;
+    if (t.dataset.a === 'space' && cur.kind === 'band') { void shareCard(t,'song',cur.id,song.title); return }
     if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value, cur.v); return }
     if (t.dataset.a === 'toband' && cur.kind === 'local') {
       const lid = cur.lid, ls = local.find(x => x.lid === lid);
@@ -1795,23 +1807,30 @@ function stageGo(d: number) {
 
 // ---------- context menus ----------
 /** "Op setlijst…": pick a setlist, the song is appended to it (a rev-checked save). */
-async function addToSetMenu(id: number, x: number, y: number) {
+async function addToSetMenu(id: number) {
   const r = await api<{ id: number; name: string; date: string }[]>('GET', '/api/setlists');
   if (!r.ok) { toast('Setlijsten niet geladen.'); return }
   const sets = [...r.j].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const picked = await choose('Op setlijst', sets.map(s => ({id:s.id, name:s.name || 'Naamloos', detail:s.date})), 'Nieuwe setlijst');
+  if (!picked) return;
+  const done = (sid:number) => actToast(`Toegevoegd aan ${picked.name}.`, [{ label:'Openen', run: () => nav('/setlijsten/' + sid) }]);
+  if (!picked.id) {
+    const created = await api('POST','/api/setlists',{name:picked.name,items:[{song:id}]});
+    if (created.ok) done(created.j.id); else toast('Setlijst maken lukte niet.');
+    return;
+  }
   const add = async (sid: number, name: string) => {
     for (let tries = 0; tries < 2; tries++) {
       const g = await api<any>('GET', `/api/setlists/${sid}`); if (!g.ok) break;
       const s = g.j;
       if (s.items.some((it: any) => it.song === id)) { toast(`Staat al op ${name || 'deze setlijst'}.`); return }
       const p = await api<any>('PUT', `/api/setlists/${sid}`, { name: s.name, date: s.date, place: s.place, items: [...s.items, { song: id }], rev: s.rev });
-      if (p.ok) { toast(`Toegevoegd aan ${name || 'de setlijst'}.`, 4000, 'nod'); return }
+      if (p.ok) { done(sid); return }
       if (p.status !== 409) break;
     }
     toast('Toevoegen mislukt.');
   };
-  ctxMenu(x, y, sets.length ? [{ label: 'Op setlijst' }, ...sets.slice(0, 12).map(s => ({ label: s.name || 'Naamloos', hint: s.date || '', icon: 'plus', run: () => add(s.id, s.name) }))]
-    : [{ label: 'Nog geen setlijsten' }]);
+  await add(picked.id, picked.name);
 }
 function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
   const open = () => cur?.kind === 'band' && cur.id === id ? Promise.resolve() : openBand(id);
@@ -1822,8 +1841,12 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
     { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
-    { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id, at.x, at.y) },
-    { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + '/liedjes/' + id).then(() => toast('Link gekopieerd.')) },
+    { label: 'Liedtekst zoeken', icon: 'search', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) startImport(true,undefined,undefined,true) }) },
+    { label: 'Grepen oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
+    { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
+    ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', run: () => assignSong(id, band.find(s => s.id === id)?.title || 'Liedje') }] : []),
+    { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id) },
+    { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast('Link gekopieerd.')) },
     { label: 'Samenvoegen met…', icon: 'merge', run: () => void pickMerge(id) },
     ...copyMenu(id),
   ];
@@ -1895,6 +1918,8 @@ async function runSamples(what: 'add' | 'remove', btn: HTMLButtonElement) {
 
 function bind() {
   $('sList').addEventListener('click', e => {
+    const actions = (e.target as Element).closest<HTMLElement>('[data-song-menu]');
+    if (actions) { menu(actions, songCtx(Number(actions.dataset.songMenu), {x:0,y:0}), 'Liedacties', 'end'); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     if (dupeClick(e.target as HTMLElement)) return;
@@ -1933,6 +1958,14 @@ function bind() {
   alignBtn.onmousedown = e => e.preventDefault();
   alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
   $('edFollow').after(alignBtn);
+  const lookup = document.createElement('button');
+  lookup.id = 'edLookup';
+  lookup.innerHTML = `${icon('search')} Liedtekst`;
+  lookup.dataset.tip = 'Liedtekst zoeken voor dit nummer en eerst bekijken met je akkoorden';
+  lookup.onclick = () => { if (app.me) startImport(true,undefined,undefined,true) };
+  const showLookup = () => { lookup.hidden = !app.me };
+  on('me',showLookup); showLookup();
+  alignBtn.after(lookup);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
   const toolbars = [$('sActions'), $('pOptions'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {
@@ -2251,12 +2284,17 @@ export async function showSongs(id: number | null) {
   await refreshList();
   drawList();
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
-  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (v && cur.v !== v)) await openBand(id, false, v); else showSong(true) }
+  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v); else showSong(true) }
   else if (!cur) await openFirst();
   else showSong(false);
   rerender();
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
   drawCoEdit();
+  if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
+    history.replaceState(null,'','/liedjes/'+id);
+    infoPanel();
+    document.querySelector<HTMLElement>('#inspB [data-a=space]')?.click();
+  }
 }
 
 /** For other views ("toevoegen aan liedje"): band songs list. */

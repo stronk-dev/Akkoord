@@ -110,7 +110,7 @@ export function initPractice() {
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
     <button data-tab="lijst" data-tip="Jouw lijst van liedjes en stukken die nog werk nodig hebben. Vink af wat klaar is">Werklijst</button>
     <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div></div>
-    <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
+    <div id="prLearn" hidden></div><section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
@@ -134,6 +134,7 @@ export function initPractice() {
 function setTab(t: Tab) {
   tab = t;
   for (const b of $('vPrac').querySelectorAll<HTMLElement>('[data-tab]')) { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', String(b.dataset.tab === t)) }
+  $('prLearn').hidden = t !== 'lijst' || !$('prLearn').childElementCount;
   $('prLijst').hidden = t !== 'lijst'; $('prWissel').hidden = t !== 'wissels';
   if (t !== 'wissels') stopDrill(false);
   if (t === 'lijst') drawList();
@@ -145,15 +146,25 @@ export async function showPractice() {
   const q = new URLSearchParams(location.search);
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
   if (q.has('wissel')) { const w = q.get('wissel')!; bronSel = w === 'lijst' || w === 'rij' ? 'lijst' : 'song:' + w; bronSec = undefined; tab = 'wissels' }
+  if (q.has('lijst')) tab = 'lijst';
   if (q.has('bron')) { bronSel = q.get('bron')!; bronSec = q.has('sectie') ? q.get('sectie')! : undefined; tab = 'wissels' }
   const om = q.get('oefening');
   if (om === 'wissels' || om === 'reeks' || om === 'mix') mode = om;
   if (!app.me) {
+    $('prLearn').replaceChildren();
     $('prLijst').innerHTML = `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Oefenen werkt binnen een band: meld je eerst aan.</p></div>`;
     setTab('lijst'); return;
   }
   await flushPending();
-  await fetchAll();
+  const who = owner();
+  const [,learn] = await Promise.all([fetchAll(), api<{items:{song:number; title:string;done:boolean;reference?:number}[]}>('GET','/api/leerlijst',undefined,true)]);
+  if (who !== owner()) return;
+  const todo = learn.ok ? (learn.j.items || []).filter(it => !it.done) : [];
+  $('prLearn').innerHTML = todo.length ? `<div class="jcard">
+    <div class="jhead"><h3>Mijn leerlijst · ${todo.length} te gaan</h3><a href="/band/leerlijst">Alles en afvinken</a></div>
+    ${todo.slice(0,3).map(it=>`<div class="jhead"><a href="/liedjes/${it.song}">${esc(it.title)}</a>
+      <span class="jlinks">${it.reference ? `<a href="/opnames/${it.reference}">Referentie</a>` : ''}
+      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks">Oefenen</a></span></div>`).join('')}</div>` : '';
   setTab(tab);
 }
 
@@ -364,7 +375,10 @@ async function drawWissel() {
     const q = splitWork(data.work).open;
     bronSel = q.length ? 'lijst' : songs[0] ? 'song:' + songs[0].id : '';
   }
-  el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>
+  const origin = /^(song|setlist):(\d+)$/.exec(bronSel);
+  const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">Liedblad</a>`
+    : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}">Setlijst</a>` : '';
+  el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>${back}
     ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || 'zonder naam')}</span><button class="sm" data-a="whole" data-tip="Het hele liedje">${icon('x')}</button>` : ''}
     <span class="sp"></span><button class="sm" id="prFind" hidden data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen gebruiken, of een nieuw liedje ermee beginnen">Waar zit deze reeks?</button><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
     <p class="small" id="prBronNote">Grepen zoeken…</p>
@@ -632,6 +646,7 @@ export function practiceSong(id: number | null, sections: () => string[]) {
   if (id !== barSong) { const b = document.getElementById('prBar'); if (b) b.hidden = true }
   barSong = app.me ? id : null;
   const q = new URLSearchParams(location.search);
+  if (barSong && q.get('sectie')) scrollTo(q.get('sectie')!);
   if (barSong && q.has('oefen')) {
     const sec = q.get('oefen') ?? '';
     openBar(sec);
