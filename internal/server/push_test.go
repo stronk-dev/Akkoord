@@ -238,21 +238,20 @@ func TestPushSubscriptionsAndDelivery(t *testing.T) {
 		t.Fatalf("moved gig = %+v", got[1])
 	}
 
-	// A direct message (a private conversation of two) is a talk push too.
+	// A private conversation of two only pushes on a mention (no dm notices).
 	var dm struct{ ID int64 }
 	if code := joris.do("POST", "/api/convs", map[string]any{"kind": "channel", "title": "Lars en Joris", "people": []int64{meID(lars)}}, &dm); code != 201 {
 		t.Fatalf("private conversation = %d", code)
 	}
 	joris.do("POST", "/api/convs/"+itoa(dm.ID)+"/messages", map[string]any{"text": "geheim plan"}, nil)
-	got = fp.waitFor(t, "/lars", 3)
-	if got[2].Body != "Joris stuurde je een bericht" || strings.Contains(got[2].Body, "geheim") {
-		t.Fatalf("dm = %+v", got[2])
-	}
-	// One notice (and push) per unread chat, not one per message.
-	joris.do("POST", "/api/convs/"+itoa(dm.ID)+"/messages", map[string]any{"text": "nog iets"}, nil)
 	time.Sleep(300 * time.Millisecond)
-	if n := len(fp.messages("/lars")); n != 3 {
-		t.Fatalf("second dm while the first is unread pushed again: %d", n)
+	if n := len(fp.messages("/lars")); n != 2 {
+		t.Fatalf("a private message without a mention pushed: %d", n)
+	}
+	joris.do("POST", "/api/convs/"+itoa(dm.ID)+"/messages", map[string]any{"text": "@Lars geheim plan"}, nil)
+	got = fp.waitFor(t, "/lars", 3)
+	if got[2].Body != "Joris noemde je in Lars en Joris" || strings.Contains(got[2].Body, "geheim") {
+		t.Fatalf("mention in a private conversation = %+v", got[2])
 	}
 
 	// Export lists the device (never its keys); signing out removes it.
@@ -405,7 +404,7 @@ func TestAlertKinds(t *testing.T) {
 		{store.BandNotice{Notice: store.Notice{ID: 4, Kind: "approval", Subject: "Kees", Tier: "invaller", Joining: true}}, "requests", "Kees wil erbij als invaller: keur je het goed?"},
 		{store.BandNotice{Notice: store.Notice{ID: -5, Kind: "scene-request", Band: "De Wolven", Day: "2026-03-12", Event: 9}}, "requests", "Iemand wil mee naar De Wolven, 12 maart: keur je het goed?"},
 		{store.BandNotice{Notice: store.Notice{ID: -6, Kind: "scene-event", Band: "De Wolven", Day: "2026-03-12", What: "cancelled"}}, "events", "De Wolven, 12 maart is afgelast"},
-		{store.BandNotice{Notice: store.Notice{ID: -7, Kind: "scene-wbw", Band: "Sanne · Koperkapel", Day: "Pizza", What: "expense"}}, "wbw", "Sanne · Koperkapel zette een uitgave met jou erin: Pizza"},
+		{store.BandNotice{Notice: store.Notice{ID: -7, Kind: "scene-wbw", Band: "Sanne · Koperkapel", Day: "Pizza", What: "expense"}}, "wbw", "Sanne · Koperkapel zette een uitgave met jou erin"}, // never the description,
 		{store.BandNotice{Notice: store.Notice{ID: -8, Kind: "scene-wbw", Band: "Kees · Koperkapel", Day: "€ 20,00", What: "payment"}}, "wbw", "Kees · Koperkapel noteerde een Betaling met jou: klopt die?"},
 	} {
 		a := alertOf(c.n)

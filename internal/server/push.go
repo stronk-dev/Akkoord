@@ -145,10 +145,9 @@ func alertOf(n store.BandNotice) *Alert {
 			what = "Wie betaalde wat"
 		}
 		a.Kind, a.Title, a.Path = "wbw", "Wie betaalde wat", "/ik/wiebetaaldwat"
+		// Never the expense's description: no user-written text goes through
+		// a push service (band leader, 16 Dec 2026). The app shows it.
 		a.Body = n.Band + " " + what
-		if n.Day != "" && n.What == "expense" {
-			a.Body += ": " + clip(n.Day, 60)
-		}
 	default:
 		return nil
 	}
