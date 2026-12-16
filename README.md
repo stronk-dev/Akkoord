@@ -8,7 +8,7 @@ It runs as a single Go binary with SQLite, and needs no external services. The i
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/song-desktop-dark.png">
-  <img alt="A song in Akkoord: chords over lyrics in sections, with the grips the band uses above it" src="docs/img/song-desktop-light.png">
+  <img alt="Zomerregen with chord diagrams above the song and chords over the lyrics" src="docs/img/song-desktop-light.png">
 </picture>
 
 ## What it does for a band
@@ -19,51 +19,180 @@ It runs as a single Go binary with SQLite, and needs no external services. The i
 - **Setlists** (*Setlijsten*): order songs, set the key and capo per gig, swipe through them on stage, share the set.
 - **Planner**: rehearsals and gigs, who can make it, across several bands, with a calendar feed.
 - **Practice** (*Oefenen*): drill the chord changes of a song, hardest first, with a metronome.
-- **Recordings** (*Opnames*): upload a rehearsal or gig, split it into takes per song, comment on a moment, publish the good ones to the band. Private to the uploader until shared. Photos and videos of a session too.
+- **Recordings** (*Opnames*) let you upload a private rehearsal, split it into takes and publish selected takes to the band. Listen full screen, comment at a timestamp, compare takes and choose a reference. Keep session photos and videos together.
 - **Talk** (*Overleg*): conversations per song, set or session, and spaces shared with other bands.
+- **Scene** brings local gigs, jams and the musicians’ noticeboard together.
 - **Sharing without lyrics**: a link for someone outside the band shows the song's chords and structure with *scat* (nonsense syllables) instead of the words.
+
+### From rehearsal to gig
+
+Follow four musicians in *De Demoband* as they prepare a show, listen back to a rehearsal and agree on the opening song.
 
 <table>
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/img/grips-desktop-dark.png">
-        <img alt="Grepen: the chord library with voicings for Am7" src="docs/img/grips-desktop-light.png">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/today-desktop-dark.png">
+        <img alt="Upcoming rehearsal and work to practise" src="docs/img/today-desktop-light.png">
       </picture>
+      <br><strong>Vandaag</strong>
     </td>
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/img/planner-desktop-dark.png">
-        <img alt="The planner: a month of rehearsals and a gig" src="docs/img/planner-desktop-light.png">
+        <img alt="Rehearsals and gigs with availability for four band members" src="docs/img/planner-desktop-light.png">
       </picture>
+      <br><strong>Planner</strong>
     </td>
   </tr>
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/img/practice-desktop-dark.png">
-        <img alt="Oefenen: the chord changes of a song, hardest first" src="docs/img/practice-desktop-light.png">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/grips-desktop-dark.png">
+        <img alt="Guitar chord diagrams with alternative fingerings" src="docs/img/grips-desktop-light.png">
       </picture>
+      <br><strong>Grepen</strong>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/practice-desktop-dark.png">
+        <img alt="Practising chord changes from Zomerregen" src="docs/img/practice-desktop-light.png">
+      </picture>
+      <br><strong>Oefenen</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/setlist-desktop-dark.png">
+        <img alt="The running order for Live aan de kade, including a break" src="docs/img/setlist-desktop-light.png">
+      </picture>
+      <br><strong>Setlijsten</strong>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/stage-desktop-dark.png">
+        <img alt="Zomerregen in the full-screen stage view" src="docs/img/stage-desktop-light.png">
+      </picture>
+      <br><strong>Podium</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/recordings-desktop-dark.png">
+        <img alt="Band recordings grouped by session" src="docs/img/recordings-desktop-light.png">
+      </picture>
+      <br><strong>Opnames</strong>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/session-desktop-dark.png">
+        <img alt="A rehearsal recording with four song chapters" src="docs/img/session-desktop-light.png">
+      </picture>
+      <br><strong>Repetitie</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/player-desktop-dark.png">
+        <img alt="Full-screen playback with chapter markers and a live spectrum" src="docs/img/player-desktop-light.png">
+      </picture>
+      <br><strong>Nu speelt</strong>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/overleg-desktop-dark.png">
+        <img alt="Four band members discussing the opening song" src="docs/img/overleg-desktop-light.png">
+      </picture>
+      <br><strong>Overleg</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/scene-desktop-dark.png">
+        <img alt="An acoustic jam and a gig in the Utrecht area" src="docs/img/scene-desktop-light.png">
+      </picture>
+      <br><strong>Scene</strong>
     </td>
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/img/scat-desktop-dark.png">
-        <img alt="A song shared without lyrics: chords and structure with scat syllables" src="docs/img/scat-desktop-light.png">
+        <img alt="Public sheet for Zomerregen with chords and scat syllables" src="docs/img/scat-desktop-light.png">
       </picture>
+      <br><strong>Delen</strong>
     </td>
   </tr>
 </table>
 
-On a phone:
+### On a phone
 
-<p>
-  <img alt="A song on a phone" src="docs/img/song-phone-light.png" width="24%">
-  <img alt="A setlist on a phone, dark" src="docs/img/setlist-phone-dark.png" width="24%">
-  <img alt="The stage view on a phone" src="docs/img/stage-phone-light.png" width="24%">
-  <img alt="The planner on a phone, dark" src="docs/img/planner-phone-dark.png" width="24%">
-</p>
+<table>
+  <tr>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/today-phone-dark.png">
+        <img alt="Upcoming rehearsal and a song proposal on a phone" src="docs/img/today-phone-light.png">
+      </picture>
+      <br><strong>Vandaag</strong>
+    </td>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/song-phone-dark.png">
+        <img alt="The band’s chords and lyrics for Zomerregen on a phone" src="docs/img/song-phone-light.png">
+      </picture>
+      <br><strong>Liedjes</strong>
+    </td>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/setlist-phone-dark.png">
+        <img alt="The opening songs and capo changes for Live aan de kade on a phone" src="docs/img/setlist-phone-light.png">
+      </picture>
+      <br><strong>Setlijsten</strong>
+    </td>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/stage-phone-dark.png">
+        <img alt="Zomerregen in the full-screen stage view on a phone" src="docs/img/stage-phone-light.png">
+      </picture>
+      <br><strong>Podium</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/recordings-phone-dark.png">
+        <img alt="Band recordings grouped by session on a phone" src="docs/img/recordings-phone-light.png">
+      </picture>
+      <br><strong>Opnames</strong>
+    </td>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/player-phone-dark.png">
+        <img alt="Full-screen playback with chapter markers and a live spectrum on a phone" src="docs/img/player-phone-light.png">
+      </picture>
+      <br><strong>Nu speelt</strong>
+    </td>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/overleg-phone-dark.png">
+        <img alt="Four band members discussing the opening song on a phone" src="docs/img/overleg-phone-light.png">
+      </picture>
+      <br><strong>Overleg</strong>
+    </td>
+    <td width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/scene-phone-dark.png">
+        <img alt="An acoustic jam and a gig in the Utrecht area on a phone" src="docs/img/scene-phone-light.png">
+      </picture>
+      <br><strong>Scene</strong>
+    </td>
+  </tr>
+</table>
 
-The screenshots are generated by `make screenshots` from a demo band whose songs are all original or public domain (from [testdata/](testdata/songs/README.md)). Every screen exists in light and dark, on desktop and phone, in [docs/img/](docs/img).
+[All 52 images](docs/img) show the same fictional band on desktop and phone, in light and dark. Run `make screenshots` to recreate them with synthetic audio and [original or public-domain songs](testdata/songs/README.md).
 
 ## What we promise
 
