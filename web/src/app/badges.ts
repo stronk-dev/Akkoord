@@ -41,6 +41,7 @@ const PAUSE: Record<string, string> = {
 /** A band's state (grace or read-only) and why, in words. */
 export function bandStateText(s: { state: string; reason?: string }): string {
   if (s.state === 'grace') return 'Het plan van deze band loopt af. Alles werkt nog; daarna wordt de band alleen-lezen. Vraag de beheerder van de server wat er nodig is.';
+  if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Bandinstellingen.';
   if (s.reason === 'plan') return 'Het plan van deze band is verlopen: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan pas weer als de beheerder de band weer aanzet.';
   return 'De beheerder van deze server heeft deze band op pauze gezet: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan even niet.';
 }

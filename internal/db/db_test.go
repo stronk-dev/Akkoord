@@ -546,3 +546,63 @@ func TestConcurrentStartup(t *testing.T) {
 		}
 	}
 }
+
+// Band transitions widen two CHECK constraints in place (widenChecks): the
+// data before stays, the new values are accepted, anything else is not, and
+// no row is lost to a cascade.
+func TestBandTransitionsWidenChecks(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ms, _ := migrations()
+	at := 0
+	for i, m := range ms {
+		if strings.HasSuffix(m.name, "_band_transitions.sql") {
+			at = i
+		}
+	}
+	if at == 0 {
+		t.Fatal("no band transitions migration")
+	}
+	if err := migrateTo(ctx, conn, at); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO workspaces(id, name) VALUES (1, 'Wolven')`,
+		`INSERT INTO members(id, workspace_id, display_name, tier) VALUES (1, 1, 'Anna', 'lid')`,
+		`INSERT INTO songs(id, workspace_id, title) VALUES (1, 1, 'Lied')`,
+		`INSERT INTO ink(song_id, layer, strokes, updated_by, updated_at) VALUES (1, 1, '[]', 1, 0)`,
+	} {
+		if _, err := conn.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := conn.Exec(`UPDATE members SET tier = 'oud-lid'`); err == nil {
+		t.Fatal("oud-lid accepted before the migration")
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`UPDATE members SET tier = 'oud-lid' WHERE id = 1`); err != nil {
+		t.Fatalf("oud-lid: %v", err)
+	}
+	if _, err := conn.Exec(`UPDATE workspaces SET status = 'readonly', status_reason = 'rustend' WHERE id = 1`); err != nil {
+		t.Fatalf("rustend: %v", err)
+	}
+	if _, err := conn.Exec(`UPDATE members SET tier = 'baas' WHERE id = 1`); err == nil {
+		t.Fatal("an unknown tier is accepted")
+	}
+	if _, err := conn.Exec(`UPDATE workspaces SET status_reason = 'zomaar' WHERE id = 1`); err == nil {
+		t.Fatal("an unknown reason is accepted")
+	}
+	var n int
+	conn.QueryRow(`SELECT (SELECT count(*) FROM members) + (SELECT count(*) FROM ink)`).Scan(&n)
+	var ok string
+	conn.QueryRow(`PRAGMA integrity_check`).Scan(&ok)
+	if n != 2 || ok != "ok" {
+		t.Fatalf("rows %d, integrity %q", n, ok)
+	}
+}

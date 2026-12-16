@@ -8,13 +8,13 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-/** Membership tier in a band (docs/DESIGN.md §10 Tiers): wacht = joined, waiting for a second lid's OK. */
-export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht';
+/** Membership tier in a band (docs/DESIGN.md §10 Tiers): wacht = joined, waiting for a second lid's OK; oud-lid = left (§10.2b). */
+export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid';
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan'; note?: string } }
+  admin?: boolean; admin_offer?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -226,12 +226,13 @@ export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 export const tier = (): Tier => app.me?.tier ?? 'lid';
 /** Lid or invaller: sees the band's songs, setlists, rehearsals and practice. The server enforces it; this only keeps the UI from asking. */
 export const full = () => tier() === 'lid' || tier() === 'invaller';
-export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring' };
+export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid' };
 export const TIER_HINT: Record<Tier, string> = {
   lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',
   invaller: 'Speelt mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.',
   aanhang: 'Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.',
   wacht: 'Nog niet binnen: een tweede lid moet het goedkeuren.',
+  'oud-lid': 'Heeft afscheid genomen: ziet niets meer van de band, alleen een afscheidsmap als de band die openlaat. Wat hij of zij deed, blijft op naam.',
 };
 /** A small pill with the tier (lid only when asked: it is the normal case). */
 export const tierPill = (t: Tier | undefined, always = false) => !t || (t === 'lid' && !always) ? '' :

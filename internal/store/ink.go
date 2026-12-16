@@ -11,6 +11,7 @@ import (
 type InkLayer struct {
 	Layer     int64           `json:"layer"`
 	Name      string          `json:"name"` // member name; "" for the band layer
+	Part      string          `json:"part,omitempty"` // a former member's kept part: "Partij van Sanne (drums)", read-only (lineup.go)
 	Strokes   json.RawMessage `json:"strokes"`
 	Rev       int64           `json:"rev"`
 	UpdatedBy string          `json:"updated_by"`
@@ -31,8 +32,9 @@ func (s *Store) Ink(ctx context.Context, workspaceID, songID int64) ([]InkLayer,
 	if err := s.songInWorkspace(ctx, workspaceID, songID); err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.layer, COALESCE(lm.display_name, ''), i.strokes, i.rev, COALESCE(um.display_name, ''), i.updated_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.layer, COALESCE(lm.display_name, ''), COALESCE(bp.label, ''), i.strokes, i.rev, COALESCE(um.display_name, ''), i.updated_at
 		FROM ink i LEFT JOIN members lm ON lm.id = i.layer LEFT JOIN members um ON um.id = i.updated_by
+		LEFT JOIN band_parts bp ON bp.song_id = i.song_id AND bp.member_id = i.layer
 		WHERE i.song_id = ? AND i.strokes != '[]' ORDER BY i.layer`, songID)
 	if err != nil {
 		return nil, err
@@ -42,7 +44,7 @@ func (s *Store) Ink(ctx context.Context, workspaceID, songID int64) ([]InkLayer,
 	for rows.Next() {
 		var l InkLayer
 		var strokes string
-		if err := rows.Scan(&l.Layer, &l.Name, &strokes, &l.Rev, &l.UpdatedBy, &l.UpdatedAt); err != nil {
+		if err := rows.Scan(&l.Layer, &l.Name, &l.Part, &strokes, &l.Rev, &l.UpdatedBy, &l.UpdatedAt); err != nil {
 			return nil, err
 		}
 		l.Strokes = json.RawMessage(strokes)

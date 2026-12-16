@@ -720,6 +720,8 @@ const (
 
 	ReasonAdmin = "admin" // paused by the server admin
 	ReasonPlan  = "plan"  // the plan expired
+	// ReasonRest ("rustend", lineup.go): the lids put the band to rest; only
+	// Wekken (or the admin) lifts it.
 )
 
 // ErrBandStatus: an unknown state or reason.
@@ -765,6 +767,12 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET status = ?, status_reason = ?, status_note = ?, status_at = ? WHERE id = ?`,
 			st.State, st.Reason, st.Note, at, ws); err != nil {
 			return err
+		}
+		// The admin's state replaces a rest (lineup.go): Wekken has nothing left to lift.
+		for _, q := range []string{`DELETE FROM band_rest WHERE workspace_id = ?`, `DELETE FROM rest_votes WHERE workspace_id = ?`} {
+			if _, err := tx.ExecContext(ctx, q, ws); err != nil {
+				return err
+			}
 		}
 		detail := st.State
 		if st.Reason != "" {

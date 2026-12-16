@@ -573,6 +573,7 @@ func (s *Store) Directory(ctx context.Context, m Member) ([]Profile, error) {
 		FROM workspaces w LEFT JOIN band_profiles p ON p.workspace_id = w.id
 		WHERE (p.listed = 1 OR EXISTS (SELECT 1 FROM band_badges g WHERE g.workspace_id = w.id AND g.key = 'beheer')) AND w.id != ?1
 			AND NOT EXISTS (SELECT 1 FROM band_blocks b WHERE (b.workspace_id = ?1 AND b.blocked_ws = w.id) OR (b.workspace_id = w.id AND b.blocked_ws = ?1))
+			AND NOT EXISTS (SELECT 1 FROM band_rest r WHERE r.workspace_id = w.id AND r.hidden = 1) -- a resting band (lineup.go) unless it chose otherwise
 		ORDER BY w.name COLLATE NOCASE`, ws)
 	if err != nil {
 		return nil, err

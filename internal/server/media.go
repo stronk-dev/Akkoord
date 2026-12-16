@@ -143,6 +143,9 @@ func (s *server) sees(ctx context.Context, v *viewer, it store.Media) bool {
 	if it.Workspace != v.ws {
 		return false
 	}
+	if v.tier == store.TierOudLid { // the afscheidsmap: their own, while the band leaves it open (lineup.go)
+		return it.Uploader == v.id && it.State == "ready" && s.st.AfscheidOpen(ctx, v.id)
+	}
 	return mayViewMedia(v.id, v.tier, it, s.aanhangNight(ctx, v, it.Night))
 }
 
