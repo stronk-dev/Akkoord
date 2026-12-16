@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-16-versies",
+    "date": "2026-12-16",
+    "title": "Versies van een liedje",
+    "items": [
+      "Een liedje kan nu meerdere versies hebben, elk met een eigen tekst, grepen en geschiedenis. Eén ervan is de bandversie: die opent standaard en gaat mee in setlijsten, Podium, Meespelen en deellinks. Wissel naast de titel: Versie: Akoestisch.",
+      "Nieuwe versie maakt een kopie om mee te spelen. De bandversie blijft zoals hij is, tot iemand kiest voor Maak dit de bandversie. De vorige staat dan onder Oude versies, om terug te lezen of terug te halen.",
+      "Staat hetzelfde liedje twee keer in de lijst? Akkoord stelt Samenvoegen als versies voor. Je ziet eerst wat er meegaat (opnames, takes, Overleg, setlijsten) en kiest de namen. Alles komt bij één liedje, met de juiste versie erbij. Ongedaan maken zet ze weer precies apart.",
+      "Op een setlijst kies je per liedje welke versie je speelt."
+    ]
+  },
+  {
     "id": "2026-12-16-wiebetaaldwat",
     "date": "2026-12-16",
     "title": "Wie betaalde wat",

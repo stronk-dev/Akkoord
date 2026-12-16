@@ -79,11 +79,11 @@ export function drawVersions() {
 function versionMenu() {
   const c = host.cur(), cur = shownVersion();
   if (!c || !cur) return;
-  const items: CtxItem[] = [{ label: 'Versies van dit liedje' }, ...liveVersions().map((v): CtxItem => ({
+  const items: CtxItem[] = [...liveVersions().map((v): CtxItem => ({
     label: v.name, icon: 'branch', hint: v.band ? 'bandversie' : '', on: v.id === cur.id,
     run: () => { if (v.id !== cur.id) void host.open(c.id, v.band ? undefined : v.id) },
   }))];
-  if (cur.old) items.push({ label: cur.name, icon: 'archive', hint: 'oud', on: true });
+  if (cur.old) items.push({ label: cur.name, icon: 'archive', hint: 'oude versie', on: true, run: () => {} });
   items.push('-');
   if (!cur.band) items.push({ label: 'Maak dit de bandversie', icon: 'check', run: () => void makeBand(cur.id) });
   items.push({ label: 'Nieuwe versie…', icon: 'plus', run: () => void forkVersion() },
@@ -286,20 +286,20 @@ export async function pickMerge(id: number) {
   d.querySelector('select')!.focus();
 }
 
-function countLines(c: Counts): string[] {
-  const n = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
+/** What moves, as [icon, text] lines (only what there is). */
+function countLines(c: Counts): [string, string][] {
+  const n = (ic: string, k: number, one: string, many: string): [string, string][] => (k ? [[ic, `${k} ${k === 1 ? one : many}`]] : []);
   return [
-    ...n(c.chapters + c.takes, 'opname of take', 'opnames en takes'),
-    ...n(c.tracks, 'spoor', 'sporen'),
-    ...n(c.threads, 'gesprek in Overleg', 'gesprekken in Overleg'),
-    ...n(c.setlist_items, 'plek op een setlijst', 'plekken op setlijsten'),
-    ...n(c.played, 'keer in Gespeeld', 'keer in Gespeeld'),
-    ...n(c.favourites, 'favoriete take', 'favoriete takes'),
-    ...(c.refs ? ['de referentie-opname'] : []),
-    ...n(c.share_links, 'deellink', 'deellinks'),
+    ...n('listen', c.chapters + c.takes, 'opname of take', 'opnames en takes'),
+    ...n('layers', c.tracks, 'spoor', 'sporen'),
+    ...n('chat', c.threads, 'gesprek in Overleg', 'gesprekken in Overleg'),
+    ...n('list', c.setlist_items, 'plek op een setlijst', 'plekken op setlijsten'),
+    ...n('check', c.played, 'keer in Gespeeld', 'keer in Gespeeld'),
+    ...n('star', c.favourites, 'favoriete take', 'favoriete takes'),
+    ...(c.refs ? [['flag', 'de referentie-opname'] as [string, string]] : []),
+    ...n('link', c.share_links, 'deellink', 'deellinks'),
   ];
 }
-const LINE_IC = ['rec', 'layers', 'chat', 'list', 'check', 'heart', 'star', 'link'];
 
 /** The preview and the merge: from becomes a version of into. */
 export async function mergeDialog(into: number, from: number) {
@@ -327,7 +327,7 @@ export async function mergeDialog(into: number, from: number) {
       <label class="dlgf"><span>Naam van de versie uit <b>${esc(p.from.title || 'Naamloos')}</b></span><input name="b" required maxlength="60" value="${esc(p.from_name)}"></label>
     </div>
     <div><b class="small">Gaat mee naar ${esc(p.into.title || 'het liedje')}, gemerkt als «<span data-m="bn">${esc(p.from_name)}</span>»:</b>
-    ${lines.length ? `<ul class="mcounts">${lines.map((l, i) => `<li>${icon(LINE_IC[i] ?? 'check')}${esc(l)}</li>`).join('')}</ul>` : '<p class="small">Er hangt nog niets aan dit liedje.</p>'}</div>
+    ${lines.length ? `<ul class="mcounts">${lines.map(([ic, l]) => `<li>${icon(ic)}${esc(l)}</li>`).join('')}</ul>` : '<p class="small">Er hangt nog niets aan dit liedje.</p>'}</div>
     <p class="small">De bandversie blijft ${p.into.versions > 1 ? 'zoals hij is' : `die van ${esc(p.into.title || 'het liedje')}`}. Oude links naar ${esc(p.from.title || 'het andere liedje')} openen voortaan deze versie. Ongedaan maken kan meteen, of later onder Versies.</p>
     <div class="dlga"><button type="button" value="" data-m="cancel">Annuleren</button><button class="pri" value="ok">Samenvoegen</button></div></form>`;
   document.body.append(d);
