@@ -592,6 +592,10 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "file too large", "max": s.recMax})
 		return
 	}
+	if quota, over := s.st.StorageRefused(r.Context(), member(r).Workspace.ID, q.Size); over {
+		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "band storage quota", "quota": quota, "used": s.st.BandStorage(r.Context(), member(r).Workspace.ID)})
+		return
+	}
 	s.purgeAbandoned(r)
 	if err := os.MkdirAll(s.recDir, 0o700); err != nil {
 		serverErr(w, err)

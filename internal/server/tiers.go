@@ -94,8 +94,10 @@ var lidOnly = []string{
 }
 
 var (
-	wachtGate   = gateMux(personalRoutes)
-	aanhangGate = gateMux(personalRoutes, aanhangRoutes)
+	// Server admin routes (admin.go) are the account's, in any band and any
+	// tier; the handlers themselves answer 404 to non-admins.
+	wachtGate   = gateMux(personalRoutes, adminRoutes)
+	aanhangGate = gateMux(personalRoutes, adminRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
 )
 

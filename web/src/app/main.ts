@@ -22,8 +22,8 @@ import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht' | 'beheer' | 'aanvragen';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', beheer: 'vAdmin', aanvragen: 'vAanvraag' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
@@ -32,6 +32,9 @@ import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 import { initSearch } from './search.ts';
 import { initPills } from './takepills.ts';
+import { initBeheer, showBeheer } from './beheer.ts';
+import { showAanvraag } from './aanvraag.ts';
+import { refusedText } from './badges.ts';
 
 async function route() {
   const p = here();
@@ -50,6 +53,8 @@ async function route() {
   else if ((m = /^\/ik(?:\/(instellingen|account|agenda))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
+  else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
+  else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
   const tv = tierView(v);
@@ -77,6 +82,8 @@ async function route() {
   if (v === 'overleg') await showTalk();
   if (v === 'agenda') await showAgenda();
   if (v === 'wacht') await showWait();
+  if (v === 'beheer') await showBeheer();
+  if (v === 'aanvragen') { drawLogin(); await showAanvraag() } // the Inloggen card steps aside here
 }
 
 function drawWho() {
@@ -172,7 +179,7 @@ async function links(): Promise<boolean> {
           [['Toch als nieuw lid', () => join(name, true)], ['Niet nu', leave]]);
         return;
       }
-      if (!j.ok) { banner(problem(j.status), [['Sluiten', leave]]); return }
+      if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [['Sluiten', leave]]); return }
       if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device });
       else welcome(j.j);
     };
@@ -253,6 +260,7 @@ initPrefs();
 initTiers();
 initSecurity();
 initReclaims();
+initBeheer();
 on('me', drawWho);
 // The band's name or logo changed: the chip (and the list of bands) follows.
 on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });
@@ -270,7 +278,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|band|ik|agenda)(\/|$|\?)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|band|ik|agenda|beheer|aanvragen)(\/|$|\?)/.test(h)) return;
   e.preventDefault();
   if (here() !== h) history.pushState(null, '', h);
   route();
@@ -297,7 +305,7 @@ addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySel
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.
 const OLD_OBJ: [RegExp, string][] = [[/^\/(?:liedjes|songs)\/(\d+)/, 'song'], [/^\/setlijsten\/(\d+)/, 'setlist'], [/^\/repetitie\/(\d+)/, 'event']];
-const PUBLIC = /^\/(i|d|s|ruimte|koppel)\//;
+const PUBLIC = /^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$/;
 onBandLost(slug => bandGone(slug));
 
 (async () => {

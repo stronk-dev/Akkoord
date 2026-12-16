@@ -51,6 +51,8 @@ type server struct {
 	rp      *webauthn.RP
 	limits  *attempts
 	pwFails backoff
+	// Band aanvragen (bandrequests.go): used challenges, requests per client
+	reqGuard requestGuard
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -87,7 +89,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/aanvragen"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -215,6 +217,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.bandRoutes(mux, limits)
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)
+	s.adminRoutes(mux, limits)
+	s.requestRoutes(mux, limits)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
@@ -390,6 +394,15 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		if !tierAllows(m.Tier, r) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for your tier", "tier": m.Tier})
 			return
+		}
+		// A read-only band (paused by the admin, or its plan expired;
+		// admin.go) refuses every change; reads, playback, export and the
+		// person's own things (sign-in, settings, leaving) still work.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !gateHas(wachtGate, r) {
+			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note})
+				return
+			}
 		}
 		if r.Method == http.MethodGet {
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))

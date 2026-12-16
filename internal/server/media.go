@@ -264,8 +264,9 @@ type quotaView struct {
 
 func (s *server) quota(ctx context.Context, ws int64) quotaView {
 	used, _ := s.st.BandMediaBytes(ctx, ws)
-	q := quotaView{Used: used, Max: s.mediaQuota}
-	q.Warn = s.mediaQuota > 0 && float64(used) >= mediaQuotaWarn*float64(s.mediaQuota)
+	max := s.st.MediaQuota(ctx, ws, s.mediaQuota) // the plan's media limit, else the server's
+	q := quotaView{Used: used, Max: max}
+	q.Warn = max > 0 && float64(used) >= mediaQuotaWarn*float64(max)
 	return q
 }
 
@@ -591,11 +592,16 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if s.mediaQuota > 0 {
-		if used, err := s.st.BandMediaBytes(ctx, v.ws); err == nil && used+q.Size > s.mediaQuota {
-			writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "used": used, "max": s.mediaQuota})
+	if max := s.st.MediaQuota(ctx, v.ws, s.mediaQuota); max > 0 {
+		if used, err := s.st.BandMediaBytes(ctx, v.ws); err == nil && used+q.Size > max {
+			writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "used": used, "max": max})
 			return
 		}
+	}
+	// The plan's storage limit counts recordings and media together (admin.go).
+	if quota, over := s.st.StorageRefused(ctx, v.ws, q.Size); over {
+		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "used": s.st.BandStorage(ctx, v.ws), "max": quota, "plan": true})
+		return
 	}
 	s.purgeAbandonedMedia(ctx)
 	if err := s.media.Ensure(); err != nil {

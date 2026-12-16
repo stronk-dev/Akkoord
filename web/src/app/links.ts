@@ -3,6 +3,7 @@
 // Bandinstellingen lists the active links; Ik → Account pairs your own devices.
 import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
 import { pairCode, grouped } from './login.ts';
+import { refusedText } from './badges.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
@@ -121,7 +122,12 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   const r = await api('POST', device ? '/api/devices' : '/api/invites', device ? undefined : { tier: t });
   button.disabled = false;
   if (!me || me.id !== app.me?.id || !button.isConnected) return;
-  if (!r.ok) { toast('Link maken lukte niet.', 4000, 'shake'); return }
+  if (!r.ok) {
+    const why = refusedText(r.j);
+    if (why && !device) { const h = $('bMsg'); h.hidden = false; h.innerHTML = `<span class="small" id="bRefused">${why}</span>`; delete h.dataset.ref }
+    toast(why ?? 'Link maken lukte niet.', 8000, 'shake');
+    return;
+  }
   const url = location.origin + r.j.path;
   const holder = $(device ? 'devMsg' : 'bMsg');
   const copied = await copy(url);

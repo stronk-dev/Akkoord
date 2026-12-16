@@ -1,4 +1,4 @@
-.PHONY: web run build build-linux test test-go test-web vet e2e corpus deploy invite clean
+.PHONY: web run build build-linux test test-go test-web vet e2e corpus deploy invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -46,6 +46,10 @@ e2e:
 # First invite on the server, e.g. make invite ARGS='-new-workspace "De Band"'
 invite:
 	deploy/invite.sh $(ARGS)
+
+# Server admin on the deployed instance, e.g. make admin ARGS=claim (docs/DESIGN.md §6.4)
+admin:
+	deploy/admin.sh $(ARGS)
 
 clean:
 	rm -rf bin

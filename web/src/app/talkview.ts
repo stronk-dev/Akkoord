@@ -5,6 +5,7 @@ import { batch } from './batch.ts';
 // Every conversation renders with conv.ts; the server decides who sees what.
 
 import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full } from './core.ts';
+import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -14,10 +15,10 @@ import { convCss } from './convcss.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[] }
-interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean }
+interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
-interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number }
+interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
 interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
 
@@ -105,6 +106,14 @@ export async function showTalk() {
     v.innerHTML = '<nav class="tkside" aria-label="Kanalen en ruimtes"></nav><section class="tkmain"></section>';
     v.onclick = click;
     v.onsubmit = submit;
+    v.onchange = e => { // the directory's badge filter and sort
+      const t = e.target as HTMLInputElement;
+      if (t.dataset.a === 'dirsort') dirSort = t.checked;
+      else if (t.dataset.a === 'dirbadge') dirBadge = t.value;
+      else return;
+      const main = v.querySelector<HTMLElement>('.tkmain');
+      if (main) showBands(main);
+    };
   }
   if (!await loadSide()) return;
   if (route.kind === 'home') {
@@ -183,7 +192,7 @@ async function showSpace(main: HTMLElement, id: number) {
       <button class="sm" data-a="leave" data-id="${id}" aria-label="Verlaten">${icon('leave')}<span class="lbl"> Verlaten</span></button></span></header>
     <div class="tkpanel">
       <p class="small">Een ruimte deelt alleen wat iemand er plaatst. Een liedje gaat zonder tekst (scat) mee, een afspraak alleen met datum, tijd en plek, een opname alleen om te beluisteren.</p>
-      <h3>Bands</h3><ul class="tkcards">${sp.bands.map(b => `<li><span class="grow"><b>${esc(b.name)}</b> <span class="small">${b.accepted_by ? `geaccepteerd door ${esc(b.accepted_by)}` : 'begonnen'}, ${esc(ago(Date.now() - b.joined_at))}</span></span><span class="acts">${b.mine ? '<span class="small">jouw band</span>' : `<button class="sm" data-a="block" data-band="${b.id}" data-name="${esc(b.name)}">${icon('block')} Blokkeren</button>`}</span></li>`).join('')}</ul>
+      <h3>Bands</h3><ul class="tkcards">${sp.bands.map(b => `<li><span class="grow"><b>${esc(b.name)}</b> ${badgePills(b.badges)} <span class="small">${b.accepted_by ? `geaccepteerd door ${esc(b.accepted_by)}` : 'begonnen'}, ${esc(ago(Date.now() - b.joined_at))}</span></span><span class="acts">${b.mine ? '<span class="small">jouw band</span>' : `<button class="sm" data-a="block" data-band="${b.id}" data-name="${esc(b.name)}">${icon('block')} Blokkeren</button>`}</span></li>`).join('')}</ul>
       <div id="tInvite"></div>
       <h3>Kanalen <a class="sm btn" href="/overleg/nieuw/${id}">${icon('plus')} Kanaal</a></h3>
       <ul class="tkcards">${ch.map(c => `<li><a href="/overleg/${c.id}" class="grow">${icon('hash')} ${esc(c.title)}</a></li>`).join('')}</ul>
@@ -208,10 +217,18 @@ export async function directorySettings(el: HTMLElement) {
     <div class="actions"><button class="pri">Bewaren</button></div></form>`;
 }
 
+let dirSort = true, dirBadge = '';
 async function showBands(main: HTMLElement) {
   const [d, c, b] = await Promise.all([api<Profile[]>('GET', '/api/directory'), api<Conn[]>('GET', '/api/connections'), api<{ band: number; name: string }[]>('GET', '/api/blocks')]);
   const dir = d.ok ? d.j : [], conns = c.ok ? c.j : [], blocks = b.ok ? b.j : [];
   const pend = conns.filter(x => x.state === 'pending');
+  // Badges from the server admin: sort "Officieel eerst" (the admin band
+  // first of all), or show only bands with one badge.
+  const badgeKeys: [string, string][] = [];
+  for (const p of dir) for (const b of p.badges ?? []) if (!badgeKeys.some(x => x[0] === b.key)) badgeKeys.push([b.key, b.label]);
+  const rank = (p: Profile) => p.contact ? 0 : p.badges?.some(b => b.key === 'officieel') ? 1 : p.badges?.some(b => b.key === 'geverifieerd') ? 2 : 3;
+  let shown = dir.filter(p => !dirBadge || p.badges?.some(b => b.key === dirBadge));
+  if (dirSort) shown = [...shown].sort((a, b) => rank(a) - rank(b));
   const act = (p: Profile) => p.state === 'connected' ? '<span class="small">Verbonden</span>'
     : p.state === 'sent' ? '<span class="small">Gevraagd, wacht op antwoord</span>'
     : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">Afwijzen</button>`
@@ -222,7 +239,9 @@ async function showBands(main: HTMLElement) {
         ${x.incoming ? `<span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span>` : ''}</li>`).join('')}</ul>` : ''}
       <h3>Bandgids</h3>
       <p class="small">Bands op deze server die zichzelf vermelden. Na een geaccepteerd verzoek krijgen jullie samen een ruimte. Nooit deelt Akkoord iets vanzelf.</p>
-      <ul class="tkcards" id="tDir">${dir.map(p => `<li data-band="${p.band}"><span class="grow"><b>${esc(p.name)}</b> <span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${act(p)}<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren" data-tip="Blokkeren">${icon('block')}</button></span></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
+      ${badgeKeys.length ? `<div class="tkfilter" id="tDirFilter"><label><input type="checkbox" data-a="dirsort"${dirSort ? ' checked' : ''}> Officieel eerst</label>
+        <label>Badge <select data-a="dirbadge"><option value="">Alle bands</option>${badgeKeys.map(([k, l]) => `<option value="${esc(k)}"${dirBadge === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>` : ''}
+      <ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><b>${esc(p.name)}</b> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>Contact met beheer</b>: de beheerders van deze server</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren" data-tip="Blokkeren">${icon('block')}</button>`}</span></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
       <h3>Onze vermelding</h3><div id="tDirProfile"></div>
       ${blocks.length ? `<h3>Geblokkeerd</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">Deblokkeren</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
@@ -244,6 +263,8 @@ async function showBandCard(main: HTMLElement, id: number) {
        <p class="small">Na een ja van ${esc(p.name)} krijgen jullie samen een ruimte met een kanaal. Akkoord deelt daarbij niets vanzelf.</p>`;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
+      ${p.badges?.length ? `<p id="tCardBadges">${badgePills(p.badges)}</p>` : ''}
+      ${p.contact ? `<p class="small">${icon('key')} De band van de beheerders van deze server. Vraag hier een kanaal aan voor vragen aan de beheerders.</p>` : ''}
       ${p.city || p.style ? `<p class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</p>` : ''}
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}

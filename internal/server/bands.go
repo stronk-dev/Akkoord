@@ -106,8 +106,10 @@ func (s *server) listBands(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, bs)
 }
 
-// createBand: anyone signed in can start a band from the band menu; they are
-// its first member, under the name they use in this band.
+// createBand: anyone approved in some band (any tier, not while waiting for
+// approval) can start a band from the band menu; they are its first member,
+// under the name they use in this band. The server admin's pause, the
+// allowlist and the per-week limit apply (admin.go, store.CanStartBand).
 func (s *server) createBand(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
@@ -121,7 +123,27 @@ func (s *server) createBand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	nm, err := s.st.CreateBand(r.Context(), m.Account, name, m.DisplayName)
+	allowed, err := s.st.CanStartBand(r.Context(), m.Account)
+	var paused store.ErrPaused
+	switch {
+	case errors.Is(err, store.ErrWaitTier):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "wait for approval first", "waiting": true})
+		return
+	case errors.As(err, &paused):
+		_, msg := s.st.Paused(r.Context(), paused.What)
+		writeJSON(w, http.StatusLocked, map[string]any{"error": "starting bands is paused", "paused": paused.What, "message": msg})
+		return
+	case errors.Is(err, store.ErrAllowlist):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only members of allowed bands", "refused": "allowlist"})
+		return
+	case errors.Is(err, store.ErrLimit):
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many new bands this week", "limit": true, "per_week": s.st.BandsPerWeek(r.Context())})
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	nm, err := s.st.CreateBand(r.Context(), m.Account, name, m.DisplayName, allowed)
 	if err != nil {
 		serverErr(w, err)
 		return

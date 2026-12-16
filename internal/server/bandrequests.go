@@ -1,0 +1,278 @@
+package server
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/bits"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// "Band aanvragen" (DESIGN §6.4): the public form for someone who wants to
+// start a band and knows nobody here. No open sign-up: an admin decides.
+// Anti-bot without external services, all on this one form:
+//
+//   - a honeypot field ("website"): filled in, the answer looks like
+//     success but nothing is stored;
+//   - a minimum time between fetching the form and sending it (4 s);
+//   - proof of work, like Anubis: the browser finds a nonce so that
+//     SHA-256(challenge ":" nonce) starts with N zero bits (N set in /beheer,
+//     default 16), in a worker; the server checks it with one hash. The
+//     challenge is signed (HMAC), carries its time and N, lives 2 hours and
+//     is accepted once;
+//   - rate limits: 3 requests per client (IP, IPv6 /64) per 24 hours, 30 per
+//     hour and 200 open in the whole queue (store); status and start codes
+//     go through the public limiter;
+//   - length caps (name 40, band 60, note 600, contact 120).
+//
+//	GET  /api/band-requests/form            {open, message, bits, challenge, min_seconds}
+//	POST /api/band-requests  {challenge, nonce, name, band, note, contact, website}
+//	                                        201 {code}: the private status code (shown once)
+//	POST /api/band-requests/status {code}   {state, name, band, note?, start?, expires}
+//	POST /api/band-requests/start  {code}   the start code: the band, its first lid, a session
+
+const (
+	powMinAge = 4 * time.Second
+	powMaxAge = 2 * time.Hour
+	perClient = 3 // requests per client per day
+)
+
+type requestGuard struct {
+	mu   sync.Mutex
+	used map[string]int64       // challenges already accepted (until they expire)
+	by   map[netip.Addr][]int64 // accepted requests per client in the last day
+}
+
+func (s *server) requestRoutes(mux *http.ServeMux, limits *attempts) {
+	mux.HandleFunc("GET /api/band-requests/form", s.requestForm)
+	mux.HandleFunc("POST /api/band-requests", s.postBandRequest)
+	mux.HandleFunc("POST /api/band-requests/status", limits.limit(s.bandRequestStatus))
+	mux.HandleFunc("POST /api/band-requests/start", limits.limit(s.startRequestedBand))
+}
+
+func (s *server) now() time.Time {
+	if s.st.Now != nil {
+		return s.st.Now()
+	}
+	return time.Now()
+}
+
+func (s *server) sign(payload string) string {
+	m := hmac.New(sha256.New, s.st.RequestSecret(contextBG()))
+	m.Write([]byte(payload))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// challenge: v1.<unix>.<bits>.<random>.<mac>
+func (s *server) challenge(n int) string {
+	b := make([]byte, 12)
+	rand.Read(b)
+	p := fmt.Sprintf("v1.%d.%d.%s", s.now().Unix(), n, hex.EncodeToString(b))
+	return p + "." + s.sign(p)
+}
+
+// LeadingZeroBits counts the zero bits at the start of h.
+func LeadingZeroBits(h []byte) int {
+	n := 0
+	for _, x := range h {
+		if x != 0 {
+			return n + bits.LeadingZeros8(x)
+		}
+		n += 8
+	}
+	return n
+}
+
+var errTooFast = errors.New("too fast")
+
+// checkWork verifies a solved challenge (not yet marked used).
+func (s *server) checkWork(ch, nonce string) error {
+	parts := strings.Split(ch, ".")
+	if len(parts) != 5 || parts[0] != "v1" || len(nonce) == 0 || len(nonce) > 20 {
+		return errors.New("bad challenge")
+	}
+	if !hmac.Equal([]byte(s.sign(strings.Join(parts[:4], "."))), []byte(parts[4])) {
+		return errors.New("bad challenge")
+	}
+	at, err1 := strconv.ParseInt(parts[1], 10, 64)
+	n, err2 := strconv.Atoi(parts[2])
+	if err1 != nil || err2 != nil || n < 8 {
+		return errors.New("bad challenge")
+	}
+	age := s.now().Sub(time.Unix(at, 0))
+	if age < powMinAge {
+		return errTooFast
+	}
+	if age > powMaxAge {
+		return errors.New("challenge expired")
+	}
+	h := sha256.Sum256([]byte(ch + ":" + nonce))
+	if LeadingZeroBits(h[:]) < n {
+		return errors.New("work not done")
+	}
+	return nil
+}
+
+func (s *server) requestForm(w http.ResponseWriter, r *http.Request) {
+	paused, msg := s.st.Paused(r.Context(), store.PauseRequests)
+	n := s.st.PowBits(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"open": !paused, "message": msg, "bits": n, "challenge": s.challenge(n),
+		"min_seconds": int(powMinAge.Seconds())})
+}
+
+// coarse: the network a request came from, for the admin's rate info
+// (IPv4 /24, IPv6 /48); never the address itself.
+func coarse(ip netip.Addr) string {
+	bits := 24
+	if ip.Is6() {
+		bits = 48
+	}
+	p, err := ip.Prefix(bits)
+	if err != nil {
+		return ""
+	}
+	return p.String()
+}
+
+func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Challenge string `json:"challenge"`
+		Nonce     string `json:"nonce"`
+		Name      string `json:"name"`
+		Band      string `json:"band"`
+		Note      string `json:"note"`
+		Contact   string `json:"contact"`
+		Website   string `json:"website"` // the honeypot: people never see it
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if on, msg := s.st.Paused(r.Context(), store.PauseRequests); on {
+		writeJSON(w, http.StatusLocked, map[string]any{"error": "requests paused", "paused": store.PauseRequests, "message": msg})
+		return
+	}
+	if err := s.checkWork(req.Challenge, req.Nonce); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "too_fast": errors.Is(err, errTooFast), "pow": true})
+		return
+	}
+	g := &s.reqGuard
+	ip := s.limits.client(r)
+	now := s.now().Unix()
+	g.mu.Lock()
+	if g.used == nil {
+		g.used, g.by = map[string]int64{}, map[netip.Addr][]int64{}
+	}
+	for k, until := range g.used {
+		if until < now {
+			delete(g.used, k)
+		}
+	}
+	if _, dup := g.used[req.Challenge]; dup {
+		g.mu.Unlock()
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "challenge used", "pow": true})
+		return
+	}
+	g.used[req.Challenge] = now + int64(powMaxAge.Seconds())
+	recent := g.by[ip][:0]
+	for _, t := range g.by[ip] {
+		if t > now-86400 {
+			recent = append(recent, t)
+		}
+	}
+	g.by[ip] = recent
+	if len(recent) >= perClient {
+		g.mu.Unlock()
+		w.Header().Set("Retry-After", "3600")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests from here", "rate": true})
+		return
+	}
+	g.by[ip] = append(g.by[ip], now)
+	g.mu.Unlock()
+
+	if req.Website != "" { // a bot filled the hidden field: looks fine, stores nothing
+		writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(store.RequestCode())})
+		return
+	}
+	q := store.BandRequest{Name: cleanName(req.Name, 1000), Band: cleanName(req.Band, 1000), Contact: cleanName(req.Contact, 1000), Client: coarse(ip)}
+	q.Note, _ = cleanText(req.Note, 10000)
+	if q.Name == "" || q.Band == "" || strings.TrimSpace(q.Note) == "" {
+		writeErr(w, http.StatusBadRequest, "name, band and note required")
+		return
+	}
+	if utf8.RuneCountInString(q.Name) > 40 || utf8.RuneCountInString(q.Band) > 60 || utf8.RuneCountInString(q.Note) > 600 || utf8.RuneCountInString(q.Contact) > 120 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "too long", "too_long": true})
+		return
+	}
+	code, err := s.st.AddBandRequest(r.Context(), q)
+	if errors.Is(err, store.ErrQueueFull) {
+		w.Header().Set("Retry-After", "3600")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "queue full", "busy": true})
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.adminChanged()
+	writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(code)})
+}
+
+func (s *server) bandRequestStatus(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	st, err := s.st.BandRequestStatus(r.Context(), req.Code)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "unknown code")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	st.Start = store.GroupRequestCode(st.Start)
+	writeJSON(w, http.StatusOK, st)
+}
+
+// startRequestedBand {code}: the start code of an approved request makes
+// the band with the requester as its first lid and signs them in (or adds
+// it to the account signed in here).
+func (s *server) startRequestedBand(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	acct := s.signedInAccount(r)
+	tok, m, err := s.st.StartRequestedBand(r.Context(), req.Code, acct)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "unknown, used or replaced code")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.adminChanged()
+	if tok == "" {
+		s.joinedBand(w, r, acct, m.ID)
+		return
+	}
+	s.signedIn(w, r, tok)
+}

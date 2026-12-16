@@ -1,0 +1,159 @@
+// "Band aanvragen" (/aanvragen, DESIGN §6.4): someone who wants to start a
+// band but knows nobody on this server asks the server admin. There is no
+// open sign-up. The form solves a small proof of work (pow.ts) while the
+// person types; a hidden field catches bots. The private status code is
+// shown once and kept in this browser; once approved, the page shows the
+// start code and "Band beginnen" makes the band and signs them in.
+import { $, api, app, esc, toast, mascot, copy, type Me } from './core.ts';
+import { icon } from './icons.ts';
+import { solve } from './pow.ts';
+import { refusedText } from './badges.ts';
+import { askDialog } from './bands.ts';
+
+const KEY = 'akkoord.aanvraag';
+interface Form { open: boolean; message: string; bits: number; challenge: string; min_seconds: number }
+interface Status { state: 'open' | 'approved' | 'rejected' | 'used' | 'expired'; name: string; band: string; note?: string; start?: string; expires: number; created: number; slug?: string }
+
+const CSS = `
+#vAanvraag{overflow:auto;width:100%}
+.aqwrap{max-width:620px;margin:0 auto;padding:16px;display:grid;gap:12px;align-content:start}
+.aqwrap>section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+.aqwrap h2{margin:0;display:flex;gap:10px;align-items:center}
+.aqwrap h2 .ic{color:var(--accent-text)}
+.aqwrap p{margin:0}
+#aqForm{display:grid;gap:6px}
+#aqForm input,#aqForm textarea{font-size:16px;min-height:44px}
+#aqForm textarea{min-height:96px}
+#aqForm .pri{justify-self:start;min-height:44px;margin-top:6px}
+#aqForm .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.aqcode{font:700 26px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;user-select:all;overflow-wrap:anywhere}
+.aqstate{font-size:18px;font-weight:700}
+#aqMsg{color:var(--accent-text)}#aqMsg:empty{display:none}
+.aqrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media(max-width:700px){.aqwrap{padding:8px}.aqcode{font-size:20px}}
+`;
+let styled = false;
+function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
+
+const saved = () => { try { return localStorage.getItem(KEY) ?? '' } catch { return '' } };
+const keep = (c: string) => { try { if (c) localStorage.setItem(KEY, c); else localStorage.removeItem(KEY) } catch { /* storage off */ } };
+
+let work: Promise<string> | null = null, form: Form | null = null, fetched = 0;
+
+export async function showAanvraag() {
+  style();
+  document.title = 'Band aanvragen · Akkoord';
+  const root = $('aqWrap');
+  const code = saved();
+  if (code) { await drawStatus(root, code); return }
+  await drawForm(root);
+}
+
+async function drawForm(root: HTMLElement) {
+  root.innerHTML = '<section><p class="small">Laden…</p></section>';
+  const r = await api<Form>('GET', '/api/band-requests/form');
+  if (!r.ok) { root.innerHTML = '<section><p>Geen verbinding. Probeer het zo opnieuw.</p></section>'; return }
+  form = r.j; fetched = Date.now();
+  const intro = `<h2 id="aqH">${icon('users')} Band aanvragen</h2>
+    <p>Op Akkoord kom je binnen met een uitnodiging van een band. Ken je hier nog niemand en wil je zelf een band beginnen? Vraag het de beheerder van deze server.</p>`;
+  if (!form.open) {
+    root.innerHTML = `<section>${intro}<p class="aqstate" id="aqClosed">${icon('lock')} Aanmelden is even gesloten.</p>${form.message ? `<p>${esc(form.message)}</p>` : ''}
+      <p class="small">Heb je al een aanvraag gedaan? <a href="#" data-q="other">Code invullen</a></p></section>`;
+    root.querySelector('[data-q=other]')?.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
+    return;
+  }
+  // Start the proof of work now: it runs while the person types.
+  work = solve(form.challenge, form.bits);
+  root.innerHTML = `<section>${intro}
+    <form id="aqForm" autocomplete="on">
+      <label for="aqName">Je naam</label><input id="aqName" name="name" maxlength="40" required autocomplete="name">
+      <label for="aqBand">Naam van de band</label><input id="aqBand" name="band" maxlength="60" required>
+      <label for="aqNote">Wie ben je en wat speel je?</label><textarea id="aqNote" name="note" maxlength="600" required placeholder="Een paar zinnen: wie je bent, wat je speelt, wat voor band het wordt."></textarea>
+      <label for="aqContact">Contact (niet verplicht)</label><input id="aqContact" name="contact" maxlength="120" placeholder="Bijvoorbeeld Instagram @…">
+      <div class="hp" aria-hidden="true"><label for="aqSite">Website</label><input id="aqSite" name="website" tabindex="-1" autocomplete="off"></div>
+      <p class="small">Er is geen e-mail. Na het versturen krijg je een code: daarmee zie je hier later of je aanvraag is goedgekeurd. Dit apparaat onthoudt hem. Een aanvraag vervalt na 30 dagen.</p>
+      <button class="pri" id="aqSend">${icon('send')} Aanvraag versturen</button>
+      <div id="aqMsg" role="alert"></div>
+    </form>
+    <p class="small">Heb je al een code? <a href="#" data-q="other">Code invullen</a></p></section>`;
+  root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
+  $<HTMLFormElement>('aqForm').onsubmit = e => { e.preventDefault(); send(root) };
+}
+
+async function send(root: HTMLElement, retry = true) {
+  const f = $<HTMLFormElement>('aqForm'), btn = $<HTMLButtonElement>('aqSend'), msg = $('aqMsg');
+  const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
+  btn.disabled = true;
+  msg.textContent = 'Even rekenen (bescherming tegen bots)…';
+  try {
+    const nonce = await work!;
+    const wait = form!.min_seconds * 1000 - (Date.now() - fetched);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait + 200));
+    const r = await api<{ code: string }>('POST', '/api/band-requests', { challenge: form!.challenge, nonce, name: v('name'), band: v('band'), note: v('note'), contact: v('contact'), website: v('website') });
+    if (r.ok) { keep(r.j.code); drawSent(root, r.j.code); mascot('nod'); return }
+    if (r.j?.pow && retry) { // a stale or used challenge: once more with a new one
+      const g = await api<Form>('GET', '/api/band-requests/form');
+      if (g.ok) { form = g.j; fetched = Date.now(); work = solve(form.challenge, form.bits); await send(root, false); return }
+    }
+    msg.textContent = refusedText(r.j) ?? (r.status === 429 ? (r.j?.busy ? 'Er liggen nu te veel aanvragen. Probeer het later opnieuw.' : 'Te veel aanvragen vanaf dit adres. Probeer het morgen opnieuw.')
+      : r.j?.too_long ? 'Een van de velden is te lang.' : !r.status || r.status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.' : 'Versturen lukte niet. Vul je naam, de bandnaam en een paar zinnen in.');
+    mascot('shake');
+  } finally { if (btn.isConnected) btn.disabled = false }
+}
+
+function drawSent(root: HTMLElement, code: string) {
+  root.innerHTML = `<section><h2 id="aqH">${icon('check')} Aanvraag verstuurd</h2>
+    <p>Dit is je code. Bewaar hem: alleen daarmee zie je of je aanvraag is goedgekeurd. Hij staat nergens anders en wordt niet nog eens getoond.</p>
+    <div class="aqcode" id="aqCode">${esc(code)}</div>
+    <div class="aqrow"><button data-q="copy">${icon('copy')} Kopiëren</button><button class="pri" data-q="status">Verder</button></div>
+    <p class="small">Dit apparaat onthoudt de code: open later <b>${esc(location.host)}/aanvragen</b> om te kijken.</p></section>`;
+  root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? 'Code gekopieerd.' : 'Kopieer de code hierboven.'));
+  root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
+}
+
+const STATE: Record<Status['state'], string> = {
+  open: 'Wacht op de beheerder', approved: 'Goedgekeurd', rejected: 'Afgewezen', used: 'Je band is begonnen', expired: 'Verlopen',
+};
+
+async function drawStatus(root: HTMLElement, code: string) {
+  const r = await api<Status>('POST', '/api/band-requests/status', { code }, true);
+  if (r.status === 404) { keep(''); await drawForm(root); toast('Die code kennen we niet (meer).', 6000, 'shake'); return }
+  if (!r.ok) { root.innerHTML = `<section><p>${r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Geen verbinding. Probeer het zo opnieuw.'}</p></section>`; return }
+  const s = r.j, until = new Date(s.expires * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+  const body = s.state === 'open' ? `<p>Je aanvraag voor <b>${esc(s.band)}</b> ligt bij de beheerder van deze server. Kijk later nog eens op deze pagina. Hij vervalt op ${esc(until)} als er niets mee gebeurt.</p>`
+    : s.state === 'approved' ? `<p>Je mag <b>${esc(s.band)}</b> beginnen. Met deze startcode maak je de band, met jou als eerste lid, en ben je meteen ingelogd. Hij werkt één keer.</p>
+      <div class="aqcode" id="aqStart">${esc(s.start ?? '')}</div>
+      <div class="aqrow"><button class="pri" data-q="start">${icon('plus')} Band beginnen</button></div>
+      <p class="small">Op een ander apparaat beginnen? Typ daar je aanvraagcode op deze pagina: je krijgt dan een nieuwe startcode (deze vervalt dan).</p>`
+    : s.state === 'rejected' ? `<p>De beheerder heeft je aanvraag voor <b>${esc(s.band)}</b> afgewezen.</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}`
+    : s.state === 'used' ? `<p><b>${esc(s.band)}</b> bestaat. ${s.slug ? `<a href="/b/${esc(s.slug)}/liedjes" data-band-link>Naar de band</a>` : ''}</p>`
+    : '<p>Je aanvraag is na 30 dagen vervallen. Je kunt een nieuwe doen.</p>';
+  root.innerHTML = `<section><h2 id="aqH">${icon(s.state === 'approved' || s.state === 'used' ? 'check' : s.state === 'open' ? 'calendar' : 'warn')} Band aanvragen</h2>
+    <p class="aqstate" id="aqState" data-state="${s.state}">${esc(STATE[s.state])}</p>${body}
+    <div id="aqMsg" role="alert"></div>
+    <div class="aqrow">${s.state === 'open' ? '<button data-q="again">Opnieuw kijken</button>' : ''}${s.state === 'rejected' || s.state === 'expired' ? '<button data-q="new">Nieuwe aanvraag</button>' : ''}
+      <button data-q="forget">Code vergeten op dit apparaat</button></div></section>`;
+  root.querySelector('[data-q=again]')?.addEventListener('click', () => drawStatus(root, code));
+  root.querySelector('[data-q=new]')?.addEventListener('click', () => { keep(''); drawForm(root) });
+  root.querySelector('[data-q=forget]')!.addEventListener('click', () => { keep(''); drawForm(root) });
+  root.querySelector('[data-q=start]')?.addEventListener('click', async e => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    const x = await api<Me>('POST', '/api/band-requests/start', { code: s.start });
+    b.disabled = false;
+    if (!x.ok) { $('aqMsg').textContent = x.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'De startcode werkt niet (meer). Laad deze pagina opnieuw voor een nieuwe.'; mascot('shake'); return }
+    keep('');
+    sessionStorage.setItem('akkoord.hello', `Welkom in ${x.j.workspace.name}, ${x.j.name}! Nodig je bandleden uit onder Leden.`);
+    location.assign('/b/' + x.j.workspace.slug + '/band/leden');
+  });
+}
+
+async function otherCode(root: HTMLElement) {
+  const v = await askDialog('Code invullen', 'Je aanvraagcode', { ic: 'key', ok: 'Kijken', note: 'De code die je kreeg na het versturen (16 tekens).' });
+  if (!v) return;
+  keep(v.trim().toUpperCase());
+  drawStatus(root, v.trim().toUpperCase());
+}
+
+/** For the Inloggen card: a link to the request page (signed out). */
+export const requestLink = () => app.me ? '' : `<p class="small">Nog geen band op deze server en niemand die je kan uitnodigen? <a href="/aanvragen" id="loginAanvraag">Band aanvragen</a></p>`;
