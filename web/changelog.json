@@ -1,5 +1,36 @@
 [
   {
+    "id": "2026-12-16-vandaag",
+    "date": "2026-12-16",
+    "title": "Vandaag, je band in één oogopslag",
+    "items": [
+      "Open Vandaag voor je volgende afspraken, openstaande vragen, oefenwerk en recente gesprekken. Op je telefoon vind je Vandaag onder Meer. Onderaan kun je het als startpagina kiezen voor deze band op dit apparaat.",
+      "Onder Ik → Agenda zie je ook waar je invalt en naar welke activiteiten in de Scene je gaat. Tik op een afspraak om die in de juiste band te openen.",
+      "Zoek in Overleg → Alle gesprekken naar een gesprek. Meldingen brengen je direct naar het bericht, de afspraak of de gedeelde uitgave.",
+      "Via je profielfoto → Account kom je meteen bij je apparaten en herstelcode."
+    ]
+  },
+  {
+    "id": "2026-12-16-repetitie",
+    "date": "2026-12-16",
+    "title": "Van liedje naar repetitie en opname",
+    "items": [
+      "Zet een liedje vanuit het liedjesmenu op een bestaande of nieuwe setlijst. Je kunt het ook aan de leerlijst van een bandlid toevoegen. Wat al is afgevinkt, blijft afgevinkt.",
+      "Op een setlijst met bekende speeltijden kun je via de tijdsbalk naar een nummer springen. Vanuit de repetitie kun je meteen een lastig stuk oefenen.",
+      "Voeg je vanuit de repetitie een opname toe, dan staat de juiste afspraak al ingevuld. Maak je tijdens het delen een nieuwe ruimte aan, dan kom je terug bij je selectie. Je kiest zelf wanneer je deelt.",
+      "Per ongeluk op Verwijderen gedrukt in de planner? Je hebt tien seconden om het ongedaan te maken. Sluit je het paneel binnen die tijd, dan blijft de afspraak ook staan."
+    ]
+  },
+  {
+    "id": "2026-12-16-regiokaart",
+    "date": "2026-12-16",
+    "title": "De Scene op de kaart",
+    "items": [
+      "Kies Kaart bij activiteiten, muzikanten of bands om te zien wat er in de buurt is. Tik op een regio om de resultaten te bekijken. De kaart toont aantallen per regio en vraagt niet om je locatie.",
+      "Op het Prikbord kun je wisselen tussen Lijst, Bord en Kaart. Zoek je een oefenruimte? Filter op ruimtes en bekijk het aanbod per regio."
+    ]
+  },
+  {
     "id": "2026-12-16-offline",
     "date": "2026-12-16",
     "title": "Klaar voor offline",
