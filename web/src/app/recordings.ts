@@ -43,6 +43,7 @@ import { takePills, nameHtml, songFacts, type PillKind } from './takepills.ts';
 import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, LIB_CSS, type LibRow } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
+import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey } from './media.ts';
 import * as L from '../music/levels.ts';
 import * as V from '../music/viewport.ts';
 
@@ -508,6 +509,7 @@ async function startUpload(file: File, meta: { name: string; day: string; part: 
     return;
   }
   const rec: Rec = r.j;
+  setClock(rec.id, file.lastModified, 'file_end'); // a recorder writes the file until the end: photos land on the waveform from there
   list.unshift(rec); listAt = Date.now(); libChanged();
   setPend([...pend().filter(p => p.id !== rec.id), { id: rec.id, name: file.name, size: file.size, modified: file.lastModified }]);
   newForm = null;
@@ -956,7 +958,8 @@ function batchHtml(b: Batch) {
       <div class="row rbar"><button class="pri" data-a="ball"${takes.length ? '' : ' disabled'}>${icon('play')} Alles afspelen</button></div>
     </div>
     <ol class="rchaps rbtakes">${takes.map((r, i) => `<li data-i="${i}"${q.items[q.at] === r.id ? ' class="now"' : ''}><button class="sm" data-a="bone" aria-label="Afspelen vanaf hier">${icon(playing === r.id ? 'pause' : 'play')}</button>
-      <span class="rt"><a href="/opnames/${r.id}">${nameHtml(nameOf(r))}</a>${badge(r)}${pillsOf(r, ['sessie', 'uploader'])}</span><span class="small rtime">${clock(r.duration)}</span></li>`).join('') || '<li class="small pad">Geen takes die je kunt zien.</li>'}</ol>`;
+      <span class="rt"><a href="/opnames/${r.id}">${nameHtml(nameOf(r))}</a>${badge(r)}${pillsOf(r, ['sessie', 'uploader'])}</span><span class="small rtime">${clock(r.duration)}</span></li>`).join('') || '<li class="small pad">Geen takes die je kunt zien.</li>'}</ol>
+    ${takes[0]?.day ? albumHtml(nightKey(takes[0].day, takes[0].part, takes[0].event)) : ''}`;
 }
 /** Open a sessie in the main pane: its takes come whole (to play them as a queue). */
 export async function openBatch(id: number, push = true) {
@@ -1011,9 +1014,10 @@ const exRec = (r: Rec): ExRec => ({ id: r.id, name: takeLine(nameOf(r)), day: r.
 function drawMain() {
   const m = document.getElementById('rMain');
   if (!m) return;
-  $('vRec').classList.toggle('has-rec', !!(cur || newForm || batchCur));
+  $('vRec').classList.toggle('has-rec', !!(cur || newForm || batchCur || albumKey));
   if (newForm) { m.innerHTML = formHtml(); fillFormEvents(); return }
-  if (batchCur) { m.innerHTML = batchHtml(batchCur); return }
+  if (albumKey) { m.innerHTML = albumPageHtml(albumKey); mountAlbumPage(m); return }
+  if (batchCur) { m.innerHTML = batchHtml(batchCur); mountAlbums(m); return }
   if (!cur) { m.innerHTML = emptyHtml(); return }
   if (cur.state === 'uploading') { m.innerHTML = uploadingHtml(cur); const u = ups.get(cur.id); if (u) upProgress(u); anProgress(cur.id); return }
   m.innerHTML = playerHtml(cur);
@@ -1169,7 +1173,7 @@ function setupCanvas() {
   if (!cv) return;
   const lane = document.getElementById('rCl')!;
   lane.onclick = e => {
-    if ((e.target as HTMLElement).closest('[data-cm]') || !cur || !dur()) return;
+    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur()) return;
     compose(tOf(e.offsetX, lane.clientWidth));
   };
   laneKey = '';
@@ -1242,7 +1246,7 @@ function drawWave() {
   if (!d) return;
   const [wa, wb] = win(), key = `${wa.toFixed(2)}|${wb.toFixed(2)}|${W}`;
   const lane = document.getElementById('rCl');
-  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) }
+  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) + (cur ? marksLaneHtml(cur.id, wa, wb) : '') }
   const cs = getComputedStyle(cv), ink = cs.color, mut = getComputedStyle(cv.parentElement!).color;
   const top = LANE + 2, bottom = H - 6, mid = (top + bottom) / 2, amp = (bottom - top) / 2;
   if (!hatch) {
@@ -1780,12 +1784,20 @@ async function shareToSpace(anchor: HTMLElement, r: Rec) {
 }
 
 // ---------- view ----------
-export async function showRecordings(id: number | null, edit = false, batch = 0) {
+let albumKey = '';
+export async function showRecordings(id: number | null, edit = false, batch = 0, album = '') {
   if (!edit && editing) leaveEditor(false);
   await refresh();
   // The library: drawn once (and again for another member), fetched again when something changed.
   if (libFor !== owner()) { libFor = owner(); drawLibrary(); libStale = true }
   if (libStale) { libStale = false; void reloadLibrary(true) }
+  albumKey = '';
+  if (album) {
+    if (!await flushRecording()) return;
+    cur = null; batchCur = null; newForm = null; albumKey = album; P.setViewing(0);
+    document.title = "Foto's en video's · Akkoord";
+    drawList(); drawMain(); return;
+  }
   if (batch) { await openBatch(batch, false); return }
   batchCur = null;
   const q = new URLSearchParams(location.search), t = q.get('t');
@@ -1961,6 +1973,7 @@ export function initRecordings() {
   P.initPlayer();
   P.onPlayer(e => { if (active() && mine()) tickUI(); if (e === 'state' && active() && batchCur) drawMain() });
   initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
+  onMarks(() => { laneKey = ''; if (cur && active()) drawWave() });
   initRecorder({
     opened: async (id: number) => { await refresh(); await openRec(id) },
     analysed: (id: number, a: Analysis, duration: number) => {

@@ -63,7 +63,7 @@ func setupFF(t *testing.T) (*httptest.Server, *store.Store, string, *jobRunner) 
 	}
 	t.Cleanup(func() { conn.Close() })
 	dir := filepath.Join(t.TempDir(), "recordings")
-	h := New(conn, WithRecordings(dir, 1<<20), WithFFmpeg(ff, fp)).(Handler)
+	h := New(conn, WithRecordings(dir, 1<<20), WithFFmpeg(ff, fp), WithMedia(filepath.Join(t.TempDir(), "media"), 64<<20, 0, "")).(Handler)
 	ts := httptest.NewServer(h)
 	t.Cleanup(func() { ts.Close(); h.Close() })
 	return ts, &store.Store{DB: conn}, dir, h.jobs

@@ -20,6 +20,7 @@
 
 import { esc, api, load, store, app } from './core.ts';
 import { icon } from './icons.ts';
+import { nightChip, nightKey } from './media.ts';
 import { takePills, nameHtml, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 
@@ -232,7 +233,7 @@ function groupHtml(r: LibRow) {
     const cur = host.current().batch === r.batch;
     return `<div class="rl-grouprow rbatch${cur ? ' cur' : ''}" role="row"><a href="/opnames/sessie/${r.batch}" data-batch="${r.batch}" class="rl-gl" data-tip="De sessie openen: alle takes van die avond, met Alles afspelen">
       <b>${icon('list')} ${esc(label || 'Sessie')}</b>${g.unread ? '<span class="rbadge new">Nieuw</span>' : ''}
-      <span class="small">${g.count} ${g.count === 1 ? 'take' : 'takes'} · ${host.clock(g.duration)}${g.uploaded_by ? ` · ${esc(g.uploaded_by)}` : ''}</span>${g.text ? `<span class="small rl-gtext">“${esc(g.text)}”</span>` : ''}</a></div>`;
+      <span class="small">${g.count} ${g.count === 1 ? 'take' : 'takes'} · ${host.clock(g.duration)}${g.uploaded_by ? ` · ${esc(g.uploaded_by)}` : ''}</span>${g.text ? `<span class="small rl-gtext">“${esc(g.text)}”</span>` : ''}</a>${nightChip(nightKey(g.day ?? r.day, g.part ?? r.part, r.event))}</div>`;
   }
   if (r.group.startsWith('s')) {
     const id = +r.group.slice(1);
