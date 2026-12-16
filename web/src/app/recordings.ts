@@ -39,8 +39,8 @@ import { recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorde
 import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '../music/recedit.ts';
 import { onPeaks, levelFor, range as peakRange, envelope, forgetPeaks } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
-import { takePills, nameHtml, songFacts, type PillKind } from './takepills.ts';
-import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
+import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './takepills.ts';
+import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
 import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips } from './media.ts';
@@ -70,7 +70,7 @@ export interface Rec {
   song?: number; song_title?: string; subtitle?: string;
 }
 /** A publish batch: the takes one member published from one night, as the viewer sees them. */
-export interface Batch { id: number; uploader: number; uploaded_by: string; text?: string; created_at: number; takes: number[]; unread?: number }
+export interface Batch { id: number; uploader: number; uploaded_by: string; text?: string; created_at: number; takes: number[]; unread?: number; night: string }
 interface SongRef { song: number; recording: number; set_by: number; set_by_name: string; set_at: number }
 interface Member { id: number; name: string }
 interface SongInfo { id: number; title: string; artist: string; key?: string; status?: string }
@@ -92,9 +92,12 @@ let songs: SongInfo[] = [];
 let sets: SetInfo[] = [];
 let takes: TakeVote[] = [];
 let refs: SongRef[] = [];
-let batchCur: Batch | null = null; // the sessie the main pane shows (/opnames/sessie/{id})
-let batchRecs: Rec[] = []; // its takes, in the order of the night
-let nightCur: Night | null = null; // the night the main pane shows (/opnames/sessie/{night})
+// The one session page (band leader, 16 Dec 2026):
+// the night (header, its whole recording, every take grouped by publisher), with the editor inside it.
+let nightCur: Night | null = null; // the night the main pane shows (/opnames/sessie/{night}, or the night of cur)
+let nightUrl = false; // the URL is the night's (/opnames/sessie/{night}[/bewerken]) rather than the recording's (/opnames/{id})
+let groupHi = 0; // the publisher's group (batch id) highlighted on the night page (?groep=, old batch links)
+let recOpen = false; // phone: the whole recording expanded (it is one line above the takes until tapped)
 const LIB_OFF = 'akkoord.rec.liboff';
 let libOff = load(LIB_OFF, false); // the library hidden next to a recording or the editor
 let libStale = true; // the library needs the server again (something changed)
@@ -953,50 +956,60 @@ function refHtml(r: Rec) {
   const x = refs.find(y => y.recording === r.id && y.song === takeSong(r));
   return x ? `<p class="small rref">${icon('flag')} De referentie van de band voor ${esc(songTitle(x.song) || 'dit liedje')}, gekozen door ${esc(x.set_by_name || 'iemand')} op ${esc(new Date(x.set_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}.</p>` : '';
 }
-/** A sessie: the takes one member published from one night. */
-function batchHtml(b: Batch) {
-  const takes = batchRecs;
-  const total = takes.reduce((s, r) => s + (r.duration || 0), 0), q = P.queueState(), playing = P.isPlaying() ? P.playing()?.id : 0;
-  return `<div class="rhead">
-      <h2>Sessie: ${esc(batchLabel(takes[0]))}</h2>
-      <p class="small">${takes.length} ${takes.length === 1 ? 'take' : 'takes'}${total ? ` · ${clock(total)}` : ''} · gepubliceerd door ${esc(b.uploaded_by || 'iemand')}</p>
-      ${b.text ? `<p class="rbtext">${esc(b.text)}</p>` : ''}
-      <div class="row rbar"><button class="pri" data-a="ball"${takes.length ? '' : ' disabled'}>${icon('play')} Alles afspelen</button></div>
-    </div>
-    <ol class="rchaps rbtakes">${takes.map((r, i) => `<li data-i="${i}"${q.items[q.at] === r.id ? ' class="now"' : ''}><button class="sm" data-a="bone" aria-label="Afspelen vanaf hier">${icon(playing === r.id ? 'pause' : 'play')}</button>
-      <span class="rt"><a href="/opnames/${r.id}">${nameHtml(nameOf(r))}</a>${badge(r)}${pillsOf(r, ['sessie', 'uploader'])}</span><span class="small rtime">${clock(r.duration)}</span></li>`).join('') || '<li class="small pad">Geen takes die je kunt zien.</li>'}</ol>
-    ${takes[0]?.day ? albumHtml(nightKey(takes[0].day, takes[0].part, takes[0].event)) : ''}`;
+/** Old links to a publish batch (/opnames/sessie/{batch}): its night's page, that publisher's group highlighted. */
+export async function openBatch(id: number) {
+  const g = await api<Batch>('GET', `/api/sessies/${id}`);
+  if (g.ok && g.j.night) { await openNight(g.j.night, false, { group: id }); return }
+  toast('Die sessie bestaat niet (meer), of je kunt hem niet zien.');
+  await openRec(null, false); history.replaceState(null, '', '/opnames' + libQS());
 }
-/** Open a sessie in the main pane: its takes come whole (to play them as a queue). */
-export async function openBatch(id: number, push = true) {
-  albumKey = '';
-  if (!await flushRecording()) return;
-  newForm = null; cur = null; nightCur = null; P.setViewing(0);
-  const [g, l] = await Promise.all([api<Batch>('GET', `/api/sessies/${id}`), api<Rec[]>('GET', `/api/recordings?batch=${id}`)]);
-  batchCur = g.ok ? g.j : null;
-  batchRecs = batchCur && l.ok ? l.j : [];
-  if (batchCur?.unread || batchRecs.some(r => r.unread)) {
-    for (const r of batchRecs) { r.unread = false; patchRow(r.id, { unread: false }) }
-    api('POST', `/api/sessies/${id}/seen`, undefined, true).then(() => { refreshRecBadge(); libChanged() });
+/** The night of a recording (store.NightKey), '' for one without a day. */
+const nightOf = (r: Pick<Rec, 'day' | 'part' | 'event'>) => r.day ? nightKey(r.day, r.part ?? '', r.event ?? 0) : '';
+/** The recording a night page shows by default: the one to edit (edit), else the first whole recording the member sees. */
+function wholeOf(n: Night, edit = false): number {
+  const recs = n.rows.filter(r => !r.take), ed = edit ? n.g.recordings?.find(x => x.edit) : undefined;
+  return ed?.id ?? (recs.find(r => r.visibility === 'band') ?? recs[0])?.id ?? 0;
+}
+/** The page's URL: the night's (with ?rec= for another recording than its default, ?groep=), or the recording's. */
+function pageUrl(): string {
+  if (nightUrl && nightCur) {
+    const p = new URLSearchParams(libQS().slice(1));
+    if (cur && cur.id !== wholeOf(nightCur, editing)) p.set('rec', String(cur.id));
+    if (groupHi) p.set('groep', String(groupHi));
+    const q = p.toString();
+    return `/opnames/sessie/${nightCur.key}${editing ? '/bewerken' : ''}${q ? '?' + q : ''}`;
   }
-  if (push) history.pushState(null, '', (batchCur ? `/opnames/sessie/${id}` : '/opnames') + libQS());
-  document.title = `${batchCur ? 'Sessie ' + batchLabel(batchRecs[0]) : 'Opnames'} · Akkoord`;
-  drawList(); drawMain();
+  return (cur ? `/opnames/${cur.id}${editing ? '/bewerken' : ''}` : '/opnames') + libQS();
 }
-/** A night next to the library (a grid card, /opnames/sessie/{night}): everything of that night the member sees. */
-export async function openNight(key: string, push = true) {
-  albumKey = '';
-  if (!await flushRecording()) return;
-  newForm = null; cur = null; batchCur = null; P.setViewing(0);
-  nightCur = await loadNight(key);
-  // Opening it reads its publications (as the sessie page does).
-  for (const b of nightCur?.g.batches ?? []) if (nightCur!.rows.some(r => r.batch === b.id && r.unread)) {
-    for (const r of nightCur!.rows) if (r.batch === b.id) { r.unread = false; patchRow(r.id, { unread: false }) }
+function pageTitle() {
+  const t = cur && (!nightUrl || !nightCur || cur.id !== wholeOf(nightCur, editing)) ? takeLine(nameOf(cur)) : nightCur ? 'Sessie ' + nightTitle(nightCur.g) : 'Opnames';
+  document.title = `${t}${editing ? ' bewerken' : ''} · Akkoord`;
+}
+/** Opening a night reads its publications (as the sessie page did). */
+function seenNight(n: Night) {
+  for (const b of n.g.batches ?? []) if (n.rows.some(r => r.batch === b.id && r.unread)) {
+    for (const r of n.rows) if (r.batch === b.id) { r.unread = false; patchRow(r.id, { unread: false }) }
     api('POST', `/api/sessies/${b.id}/seen`, undefined, true).then(() => { refreshRecBadge(); libChanged() });
   }
-  if (push) history.pushState(null, '', (nightCur ? `/opnames/sessie/${key}` : '/opnames') + libQS());
-  document.title = `${nightCur ? 'Sessie ' + nightTitle(nightCur.g) : 'Opnames'} · Akkoord`;
+}
+/**
+ * The night page (/opnames/sessie/{night}): its header, its whole recording (rec: another one of the night, or a
+ * take; edit: in the editor, in place), every take grouped by who published them (group: highlighted).
+ */
+export async function openNight(key: string, push = true, o: { edit?: boolean; rec?: number; group?: number; t?: number } = {}) {
+  albumKey = '';
+  if (!await flushRecording()) return;
+  newForm = null; markFor = null; loopMode = false;
+  const n = await loadNight(key);
+  nightCur = n; nightUrl = !!n; groupHi = n ? o.group ?? 0 : 0;
+  recOpen = !!o.rec || !!o.edit;
+  await loadCur(n ? o.rec || wholeOf(n, !!o.edit) || null : null, !!o.edit, o.t);
+  if (n) seenNight(n);
+  if (push) history.pushState(null, '', pageUrl()); else if (n) history.replaceState(history.state, '', pageUrl());
+  pageTitle();
   drawList(); drawMain();
+  if (editing) showEditor(); else closeStudio();
+  if (groupHi) requestAnimationFrame(() => document.querySelector('#rnTakes .rl-bg.hi')?.scrollIntoView({ block: 'center' }));
 }
 /** Play recordings as a queue (Alles afspelen, ▶ on a take line). */
 async function playIds(ids: number[], start: number) {
@@ -1048,19 +1061,65 @@ const exRec = (r: Rec): ExRec => ({ id: r.id, name: takeLine(nameOf(r)), day: r.
 function drawMain() {
   const m = document.getElementById('rMain');
   if (!m) return;
-  $('vRec').classList.toggle('has-rec', !!(cur || newForm || batchCur || nightCur || albumKey));
+  $('vRec').classList.toggle('has-rec', !!(cur || newForm || nightCur || albumKey));
   $('vRec').classList.toggle('lib-off', libOff);
+  if (!editing) parkEditor();
   if (newForm) { m.innerHTML = formHtml(); fillFormEvents(); return }
   if (albumKey) { m.innerHTML = albumPageHtml(albumKey); mountAlbumPage(m); return }
-  if (batchCur) { m.innerHTML = batchHtml(batchCur); mountAlbums(m); return }
-  if (nightCur) { m.innerHTML = nightHtml(nightCur, P.isPlaying() ? P.playing()?.id ?? 0 : 0) + albumHtml(nightCur.key); mountAlbums(m); fillChips(m); return }
-  if (!cur) { m.innerHTML = emptyHtml(); return }
-  if (cur.state === 'uploading') { m.innerHTML = uploadingHtml(cur); const u = ups.get(cur.id); if (u) upProgress(u); anProgress(cur.id); return }
-  m.innerHTML = playerHtml(cur);
+  if (!cur && !nightCur) { m.innerHTML = emptyHtml(); return }
+  drawNight(m);
+}
+/** The editor waits, hidden, outside the page while nobody edits (redrawing the page must not take it along). */
+function parkEditor() { const ed = document.getElementById('recEd'); if (ed && ed.parentElement !== $('vRec')) $('vRec').append(ed) }
+/**
+ * The one session page, top to bottom: the night's header (cover and album slots), its whole recording (the
+ * player; the editor in its place while editing; one line on a phone until tapped), then every take of the night
+ * grouped by who published it. A recording without a night is the same page without the night's parts.
+ */
+function drawNight(m: HTMLElement) {
+  let pg = m.querySelector<HTMLElement>(':scope > #rNight');
+  if (!pg) {
+    m.innerHTML = `<div id="rNight" class="rnight"><div id="rnHead"></div><div id="rnMedia"></div>
+      <section id="rnRec" class="rn-rec" aria-label="Opname"></section><section id="rnTakes" class="rn-takes" aria-label="Takes"></section></div>`;
+    pg = m.querySelector<HTMLElement>('#rNight')!;
+  }
+  pg.classList.toggle('editing', editing);
+  pg.classList.toggle('rec-open', recOpen);
+  pg.classList.toggle('has-night', !!nightCur);
+  drawNightParts();
+  // The night's photo album (media.ts) under its header: mounted once per night, so redraws keep it.
+  const md = $('rnMedia'), mk = nightCur?.key ?? '';
+  if (md.dataset.key !== mk) { md.dataset.key = mk; md.innerHTML = mk ? albumHtml(mk) : ''; if (mk) mountAlbums(md) }
+  const slot = $('rnRec');
+  slot.hidden = !cur;
+  if (!cur) { slot.innerHTML = ''; return }
+  if (editing) { const ed = $('recEd'); if (ed.parentElement !== slot) { slot.innerHTML = ''; slot.append(ed); requestAnimationFrame(() => slot.scrollIntoView({ block: 'start' })) } return }
+  slot.innerHTML = `${recBarHtml(cur, nightCur)}<div class="rn-body" id="rnBody">${cur.state === 'uploading' ? uploadingHtml(cur) : playerHtml(cur)}</div>`;
+  if (cur.state === 'uploading') { const u = ups.get(cur.id); if (u) upProgress(u); anProgress(cur.id); return }
   anProgress(cur.id);
   setupCanvas();
   tickUI();
   const mf = m.querySelector<HTMLInputElement>('[data-mkf] input'); if (mf) mf.focus();
+}
+/** The header and the takes (the player's state changed, the night was published to): the recording stays as it is. */
+function drawNightParts() {
+  const h = document.getElementById('rnHead'), tk = document.getElementById('rnTakes');
+  if (!h || !tk) return;
+  const n = nightCur, playing = P.isPlaying() ? P.playing()?.id ?? 0 : 0;
+  h.innerHTML = n ? nightHtml(n) : '';
+  if (n) fillChips(h);
+  tk.innerHTML = n && n.rows.some(r => r.take) ? `<h3 class="rn-h">Takes</h3>${nightTakesHtml(n, cur?.take ? cur.id : playing, groupHi)}` : '';
+  const b = document.querySelector<HTMLElement>('#rnRec .rn-play'); if (b) b.innerHTML = icon(mine() && P.isPlaying() ? 'pause' : 'play');
+}
+/** The recording's line: on a phone the collapsed recording (play, what, length, chapters); the night's recordings to pick. */
+function recBarHtml(r: Rec, n: Night | null) {
+  const whole = n ? n.rows.filter(x => !x.take) : [];
+  const what = r.take ? 'Take' : isSource(r) ? 'Bron' : 'Hele opname';
+  const chs = !r.take && r.chapters.length ? `${r.chapters.length} ${r.chapters.length === 1 ? 'hoofdstuk' : 'hoofdstukken'}` : '';
+  const facts = [what, r.duration ? clock(r.duration) : '', chs].filter(Boolean).join(' · ');
+  const pick = whole.length > 1 || (r.take && whole.length) ? `<span class="rn-pick" role="group" aria-label="De opnames van deze avond">${whole.map(x => `<button class="sm" data-a="npick" data-id="${x.id}" aria-pressed="${x.id === r.id}" data-tip="${esc(x.name || 'Opname')}">${icon(isSource(x) ? 'wave' : 'listen')} ${isSource(x) ? 'Bron' : 'Hele opname'}${whole.length > 1 ? `: ${esc(x.name || 'Opname')}` : ''}</button>`).join('')}</span>` : '';
+  return `<div class="rn-bar"><button class="sm rn-play" data-a="play" aria-label="Afspelen of pauzeren">${icon(mine() && P.isPlaying() ? 'pause' : 'play')}</button>
+    <button class="rn-tog" data-a="nrec" aria-expanded="${recOpen}" data-tip="${recOpen ? 'Inklappen' : 'De golfvorm en hoofdstukken tonen'}"><span class="rn-what"><b>${esc(facts)}</b> <span class="small">${esc(takeLine(nameOf(r)))}</span></span>${icon('down')}</button>${pick}</div>`;
 }
 /** Redraw after the open recording's data changed elsewhere (save result, live). */
 function redraw() { if (cur) P.sync(toP(cur)); drawMain(); studioChanged() }
@@ -1074,10 +1133,8 @@ async function flushRecording() {
   return version === replaced && cur === c && !dirty && !saving;
 }
 
-export async function openRec(id: number | null, push = true, t?: number, edit = false) {
-  albumKey = '';
-  if (!await flushRecording()) return;
-  newForm = null; markFor = null; loopMode = false; batchCur = null; nightCur = null;
+/** Load recording id as the page's recording (cur): the player takes it when idle; edit: for the editor. */
+async function loadCur(id: number | null, edit: boolean, t?: number) {
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
   else {
@@ -1096,8 +1153,19 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
   resetHistory();
   if (cur) { markSeen(cur); jobsOf.delete(cur.id); repairEdges() }
   if (t !== undefined && Number.isFinite(t)) seek(t);
-  if (push) history.pushState(null, '', (cur ? `/opnames/${cur.id}${editing ? '/bewerken' : ''}` : '/opnames') + libQS());
-  document.title = `${cur ? takeLine(nameOf(cur)) : 'Opnames'}${editing ? ' bewerken' : ''} · Akkoord`;
+}
+/** A recording (/opnames/{id}): on its night's page, in the recording's place (a take highlighted among the takes). */
+export async function openRec(id: number | null, push = true, t?: number, edit = false) {
+  albumKey = '';
+  if (!await flushRecording()) return;
+  newForm = null; markFor = null; loopMode = false; nightUrl = false; groupHi = 0;
+  await loadCur(id, edit, t);
+  const key = cur ? nightOf(cur) : '';
+  if (!key) nightCur = null;
+  else if (nightCur?.key !== key) nightCur = await loadNight(key);
+  recOpen = !!cur;
+  if (push) history.pushState(null, '', pageUrl());
+  pageTitle();
   drawList(); drawMain();
   if (editing) showEditor(); else closeStudio();
 }
@@ -1124,13 +1192,14 @@ function changeDay(day: string) {
   studioChanged();
   void fillEvents(c);
 }
-/** Bewerken: the full-window editor for the open recording. */
+/** Bewerken: the page switches to edit mode in place (the editor in the recording's place; a full window on a phone). */
 function enterEditor() {
   if (!cur || cur.state === 'uploading') return;
-  editing = true;
-  history.pushState(null, '', `/opnames/${cur.id}/bewerken` + libQS());
-  document.title = `${takeLine(nameOf(cur))} bewerken · Akkoord`;
+  editing = true; recOpen = true;
+  history.pushState(null, '', pageUrl());
+  pageTitle();
   P.sync(toP(cur));
+  drawMain();
   showEditor();
 }
 /** Klaar / Terug, or the route went elsewhere: back to listening (saving what is left). */
@@ -1138,8 +1207,9 @@ export function leaveEditor(push = true) {
   if (!editing) { closeStudio(); return }
   editing = false;
   closeStudio();
+  parkEditor();
   if (dirty) save();
-  if (cur) { P.sync(toP(cur)); if (push) history.pushState(null, '', `/opnames/${cur.id}` + libQS()); document.title = `${takeLine(nameOf(cur))} · Akkoord` }
+  if (cur) { P.sync(toP(cur)); if (push) history.pushState(null, '', pageUrl()); pageTitle() }
   drawList(); drawMain();
 }
 
@@ -1347,7 +1417,7 @@ function bind() {
   $('vRec').addEventListener('click', async e => {
     if (!(e.target as HTMLElement).closest('#rNew')) return;
     if (!await flushRecording()) return;
-    cur = null; batchCur = null; nightCur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
+    cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
   const m = $('rMain');
@@ -1439,13 +1509,8 @@ async function action(b: HTMLElement, a: string, i: number) {
   if (a === 'cancel') { newForm = null; history.pushState(null, '', '/opnames' + libQS()); drawMain(); return }
   if (a === 'record') { const meta = formMeta(); newForm = null; await recorderAction('start', meta); return }
   if (a?.startsWith('rec')) { await recorderAction(a, formMeta()); return }
-  if ((a === 'ball' || a === 'bone') && batchCur) {
-    const takes = batchRecs;
-    const k = a === 'ball' ? 0 : i, q = P.queueState();
-    if (a === 'bone' && P.playing()?.id === takes[k]?.id) { P.toggle(); drawMain(); return }
-    if (q.at >= 0 && q.items.join() === takes.map(t => t.id).join() && a === 'ball') { P.toggle(); drawMain(); return }
-    P.playQueue(takes.map(toP), k); drawMain(); return;
-  }
+  if (a === 'nrec') { recOpen = !recOpen; drawMain(); return }
+  if (a === 'npick') { const id = +b.dataset.id!; if (nightCur) await openNight(nightCur.key, true, { rec: id }); else await openRec(id); return }
   if (!cur) return;
   const c = cur, t = now(), d = dur();
   const ch = c.chapters[i];
@@ -1583,7 +1648,7 @@ export async function dayRecordings(el: HTMLElement, day: string) {
     if (seen.has(r.batch)) continue;
     seen.add(r.batch);
     const ts = l.filter(x => x.batch === r.batch), nw = ts.some(x => x.unread);
-    rows.push(`<a class="rday${nw ? ' new' : ''}" href="/opnames/sessie/${r.batch}"><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `gepubliceerd door ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></a>
+    rows.push(`<a class="rday${nw ? ' new' : ''}" href="${esc(sessieHref(r))}"><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `gepubliceerd door ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></a>
       <ul class="rdaytakes">${ts.map(t => `<li><a href="/opnames/${t.id}">${nameHtml(nameOf(t))}</a>${pillsOf(t, ['sessie', 'event', 'uploader'])}</li>`).join('')}</ul>`);
   }
   const rest = l.filter(r => !(r.take && r.batch));
@@ -1691,7 +1756,6 @@ export async function songRecordings(el: HTMLElement, songId: number) {
   const dayShort = (h: Hit) => esc(fmtDay(h.r.day, { day: 'numeric', month: 'short', year: 'numeric' }));
   const at = (k: string) => hits.findIndex(h => key(h) === k);
   // The night (sessie) a version comes from: the same key as the library's (store.NightKey).
-  const night = (r: Rec) => `n${r.day}_${r.part || ''}_${r.event || 0}`;
   const on = (h: Hit) => { const p = P.playing(); return p?.id === h.r.id && P.isPlaying() && P.pos() >= h.c.start - 0.5 && P.pos() <= h.c.end };
   const lineHtml = (h: Hit, i: number, n: number, mine: boolean, vs: TakeVote[], isL: boolean) => {
     const isRef = ref?.recording === h.r.id, sub = chName(h.c).subtitle;
@@ -1702,7 +1766,7 @@ export async function songRecordings(el: HTMLElement, songId: number) {
     const tip = `${h.r.take ? 'Take' : recTitle(h.r)} openen`;
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}" data-k="${esc(key(h))}">
       <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="/opnames/sessie/${esc(night(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}</span>
+      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span></li>
@@ -1860,20 +1924,26 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   albumKey = '';
   if (album) {
     if (!await flushRecording()) return;
-    cur = null; batchCur = null; nightCur = null; newForm = null; albumKey = album; P.setViewing(0);
+    cur = null; nightCur = null; nightUrl = false; groupHi = 0; newForm = null; albumKey = album; P.setViewing(0);
     document.title = "Foto's en video's · Akkoord";
     drawList(); drawMain(); return;
   }
-  if (batch) { await openBatch(batch, false); return }
-  if (night) { await openNight(night, false); return }
-  batchCur = null; nightCur = null;
+  if (batch) { await openBatch(batch); return }
   const q = new URLSearchParams(location.search), t = q.get('t');
+  if (night) {
+    const rec = +(q.get('rec') ?? 0), group = +(q.get('groep') ?? 0);
+    // The same page again (back/forward between a group and none, a reload of the app's state): no new load.
+    if (nightUrl && nightCur?.key === night && edit === editing && t === null && (!rec || cur?.id === rec) && (rec || !cur || cur.id === wholeOf(nightCur, editing))) {
+      groupHi = group; drawList(); drawMain(); return;
+    }
+    await openNight(night, false, { edit, rec, group, t: t !== null ? +t : undefined }); return;
+  }
   if (id === null && !await flushRecording()) return;
-  if (id === null && q.get('dag')) { cur = null; newForm = { day: q.get('dag')!, file: null }; void checkPend() }
-  else if (id !== null && (id !== cur?.id || t !== null || edit !== editing)) await openRec(id, false, t !== null ? +t : undefined, edit);
-  else if (id === null && !newForm) cur = null;
+  if (id === null && q.get('dag')) { cur = null; nightCur = null; newForm = { day: q.get('dag')!, file: null }; void checkPend() }
+  else if (id !== null && (id !== cur?.id || t !== null || edit !== editing || nightUrl)) await openRec(id, false, t !== null ? +t : undefined, edit);
+  else if (id === null && !newForm) { cur = null; nightCur = null; nightUrl = false }
   P.setViewing(cur?.id ?? 0);
-  document.title = `${cur ? takeLine(nameOf(cur)) : newForm ? 'Opname toevoegen' : 'Opnames'} · Akkoord`;
+  if (newForm && !cur) document.title = 'Opname toevoegen · Akkoord'; else pageTitle();
   drawList(); drawMain();
 }
 
@@ -1888,17 +1958,37 @@ const CSS = `${EDITION_CSS}
   #vRec.has-rec:not(.lib-off)>.vgrip.at-rlw{display:block;left:calc(min(var(--rlw,400px),calc(100% - 340px)) - 5px)}
   #vRec.active.has-rec.lib-off{grid-template-columns:minmax(0,1fr)}#vRec.has-rec.lib-off>.rlib{display:none}
   #vRec.has-rec.lib-off>#rLibShow{display:inline-flex;position:absolute;left:4px;bottom:12px;z-index:6;min-height:34px;padding:0 8px;box-shadow:0 2px 10px #0003}
-  body.has-recedit #vRec.active>.recm{display:none}
-  #vRec>#recEd{position:relative;inset:auto;box-shadow:none;z-index:auto;grid-column:2;grid-row:1;min-height:0;min-width:0;height:100%}
-  #vRec>#recEd .re-top{flex-wrap:wrap;row-gap:4px}#vRec>#recEd .re-top button{flex:none}
-  #vRec>#recEd .re-name{flex:1 1 180px}#vRec>#recEd #reSrc{order:9;flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
-  #vRec>#recEd{container-type:inline-size}
+  /* The editor in the night page, in the recording's place (Bewerken switches the page in place): as tall as the pane. */
+  #rnRec>#recEd{position:relative;inset:auto;box-shadow:none;z-index:auto;min-width:0;height:max(480px,calc(100dvh - 130px));border:1px solid var(--line);border-radius:12px;scroll-margin-top:8px}
+  #rnRec>#recEd .re-top{flex-wrap:wrap;row-gap:4px}#rnRec>#recEd .re-top button{flex:none}
+  #rnRec>#recEd .re-name{flex:1 1 180px}#rnRec>#recEd #reSrc{order:9;flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+  #rnRec>#recEd{container-type:inline-size}
   @container (max-width:760px){
     #recEd .re-body{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;overflow:auto;overscroll-behavior:contain}#recEd .re-waves{min-height:auto}
     #recEd .re-waves{grid-template-rows:auto auto auto}#recEd .re-mainwrap{height:min(46vh,420px)}
     #recEd .re-side{border-left:0;border-top:1px solid var(--line);overflow:visible}
   }
-  #vRec.lib-off>#recEd{grid-column:1}
+  .rn-bar .rn-play,.rn-bar .rn-tog{display:none}.rn-bar:not(:has(.rn-pick)){display:none}
+  /* Edit mode: the editor gets the pane's full width (as when it was a column of its own); the night's parts keep the padding. */
+  .recm:has(.rnight.editing){padding:12px 0 60px}.rnight.editing{max-width:none}
+  .rnight.editing>:not(#rnRec){padding-inline:20px;max-width:1100px}
+  .rnight.editing #rnRec>#recEd{border-inline:0;border-radius:0}
+}
+/* The night page: header, its whole recording, the takes by publisher. On a phone the takes come first: the
+   recording is one line above them (play, length, chapters) until tapped; editing takes the full window. */
+.rnight{display:grid;gap:14px;max-width:1100px;min-width:0}
+.rnhead{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;overflow-wrap:anywhere}.rnhead h2{margin:0}.rnhead p{margin:0}
+#rnMedia:empty,#rnTakes:empty{display:none}
+.rn-rec{min-width:0}.rnight.has-night .rn-rec:not(:has(#recEd)){border-top:1px solid var(--line);padding-top:12px}
+.rn-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.rn-tog{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px}
+.rn-tog .rn-what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rn-tog .small{color:var(--mut)}
+.rn-tog[aria-expanded=true] .ic{transform:rotate(180deg)}
+.rn-pick{display:flex;flex-wrap:wrap;gap:4px}.rn-pick [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rn-h{margin:0 0 4px;font-size:15px}.rn-takes .rl-nbody{margin-top:0}
+@media (max-width:700px){
+  .rnight:not(.rec-open) .rn-body{display:none}
+  .rn-bar .rn-pick{flex-basis:100%}
 }
 @media (max-width:700px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
@@ -2075,8 +2165,12 @@ export function initRecordings() {
   initLibrary($('rLib'), {
     open: r => openRow(r),
     openNight: k => { void openNight(k) },
-    archived: k => { listAt = 0; if (nightCur?.key === k) void openNight(k, false) },
-    edit: id => { void openRec(id, true, undefined, true) },
+    archived: k => { listAt = 0; if (nightCur?.key === k) void loadNight(k).then(n => { if (n && nightCur?.key === k) { nightCur = n; drawNightParts() } }) },
+    // Bewerken: the night's page switches to edit mode in place (the recording's own page without a night).
+    edit: (id, k) => {
+      if (k && nightCur?.key === k && cur?.id === id) { nightUrl = true; if (!editing) enterEditor(); return }
+      void (k ? openNight(k, true, { edit: true, rec: id }) : openRec(id, true, undefined, true));
+    },
     play: (ids, start) => { void playIds(ids, start) },
     current: () => ({ id: cur?.id ?? 0, night: nightCur?.key ?? '' }),
     badge: r => badge(r),
@@ -2084,7 +2178,7 @@ export function initRecordings() {
     clock,
   });
   P.initPlayer();
-  P.onPlayer(e => { if (active() && mine()) tickUI(); if (e === 'state' && active() && (batchCur || nightCur)) drawMain() });
+  P.onPlayer(e => { if (active() && mine()) tickUI(); if (e === 'state' && active() && nightCur) drawNightParts() });
   initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
   onMarks(() => { laneKey = ''; if (cur && active()) drawWave() });
   initRecorder({
@@ -2101,7 +2195,7 @@ export function initRecordings() {
     redraw: () => { drawList(); drawMain() },
   });
   initStudio(studioHost);
-  // The editor opens in the detail column, next to the library (a full window on a phone: recstudio.ts).
+  // The editor waits here, hidden; Bewerken mounts it in the night page's recording slot (a full window on a phone: recstudio.ts).
   v.append($('recEd'));
   // The divider between the library and what is open, as on Liedjes and Setlijsten (core.ts dragWidth); the library can hide.
   dragWidth($('rLib'), '--rlw', 400, 260, 900, 'right', 'Sleep om de bibliotheek breder of smaller te maken', v);
@@ -2125,7 +2219,7 @@ export function initRecordings() {
     if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return;
     // The library: "/" searches; Esc closes what is open next to it (back to the list, on its row).
     if (e.key === '/' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); focusLibrarySearch(); return }
-    if (e.key === 'Escape' && (cur || batchCur || nightCur || newForm) && !inspectorOpen() && !document.querySelector('.pop.ctx')) {
+    if (e.key === 'Escape' && (cur || nightCur || newForm) && !inspectorOpen() && !document.querySelector('.pop.ctx')) {
       const id = cur?.id ?? 0; e.preventDefault(); newForm = null; void openRec(null).then(() => focusLibraryRow(id)); return;
     }
     if (t.closest('#rLib') || !cur || cur.state === 'uploading') return;
@@ -2149,7 +2243,7 @@ export function initRecordings() {
     if (identity && identity !== owner()) {
       clearTimeout(saveT); dirty = false; unresolved = null;
       for (const u of ups.values()) { u.failed = true; URL.revokeObjectURL(u.url) }
-      ups.clear(); list = []; cur = null; batchCur = null; nightCur = null; libFor = ''; P.closePlayer(); closeStudio();
+      ups.clear(); list = []; cur = null; nightCur = null; nightUrl = false; groupHi = 0; libFor = ''; P.closePlayer(); closeStudio();
       document.querySelectorAll<HTMLDialogElement>('.rec-decision').forEach(d => d.close());
       if (active()) { drawMain(); drawLibrary(); libFor = owner(); void reloadLibrary() }
     }
@@ -2193,11 +2287,7 @@ export function initRecordings() {
     if (cm) { if (active() && cur?.id === +cm[1]) await commentsChanged(+cm[1]); return }
     libChanged();
     if (!active()) return;
-    if (nightCur) { const k = nightCur.key; void loadNight(k).then(n => { if (nightCur?.key === k && n) { nightCur = n; if (!dirty) drawMain() } }) }
-    if (batchCur) {
-      const id = batchCur.id, [g, l] = await Promise.all([api<Batch>('GET', `/api/sessies/${id}`, undefined, true), api<Rec[]>('GET', `/api/recordings?batch=${id}`, undefined, true)]);
-      if (batchCur?.id === id && g.ok && l.ok) { batchCur = g.j; batchRecs = l.j; if (!dirty) drawMain() }
-    }
+    if (nightCur) { const k = nightCur.key; void loadNight(k).then(n => { if (nightCur?.key === k && n) { nightCur = n; drawNightParts() } }) }
     if (cur && !dirty && !saving && !markFor && e.path?.startsWith(`/api/recordings/${cur.id}`)) {
       const g = await api<Rec>('GET', `/api/recordings/${cur.id}`);
       if (!cur || dirty || saving || (g.ok && g.j.id !== cur.id)) return;
