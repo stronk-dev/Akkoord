@@ -359,7 +359,8 @@ func (s *server) getBandCard(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, p)
+	// The band page (bandpage.go) for a band that listed itself or shares a space.
+	writeJSON(w, http.StatusOK, s.bandCardOut(r, p, pageVisible(p)))
 }
 
 // putProfile: the band's directory entry (off by default).

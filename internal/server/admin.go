@@ -23,7 +23,7 @@ import (
 //	POST   /api/admin/requests/{id}  {approve, note}
 //	GET    /api/admin/bands
 //	PUT    /api/admin/bands/{id}     {plan?, allowed?, paused?, note?, badges?}
-//	PUT    /api/admin/plans/{key}    {label, max_members, storage_mb, media_mb, may_invite}
+//	PUT    /api/admin/plans/{key}    {label, max_members, storage_mb, media_mb, may_invite, may_public}
 //	DELETE /api/admin/plans/{key}
 //	GET    /api/admin/accounts?q=
 //	PUT    /api/admin/accounts/{id}/admin {on}
@@ -288,7 +288,7 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
-	var p store.Plan
+	p := store.Plan{MayPublic: true} // a client that does not send it keeps public pages allowed
 	if !readJSON(w, r, &p) {
 		return
 	}

@@ -13,7 +13,7 @@ import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number }
-interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; bands: number }
+interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
 interface Overview { config: Config; plans: Plan[]; open_requests: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; minor?: boolean; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
@@ -156,8 +156,8 @@ function drawGeneral(body: HTMLElement) {
         <label>Rekenwerk tegen bots (bits) <input type="number" name="pow_bits" min="8" max="28" value="${c.pow_bits}"></label><button class="sm">Opslaan</button></form>
       <p class="small">Het aanvraagformulier laat de browser eerst wat rekenen (zoals Anubis): 16 bits is een paar tellen op een telefoon, elke bit erbij verdubbelt het.</p></section>
     <section class="admplans"><h3>${icon('layers')} Plannen</h3>
-      <p class="small">Een plan zegt alleen hoeveel een band mag: leden, opslag en of hij mag uitnodigen. 0 is geen grens. Geen betalingen.</p>
-      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, bands: 0 })}</div></section>`;
+      <p class="small">Een plan zegt alleen hoeveel een band mag: leden, opslag, of hij mag uitnodigen en of hij een openbare bandpagina mag hebben. 0 is geen grens. Geen betalingen.</p>
+      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0 })}</div></section>`;
   body.querySelectorAll<HTMLFormElement>('[data-pause]').forEach(f => {
     const send = async () => {
       const r = await adm('PUT', '/api/admin/pauses/' + f.dataset.pause, { on: (f.elements.namedItem('on') as HTMLInputElement).checked, message: (f.elements.namedItem('message') as HTMLInputElement).value });
@@ -178,7 +178,7 @@ function drawGeneral(body: HTMLElement) {
       e.preventDefault();
       const key = f.dataset.plan || val('key').value.trim().toLowerCase();
       if (!key) return;
-      const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), { label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked });
+      const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), { label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked, may_public: val('may_public').checked });
       if (saved(r)) reload();
     };
     f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan), 'Plan verwijderd.')) reload() }));
@@ -193,6 +193,7 @@ function planRow(p: Plan) {
     <label>Opslag (MB) <input type="number" name="storage_mb" min="0" value="${p.storage_mb}"></label>
     <label>Media (MB) <input type="number" name="media_mb" min="0" value="${p.media_mb}"></label>
     <label><input type="checkbox" name="may_invite"${p.may_invite ? ' checked' : ''}> Mag uitnodigen</label>
+    <label><input type="checkbox" name="may_public"${p.may_public !== false ? ' checked' : ''}> Openbare bandpagina</label>
     <button class="sm">${p.key ? 'Opslaan' : 'Toevoegen'}</button>${p.key && p.key !== 'basis' ? '<button type="button" class="sm" data-del>Verwijderen</button>' : ''}</form>`;
 }
 

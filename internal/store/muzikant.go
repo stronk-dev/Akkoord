@@ -1,0 +1,139 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+// The Muzikantkaart (docs/social/01 §2.4, DESIGN §6.5): one per account,
+// off by default. Shown only to signed-in musicians. It never carries the
+// account picture (initials of the chosen name) and names only the bands the
+// person ticked; nothing else links it to their band profiles.
+
+// MusicianCard is the person's own card (the editor).
+type MusicianCard struct {
+	ID           int64    `json:"id,omitempty"`
+	On           bool     `json:"on"`
+	Name         string   `json:"name"`
+	Instruments  []string `json:"instruments"`
+	Region       string   `json:"region"`
+	Genres       []string `json:"genres"`
+	Availability string   `json:"availability"`
+	About        string   `json:"about"`
+	Bands        []int64  `json:"bands"` // ticked bands (workspace ids)
+}
+
+// CardBand is a band shown on a card.
+type CardBand struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// PublicCard is a card as others see it.
+type PublicCard struct {
+	ID           int64      `json:"id"`
+	Name         string     `json:"name"`
+	Instruments  []string   `json:"instruments"`
+	Region       string     `json:"region,omitempty"`
+	RegionName   string     `json:"region_name,omitempty"` // filled by the server (regions.go)
+	Genres       []string   `json:"genres"`
+	Availability string     `json:"availability,omitempty"`
+	About        string     `json:"about,omitempty"`
+	Bands        []CardBand `json:"bands"`
+	Mine         bool       `json:"mine,omitempty"`
+}
+
+func emptyCard() MusicianCard {
+	return MusicianCard{Instruments: []string{}, Genres: []string{}, Bands: []int64{}}
+}
+
+// Card returns the account's card (empty and off when none saved).
+func (s *Store) Card(ctx context.Context, acct int64) (MusicianCard, error) {
+	c := emptyCard()
+	var inst, genres, bands string
+	err := s.DB.QueryRowContext(ctx, `SELECT id, shown, name, instruments_json, region, genres_json, availability, about, bands_json FROM musician_cards WHERE account_id = ?`, acct).
+		Scan(&c.ID, &c.On, &c.Name, &inst, &c.Region, &genres, &c.Availability, &c.About, &bands)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	json.Unmarshal([]byte(inst), &c.Instruments)
+	json.Unmarshal([]byte(genres), &c.Genres)
+	json.Unmarshal([]byte(bands), &c.Bands)
+	return c, nil
+}
+
+// SaveCard stores the account's card (validated by the caller). Ticked bands
+// that the account is not an active member of are dropped.
+func (s *Store) SaveCard(ctx context.Context, acct int64, c MusicianCard) (MusicianCard, error) {
+	mine := map[int64]bool{}
+	if bs, err := s.Bands(ctx, acct); err == nil {
+		for _, b := range bs {
+			mine[b.ID] = true
+		}
+	}
+	keep := []int64{}
+	for _, b := range c.Bands {
+		if mine[b] {
+			keep = append(keep, b)
+		}
+	}
+	inst, _ := json.Marshal(c.Instruments)
+	genres, _ := json.Marshal(c.Genres)
+	bands, _ := json.Marshal(keep)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(account_id) DO UPDATE SET shown = excluded.shown, name = excluded.name, instruments_json = excluded.instruments_json, region = excluded.region,
+			genres_json = excluded.genres_json, availability = excluded.availability, about = excluded.about, bands_json = excluded.bands_json, updated_at = excluded.updated_at`,
+		acct, c.On, c.Name, string(inst), c.Region, string(genres), c.Availability, c.About, string(bands), nowMS())
+	if err != nil {
+		return c, err
+	}
+	return s.Card(ctx, acct)
+}
+
+// Cards lists the cards that are on, for viewer account acct (theirs marked
+// mine). A ticked band is named only while the person is still in it.
+func (s *Store) Cards(ctx context.Context, acct int64) ([]PublicCard, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT account_id FROM musician_cards WHERE shown = 1 ORDER BY name COLLATE NOCASE, id LIMIT 500`)
+	if err != nil {
+		return nil, err
+	}
+	var accts []int64
+	for rows.Next() {
+		var a int64
+		rows.Scan(&a)
+		accts = append(accts, a)
+	}
+	rows.Close()
+	out := []PublicCard{}
+	for _, a := range accts {
+		c, err := s.Card(ctx, a)
+		if err != nil || !c.On {
+			continue
+		}
+		out = append(out, s.publicCard(ctx, a, c, a == acct))
+	}
+	return out, nil
+}
+
+func (s *Store) publicCard(ctx context.Context, acct int64, c MusicianCard, mine bool) PublicCard {
+	p := PublicCard{ID: c.ID, Name: c.Name, Instruments: c.Instruments, Region: c.Region, Genres: c.Genres, Availability: c.Availability, About: c.About, Bands: []CardBand{}, Mine: mine}
+	if len(c.Bands) > 0 {
+		bs, _ := s.Bands(ctx, acct)
+		ticked := map[int64]bool{}
+		for _, b := range c.Bands {
+			ticked[b] = true
+		}
+		for _, b := range bs {
+			if ticked[b.ID] && b.Tier != TierWacht {
+				p.Bands = append(p.Bands, CardBand{ID: b.ID, Name: b.Name})
+			}
+		}
+	}
+	return p
+}
