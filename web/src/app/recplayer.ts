@@ -21,12 +21,19 @@
 //
 // The editor plays everything (skips included: you are editing them) unless
 // it asks for the band's playback ("Speel zoals de band hoort").
+//
+// The context (playline.ts): what is playing is a take, one chapter (bound:
+// played with "until"), the whole session as the band hears it, the condensed
+// version or everything. Its *line* is what the Nu speelt scrubber, ±s, the
+// mini player's bar and the lock screen work on: a chapter's line is only that
+// chapter, a session's line has its skips taken out.
 
 import { $, esc, toast, load, store, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
 import { toShort, toLong } from '../music/export.ts';
 import { loopTarget, type Range } from '../music/recmarks.ts';
+import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
 
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
@@ -38,6 +45,9 @@ export interface PRec {
   recNorm?: boolean; // the recording is normalised (default on)
   normDb?: number; // the browser's normalising gain for the original file, dB
   pills?: string; // the take's context pills (takepills.ts), drawn under the title in the mini player
+  take?: boolean; // a published take (its own timeline)
+  song?: number; part?: string; event?: number; // for Nu speelt's links (the song, the sessie)
+  peaks?: number[]; // the stored overview (pairs), for Nu speelt's waveform
 }
 export type Source = 'short' | 'proxy' | 'orig';
 type Ev = 'tick' | 'state';
@@ -50,7 +60,7 @@ let all = load('akkoord.rec.all', false);
 let speed = load('akkoord.rec.speed', 1);
 let norm = load('akkoord.rec.norm', true);
 let loop: Range | null = null;
-let until: number | null = null;
+let bound: Span | null = null; // one chapter (or a song's span) is the context: playback stops at its end
 let plan: Span[] | null = null, planIdx = 0; // audition: play these in turn, then stop
 let shuttleRate: number | null = null; // J/K/L: a temporary rate until K or pause
 let src: Source = 'orig';
@@ -119,7 +129,7 @@ function setSrc(t: number) {
 export function loadRec(r: PRec, src = '') {
   if (qi >= 0 && queue[qi]?.id !== r.id) { queue = []; qi = -1 } // something else: the queue ends
   if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantSrc(r)) setSrc(pos()); emit('state'); return }
-  rec = r; srcOverride = src; loop = null; until = null; plan = null;
+  rec = r; srcOverride = src; loop = null; bound = null; plan = null;
   setSrc(0);
   media();
   emit('state'); drawMini();
@@ -135,7 +145,7 @@ function queueTo(i: number) {
   const r = queue[i];
   if (!r) return;
   qi = -1; loadRec(r); qi = i;
-  seek(r.qs ?? 0); until = r.qe ?? null; play(); drawMini();
+  seek(r.qs ?? 0); bound = r.qe != null ? { start: r.qs ?? 0, end: r.qe } : null; play(); emit('state'); drawMini();
 }
 /** Next (1) or previous (-1) in the queue; false when there is none. */
 export function queueStep(dir: 1 | -1): boolean {
@@ -156,8 +166,12 @@ export function sync(r: PRec) {
   media(); drawMini();
 }
 
-/** Go to t (the user's seek: an audition in progress stops). */
-export function seek(t: number) { plan = null; seekTo(t) }
+/** Go to t (the user's seek: an audition in progress stops). Outside the chapter being played, the context is the whole recording again. */
+export function seek(t: number) {
+  plan = null;
+  if (bound && (t < bound.start - 0.5 || t > bound.end + 0.5)) { bound = null; emit('state') }
+  seekTo(t);
+}
 function seekTo(t: number) {
   if (!rec) return;
   const d = dur();
@@ -169,6 +183,7 @@ function seekTo(t: number) {
 
 export function play() {
   if (!rec) return;
+  if (bound && !plan && pos() >= bound.end - 0.1) seekTo(toR(line(), 0)); // at the end of the chapter: from its start
   if (skipping() && !shortOn && !plan) { const k = skipTarget(pos(), rec.skips); if (k !== null) seekTo(k) }
   graph();
   au.playbackRate = shuttleRate ?? speed;
@@ -179,7 +194,10 @@ export function play() {
 }
 export const pause = () => au.pause();
 export function toggle() { if (!rec) return; if (au.paused) play(); else pause() }
-export const skipBy = (s: number) => seek(pos() + s);
+/** ±s on the context's line: clamped to a chapter, never into a skip (playline.ts). */
+export function skipBy(s: number) { if (!rec) return; plan = null; seekTo(nudge(line(), pos(), s)) }
+/** Go to time v on the context's line. */
+export function seekLine(v: number) { if (!rec) return; plan = null; seekTo(toR(line(), v)) }
 export function step(dir: 1 | -1): boolean {
   if (!rec) return false;
   const i = stepChapter(pos(), rec.chapters, dir);
@@ -222,7 +240,7 @@ export const shuttling = () => shuttleRate;
 /** Audition: play each span in turn (a few seconds before a cut, then after it), then stop. */
 export function playPlan(spans: Span[]) {
   if (!rec || !spans.length) return;
-  loop = null; until = null;
+  loop = null;
   plan = spans; planIdx = 0;
   seekTo(spans[0].start);
   play();
@@ -278,23 +296,100 @@ export function setSpeed(v: number) {
 }
 /** Loop A–B (null: off). Playback that is outside the loop moves into it. */
 export function setLoop(r: Range | null) {
-  loop = r; until = null;
+  loop = r;
+  if (r && bound && (r.start < bound.start - 0.5 || r.end > bound.end + 0.5)) bound = null;
   if (r && rec && (pos() < r.start || pos() >= r.end)) seek(r.start);
   emit('state'); drawMini();
 }
-/** Stop when playback reaches t (one chapter from a song's panel). */
-export function setUntil(t: number | null) { until = t }
+/**
+ * Stop when playback reaches t (one chapter from a song's panel): that chapter
+ * (the one ending at t) becomes the context. null: the whole recording.
+ */
+export function setUntil(t: number | null) {
+  if (t === null || !rec) bound = null;
+  else {
+    const p = pos(), c = rec.chapters.find(c => Math.abs(c.end - t) < 0.05 && c.start <= p + 0.5);
+    bound = { start: c ? c.start : Math.min(p, t), end: t };
+  }
+  emit('state'); drawMini(); mediaPosition();
+}
+
+// ---------- the context ----------
+export type CtxKind = 'take' | 'chapter' | 'session' | 'short' | 'full';
+/** What is playing: a take, one chapter, the session as the band hears it, the condensed version, or everything. */
+export function ctxKind(): CtxKind {
+  if (!rec) return 'full';
+  if (rec.take) return 'take';
+  if (bound) return 'chapter';
+  if (shortOn) return 'short';
+  if (skipping() && rec.skips.length) return 'session';
+  return 'full';
+}
+/** The context's line (playline.ts). */
+export function line(): Line {
+  if (!rec) return makeLine({ duration: 0, chapters: [], skips: [], skipping: false });
+  return makeLine({ duration: dur(), chapters: rec.chapters, skips: rec.skips, cuts: shortOn ? rec.short!.cuts : [], skipping: skipping(), bound });
+}
+export const currentBound = () => bound;
+/** The chapter the context is bound to, -1 for none. */
+export function boundChapter(): number {
+  if (!rec || !bound) return -1;
+  const b = bound;
+  return rec.chapters.findIndex(c => Math.abs(c.start - b.start) < 0.5 && Math.abs(c.end - b.end) < 0.5);
+}
+/** Make chapter i the context and go to its start (the overview strip, next/previous chapter). */
+export function playChapter(i: number) {
+  const c = rec?.chapters[i];
+  if (!c) return;
+  bound = { start: c.start, end: c.end }; plan = null;
+  loop = clampLoop(line(), loop);
+  seekTo(toR(line(), 0));
+  emit('state'); drawMini(); media(); mediaPosition();
+}
+/** A chapter has something to hear in the current playback (not all skipped). */
+const audibleCh = (i: number) => !!rec && makeLine({ duration: dur(), chapters: [], skips: rec.skips, cuts: shortOn ? rec.short!.cuts : [], skipping: skipping(), bound: rec.chapters[i] }).length > 0.5;
+/**
+ * Next (1) or previous (-1) within the context: the next take in a queue, the
+ * neighbouring chapter (which becomes the context) for one chapter, else the
+ * next chapter start on the line. Back from more than 2 s in restarts.
+ */
+export function stepCtx(dir: 1 | -1): boolean {
+  if (!rec) return false;
+  const l = line(), v = toV(l, pos());
+  if (dir < 0 && v > 2 && (bound || (qi >= 0 && queue.length > 1) || !l.marks.length)) { seekLine(0); return true }
+  if (qi >= 0 && queue.length > 1) return queueStep(dir);
+  if (bound) {
+    const i = boundChapter();
+    if (i < 0) return false;
+    for (let j = i + dir; j >= 0 && j < rec.chapters.length; j += dir) if (audibleCh(j)) { playChapter(j); return true }
+    return false;
+  }
+  const m = stepMarkV(l, v, dir);
+  if (m === null) return false;
+  seekLine(m);
+  return true;
+}
+/** The lock screen's seek step: 5 s in a take, 15 s in a session or chapter. */
+export const seekStep = () => rec?.take ? 5 : 15;
+/** Something is loaded and was played (the mini player shows for it). */
+export const loaded = () => !!rec && started;
 
 /** Stop and forget (the mini player's close button). */
 export function closePlayer() {
-  au.pause(); rec = null; loop = null; until = null; plan = null; shuttleRate = null; started = false; srcOverride = ''; queue = []; qi = -1;
+  au.pause(); rec = null; loop = null; bound = null; plan = null; shuttleRate = null; started = false; srcOverride = ''; queue = []; qi = -1;
   au.removeAttribute('src'); delete au.dataset.src; au.load();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
   emit('state'); drawMini();
 }
 
+/** The Opnames view shows a recording (it has its own keys and player there). */
+export const viewingRec = () => viewing > 0 && $('vRec').classList.contains('active');
 /** The Opnames view shows recording id (0: none): no mini player for it there. */
-export function setViewing(id: number) { viewing = id; drawMini() }
+export function setViewing(id: number) {
+  viewing = id;
+  if (rec && id === rec.id && bound) { bound = null; emit('state') } // the recording's page: the whole recording
+  drawMini();
+}
 
 // ---------- the clock ----------
 function tick() {
@@ -314,10 +409,11 @@ function tick() {
   if (!au.paused) {
     const lt = loopTarget(t, loop);
     if (lt !== null) { seekTo(lt); return }
-    if (until !== null && t >= until - 0.05) { au.pause(); until = null; emit('tick'); if (qi >= 0) queueStep(1); return }
+    if (bound && t >= bound.end - 0.05) { au.pause(); emit('tick'); drawMiniTime(); if (qi >= 0) queueStep(1); return }
     if (skipping()) {
       const k = skipTarget(t, rec.skips);
       if (k !== null) {
+        if (bound && k >= bound.end - 0.05 && !(loop && k >= loop.end)) { au.pause(); seekTo(bound.end); if (qi >= 0) queueStep(1); return }
         const back = loop && k >= loop.end ? loop.start : null;
         if (back !== null) seekTo(back);
         else if (k >= d - 0.05) { au.pause(); seekTo(d) }
@@ -348,18 +444,21 @@ function media() {
 function mediaPosition() {
   if (!('mediaSession' in navigator) || !rec) return;
   const d = dur();
-  if (d > 0) try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(d, pos()), playbackRate: au.playbackRate || 1 }) } catch { /* not supported */ }
+  // The lock screen shows the context's line (a chapter, the session without its skips).
+  const l = line();
+  if (d > 0 && l.length > 0) try { navigator.mediaSession.setPositionState({ duration: l.length, position: Math.min(l.length, toV(l, pos())), playbackRate: au.playbackRate || 1 }) } catch { /* not supported */ }
 }
 function mediaActions() {
   if (!('mediaSession' in navigator)) return;
   const set = (a: MediaSessionAction, f: MediaSessionActionHandler) => { try { navigator.mediaSession.setActionHandler(a, f) } catch { /* unsupported action */ } };
   set('play', () => play());
   set('pause', () => pause());
-  set('seekbackward', d => skipBy(-(d.seekOffset || 5)));
-  set('seekforward', d => skipBy(d.seekOffset || 5));
-  set('previoustrack', () => { if (!queueStep(-1)) step(-1) });
-  set('nexttrack', () => { if (!queueStep(1)) step(1) });
-  set('seekto', d => { if (d.seekTime !== undefined) seek(d.seekTime) });
+  // Our step, not the browser's: 15 s through a session or chapter, 5 s in a take; all on the context's line.
+  set('seekbackward', () => skipBy(-seekStep()));
+  set('seekforward', () => skipBy(seekStep()));
+  set('previoustrack', () => { stepCtx(-1) });
+  set('nexttrack', () => { stepCtx(1) });
+  set('seekto', d => { if (d.seekTime !== undefined) seekLine(d.seekTime) });
   set('stop', () => closePlayer());
 }
 
@@ -376,29 +475,38 @@ function drawMini() {
   const show = miniShown();
   el.hidden = !show;
   document.body.classList.toggle('has-recmini', show);
-  if (!show || !rec) return;
+  if (!show || !rec) { miniHook?.(false); return }
   const q = qi >= 0 && queue.length > 1;
   el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="Vorige" data-tip="Vorige in de rij"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>`}
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
     ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
     ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
-    <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>`;
+    <button class="sm rmup" data-m="expand" aria-label="Nu speelt openen" aria-expanded="false" data-tip="Groter: scrubben, hoofdstukken, snelheid">${icon('up')}</button>
+    <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
+    <div class="rmbar" role="slider" tabindex="0" aria-label="Positie"><i class="rmfill"></i><i class="rmknob"></i></div>`;
   drawMiniTime();
 }
 function drawMiniTime() {
   const t = document.getElementById('recMiniT');
   if (!t || !rec) return;
-  const p = pos(), i = chapterAt(p, rec.chapters);
+  const p = pos(), i = chapterAt(p, rec.chapters), l = line();
   if (i !== lastCh) media();
   const title = i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : '';
-  t.textContent = [title && title !== rec.name ? title : '', qi >= 0 && queue.length > 1 ? `${qi + 1}/${queue.length}` : '', `${clock(p)} / ${clock(dur())}`, loop ? 'herhalen' : ''].filter(Boolean).join(' · ');
+  // The time on the context's line: a chapter from its start, a session without its skips.
+  t.textContent = [title && title !== rec.name ? title : '', qi >= 0 && queue.length > 1 ? `${qi + 1}/${queue.length}` : '', `${clock(toV(l, p))} / ${clock(l.length)}`, loop ? 'herhalen' : ''].filter(Boolean).join(' · ');
   const pb = document.querySelector('#recMini [data-m=play]');
   if (pb && pb.getAttribute('data-p') !== String(au.paused)) { pb.setAttribute('data-p', String(au.paused)); pb.innerHTML = icon(au.paused ? 'play' : 'pause') }
+  miniHook?.(true);
 }
+/** Nu speelt (nowplaying.ts) draws the mini player's bar and follows the mini player (shown: false when it hides). */
+let miniHook: ((shown: boolean) => void) | null = null;
+export function setMiniHook(f: (shown: boolean) => void) { miniHook = f }
+/** The clock the player shows (h:mm:ss or m:ss). */
+export { clock };
 
 const CSS = `
 #recMini{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(var(--safe-w) - 24px));
-  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px}
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px 12px}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
 #recMini .rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
