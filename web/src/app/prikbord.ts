@@ -1,3 +1,4 @@
+import { viewSwitch } from './regionmap.ts';
 // The prikbord (Scene → Prikbord; DESIGN §10.9, UX §4v,
 // docs/DISCOVERY.md §2.1–2.2). Routes under Scene (sceneview.ts):
 //
@@ -84,6 +85,14 @@ const CSS = `
 .pkfrow .sp{flex:1}
 .pklist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .pkcard{--k:var(--acc);display:grid;gap:6px;border:1px solid var(--line);border-left:4px solid var(--k);border-radius:12px;padding:11px 14px;background:var(--bg);color:inherit;text-decoration:none;min-width:0}
+.pklist.pinboard{background:radial-gradient(var(--line) 1px,transparent 1.5px) 0 0/9px 9px, color-mix(in srgb,#bd8046 11%,var(--bg));border-radius:16px;padding:14px;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,242px),1fr))}
+.pinboard>li{min-width:0}
+.pinboard .pkcard{height:100%;position:relative;padding:23px 14px 14px;display:flex;flex-direction:column;gap:10px;background:color-mix(in srgb,var(--k) 7%,var(--bg));border-left-width:1px;border-top:3px solid var(--k);border-radius:3px 3px 10px 3px;box-shadow:0 3px 6px #0002}
+.pinboard .pkcard::before{content:'';position:absolute;top:6px;left:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:var(--k);box-shadow:inset 2px 2px 2px #fff6,1px 2px 2px #0004}
+.pinboard .pkcard .pktext{-webkit-line-clamp:5}
+.pinboard .pkfoot{margin-top:auto;border-top:1px solid var(--line);padding-top:8px}
+.pinboard .pktop{flex-wrap:wrap}
+.pinboard .pkcard :is(.pkby,.pktitle){overflow-wrap:anywhere;white-space:normal}
 a.pkcard:hover{border-color:var(--mut);border-left-color:var(--k)}
 .pkcard.closed{opacity:.72}
 .pktop{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap}
@@ -215,6 +224,8 @@ export async function showPrikbord(main: HTMLElement, r: PrikRoute) {
   if (r.view === 'mine') return showMine(main);
   if (r.view === 'searches') return showSearches(main);
   if (r.view === 'new') return showForm(main, 0);
+  const kind = new URLSearchParams(location.search).get('soort');
+  if (kind && Object.hasOwn(KIND,kind)) Object.assign(filter,{ kind, commitment:'', instrument:'', region:'', genre:'' });
   return showBoard(main);
 }
 
@@ -261,15 +272,23 @@ async function showBoard(main: HTMLElement) {
         <span class="sp"></span>
         <button type="button" id="pkSave" ${anyFilter ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? 'Bewaar deze filters: je krijgt een melding als er een nieuw bericht bij komt dat erop past' : b.can.search.message ?? '')}">${icon('bell')} Laat me weten</button></div>
     </form>
-    <ul class="pklist" id="pkList">${b.posts.map(p => `<li>${card(p)}</li>`).join('')}</ul>
+    <div id="pkViews"></div><ul class="pklist" id="pkList"></ul>
     ${b.posts.length ? '' : `<div class="pkempty" id="pkEmpty"><p><b>${anyFilter ? 'Niets met deze filters.' : 'Nog niets op het prikbord.'}</b></p>
       <p class="small">${anyFilter ? 'Bewaar ze met <i>Laat me weten</i>: dan hoor je het als er iets bij komt dat past.' : 'Plaats het eerste bericht: een band die iemand zoekt, of jijzelf als je een band zoekt.'}</p></div>`}`;
+  viewSwitch($('pkViews'), b.posts, (mode, region) => {
+    const list = $('pkList');
+    list.classList.toggle('pinboard', mode === 'bord');
+    list.innerHTML = b.posts.filter(p => !region || p.region === region).map(p => `<li>${card(p)}</li>`).join('');
+  }, true);
   const form = $<HTMLFormElement>('pkFilters');
   form.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (!t) return;
     (filter as Record<string, string>)[t.dataset.f!] = t.dataset.v!;
     if (t.dataset.f === 'kind' && t.dataset.v !== 'gezocht' && t.dataset.v !== 'beschikbaar' && t.dataset.v !== '') filter.commitment = '';
+    const url = new URL(location.href);
+    url.searchParams.delete('soort');
+    history.replaceState(history.state,'',url);
     showBoard(main);
   };
   form.onchange = e => {

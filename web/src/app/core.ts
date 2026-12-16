@@ -36,7 +36,7 @@ export function bp(path: string): string {
   return '/api/b/' + bandSlug + path.slice(4);
 }
 /** Pages the server serves itself, outside any band (policies, licences): never prefixed. */
-const SERVER_PAGE = /^\/(privacy|huisregels|cookies|licenties)(\/|$|\?|#)/;
+const SERVER_PAGE = /^\/(privacy|huisregels|cookies|licenties|uitagenda(?:\.ics|\.rss)?)(\/|$|\?|#)/;
 /** An app path for this tab's band: /b/{slug}/… (public link pages stay as they are). */
 export function pagePath(path: string): string {
   if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path) || SERVER_PAGE.test(path)) return path;
@@ -577,9 +577,21 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
   root.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation() } }, true);
 }
 
+/** Reveal a linked request once its owning panel has loaded. */
+export function revealRequest(root: HTMLElement, attribute: 'q'|'req'|'approval') {
+  const request = new URLSearchParams(location.search).get('vraag');
+  if (!request || !/^\d+$/.test(request)) return;
+  const row = root.querySelector<HTMLElement>(`[data-${attribute}="${request}"]`);
+  if (!row || row.dataset.revealed || !row.getClientRects().length) return;
+  row.dataset.revealed = '1';
+  row.tabIndex = -1;
+  row.focus({preventScroll: true});
+  row.scrollIntoView({block:'center'});
+}
+
 /** Go to an in-app path (main.ts routes on popstate). */
 export function nav(path: string) {
-  if (here() !== path) history.pushState(null, '', path);
+  if (here() + location.search + location.hash !== path) history.pushState(null, '', path);
   dispatchEvent(new PopStateEvent('popstate'));
 }
 

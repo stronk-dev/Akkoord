@@ -29,6 +29,7 @@ process.chdir(ROOT);
 // server: extra server flags; host: the host in the base URL.
 // ---------------------------------------------------------------------------
 const JOBS = {
+  journeys:       { est: 12, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },

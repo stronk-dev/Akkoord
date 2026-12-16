@@ -83,7 +83,7 @@ export async function showSceneView() {
   const v = $('vScene');
   document.title = 'Scene · Akkoord';
   if (!app.me) { v.innerHTML = '<div class="scpage"><p>De scene is er voor wie in een band zit. Vraag een bandlid om een uitnodigingslink.</p></div>'; return }
-  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
+  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}<a href="/overleg/pleinen">${icon('globe')} Pleinen</a></nav><section class="tkmain" id="scMain"></section></div>`;
   let r = parse(here());
   // Aanhang: the agenda and its events only.
   if (!full() && r.kind !== 'scene' && r.kind !== 'sceneEvent') { go('/scene'); return }

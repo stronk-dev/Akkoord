@@ -252,6 +252,15 @@ func TestLeerlijst(t *testing.T) {
 	if lists[0].Done == nil || *lists[0].Done != 1 || lists[0].Total != 2 {
 		t.Fatalf("shared list = %+v", lists)
 	}
+	for _, song := range []int64{s3, s3, s2} {
+		want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": song}, nil), 204)
+	}
+	want(t, nw.do("GET", "/api/leerlijst", nil, &l), 200)
+	if len(l.Items) != 3 || l.Items[2].Song != s3 || !l.Items[0].Done || !l.Share {
+		t.Fatalf("assignment replaced prior progress: %+v", l)
+	}
+	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": 0}, nil), 404)
+	want(t, nw.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": s1}, nil), 403)
 }
 
 // zipNames reads a zip body into name → content.
@@ -364,7 +373,9 @@ func TestRustendAndExport(t *testing.T) {
 			names = append(names, n)
 		}
 		has := func(pred func(string) bool) bool { return slices.ContainsFunc(names, pred) }
-		if !has(func(n string) bool { return strings.HasPrefix(n, "liedjes/Havenlicht-") && strings.HasSuffix(n, ".txt") && strings.Contains(files[n], "tweede versie") }) {
+		if !has(func(n string) bool {
+			return strings.HasPrefix(n, "liedjes/Havenlicht-") && strings.HasSuffix(n, ".txt") && strings.Contains(files[n], "tweede versie")
+		}) {
 			t.Errorf("%s lacks the song: %v", path, names)
 		}
 		revs := 0
@@ -507,7 +518,7 @@ func TestBandafspraken(t *testing.T) {
 		t.Fatalf("after proposing = %+v", ag)
 	}
 	want(t, v.do("POST", "/api/afspraken/"+itoa(ag.Draft.ID)+"/vote", map[string]string{"choice": "ja"}, nil), 403) // invaller
-	want(t, v.do("GET", "/api/afspraken", nil, nil), 200)                                                         // but reads it
+	want(t, v.do("GET", "/api/afspraken", nil, nil), 200)                                                           // but reads it
 	want(t, b.do("POST", "/api/afspraken/"+itoa(ag.Draft.ID)+"/vote", map[string]string{"choice": "ja"}, &ag), 200)
 	if ag.Current == nil || ag.Current.Version != 1 || ag.Draft != nil {
 		t.Fatalf("2 of 3 lids: accepted = %+v", ag)

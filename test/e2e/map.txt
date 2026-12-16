@@ -397,3 +397,15 @@ internal/store/push.go          notify
 internal/webpush/**             notify
 web/src/app/notify.ts           notify
 test/e2e/notify.mjs             SELF
+
+# Cross-feature handoffs
+test/e2e/journeys.mjs SELF
+web/src/app/today.ts journeys
+web/src/app/prepare.ts journeys practice
+web/src/app/choose.ts journeys songs
+web/src/app/destinations.ts journeys notify
+web/src/app/destinations.test.ts NONE
+web/src/app/regionmap.ts journeys prikbord
+web/src/app/regionpoints.ts journeys
+web/src/app/regionpoints.test.ts NONE
+web/src/app/netherlands.ts journeys

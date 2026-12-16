@@ -19,7 +19,9 @@ import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
-import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
+import { assignSong, practiceLater } from './prepare.ts';
+import { choose } from './choose.ts';
+import { nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -606,7 +608,7 @@ function drawList() {
   const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
   const match = (t: string) => !q || t.toLowerCase().includes(q);
   const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false, versions = 0) =>
-    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}${versions > 1 ? `<span class="vercount" title="${versions} versies van dit liedje">${versions} versies</span>` : ''}</b><span class="small">${esc(sub)}</span></button></li>`;
+    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}${versions > 1 ? `<span class="vercount" title="${versions} versies van dit liedje">${versions} versies</span>` : ''}</b><span class="small">${esc(sub)}</span></button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="Acties voor ${esc(title)}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';
   if (app.me) {
     $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter);
@@ -1320,7 +1322,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}
+  b.innerHTML = `<div class="row">${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}
     ${isBand ? `<h3>Versies</h3><div class="row"><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1345,6 +1347,7 @@ function infoPanel() {
   b.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
+    if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
     if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
@@ -1795,23 +1798,30 @@ function stageGo(d: number) {
 
 // ---------- context menus ----------
 /** "Op setlijst…": pick a setlist, the song is appended to it (a rev-checked save). */
-async function addToSetMenu(id: number, x: number, y: number) {
+async function addToSetMenu(id: number) {
   const r = await api<{ id: number; name: string; date: string }[]>('GET', '/api/setlists');
   if (!r.ok) { toast('Setlijsten niet geladen.'); return }
   const sets = [...r.j].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const picked = await choose('Op setlijst', sets.map(s => ({id:s.id, name:s.name || 'Naamloos', detail:s.date})), 'Nieuwe setlijst');
+  if (!picked) return;
+  const done = (sid:number) => actToast(`Toegevoegd aan ${picked.name}.`, [{ label:'Openen', run: () => nav('/setlijsten/' + sid) }]);
+  if (!picked.id) {
+    const created = await api('POST','/api/setlists',{name:picked.name,items:[{song:id}]});
+    if (created.ok) done(created.j.id); else toast('Setlijst maken lukte niet.');
+    return;
+  }
   const add = async (sid: number, name: string) => {
     for (let tries = 0; tries < 2; tries++) {
       const g = await api<any>('GET', `/api/setlists/${sid}`); if (!g.ok) break;
       const s = g.j;
       if (s.items.some((it: any) => it.song === id)) { toast(`Staat al op ${name || 'deze setlijst'}.`); return }
       const p = await api<any>('PUT', `/api/setlists/${sid}`, { name: s.name, date: s.date, place: s.place, items: [...s.items, { song: id }], rev: s.rev });
-      if (p.ok) { toast(`Toegevoegd aan ${name || 'de setlijst'}.`, 4000, 'nod'); return }
+      if (p.ok) { done(sid); return }
       if (p.status !== 409) break;
     }
     toast('Toevoegen mislukt.');
   };
-  ctxMenu(x, y, sets.length ? [{ label: 'Op setlijst' }, ...sets.slice(0, 12).map(s => ({ label: s.name || 'Naamloos', hint: s.date || '', icon: 'plus', run: () => add(s.id, s.name) }))]
-    : [{ label: 'Nog geen setlijsten' }]);
+  await add(picked.id, picked.name);
 }
 function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
   const open = () => cur?.kind === 'band' && cur.id === id ? Promise.resolve() : openBand(id);
@@ -1822,8 +1832,12 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
     { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
-    { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id, at.x, at.y) },
-    { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + '/liedjes/' + id).then(() => toast('Link gekopieerd.')) },
+    { label: 'Liedtekst zoeken', icon: 'search', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) startImport(true,undefined,undefined,true) }) },
+    { label: 'Oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
+    { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
+    ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', run: () => assignSong(id, band.find(s => s.id === id)?.title || 'Liedje') }] : []),
+    { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id) },
+    { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast('Link gekopieerd.')) },
     { label: 'Samenvoegen met…', icon: 'merge', run: () => void pickMerge(id) },
     ...copyMenu(id),
   ];
@@ -1895,6 +1909,8 @@ async function runSamples(what: 'add' | 'remove', btn: HTMLButtonElement) {
 
 function bind() {
   $('sList').addEventListener('click', e => {
+    const actions = (e.target as Element).closest<HTMLElement>('[data-song-menu]');
+    if (actions) { menu(actions, songCtx(Number(actions.dataset.songMenu), {x:0,y:0}), 'Liedacties', 'end'); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     if (dupeClick(e.target as HTMLElement)) return;

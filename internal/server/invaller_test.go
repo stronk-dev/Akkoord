@@ -19,15 +19,15 @@ import (
 type invalWorld struct {
 	t     *testing.T
 	st    *store.Store
-	sw    string        // De Wolven's slug
-	lars  *client       // De Wolven, lid: asks
-	piet  *client       // De Wolven, bas: a bandmate on the list (never asked)
-	kees  *client       // Koperkapel, basgitaar, Utrecht: free
-	sanne *client       // Uilen and Kraaien, basgitaar: Kraaien has a gig that night
-	eva   *client       // Eksters, basgitaar + last-minute: said "kan niet" in her own planner on one date
-	bram  *client       // Vossen, basgitaar: blocked Lars
-	joost *client       // Raven, basgitaar, Amsterdam
-	mia   *client       // Mussen, basgitaar, marked jonger dan 16 after opting in
+	sw    string  // De Wolven's slug
+	lars  *client // De Wolven, lid: asks
+	piet  *client // De Wolven, bas: a bandmate on the list (never asked)
+	kees  *client // Koperkapel, basgitaar, Utrecht: free
+	sanne *client // Uilen and Kraaien, basgitaar: Kraaien has a gig that night
+	eva   *client // Eksters, basgitaar + last-minute: said "kan niet" in her own planner on one date
+	bram  *client // Vossen, basgitaar: blocked Lars
+	joost *client // Raven, basgitaar, Amsterdam
+	mia   *client // Mussen, basgitaar, marked jonger dan 16 after opting in
 	accts map[string]int64
 }
 
@@ -176,7 +176,7 @@ func TestInvallerAskFreeBusyAndPrivacy(t *testing.T) {
 	}
 	// The push line names the band, instrument and day; never the note.
 	a := alertOf(invalNotices(t, w.kees)[0])
-	if a == nil || a.Kind != "requests" || !strings.Contains(a.Body, "De Wolven zoekt een invaller (basgitaar)") || strings.Contains(a.Body, "Covers") || a.Path != "/ik/muzikantkaart" {
+	if a == nil || a.Kind != "requests" || !strings.Contains(a.Body, "De Wolven zoekt een invaller (basgitaar)") || strings.Contains(a.Body, "Covers") || a.Path != "/ik/muzikantkaart?vraag="+itoa(invalNotices(t, w.kees)[0].Request) {
 		t.Fatalf("alert: %+v", a)
 	}
 
@@ -417,6 +417,17 @@ func TestInvallerPickCloses(t *testing.T) {
 	want(t, w.lars.do("POST", "/api/invaller/verzoeken/"+itoa(req.ID)+"/pick", map[string]any{"ask": kees.ID, "text": "Top, je speelt mee op de 21e!"}, &pr), 200)
 	if pr.Mode != store.PairOnly || pr.Conv == 0 {
 		t.Fatalf("pair: %+v", pr)
+	}
+	var personal []store.MyEvent
+	want(t, w.kees.do("GET", "/api/me/agenda?from="+req.Day+"&to="+req.Day, nil, &personal), 200)
+	found := false
+	for _, a := range personal {
+		if a.Source == "invaller" && a.Request == req.ID && a.ID == 0 && a.Slug == "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing private substitution: %+v", personal)
 	}
 	// Closed: no second pick; Sanne and Eva hear "er is al iemand gevonden".
 	want(t, w.lars.do("POST", "/api/invaller/verzoeken/"+itoa(req.ID)+"/pick", map[string]any{"ask": kees.ID, "text": "nog eens"}, nil), 409)

@@ -110,7 +110,7 @@ export function initPractice() {
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
     <button data-tab="lijst" data-tip="Jouw lijst van liedjes en stukken die nog werk nodig hebben. Vink af wat klaar is">Werklijst</button>
     <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div></div>
-    <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
+    <div id="prLearn" hidden></div><section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
@@ -134,6 +134,7 @@ export function initPractice() {
 function setTab(t: Tab) {
   tab = t;
   for (const b of $('vPrac').querySelectorAll<HTMLElement>('[data-tab]')) { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', String(b.dataset.tab === t)) }
+  $('prLearn').hidden = t !== 'lijst' || !$('prLearn').childElementCount;
   $('prLijst').hidden = t !== 'lijst'; $('prWissel').hidden = t !== 'wissels';
   if (t !== 'wissels') stopDrill(false);
   if (t === 'lijst') drawList();
@@ -145,15 +146,25 @@ export async function showPractice() {
   const q = new URLSearchParams(location.search);
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
   if (q.has('wissel')) { const w = q.get('wissel')!; bronSel = w === 'lijst' || w === 'rij' ? 'lijst' : 'song:' + w; bronSec = undefined; tab = 'wissels' }
+  if (q.has('lijst')) tab = 'lijst';
   if (q.has('bron')) { bronSel = q.get('bron')!; bronSec = q.has('sectie') ? q.get('sectie')! : undefined; tab = 'wissels' }
   const om = q.get('oefening');
   if (om === 'wissels' || om === 'reeks' || om === 'mix') mode = om;
   if (!app.me) {
+    $('prLearn').replaceChildren();
     $('prLijst').innerHTML = `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Oefenen werkt binnen een band: meld je eerst aan.</p></div>`;
     setTab('lijst'); return;
   }
   await flushPending();
-  await fetchAll();
+  const who = owner();
+  const [,learn] = await Promise.all([fetchAll(), api<{items:{song:number; title:string;done:boolean;reference?:number}[]}>('GET','/api/leerlijst',undefined,true)]);
+  if (who !== owner()) return;
+  const todo = learn.ok ? (learn.j.items || []).filter(it => !it.done) : [];
+  $('prLearn').innerHTML = todo.length ? `<div class="jcard">
+    <div class="jhead"><h3>Mijn leerlijst · ${todo.length} te gaan</h3><a href="/band/leerlijst">Alles en afvinken</a></div>
+    ${todo.slice(0,3).map(it=>`<div class="jhead"><a href="/liedjes/${it.song}">${esc(it.title)}</a>
+      <span class="jlinks">${it.reference ? `<a href="/opnames/${it.reference}">Referentie</a>` : ''}
+      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks">Oefenen</a></span></div>`).join('')}</div>` : '';
   setTab(tab);
 }
 
