@@ -4,7 +4,7 @@ import { collecties } from './grepen.ts';
 import { instOf, instrument } from '../music/instrument.ts';
 import { parseChord } from '../song/chord.ts';
 import { renamedPicks, sectionChords, resolve, type Grip } from '../song/resolve.ts';
-import { bindLookup } from './lookup.ts';
+import { bindLookup, type ChartChoice } from './lookup.ts';
 import { decodeInto, fileBytes } from './recdecode.ts';
 import { ChordEstimator, type Hints } from '../music/estimate.ts';
 import { SR } from '../music/segment.ts';
@@ -52,11 +52,11 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           <label>Artiest<input name="artist" value="${esc(current?.meta.artist)}" required maxlength="160" autocomplete="off"></label>
           <label>Titel<input name="title" value="${esc(current?.meta.title)}" required maxlength="160" autocomplete="off"></label>
         </div>
-        <span class="small">Tekst zoeken deelt artiest en titel met LRCLIB. De akkoorden komen uit de eigen catalogus van Akkoord.</span>
-        <div class="row"><button class="pri" id="imFind">Tekst + akkoorden zoeken</button>
-          <button type="button" id="imChordFind">Alleen akkoorden</button>
-          <button type="button" id="imNoLyrics" class="sm">Blad zonder tekst maken</button></div>
-        <div id="imChordHits" style="display:grid;grid-template-columns:minmax(0,1fr);gap:4px"></div>
+        <span class="small">Tekst zoeken deelt artiest en titel met LRCLIB. De lokale catalogus bevat MIDI-schattingen van akkoorden.</span>
+        <div class="imActions"><button class="pri" id="imFind">Tekst + akkoorden zoeken</button>
+          <button type="button" id="imChordFind">Alleen akkoorden</button></div>
+        <div id="imChordHits" aria-live="polite"></div>
+        <button type="button" id="imNoLyrics" class="sm">Blad zonder tekst maken</button>
         <span role="status" class="small"></span>
         <div id="imHits"></div>
       </fieldset></form>
@@ -261,14 +261,17 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   };
   el('Tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.tab!));
   el('Close').onclick = cancel;
+  let returnTo:HTMLElement|null=null;
   el('Back').onclick = () => {
     release();
     el('Start').hidden = false; el('Review').hidden = true; el('Error').textContent = '';
+    returnTo?.focus();
     el('Where').textContent = 'Het voorbeeld blijft op dit apparaat. Gebruik alleen tekst die je mag delen.';
   };
-  function preview(source: string, name = '', audio = false, local = false, charts:Chart[]=[], chosen=false) {
+  function preview(source: string, name = '', audio = false, local = false, charts:Chart[]=[], chosen?:ChartChoice) {
     el('Error').textContent = '';
     try {
+      returnTo=document.activeElement instanceof HTMLElement ? document.activeElement : null;
       stop?.();
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
@@ -385,8 +388,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           el('ShiftLabel').hidden=!p.timed;
           el<HTMLInputElement>('Shift').value=String(p.shift);
           el<HTMLInputElement>('Clean').checked=p.clean;
-          el('ChartInfo').textContent=p.chart.artist+' · '+p.chart.title+' · '+fmtClock(p.chart.centiseconds/100);
-          el('Hint').textContent=(p.mismatch?'De duur wijkt sterk af. ':'')+
+          el('ChartInfo').textContent='Bron · '+p.chart.artist+' · '+p.chart.title+' · '+fmtClock(p.chart.centiseconds/100)+' → '+destination;
+          el('Hint').textContent=chosen==='other' ? 'Andere artiest. Controleer de uitvoering, de duur en de geschatte akkoorden.' :
+            (p.mismatch?'De duur wijkt sterk af. ':'')+
             (p.timed?'Akkoorden bij de zang geplaatst. Controleer vooral het begin en de solo’s.':
               data.cues.length?'Geen tijdcodes. De wissels zijn over de regels verdeeld.':'Controleer de geschatte akkoorden en herhalingen.');
         } else if (mode.value==='loop') el('Hint').textContent='Eigen schema · controleer de wissels en pas het blad hieronder aan.';
@@ -446,6 +450,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         previous='audio'; mode.value='audio'; paint();
       });
       el('Start').hidden = true; el('Review').hidden = false; paint();
+      mode.focus({preventScroll:true});
       dialog.scrollTop=0;
     } catch (e) { message(e) }
   }

@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { combine, planImport, readImport, savedVocals } from './import.ts';
 import { editDraft } from './draft.ts';
 import { parseSong } from './parse.ts';
-import { resolve, type Grip } from './resolve.ts';
+import { renamedPicks, resolve, type Grip } from './resolve.ts';
 import { ChordEstimator } from '../music/estimate.ts';
+import { chartDraft, readChanges, type Chart } from './schemes.ts';
 import { PulseDetector } from '../music/pulse.ts';
 
 const lrc=Array.from({length:12},(_,i)=>'[00:'+String(i*4).padStart(2,'0')+'.00]Regel '+(i+1)).join('\n');
@@ -115,4 +116,66 @@ test('pulse distinguishes fast clicks from half tempo and avoids imposing one gr
   const held=new PulseDetector();
   held.push(Float32Array.from({length:8192*12},(_,i)=>Math.sin(2*Math.PI*110*i/8192)*.2));
   assert.equal(held.finish(),undefined);
+});
+
+// Original stress fixture. The vocal begins after a tab intro, crosses a
+// tempo change, and repeats a hook. The encore is deliberately off the set.
+const sluis=(ext:string)=>readFileSync(new URL('../../../testdata/import/sluis.'+ext,import.meta.url),'utf8').trimEnd();
+
+test('late vocals retain word timing, renamed hook grips and an unplayed encore across reflow',()=>{
+  const original=sluis('txt'), renamed=original.replaceAll('Hoek','Boei'), lyrics=readImport(sluis('lrc'));
+  const grip:Grip={n:'G',s:'Hoek',b:1,f:[3,2,0,0,0,3],g:[2,1,0,0,0,3]};
+  const picks=renamedPicks(parseSong(original),parseSong(renamed),[grip]);
+  assert.deepEqual(picks,[{...grip,s:'Boei'}]);
+  const first=planImport(renamed,lyrics,{voices:['Kade','Boei']});
+  const again=planImport(first.body,savedVocals(first.body),{replace:true});
+  for (const {body,order} of [first,again]) {
+    const song=parseSong(body);
+    assert.deepEqual(song.warnings,parseSong(original).warnings);
+    assert.deepEqual(order,['Intro','Kade','Boei','Kade 2','Boei 2']);
+    assert.equal(song.meta['tempo map'],'0:00=90 0:15=120');
+    const {cues}=savedVocals(body);
+    assert.deepEqual(cues.map(c=>[c.text,c.at]),lyrics.cues.map(c=>[c.text,c.at]));
+    assert.deepEqual(cues.map(c=>c.words?.map(w=>[w.col,w.offset])??[]),[
+      [[0,0],[8,.44]],[],[[0,0],[8,.33]],[],
+    ]);
+    assert.ok(body.includes('[Intro @0:00]\nC\ne|--0-1--|'));
+    assert.ok(body.endsWith(original.slice(original.indexOf('[Reservestuk]'))));
+    assert.equal(body.match(/> samen/g)?.length,2);
+    assert.equal(resolve('C','Kade',picks,song).source,'text');
+    assert.equal(resolve('G','Boei 2',picks,song).grip,picks[0]);
+  }
+});
+
+test('missing vocals cannot overwrite a chart and the short passing chord is recoverable',()=>{
+  const empty=readImport(JSON.stringify({trackName:'Sluis',plainLyrics:null,duration:24}));
+  assert.throws(()=>planImport(sluis('txt'),empty,{replace:true}),/nieuw liedje/);
+  const chart:Chart={artist:'Akkoord testset',title:'Sluis',id:'swing',match:true,centiseconds:2400,
+    changes:'0:C 800:F 1180:F#dim 1200:G 1600:C 2000:G'};
+  assert.deepEqual(readChanges(chart).map(c=>c.chord),['C','F','G','C','G']);
+  assert.deepEqual(readChanges(chart,false)[2],{at:11.8,chord:'F#dim'});
+  const instrumental=chartDraft(empty,chart,0,false).body;
+  assert.ok(parseSong(instrumental).chords.includes('F#dim'));
+  assert.doesNotMatch(instrumental,/Line times:|Word times:|\[Zang/);
+  const lyrics=readImport(sluis('lrc'));
+  for (const clean of [true,false]) {
+    const body=chartDraft(lyrics,chart,0,clean).body;
+    assert.equal(parseSong(body).chords.includes('F#dim'),!clean);
+    assert.deepEqual(savedVocals(body).cues.map(c=>[c.text,c.at]),lyrics.cues.map(c=>[c.text,c.at]));
+  }
+});
+
+test('swung eighth notes follow the two local tempi without becoming extra beats',()=>{
+  const signal=new Float32Array(30*8192);
+  for (let t=.11;t<30;) {
+    const beat=60/(t<15?90:120);
+    const down=Math.round(t*8192), off=Math.round((t+beat*2/3)*8192);
+    signal.fill(.9,down,down+92);
+    signal.fill(.5,off,off+92);
+    t+=beat;
+  }
+  const pulse=new PulseDetector();
+  pulse.push(signal);
+  assert.equal(pulse.finish(),undefined);
+  assert.deepEqual(pulse.spans.map(s=>[s.start,s.end,s.bpm]),[[0,15,90],[15,30,120]]);
 });

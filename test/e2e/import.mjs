@@ -34,7 +34,11 @@ try {
   check(!!id,'import: creates song');
   // The actual provider never sees the test, even when running online.
   await a.ev(`const orig=window.fetch; window.calls=[];
+    window.other={artist:'De Fietsers',title:'Fietspad',id:'cover',centiseconds:2000,changes:'0:E 500:D 1000:G',match:false};
+    window.exact={...other,artist:'Voorbeeld',id:'test',changes:'0:C 500:F 1000:G',match:true};
+    window.catalog={available:true,charts:[other]};
     window.fetch=async (url,options)=>{
+      if(String(url).endsWith('/chord-search')) return catalog ? Response.json(catalog) : new Response(null,{status:503});
       if(!String(url).startsWith('https://lrclib.net/')) return orig(url,options);
       window.calls.push({url,credentials:options.credentials,cache:options.cache,ref:options.referrerPolicy});
       if(url.includes('track_name=Limit')) return new Response(null,{status:429,headers:{'Retry-After':'60'}});
@@ -47,6 +51,7 @@ try {
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
   check(await a.ev(`return document.querySelector('#imHits button').textContent.includes('Titel en artiest gelijk')`),'lookup explains rank in the result itself');
+  check(await a.until(`return document.querySelector('#imChordHits').textContent.includes('Geen schema van deze artiest')`),'lookup: cover-only results explain the mismatch');
   await a.click('#imHits button:last-child');
   check(await a.until(`const t=document.querySelector('#imBody').value;return t.includes('[Spel]') && t.includes('Duration: 0:20') && !t.includes('[Zang') && document.querySelector('#imMode').value==='new' && !document.querySelector('#imExtra').hidden && calls.length===1`),'instrumental: recording metadata without a lyric request');
   check(await a.ev(`return document.getElementById('imLoop').open && document.querySelector('#imCollection option')!=null`),'no chart offers saved collections for an instrumental');
@@ -61,6 +66,7 @@ try {
   await a.click('#imHits button');
   check(await a.until(`return document.querySelector('#imBody')?.value.includes('Rood licht') && document.querySelector('#imMode').value==='merge'`),'lookup: recording opens in the merge preview');
   check(await a.ev(`return calls.length===2 && calls[0].url==='https://lrclib.net/api/v2/search?track_name=Fietspad&artist_name=Voorbeeld' && calls[1].url==='https://lrclib.net/api/get/25' && calls.every(c=>c.credentials==='omit'&&c.ref==='no-referrer'&&c.cache==='no-store')`),'lookup: minimal requests without credentials or referrer');
+  check(await a.ev(`return !document.querySelector('#imMode [data-scheme]')`),'lookup: no automatic pairing with a different artist');
   await a.click('#imCheck summary');
   await a.click('#imCheck button');
   check(await a.ev(`const t=document.querySelector('#imBody');return document.activeElement===t && t.value.slice(t.selectionStart,t.selectionEnd)==='B' && document.querySelector('#imTools').open`),'import: estimated chord jumps to the editable symbol');
@@ -108,12 +114,49 @@ try {
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
   await a.click('#sAdd'); await a.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Opzoeken')).click()`);
   check(await a.until(`return document.querySelector('#songImport')?.open && !document.querySelector('#imLookup').hidden`),'song create: Opzoeken opens the lookup');
+  await a.type('#imLookup [name=title]','Fietspad');
+  await a.type('#imLookup [name=artist]','Voorbeeld');
+  const search = async (fixture,message) => {
+    await a.ev('window.catalog='+fixture);
+    await a.click('#imChordFind');
+    check(await a.until(`return document.querySelector('#imChordHits').textContent.includes(${JSON.stringify(message)})`),'local catalog: '+message);
+  };
+  await search('null','Controleer je verbinding');
+  await search('{available:false,charts:null}','geen akkoordencatalogus');
+  await search('{available:true,charts:[]}','Geen schema gevonden');
+  await a.click('#imNoLyrics');
+  check(await a.ev(`const t=document.querySelector('#imBody').value;return calls.length===2 && document.querySelector('#imLoop').open && t.includes('Title: Fietspad') && t.includes('Artist: Voorbeeld')`),'local catalog: a miss opens progression entry with the search metadata');
+  await a.click('#imBack');
+  await search('{available:true,charts:[other,exact]}','Artiest en titel komen overeen');
+  check(await a.ev(`const p=document.querySelector('#imChordHits');return p.querySelector('button').textContent.includes('Voorbeeld') && !p.querySelector('details').open && p.querySelector('details button').textContent.includes('De Fietsers')`),'local catalog: exact artist first, other artists collapsed');
+  await a.click('#imChordHits summary');
+  const inspect=async name=>{
+    for (const [w,h] of [[1440,900],[390,844]]) {
+      await a.size(w,h);
+      check(await a.ev(`const d=document.querySelector('#songImport'),x=document.querySelector('#imClose').getBoundingClientRect();return d.scrollWidth<=d.clientWidth+1 && x.top>=0 && x.bottom<innerHeight`),'catalog '+name+' fits '+w);
+      if (process.env.SHOTS) await a.shot(process.env.SHOTS+'/catalog-'+name+'-'+w+'.png');
+    }
+  };
+  await inspect('search');
+  await a.click('#imChordHits details button');
+  check(await a.ev(`const t=document.querySelector('#imBody');return !t.readOnly && t.value.includes('Chord source:') && document.querySelector('#imHint').textContent.includes('Andere artiest') && document.querySelector('#imChartInfo').textContent.includes('De Fietsers · Fietspad · 0:20 → Band Importband') && calls.length===2`),'local catalog: explicit cover opens an editable credited preview without fetching lyrics');
+  await inspect('cover');
+  await a.click('#imBack');
+  check(await a.ev(`return document.querySelector('#imLookup [name=artist]').value==='Voorbeeld' && document.querySelector('#imLookup [name=title]').value==='Fietspad'`),'local catalog: back restores original search');
+  await a.ev(`window.catalog={available:true,charts:[{...exact,centiseconds:14000},other]}`);
+  await a.click('#imFind');
+  await a.until(`return document.querySelector('#imHits button:last-child')`);
+  await a.click('#imHits button:last-child');
+  check(await a.until(`const m=document.querySelector('#imMode');return m.value==='new' && m.querySelectorAll('[data-scheme]').length===1 && m.querySelector('[data-scheme]').textContent.includes('Afwijkende duur')`),'local catalog: instrumental with mismatched duration offers explicit override only');
+  await a.type('#imMode','chart0');
+  check(await a.ev(`return document.querySelector('#imHint').textContent.includes('duur wijkt sterk af') && calls.length===3`),'local catalog: duration warning stays visible without a lyric request');
+  await a.click('#imBack');
   await a.type('#imLookup [name=title]','Limit');
   await a.type('#imLookup [name=artist]','Voorbeeld');
   await a.click('#imFind');
   check(await a.until(`return document.querySelector('#imLookup [role=status]').textContent.includes('60 s')`),'lookup: rate limit displayed');
   await a.click('#imFind');
-  check(await a.until(`return document.querySelector('#imLookup [role=status]').textContent.startsWith('Probeer') && calls.length===3`),'lookup: honours retry delay');
+  check(await a.until(`return document.querySelector('#imLookup [role=status]').textContent.startsWith('Probeer') && calls.length===4`),'lookup: honours retry delay');
   await a.click('[data-tab=Text]');
   check(await a.ev(`return !!document.querySelector('#imRaw').offsetWidth`),'lookup: local import still available');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
@@ -171,13 +214,13 @@ try {
   check(await a.ev(`return document.querySelector('#imBody').value===window.initial`),'import: undo restores original layout');
   await a.type('#imMode','timing');await a.click('#imSave');
   check(await a.until(`return !document.querySelector('#songImport') && document.querySelector('#src').value===${JSON.stringify(timed)}`),'import: applies timing-only as a revision');
-  check(await a.ev(`return (await (await fetch('/api/songs')).json()).length===1 && (await (await fetch('/api/songs/${id}/revisions')).json()).length===3 && calls.length===3`),'import: timing-only saves without duplicate or lookup');
+  check(await a.ev(`return (await (await fetch('/api/songs')).json()).length===1 && (await (await fetch('/api/songs/${id}/revisions')).json()).length===3 && calls.length===4`),'import: timing-only saves without duplicate or lookup');
   await a.click('#sInfo');await a.click('[data-a=lyrics]');
   await a.type('#imRaw',lrc.replace('Rood licht','<00:04.10>Rood <00:05.10>licht'));await a.click('#imShow');
   await a.type('#imMode','timing');await a.click('#imSave');
   check(await a.until(`return !document.querySelector('#songImport') && document.querySelector('#src').value.includes('Word times:')`),'import: saves word timing to a private revision');
   await a.click('#sInfo');await a.click('[data-a=lyrics]');await a.click('#imReflow');
-  check(await a.ev(`return document.querySelector('#imStats').textContent.includes('Woordtijden') && calls.length===3`),'import: word timings survive local reflow');
+  check(await a.ev(`return document.querySelector('#imStats').textContent.includes('Woordtijden') && calls.length===4`),'import: word timings survive local reflow');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
   await a.size(375,750); await a.click('#sInfo'); await a.click('[data-a=lyrics]');
   check(await a.ev(`const d=document.querySelector('#songImport');return d.scrollWidth<=d.clientWidth+1`),'import: fits mobile');
