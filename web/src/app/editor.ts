@@ -659,8 +659,6 @@ export function initEditor(h: EditorHooks) {
     `<button id="edNote" data-tip="Een potloodnotitie op de regel van de cursor: ‘allemaal stil’, ‘phaser aan’, ‘opbouwen’… Staat op het blad, nooit openbaar.">${icon('pencil')} Notitie</button>` +
     `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
     `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst: typ of wis je iets in een tekstregel, dan schuiven de akkoorden erboven mee en blijven ze op hun lettergreep. Een akkoord verplaatsen: slepen, of Alt+pijltje.">${icon('link')} Volgen</button>` +
-    `<span class="sp"></span>` +
-    `<button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?">?</button>` +
     `<button id="edMore" aria-label="Meer tekstgereedschap" aria-expanded="false">${icon('dots')}</button>`;
   $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };
   $('edFollow').onmousedown = e => e.preventDefault();

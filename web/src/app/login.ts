@@ -44,13 +44,20 @@ const CSS = `
 #loginCard form{display:flex;gap:8px;flex-wrap:wrap}
 #loginCode{flex:1 1 220px;min-height:52px;font-size:24px;letter-spacing:.08em;font-family:ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;min-width:0}
 #loginCard form .pri{font-size:16px;padding:0 20px;min-height:52px}
-#loginCard .alt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#loginCard .loginHead{display:flex;align-items:center;position:sticky;top:0;z-index:1;background:var(--bg);padding-block:6px;margin-block:-6px}
+#loginCard .alt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#loginCard .alt button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#loginAanvraag{display:inline-block;line-height:28px}
+#loginForm .pri{flex:auto}
+@media(max-width:410px){#loginCard .alt{grid-template-columns:1fr}}
 #loginClose{margin-left:auto;background:none;border-color:transparent;color:var(--mut)}
 #loginMsg,#loginPwMsg{color:var(--accent-text);font-size:14px}#loginMsg:empty,#loginPwMsg:empty{display:none}
 #loginCard .ways{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 #loginCard .ways>button{justify-self:start}
 #loginPw{border-top:0;padding-top:0;margin-top:0}
-#loginPw summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+#loginPw summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+#loginPw summary::-webkit-details-marker{display:none}
+#loginPw[open] summary .ic{transform:rotate(180deg)}
 #loginPwForm{display:grid!important;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:6px}
 #loginPwForm input{min-height:44px;font-size:16px}
 #loginPwForm .pri{justify-self:start;min-height:44px!important}
@@ -142,19 +149,19 @@ function drawForm() {
   const el = $('loginCard');
   stopAutofill();
   el.innerHTML = `<div class="lc">
-    <h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> Inloggen</h2>
-    <p class="small">Al ingelogd op een ander apparaat? Kies daar <b>Ik → Account → Op ander apparaat inloggen</b> en typ de code hier. Nieuw in een band? Vul je uitnodigingscode in. Een terugkoppelcode van je band (12 tekens) kan hier ook.</p>
+    <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> Inloggen</h2>${gated() ? '' : '<button type="button" data-l="close" id="loginClose">Terug</button>'}</div>
+    <p class="small">Vul je uitnodigingscode in. Een terugkoppelcode van je band (12 tekens) werkt ook. Al ingelogd op een ander apparaat? Haal daar een code via <b>Ik → Account → Op ander apparaat inloggen</b>.</p>
     <form id="loginForm"><input id="loginCode" aria-label="Code" placeholder="Code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">Inloggen</button></form>
     <div id="loginMsg" role="alert"></div>
     <div class="ways"><button type="button" data-l="passkey" id="loginPasskey" hidden>${icon('key')} Inloggen met passkey</button>
-      <details id="loginPw"><summary>Met gebruikersnaam en wachtwoord</summary>
+      <details id="loginPw"><summary>Met gebruikersnaam en wachtwoord ${icon('down')}</summary>
         <form id="loginPwForm" autocomplete="on"><label for="loginUser" class="small">Gebruikersnaam</label>
           <input id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="off" spellcheck="false" maxlength="32" required>
           <label for="loginPass" class="small">Wachtwoord</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
           <button class="pri">Inloggen</button><div id="loginPwMsg" role="alert"></div>
           <p class="small">Wachtwoord vergeten? ${FORGOT}</p></form></details></div>
-    <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button>${gated() ? '' : '<button type="button" data-l="close" id="loginClose">Terug</button>'}</div>
+    <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button></div>
     ${requestLink()}
     <p id="loginLegal">${policyLinks()}</p>
   </div>`;

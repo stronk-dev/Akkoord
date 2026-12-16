@@ -44,6 +44,11 @@ const CSS = `
 .tk{display:grid;gap:8px}.tk h3{margin:8px 0 0}
 [data-nav="overleg"].tkunread::after{content:"";position:absolute;top:6px;left:8px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
 .tknewrow{flex-wrap:wrap;gap:6px}
+@media(max-width:700px){
+  .tknewrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tknewrow button{min-width:0;white-space:normal;line-height:1.25;padding:6px}
+  .tknewrow button:first-child,.tknewrow button:nth-child(2):last-child{grid-column:1/-1}
+}
 .tkl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tkrow{position:relative;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;text-align:left;white-space:normal;padding:8px 24px 8px 10px;min-height:0;height:auto;font-weight:400}
 .tkrow.unread .tkm>b{font-weight:800}.tkrow .udot{top:12px;margin-top:0;right:8px}

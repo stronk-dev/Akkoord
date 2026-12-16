@@ -188,10 +188,12 @@ try {
 
   // ----- Bewerken switches the page in place; Klaar returns -----
   await B.go(`/opnames/sessie/${NIGHT}`);
-  await B.until(`return document.querySelector('#rnHead [data-sa=edit]')`);
-  await B.click('#rnHead [data-sa=edit]');
+  const visibleEdit = `[...document.querySelectorAll('#rnHead [data-sa=edit],#rnBody [data-a=edit]')].filter(e=>e.offsetWidth)`;
+  check(await B.until(`return ${visibleEdit}.length===1 && document.querySelector('#rnHead [data-sa=arch]')?.offsetWidth>0 &&
+    !document.querySelector('#rList .rl-s.cur .rl-sa')?.offsetWidth`), 'the active night has a single visible edit and archive action across both panes');
+  await B.ev(`${visibleEdit}[0].click()`);
   check(await B.until(`const e=document.getElementById('recEd');return ${path}==='/opnames/sessie/${NIGHT}/bewerken'&&!e.hidden&&e.parentElement?.id==='rnRec'&&document.querySelector('#rnHead .rl-night')&&document.querySelector('#rnTakes .rl-bg')&&document.getElementById('rLib').offsetParent&&!document.getElementById('rLib').closest('[inert]')&&e.getAttribute('aria-modal')==='false'`),
-    'Bewerken (header): the same page switches into edit mode in place (night URL, header and takes stay, the library beside it)', await why(B));
+    'Bewerken: the same page switches into edit mode in place (night URL, header and takes stay, the library beside it)', await why(B));
   check(await B.ev(`return !!document.querySelector('#recEd #rePub')&&!!document.querySelector('#recEd #reMain')`), 'edit mode: the editor with publishing and the waveform');
   if (SHOTS) await B.shot(`${SHOTS}/night-edit-1440.png`);
   await B.click('[data-e=done]');
@@ -237,6 +239,9 @@ try {
   await B.click('#rnRec .rn-tog');
   check(await B.until(`const body=document.getElementById('rnBody');return getComputedStyle(body).display!=='none'&&document.getElementById('rCanvas')?.getBoundingClientRect().width>300&&document.querySelector('#rnRec .rn-tog').getAttribute('aria-expanded')==='true'`), 'phone: tapping it expands the waveform');
   if (SHOTS) await B.shot(`${SHOTS}/night-open-390.png`);
+  check(await B.ev(`const visible=sel=>[...document.querySelectorAll(sel)].filter(e=>e.offsetWidth).length;
+    return visible('#rNight [data-m=add]')===1 && visible('#rnHead [data-sa=edit],#rnBody [data-a=edit]')===1 &&
+      !visible('#rnRec .rn-play')`),'expanded source: one photo upload, one edit action and no duplicate play shortcut');
   await B.click('#rnBody [data-a=edit]');
   check(await B.until(`const e=document.getElementById('recEd'),r=e.getBoundingClientRect();return !e.hidden&&r.left<=1&&r.width>=380&&r.top<=60&&e.getAttribute('aria-modal')==='true'&&${path}==='/opnames/sessie/${NIGHT}/bewerken'`), 'phone: edit mode is the full screen');
   if (SHOTS) await B.shot(`${SHOTS}/night-edit-390.png`);
