@@ -5,13 +5,15 @@
 import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, type LineKind } from '../song/parse.ts';
 import { stampHeader, unstampHeader } from '../song/timeline.ts';
 import { transportTime } from './follow.ts';
-import { tokenize } from '../song/chord.ts';
+import { tokenize, isBarMark } from '../song/chord.ts';
 import { transposeTabLines } from '../song/tabs.ts';
 import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
 import { moveChord, followEdit, editPair } from '../song/anchor.ts';
 import { diffSpan } from '../song/realign.ts';
-import { $, esc, placePopup } from './core.ts';
+import { aroundHead, freeCol, moveBarAt, moveBoundary, snapBar, stepBarAt, type Unit } from '../song/bars.ts';
+import { $, esc, placePopup, ctxMenu, toast, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
+import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
 
 export interface EditorHooks {
   /** Diagram SVG and a short label for a chord as resolved in a section. */
@@ -24,8 +26,8 @@ export interface EditorHooks {
   chords(): string[];
   /** Song warnings to show under the editor. */
   warnings(): string[];
-  /** Right click on a chord over a lyric (row of its chord line, token index): show a menu. */
-  chordMenu?(row: number, tok: number, x: number, y: number): void;
+  /** Right click on a chord over a lyric (row of its chord line, token index): show a menu, with `extra` items (insert a bar). */
+  chordMenu?(row: number, tok: number, x: number, y: number, extra: CtxItem[]): void;
   /** "+ Sectie" → "Uit collectie…": a chord-only section from a collectie (reeks.ts). */
   fromCollectie?(): void;
 }
@@ -41,7 +43,7 @@ let follow = localStorage.getItem(LS_FOLLOW) !== '0'; // drift protection: chord
 let active = ''; // chord highlighted everywhere (hovered or clicked)
 let pop: HTMLElement | null = null, popKind: '' | 'hover' | 'click' | 'ac' = '';
 let ac: { items: string[]; i: number; moved: boolean; from: number; to: number } | null = null;
-let hoverT = 0;
+let hoverT = 0, hoverKey = '';
 
 // ---------- highlight ----------
 export function highlight() {
@@ -49,7 +51,7 @@ export function highlight() {
   const lines = ta.value.split('\n');
   kinds = lineKinds(ta.value);
   pairs = pairRows(ta.value);
-  hl.innerHTML = lines.map((l, i) => pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' })).join('\n') + '\n ';
+  hl.innerHTML = lines.map((l, i) => pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' }, i)).join('\n') + '\n ';
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
@@ -65,9 +67,19 @@ function lyricHtml(l: string, chords: string): string {
   }
   return out;
 }
-function lineHtml(l: string, k: LineKind): string {
+// A bar line or a section header that is hovered, under the caret or being dragged: tok -1 is the header.
+type Hot = { row: number; tok: number } | null;
+let hoverHot: Hot = null, caretHot: Hot = null, dragHot: Hot = null;
+const hotCls = (row: number, tok: number) => (dragHot?.row === row && dragHot.tok === tok ? ' h-hot h-drag' : [hoverHot, caretHot].some(h => h?.row === row && h.tok === tok) ? ' h-hot' : '');
+function setHot(which: 'hover' | 'caret' | 'drag', h: Hot) {
+  const was = which === 'hover' ? hoverHot : which === 'caret' ? caretHot : dragHot;
+  if (was?.row === h?.row && was?.tok === h?.tok) return;
+  if (which === 'hover') hoverHot = h; else if (which === 'caret') caretHot = h; else dragHot = h;
+  highlight();
+}
+function lineHtml(l: string, k: LineKind, row = -1): string {
   switch (k.kind) {
-    case 'header': return `<span class="h-s">${esc(l)}</span>`;
+    case 'header': return `<span class="h-s${hotCls(row, -1)}">${esc(l)}</span>`;
     case 'tab': return `<span class="h-t">${esc(l)}</span>`;
     case 'note': return `<span class="h-n">${esc(l)}</span>`;
     case 'grip': return `<span class="h-g">${esc(l)}</span>`;
@@ -78,9 +90,10 @@ function lineHtml(l: string, k: LineKind): string {
     }
     case 'chord': {
       let out = '', at = 0;
-      for (const t of tokenize(l)) {
+      for (const [i, t] of tokenize(l).entries()) {
         out += esc(l.slice(at, t.col));
-        out += t.chord ? `<span class="h-c${t.text.replace(/^\|+|\|+$/g, '') === active ? ' h-on' : ''}">${esc(t.text)}</span>` : esc(t.text);
+        out += t.chord ? `<span class="h-c${t.text.replace(/^\|+|\|+$/g, '') === active ? ' h-on' : ''}">${esc(t.text)}</span>`
+          : isBarMark(t.text) ? `<span class="h-b${hotCls(row, i)}">${esc(t.text)}</span>` : esc(t.text);
         at = t.col + t.text.length;
       }
       return out + esc(l.slice(at));
@@ -118,7 +131,7 @@ function chordAt(row: number, col: number) {
 const secOf = (row: number) => sectionAt(ta.value, row) || null;
 
 // ---------- popovers ----------
-function closePop() { pop?.remove(); pop = null; popKind = ''; ac = null; if (active) { active = ''; highlight() } }
+function closePop() { pop?.remove(); pop = null; popKind = ''; ac = null; hoverKey = ''; if (active) { active = ''; highlight() } }
 function openPop(html: string, x: number, y: number, kind: typeof popKind) {
   pop?.remove();
   pop = document.createElement('div'); pop.className = 'pop'; pop.innerHTML = html; popKind = kind;
@@ -170,10 +183,12 @@ function onPopClick(e: MouseEvent) {
 }
 
 // ---------- edits (through the undo stack where possible) ----------
+let nativeLast = false; // the last edit went into the textarea's own undo history
 function replaceRange(from: number, to: number, text: string, caret = from + text.length) {
   ta.focus(); ta.setSelectionRange(from, to);
   // execCommand types into whatever has focus: only use it when the textarea really has it (it may be hidden).
-  if (document.activeElement !== ta || !document.execCommand?.('insertText', false, text)) { // fallback: no native undo
+  nativeLast = document.activeElement === ta && !!document.execCommand?.('insertText', false, text);
+  if (!nativeLast) { // fallback: no native undo
     ta.setRangeText(text, from, to, 'end');
     ta.dispatchEvent(new Event('input'));
   }
@@ -340,45 +355,248 @@ function followInput(e: InputEvent): void {
 }
 let applying = false;
 
-// Dragging a chord in the editor (mouse): it snaps to columns; a click without moving is a click.
-let drag: { row: number; tok: number; x0: number; col0: number; to: number; ghost: HTMLElement | null } | null = null;
-let dragged = false;
+// ---------- direct manipulation: chords, bar lines and section headers ----------
+// The same moves as on the sheet (sheetdrag.ts), through the same text transforms (anchor.ts,
+// bars.ts): a chord drags to another column, a bar line ("|", "||", "|:", ":|") sideways (over a
+// lyric it snaps to the gap before a word or a syllable start, Alt: any letter; on a chord-only
+// line to the nearest free column, the chords keep theirs), a [Section] header up or down by
+// whole sheet lines. Mouse: at once. Touch: after a long press (a long press without moving
+// opens the menu). Esc cancels. Every move is one edit in the textarea's own undo history.
+const LONG = 380; // ms before a held finger picks something up
+const exp = (s: string) => s.replace(/\r$/, '').replace(/\t/g, '    ');
+
+/** The bar line of a chord line covering `col` (end inclusive for a caret): its token index, else -1. */
+function barAt(row: number, col: number, caret = false): number {
+  if (kinds[row]?.kind !== 'chord') return -1;
+  return tokenize(lineAt(row)).findIndex(t => !t.chord && isBarMark(t.text) && col >= t.col && (caret ? col <= t.col + t.text.length : col < t.col + t.text.length));
+}
+/** A [Section] header at a cell whose boundary can move (the first section has none above it). */
+function headAt(row: number, col: number): boolean {
+  if (kinds[row]?.kind !== 'header' || col < -2 || col >= lineAt(row).trimEnd().length) return false;
+  return (aroundHead(ta.value, row)?.prevHead ?? -1) >= 0;
+}
+const chordTokAt = (row: number, col: number) => kinds[row]?.kind === 'chord' ? tokenize(lineAt(row)).findIndex(t => t.chord && col >= t.col && col < t.col + t.text.length) : -1;
+
+/**
+ * Replace the text with next as one edit (undoable; saved like typing), the
+ * caret on the bar or header that moved, so Alt+arrow can go on.
+ */
+function applyAt(next: string, at?: DivAt) {
+  if (!ta || ta.value === next) return;
+  const d = diffSpan(ta.value, next);
+  let caret = d.from + d.text.length;
+  if (at) {
+    const L = next.split('\n'), r = 'bar' in at ? at.bar[0] : at.head;
+    caret = L.slice(0, r).join('\n').length + (r ? 1 : 0) + ('bar' in at ? tokenize(L[r] ?? '')[at.bar[1]]?.col ?? 0 : 0);
+  }
+  replaceRange(d.from, d.to, d.text, caret);
+  caretMoved();
+}
+
+type EdDrag = {
+  kind: 'chord' | 'bar' | 'sec'; row: number; tok: number; col0: number; to: number;
+  x0: number; y0: number; pid: number; touch: boolean; armed: boolean; on: boolean; ghost: HTMLElement | null;
+  pair?: boolean; line?: string; lyric?: string; units?: Unit[]; k0?: number; lo?: number; hi?: number; name?: string;
+};
+let drag: EdDrag | null = null, dragged = false, eatUntil = 0, lpT = 0, touchMenuUntil = 0;
+
+/** What can be picked up at a point: a chord over a lyric, a bar line, a movable section header. */
+function grabAt(x: number, y: number): Pick<EdDrag, 'kind' | 'row' | 'tok' | 'col0' | 'to' | 'pair' | 'line' | 'lyric' | 'units' | 'k0' | 'lo' | 'hi' | 'name'> | null {
+  const { row, col } = cellAt(x, y);
+  if (pairs.has(row)) {
+    const tok = chordTokAt(row, col);
+    if (tok >= 0) { const c = tokenize(lineAt(row))[tok].col; return { kind: 'chord', row, tok, col0: c, to: c } }
+  }
+  const b = barAt(row, col);
+  if (b >= 0) {
+    const line = exp(lineAt(row)), c = tokenize(line)[b].col, pair = pairs.has(row);
+    return { kind: 'bar', row, tok: b, col0: c, to: c, pair, line, lyric: pair ? exp(lineAt(row + 1)) : '' };
+  }
+  if (headAt(row, col)) {
+    const a = aroundHead(ta.value, row)!, units = [...a.prev, ...a.own], k0 = a.prev.length;
+    return { kind: 'sec', row, tok: -1, col0: 0, to: k0, units, k0, lo: Math.min(k0, 1), hi: Math.max(k0, units.length - 1), name: headName(lineAt(row)) };
+  }
+  return null;
+}
+
 function dragStart(e: MouseEvent) {
   if (e.button !== 0 || e.detail > 1 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || ta.readOnly) return;
-  const { row, col } = cellAt(e.clientX, e.clientY);
-  if (!pairs.has(row)) return;
-  const toks = tokenize(lineAt(row)), tok = toks.findIndex(t => t.chord && col >= t.col && col < t.col + t.text.length);
-  if (tok < 0) return;
+  const g = grabAt(e.clientX, e.clientY);
+  if (!g) return;
   e.preventDefault(); ta.focus();
-  drag = { row, tok, x0: e.clientX, col0: toks[tok].col, to: toks[tok].col, ghost: null };
+  drag = { ...g, x0: e.clientX, y0: e.clientY, pid: -1, touch: false, armed: true, on: false, ghost: null };
   dragged = false;
 }
-function dragMove(e: MouseEvent) {
-  if (!drag) return;
-  const to = Math.max(0, drag.col0 + Math.round((e.clientX - drag.x0) / cw));
-  if (to === drag.to && drag.ghost) return;
-  drag.to = to;
-  if (to === drag.col0 && !drag.ghost) return;
-  if (!drag.ghost) {
-    closePop();
-    drag.ghost = document.createElement('div'); drag.ghost.className = 'ed-ghost';
-    drag.ghost.textContent = tokenize(lineAt(drag.row))[drag.tok].text;
-    drag.ghost.style.font = getComputedStyle(ta).font;
-    document.body.append(drag.ghost); document.body.classList.add('ed-dragging');
+/** Follow the pointer: snap, and show where it lands (a ghost token, or the new boundary line). */
+function dragTo(x: number, y: number, alt: boolean) {
+  const d = drag;
+  if (!d || !d.armed) return;
+  if (d.kind === 'sec') {
+    if (!d.on && Math.abs(y - d.y0) < lh / 2) return;
+    const us = d.units!, yOf = (k: number) => pointOf(us[k].start, 0).y;
+    let best = d.to, bd = Infinity;
+    for (let k = d.lo!; k <= d.hi!; k++) { const dd = Math.abs(y - yOf(k)); if (dd < bd) { bd = dd; best = k } }
+    d.to = best;
+    if (!d.on) {
+      lift(d);
+      d.ghost = document.createElement('div'); d.ghost.id = 'akSecGo'; d.ghost.className = 'ed'; d.ghost.innerHTML = '<span></span>';
+      d.ghost.querySelector('span')!.textContent = `${d.name} begint hier`;
+      document.getElementById('akSecGo')?.remove(); document.body.append(d.ghost);
+    }
+    const r = ta.getBoundingClientRect();
+    Object.assign(d.ghost!.style, { left: r.left + padL + 'px', width: Math.max(40, r.width - 2 * padL) + 'px', top: yOf(best) + 'px' });
+    d.ghost!.classList.toggle('same', best === d.k0);
+    return;
   }
-  const pt = pointOf(drag.row, to);
-  Object.assign(drag.ghost.style, { left: pt.x + 'px', top: pt.y + 'px', height: 2 * lh + 'px', lineHeight: lh + 'px' });
+  const raw = Math.max(0, d.col0 + Math.round((x - d.x0) / cw));
+  const to = d.kind === 'chord' ? raw : d.pair ? (alt ? raw : snapBar(d.lyric!, raw)) : freeCol(d.line!, d.tok, raw, tokenize(d.line!)[d.tok].text.length);
+  if (to === d.to && d.ghost) return;
+  d.to = to;
+  if (!d.on && raw === d.col0) return;
+  if (!d.on) {
+    lift(d);
+    d.ghost = document.createElement('div'); d.ghost.className = 'ed-ghost' + (d.kind === 'bar' ? ' ed-gbar' : '');
+    d.ghost.textContent = tokenize(lineAt(d.row))[d.tok].text;
+    d.ghost.style.font = getComputedStyle(ta).font;
+    document.body.append(d.ghost);
+  }
+  const pt = pointOf(d.row, to), tall = d.kind === 'chord' || d.pair ? 2 : 1;
+  Object.assign(d.ghost!.style, { left: pt.x + 'px', top: pt.y + 'px', height: tall * lh + 'px', lineHeight: lh + 'px' });
 }
+function lift(d: EdDrag) {
+  d.on = true;
+  clearTimeout(hoverT); closePop();
+  document.body.classList.add('ed-dragging');
+  if (d.kind !== 'chord') setHot('drag', { row: d.row, tok: d.tok });
+}
+function dragReset() {
+  clearTimeout(lpT);
+  if (drag) { drag.ghost?.remove(); document.body.classList.remove('ed-dragging'); try { if (drag.pid >= 0) ta.releasePointerCapture(drag.pid) } catch { /* gone */ } }
+  drag = null;
+  setHot('drag', null);
+}
+/** The drop: one text edit through the shared transforms. */
+function commit(d: EdDrag) {
+  if (d.kind === 'chord') { if (d.to !== d.col0) moveChordAt(d.row, d.tok, d.to); return }
+  if (d.kind === 'sec') {
+    if (d.to === d.k0) return;
+    const m = moveBoundary(ta.value, d.row, d.to - d.k0!);
+    if (m) applyAt(m.text, { head: m.row });
+    return;
+  }
+  if (d.to === d.col0) return;
+  const m = moveBarAt(ta.value, d.row, d.tok, d.to);
+  if (m) applyAt(m.text, { bar: [m.row, m.tok] });
+  else toast('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.', 4000);
+}
+function dragMove(e: MouseEvent) { if (drag && !drag.touch) dragTo(e.clientX, e.clientY, e.altKey) }
 function dragEnd(e: MouseEvent) {
-  if (!drag) return;
-  const d = drag; drag = null;
-  d.ghost?.remove(); document.body.classList.remove('ed-dragging');
-  if (d.ghost && d.to !== d.col0) { dragged = true; moveChordAt(d.row, d.tok, d.to); return }
-  // A click: put the caret where it was clicked; the click handler opens the chord.
+  if (!drag || drag.touch) return;
+  const d = drag; dragReset();
+  if (d.on) { dragged = true; commit(d); return }
+  // A click: put the caret where it was clicked; the click handler opens the chord (or the header).
   const { row, col } = cellAt(e.clientX, e.clientY), lines = ta.value.split('\n');
-  const pos = lines.slice(0, row).reduce((a, l) => a + l.length + 1, 0) + Math.min(col, (lines[row] ?? '').length);
+  const pos = lines.slice(0, row).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, Math.min(col, (lines[row] ?? '').length));
   ta.setSelectionRange(pos, pos);
 }
+
+// Touch: a long press picks a chord, bar or header up; a short tap stays a tap (caret, chord panel).
+function touchStart(e: PointerEvent) {
+  if (e.pointerType === 'mouse' || ta.readOnly) return;
+  const g = grabAt(e.clientX, e.clientY);
+  if (!g) return;
+  dragReset();
+  const d: EdDrag = { ...g, x0: e.clientX, y0: e.clientY, pid: e.pointerId, touch: true, armed: false, on: false, ghost: null };
+  drag = d;
+  touchMenuUntil = Date.now() + 2000;
+  lpT = window.setTimeout(() => {
+    if (drag !== d || d.on) return;
+    d.armed = true; navigator.vibrate?.(10);
+    try { ta.setPointerCapture(d.pid) } catch { /* gone */ }
+    setHot('drag', { row: d.row, tok: d.tok });
+  }, LONG);
+}
+function touchMove(e: PointerEvent) {
+  const d = drag;
+  if (!d?.touch || e.pointerId !== d.pid) return;
+  if (!d.armed) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 8) dragReset(); return } // a finger that moves first scrolls
+  e.preventDefault();
+  dragTo(e.clientX, e.clientY, e.altKey);
+}
+function touchEnd(e: PointerEvent) {
+  const d = drag;
+  if (!d?.touch || e.pointerId !== d.pid) return;
+  dragReset();
+  if (!d.armed) return; // a tap
+  eatUntil = Date.now() + 500;
+  if (d.on) { commit(d); return }
+  menuAt(e.clientX, e.clientY); // a long press without moving
+}
+
+/** The menu for what is at a point (right click, or a long press): chord, bar, header, empty spot on a chord line. */
+function menuAt(x: number, y: number): boolean {
+  if (ta.readOnly) return false;
+  const { row, col } = cellAt(x, y), line = lineAt(row);
+  const text = () => ta.value, edit = (next: string, at?: DivAt) => applyAt(next, at);
+  if (kinds[row]?.kind === 'chord') {
+    const ch = chordTokAt(row, col);
+    if (ch >= 0) {
+      const extra = dividerItems(text, { kind: 'chord', row, tok: ch }, edit);
+      if (pairs.has(row) && hooks.chordMenu) hooks.chordMenu(row, ch, x, y, extra);
+      else ctxMenu(x, y, [{ label: tokenize(line)[ch].text }, ...extra]);
+      return true;
+    }
+    const b = barAt(row, col);
+    if (b >= 0) { ctxMenu(x, y, dividerItems(text, { kind: 'bar', row, tok: b }, edit)); return true }
+    if (col < 0 || col > line.trimEnd().length + 6) return false;
+    ctxMenu(x, y, [{ label: 'Maatstreep' }, ...dividerItems(text, { kind: 'spot', row, col }, edit)]);
+    return true;
+  }
+  if (kinds[row]?.kind === 'header' && col < line.trimEnd().length) {
+    const items = dividerItems(text, { kind: 'head', row }, edit);
+    if (!items.length) return false;
+    ctxMenu(x, y, [{ label: headName(line) }, ...items]);
+    return true;
+  }
+  return false;
+}
+
+// Keyboard, with the caret on a bar line (Alt+←/→) or on a [Section] header line (Alt+↑/↓).
+function caretRowCol() { return ta.selectionStart === ta.selectionEnd ? rowColOf(ta.selectionStart) : null }
+function nudgeBar(dir: 1 | -1, unit: 'syl' | 'char'): boolean {
+  const c = caretRowCol(), tok = c ? barAt(c.row, c.col, true) : -1;
+  if (!c || tok < 0) return false;
+  const m = stepBarAt(ta.value, c.row, tok, dir, unit);
+  if (m) applyAt(m.text, { bar: [m.row, m.tok] });
+  else toast(dir < 0 ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.', 2500);
+  return true;
+}
+function nudgeHead(dir: 1 | -1): boolean {
+  const c = caretRowCol();
+  if (!c || kinds[c.row]?.kind !== 'header') return false;
+  const m = moveBoundary(ta.value, c.row, dir);
+  if (m) applyAt(m.text, { head: m.row });
+  else toast((aroundHead(ta.value, c.row)?.prevHead ?? -1) < 0 ? 'De eerste sectie heeft geen grens erboven.' : 'Verder kan niet: een sectie houdt minstens één regel.', 2500);
+  return true;
+}
+/** The bar or header under the caret shows its handle (what Alt+arrow moves). */
+function caretMoved() {
+  const c = document.activeElement === ta ? caretRowCol() : null;
+  if (!c) return setHot('caret', null);
+  const b = barAt(c.row, c.col, true);
+  setHot('caret', b >= 0 ? { row: c.row, tok: b } : kinds[c.row]?.kind === 'header' && (aroundHead(ta.value, c.row)?.prevHead ?? -1) >= 0 ? { row: c.row, tok: -1 } : null);
+}
+
+/** Undo (or redo) one step of the textarea's own history (the sheet's undo uses it too). */
+export function editorHistory(redo: boolean): boolean {
+  if (!ta) return false;
+  ta.focus();
+  if (document.activeElement !== ta) return false;
+  const before = ta.value;
+  return !!document.execCommand?.(redo ? 'redo' : 'undo') && ta.value !== before;
+}
+/** Whether the last edit went into the textarea's own undo history (it is shown). */
+export const editorNative = () => nativeLast;
 
 /** Set, add or clear the start time(s) on a [Section] header line. */
 function stampRow(row: number, how: 'stamp' | 'stampRep' | 'unstamp') {
@@ -434,6 +652,7 @@ export function fieldsHelp(x: number, y: number) {
 // ---------- wiring ----------
 export function initEditor(h: EditorHooks) {
   hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
+  dividerCss();
   measure(); document.fonts?.ready.then(measure);
   $('edTools').innerHTML =
     `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? '<option value="@coll">Uit collectie…</option>' : ''}</select>` +
@@ -454,7 +673,7 @@ export function initEditor(h: EditorHooks) {
   $('edUp').onclick = () => transposeSel(1);
   $('edHelp').onclick = e => {
     const r = (e.target as HTMLElement).getBoundingClientRect();
-    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>.</span><span class="small">Klik op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span>`, r.left - 180, r.bottom + 4, 'click');
+    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>.</span><span class="small">Klik op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span><span class="small">Maatstrepen (<code>|</code>, <code>||</code>, <code>|:</code>, <code>:|</code>) en [secties] verplaats je ook zo: sleep een maatstreep opzij of een sectiekop omhoog of omlaag (Esc breekt af; op een tablet eerst even vasthouden). Toetsen, met de cursor erop: Alt+←/→ zet een maatstreep een plek verder (Alt+Shift: een letter), de akkoorden blijven staan; Alt+↑/↓ op een sectiekop laat de sectie een regel eerder of later beginnen. Rechtsklik: maatstreep invoegen of weghalen. Ctrl+Z maakt het ongedaan, net als typen.</span>`, r.left - 180, r.bottom + 4, 'click');
   };
   $('edWarn').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) } });
 
@@ -469,8 +688,27 @@ export function initEditor(h: EditorHooks) {
     }
     if (e.key === 'Escape' && pop) { e.preventDefault(); closePop() }
     // Alt+arrow on a chord (or the lyric character it belongs to): one character left or right.
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ta.readOnly && nudge(e.key === 'ArrowLeft' ? -1 : 1)) e.preventDefault();
+    // On a bar line: the next bar place (Alt+Shift: a letter), the chords stay. On a header: Alt+↑/↓ a line.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !ta.readOnly) {
+      const lr = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, ud = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      if (lr && ((!e.shiftKey && nudge(lr)) || nudgeBar(lr as 1 | -1, e.shiftKey ? 'char' : 'syl'))) e.preventDefault();
+      else if (ud && !e.shiftKey && nudgeHead(ud as 1 | -1)) e.preventDefault();
+    }
   });
+  document.addEventListener('selectionchange', () => { if (document.activeElement === ta) caretMoved() });
+  ta.addEventListener('blur', () => setHot('caret', null));
+  // Esc while dragging: nothing changes (the click that ends it does nothing either).
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !drag) return;
+    const on = drag.on || drag.armed, mouse = !drag.touch;
+    dragReset();
+    if (on) { if (mouse) dragged = true; else eatUntil = Date.now() + 500; e.preventDefault(); e.stopPropagation() }
+  }, true);
+  ta.addEventListener('pointerdown', touchStart);
+  ta.addEventListener('pointermove', touchMove);
+  ta.addEventListener('pointerup', touchEnd);
+  ta.addEventListener('pointercancel', e => { if (drag?.touch && e.pointerId === drag.pid) dragReset() });
+  ta.addEventListener('touchmove', e => { if (drag?.touch && drag.armed) e.preventDefault() }, { passive: false });
   ta.addEventListener('beforeinput', e => followInput(e as InputEvent));
   ta.addEventListener('mousedown', dragStart);
   addEventListener('mousemove', dragMove);
@@ -478,17 +716,33 @@ export function initEditor(h: EditorHooks) {
   ta.addEventListener('mousemove', e => {
     if (e.buttons) return;
     const { row, col } = cellAt(e.clientX, e.clientY), c = chordAt(row, col);
-    // A chord is a control: show it (click opens the grip panel, drag moves it).
+    // A chord is a control: show it (click opens the grip panel, drag moves it). So are bars and headers (drag moves them).
+    const b = c || ta.readOnly ? -1 : barAt(row, col), hd = !c && b < 0 && !ta.readOnly && headAt(row, col);
     ta.classList.toggle('on-chord', !!c);
+    ta.classList.toggle('on-bar', b >= 0);
+    ta.classList.toggle('on-head', hd);
+    setHot('hover', b >= 0 ? { row, tok: b } : hd ? { row, tok: -1 } : null);
     if (popKind === 'click' || popKind === 'ac') return;
     clearTimeout(hoverT);
+    if (b >= 0 || hd) {
+      const key = `${row}:${b}`;
+      if (popKind === 'hover' && hoverKey === key) return;
+      hoverT = window.setTimeout(() => {
+        const p = pointOf(row + 1, Math.max(0, col));
+        openPop(b >= 0 ? `<b>Maatstreep</b><span class="small">Slepen: verplaatsen, de akkoorden blijven staan. Cursor erop + Alt+←/→: per plek. Rechtsklik: invoegen of weghalen.</span>`
+          : `<b>Sectiegrens · ${esc(headName(lineAt(row)))}</b><span class="small">Omhoog of omlaag slepen: de sectie begint een regel eerder of later. Cursor erop + Alt+↑/↓. Klik: meer.</span>`, p.x, p.y + 4, 'hover');
+        hoverKey = key;
+        if (!localStorage.getItem('akkoord.hint.bars')) { localStorage.setItem('akkoord.hint.bars', '1'); toast('Tip: maatstrepen en sectiekoppen kun je slepen, net als akkoorden. Esc breekt af, Ctrl+Z maakt ongedaan.', 7000) }
+      }, 280);
+      return;
+    }
     if (!c) { if (popKind === 'hover') closePop(); return }
     if (popKind === 'hover' && active === c.sym) return;
     hoverT = window.setTimeout(() => chordPop(c.sym, row, c.col, 'hover'), 280);
   });
-  ta.addEventListener('mouseleave', () => { clearTimeout(hoverT); ta.classList.remove('on-chord'); if (popKind === 'hover') closePop() });
+  ta.addEventListener('mouseleave', () => { clearTimeout(hoverT); ta.classList.remove('on-chord', 'on-bar', 'on-head'); setHot('hover', null); if (popKind === 'hover') closePop() });
   ta.addEventListener('click', e => {
-    if (dragged) { dragged = false; return }
+    if (dragged || Date.now() < eatUntil) { dragged = false; return }
     if (ta.selectionStart !== ta.selectionEnd) return;
     const { row, col } = cellAt(e.clientX, e.clientY);
     const c = chordAt(row, col);
@@ -496,12 +750,13 @@ export function initEditor(h: EditorHooks) {
     if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { headerPop(row); return }
     if (popKind) closePop();
   });
-  // Right click on a chord over a lyric: move, rename, remove, Uitlijnen (songs.ts builds the menu).
+  // Right click on a chord over a lyric: move, rename, remove, Uitlijnen (songs.ts builds the menu), insert a bar.
+  // On a bar: move or remove it; on a header: start a line earlier or later; on an empty spot of a chord line: a bar there.
   ta.addEventListener('contextmenu', e => {
-    const { row, col } = cellAt(e.clientX, e.clientY);
-    const tok = pairs.has(row) ? tokenize(lineAt(row)).findIndex(t => t.chord && col >= t.col && col < t.col + t.text.length) : -1;
-    if (tok < 0 || !hooks.chordMenu) return;
-    e.preventDefault(); closePop(); hooks.chordMenu(row, tok, e.clientX, e.clientY);
+    // A finger held on a chord, bar or header picks it up; its release opens the menu (sheetdrag.ts does the same).
+    if (Date.now() < touchMenuUntil && drag?.touch) { e.preventDefault(); return }
+    closePop();
+    if (menuAt(e.clientX, e.clientY)) e.preventDefault();
   });
   ta.addEventListener('blur', () => setTimeout(() => { if (popKind === 'ac' || popKind === 'hover') closePop() }, 150));
   document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target as Node) && e.target !== ta) closePop() });

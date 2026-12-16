@@ -33,6 +33,10 @@ export interface SheetDragHooks {
   apply(next: string): void;
   /** Open the sheet's context menu for an element (a long press on a bar or header). */
   menu?(t: HTMLElement, x: number, y: number): void;
+  /** Whether the last apply/move went into the editor's own undo history (the editor is shown). */
+  native?(): boolean;
+  /** Undo (or redo) one step of the editor's own history; false when it cannot. */
+  history?(redo: boolean): boolean;
 }
 
 const CSS = `
@@ -81,7 +85,7 @@ function shownCol(shown: string, src: number): number {
   return shown.length + (src - n);
 }
 const exp = (s: string) => s.replace(/\r$/, '').replace(/\t/g, '    ');
-const headName = (line: string) => (/\[([^\]@]+)/.exec(line)?.[1] ?? line).trim();
+export const headName = (line: string) => (/\[([^\]@]+)/.exec(line)?.[1] ?? line).trim();
 const rowAttr = (row: HTMLElement) => row.dataset.ln ?? row.dataset.r;
 
 /** What a pointer is moving: a chord, a bar (over a lyric or on a chord-only line) or a section header. */
@@ -92,13 +96,21 @@ type Drag = {
   units?: { k: number; els: HTMLElement[] }[]; k0?: number; lo?: number; hi?: number; name?: string;
 };
 
-export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
+/** The drag styles (sheet and editor share the section-boundary line). */
+export function dividerCss() {
   if (!document.getElementById('sheetDragCss')) { const s = document.createElement('style'); s.id = 'sheetDragCss'; s.textContent = CSS; document.head.append(s) }
+}
+
+export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
+  dividerCss();
   let d: Drag | null = null, lp = 0, touchMenuUntil = 0;
   const can = () => h.can() && !document.body.classList.contains('inking');
 
-  // ---------- history: sheet edits undo on their own (the editor may be hidden) ----------
-  type Step = { before: string; after: string; focus?: string };
+  // ---------- history ----------
+  // With the editor shown, a sheet edit goes into the editor's own undo history (one stack for
+  // the sheet, the editor's chord and bar drags and typing): Ctrl+Z here or in the text undoes it.
+  // With the editor hidden, the sheet keeps the steps itself.
+  type Step = { before: string; after: string; focus?: string; native?: boolean };
   const undo: Step[] = [], redo: Step[] = [];
   let undoBtn: HTMLButtonElement | null = null, undoT = 0;
   const showUndo = () => {
@@ -119,24 +131,33 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     try { h.apply(next) } finally { editing = false }
     const after = h.text();
     if (after === before) return false;
-    undo.push({ before, after, focus }); redo.length = 0;
+    undo.push({ before, after, focus, native: h.native?.() }); redo.length = 0;
     if (undo.length > 50) undo.shift();
     if (focus) refocus(focus);
     if (!quiet) showUndo();
     return true;
+  };
+  /** Undo (or redo) one step: through the editor's history when it went there, else by text. The focus stays put. */
+  const stepBack = (s: Step, re: boolean) => {
+    const was = document.activeElement as HTMLElement | null, want = re ? s.after : s.before;
+    editing = true;
+    try { if (!(s.native && h.history?.(re) && h.text() === want)) h.apply(want) } finally { editing = false }
+    if (was && was !== document.activeElement && was.isConnected && was !== document.body) was.focus({ preventScroll: true });
   };
   const back = () => {
     const s = undo.pop();
     if (undoBtn) undoBtn.hidden = true;
     if (!s) return;
     if (h.text() !== s.after) { undo.length = redo.length = 0; toast('Het blad is intussen veranderd: niets ongedaan gemaakt.'); return }
-    h.apply(s.before); redo.push(s);
+    stepBack(s, false);
+    redo.push(s);
     toast('Ongedaan gemaakt.', 2500);
   };
   const forward = () => {
     const s = redo.pop();
     if (!s || h.text() !== s.before) { redo.length = 0; return }
-    h.apply(s.after); undo.push(s); showUndo();
+    stepBack(s, true);
+    undo.push(s); showUndo();
     if (s.focus) refocus(s.focus);
   };
   // Keyboard focus on a bar or header survives re-renders (after an edit, a save, a resize): kf
@@ -364,7 +385,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     if (x.ly) {
       if (x.to === sourceCol(x.shown, x.col0)) return;
       const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0); // a wrapped lyric row starts later in the line
-      if (x.kind === 'chord') { const before = h.text(); h.move(x.row, x.tok, offset + x.to); const after = h.text(); if (after !== before) { undo.push({ before, after }); redo.length = 0; showUndo() } return }
+      if (x.kind === 'chord') { const before = h.text(); h.move(x.row, x.tok, offset + x.to); const after = h.text(); if (after !== before) { undo.push({ before, after, native: h.native?.() }); redo.length = 0; showUndo() } return }
       const m = moveBarAt(h.text(), x.row, x.tok, offset + x.to);
       if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.', 4000);
       return;
@@ -414,41 +435,18 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   });
 
   // ---------- context-menu items (songs.ts adds them to the sheet's menu) ----------
+  const toSel = (at: DivAt) => 'bar' in at ? barSel(at.bar[0], at.bar[1]) : headSel(at.head);
   /** Bar and section-boundary actions for what was right-clicked (or long-pressed); [] when none apply. */
   function items(t: HTMLElement, at: { x: number; y: number }): CtxItem[] {
     if (!can()) return [];
-    const src = h.text();
+    const go = (target: DivTarget) => dividerItems(h.text, target, (next, a) => edit(next, a && toSel(a)));
     const sec = t.closest<HTMLElement>('.ak-sh[data-hr]');
-    if (sec) {
-      const hr = +sec.dataset.hr!, a = aroundHead(src, hr);
-      if (!a || a.prevHead < 0) return [];
-      const lines = src.split('\n'), prev = headName(lines[a.prevHead]), me = headName(lines[hr]);
-      const up = moveBoundary(src, hr, -1), down = moveBoundary(src, hr, 1);
-      return [
-        { label: 'Sectie een regel eerder laten beginnen', icon: 'up', hint: `De laatste regel van ${prev} hoort dan bij ${me}`, off: !up, run: () => { if (up) edit(up.text, headSel(up.row)) } },
-        { label: 'Sectie een regel later laten beginnen', icon: 'down', hint: `De eerste regel van ${me} hoort dan bij ${prev}`, off: !down, run: () => { if (down) edit(down.text, headSel(down.row)) } },
-      ];
-    }
+    if (sec) return go({ kind: 'head', row: +sec.dataset.hr! });
     const row = t.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
     if (!row || r === undefined) return [];
     const tokEl = t.closest<HTMLElement>('[data-t]');
-    if (tokEl?.classList.contains('ak-bar') && isBarAt(src, +r, +tokEl.dataset.t!)) {
-      const tok = +tokEl.dataset.t!;
-      const go = (dir: 1 | -1) => () => { const m = stepBarAt(h.text(), +r, tok, dir); if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Hier is geen plek: de akkoorden schuiven niet opzij.', 2500) };
-      return [
-        { label: 'Maatstreep' },
-        { label: 'Naar links', icon: 'left', run: go(-1) },
-        { label: 'Naar rechts', icon: 'right', run: go(1) },
-        { label: 'Maatstreep verwijderen', icon: 'x', danger: true, run: () => edit(removeBarAt(h.text(), +r, tok)) },
-      ];
-    }
-    if (tokEl?.classList.contains('ak-c')) {
-      const tok = +tokEl.dataset.t!;
-      return [{ label: 'Maatstreep ervoor invoegen', icon: 'plus', hint: 'Een nieuwe maat begint bij dit akkoord', run: () => {
-        const m = insertBarBefore(h.text(), +r, tok);
-        if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Hier past geen maatstreep zonder het woord te splitsen.', 4000);
-      } }];
-    }
+    if (tokEl?.classList.contains('ak-bar')) return go({ kind: 'bar', row: +r, tok: +tokEl.dataset.t! });
+    if (tokEl?.classList.contains('ak-c')) return go({ kind: 'chord', row: +r, tok: +tokEl.dataset.t! });
     if (tokEl) return [];
     // An empty spot on a chord line: a bar right there (the nearest free column).
     const probe = row.querySelector<HTMLElement>('[data-t]'), cw = probe ? probe.getBoundingClientRect().width / (probe.textContent!.length || 1) : 0;
@@ -456,7 +454,50 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     let col = Math.max(0, Math.round((at.x - row.getBoundingClientRect().left) / cw));
     const ly = row.dataset.ln !== undefined ? row.nextElementSibling as HTMLElement | null : null;
     if (ly?.classList.contains('ak-ly')) col = sourceCol(shownLyric(ly), col) + Number(row.dataset.offset || 0);
-    return [{ label: 'Maatstreep hier invoegen', icon: 'plus', run: () => { const m = insertBarAt(h.text(), +r, col); if (m) edit(m.text, barSel(m.row, m.tok)) } }];
+    return go({ kind: 'spot', row: +r, col });
   }
   return { items };
+}
+
+/** Where a bar or section edit leaves the focus: a bar (chord-line row, token) or a header row. */
+export type DivAt = { bar: [number, number] } | { head: number };
+/** What a menu is for: a header, a bar, a chord (insert a bar before it) or an empty spot on a chord line (column). */
+export type DivTarget = { kind: 'head'; row: number } | { kind: 'bar' | 'chord'; row: number; tok: number } | { kind: 'spot'; row: number; col: number };
+
+/**
+ * The bar and section-boundary menu items, shared by the sheet and the song
+ * editor: each runs on the text as it is then and hands the new text to
+ * `edit` (one edit, saved like typing). [] when none apply.
+ */
+export function dividerItems(text: () => string, t: DivTarget, edit: (next: string, at?: DivAt) => void): CtxItem[] {
+  const src = text();
+  if (t.kind === 'head') {
+    const hr = t.row, a = aroundHead(src, hr);
+    if (!a || a.prevHead < 0) return [];
+    const lines = src.split('\n'), prev = headName(lines[a.prevHead]), me = headName(lines[hr]);
+    const up = moveBoundary(src, hr, -1), down = moveBoundary(src, hr, 1);
+    const run = (dir: 1 | -1) => () => { const m = moveBoundary(text(), hr, dir); if (m) edit(m.text, { head: m.row }); else toast('Verder kan niet: een sectie houdt minstens één regel.', 2500) };
+    return [
+      { label: 'Sectie een regel eerder laten beginnen', icon: 'up', hint: `De laatste regel van ${prev} hoort dan bij ${me}`, off: !up, run: run(-1) },
+      { label: 'Sectie een regel later laten beginnen', icon: 'down', hint: `De eerste regel van ${me} hoort dan bij ${prev}`, off: !down, run: run(1) },
+    ];
+  }
+  const done = (m: { text: string; row: number; tok: number } | null, fail: string) => { if (m) edit(m.text, { bar: [m.row, m.tok] }); else toast(fail, 4000) };
+  if (t.kind === 'bar') {
+    if (!isBarAt(src, t.row, t.tok)) return [];
+    const { row, tok } = t;
+    const go = (dir: 1 | -1) => () => done(stepBarAt(text(), row, tok, dir), dir < 0 ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.');
+    return [
+      { label: 'Maatstreep' },
+      { label: 'Naar links', icon: 'left', run: go(-1) },
+      { label: 'Naar rechts', icon: 'right', run: go(1) },
+      { label: 'Maatstreep verwijderen', icon: 'x', danger: true, run: () => { const next = removeBarAt(text(), row, tok); if (next !== text()) edit(next) } },
+    ];
+  }
+  if (t.kind === 'chord') {
+    const { row, tok } = t;
+    return [{ label: 'Maatstreep ervoor invoegen', icon: 'plus', hint: 'Een nieuwe maat begint bij dit akkoord', run: () => done(insertBarBefore(text(), row, tok), 'Hier past geen maatstreep zonder het woord te splitsen.') }];
+  }
+  const { row, col } = t;
+  return [{ label: 'Maatstreep hier invoegen', icon: 'plus', run: () => done(insertBarAt(text(), row, col), 'Hier past geen maatstreep.') }];
 }
