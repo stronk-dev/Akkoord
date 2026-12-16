@@ -15,6 +15,7 @@ import { syncStatus, onSync } from './prefs.ts';
 import { warm, clearOffline } from './offline.ts';
 import { showAgenda } from './bands.ts';
 import { openLogin } from './login.ts';
+import { reportProblem } from './datarights.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda' };
@@ -43,6 +44,7 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Mijn agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat, met botsingen', run: () => nav('/ik/agenda') },
     { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },
     ...(me.admin ? [{ label: 'Beheer', icon: 'lock', hint: 'Deze server: pauzes, aanvragen, bands, beheerders', run: () => nav('/beheer') }] : []),
+    { label: 'Probleem melden', icon: 'flag', hint: 'Naar de beheerder van deze server', run: () => reportProblem() },
     '-',
     { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
   ] : [
@@ -51,6 +53,8 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
     { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
     { label: 'Bij een band aansluiten', icon: 'users', run: () => nav('/band') },
+    '-',
+    { label: 'Privacy en huisregels', icon: 'lock', hint: 'Wat deze server bewaart, en de afspraken', run: () => { location.href = '/privacy' } },
   ];
   if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');
 }

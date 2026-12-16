@@ -1,10 +1,13 @@
 // Server admin (/beheer, DESIGN §6.4): pauses, access (open or only allowed
 // bands) and plans, the Band aanvragen queue, bands (plan, allowlist, pause,
 // badges), admins, and the audit log. The server answers 404 to anyone who
-// is not an admin and asks for a fresh sign-in (reauth). Also here: the
+// is not an admin and asks for a fresh sign-in (reauth). Data rights and
+// operator pages (DESIGN §6.5): Meldingen (Probleem melden), Beleid (the
+// /privacy, /huisregels and /cookies texts) and Server (disk, database,
+// version, uptime, backup age). Also here: the
 // "Beheerder worden" box in Ik → Account and the bar in a band whose plan runs
 // out or that is read-only.
-import { $, api, app, esc, on, toast, mascot, arm, modal, nav, type ApiRes } from './core.ts';
+import { $, api, app, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -13,14 +16,19 @@ import { badgePills, bandStateText, type Badge } from './badges.ts';
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number }
 interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; bands: number }
-interface Overview { config: Config; plans: Plan[]; open_requests: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
+interface Overview { config: Config; plans: Plan[]; open_requests: number; open_problems: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan'; note?: string; since?: number }
 interface ABand { id: number; name: string; slug: string; members: number; storage: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[] }
 interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number }
 interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
+interface Problem { id: number; name: string; note: string; route: string; version: string; browser: string; screen?: string; errors?: string; created: number; done?: number; done_by?: string }
+interface Policy { key: string; title: string; text: string; updated: number; template: string }
+interface Disk { path?: string; bytes: number; free?: number }
+interface Health { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
+  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
-const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['bands', 'Bands'], ['beheerders', 'Beheerders'], ['logboek', 'Logboek']] as const;
+const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['bands', 'Bands'], ['beheerders', 'Beheerders'], ['meldingen', 'Meldingen'], ['beleid', 'Beleid'], ['server', 'Server'], ['logboek', 'Logboek']] as const;
 type Tab = typeof TABS[number][0];
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
@@ -33,6 +41,8 @@ const ACTION: Record<string, string> = {
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
+  account_delete: 'account verwijderd (door zichzelf)', band_orphaned: 'band zonder lid, alleen-lezen', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
+  problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
 };
 
 const CSS = `
@@ -56,6 +66,8 @@ const CSS = `
 .admlog{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
 .admlog li{display:grid;grid-template-columns:150px 120px 1fr;gap:8px;padding:6px 8px;border-radius:8px;background:var(--card)}
 .admplans input[type=number]{width:90px}
+.admerr{white-space:pre-wrap;margin:0;background:var(--bg);padding:6px 8px;border-radius:8px;overflow-wrap:anywhere}
+.admcard textarea{width:100%;min-width:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-sizing:border-box}
 @media(max-width:700px){.admwrap{padding:8px}.admlog li{grid-template-columns:1fr}.admtabs button{flex:1 1 40%}}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
@@ -96,7 +108,7 @@ export async function showBeheer() {
   ov = r.j;
   root.innerHTML = `<h2 id="admH">${icon('key')} Beheer van deze server</h2>
     <p class="small">Alleen voor beheerders. Alles wat je hier doet komt in het logboek. Inloggen (codes, passkeys, wachtwoorden, terugkoppelen) staat nooit op pauze.</p>
-    <div class="admtabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}</button>`).join('')}</div>
+    <div class="admtabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}${k === 'meldingen' && ov!.open_problems ? ` <span class="admpill warn" id="admProbN">${ov!.open_problems}</span>` : ''}</button>`).join('')}</div>
     <div id="admBody"></div>`;
   root.querySelector('.admtabs')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
@@ -112,6 +124,9 @@ async function drawTab() {
   if (tab === 'aanvragen') await drawRequests(body);
   if (tab === 'bands') await drawBands(body);
   if (tab === 'beheerders') await drawAdmins(body);
+  if (tab === 'meldingen') await drawProblems(body);
+  if (tab === 'beleid') await drawPolicies(body);
+  if (tab === 'server') await drawHealth(body);
   if (tab === 'logboek') await drawLog(body);
 }
 
@@ -314,6 +329,75 @@ async function drawAdmins(body: HTMLElement, q = '') {
       }
     });
   };
+}
+
+// ---------- Probleem melden ----------
+function issueText(p: Problem) {
+  return `### Wat ging er mis\n\n${p.note}\n\n### Omgeving\n\n- Versie: ${p.version}\n- Browser: ${p.browser}${p.screen ? `\n- Scherm: ${p.screen}` : ''}\n- Pagina: \`${p.route}\`\n${p.errors ? `\n### Foutmeldingen\n\n\`\`\`\n${p.errors}\n\`\`\`\n` : ''}\n_Gemeld via Probleem melden; geen namen of songteksten._\n`;
+}
+
+async function drawProblems(body: HTMLElement) {
+  const r = await adm<Problem[]>('GET', '/api/admin/problems');
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  const open = r.j.filter(p => !p.done), done = r.j.filter(p => p.done);
+  const card = (p: Problem) => `<div class="admcard${p.done ? '' : ' on'}" data-prob="${p.id}"><h3>${esc(p.name || 'Iemand')} <span class="small">${day(p.created)}</span>${p.done ? ` <span class="admpill">afgehandeld</span>` : ''}</h3>
+    <p>${esc(p.note)}</p>
+    <p class="small">Pagina <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
+    ${p.errors ? `<pre class="small admerr">${esc(p.errors)}</pre>` : ''}
+    ${p.done ? `<p class="small">Afgehandeld door ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
+    <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">Weer open</button>` : `<button class="sm pri" data-done="${p.id}">${icon('check')} Afgehandeld</button>`}
+      <button class="sm" data-issue="${p.id}">${icon('copy')} Kopiëren als GitHub-issue</button></div></div>`;
+  body.innerHTML = `<section><h3>${icon('flag')} Meldingen (${open.length} open)</h3>
+    <p class="small">Wat leden melden met <i>Probleem melden</i>. De pagina staat er zonder band of nummers in, foutmeldingen zonder tekst tussen aanhalingstekens. Ziet het eruit als een fout in Akkoord zelf? Kopieer het als GitHub-issue en plak het in je eigen browser op github.com/stronk-dev/Akkoord/issues. Er gaat niets vanzelf naar buiten.</p></section>
+    <div class="admgrid" id="admProbs">${open.map(card).join('') || '<p class="small">Geen open meldingen.</p>'}</div>
+    ${done.length ? `<details><summary>Afgehandeld (${done.length})</summary><div class="admgrid">${done.map(card).join('')}</div></details>` : ''}`;
+  body.onclick = async e => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-done],[data-reopen],[data-issue]');
+    if (!t) return;
+    if (t.dataset.issue) { const p = r.j.find(x => x.id === +t.dataset.issue!)!; toast(await copy(issueText(p)) ? 'Gekopieerd als GitHub-issue.' : 'Kopiëren lukte niet.', 4000, 'nod'); return }
+    const id = t.dataset.done ?? t.dataset.reopen;
+    if (saved(await adm('PUT', '/api/admin/problems/' + id, { done: !!t.dataset.done }), t.dataset.done ? 'Afgehandeld.' : 'Weer open.')) reload();
+  };
+}
+
+// ---------- policy pages ----------
+async function drawPolicies(body: HTMLElement) {
+  const r = await adm<Policy[]>('GET', '/api/admin/policies');
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  body.innerHTML = `<section><h3>${icon('file')} Beleid</h3>
+    <p class="small">Deze pagina's zijn voor iedereen te lezen, ook zonder in te loggen, en staan onder het inlogvak. Ze beginnen als sjabloon dat past bij wat Akkoord echt bewaart. Vul de stukken tussen <code>[[ ]]</code> in (wie je bent, waar de server staat, hoe lang back-ups blijven) en pas de rest aan. Opmaak: <code>## kop</code>, <code>- punt</code>, <code>1. punt</code>, <code>**vet**</code>, een lege regel tussen alinea's. Geen juridisch advies.</p></section>
+    ${r.j.map(p => `<form class="admcard" data-policy="${p.key}"><h3>${esc(p.title)} <a class="small" href="/${p.key}" target="_blank" rel="noopener">/${p.key}</a>
+        <span class="admpill${p.updated ? '' : ' warn'}">${p.updated ? 'laatst gewijzigd ' + day(p.updated) : 'nog het sjabloon'}</span></h3>
+      <textarea name="text" rows="14" maxlength="30000" aria-label="Tekst van ${esc(p.title)}">${esc(p.text || p.template)}</textarea>
+      <div class="admrow"><button class="pri sm">Opslaan</button>${p.updated ? '<button type="button" class="sm" data-reset>Terug naar het sjabloon</button>' : ''}</div></form>`).join('')}`;
+  body.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
+    const key = f.dataset.policy!;
+    f.onsubmit = async e => { e.preventDefault(); if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: (f.elements.namedItem('text') as HTMLTextAreaElement).value }))) drawPolicies(body) };
+    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt terug?', async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), 'Terug naar het sjabloon.')) drawPolicies(body) }));
+  });
+}
+
+// ---------- server health ----------
+const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
+
+async function drawHealth(body: HTMLElement) {
+  const r = await adm<Health>('GET', '/api/admin/health');
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  const h = r.j, b = h.backup;
+  const disk = (label: string, d: Disk, hint: string) => `<div class="admcard"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
+    <p class="small">${d.free ? `${size(d.free)} vrij op die schijf. ` : ''}${hint}</p></div>`;
+  const backup = !b.configured ? `<p>Niet ingesteld.</p><p class="small">Start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>). Dan zie je hier hoe oud de laatste is.</p>`
+    : b.missing ? `<p><b>${icon('warn')} Nog nooit</b></p><p class="small">Het stempelbestand bestaat (nog) niet. Draait de back-up wel?</p>`
+    : `<p><b>${b.stale ? icon('warn') + ' ' : ''}${ago(b.age ?? 0)} geleden</b> <span class="small">(${day(b.at)})</span></p>${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : '<p class="small">In orde.</p>'}`;
+  body.innerHTML = `<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten.</p></section>
+    <div class="admgrid" id="admHealth">
+      <div class="admcard"><h3>Akkoord</h3><p>Versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">Draait sinds ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
+      <div class="admcard${b.configured && !b.stale ? '' : ' on'}" id="admBackup" data-stale="${!!b.stale}"><h3>${icon('archive')} Laatste back-up</h3>${backup}</div>
+      ${disk('Database', h.db, 'Met het WAL-bestand.')}
+      ${disk('Opnames', h.recordings, 'Originelen, afgeleide bestanden en takes.')}
+      ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
+    </div>
+    <section><h3>Per band</h3><div class="admtable" id="admUsage">${h.bands.map(x => `<div class="admrow"><b class="grow">${esc(x.name)}</b><span class="small">opnames ${size(x.recordings)} · foto's en video's ${size(x.media)}</span></div>`).join('') || '<p class="small">Nog geen bands.</p>'}</div></section>`;
 }
 
 // ---------- the audit log ----------

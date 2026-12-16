@@ -28,6 +28,9 @@ import (
 //	GET    /api/admin/accounts?q=
 //	PUT    /api/admin/accounts/{id}/admin {on}
 //	GET    /api/admin/log
+//	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
+//	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
+//	GET    /api/admin/health                   disk, database, version, uptime, backup age
 //
 // Becoming admin (signed in, any band):
 //
@@ -39,6 +42,7 @@ var adminRoutes = []string{
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/log", "POST /api/account/admin-claim", "POST /api/account/admin-offer",
+	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -50,6 +54,9 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/bands": s.adminBands, "PUT /api/admin/bands/{id}": s.adminBand, "PUT /api/admin/plans/{key}": s.adminPlan,
 		"DELETE /api/admin/plans/{key}": s.adminPlanDelete, "GET /api/admin/accounts": s.adminAccounts,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
+		// Data rights and operator pages (datarights.go).
+		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
+		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
 	}
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
@@ -122,7 +129,7 @@ func adminErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
 	case errors.Is(err, store.ErrPlanInUse):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "in_use": true})
-	case errors.Is(err, store.ErrPlan), errors.Is(err, store.ErrBadge), errors.Is(err, store.ErrBandStatus):
+	case errors.Is(err, store.ErrPlan), errors.Is(err, store.ErrBadge), errors.Is(err, store.ErrBandStatus), errors.Is(err, store.ErrPolicy):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	default:
 		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "unknown pause") || strings.Contains(err.Error(), "–") {
@@ -155,7 +162,7 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 			open++
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": open,
+	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": open, "open_problems": s.st.OpenProblems(r.Context()),
 		"badges": store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
 }
 

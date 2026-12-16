@@ -1,0 +1,435 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Data rights and operator pages (docs/META.md decisions, DESIGN §6.5).
+//
+//	GET  /api/account/export   Mijn gegevens downloaden: a zip of the person's own data
+//	GET  /api/account/delete   what Account verwijderen would do (bands where you are the last lid)
+//	POST /api/account/delete   {confirm: "verwijderen", orphan_ok}: everything stays, only the login goes
+//	POST /api/problems         Probleem melden {note, route, screen?, errors?}
+//	GET  /privacy, /huisregels, /cookies   the operator's pages, signed out (policy.go)
+//
+// Admin (admin.go's 404-unless-admin and fresh sign-in):
+//
+//	GET  /api/admin/problems
+//	PUT  /api/admin/problems/{id}  {done}
+//	GET  /api/admin/policies
+//	PUT  /api/admin/policies/{key} {text}   "" goes back to the template
+//	GET  /api/admin/health
+
+func (s *server) dataRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/account/export", s.auth(s.myExport))
+	mux.Handle("GET /api/account/delete", s.auth(s.deleteCheck))
+	mux.Handle("POST /api/account/delete", s.auth(s.deleteAccount))
+	mux.Handle("POST /api/problems", s.auth(s.reportProblem))
+	mux.Handle("GET /api/band/export", s.auth(s.bandExport))
+	for _, k := range store.Policies {
+		mux.HandleFunc("GET /"+k, s.policyPage(k))
+	}
+}
+
+// ---------- Mijn gegevens downloaden ----------
+
+func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	x, err := s.st.MyData(r.Context(), m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	day := time.Now().Format("2006-01-02")
+	o := startZip(w, "akkoord-mijn-gegevens-"+day+".zip")
+	o.bytes("README.txt", []byte(fmt.Sprintf(myReadme, day)))
+	songs := x.Docs["songs"].([]map[string]any)
+	titles := map[int64]string{}
+	for _, sg := range songs {
+		id, _ := sg["song"].(int64)
+		t, _ := sg["title"].(string)
+		titles[id] = t
+	}
+	paths := s.revisionFiles(r, o, 0, m.Account, func(b store.RevBody) string {
+		return fmt.Sprintf("liedjes/%s/%s-%d/%d.txt", zipName(b.Band, 40), zipName(titles[b.Song], 60), b.Song, b.ID)
+	})
+	for _, sg := range songs {
+		id, _ := sg["revision"].(int64)
+		sg["file"] = paths[id]
+	}
+	s.copyFiles(o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
+	s.copyFiles(o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
+	for _, a := range x.Avatars {
+		ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[a.Mime]
+		o.bytes("profiel/foto-"+zipName(a.Band, 40)+"."+ext, a.Bytes)
+	}
+	o.json("account.json", map[string]any{
+		"format": "akkoord-mijn-gegevens", "version": 1, "exported_at": time.Now().Unix(),
+		"account": first(x.Docs["account"]), "settings": first(x.Docs["settings"]),
+		"passkeys": x.Docs["passkeys"], "devices": x.Docs["devices"],
+	})
+	o.json("bands.json", x.Docs["memberships"])
+	o.json("liedjes.json", songs)
+	o.json("berichten.json", x.Docs["messages"])
+	o.json("beschikbaarheid.json", x.Docs["availability"])
+	o.json("collecties.json", x.Docs["collecties"])
+	o.json("opnames.json", x.Docs["recordings"])
+	o.json("fotos-en-videos.json", x.Docs["media"])
+	if err := o.close(); err != nil {
+		slog.Error("my export", "account", m.Account, "err", err)
+	}
+}
+
+const myReadme = `Akkoord: mijn gegevens (%s)
+
+Alles wat deze server over jou bewaart en wat jij zelf maakte. Wat de band
+samen maakte en jij niet schreef, zit hier niet in (vraag een lid om de
+bandexport). Privé-opnames van anderen zitten er nooit in.
+
+  account.json         je account: sinds wanneer, gebruikersnaam (geen
+                       wachtwoord), of er een herstelcode is, je passkeys
+                       (alleen naam en datums), je apparaten (alleen het
+                       soort browser en datums) en je instellingen.
+  bands.json           je bands: naam, soort (lid, invaller, aanhang),
+                       instrument, rollen, wanneer je erbij kwam of wegging.
+  liedjes.json         elke versie van een liedje die jij opsloeg, met het
+                       bestand onder liedjes/<band>/<titel>/<versie>.txt.
+  berichten.json       de berichten die jij schreef in Overleg.
+  beschikbaarheid.json je antwoorden in de planner (kan, misschien, niet).
+  collecties.json      je eigen grepencollecties.
+  opnames.json         je eigen opnames (ook privé), met de originelen
+                       onder opnames/.
+  fotos-en-videos.json je eigen foto's en video's, originelen onder
+                       fotos-en-videos/.
+  profiel/             je profielfoto per band.
+
+Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-
+adressen, wachtwoorden (alleen een hash, die niet meegaat) en sleutels.
+`
+
+// ---------- Account verwijderen ----------
+
+func (s *server) deleteCheck(w http.ResponseWriter, r *http.Request) {
+	last, err := s.st.LastLidBands(r.Context(), member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"last_lid": last, "fresh": s.st.Fresh(r.Context(), member(r).Account, sessionToken(r))})
+}
+
+// deleteAccount: a fresh sign-in, the typed word, and for a band where this
+// is the last lid an explicit orphan_ok (the band becomes read-only).
+func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Confirm  string `json:"confirm"`
+		OrphanOK bool   `json:"orphan_ok"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if strings.ToLower(strings.TrimSpace(req.Confirm)) != "verwijderen" {
+		writeErr(w, http.StatusBadRequest, `type "verwijderen" to confirm`)
+		return
+	}
+	if !s.fresh(w, r) {
+		return
+	}
+	m := member(r)
+	d, err := s.st.DeleteAccount(r.Context(), m.Account, m.DisplayName, req.OrphanOK)
+	if errors.Is(err, store.ErrLastLidBands) {
+		last, _ := s.st.LastLidBands(r.Context(), m.Account)
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_lid": last})
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	clearSession(w, r)
+	s.hub.disconnectAccount(m.Account)
+	bands := map[int64]bool{}
+	for id, ws := range d.Members {
+		s.hub.disconnect(id)
+		bands[ws] = true
+	}
+	for ws := range bands {
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "members"})
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "band"})
+	}
+	s.adminChanged()
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "bands": len(bands)})
+}
+
+// ---------- Probleem melden ----------
+
+var (
+	reBand   = regexp.MustCompile(`/b/[a-z0-9-]+`)
+	reQuoted = regexp.MustCompile(`"[^"]{12,}"|'[^']{12,}'|“[^”]{12,}”|‘[^’]{12,}’`)
+	reDigits = regexp.MustCompile(`\d{2,}`)
+	reQuery  = regexp.MustCompile(`\?[^\s)]*`)
+	reScreen = regexp.MustCompile(`^\d{2,5}×\d{2,5}(@\d(\.\d+)?x)?$`)
+)
+
+// redactRoute keeps the shape of a page path: the band and every segment
+// with a digit (ids, nights, tokens) become "…", the query and hash go.
+func redactRoute(p string) string {
+	p, _, _ = strings.Cut(p, "?")
+	p, _, _ = strings.Cut(p, "#")
+	p = reBand.ReplaceAllString(p, "/b/…")
+	seg := strings.Split(p, "/")
+	for i, x := range seg {
+		if strings.ContainsAny(x, "0123456789") || len(x) > 24 {
+			seg[i] = "…"
+		}
+	}
+	p = strings.Join(seg, "/")
+	if len(p) > 120 {
+		p = p[:120]
+	}
+	return p
+}
+
+// redactError keeps an error's kind and place, not its data: quoted text
+// (it could be lyrics or a message), numbers, bands and queries go.
+func redactError(e string) string {
+	e = strings.Join(strings.Fields(e), " ")
+	e = reQuoted.ReplaceAllString(e, `"…"`)
+	e = reBand.ReplaceAllString(e, "/b/…")
+	e = reQuery.ReplaceAllString(e, "")
+	e = reDigits.ReplaceAllString(e, "#")
+	if r := []rune(e); len(r) > 240 {
+		e = string(r[:240]) + "…"
+	}
+	return e
+}
+
+func (s *server) reportProblem(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Note   string   `json:"note"`
+		Route  string   `json:"route"`
+		Screen string   `json:"screen"`
+		Errors []string `json:"errors"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	note, ok := cleanText(req.Note, 2000)
+	if !ok || strings.TrimSpace(note) == "" {
+		writeErr(w, http.StatusBadRequest, "note must be 1–2000 characters")
+		return
+	}
+	m := member(r)
+	if s.st.ProblemsToday(r.Context(), m.Account) >= 5 {
+		writeErr(w, http.StatusTooManyRequests, "five reports a day")
+		return
+	}
+	p := store.Problem{Name: m.DisplayName, Note: strings.TrimSpace(note), Route: redactRoute(req.Route), Version: appVersion(), Browser: deviceLabel(r.UserAgent())}
+	if reScreen.MatchString(req.Screen) {
+		p.Screen = req.Screen
+	}
+	var errs []string
+	for i, e := range req.Errors {
+		if i >= 10 {
+			break
+		}
+		if e = redactError(e); e != "" {
+			errs = append(errs, e)
+		}
+	}
+	p.Errors = strings.Join(errs, "\n")
+	id, err := s.st.AddProblem(r.Context(), m.Account, p)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.adminChanged()
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "route": p.Route, "errors": errs})
+}
+
+func (s *server) adminProblems(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.Problems(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) adminProblem(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Done *bool `json:"done"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Done == nil {
+		writeErr(w, http.StatusBadRequest, "missing done")
+		return
+	}
+	s.done(w, s.st.SetProblemDone(r.Context(), s.actor(r), id, *req.Done))
+}
+
+// ---------- policy texts (the pages: policy.go) ----------
+
+func (s *server) adminPolicies(w http.ResponseWriter, r *http.Request) {
+	out := []map[string]any{}
+	for _, k := range store.Policies {
+		text, at := s.st.PolicyText(r.Context(), k)
+		out = append(out, map[string]any{"key": k, "title": policyTitles[k], "text": text, "updated": at, "template": policyTemplate(k)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) adminPolicy(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	text, ok := cleanText(req.Text, 30000)
+	if !ok && strings.TrimSpace(req.Text) != "" {
+		writeErr(w, http.StatusBadRequest, "text must be at most 30000 characters")
+		return
+	}
+	s.done(w, s.st.SetPolicy(r.Context(), s.actor(r), r.PathValue("key"), strings.TrimSpace(text)))
+}
+
+// ---------- server health ----------
+
+// Version is stamped at build time (-ldflags "-X …/server.Version=…");
+// without it the VCS revision Go records is used.
+var Version = ""
+
+var started = time.Now()
+
+func appVersion() string {
+	if Version != "" {
+		return Version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		rev, dirty := "", false
+		for _, kv := range bi.Settings {
+			switch kv.Key {
+			case "vcs.revision":
+				rev = kv.Value
+			case "vcs.modified":
+				dirty = kv.Value == "true"
+			}
+		}
+		if len(rev) > 12 {
+			rev = rev[:12]
+		}
+		if rev != "" {
+			if dirty {
+				rev += "+"
+			}
+			return rev
+		}
+	}
+	return "dev"
+}
+
+// WithBackupStamp: a file the operator's backup job touches after each
+// successful run (Litestream snapshot, rsync of recordings and media). Its
+// age shows in /beheer → Server; older than backupStale is a warning.
+func WithBackupStamp(path string) Option {
+	return func(s *server) { s.backupStamp = path }
+}
+
+const backupStale = 36 * time.Hour
+
+func dirBytes(dir string) (n int64) {
+	if dir == "" {
+		return 0
+	}
+	filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+func fileBytes(p string) int64 {
+	if fi, err := os.Stat(p); err == nil {
+		return fi.Size()
+	}
+	return 0
+}
+
+type diskInfo struct {
+	Path  string `json:"path,omitempty"`
+	Bytes int64  `json:"bytes"`
+	Free  int64  `json:"free,omitempty"` // 0: unknown
+}
+
+func freeOf(dir string) int64 {
+	if dir == "" {
+		return 0
+	}
+	if n, ok := diskFree(dir); ok {
+		return int64(n)
+	}
+	return 0
+}
+
+func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	dbFile := s.st.DBFile(ctx)
+	db := diskInfo{Path: filepath.Base(dbFile), Bytes: s.st.DBBytes(ctx)}
+	if dbFile != "" {
+		db.Bytes = fileBytes(dbFile) + fileBytes(dbFile+"-wal")
+		db.Free = freeOf(filepath.Dir(dbFile))
+	}
+	rec := diskInfo{Path: filepath.Base(s.recDir), Bytes: dirBytes(s.recDir), Free: freeOf(s.recDir)}
+	med := diskInfo{}
+	if lm, ok := s.media.(localMedia); ok {
+		med = diskInfo{Path: filepath.Base(lm.dir), Bytes: dirBytes(lm.dir), Free: freeOf(lm.dir)}
+	}
+	usage, err := s.st.Usage(ctx)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	backup := map[string]any{"configured": s.backupStamp != "", "stale_after": int64(backupStale.Seconds())}
+	if s.backupStamp != "" {
+		if fi, err := os.Stat(s.backupStamp); err == nil {
+			age := time.Since(fi.ModTime())
+			backup["at"], backup["age"], backup["stale"] = fi.ModTime().Unix(), int64(age.Seconds()), age > backupStale
+		} else {
+			backup["stale"], backup["missing"] = true, true
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version": appVersion(), "go": strings.TrimPrefix(goVersion(), "go"), "started": started.Unix(), "uptime": int64(time.Since(started).Seconds()),
+		"db": db, "recordings": rec, "media": med, "bands": usage, "backup": backup,
+		"open_problems": s.st.OpenProblems(ctx), "ffmpeg": s.ffEnabled(),
+	})
+}
+
+func goVersion() string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		return bi.GoVersion
+	}
+	return ""
+}

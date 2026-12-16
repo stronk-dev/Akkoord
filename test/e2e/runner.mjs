@@ -60,6 +60,8 @@ const JOBS = {
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // A backup stamp file (the script ages it) for the Server panel; Bas becomes admin by the CLI.
+  datarights:     { est: 30,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.db + '.stamp', c.bin, c.db] },
   // Stops this server (SERVER_PID) and starts its own on the same address and data.
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
 };

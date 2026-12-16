@@ -70,33 +70,33 @@ test/e2e/menus.mjs              bands
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
-web/src/app/login.ts            band bands signin admin
+web/src/app/login.ts            band bands signin admin datarights
 web/src/app/passkey.ts          signin
 web/src/app/qr.ts               signin bands
 web/src/app/security.ts         signin bands admin
 web/src/app/pow.ts              admin bands
 web/src/app/aanvraag.ts         admin bands
-web/src/app/account.ts          bands signin admin band
+web/src/app/account.ts          bands signin admin band datarights
 web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin
-web/src/app/ik.ts               band bands offline embed signin admin
+web/src/app/band.ts             band bands tiers social played admin signin datarights
+web/src/app/ik.ts               band bands offline embed signin admin datarights
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin
+web/src/app/beheer.ts           admin datarights
 web/src/app/tiers.ts            tiers
 internal/server/account.go      bands signin admin band
-internal/store/account.go       bands signin admin band
+internal/store/account.go       bands signin admin band datarights
 internal/store/accounts.go      bands signin admin band
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage
-internal/server/admin.go        admin
-internal/store/admin.go         admin
+internal/server/admin.go        admin datarights
+internal/store/admin.go         admin datarights
 internal/server/bandprofile.go  social bands admin band
 internal/store/bandprofile.go   social bands admin band
 internal/server/bandrequests.go admin bands
@@ -108,11 +108,17 @@ internal/store/links.go         band bands signin
 internal/store/invites.go       band bands signin admin
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage
+internal/server/tiers.go        tiers social band nightpage datarights
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
+# Data rights and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
+web/src/app/datarights.ts       datarights admin signin bands band
+internal/server/datarights.go   datarights admin
+internal/server/export.go       datarights
+internal/server/policy.go       datarights
+internal/store/datarights.go    datarights admin
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks

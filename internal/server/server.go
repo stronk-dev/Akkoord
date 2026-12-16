@@ -53,6 +53,8 @@ type server struct {
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
+	// data rights and health (datarights.go): the file the backup job touches
+	backupStamp string
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -219,6 +221,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.reclaimRoutes(mux, limits)
 	s.adminRoutes(mux, limits)
 	s.requestRoutes(mux, limits)
+	s.dataRoutes(mux)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}

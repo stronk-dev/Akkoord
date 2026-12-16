@@ -10,6 +10,7 @@ import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice } from './login.ts';
 import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
+import { drawDataRights } from './datarights.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account extends Acc { devices: Device[] }
@@ -45,6 +46,7 @@ const accountHtml = `<h2>Account</h2>
   <div id="devMsg" class="msgbox" role="status" hidden></div>
   ${'' /* linking: bands.ts */}<div id="aLinkBox"></div>
   <div id="aMergeBox"></div>
+  <div id="aData"></div>
   <h3>Uitloggen</h3>
   <p class="small">De bandcollecties gaan van dit apparaat; je eigen spullen en instellingen blijven.</p>
   <div class="row"><button data-b="out">${icon('logout')} Uitloggen op dit apparaat</button></div>`;
@@ -63,6 +65,7 @@ export async function showAccount() {
   refreshAccount();
   refreshAccess();
   drawAdminBox();
+  drawDataRights();
   const r = await api<Member[]>('GET', '/api/members');
   if (r.ok && app.me?.id === me.id) { members = r.j; if (!document.querySelector('#bMerge select:focus, #bMerge input:focus') && !$('mergeResult')?.childElementCount) $('aMergeBox').innerHTML = mergeHtml(me.id) }
 }

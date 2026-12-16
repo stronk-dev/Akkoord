@@ -59,6 +59,8 @@ var personalRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen", "POST /api/reclaims/{id}/cancel",
+	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
+	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -91,6 +93,7 @@ var lidOnly = []string{
 	"PUT /api/spaces/{id}/items/{item}/copyable",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
+	"GET /api/band/export", // the whole band's songs, recordings and photos in one zip (export.go)
 }
 
 var (

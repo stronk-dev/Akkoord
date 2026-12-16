@@ -12,6 +12,7 @@ import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
 import { serverPasskeys, FORGOT, when, type Reclaim } from './security.ts';
 import { requestLink } from './aanvraag.ts';
+import { policyLinks } from './datarights.ts';
 
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTWXYZ'; // invite.PairAlphabet
 /** The canonical pairing code in what someone typed (K7QM3XPA), or ''. Same rules as the server. */
@@ -106,6 +107,7 @@ function drawForm() {
           <p class="small">Wachtwoord vergeten? ${FORGOT}</p></form></details></div>
     <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button><button type="button" data-l="later">Niet nu</button></div>
     ${requestLink()}
+    <p id="loginLegal">${policyLinks()}</p>
   </div>`;
   passkeyWays();
 }
