@@ -20,7 +20,7 @@ export const commitmentLabel = (e: Commitment) => e.source === 'scene'
   : e.source === 'invaller' ? 'Invallen · ' + e.kind : e.kind;
 
 interface Destination {
-  kind: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
+  kind: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
   one_lid?: boolean; space?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
 }
 export function noticePath(n: Destination): string {
@@ -33,6 +33,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'approval') return (n.one_lid ? '/band/instellingen' : '/band/leden') + request;
   if (n.kind === 'connect') return '/scene/bands';
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;
+  if (n.kind === 'judge' && n.night) return '/opnames/sessie/' + encodeURIComponent(n.night) + '?beoordelen=1';
   if (n.kind === 'takes' && n.batch) return '/opnames/sessie/' + n.batch;
   if (n.kind === 'comment' && n.recording) return '/opnames/' + n.recording + (n.t != null ? '?t=' + n.t : '');
   if (n.conv) return '/overleg/' + n.conv + (n.message ? '#m' + n.message : '');

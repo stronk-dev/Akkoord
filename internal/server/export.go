@@ -210,6 +210,11 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	judge, err := s.st.Judge(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	var agreement any // the accepted Bandafspraken
 	agreed := ""
 	if ag, err := s.st.AgreementsOf(r.Context(), m); err == nil && ag.Current != nil {
@@ -259,7 +264,8 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 		"band": first(x.Docs["band"]), "members": x.Docs["members"], "songs": songs, "revisions": x.Docs["revisions"],
 		"setlists": x.Docs["setlists"], "events": x.Docs["events"], "played": x.Docs["played"],
 		"recordings": x.Docs["recordings"], "recording_revisions": x.Docs["recording_revisions"], "media": x.Docs["media"],
-		"agreement": agreement, "resting": s.st.Resting(r.Context(), m.Workspace.ID),
+		"take_ratings": judge.Takes,
+		"agreement":    agreement, "resting": s.st.Resting(r.Context(), m.Workspace.ID),
 	})
 	if err := o.close(); err != nil {
 		slog.Error("band export", "band", m.Workspace.ID, "err", err)
@@ -280,8 +286,9 @@ verhuizen naar een andere server.
 
   index.json           alles op een rij: de band, de leden (namen, soort,
                        rollen), liedjes, versies, setlijsten, de planner
-                       (events), wat er gespeeld is (played), opnames en
-                       foto's/video's, met bij elk item het bestand hier.
+                       (events), wat er gespeeld is (played), opnames,
+                       beoordelingen per take en foto's/video's, met de
+                       bijbehorende bestanden.
   liedjes/<titel>.txt  de huidige tekst van elk liedje, met akkoorden in het
                        Akkoord-formaat ([Sectie], akkoorden boven de tekst).
   liedjes/<titel>/versies/<nummer>.txt

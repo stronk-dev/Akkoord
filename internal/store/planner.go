@@ -860,7 +860,8 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 			ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
 		`INSERT OR IGNORE INTO conversation_members(conversation_id, member_id) SELECT conversation_id, ?2 FROM conversation_members WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO message_reactions(message_id, member_id, reaction, at) SELECT message_id, ?2, reaction, at FROM message_reactions WHERE member_id = ?1`,
-		`UPDATE notices SET member_id = ?2 WHERE member_id = ?1`,
+		// Both memberships may already have the same nightly judge invitation.
+		`UPDATE OR IGNORE notices SET member_id = ?2 WHERE member_id = ?1`,
 		`UPDATE notices SET by_member = ?2 WHERE by_member = ?1`,
 		`UPDATE space_bands SET accepted_by = ?2 WHERE accepted_by = ?1`,
 		`UPDATE space_items SET shared_by = ?2 WHERE shared_by = ?1`,
@@ -870,6 +871,12 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE recordings SET uploaded_by = ?2 WHERE uploaded_by = ?1`,
 		`INSERT OR IGNORE INTO recording_takes(member_id, song_id, workspace_id, recording_id, chapter, updated_at)
 			SELECT ?2, song_id, workspace_id, recording_id, chapter, updated_at FROM recording_takes WHERE member_id = ?1`,
+		// Keep the survivor's complete voting history where both judged a
+		// take, otherwise move the other member's history as one unit.
+		`UPDATE take_ratings SET member_id = ?2 WHERE member_id = ?1
+		 AND take_key NOT IN (SELECT take_key FROM take_ratings WHERE member_id = ?2)`,
+		`UPDATE OR IGNORE judge_progress SET member_id = ?2 WHERE member_id = ?1`,
+		`UPDATE song_refs SET set_by = ?2 WHERE set_by = ?1`,
 		`INSERT OR IGNORE INTO recording_helpers(recording_id, member_id, added_at)
 			SELECT recording_id, ?2, added_at FROM recording_helpers h WHERE member_id = ?1
 			AND NOT EXISTS (SELECT 1 FROM recordings r WHERE r.id = h.recording_id AND r.uploaded_by = ?2)`,

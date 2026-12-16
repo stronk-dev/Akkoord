@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMark, removeMark, keepMarksInside, splitMarks, allMarks, stepMark, snapPoints, snap, loopRange, loopTarget, orderTakes, orderSongTakes, votesByTake, MAX_MARKS } from './recmarks.ts';
+import { rankTakes, addMark, removeMark, keepMarksInside, splitMarks, allMarks, stepMark, snapPoints, snap, loopRange, loopTarget, orderTakes, orderSongTakes, votesByTake, MAX_MARKS } from './recmarks.ts';
 
 const ch = (start: number, end: number, marks?: { t: number; label: string }[]) => ({ start, end, title: 'x', id: 'a' + start, marks });
 
@@ -86,4 +86,22 @@ test('song panel order: the reference, then favourites, then newest first', () =
   assert.deepEqual(orderSongTakes(takes, votes, 1).map(t => t.recording), [1, 2, 4, 3, 5]);
   assert.deepEqual(orderSongTakes(takes, []).map(t => t.recording), [4, 3, 2, 1, 5]);
   assert.deepEqual(orderSongTakes(takes, votes, 2).map(t => t.recording), [2, 4, 3, 1, 5]);
+});
+
+test('take ratings: prefer publication, reference survives rejection, tie stays, then favourites and newest', () => {
+  const rows = [
+    // source and its published replacement
+    [1, 8, 3, 0, 0], [8, 8, 3, 0, 0],
+    [2, 2, 0, 0, 2], [3, 3, 0, 1, 2], [4, 4, 1, 0, 1],
+    [5, 5, 0, 0, 0], [6, 6, 0, 0, 0], [7, 7, 0, 0, 0],
+  ];
+  const describe = ([recording, id, good, ok, bad]: number[]) => ({
+    recording, day: recording === 6 ? '2026-03-02' : '2026-03-01',
+    favourites: recording === 4 ? 1 : 0,
+    tally: { key: String(id), recording: id, good, ok, bad, reference: id === 2 }
+  });
+  const result = rankTakes(rows, describe);
+  assert.equal(result.hidden, 1);
+  assert.deepEqual(result.items.map(r => r[0]), [2,8,4,6,7,5]);
+  assert.deepEqual(rankTakes(rows.reverse(), describe, true).items.map(r => r[0]), [2,8,4,6,7,5,3]);
 });
