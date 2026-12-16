@@ -2,6 +2,7 @@
 //   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts)
 //   /band/leden              Leden             members with roles, invite, approvals, remove
 //   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links
+//   /band/pot                Pot               the band's money as a ledger (pot.ts; lid and invaller)
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
 // Slots for the band directory (city, style, "vindbaar in de bandgids") are
 // marked data-slot. Membership tiers (Lid / Invaller / Aanhang, store/tiers.go):
@@ -20,10 +21,11 @@ import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
+import { showPot } from './pot.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number }
-export type BandTab = 'profiel' | 'leden' | 'instellingen';
+export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot';
 
 let members: Member[] = [];
 let band: Band | null = null;
@@ -38,8 +40,9 @@ export async function showBand(t: BandTab | 'statistiek' | 'rechten' = 'profiel'
   if (t === 'rechten') { await showRights($('vBand')); return }
   hideStats($('vBand')); hideRights();
   tab = t;
-  document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : 'Band') + ' · Akkoord';
+  document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : t === 'pot' ? 'Pot' : 'Band') + ' · Akkoord';
   draw();
+  if (t === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
   await load();
   if (t === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
 }
@@ -122,6 +125,7 @@ function header(me: NonNullable<typeof app.me>) {
     <nav class="tabs" id="bTabs" aria-label="Band">
       <a href="/band" data-tab="profiel">${icon('users')} Profiel</a>
       <a href="/band/leden" data-tab="leden">Leden<span class="tabn" id="bReqN" hidden></span></a>
+      ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">Pot</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen">${icon('sliders')} Bandinstellingen</a>
     </nav>`;
 }
@@ -190,7 +194,7 @@ function draw() {
   }
   if (root.dataset.member !== String(me.id)) {
     root.dataset.member = String(me.id);
-    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div>`;
+    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div>`;
     initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
@@ -201,7 +205,8 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['leden', 'bLeden'], ['instellingen', 'bConf'], ['pot', 'bPot']]) $(id).hidden = k !== tab;
+  if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   if (open()) {
     refreshAccess();

@@ -95,7 +95,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/rechten", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/aanvragen"} {
+	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/pot", "/band/rechten", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/aanvragen"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -187,6 +187,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/events/{id}/state", s.auth(s.putEventState))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
+	s.potRoutes(mux) // pot.go: the band pot, shared costs, shared rooms
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/played", s.auth(s.listPlayed))
 	mux.Handle("POST /api/played", s.auth(s.createPlayed))

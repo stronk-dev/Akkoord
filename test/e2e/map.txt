@@ -91,7 +91,7 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin trust profile rights
+web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot
 web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
@@ -126,7 +126,7 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
@@ -272,7 +272,7 @@ web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
 internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam
-internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam
+internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin trust jam pleinen
@@ -305,3 +305,13 @@ web/src/app/scene.ts            jam
 internal/server/social.go       jam
 internal/store/social.go        jam
 internal/store/lineup.go        jam
+
+# ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------
+internal/pot/**                 pot
+internal/server/pot.go          pot
+internal/store/pot.go           pot
+internal/store/sharedcost.go    pot
+internal/store/rooms.go         pot
+web/src/app/pot.ts              pot
+web/src/app/potrooms.ts         pot
+web/src/app/potmoney.ts         pot

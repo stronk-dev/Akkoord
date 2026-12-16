@@ -108,6 +108,12 @@ var lidOnly = []string{
 	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
+	// The pot (pot.go): an invaller only reads their own lines (store.PotView)
+	// and books room slots; money is a lid's call.
+	"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",
+	"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
+	"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
+	"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 	"PUT /api/members/{id}/minor", // "jonger dan 16" (trust.go)
 }
