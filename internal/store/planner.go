@@ -834,6 +834,12 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		// Photos and videos (their tray too) and the clock nudges.
 		`UPDATE media SET client_key = '' WHERE uploader_id = ?1 AND client_key IN (SELECT client_key FROM media WHERE uploader_id = ?2)`,
 		`UPDATE media SET uploader_id = ?2 WHERE uploader_id = ?1`,
+		// The pot: lines and shares move over (one share per entry).
+		`UPDATE pot_entries SET holder = ?2 WHERE holder = ?1`,
+		`UPDATE pot_entries SET to_member = ?2 WHERE to_member = ?1`,
+		`UPDATE pot_entries SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE OR IGNORE pot_shares SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM pot_shares WHERE member_id = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {
