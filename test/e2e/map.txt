@@ -244,9 +244,9 @@ internal/server/gig.go          gig availability
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
-internal/store/judge.go         judge
-internal/server/judge.go        judge
-web/src/app/judge.ts            judge
+internal/store/judge.go         judge playerfull
+internal/server/judge.go        judge playerfull
+web/src/app/judge.ts            judge playerfull
 internal/server/export.go       recchanges
 internal/store/datarights.go    recchanges
 web/src/app/recchanges.ts       recchanges
@@ -284,7 +284,7 @@ web/src/app/recordings.ts       capture
 web/src/app/recrecord.ts        capture
 web/src/app/recrecord.ts        recordings recnoff songrecs nightpage tracks
 web/src/app/recdecode.ts        recordings recedit recformats recnoff import songrecs nightpage
-web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player nightpage
+web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player playerfull nightpage
 web/src/app/recexport.ts        recordings recedit songrecs nightpage
 web/src/app/edition.ts          recordings recedit songrecs nightpage
 web/src/app/reccomments.ts      recordings songrecs nightpage

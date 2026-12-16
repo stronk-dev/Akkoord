@@ -25,7 +25,7 @@ try {
   const A = await page(BASE);
   const api = (path, body, method = body ? 'POST' : 'GET') => A.ev(`const r=await fetch('/api/'+${JSON.stringify(path)},{method:'${method}',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})});if(!r.ok)throw Error(await r.text());return r.json()`);
   const key = async k => {
-    const code = k === 'Escape' ? k : 'Key' + k.toUpperCase();
+    const code = k === 'Escape' ? k : (+k ? 'Digit' : 'Key') + k.toUpperCase();
     for (const type of ['rawKeyDown', 'keyUp']) await A.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: k === 'Escape' ? 27 : k.toUpperCase().charCodeAt(0) });
   };
   const button = name => A.click(`#recNow [data-n="${name}"]`);
@@ -39,6 +39,10 @@ try {
   const ready = await A.until(`const r=await (await fetch('/api/${rec}')).json();return r.state!=='uploading'&&(!${!!ff}||r.probed)&&r`, 30000);
   const chapters = [{ title: 'Noorderlicht', start: 0, end: 18, marks: [{ t: 8, label: 'Gitaar valt in' }] },
     { title: 'Lange lijnen', start: 22, end: 40 }, { title: 'Vuurwerk', start: 40, end: 60 }];
+  for (const chapter of chapters) {
+    const { id } = await api('songs', { body: `Title: ${chapter.title}\n\n[Intro]\nC G Am F\n` });
+    chapter.song = id;
+  }
   const saved = await api(rec, { ...meta, rev: ready.rev, chapters, skips: [{ start: 18, end: 22 }], norm: false, state: 'draft', duration: 60 }, 'PUT');
   const conv = await api(rec + '/conv', {});
   await api(`convs/${conv.id}/messages`, { text: 'Mooie overgang naar het refrein', at: 29 });
@@ -75,6 +79,7 @@ try {
   await advancing('one advancing native stream while analysing', true);
   await art('bars');
   check(await A.until(`return document.querySelectorAll('.pf-points button').length===2 && document.querySelector('#pfPanel').textContent.includes('Gitaar valt in') && document.querySelector('#pfPanel').textContent.includes('Mooie overgang')`), 'permitted timed comments and markers appear in the lane and sidebar');
+  check(!(await api('recordings/judge')).takes.length && !await A.ev(`return !!document.querySelector('#pfPanel [data-judge-key]')`), 'a private source with song links has no rating controls even for its uploader');
   for (const [w,h] of [[1440,900],[1366,768],[1920,1080],[820,1180],[390,844]]) {
     await A.size(w,h); await sleep(100);
     const fit = await A.ev(`const visible=e=>e.top>=0&&e.left>=0&&e.right<=innerWidth+1&&e.bottom<=innerHeight+1;
@@ -144,7 +149,9 @@ try {
   await advancing('fallback preserves playback', false, .75, false, .65);
   await A.type('#npVol .vc-r', '155');
   check(await A.until('return akListen.probe(recAudio).routed && akListen.state().limiter && !recAudio.paused'), 'intentional boost still uses the shared limiter');
+  await A.type('#npVol .vc-r', '100');
   await key('Escape');
+  const ratingKey = `document.querySelector('#pfPanel [data-judge-key]')?.dataset.judgeKey`;
   if (ff) {
     await api(rec + '/publish', { rev: saved.rev });
     const takes = await A.until(`const r=await (await fetch('/api/${rec}')).json();return r.published?.filter(p=>p.take).length===3`, 35000);
@@ -161,6 +168,78 @@ try {
     await key('Escape');
     await button('full');
     check(await A.ev(`return document.querySelector('[data-item="1"]').hasAttribute('aria-current') && !recAudio.paused`), 'the active queue entry survives reopening');
+    const first = await A.until(`return ${ratingKey}`);
+    check(first, 'the current band take has the real rating control');
+    const mode = await A.ev(`return document.querySelector('.pf-art').dataset.mode`);
+    await A.click('#pfPanel [data-judge-key]');
+    await A.until(`return !!document.querySelector('#judge[open] [data-jnote]')`);
+    await key('1');
+    check(await A.until(`return document.querySelector('#judge [data-jrate="1"]')?.getAttribute('aria-pressed')==='true'`), 'the rating shortcut saves Goed on the selected take');
+    await key('n');
+    await key('v'); await key('f');
+    check(await A.ev(`return playerFull.open && document.querySelector('.pf-art').dataset.mode==='${mode}' && document.activeElement.matches('#judge [data-jnote]')`), 'V and F never change the player while editing the note');
+    const note = 'Veel ruimte voor de tweede stem';
+    await A.type('#judge [data-jnote]', note);
+    await A.click('#judge [data-jpost]');
+    check(await A.until(`return document.querySelector('#pfPanel .jmine')?.textContent.includes('Goed') && document.querySelector('#pfPanel .jexcerpt')?.textContent.includes('${note}')`), 'the saved vote and band note update in the full-screen sidebar');
+    await key('Escape');
+    check(await A.until(`return playerFull.open && !document.querySelector('#judge[open]')`), 'Esc closes only the rating dialog');
+    const snapshot = await api('recordings/judge');
+    const rated = snapshot.takes.find(t => t.key === first);
+    check(rated.votes[0].note === note && !snapshot.takes.some(t => t.recording === id || t.aliases?.some(x => x.recording === id)), 'the shared ballot has no link to the private session');
+    check(await A.ev(`const r=await fetch('/api/recordings/judge',{credentials:'omit'});return !r.ok && !(await r.text()).includes('${note}')`), 'anonymous requests cannot get the band note');
+    const peaks = await A.until(`const r=await fetch('/api/recordings/${rated.recording}/peaks');return r.ok && (await r.json()).levels?.length`);
+    check(peaks && await A.until(`const c=document.querySelector('#recNow .np-wave canvas'), g=c.getContext('2d');
+      const data=g.getImageData(0,Math.floor(c.height*.43),c.width,1).data;
+      return data.filter((x,i)=>i%4===3 && x>140).length > c.width/5`),
+      'the summary-only queue item repaints actual amplitudes after the server peak index arrives', {peaks});
+    const moving = await A.until(`const c=document.querySelector('.pf-art');
+      const t=document.createElement('canvas');t.width=120;t.height=60;
+      const g=t.getContext('2d');g.drawImage(c,0,0,120,60);
+      return [...g.getImageData(0,0,120,28).data].some(v=>v>20)`, 2500);
+    check(moving, 'the oscilloscope shows actual audio after switching takes',
+      await A.ev(`return [recAudio.currentTime,akListen.probe(recAudio),recAudio.src,document.querySelector('.pf-art').dataset.mode]`));
+    await shot('rated');
+    await A.size(390,844);
+    await A.click('#playerFull [data-panel]');
+    check(await A.ev(`const b=document.querySelector('#pfPanel [data-judge-key]').getBoundingClientRect();return b.width>0 && b.right<=innerWidth && b.top>=0 && pfPanel.scrollWidth<=pfPanel.clientWidth+1`), 'the phone sheet keeps the rating controls in bounds');
+    await shot('rated-phone');
+    await A.click('#pfPanel [data-item="0"]');
+    check(await A.until(`return pfPanel.hidden && ${ratingKey} && ${ratingKey}!=='${first}' && !pfPanel.textContent.includes('${note}')`), 'changing take clears the previous note and selects the new ballot');
+    await A.size(1440,900);
+    await button('next');
+    check(await A.until(`return ${ratingKey}==='${first}' && pfPanel.textContent.includes('${note}')`), 'next returns to the note for that exact take');
+    const other = snapshot.takes.find(t => t.key !== first);
+    await api('recordings/refs', { song: rated.song, recording: rated.recording, chapter: rated.chapter }, 'PUT');
+    const set = await api('setlists', { name: 'Avond aan de kade', items: [{song:rated.song},{song:other.song}] });
+    await A.go('/setlijsten/' + set.id);
+    await A.until(`return !!document.querySelector('#lMain [data-a=listen]')`);
+    await A.click('#lMain [data-a=listen]');
+    await A.until('return !recMini.hidden && !recAudio.paused');
+    await A.click('#recMini [data-m=expand]'); await button('full');
+    check(await A.until(`return ${ratingKey}==='${first}' && document.querySelectorAll('#pfPanel [data-item]').length===2
+      && pfPanel.textContent.includes('${note}') && pfPanel.textContent.includes('Referentie-take van de band') && recAudio.src.includes('/recordings/${rated.recording}/')`),
+      'setlist Luisteren opens the exact rated reference and its queue');
+    await A.click('#pfPanel [data-item="1"]');
+    check(await A.until(`return ${ratingKey}==='${other.key}' && !pfPanel.textContent.includes('${note}') && recAudio.src.includes('/recordings/${other.recording}/')`), 'setlist selection changes audio and ballot together');
   }
+  // A full session has both real chapters and time between them. The
+  // recording is deliberately shared only after checking source privacy.
+  await api(rec + '/share', { band: true, rev: (await api(rec)).rev });
+  await A.go('/opnames/' + id);
+  await A.until(`return !!document.querySelector('#rPlay')`);
+  await A.click('#rPlay');
+  await A.until('return !recAudio.paused && recAudio.currentTime > 0');
+  await A.click('nav.rail a[href="/liedjes"]');
+  await A.until('return !recMini.hidden');
+  await A.click('#recMini [data-m=expand]'); await button('full');
+  await button('play');
+  await button('all');
+  const beforeGap = await A.until(`return ${ratingKey}`);
+  check(beforeGap, 'the first linked chapter of a shared session has its own ballot');
+  await A.ev('recAudio.currentTime=20');
+  check(await A.until(`return !${ratingKey} && !document.querySelector('.pf-song') && !document.querySelector('.pf-rating').textContent`), 'a gap in Alles afspelen clears the preceding ballot, note and song link');
+  await A.ev('recAudio.currentTime=25');
+  check(await A.until(`return ${ratingKey} && ${ratingKey}!=='${beforeGap}' && document.querySelector('.pf-song')?.href.endsWith('/liedjes/${chapters[1].song}')`), 'the next chapter shows only its own rating and song');
   finish();
 } catch (e) { finish(e) }

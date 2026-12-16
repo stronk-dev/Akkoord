@@ -3,8 +3,9 @@
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
-import { markAt, onLine, toV, type Line } from '../music/playline.ts';
-import { timedComments } from './reccomments.ts';
+import { markAt, onLine, toR, toV, type Line } from '../music/playline.ts';
+import { watchTimedComments } from './reccomments.ts';
+import { judged, loadJudge, ratingLine } from './judge.ts';
 import { visualizer } from './recvisual.ts';
 
 const narrow = matchMedia('(max-width: 980px)');
@@ -30,6 +31,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     </section>
     <aside id="pfPanel" aria-label="Wachtrij en details">
       <header><h2>Wachtrij</h2><button class="sm" data-fold aria-label="Wachtrij sluiten">${icon('x')}</button></header>
+      <div class="pf-rating" hidden></div>
       <div class="pf-queue"></div>
       <div class="pf-notes"></div>
     </aside>
@@ -42,9 +44,34 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   document.body.append(box);
   box.showModal();
   const art = visualizer(P.audioEl(), box);
-  let current = -1, index = -2;
-  let notes: Awaited<ReturnType<typeof timedComments>> = [];
-  let ticket = 0;
+  let current = -1, index = -2, activeChapter = -1;
+  let notes: { t: number; label: string }[] = [];
+  let stopComments: (() => void) | undefined;
+  const rating = get('.pf-rating');
+  let loaded = false;
+  function drawRating() {
+    const r = P.playing();
+    const chapter = r?.chapters[activeChapter];
+    // Never use the recording-wide lookup for an unmatched session chapter.
+    // An unlinked stretch must not inherit another performance's notes.
+    const take = loaded && r?.band && r.id === current
+      ? r.take ? judged(r.id) : chapter?.song && chapter.id ? judged(r.id, chapter.id) : undefined
+      : undefined;
+    const html = ratingLine(take);
+    rating.hidden = !html;
+    rating.innerHTML = html ? `<h3>Beoordeling · ${esc(take!.title)}</h3>${html}` : '';
+  }
+  function syncRatings() {
+    if (!box.open) return;
+    loaded = true;
+    drawRating();
+  }
+  function reload() {
+    if (!document.hidden) void loadJudge().then(syncRatings);
+  }
+  window.addEventListener('judgechange', syncRatings);
+  document.addEventListener('visibilitychange', reload);
+  reload();
   function show(visible: boolean, focus = false) {
     side.hidden = !visible;
     toggle.setAttribute('aria-expanded', String(visible));
@@ -81,11 +108,10 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     if (current !== r.id) {
       current = r.id;
       notes = [];
-      const stamp = ++ticket;
-      if (current > 0) void timedComments(current).then(rows => {
-        if (stamp !== ticket || P.playing()?.id !== current) return;
-        notes = rows;
-        moments(P.playing()!, P.line());
+      stopComments?.();
+      if (current > 0) stopComments = watchTimedComments(current, rows => {
+        const rec = P.playing();
+        if (rec?.id === current) { notes = rows; moments(rec, P.line()) }
       });
     }
     top.innerHTML = `<b>${context}${r.uploadedBy ? ' · ' + esc(r.uploadedBy) : ''}</b><nav>${links}</nav>`;
@@ -104,13 +130,19 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   }
   function position(r: P.PRec, line: Line, v: number) {
     const i = markAt(line, v);
-    if (index === i) return;
+    // markAt keeps the previous marker through a gap. Ratings and song
+    // links must stay within the actual chapter, even in Alles afspelen.
+    const ch = line.marks[i]?.ch, span = r.chapters[ch], time = toR(line, v);
+    const active = span && span.start <= time && time < span.end ? ch : -1;
+    if (index === i && activeChapter === active) return;
     index = i;
+    activeChapter = active;
+    drawRating();
     const q = P.queueState(), item = q.at >= 0 ? P.queueItems()[q.at + 1] : undefined;
     const text = line.marks[i + 1] ? chapter(r, line.marks[i + 1].ch) : item ? title(item) : '';
     next.textContent = text ? `Hierna · ${text}` : '';
     next.hidden = !text;
-    const song = line.marks[i] && r.chapters[line.marks[i].ch]?.song;
+    const song = r.chapters[activeChapter]?.song;
     const nav = get('.pf-context nav');
     nav.querySelector('.pf-song')?.remove();
     if (song && !nav.querySelector('a[href^="/liedjes/"]')) nav.insertAdjacentHTML('beforeend', `<a class="pf-song" data-np="go" href="/liedjes/${song}">${icon('note')} Liedje</a>`);
@@ -135,7 +167,9 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   return {
     refresh, position, back, cycle: art.next,
     close() {
-      ticket++;
+      stopComments?.();
+      window.removeEventListener('judgechange', syncRatings);
+      document.removeEventListener('visibilitychange', reload);
       narrow.removeEventListener('change', layout);
       art.close();
       box.close();
@@ -190,6 +224,11 @@ export const FULL_CSS = `
 #pfPanel{width:clamp(300px,26vw,480px);background:var(--card);border-left:1px solid var(--line);overflow:auto;overscroll-behavior:contain;padding:0 16px 16px}
 #pfPanel header{position:sticky;top:0;background:var(--card);padding:12px 0;display:flex;align-items:center;justify-content:space-between;z-index:1}
 #pfPanel h2{font-size:18px}
+#pfPanel .pf-rating{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow-wrap:anywhere}
+#pfPanel .pf-rating h3{margin:0 0 8px}
+#pfPanel .jline{padding:0;gap:8px}
+#pfPanel .jline button{min-height:44px}
+#pfPanel .jexcerpt{width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 #pfPanel [data-fold]{display:none}
 #pfPanel button:is([data-item],[data-seek]){width:100%;display:grid;align-items:center;grid-template-columns:20px 1fr auto;gap:8px;padding:12px 8px;white-space:normal;text-align:left;background:none;border-color:transparent;overflow-wrap:anywhere}
 #pfPanel small{color:var(--mut);font-size:12px;display:block;font-variant-numeric:tabular-nums}

@@ -16,11 +16,11 @@
 // work anywhere (space, ←/→, J/K/L, [ ], , .) and double-tap ±10 s on the
 // expanded waveform.
 
-import { $, esc, inspectorOpen } from './core.ts';
+import { $, api, esc, inspectorOpen } from './core.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
 import { toV, toR, markAt, type Line } from '../music/playline.ts';
-import { drawPeaks, onPeaks } from './recpeaks.ts';
+import { drawPeaks, levelsOf, onPeaks } from './recpeaks.ts';
 import { nightKey } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
@@ -154,6 +154,21 @@ function draw() {
 
 function syncMiniBtn() { document.querySelector('#recMini [data-m=expand]')?.setAttribute('aria-expanded', String(open)) }
 
+// Alles afspelen uses list summaries. On servers without multiresolution
+// peaks, load just the current item's stored overview when expanding it.
+const requested = new WeakSet<P.PRec>();
+async function queueOverview(r: P.PRec) {
+  if (requested.has(r) || r.id <= 0 || r.peaks?.length || P.queueState().at < 0) return;
+  requested.add(r);
+  if (await levelsOf(r.id)) return;
+  if (!open || P.playing() !== r) { requested.delete(r); return }
+  const res = await api<{ peaks?: number[] }>('GET', `/api/recordings/${r.id}`, undefined, true);
+  if (res.ok && res.j.peaks?.length && P.playing() === r) {
+    r.peaks = res.j.peaks;
+    drawWave();
+  } else if (!res.ok || P.playing() !== r) requested.delete(r);
+}
+
 /** The waveform of the line (static; the played part, head and loop are elements on top). */
 function drawWave() {
   const r = P.playing();
@@ -163,6 +178,7 @@ function drawWave() {
   const key = `${r.id}|${l.lo}|${l.hi}|${l.length}|${l.gaps.length}|${W}x${H}|${r.peaks?.length ?? 0}`;
   if (key === waveKey) return;
   waveKey = key;
+  void queueOverview(r);
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const g = cv.getContext('2d')!;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);

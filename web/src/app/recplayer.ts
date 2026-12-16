@@ -51,6 +51,7 @@ export interface PRec {
   recNorm?: boolean; // the recording is normalised (default on)
   normDb?: number; // the browser's normalising gain for the original file, dB
   uploadedBy?: string;
+  band?: boolean; // only band-visible performances can be rated
   pills?: string; // the take's context pills (takepills.ts), drawn under the title in the mini player
   take?: boolean; // a published take (its own timeline)
   song?: number; part?: string; event?: number; // for Nu speelt's links (the song, the sessie)
