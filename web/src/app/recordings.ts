@@ -21,7 +21,7 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, inspectorOpen, bp } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, dragWidth } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -40,7 +40,7 @@ import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '..
 import { onPeaks, levelFor, range as peakRange, envelope, forgetPeaks } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, type PillKind } from './takepills.ts';
-import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, LIB_CSS, type LibRow } from './reclib.ts';
+import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
 import * as L from '../music/levels.ts';
@@ -92,6 +92,9 @@ let takes: TakeVote[] = [];
 let refs: SongRef[] = [];
 let batchCur: Batch | null = null; // the sessie the main pane shows (/opnames/sessie/{id})
 let batchRecs: Rec[] = []; // its takes, in the order of the night
+let nightCur: Night | null = null; // the night the main pane shows (/opnames/sessie/{night})
+const LIB_OFF = 'akkoord.rec.liboff';
+let libOff = load(LIB_OFF, false); // the library hidden next to a recording or the editor
 let libStale = true; // the library needs the server again (something changed)
 let pendRecs: Rec[] = [];
 let libFor = ''; // the member the library was drawn for // interrupted uploads of this device (the upload form offers to continue them)
@@ -961,7 +964,7 @@ function batchHtml(b: Batch) {
 /** Open a sessie in the main pane: its takes come whole (to play them as a queue). */
 export async function openBatch(id: number, push = true) {
   if (!await flushRecording()) return;
-  newForm = null; cur = null; P.setViewing(0);
+  newForm = null; cur = null; nightCur = null; P.setViewing(0);
   const [g, l] = await Promise.all([api<Batch>('GET', `/api/sessies/${id}`), api<Rec[]>('GET', `/api/recordings?batch=${id}`)]);
   batchCur = g.ok ? g.j : null;
   batchRecs = batchCur && l.ok ? l.j : [];
@@ -969,9 +972,35 @@ export async function openBatch(id: number, push = true) {
     for (const r of batchRecs) { r.unread = false; patchRow(r.id, { unread: false }) }
     api('POST', `/api/sessies/${id}/seen`, undefined, true).then(() => { refreshRecBadge(); libChanged() });
   }
-  if (push) history.pushState(null, '', batchCur ? `/opnames/sessie/${id}` : '/opnames');
+  if (push) history.pushState(null, '', (batchCur ? `/opnames/sessie/${id}` : '/opnames') + libQS());
   document.title = `${batchCur ? 'Sessie ' + batchLabel(batchRecs[0]) : 'Opnames'} · Akkoord`;
   drawList(); drawMain();
+}
+/** A night next to the library (a grid card, /opnames/sessie/{night}): everything of that night the member sees. */
+export async function openNight(key: string, push = true) {
+  if (!await flushRecording()) return;
+  newForm = null; cur = null; batchCur = null; P.setViewing(0);
+  nightCur = await loadNight(key);
+  // Opening it reads its publications (as the sessie page does).
+  for (const b of nightCur?.g.batches ?? []) if (nightCur!.rows.some(r => r.batch === b.id && r.unread)) {
+    for (const r of nightCur!.rows) if (r.batch === b.id) { r.unread = false; patchRow(r.id, { unread: false }) }
+    api('POST', `/api/sessies/${b.id}/seen`, undefined, true).then(() => { refreshRecBadge(); libChanged() });
+  }
+  if (push) history.pushState(null, '', (nightCur ? `/opnames/sessie/${key}` : '/opnames') + libQS());
+  document.title = `${nightCur ? 'Sessie ' + nightTitle(nightCur.g) : 'Opnames'} · Akkoord`;
+  drawList(); drawMain();
+}
+/** Play recordings as a queue (Alles afspelen, ▶ on a take line). */
+async function playIds(ids: number[], start: number) {
+  if (!ids.length) return;
+  const q = P.queueState();
+  if (q.at >= 0 && q.items.join() === ids.join() && q.items[q.at] === ids[start]) { P.toggle(); drawMain(); return }
+  let all = await listCached();
+  if (ids.some(id => !all.some(r => r.id === id))) { listAt = 0; all = await listCached() }
+  const recs = ids.map(id => all.find(r => r.id === id)).filter((r): r is Rec => !!r && playable(r));
+  if (!recs.length) { toast('Niets om af te spelen.'); return }
+  P.playQueue(recs.map(toP), Math.max(0, recs.findIndex(r => r.id === ids[start])));
+  drawMain();
 }
 const canPublishSel = (r: Rec) => isMine(r) && !r.take && r.state !== 'uploading';
 const changedPubs = (r: Rec) => (r.published ?? []).filter(p => p.state === 'changed' && !r.chapters.find(c => c.id === p.chapter)?.omit).length;
@@ -1011,9 +1040,11 @@ const exRec = (r: Rec): ExRec => ({ id: r.id, name: takeLine(nameOf(r)), day: r.
 function drawMain() {
   const m = document.getElementById('rMain');
   if (!m) return;
-  $('vRec').classList.toggle('has-rec', !!(cur || newForm || batchCur));
+  $('vRec').classList.toggle('has-rec', !!(cur || newForm || batchCur || nightCur));
+  $('vRec').classList.toggle('lib-off', libOff);
   if (newForm) { m.innerHTML = formHtml(); fillFormEvents(); return }
   if (batchCur) { m.innerHTML = batchHtml(batchCur); return }
+  if (nightCur) { m.innerHTML = nightHtml(nightCur, P.isPlaying() ? P.playing()?.id ?? 0 : 0); return }
   if (!cur) { m.innerHTML = emptyHtml(); return }
   if (cur.state === 'uploading') { m.innerHTML = uploadingHtml(cur); const u = ups.get(cur.id); if (u) upProgress(u); anProgress(cur.id); return }
   m.innerHTML = playerHtml(cur);
@@ -1036,7 +1067,7 @@ async function flushRecording() {
 
 export async function openRec(id: number | null, push = true, t?: number, edit = false) {
   if (!await flushRecording()) return;
-  newForm = null; markFor = null; loopMode = false; batchCur = null;
+  newForm = null; markFor = null; loopMode = false; batchCur = null; nightCur = null;
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
   else {
@@ -1055,7 +1086,7 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
   resetHistory();
   if (cur) { markSeen(cur); jobsOf.delete(cur.id); repairEdges() }
   if (t !== undefined && Number.isFinite(t)) seek(t);
-  if (push) history.pushState(null, '', cur ? `/opnames/${cur.id}${editing ? '/bewerken' : ''}` : '/opnames');
+  if (push) history.pushState(null, '', (cur ? `/opnames/${cur.id}${editing ? '/bewerken' : ''}` : '/opnames') + libQS());
   document.title = `${cur ? takeLine(nameOf(cur)) : 'Opnames'}${editing ? ' bewerken' : ''} · Akkoord`;
   drawList(); drawMain();
   if (editing) showEditor(); else closeStudio();
@@ -1087,7 +1118,7 @@ function changeDay(day: string) {
 function enterEditor() {
   if (!cur || cur.state === 'uploading') return;
   editing = true;
-  history.pushState(null, '', `/opnames/${cur.id}/bewerken`);
+  history.pushState(null, '', `/opnames/${cur.id}/bewerken` + libQS());
   document.title = `${takeLine(nameOf(cur))} bewerken · Akkoord`;
   P.sync(toP(cur));
   showEditor();
@@ -1098,7 +1129,7 @@ export function leaveEditor(push = true) {
   editing = false;
   closeStudio();
   if (dirty) save();
-  if (cur) { P.sync(toP(cur)); if (push) history.pushState(null, '', `/opnames/${cur.id}`); document.title = `${takeLine(nameOf(cur))} · Akkoord` }
+  if (cur) { P.sync(toP(cur)); if (push) history.pushState(null, '', `/opnames/${cur.id}` + libQS()); document.title = `${takeLine(nameOf(cur))} · Akkoord` }
   drawList(); drawMain();
 }
 
@@ -1306,7 +1337,7 @@ function bind() {
   $('vRec').addEventListener('click', async e => {
     if (!(e.target as HTMLElement).closest('#rNew')) return;
     if (!await flushRecording()) return;
-    cur = null; batchCur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames'); void checkPend(); drawList(); drawMain();
+    cur = null; batchCur = null; nightCur = null; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
   const m = $('rMain');
@@ -1395,7 +1426,7 @@ async function resume(r: Rec, f: File) {
 }
 
 async function action(b: HTMLElement, a: string, i: number) {
-  if (a === 'cancel') { newForm = null; history.pushState(null, '', '/opnames'); drawMain(); return }
+  if (a === 'cancel') { newForm = null; history.pushState(null, '', '/opnames' + libQS()); drawMain(); return }
   if (a === 'record') { const meta = formMeta(); newForm = null; await recorderAction('start', meta); return }
   if (a?.startsWith('rec')) { await recorderAction(a, formMeta()); return }
   if ((a === 'ball' || a === 'bone') && batchCur) {
@@ -1780,14 +1811,16 @@ async function shareToSpace(anchor: HTMLElement, r: Rec) {
 }
 
 // ---------- view ----------
-export async function showRecordings(id: number | null, edit = false, batch = 0) {
+export async function showRecordings(id: number | null, edit = false, batch = 0, night = '') {
   if (!edit && editing) leaveEditor(false);
   await refresh();
   // The library: drawn once (and again for another member), fetched again when something changed.
   if (libFor !== owner()) { libFor = owner(); drawLibrary(); libStale = true }
   if (libStale) { libStale = false; void reloadLibrary(true) }
+  syncLibraryUrl();
   if (batch) { await openBatch(batch, false); return }
-  batchCur = null;
+  if (night) { await openNight(night, false); return }
+  batchCur = null; nightCur = null;
   const q = new URLSearchParams(location.search), t = q.get('t');
   if (id === null && !await flushRecording()) return;
   if (id === null && q.get('dag')) { cur = null; newForm = { day: q.get('dag')!, file: null }; void checkPend() }
@@ -1801,9 +1834,27 @@ export async function showRecordings(id: number | null, edit = false, batch = 0)
 const CSS = `${EDITION_CSS}
 #vRec{display:none}#vRec.active{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:0}
 #vRec.active>.recm{display:none}
-/* Open next to the library on wide screens (the detail gets the room), a page of its own below that. */
-@media (min-width:1101px){#vRec.active.has-rec{grid-template-columns:minmax(340px,34%) minmax(0,1fr)}#vRec.active.has-rec>.recm{display:block}#vRec.has-rec #rBack{display:none}}
-@media (max-width:1100px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
+#vRec{position:relative}#rLibShow,#vRec>.vgrip{display:none}
+/* Open next to the library on desktop and tablet: a divider sets the library's width (kept per device), the library can
+   hide (also next to the editor, which then opens in the detail column); a page of its own on a phone. */
+@media (min-width:701px){
+  #vRec.active.has-rec{grid-template-columns:min(var(--rlw,400px),calc(100% - 340px)) minmax(0,1fr)}#vRec.active.has-rec>.recm{display:block}#vRec.has-rec #rBack{display:none}
+  #vRec.has-rec:not(.lib-off)>.vgrip.at-rlw{display:block;left:calc(min(var(--rlw,400px),calc(100% - 340px)) - 5px)}
+  #vRec.active.has-rec.lib-off{grid-template-columns:minmax(0,1fr)}#vRec.has-rec.lib-off>.rlib{display:none}
+  #vRec.has-rec.lib-off>#rLibShow{display:inline-flex;position:absolute;left:4px;bottom:12px;z-index:6;min-height:34px;padding:0 8px;box-shadow:0 2px 10px #0003}
+  body.has-recedit #vRec.active>.recm{display:none}
+  #vRec>#recEd{position:relative;inset:auto;box-shadow:none;z-index:auto;grid-column:2;grid-row:1;min-height:0;min-width:0;height:100%}
+  #vRec>#recEd .re-top{flex-wrap:wrap;row-gap:4px}#vRec>#recEd .re-top button{flex:none}
+  #vRec>#recEd .re-name{flex:1 1 180px}#vRec>#recEd #reSrc{order:9;flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+  #vRec>#recEd{container-type:inline-size}
+  @container (max-width:760px){
+    #recEd .re-body{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;overflow:auto;overscroll-behavior:contain}#recEd .re-waves{min-height:auto}
+    #recEd .re-waves{grid-template-rows:auto auto auto}#recEd .re-mainwrap{height:min(46vh,420px)}
+    #recEd .re-side{border-left:0;border-top:1px solid var(--line);overflow:visible}
+  }
+  #vRec.lib-off>#recEd{grid-column:1}
+}
+@media (max-width:700px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
 .rbar .rfav .avs{margin-left:4px}
@@ -1948,18 +1999,22 @@ const studioHost = {
 export function initRecordings() {
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
+    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" data-tip="De bibliotheek weer tonen">${icon('sidebar')}</button>
     <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
   document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initLibrary($('rLib'), {
     open: r => openRow(r),
-    openBatch: id => { void openBatch(id) },
-    current: () => ({ id: cur?.id ?? 0, batch: batchCur?.id ?? 0 }),
+    openNight: k => { void openNight(k) },
+    archived: k => { listAt = 0; if (nightCur?.key === k) void openNight(k, false) },
+    edit: id => { void openRec(id, true, undefined, true) },
+    play: (ids, start) => { void playIds(ids, start) },
+    current: () => ({ id: cur?.id ?? 0, night: nightCur?.key ?? '' }),
     badge: r => badge(r),
     songs: () => songs, sets: () => sets, members: () => members,
     clock,
   });
   P.initPlayer();
-  P.onPlayer(e => { if (active() && mine()) tickUI(); if (e === 'state' && active() && batchCur) drawMain() });
+  P.onPlayer(e => { if (active() && mine()) tickUI(); if (e === 'state' && active() && (batchCur || nightCur)) drawMain() });
   initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
   initRecorder({
     opened: async (id: number) => { await refresh(); await openRec(id) },
@@ -1975,6 +2030,15 @@ export function initRecordings() {
     redraw: () => { drawList(); drawMain() },
   });
   initStudio(studioHost);
+  // The editor opens in the detail column, next to the library (a full window on a phone: recstudio.ts).
+  v.append($('recEd'));
+  // The divider between the library and what is open, as on Liedjes and Setlijsten (core.ts dragWidth); the library can hide.
+  dragWidth($('rLib'), '--rlw', 400, 260, 900, 'right', 'Sleep om de bibliotheek breder of smaller te maken', v);
+  const libShow = (off: boolean) => { libOff = off; store(LIB_OFF, off); v.classList.toggle('lib-off', off); dispatchEvent(new Event('resize')); if (!off) focusLibraryRow(cur?.id ?? 0) };
+  $('rLib').addEventListener('click', e => { if ((e.target as HTMLElement).closest('#rlHide')) libShow(true) });
+  $('rLibShow').onclick = () => libShow(false);
+  v.classList.toggle('lib-off', libOff);
+  $('rMain').addEventListener('click', e => { if (nightCur && (e.target as HTMLElement).closest('.rl-night, .rl-nbody')) sessionClick(e, { rows: () => nightCur?.rows ?? [] }) });
   const sb = document.createElement('button');
   sb.id = 'sRecBtn'; sb.hidden = true;
   sb.dataset.tip = 'De opnames van dit liedje: een tijdlijn van takes, de referentie van de band en A/B vergelijken';
@@ -1990,7 +2054,7 @@ export function initRecordings() {
     if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return;
     // The library: "/" searches; Esc closes what is open next to it (back to the list, on its row).
     if (e.key === '/' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); focusLibrarySearch(); return }
-    if (e.key === 'Escape' && (cur || batchCur || newForm) && !inspectorOpen() && !document.querySelector('.pop.ctx')) {
+    if (e.key === 'Escape' && (cur || batchCur || nightCur || newForm) && !inspectorOpen() && !document.querySelector('.pop.ctx')) {
       const id = cur?.id ?? 0; e.preventDefault(); newForm = null; void openRec(null).then(() => focusLibraryRow(id)); return;
     }
     if (t.closest('#rLib') || !cur || cur.state === 'uploading') return;
@@ -2014,7 +2078,7 @@ export function initRecordings() {
     if (identity && identity !== owner()) {
       clearTimeout(saveT); dirty = false; unresolved = null;
       for (const u of ups.values()) { u.failed = true; URL.revokeObjectURL(u.url) }
-      ups.clear(); list = []; cur = null; batchCur = null; libFor = ''; P.closePlayer(); closeStudio();
+      ups.clear(); list = []; cur = null; batchCur = null; nightCur = null; libFor = ''; P.closePlayer(); closeStudio();
       document.querySelectorAll<HTMLDialogElement>('.rec-decision').forEach(d => d.close());
       if (active()) { drawMain(); drawLibrary(); libFor = owner(); void reloadLibrary() }
     }
@@ -2058,6 +2122,7 @@ export function initRecordings() {
     if (cm) { if (active() && cur?.id === +cm[1]) await commentsChanged(+cm[1]); return }
     libChanged();
     if (!active()) return;
+    if (nightCur) { const k = nightCur.key; void loadNight(k).then(n => { if (nightCur?.key === k && n) { nightCur = n; if (!dirty) drawMain() } }) }
     if (batchCur) {
       const id = batchCur.id, [g, l] = await Promise.all([api<Batch>('GET', `/api/sessies/${id}`, undefined, true), api<Rec[]>('GET', `/api/recordings?batch=${id}`, undefined, true)]);
       if (batchCur?.id === id && g.ok && l.ok) { batchCur = g.j; batchRecs = l.j; if (!dirty) drawMain() }

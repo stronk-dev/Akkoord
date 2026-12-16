@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Recording is a session recording's metadata. The audio itself is a file
@@ -62,7 +61,7 @@ type Recording struct {
 	SourceRev     int64  `json:"-"`                  // its revision when last published; > 0 marks a take
 	SourceSpec    string `json:"-"`                  // what it was cut from (see server.takePlan)
 	Kept          bool   `json:"kept,omitempty"`     // "Bewaard"
-	Archived      bool   `json:"archived,omitempty"` // lists: old, not kept, no kept chapter
+	Archived      bool   `json:"archived,omitempty"` // lists: its night (session) was archived by hand
 	// Takes for the band (migration 0023).
 	Batch     int64 `json:"batch,omitempty"`     // the publish batch ("sessie") of a take
 	Faved     bool  `json:"faved,omitempty"`     // someone's favourite take
@@ -74,11 +73,6 @@ type Recording struct {
 	SongTitle string `json:"song_title,omitempty"`
 	Subtitle  string `json:"subtitle,omitempty"`
 }
-
-// ArchiveAfterDays: recordings older than this that nobody marked "Bewaard"
-// (the recording or one of its chapters), nobody made their favourite take
-// and that are no song's reference are listed in the archive.
-const ArchiveAfterDays = 182
 
 // VisibleTo reports whether member m may see this recording, ignoring its
 // parent (a condensed version follows its parent: see Store.CanSee).
@@ -170,21 +164,6 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	return r, err
 }
 
-// archived: older than ArchiveAfterDays (cutoff is that day as YYYY-MM-DD),
-// not kept, and no chapter kept either.
-func archived(r Recording, cutoff string) bool {
-	if r.Kept || r.Faved || r.Reference || r.State == "uploading" || r.Day >= cutoff {
-		return false
-	}
-	var chs []keepFlag
-	json.Unmarshal(r.Chapters, &chs)
-	return !slices.ContainsFunc(chs, func(c keepFlag) bool { return c.Keep })
-}
-
-type keepFlag struct {
-	Keep bool `json:"keep"`
-}
-
 // unreadSQL: shared with viewer ?2 (with the band since migration 0017, or
 // as a helper), by someone else, and not opened by the viewer yet.
 const unreadSQL = `(r.uploaded_by IS NOT ?2 AND r.state != 'uploading'
@@ -210,7 +189,11 @@ func (s *Store) recordings(ctx context.Context, ws, viewer, batch int64) ([]Reco
 		where = ` AND r.batch_id = ?3`
 		order = `coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 1e9), r.id`
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, `+unreadSQL+recFrom+`
+	if batch == 0 {
+		// An archived night's takes leave the band's lists, unless someone kept, favoured or referenced them.
+		where = ` AND NOT ` + shelvedSQL
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, `+unreadSQL+`, `+nightArchSQL+recFrom+`
 		WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND (r.state != 'uploading' OR r.uploaded_by = ?2) AND `+visibleSQL("?2")+where+`
 		ORDER BY `+order, ws, viewer, batch)
 	if err != nil {
@@ -218,15 +201,13 @@ func (s *Store) recordings(ctx context.Context, ws, viewer, batch int64) ([]Reco
 	}
 	defer rows.Close()
 	out := []Recording{}
-	cutoff := time.Now().AddDate(0, 0, -ArchiveAfterDays).Format("2006-01-02")
 	for rows.Next() {
-		var unread bool
-		r, err := scanRecording(rows, &unread)
+		var unread, arch bool
+		r, err := scanRecording(rows, &unread, &arch)
 		if err != nil {
 			return nil, err
 		}
-		r.Unread = unread
-		r.Archived = archived(r, cutoff)
+		r.Unread, r.Archived = unread, arch
 		out = append(out, r)
 	}
 	return out, rows.Err()
