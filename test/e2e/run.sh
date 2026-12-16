@@ -58,6 +58,10 @@ ws1="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Wolven'")"
 ws2="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Koperkapel'")"
 node test/e2e/bands.mjs "$base" "$b1" "$b2" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws2")" \
   "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$ws1")" "$tmp/db"
+# Gespeeld from the night's recording (its own band; ws id looked up, not counted).
+played1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Gespeeldband)"
+pws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Gespeeldband'")"
+node test/e2e/played.mjs "$base" "$played1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$pws")"
 inv3="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Offband)"
 # The offline test stops this server and starts its own on the same port and data.
 SERVER_PID=$pid node test/e2e/offline.mjs "$base" "$inv3" "$tmp/akkoord" "$tmp/db" "127.0.0.1:$port"
