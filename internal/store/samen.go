@@ -220,6 +220,7 @@ type SamenPerson struct {
 	Member     int64  `json:"member"`
 	Name       string `json:"name"`
 	Band       string `json:"band"`
+	MyBand     string `json:"my_band,omitempty"`
 	Instrument string `json:"instrument,omitempty"`
 	Ticked     bool   `json:"ticked"`
 	Mutual     bool   `json:"mutual"`
@@ -251,15 +252,19 @@ func (s *Store) samenHidden(ctx context.Context, acct, other, myMember, otherMem
 // acct has no pairs there, or none that may be shown).
 func (s *Store) SamenPeople(ctx context.Context, e SceneEvent, acct int64) ([]SamenPerson, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT CASE WHEN p.a = ?1 THEN p.b ELSE p.a END, CASE WHEN p.a = ?1 THEN p.b_member ELSE p.a_member END,
-			CASE WHEN p.a = ?1 THEN p.a_member ELSE p.b_member END
-		FROM samen_pairs p WHERE p.event_id = ?2 AND (p.a = ?1 OR p.b = ?1)`, acct, e.ID)
+			CASE WHEN p.a = ?1 THEN p.a_member ELSE p.b_member END, coalesce(w.name, '')
+		FROM samen_pairs p
+		LEFT JOIN members me ON me.id = CASE WHEN p.a = ?1 THEN p.a_member ELSE p.b_member END
+			AND me.account_id = ?1 AND me.removed_at IS NULL
+		LEFT JOIN workspaces w ON w.id = me.workspace_id
+		WHERE p.event_id = ?2 AND (p.a = ?1 OR p.b = ?1)`, acct, e.ID)
 	if err != nil {
 		return nil, err
 	}
 	var raw []SamenPerson
 	for rows.Next() {
 		var p SamenPerson
-		if err := rows.Scan(&p.account, &p.Member, &p.myMember); err != nil {
+		if err := rows.Scan(&p.account, &p.Member, &p.myMember, &p.MyBand); err != nil {
 			rows.Close()
 			return nil, err
 		}
