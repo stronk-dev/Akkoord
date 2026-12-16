@@ -228,6 +228,10 @@ function hostHtml(p: Page) {
       <fieldset class="field"><legend>Wie ziet dit</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de planner)</span>' : ''}</label>`).join('')}
       </div></fieldset>
+      <div class="row" id="scWhen"><label class="field">Datum <input name="day" type="date" required value="${esc(e.day)}"></label>
+        <label class="field">Dagdeel <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
+        <label class="field">Begint <input name="start" type="time" value="${esc(e.start)}"></label></div>
+      <p class="small">Verschuif je de datum of tijd, dan hoort iedereen die zich aanmeldde het meteen. Het verandert ook in de planner.</p>
       <label class="field">Soort <select name="kind">${Object.entries(KIND_NL).map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field">Regio <input name="region" value="${esc(e.region)}" maxlength="60" placeholder="bv. Utrecht"></label>
       <label class="field">Adres <input name="address" value="${esc(e.address ?? '')}" maxlength="200" placeholder="alleen voor wie is aangemeld"></label>
@@ -343,11 +347,13 @@ async function submit(e: SubmitEvent) {
       visibility: (f.elements.namedItem('vis') as RadioNodeList).value, kind: val('kind'), region: val('region'), address: val('address'), blurb: val('blurb'),
       approval: checked('approval'), guest_cap: +val('guest_cap') || 0, play_cap: +val('play_cap') || 0, rules: val('rules'),
       share_lyrics: checked('share_lyrics'), votes_locked: checked('votes_locked'),
+      day: val('day'), part: val('part'), start: val('start'),
     };
     if (f.elements.namedItem('instruments')) body.instruments = instruments;
+    const moved = body.day !== cur!.event.day || body.part !== cur!.event.part || body.start !== cur!.event.start;
     const r = await api('PUT', evPath(), body);
-    if (!r.ok) { failed(r); return }
-    toast('Bewaard.', 2500, 'nod');
+    if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { toast('Iemand paste het net aan in de planner; probeer het opnieuw.', 5000, 'shake'); redraw(); return } failed(r); return }
+    toast(moved ? 'Bewaard. Wie zich aanmeldde hoort de nieuwe tijd.' : 'Bewaard.', 3000, 'nod');
     redraw();
   }
 }

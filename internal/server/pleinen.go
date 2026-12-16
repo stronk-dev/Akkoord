@@ -24,6 +24,7 @@ import (
 //
 //	GET  /api/pleinen                          the pleinen I may see (+ my band's proposals, my prefs)
 //	POST /api/pleinen/propose {title, kind, region?, about?, audience}   a lid proposes one
+//	PUT  /api/pleinen/{id} {title, about}      a lid of the owner band (and admins); a pending proposal: its band's lids, all fields
 //	POST /api/pleinen/{id}/join {on}           join or leave (per person)
 //	PUT  /api/pleinen/{id}/slow {secs}         moderators
 //	PUT  /api/pleinen/{id}/moderators {members}  a lid of the owner band, or an admin
@@ -58,6 +59,7 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/pleinen/prefs", s.auth(s.putPleinPrefs))
 	mux.Handle("GET /api/pleinen/digest", s.auth(s.pleinDigest))
 	mux.Handle("GET /api/pleinen/hubtakes", s.auth(s.hubTakes))
+	mux.Handle("PUT /api/pleinen/{id}", s.auth(s.editPlein))
 	mux.Handle("POST /api/pleinen/{id}/join", s.auth(s.joinPlein))
 	mux.Handle("PUT /api/pleinen/{id}/slow", s.auth(s.slowPlein))
 	mux.Handle("PUT /api/pleinen/{id}/moderators", s.auth(s.pleinModerators))
@@ -833,21 +835,129 @@ func (s *server) adminDecidePlein(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
+// pleinEditReq: the fields of a plein edit; nil keeps the current value.
+type pleinEditReq struct {
+	Title    *string `json:"title"`
+	About    *string `json:"about"`
+	Kind     *string `json:"kind"`
+	Region   *string `json:"region"`
+	Audience *string `json:"audience"`
+	State    *string `json:"state"`
+}
+
+// merge: the current plein with the given fields (only title and about
+// unless all), as a pleinReq for pleinIn's checks (the same as creating).
+func (q pleinEditReq) merge(p store.Plein, all bool) pleinReq {
+	out := pleinReq{Title: p.Title, Kind: p.Kind, Region: p.Region, About: p.About, Audience: p.Audience}
+	set := func(dst *string, v *string) {
+		if v != nil {
+			*dst = *v
+		}
+	}
+	set(&out.Title, q.Title)
+	set(&out.About, q.About)
+	if all {
+		set(&out.Kind, q.Kind)
+		set(&out.Region, q.Region)
+		set(&out.Audience, q.Audience)
+	}
+	return out
+}
+
+// editPlein: {title, about}. A lid of the owner band (the plein's Manager,
+// an admin too) renames an open or closed plein or changes its description;
+// a lid of the band that proposed a plein may change all of the proposal
+// (title, about, kind, region, audience) while it waits. Who a live plein is
+// for, its kind and its state stay with the admins (adminUpdatePlein).
+func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req pleinEditReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	cur, err := s.st.PleinByID(ctx, id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	proposal := cur.State == store.PleinProposed
+	switch {
+	case proposal:
+		if cur.OwnerID != m.Workspace.ID || m.Tier != store.TierLid {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+	case cur.State == store.PleinOpen || cur.State == store.PleinClosed:
+		p, err := s.st.Plein(ctx, m, id)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		if !p.Manager {
+			writeErr(w, http.StatusForbidden, "a lid of the owner band")
+			return
+		}
+	default:
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	in, ok := pleinIn(w, req.merge(cur, proposal))
+	if !ok {
+		return
+	}
+	who := store.Actor{Account: m.Account, Name: m.DisplayName + " · " + m.Workspace.Name}
+	p, err := s.st.EditPlein(ctx, who, id, in, "", false)
+	if errors.Is(err, store.ErrPlein) {
+		writeErr(w, http.StatusBadRequest, "title, kind and audience required")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.adminChanged()
+	if proposal {
+		s.pingBandLids(r, p.OwnerID)
+		writeJSON(w, http.StatusOK, p)
+		return
+	}
+	s.pingPleinList(r, p)
+	out, err := s.st.Plein(ctx, m, id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// adminUpdatePlein: {title?, about?, kind?, region?, audience?, state?}.
 func (s *server) adminUpdatePlein(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	var req struct {
-		Title    string `json:"title"`
-		About    string `json:"about"`
-		Audience string `json:"audience"`
-		State    string `json:"state"`
-	}
+	var req pleinEditReq
 	if !readJSON(w, r, &req) {
 		return
 	}
-	p, err := s.st.UpdatePlein(r.Context(), s.actor(r), id, store.PleinIn{Title: cleanName(req.Title, 60), About: cleanName(req.About, 280), Audience: req.Audience}, req.State)
+	cur, err := s.st.PleinByID(r.Context(), id)
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	in, ok := pleinIn(w, req.merge(cur, true))
+	if !ok {
+		return
+	}
+	state := ""
+	if req.State != nil {
+		state = *req.State
+	}
+	p, err := s.st.EditPlein(r.Context(), s.actor(r), id, in, state, true)
 	if errors.Is(err, store.ErrPlein) {
 		writeErr(w, http.StatusBadRequest, "audience muzikanten or iedereen; state open or gesloten")
 		return
@@ -857,7 +967,12 @@ func (s *server) adminUpdatePlein(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.adminChanged()
-	s.pingPleinList(r, p)
+	// A narrower audience: those who just lost it refresh too.
+	wide := p
+	if cur.Audience == store.AudienceAll {
+		wide.Audience = store.AudienceAll
+	}
+	s.pingPleinList(r, wide)
 	writeJSON(w, http.StatusOK, p)
 }
 

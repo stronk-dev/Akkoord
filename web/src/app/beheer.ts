@@ -71,6 +71,7 @@ const CSS = `
 .admswitch{display:flex;gap:8px;align-items:center;min-height:32px;font-weight:700}
 .admswitch input{width:22px;height:22px}
 .admcard.on{border-color:var(--acc)}
+.admpedit{display:grid;gap:6px}.admpedit[hidden]{display:none}.admpedit label{display:grid;gap:2px;font-size:14px}.admpedit input,.admpedit textarea{width:100%;box-sizing:border-box}
 .admpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--line)}
 .admpill.warn{background:var(--acc);color:#fff}
 .admtable{display:grid;gap:6px}
@@ -506,7 +507,8 @@ async function drawLog(body: HTMLElement) {
 
 // ---------- pleinen ----------
 // Seed pleinen (region, genre, instrument, topic), decide the bands'
-// proposals, change who a plein is for or close it, and read every plein's
+// proposals, rename a plein or change its description (Bewerken), change
+// who a plein is for or close it, and read every plein's
 // moderation log. Moderators come from the owner band (pleinen.ts).
 async function drawPleinen(body: HTMLElement) {
   const [r, bands, log] = await Promise.all([adm<{ pleinen: Plein[]; regions: string[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands'), adm<PleinLog[]>('GET', '/api/admin/pleinen/log')]);
@@ -528,8 +530,11 @@ async function drawPleinen(body: HTMLElement) {
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · ${p.audience === 'iedereen' ? 'iedereen, ook aanhang' : 'muzikanten'} · moderatie: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
     <section><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}</h3>
-      <p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
-      <div class="admrow"><label>Voor <select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
+      <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
+        <label>Waarover <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
+        <div class="admrow"><button class="pri sm">Bewaren</button><button type="button" class="sm" data-pcancel>Annuleren</button></div></form>
+      <div class="admrow"><button class="sm" data-pedit-open>${icon('pencil')} Bewerken</button><label>Voor <select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
         <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
     <section><h3>${icon('list')} Moderatie in de pleinen</h3><ul class="admlog" id="admPLog">${(log.ok ? log.j : []).map(e => `<li><span class="small">${day(Math.round(e.at / 1000))}</span><b>${esc(e.actor || 'Beheer')}</b><span>${esc(ps.find(p => p.id === e.plein)?.title ?? '')}: ${esc(e.action)}${e.reason ? ` (${esc(e.reason)})` : ''}${e.snapshot ? ` <span class="small">“${esc(e.snapshot.slice(0, 140))}”</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul></section>`;
   const f = $<HTMLFormElement>('admPlein');
@@ -552,6 +557,21 @@ async function drawPleinen(body: HTMLElement) {
       return;
     }
     if (st) { const id = st.closest<HTMLElement>('[data-plein]')!.dataset.plein; if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { state: st.dataset.pstate }))) drawPleinen(body) }
+    const ed = t.closest<HTMLElement>('[data-pedit-open],[data-pcancel]');
+    if (ed) {
+      const card = ed.closest<HTMLElement>('[data-plein]')!, f = card.querySelector<HTMLFormElement>('[data-pedit]')!;
+      f.hidden = !!ed.dataset.pcancel || !f.hidden;
+      card.querySelector<HTMLElement>('[data-pedit-open]')!.hidden = !f.hidden;
+      if (!f.hidden) f.querySelector<HTMLInputElement>('[name=title]')!.focus();
+    }
+  };
+  body.onsubmit = async e => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-pedit]');
+    if (!f) return;
+    e.preventDefault();
+    const id = f.closest<HTMLElement>('[data-plein]')!.dataset.plein;
+    const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+    if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { title: v('title'), about: v('about') }), 'Bewaard.')) drawPleinen(body);
   };
   body.querySelectorAll<HTMLSelectElement>('[data-paud]').forEach(s => s.onchange = async () => {
     const id = s.closest<HTMLElement>('[data-plein]')!.dataset.plein;
