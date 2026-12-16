@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-16-opslag-opnames",
+    "date": "2026-12-16",
+    "title": "Opslag van opnames beheren",
+    "items": [
+      "Serverbeheerders kunnen onder Beheer → Mededeling en server kiezen waar Akkoord de originele opnames bewaart, voor de hele server of per band. Standaard blijft alles lokaal.",
+      "Als de beheerder S3 instelt, kan Akkoord daar een extra kopie bewaren. Akkoord controleert de kopie voordat het een origineel verplaatst."
+    ]
+  },
+  {
     "id": "2026-12-16-verwerking",
     "date": "2026-12-16",
     "title": "Opnames verder verwerken na een herstart",

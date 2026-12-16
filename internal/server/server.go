@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/fed"
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 	"github.com/stronk-dev/akkoord/internal/webauthn"
@@ -35,6 +36,8 @@ type server struct {
 	hub    *hub
 	// recordings (recordings.go): "" disables them
 	recDir   string
+	remote   recstore.Storage
+	target   string
 	recMax   int64
 	recLocks recLocks
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
@@ -93,7 +96,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	}
 	s.jobs = newJobRunner(s)
 	s.push = newPusher(s)
-	if s.ffEnabled() || s.mediaFF() {
+	if s.ffEnabled() || s.mediaFF() || s.remote != nil && s.recDir != "" {
 		s.jobs.start()
 	}
 	mux := http.NewServeMux()

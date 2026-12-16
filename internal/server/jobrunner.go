@@ -38,6 +38,9 @@ func newJobRunner(s *server) *jobRunner {
 			kinds = append(kinds, "probe")
 		}
 	}
+	if s.remote != nil && s.recDir != "" {
+		kinds = append(kinds, "storage")
+	}
 	if s.mediaFF() {
 		kinds = append(kinds, "mprep", "mstream")
 	}
@@ -119,7 +122,15 @@ func (j *jobRunner) cancelSubject(rec, media int64) {
 
 func (j *jobRunner) work() {
 	defer j.wg.Done()
+	// Only the runner writes objects. Schedule a bounded deletion sweep
+	// between claims so a slow bucket cannot monopolize the worker.
+	var nextSweep time.Time
 	for j.ctx.Err() == nil {
+		if j.s.remote != nil && time.Now().After(nextSweep) {
+			nextSweep = time.Now().Add(time.Minute)
+			j.place(0)
+			j.s.cleanRetired(j.ctx)
+		}
 		claim, err := j.runner.Claim(j.ctx)
 		if err == nil {
 			j.execute(claim)
@@ -172,7 +183,9 @@ func (j *jobRunner) execute(c store.Job) {
 		}
 	}()
 	var err error
-	if q.media != 0 {
+	if q.Kind == "storage" {
+		err = j.s.runStorage(ctx, q)
+	} else if q.media != 0 {
 		err = j.s.runMediaJob(ctx, q)
 	} else {
 		j.s.publishJob(q, true)
@@ -207,6 +220,9 @@ func (j *jobRunner) execute(c store.Job) {
 		if !errors.Is(finish, store.ErrLease) {
 			slog.Error("finish job", "err", finish)
 		}
+		return
+	}
+	if q.Kind == "storage" {
 		return
 	}
 	if q.media != 0 {

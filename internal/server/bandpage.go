@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -325,7 +324,7 @@ func (s *server) cardTakeAudio(w http.ResponseWriter, r *http.Request) {
 
 // serveTakeFile streams a take's file with Range support, never cached.
 func (s *server) serveTakeFile(w http.ResponseWriter, r *http.Request, rec store.Recording) {
-	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	f, err := s.original(r.Context(), rec.ID, rec.Ext)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "file missing")
 		return

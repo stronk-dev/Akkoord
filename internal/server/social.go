@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -785,16 +784,7 @@ func (s *server) jamTrackAudio(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "file missing")
-		return
-	}
-	defer f.Close()
-	w.Header().Set("Content-Type", rec.Mime)
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Disposition", "inline")
-	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
+	s.serveTakeFile(w, r, rec)
 }
 
 func (s *server) jamVote(w http.ResponseWriter, r *http.Request) {
@@ -875,16 +865,7 @@ func (s *server) eventTakeAudio(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "file missing")
-		return
-	}
-	defer f.Close()
-	w.Header().Set("Content-Type", rec.Mime)
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Disposition", "inline")
-	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
+	s.serveTakeFile(w, r, rec)
 }
 
 // ---------- planner changes reach the people with an answer ----------

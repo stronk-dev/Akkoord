@@ -1074,14 +1074,15 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "upload not complete")
 		return
 	}
-	path, mime := s.audioPath(rec.ID, rec.Ext), rec.Mime
-	if r.URL.Query().Get("v") == "proxy" { // the light, loudness-normalised listening copy
-		if rec.Proxy == "" {
-			writeErr(w, http.StatusNotFound, "no proxy")
-			return
-		}
-		path, mime = s.derivedPath(rec.ID, "proxy."+rec.Proxy), "audio/webm"
+	if r.URL.Query().Get("v") != "proxy" {
+		s.serveTakeFile(w, r, rec)
+		return
 	}
+	if rec.Proxy == "" {
+		writeErr(w, http.StatusNotFound, "no proxy")
+		return
+	}
+	path, mime := s.derivedPath(rec.ID, "proxy."+rec.Proxy), "audio/webm"
 	f, err := os.Open(path)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "file missing")

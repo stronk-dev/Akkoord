@@ -1,0 +1,190 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"strconv"
+)
+
+const storageSetting = "recording_storage"
+const ruleSQL = `coalesce(p.policy,(SELECT value FROM server_settings WHERE key='recording_storage'),'local')`
+const originalsSQL = `r.state!='uploading' AND r.parent_id IS NULL AND (r.source_rev=0 OR r.state='published')`
+
+type Placement struct {
+	Policy              string
+	Key, Target, Digest string
+	Local, Remote       bool
+}
+
+func (s *Store) Placement(ctx context.Context, id int64) (p Placement, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT `+ruleSQL+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),coalesce(c.local_ok,1),coalesce(c.s3_ok,0)
+ FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id LEFT JOIN recording_copies c ON c.recording_id=r.id
+ WHERE r.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Local, &p.Remote)
+	return
+}
+
+type PlacementBand struct {
+	ID                           int64  `json:"id"`
+	Band                         string `json:"band"`
+	Override                     string `json:"override"`
+	Total, Local, Remote, Failed int64
+}
+type PlacementReport struct {
+	Default       string          `json:"default"`
+	S3            bool            `json:"s3"`
+	Bands         []PlacementBand `json:"bands"`
+	PendingDelete int64           `json:"pending_delete"`
+	Foreign       int64           `json:"foreign"`
+}
+
+func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementReport, error) {
+	report := PlacementReport{Bands: []PlacementBand{}, S3: target != ""}
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'local'),
+ (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL),
+ (SELECT count(*) FROM recording_copies WHERE target!=?)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
+	if err != nil {
+		return report, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.id,w.name,coalesce(p.policy,''),count(r.id),
+ count(r.id) FILTER(WHERE coalesce(c.local_ok,1)), count(r.id) FILTER(WHERE c.s3_ok AND c.target=?),
+ count(j.id) FILTER(WHERE j.state='failed') FROM workspaces w
+ LEFT JOIN recording_policies p ON p.workspace_id=w.id
+ LEFT JOIN recordings r ON r.workspace_id=w.id AND `+originalsSQL+`
+ LEFT JOIN recording_copies c ON c.recording_id=r.id
+ LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='storage'
+ GROUP BY w.id ORDER BY w.name COLLATE NOCASE,w.id`, target)
+	if err != nil {
+		return report, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b PlacementBand
+		if err := rows.Scan(&b.ID, &b.Band, &b.Override, &b.Total, &b.Local, &b.Remote, &b.Failed); err != nil {
+			return report, err
+		}
+		report.Bands = append(report.Bands, b)
+	}
+	return report, rows.Err()
+}
+func (s *Store) SetPlacement(ctx context.Context, a Actor, ws int64, policy string) error {
+	if ws < 0 || policy != "local" && policy != "s3" && policy != "local+s3" && policy != "s3+local" && !(ws > 0 && policy == "") {
+		return ErrConflict
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		switch {
+		case ws == 0:
+			err = s.setSetting(ctx, tx, storageSetting, policy)
+		case policy == "":
+			_, err = tx.ExecContext(ctx, "DELETE FROM recording_policies WHERE workspace_id=?", ws)
+		default:
+			_, err = tx.ExecContext(ctx, `INSERT INTO recording_policies(workspace_id,policy) VALUES(?,?) ON CONFLICT(workspace_id) DO UPDATE SET policy=excluded.policy`, ws, policy)
+		}
+		if err != nil {
+			return err
+		}
+		// Fence a running worker even if its old policy already matched its last
+		// report. A worker must recheck the exact lease before changing files.
+		if _, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE kind='storage' AND (?1=0 AND NOT EXISTS(SELECT 1 FROM recording_policies p WHERE p.workspace_id=jobs.workspace_id) OR workspace_id=?1)`, ws); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "storage", strconv.FormatInt(ws, 10), policy)
+	})
+}
+
+// Reconcile at startup, policy change, upload completion and periodically.
+// Jobs with an exhausted retry budget stay failed until an admin intervenes.
+func (s *Store) ScheduleStorage(ctx context.Context, id int64) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,kind,spec_json,created_at,updated_at)
+ SELECT r.workspace_id,r.id,'storage','{}',?1,?1 FROM recordings r
+ LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
+ LEFT JOIN recording_copies c ON c.recording_id=r.id
+ WHERE (?2=0 OR r.id=?2) AND `+originalsSQL+` AND
+ CASE `+ruleSQL+` WHEN 'local' THEN c.object_key IS NOT NULL
+ WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
+ ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END
+ ON CONFLICT(recording_id,kind,chapter) DO UPDATE SET state='queued',failures=0,error='',not_before=0,updated_at=?1 WHERE jobs.state='done'`, nowMS(), id)
+	return err
+}
+
+// Track the random key before the PUT, so even an interrupted attempt can
+// be cleaned up on explicit user deletion. A key belongs to one generation.
+func (s *Store) ReserveCopy(ctx context.Context, ws, id int64, p Placement) error {
+	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO recording_copies(workspace_id,recording_id,object_key,target,digest) VALUES(?,?,?,?,?)`, ws, id, p.Key, p.Target, p.Digest)
+		return err
+	})
+}
+func (s *Store) UpdateCopy(ctx context.Context, id int64, p Placement, install func() error) error {
+	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		var policy string
+		err := tx.QueryRowContext(ctx, `SELECT `+ruleSQL+` FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
+   JOIN recording_copies c ON c.recording_id=r.id WHERE r.id=? AND c.object_key=? AND c.digest=?`, id, p.Key, p.Digest).Scan(&policy)
+		if err != nil {
+			return err
+		}
+		if policy != p.Policy || !p.Local && !p.Remote || !p.Local && policy != "s3" {
+			return ErrStale
+		}
+		if install != nil {
+			if err := install(); err != nil {
+				return err
+			}
+		}
+		if policy == "local" {
+			_, err = tx.ExecContext(ctx, "UPDATE recording_copies SET retired_id=recording_id,recording_id=NULL WHERE object_key=?", p.Key)
+		} else {
+			_, err = tx.ExecContext(ctx, "UPDATE recording_copies SET local_ok=?,s3_ok=?,verified_at=? WHERE object_key=?", p.Local, p.Remote, now(), p.Key)
+		}
+		return err
+	})
+}
+
+// A failed local read of a dual placement requests a repair from the
+// verified remote copy, even if the primary was expected to be local.
+func (s *Store) MissingLocal(ctx context.Context, id int64, key string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recording_copies SET local_ok=0 WHERE recording_id=? AND object_key=? AND s3_ok=1`, id, key)
+	return err
+}
+
+type Retired struct {
+	Key, Digest, Ext string
+	ID, Size         int64
+}
+
+func (s *Store) RetiredCopies(ctx context.Context, target string) ([]Retired, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,digest,coalesce(r.id,0),coalesce(r.ext,''),coalesce(r.size,0) FROM recording_copies c LEFT JOIN recordings r ON r.id=c.retired_id WHERE c.recording_id IS NULL AND target=? AND recheck_at<=unixepoch() ORDER BY sweep_at,object_key LIMIT 8`, target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var keys []Retired
+	for rows.Next() {
+		var key Retired
+		if err := rows.Scan(&key.Key, &key.Digest, &key.ID, &key.Ext, &key.Size); err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+	}
+	return keys, rows.Err()
+}
+func (s *Store) BeginRetirement(ctx context.Context, target, key string) bool {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recording_copies SET sweep_at=unixepoch() WHERE target=? AND object_key=? AND recording_id IS NULL`, target, key)
+	if err != nil {
+		return false
+	}
+	n, err := res.RowsAffected()
+	return err == nil && n == 1
+}
+func (s *Store) ForgetRetired(ctx context.Context, target, key string) error {
+	// A PUT that was still unverified during replacement or deletion can
+	// finish late at the bucket. Sweep it again after the worker deadline.
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM recording_copies WHERE target=? AND object_key=? AND recording_id IS NULL AND (s3_ok=1 OR recheck_at>0 AND recheck_at<=unixepoch())`, target, key)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE recording_copies SET recheck_at=unixepoch()+7*3600 WHERE target=? AND object_key=? AND recording_id IS NULL AND recheck_at=0`, target, key)
+		return err
+	})
+}

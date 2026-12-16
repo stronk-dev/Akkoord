@@ -121,6 +121,14 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 	if k, _ := res.RowsAffected(); k != 1 {
 		return ErrNotFound
 	}
+	// A republished take has new bytes under the same id. Retire only the
+	// previous generation's opaque key, inside the replacement transaction.
+	if _, err := tx.ExecContext(ctx, `UPDATE recording_copies SET retired_id=NULL WHERE retired_id=?`, take); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE recording_copies SET recording_id=NULL WHERE recording_id=?`, take); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE recording_id=?`, take); err != nil {
 		return err
 	}
