@@ -159,6 +159,7 @@ try {
   const yr = await A.ev(`const r=document.querySelector('#dkMedia iframe.pl-yt').getBoundingClientRect();return {w:r.width,h:r.height}`);
   check(yr.w >= 200 && yr.h >= 200 && await inView('#dock #dkMedia iframe.pl-yt'), 'docked player is on screen, at least 200×200 (YouTube minimum)', yr);
   check(await A.ev(`return document.querySelector('#dkMedia iframe.pl-yt').referrerPolicy==='strict-origin-when-cross-origin'`), 'the embed sends the origin as referrer (else YouTube error 153)');
+  for (let i = 0; i < 50 && !hits.some(u => u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)); i++) await sleep(100); // the frame's request can trail the iframe
   check(hits.some(u => u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)) && hits.every(u => u.startsWith('https://www.youtube.com/iframe_api') || u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)), 'only the API and the video id go to YouTube', hits);
   const shot = async n => { if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/${n}.png`) };
   await shot('dock-desktop');
