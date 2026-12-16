@@ -23,6 +23,8 @@ import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht';
 const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait' };
+import { initSecurity } from './security.ts';
+import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
@@ -246,6 +248,8 @@ initBand();
 initIk();
 initPrefs();
 initTiers();
+initSecurity();
+initReclaims();
 on('me', drawWho);
 // The band's name or logo changed: the chip (and the list of bands) follows.
 on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });

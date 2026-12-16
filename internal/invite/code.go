@@ -113,3 +113,42 @@ func Group(code string) string {
 	}
 	return code[:4] + "-" + code[4:]
 }
+
+// ReclaimLen: a reclaim code (Lid terugkoppelen, DESIGN §6.3) is longer
+// than a pairing code: 12 symbols, ≈58 bits. It lives up to a day and moves
+// a member to a new account (after a wait), so it gets a wider margin.
+const ReclaimLen = 12
+
+// Reclaim makes a reclaim code (canonical form; shown as K7QM-3XPA-H4KD).
+func Reclaim() string { return Pair() + Pair()[:4] }
+
+// CanonReclaim is Canon for reclaim codes.
+func CanonReclaim(s string) (string, bool) {
+	t := strings.TrimSpace(s)
+	if i := strings.LastIndexByte(t, '/'); i >= 0 {
+		t = t[i+1:]
+	}
+	var b strings.Builder
+	for _, r := range strings.ToUpper(t) {
+		switch {
+		case r == '-' || r == ' ' || r == '–' || r == '—':
+			continue
+		case r < 128 && strings.IndexByte(PairAlphabet, byte(r)) >= 0:
+			b.WriteRune(r)
+		default:
+			return s, false
+		}
+	}
+	if b.Len() != ReclaimLen {
+		return s, false
+	}
+	return b.String(), true
+}
+
+// GroupReclaim shows a reclaim code in three groups of four.
+func GroupReclaim(code string) string {
+	if len(code) != ReclaimLen {
+		return code
+	}
+	return code[:4] + "-" + code[4:8] + "-" + code[8:]
+}

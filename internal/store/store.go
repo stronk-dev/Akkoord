@@ -23,7 +23,11 @@ var (
 )
 
 // Store wraps the database handle.
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB *sql.DB
+	// Now is the clock of the reclaim wait (nil: time.Now); tests skip ahead.
+	Now func() time.Time
+}
 
 // NewToken returns a random URL-safe token (128 bits) and its hash.
 func NewToken() (token string, hash []byte) {

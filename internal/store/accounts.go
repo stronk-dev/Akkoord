@@ -313,10 +313,24 @@ func linkTx(ctx context.Context, tx *sql.Tx, into, from int64) ([]int64, error) 
 	for _, q := range []string{
 		`UPDATE sessions SET account_id = ?1 WHERE account_id = ?2`,
 		`UPDATE voicing_sheets SET owner_account = ?1 WHERE owner_account = ?2`,
+		`UPDATE passkeys SET account_id = ?1 WHERE account_id = ?2`, // the same person's authenticators keep working
 		`INSERT OR IGNORE INTO account_settings(account_id, body_json, rev, updated_at) SELECT ?1, body_json, rev, updated_at FROM account_settings WHERE account_id = ?2`,
 		`UPDATE accounts SET recovery_hash = NULL, link_hash = NULL WHERE id = ?2`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, into, from); err != nil {
+			return nil, err
+		}
+	}
+	// A username and password: into keeps its own; without one it takes from's.
+	var user, key, hash sql.NullString
+	var at sql.NullInt64
+	tx.QueryRowContext(ctx, `SELECT username, username_key, password_hash, password_at FROM accounts WHERE id = ?`, from).Scan(&user, &key, &hash, &at)
+	if hash.Valid {
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET username = NULL, username_key = NULL, password_hash = NULL WHERE id = ?`, from); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET username = ?, username_key = ?, password_hash = ?, password_at = ? WHERE id = ? AND password_hash IS NULL`,
+			user, key, hash, at, into); err != nil {
 			return nil, err
 		}
 	}

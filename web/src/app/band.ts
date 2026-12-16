@@ -8,6 +8,7 @@
 // a pill on every member, a lid changes it in Leden (a raise waits for a
 // second lid, links.ts shows the approvals), invites pick a tier.
 
+import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts';
 import { icon } from './icons.ts';
@@ -47,6 +48,7 @@ async function load() {
   if (ms.ok) { members = ms.j; rememberAvatars(members) }
   if (b.ok) band = b.j;
   draw();
+  if (tab === 'leden') refreshReclaims();
 }
 
 /** Logo: the uploaded picture, else the band's initials on a colour of its own. */
@@ -140,6 +142,7 @@ function profilePane(me: NonNullable<typeof app.me>) {
 function ledenPane(me: NonNullable<typeof app.me>) {
   return `<div id="requests" aria-live="polite" hidden></div>
     <div id="approvals" aria-live="polite" hidden></div>
+    <div id="reclaims" aria-live="polite" hidden></div>
     <h3>Leden</h3>
     <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
     <ul class="members">${memberRows(me.id)}</ul>
@@ -190,6 +193,7 @@ function draw() {
   put($('bHeadBox'), header(me));
   if (!(editing && $('bProf').querySelector('#bEdit textarea:focus'))) put($('bProf'), profilePane(me));
   put($('bLeden'), ledenPane(me));
+  redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
   for (const [k, id] of [['profiel', 'bProf'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
@@ -260,6 +264,10 @@ export function initBand() {
           const sel = document.querySelector<HTMLSelectElement>(`#bLeden [data-tier-of="${m.id}"]`);
           if (sel) { sel.value = t; setTier(sel) }
         } })) : []),
+        ...(tier() === 'lid' && m.tier !== 'wacht' ? [{ label: 'Lid terugkoppelen…', icon: 'key', hint: 'Toegang kwijt? Na 72 uur gaat de plek naar een nieuw account', run: () => {
+          if (tab !== 'leden') nav('/band/leden');
+          startReclaim(m);
+        } }] : []),
         ...(tier() === 'lid' ? [{ label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen onder Leden', run: () => {
           if (tab !== 'leden') nav('/band/leden');
           const rm = document.querySelector<HTMLElement>(`#bLeden [data-rm="${m.id}"]`);
