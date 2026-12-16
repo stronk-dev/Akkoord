@@ -154,7 +154,7 @@ const CSS = `
 .stach li.done{color:var(--ink);border-color:var(--ink)}.stach .ic{width:15px;height:15px}
 .stlist{margin:0;padding-left:22px;display:grid;gap:3px}.stlist li>*{vertical-align:baseline}.stlist li{display:list-item}
 .stlist li{position:relative}.stlist li .sp{display:inline-block;width:8px}
-.stlist a,.stnever a{color:inherit}
+.stlist a,.stnever a{color:inherit;min-height:28px}
 .stnever{display:flex;flex-wrap:wrap;gap:5px}
 .stchip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:1px 8px;font-size:13px;text-decoration:none;background:var(--bg)}
 .stchip .sd{width:8px;height:8px;border-radius:50%}

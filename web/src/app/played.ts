@@ -389,7 +389,7 @@ const CSS = `
 .pfitems button{min-height:32px;padding:0 6px;flex:none}
 .pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 .pfplay{width:32px;justify-content:center;color:var(--acc)}
-.pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit}
+.pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit;display:inline-block;vertical-align:middle;line-height:24px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pfbadge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
 .pfact{display:flex;gap:2px;flex:none}
 .pfnot li{background:none;border-style:dashed;color:var(--mut)}

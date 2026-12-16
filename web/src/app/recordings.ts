@@ -2001,7 +2001,13 @@ const CSS = `${EDITION_CSS}
 .rn-pick{display:flex;flex-wrap:wrap;gap:4px}.rn-pick [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rn-h{margin:0 0 4px;font-size:15px}.rn-takes .rl-nbody{margin-top:0}
 @media (max-width:700px){
-  .rnight:not(.rec-open) .rn-body{display:none}
+  .rnight:not(.rec-open) .rn-body,.rnight.rec-open .rn-play{display:none}
+  #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
+  .rnight .malb{margin:0;padding:0}
+  .rnight .malb-h{margin:0;gap:4px 8px}
+  .rnight .malb-h [data-m=add]{min-height:36px}
+  .rnight .malb-h .maanh{margin:0}
+  .rnight .malb:has([data-m=add]) .mempty{display:none}
   .rn-bar .rn-pick{flex-basis:100%}
 }
 @media (max-width:700px){#vRec.has-rec #rClose{display:none!important}#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}

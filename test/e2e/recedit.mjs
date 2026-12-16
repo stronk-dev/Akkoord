@@ -137,8 +137,12 @@ try {
   const pe = (sel, type, x, y, o = {}) => `{const c=document.querySelector(${JSON.stringify(sel)}),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:${o.id ?? 1},pointerType:'${o.pt ?? 'mouse'}',clientX:r.left+${x},clientY:r.top+${y},button:0,isPrimary:${o.id ? o.id === 1 : true},shiftKey:${!!o.shift},altKey:${!!o.alt}}))}`;
   // drag the background: pans, does not seek
   await A.ev(`${au}.currentTime=50`); await sleep(100);
-  const [s3] = await view();
-  await A.ev(`${pe('#reMain', 'pointerdown', 300, 200)};${pe('#reMain', 'pointermove', 360, 200)};${pe('#reMain', 'pointermove', 500, 200)};${pe('#reMain', 'pointerup', 500, 200)}`);
+  // A fixed 300px can land on the chapter handle when the sidebar changes width.
+  const [s3, w3] = await view();
+  const first = await A.ev(`return ${R}.chapters[0]`);
+  const pan = box.w * 0.2;
+  check(s3 + w3 * 0.2 > first.start && s3 + w3 * 0.2 < first.end, 'pan starts inside the song', {s3, w3, pan});
+  await A.ev(`${pe('#reMain', 'pointerdown', pan, 200)};${pe('#reMain', 'pointermove', pan + 60, 200)};${pe('#reMain', 'pointermove', pan + 200, 200)};${pe('#reMain', 'pointerup', pan + 200, 200)}`);
   const [s4] = await view();
   check(s4 < s3 && Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) < 0.05, 'dragging the background pans without seeking', [s3, s4]);
   // the overview window drags the view
@@ -170,6 +174,7 @@ try {
 
   // ----- a boundary: drag (snaps to silence), then nudge with the keyboard -----
   const end0 = r1.chapters[0].end;
+  check(end0 === first.end, 'panning and seeking preserve the chapter boundary');
   const bx = ((end0 - fs) / fw) * box.w;
   await A.ev(`${pe('#reMain', 'pointerdown', bx, 40)};${pe('#reMain', 'pointermove', bx - 20, 40)};${pe('#reMain', 'pointermove', bx - 40, 40, { alt: true })};${pe('#reMain', 'pointerup', bx - 40, 40, { alt: true })}`);
   const end1 = await A.until(`const c=${R}.chapters[0];return Math.abs(c.end-${end0})>0.5&&c.end`, 8000);
@@ -230,9 +235,10 @@ try {
   await key('ArrowRight');
   check(await A.text('#reTime') === beforeHelp, 'arrow keys in help do not seek the recording');
   await key('Escape');
-  await A.ev(`document.querySelector('.re-top [data-e=back]').focus()`);
+  check(await A.ev(`return !!document.querySelector('.re-top [data-e=done]') && !document.querySelector('.re-top [data-e=back]')`), 'Klaar is the single exit from the editor toolbar');
+  await A.ev(`document.getElementById('recEd').focus()`);
   for (const type of ['keyDown','keyUp']) await A.send('Input.dispatchKeyEvent', { type, key:'Tab', code:'Tab', windowsVirtualKeyCode:9 });
-  check(await A.ev(`return document.activeElement.id==='reName'`), 'Tab moves from the back button to the recording name');
+  check(await A.ev(`return document.activeElement.id==='reName'`), 'Tab enters the editor at the recording name');
   await A.ev(`document.getElementById('recEd').focus()`);
 
   // ----- the selection for an edition (each song its own take; recordings.mjs publishes) -----

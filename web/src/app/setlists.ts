@@ -136,7 +136,7 @@ function drawMain() {
         <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
         <div class="lplay">
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
-        ${app.me ? `<button data-a="listen" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} Band-takes</button>` : ''}
+        ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} <span><span class="listen-label">Luisteren: </span>band-takes</span></button>` : ''}
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
         </div>
       </div>

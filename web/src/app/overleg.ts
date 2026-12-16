@@ -111,9 +111,9 @@ function rowHtml(t: Thread, withSong: boolean) {
 }
 
 function newButtons(song: SongDoc | null) {
-  const b = [`<button class="sm" data-new="topic">${icon('plus')} Onderwerp</button>`];
-  if (!song || song.status === 'suggestie' || song.archived_at) b.push(`<button class="sm" data-new="add" data-tip="De band stemt of dit nummer erbij komt">${icon('plus')} Voorstel: ${song ? 'erbij' : 'nieuw liedje'}</button>`);
-  if (!song || !song.archived_at) b.push(`<button class="sm" data-new="drop" data-tip="De band stemt of dit nummer uit het repertoire gaat">${icon('x')} Voorstel: ${song ? 'eruit' : 'liedje eruit'}</button>`);
+  const b = [`<button class="sm pri" data-new="topic">${icon('plus')} Nieuw onderwerp</button>`];
+  if (!song || song.status === 'suggestie' || song.archived_at) b.push(`<button class="sm" data-new="add" data-tip="De band stemt of dit nummer erbij komt">${song ? 'Voorstel: liedje erbij' : 'Liedje voorstellen'}</button>`);
+  if (!song || !song.archived_at) b.push(`<button class="sm" data-new="drop" data-tip="De band stemt of dit nummer uit het repertoire gaat">Voorstel: liedje eruit</button>`);
   return `<div class="row tknewrow">${b.join('')}</div>`;
 }
 
@@ -463,8 +463,7 @@ function drawBand() {
   if (!el?.isConnected) return;
   const shown = filterThreads(bandThreads, bandFilter), unread = bandThreads.filter(t => t.unread).length, open = bandThreads.filter(t => t.kind !== 'topic' && !t.closed_at).length;
   const chips: [Filter, string][] = [['', 'Alles'], ['voorstellen', `Voorstellen${open ? ` (${open} open)` : ''}`], ['ongelezen', `Ongelezen${unread ? ` (${unread})` : ''}`]];
-  el.innerHTML = `<h3>Overleg</h3>
-    <p class="small">Praat over van alles: een liedje, een setlijst, een repetitie of iets anders. Stemmen doe je alleen over een liedje erbij of eruit; uitvoeren doet iemand met één klik.</p>
+  el.innerHTML = `<p class="small">Begin een gesprek of laat de band stemmen over een wijziging in het repertoire.</p>
     ${newButtons(null)}
     <div class="chips">${chips.map(([k, l]) => `<button class="sm${bandFilter === k ? ' on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
     <ul class="tkl">${shown.map(t => rowHtml(t, true)).join('') || `<li class="small">${bandFilter ? 'Niets hier.' : 'Nog geen onderwerpen. Begin er een.'}</li>`}</ul>

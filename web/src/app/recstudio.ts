@@ -3,7 +3,7 @@
 // view in recordings.ts; this is where segments, levels and detection
 // suggestions are worked on.
 //
-//   top bar      Terug, the name, save state, shortcuts (?), Klaar
+//   top bar      the name, save state, shortcuts (?), Klaar
 //   transport    play/pause, time, J/K/L, loop, speed, "Speel zoals de band hoort", level meter
 //   toolbar      the verbs (Splitsen, Samenvoegen, Overslaan, Koppelen, Verwijderen),
 //                Naar stilte, undo/redo, zoom
@@ -261,7 +261,6 @@ async function measure() {
 function shell(): string {
   const r = rec()!;
   return `<header class="re-top">
-      <button class="sm" data-e="back" data-tip="Terug naar luisteren">${icon('back')} Terug</button>
       <input id="reName" class="re-name" value="${esc(r.name)}" placeholder="Naam van de opname" aria-label="Naam van de opname" maxlength="120">
       <span id="reSrc"></span>
       <span class="small re-state" id="reState"></span>
@@ -839,7 +838,7 @@ async function action(a: string, b: HTMLElement) {
   const r = rec();
   if (!r) return;
   switch (a) {
-    case 'back': case 'done': host.close(); return;
+    case 'done': host.close(); return;
     case 'help': helpOpen = !helpOpen; drawHelp(); return;
     case 'play': host.toggle(); return;
     case 'prev': case 'next': {
@@ -1271,7 +1270,7 @@ label.chk.re-f{display:flex;color:var(--ink)}
 .re-chip.published{color:var(--ink);background:color-mix(in srgb,#2f9e44 22%,var(--card));border-color:transparent}
 .re-chip.changed{color:var(--ink);background:color-mix(in srgb,#d9a400 28%,var(--card));border-color:transparent}
 a.re-chip:hover{text-decoration:underline}
-.re-pubrow{display:flex;gap:6px;align-items:center;margin:2px 0}.re-segs input{margin:0 4px}
+.re-pubrow{display:flex;gap:6px;align-items:center;margin:2px 0}.re-segs input{margin:0 4px;width:24px;height:24px;flex:none}
 .re-pick{border-color:var(--acc)}.re-pl{margin:0;padding-left:20px;display:grid;gap:2px}
 .re-eds a,.re-ed{color:var(--sup)}.rbadge .ic{width:12px;height:12px;vertical-align:-2px}
 .re-segs button{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:6px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:4px 6px;border-radius:6px;min-height:30px}
@@ -1288,7 +1287,6 @@ a.re-chip:hover{text-decoration:underline}
 }
 @media(pointer:coarse),(max-width:900px){
   .re-segs li{grid-template-columns:34px minmax(0,1fr) auto}
-  .re-segs input[data-pick]{width:24px;height:24px}
   .re-top [data-e=help]{min-width:34px}
 }
 .re-helpbox kbd{font:600 12px Inter,system-ui,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--card)}
@@ -1307,12 +1305,13 @@ a.re-chip:hover{text-decoration:underline}
 .re-top button,.re-tools button,.re-trans button{flex:none}
 }
 @media(max-width:700px){
-.re-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:5px;padding:6px}
+.re-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;padding:6px}
 .re-top .sp{display:none}.re-top button{padding:0 8px;min-height:38px}
-.re-name{grid-row:2;grid-column:1/5;width:100%;background:var(--card)}
+.re-name{grid-row:1;grid-column:1;width:100%;background:var(--card)}
 #reState:empty{display:none}
-#reState:not(:empty){grid-row:3;grid-column:1/5;white-space:normal}
-#reSrc{overflow-wrap:anywhere}
+#reState:not(:empty){grid-row:3;grid-column:1/-1;white-space:normal}
+#reSrc{grid-row:2;grid-column:1/-1;overflow-wrap:anywhere}
+#reSrc:empty{display:none}
 .re-card summary{flex-wrap:wrap;gap:4px 8px}
 .re-card>summary h3{flex:auto}
 .re-card summary .small{white-space:normal}
