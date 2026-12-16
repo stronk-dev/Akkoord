@@ -1,0 +1,16 @@
+# Caddy site for Akkoord (compose.yaml, the caddy service). Caddy gets and
+# renews the certificate by itself; AKKOORD_DOMAIN is the DNS name that points
+# at this machine (set it in .env next to compose.yaml).
+#
+# Caddy sends X-Forwarded-Proto: https on its own, so session cookies are
+# secure. X-Real-IP is the visitor's address, which Akkoord only believes from
+# AKKOORD_TRUSTED_PROXY (Caddy's fixed address on the compose network).
+{$AKKOORD_DOMAIN} {
+	reverse_proxy akkoord:8080 {
+		header_up X-Real-IP {remote_host}
+		# /api/live is a server-sent event stream: pass every byte at once.
+		flush_interval -1
+	}
+	# No `encode` here: recordings are served with range requests, and
+	# Akkoord's own responses already carry the right cache headers.
+}

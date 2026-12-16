@@ -1,13 +1,13 @@
 package fed
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,7 +20,7 @@ import (
 type ServerKey struct {
 	ID            string
 	Public        ed25519.PublicKey
-	Private       ed25519.PrivateKey
+	Private       ed25519.PrivateKey `json:"-"`
 	Created       time.Time
 	Retired       time.Time // zero: current
 	Succession    string    // JSON statement, signed by the previous key
@@ -61,19 +61,27 @@ func (k *Keys) now() time.Time {
 	return time.Now()
 }
 
-const keyCols = `id, public, private, created, coalesce(retired_at, 0), succession, succession_sig`
+const activeKey = "SELECT id, public, private, created, 0, succession, succession_sig FROM fed_keys WHERE retired_at IS NULL"
 
-func scanKey(sc interface{ Scan(...any) error }) (*ServerKey, error) {
+func scanKey(sc interface{ Scan(...any) error }, private bool) (*ServerKey, error) {
 	var key ServerKey
 	var pub, seed []byte
 	var created, retired int64
 	if err := sc.Scan(&key.ID, &pub, &seed, &created, &retired, &key.Succession, &key.SuccessionSig); err != nil {
 		return nil, err
 	}
-	if len(seed) != ed25519.SeedSize || len(pub) != ed25519.PublicKeySize {
+	if len(pub) != ed25519.PublicKeySize || KeyID(pub) != key.ID {
 		return nil, fmt.Errorf("fed: key %s is damaged", key.ID)
 	}
-	key.Private = ed25519.NewKeyFromSeed(seed)
+	if private {
+		if len(seed) != ed25519.SeedSize {
+			return nil, errors.New("fed: invalid seed")
+		}
+		key.Private = ed25519.NewKeyFromSeed(seed)
+		if !bytes.Equal(key.Private.Public().(ed25519.PublicKey), pub) {
+			return nil, errors.New("fed: key mismatch")
+		}
+	}
 	key.Public = ed25519.PublicKey(pub)
 	key.Created = time.Unix(created, 0)
 	if retired > 0 {
@@ -102,23 +110,31 @@ func (k *Keys) insert(ctx context.Context, q interface {
 func (k *Keys) Current(ctx context.Context) (*ServerKey, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	key, err := scanKey(k.DB.QueryRowContext(ctx, `SELECT `+keyCols+` FROM fed_keys WHERE retired_at IS NULL ORDER BY created DESC LIMIT 1`))
+	return k.current(ctx)
+}
+
+func (k *Keys) current(ctx context.Context) (*ServerKey, error) {
+	key, err := scanKey(k.DB.QueryRowContext(ctx, activeKey), true)
 	if err == nil || !errors.Is(err, sql.ErrNoRows) {
 		return key, err
 	}
 	if key, err = newKey(k.now()); err != nil {
 		return nil, err
 	}
-	return key, k.insert(ctx, k.DB, key)
+	if err := k.insert(ctx, k.DB, key); err != nil {
+		// Another process may have initialized this database concurrently.
+		if existing, e := scanKey(k.DB.QueryRowContext(ctx, activeKey), true); e == nil {
+			return existing, nil
+		}
+		return nil, err
+	}
+	return key, nil
 }
 
 // Published is the current key and the keys retired less than KeyGrace ago,
 // newest first: what /.well-known/akkoord lists and peers accept.
 func (k *Keys) Published(ctx context.Context) ([]ServerKey, error) {
-	if _, err := k.Current(ctx); err != nil {
-		return nil, err
-	}
-	rows, err := k.DB.QueryContext(ctx, `SELECT `+keyCols+` FROM fed_keys WHERE retired_at IS NULL OR retired_at > ? ORDER BY retired_at IS NOT NULL, coalesce(retired_at, 0) DESC, created DESC`,
+	rows, err := k.DB.QueryContext(ctx, `SELECT id, public, NULL, created, coalesce(retired_at, 0), succession, succession_sig FROM fed_keys WHERE retired_at IS NULL OR retired_at > ? ORDER BY retired_at IS NOT NULL, coalesce(retired_at, 0) DESC, created DESC`,
 		k.now().Add(-KeyGrace).Unix())
 	if err != nil {
 		return nil, err
@@ -126,24 +142,30 @@ func (k *Keys) Published(ctx context.Context) ([]ServerKey, error) {
 	defer rows.Close()
 	var out []ServerKey
 	for rows.Next() {
-		key, err := scanKey(rows)
+		key, err := scanKey(rows, false)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, *key)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 || !out[0].Retired.IsZero() {
+		return nil, errors.New("fed: missing active signing key")
+	}
+	return out, nil
 }
 
 // Rotate makes a new signing key with a succession statement signed by the
 // current one, and retires the current one (still published for KeyGrace).
 func (k *Keys) Rotate(ctx context.Context) (*ServerKey, error) {
-	old, err := k.Current(ctx)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	old, err := k.current(ctx)
 	if err != nil {
 		return nil, err
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	now := k.now()
 	key, err := newKey(now)
 	if err != nil {
@@ -158,8 +180,12 @@ func (k *Keys) Rotate(ctx context.Context) (*ServerKey, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE fed_keys SET retired_at = ? WHERE retired_at IS NULL`, now.Unix()); err != nil {
+	res, err := tx.ExecContext(ctx, "UPDATE fed_keys SET retired_at = ?, private = NULL WHERE id = ? AND retired_at IS NULL", now.Unix(), old.ID)
+	if err != nil {
 		return nil, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return nil, errors.New("fed: key changed during rotation")
 	}
 	if err := k.insert(ctx, tx, key); err != nil {
 		return nil, err
@@ -175,43 +201,12 @@ func VerifySuccession(oldPub ed25519.PublicKey, statement, sig string) (Successi
 	if err != nil || len(oldPub) != ed25519.PublicKeySize || !ed25519.Verify(oldPub, []byte(statement), b) {
 		return s, ErrSignature
 	}
-	if err := json.Unmarshal([]byte(statement), &s); err != nil || s.T != "akkoord.key-succession" || s.Old != KeyID(oldPub) {
+	if err := json.Unmarshal([]byte(statement), &s); err != nil || s.T != "akkoord.key-succession" || s.V != 1 || s.Old != KeyID(oldPub) {
 		return s, ErrSignature
 	}
 	pub, err := base64.StdEncoding.DecodeString(s.NewKey)
-	if err != nil || KeyID(pub) != s.New {
+	if err != nil || len(pub) != ed25519.PublicKeySize || KeyID(pub) != s.New {
 		return s, ErrSignature
 	}
 	return s, nil
-}
-
-// SignBlob signs a document (a move manifest or record) with key.
-func SignBlob(key *ServerKey, b []byte) string {
-	return base64.StdEncoding.EncodeToString(ed25519.Sign(key.Private, b))
-}
-
-// VerifyBlob checks a SignBlob signature.
-func VerifyBlob(pub ed25519.PublicKey, b []byte, sig string) bool {
-	s, err := base64.StdEncoding.DecodeString(sig)
-	return err == nil && len(pub) == ed25519.PublicKeySize && ed25519.Verify(pub, b, s)
-}
-
-// RefSecret is the server's secret for pairwise person references,
-// generated on first use and never rotated with the signing key.
-func (k *Keys) RefSecret(ctx context.Context) ([]byte, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	var v string
-	err := k.DB.QueryRowContext(ctx, `SELECT value FROM server_settings WHERE key = 'fed_ref_secret'`).Scan(&v)
-	if err == nil {
-		if b, err := hex.DecodeString(v); err == nil && len(b) == 32 {
-			return b, nil
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	b := make([]byte, 32)
-	rand.Read(b)
-	_, err = k.DB.ExecContext(ctx, `INSERT INTO server_settings(key, value) VALUES ('fed_ref_secret', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, hex.EncodeToString(b))
-	return b, err
 }

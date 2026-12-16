@@ -3,7 +3,7 @@
 // suggestions. The log itself is a list of frozen snapshots (server side);
 // the pure logic lives in playlog.ts and sethints.ts.
 
-import { $, esc, api, app, toast, arm, on, inspector, closeInspector } from './core.ts';
+import { $, esc, api, app, toast, arm, on, inspector, closeInspector, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
@@ -12,7 +12,7 @@ import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
 import { playQueue, type PRec } from './recplayer.ts';
 
 export interface BandSong extends SongLite { artist: string; key: string }
-export interface SetLike { id: number; name: string; date: string; place: string; items: { song?: number; break?: boolean; transpose?: number; capo?: number }[] }
+export interface SetLike { id: number; name: string; date: string; place: string; items: { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number }[] }
 export interface EventLike { id: number; day: string; kind: Kind; place: string; setlist?: number }
 
 export const KIND_NL: Record<Kind, string> = { optreden: 'Optreden', repetitie: 'Repetitie' };
@@ -78,7 +78,7 @@ export function goStats() {
 // at once and marks it "aangepast" until "Terug naar opname". Without an
 // event (a setlist, or by hand from Statistiek) it is a small form that is
 // saved with Vastleggen, after which it works the same way.
-interface Row { song: number; title: string; transpose?: number; capo?: number; take?: number; gone?: boolean }
+interface Row { song: number; title: string; transpose?: number; capo?: number; take?: number; gone?: boolean; version?: number }
 interface Draft {
   id?: number; rev?: number; day: string; kind: Kind; place: string; note: string; setlist: number; setName: string; event: number;
   rows: Row[]; auto: boolean; recorded: number;
@@ -103,7 +103,8 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
   let entry = src.entry;
   if (event) {
     const r = await api<Played[]>('GET', `/api/played?event=${event.id}`, undefined, true);
-    entry = r.ok ? r.j[0] : undefined;
+    if (!r.ok) { toast('Het logboek is niet bereikbaar. Probeer het opnieuw.'); return }
+    entry = r.j[0];
   }
   const base = { plan, setName: setlist?.name ?? '' };
   draft = entry ? fromEntry(entry, base) : {
@@ -111,7 +112,7 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
     kind: event?.kind ?? 'optreden', place: event?.place || setlist?.place || '', note: '',
     setlist: setlist?.id ?? 0, event: event?.id ?? 0, auto: false, recorded: 0,
     // Marking a setlist as played starts from the set; an event starts empty (its recording fills it).
-    rows: event ? [] : (setlist?.items ?? []).flatMap(it => it.song && title(it.song) ? [{ song: it.song, title: title(it.song)!, transpose: it.transpose, capo: it.capo }] : []),
+    rows: event ? [] : (setlist?.items ?? []).flatMap(it => it.song && title(it.song) ? [{ song: it.song, title: title(it.song)!, transpose: it.transpose, capo: it.capo, version: it.version }] : []),
   };
   const b = inspector('Gespeeld', () => { draft = null });
   b.onclick = formClick; b.onchange = formChange; b.oninput = formInput; b.onkeydown = formKey;
@@ -291,7 +292,7 @@ async function adopt(i: number, b: HTMLElement) {
 
 function body(d: Draft) {
   return { day: d.day, kind: d.kind, place: d.place, note: d.note, setlist: d.setlist, event: d.event, rev: d.rev,
-    items: d.rows.filter(r => !r.gone).map(r => r.song ? { song: r.song, transpose: r.transpose ?? 0, capo: r.capo ?? null } : { title: r.title }) };
+    items: d.rows.filter(r => !r.gone).map(r => r.song ? { song: r.song, transpose: r.transpose ?? 0, capo: r.capo ?? null, ...(r.version ? { version: r.version } : {}) } : { title: r.title }) };
 }
 /** Store the open entry now (a saved entry, or an event's first change). */
 async function persist() {
@@ -389,7 +390,7 @@ const CSS = `
 .pfitems button{min-height:32px;padding:0 6px;flex:none}
 .pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 .pfplay{width:32px;justify-content:center;color:var(--acc)}
-.pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit}
+.pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit;display:inline-block;vertical-align:middle;line-height:24px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pfbadge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
 .pfact{display:flex;gap:2px;flex:none}
 .pfnot li{background:none;border-style:dashed;color:var(--mut)}

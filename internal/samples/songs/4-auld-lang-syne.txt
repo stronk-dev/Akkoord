@@ -1,0 +1,17 @@
+Title: Auld Lang Syne
+Artist: Robert Burns (1788)
+Key: F
+Tempo: 120
+Time: 4/4
+
+[Verse @0:02]
+F                 C               F             Bb
+Should auld acquaintance be forgot, and never brought to mind?
+F                 C               Dm     Bb   C   F
+Should auld acquaintance be forgot, and auld lang syne?
+
+[Chorus @0:22]
+F              C           F          Bb
+For auld lang syne, my jo, for auld lang syne,
+F                C              Dm     Bb   C   F
+We'll tak' a cup o' kindness yet, for auld lang syne.

@@ -1,48 +1,74 @@
-// Ik: everything personal, behind your picture in the header (a menu, also on
-// right click). Three pages with their own routes:
-//   /ik                 Mijn profiel   (profile.ts)
-//   /ik/instellingen    Instellingen   (here: display and music settings)
+// Ik: everything personal, a rail item of its own (at the bottom, apart from
+// the band's work; on a phone under Meer). One page with tabs and routes:
+//   /ik                 Profiel        (profile.ts)
+//   /ik/agenda          Agenda         (bands.ts: all your bands' plans)
+//   /ik/wiebetaaldwat   Wie betaalde wat (wbw.ts: my balances with people across bands)
+//   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
+//   /ik/privacy         Privacy        (privacy.ts: contact requests, blocks, findable)
 //   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
+//   /ik/instellingen    Instellingen   (here: display and music settings; notify.ts: Meldingen op dit apparaat)
+// Your picture in the header is a short menu of quick things (whoMenu).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
-import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
+import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
+import { openPedal } from './stagepack.ts';
+import { openTuner } from './tuner.ts';
+import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
 import { showProfile, initProfile } from './profile.ts';
 import { showAccount, initAccount, logout } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
-import { warm, clearOffline } from './offline.ts';
+import { warm, clearOffline, autoOn, setAuto, allSongsOn, allSongsOff, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
+import { initInstall, installHtml } from './install.ts';
 import { showAgenda } from './bands.ts';
 import { openLogin } from './login.ts';
+import { showPrivacy, initPrivacy } from './privacy.ts';
+import { showCardEditor } from './muzikant.ts';
+import { showWbw } from './wbw.ts';
+import { reportProblem } from './datarights.ts';
+import { notifyHtml, wireNotify } from './notify.ts';
+import { hasNews } from './about.ts';
+import { registerPlaces } from './places.ts';
 
-export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda';
-const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda' };
-const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda' };
+export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
+const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
+const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda', privacy: 'Privacy', muzikantkaart: 'Muzikantkaart', wiebetaaldwat: 'Wie betaalde wat' };
+const SIGNED_OUT: IkTab[] = ['account', 'instellingen'];
 let tab: IkTab = 'profiel';
 
 export function showIk(t: IkTab) {
   tab = t;
   for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== t;
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) { const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
+  // Signed out only Instellingen (this device) and Account (herstellen) work here.
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) {
+    const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    a.hidden = !app.me && !SIGNED_OUT.includes(a.dataset.tab as IkTab);
+  }
+  fitTabs($('ikTabs'));
   document.title = TITLES[t] + ' · Akkoord';
   if (t === 'profiel') showProfile();
-  if (t === 'instellingen') drawSettings();
+  if (t === 'instellingen') { drawSettings(); loadMomentSwitch(() => { if (active() && tab === 'instellingen') drawSettings() }) }
   if (t === 'account') showAccount();
   if (t === 'agenda') showAgenda($('ikAgenda'));
+  if (t === 'privacy') showPrivacy($('ikPrivacy'));
+  if (t === 'muzikantkaart') showCardEditor();
+  if (t === 'wiebetaaldwat') showWbw($('ikWbw'));
 }
 const active = () => $('vIk').classList.contains('active');
 
-// ---------- header: your picture opens the Ik menu ----------
+// ---------- header: your picture opens a short menu of quick things ----------
+// The rest of Ik is its rail item; Beheer is the header lock; Over Akkoord is
+// at the bottom of the Ik page (and /over).
 export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
-  const me = app.me;
+  const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
-    { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
+    { label: 'Account', icon: 'key', hint: 'Inloggen, apparaten en herstel', run: () => nav('/ik/account') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
-    { label: 'Mijn agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat, met botsingen', run: () => nav('/ik/agenda') },
-    { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },
-    ...(me.admin ? [{ label: 'Beheer', icon: 'lock', hint: 'Deze server: pauzes, aanvragen, bands, beheerders', run: () => nav('/beheer') }] : []),
+    { label: 'Probleem melden', icon: 'flag', hint: 'Naar de beheerder van deze server', run: () => reportProblem() },
+    { label: 'Wat is nieuw', icon: 'star', hint: news ? 'Nieuw sinds je laatst keek' : 'Wat er veranderd is in Akkoord', dot: news, run: () => nav('/nieuw') },
     '-',
     { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
   ] : [
@@ -50,7 +76,9 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: 'Inloggen', icon: 'key', hint: 'Met een code van je andere apparaat', run: () => { nav('/liedjes'); openLogin() } },
     { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
     { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
-    { label: 'Bij een band aansluiten', icon: 'users', run: () => nav('/band') },
+    '-',
+    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw', run: () => nav('/over') },
+    { label: 'Privacy en huisregels', icon: 'lock', hint: 'Wat deze server bewaart, en de afspraken', run: () => { location.href = '/privacy' } },
   ];
   if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');
 }
@@ -88,6 +116,7 @@ const SETTINGS: [string, Field[]][] = [
   ['Podium en app', [
     ['stageLayout', 'Podium', [['auto', 'Automatisch'], ['pages', 'Pagina’s'], ['scroll', 'Scrollen']], 'Automatisch: staand scherm scrolt, liggend bladert.'],
     ['stageScale', 'Letters op het podium', [[0.8, 'Klein'], [1, 'Normaal'], [1.25, 'Groot'], [1.5, 'Extra groot']]],
+    ['stageLight', 'Podiumlicht', [['normal', 'Normaal'], ['amber', 'Amber op zwart'], ['red', 'Rood op zwart']], 'Op een donker podium: het blad licht niet op. Ook met de knop Licht op het podium.'],
     ['theme', 'Thema', [['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']]],
   ]],
   ['Luisteren', [
@@ -112,7 +141,7 @@ function drawSettings() {
   const root = $('ikSettings');
   if ((document.activeElement as HTMLInputElement | null)?.matches?.('#ikSettings [data-range]')) return; // don't break a drag
   const screen = new Set<string>(SCREEN_KEYS);
-  root.innerHTML = `<h2>Instellingen</h2>
+  root.innerHTML = `<h2>Instellingen</h2>${installHtml()}
     <p class="small">Hoe jij liedjes, grepen en het podium ziet: op al je apparaten hetzelfde. Wat van het scherm afhangt kun je per apparaat anders zetten met <i>alleen op dit apparaat</i>.</p>
     <p class="small ikSync" id="ikSync">${syncLine()}</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
@@ -121,15 +150,39 @@ function drawSettings() {
         `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
-    `<h3>Dit apparaat</h3>
-    <div class="field fullonly"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
+    `${momentSwitchHtml()}<div id="ikNotify">${notifyHtml()}</div>
+    <h3>Dit apparaat</h3>
+    ${offlineHtml()}
+    <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
 }
 
+/** Ik → Instellingen → Dit apparaat: offline by default, and all songs as the advanced choice. */
+function offlineHtml() {
+  const auto = autoOn(), all = allSongsOn();
+  const seg = (on: boolean, yes: string, no: string, label: string) => `<div class="seg" role="group" aria-label="${label}"><button class="${on ? 'on' : ''}" data-ik="${yes}" aria-pressed="${on}">Aan</button><button class="${on ? '' : 'on'}" data-ik="${no}" aria-pressed="${!on}">Uit</button></div>`;
+  return `<div class="field fullonly ikoff"><span>Wat er komt offline</span>
+      ${seg(auto, 'autoOn', 'autoOff', 'Wat er komt offline houden')}
+      <span class="small">De volgende 2 optredens en 2 repetities blijven op dit apparaat, ook zonder internet: setlijsten, liedjes met akkoorden en grepen, jouw eigen weergave, draaiboek en planner. Alleen tekst, alleen in deze browser; na het optreden gaat het weer weg, en uitloggen wist alles.</span>
+      <p class="small ikoffst" id="ikOff" role="status">${offlineSummary()}</p></div>
+    <div class="field fullonly ikoff"><span>Ook alle liedjes offline</span>
+      ${seg(all, 'offline', 'offlineOff', 'Ook alle liedjes offline')}
+      <span class="small">Alle liedjes en setlijsten van de band, bijvoorbeeld voor de studio. Opnames en backing tracks blijven online.</span>
+      <div class="row"><button data-ik="clearOffline" data-tip="Wist de bandgegevens die op dit apparaat staan. Je eigen concepten blijven.">Offline kopieën wissen</button></div></div>`;
+}
+
 export function initIk() {
+  registerPlaces(SETTINGS.flatMap(([section, fields]) => fields.map(([k, label, opts, hint]) => ({
+    title: label, where: `Ik → Instellingen → ${section}`, href: '/ik/instellingen', at: `#ikSettings [data-field="${k}"]`,
+    words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
+  }))));
   initProfile();
   initAccount();
+  initPrivacy(() => active() && tab === 'privacy');
   const root = $('ikSettings');
+  initInstall(root);
+  wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
+  wireMomentSwitch(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   root.addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
     if (!r) return;
@@ -151,8 +204,23 @@ export function initIk() {
       return;
     }
     const a = t.closest<HTMLButtonElement>('[data-ik]');
+    if (a?.dataset.ik === 'pedal') openPedal();
+    if (a?.dataset.ik === 'tuner') openTuner();
     if (a?.dataset.ik === 'clearOffline') {
-      clearOffline(); toast('Offline kopieën worden gewist. Je eigen concepten blijven bewaard.');
+      clearOffline(); drawSettings(); toast(autoOn() ? 'Offline kopieën gewist; je eigen concepten blijven. Wat er komt, wordt bij het volgende openen weer bewaard.' : 'Offline kopieën worden gewist. Je eigen concepten blijven bewaard.', 6000);
+    }
+    if (a?.dataset.ik === 'autoOn' || a?.dataset.ik === 'autoOff') {
+      const v = a.dataset.ik === 'autoOn';
+      if (v === autoOn()) return;
+      setAuto(v); drawSettings();
+      toast(v ? 'Wat er komt, wordt weer op dit apparaat bewaard.' : allSongsOn() ? 'Uit. Alle liedjes blijven bewaard zolang dat aan staat.' : 'Uit. De offline kopieën van deze band zijn van dit apparaat gewist.', 5000);
+      return;
+    }
+    if (a?.dataset.ik === 'offlineOff') {
+      if (!allSongsOn()) return;
+      allSongsOff(); drawSettings();
+      toast(autoOn() ? 'Alleen wat er komt blijft op dit apparaat.' : 'De offline kopieën van deze band zijn van dit apparaat gewist.', 5000);
+      return;
     }
     if (a?.dataset.ik === 'offline') {
       if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
@@ -162,6 +230,7 @@ export function initIk() {
       a.disabled = false;
       if (n < 0) { toast("Niet alles kon worden bewaard. Controleer je verbinding en opslag.", 6000, "shake"); return }
       toast(`${n} liedjes en je setlijsten staan klaar voor offline gebruik.`, 5000, 'nod');
+      drawSettings(); void refreshNext();
     }
     if (a?.dataset.ik === 'widths') {
       const w = load<Record<string, number>>('akkoord.widths', {});
@@ -172,6 +241,7 @@ export function initIk() {
     }
   });
   on('settings', () => { if (active() && tab === 'instellingen') drawSettings() });
+  onOfflineChange(() => { const el = document.getElementById('ikOff'); if (el) el.innerHTML = offlineSummary() });
   onSync(() => { const s = document.getElementById('ikSync'); if (s) s.innerHTML = syncLine() });
   on('me', () => { if (active()) showIk(tab) });
   on('profile', () => { if (active() && tab === 'profiel') showProfile() });

@@ -1,3 +1,6 @@
+import { shareCard } from './spaceshare.ts';
+import { assignSong, practiceLater } from './prepare.ts';
+import { eventPath } from './destinations.ts';
 // Opnames: session recordings of rehearsals and gigs. Upload a recorder's file
 // for a date (chunked and resumable) or record in the browser, let the browser
 // propose chapters (the songs) and skips (the talking in between), adjust them
@@ -21,7 +24,8 @@
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth } from './core.ts';
+import { $, esc, api, app, owner, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
+import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -33,6 +37,7 @@ import { reanchor, closeEdges, type Doc as TDoc } from '../music/timeline.ts';
 import { addMark, removeMark, stepMark, snapPoints, snap, loopRange, orderTakes, orderSongTakes, takeKey, votesByTake, LOOP_SPEEDS, type TakeVote, type Mark } from '../music/recmarks.ts';
 import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from './recdecode.ts';
 import * as P from './recplayer.ts';
+import { volHtml } from './listen.ts';
 import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -43,12 +48,22 @@ import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './tak
 import { initLibrary, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
-import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips } from './media.ts';
+import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips, shotButton, isTonight } from './media.ts';
+import { sessionDay } from './mediapure.ts';
 import * as L from '../music/levels.ts';
+import { KIND_NL, kindChip, kindPicker, isLoose, otherArtists, ownWorkKind, mayLeave, newStemGroup, sporenHtml, RIGHTS_NOTE, OWN_TIP, TRACKS_CSS, LOOSE_KINDS, type Kind, type Tracks } from './tracks.ts';
 import * as V from '../music/viewport.ts';
+import { markTake } from './bandpage.ts';
 
 type State = 'uploading' | 'draft' | 'published';
-type RChapter = Chapter & { id?: string; marks?: Mark[]; gain?: number; omit?: boolean; keep?: boolean };
+type RChapter = Chapter & { id?: string; marks?: Mark[]; gain?: number; omit?: boolean; keep?: boolean; version?: number };
+/** The subtle version tag of a chapter on a song with versions (DESIGN §4b); the names come from the open song. */
+function verTag(song: number | undefined, v: number | undefined): string {
+  const vl = versionList();
+  if (!v || !song || vl?.song !== song || vl.versions.length < 2) return '';
+  const n = vl.versions.find(x => x.id === v)?.name;
+  return n ? ` <span class="vertag" title="Hoort bij de versie ${esc(n)}">${icon('branch')}${esc(n)}</span>` : '';
+}
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
 interface Job { id: number; recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish'; chapter?: string; state: 'queued' | 'running' | 'done' | 'failed'; progress: number; error?: string; result?: number }
 export interface Rec {
@@ -66,8 +81,12 @@ export interface Rec {
   // a take's publish batch ("sessie"), my favourite, the band's reference for its song, edited only by its uploader and helpers
   batch?: number; faved?: boolean; reference?: boolean; read_only?: boolean;
   aanhang?: boolean; // a take marked "Voor aanhang" (tiers: the only recordings aanhang sees)
+  hub?: boolean; // a take the band put "in de hub": plein cards may carry it (pleinen)
+  band_page?: '' | 'bands' | 'public'; // a published take on the band page (bandpage.ts): signed-in bands, or Openbaar too
   // a take's name, derived by the server (takename.go): its song's live title and the chapter's own title as subtitle
   song?: number; song_title?: string; subtitle?: string;
+  // what it is (migration 0040, tracks.ts): a session, a home take or a track of song; stems share a group
+  kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean;
 }
 /** A publish batch: the takes one member published from one night, as the viewer sees them. */
 export interface Batch { id: number; uploader: number; uploaded_by: string; text?: string; created_at: number; takes: number[]; unread?: number; night: string }
@@ -106,7 +125,9 @@ let libFor = ''; // the member the library was drawn for // interrupted uploads 
 const toasted = new Set<number>(); // batches announced by a toast in this tab
 const dayEvents = new Map<string, EvInfo[]>();
 let editing = false; // the editor (recstudio.ts) is open for cur
-let newForm: { day: string; file: File | null; manualDay?: boolean } | null = null;
+/** The upload form: the file(s) and what they are (kind '' : still to ask); song and kind come preset from a song's panel. */
+interface NewForm { day: string; file: File | null; files?: File[]; manualDay?: boolean; manualEvent?: boolean; event?: number; kind: Kind | ''; song: number; own?: boolean; name?: string; labels?: string[] }
+let newForm: NewForm | null = null;
 let zoom = 1, viewStart = 0;
 let idleT = 0; // position shown for a recording the player is not playing
 let saveT = 0, dirty = false, peaksDirty = false;
@@ -510,7 +531,8 @@ async function deleteRec(c: Rec) {
 }
 
 // ---------- upload ----------
-async function startUpload(file: File, meta: { name: string; day: string; part: string; event: number; setlist: number }) {
+type UpMeta = { name: string; day: string; part: string; event: number; setlist: number; kind?: Kind; song?: number; own_work?: boolean; stem_group?: string; stem_label?: string };
+async function startUpload(file: File, meta: UpMeta, open = true) {
   const r = await api<any>('POST', '/api/recordings', { ...meta, size: file.size, type: file.type });
   if (!r.ok) {
     toast(r.status === 413 ? `Dit bestand is te groot (maximaal ${fmtBytes(r.j?.max ?? 0)}).` : r.status === 507 ? 'Er is niet genoeg ruimte op de server.' : 'Toevoegen lukte niet.', 7000, 'shake');
@@ -522,7 +544,7 @@ async function startUpload(file: File, meta: { name: string; day: string; part: 
   setPend([...pend().filter(p => p.id !== rec.id), { id: rec.id, name: file.name, size: file.size, modified: file.lastModified }]);
   newForm = null;
   begin(rec, file);
-  await openRec(rec.id);
+  if (open) await openRec(rec.id);
 }
 
 function begin(rec: Rec, file: File) {
@@ -572,9 +594,10 @@ async function pump(u: Up) {
       if (cur?.id === u.id) cur = { ...r.j, peaks: cur.peaks };
       await applyAnalysis(u.id);
       libChanged();
-      if (cur?.id === u.id && active()) enterEditor(); // after an upload: straight into the editor
+      const loose = isLoose(r.j);
+      if (cur?.id === u.id && active() && !loose) enterEditor(); // after an upload: straight into the editor (a session)
       else if (cur?.id === u.id) drawMain();
-      toast('Opname geüpload. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
+      toast(loose ? `${KIND_NL[r.j.kind!]} geüpload. Alleen jij hoort hem, tot je hem publiceert voor de band.` : 'Opname geüpload. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
       return;
     }
     if (r.status === 404 || r.status === 403) { fail(u, 'Deze upload bestaat niet meer.'); return }
@@ -688,6 +711,9 @@ async function applyAnalysis(id: number) {
   regionsOf.set(id, res.regions);
   // Once the server measured the duration it stands: the proposal moves onto it.
   if (r.probed && r.duration) Object.assign(res, onDuration(res, res.duration, r.duration), { duration: r.duration });
+  // A loose recording is one piece (a home take, a track): one chapter over all of it, on its song for a home take.
+  const loose = isLoose(r);
+  if (loose) { res.chapters = res.duration ? [{ start: 0, end: res.duration, title: '', ...(r.kind === 'home' && r.song ? { song: r.song } : {}) } as Chapter] : []; res.skips = [] }
   r.duration = res.duration;
   if (res.peaks.length) { r.peaks = res.peaks; r.peak_ref = res.ref }
   const fresh = a.replace || (!r.chapters.length && !r.skips.length);
@@ -695,6 +721,7 @@ async function applyAnalysis(id: number) {
   else if (a.state !== 'err') proposals.set(id, { chapters: res.chapters, skips: res.skips }); // the editor offers it as suggestions
   const n = res.chapters.length;
   if (a.state === 'err') toast(a.msg, 8000, 'shake');
+  else if (fresh && loose) { /* the upload's toast says it */ }
   else if (fresh) toast((n ? `${n} ${n === 1 ? 'nummer' : 'nummers'} gevonden. Controleer de segmenten en deel de opname.` : 'Geen nummers gevonden. Zet de liedjes met de hand.') + (a.msg ? ' ' + a.msg : ''), 7000, n ? 'nod' : undefined);
   else toast(`Voorstel klaar: ${n} ${n === 1 ? 'nummer' : 'nummers'}. Bekijk het onder Voorstel.`, 5000, 'nod');
   if (cur === r) { peaksDirty = true; if (fresh) commit(); await save(); studioHint(''); studioChanged() }
@@ -723,7 +750,10 @@ function repropose() {
 }
 
 // ---------- the library (reclib.ts) ----------
-function badge(r: Pick<Rec, 'id' | 'state' | 'unread' | 'kept' | 'take' | 'visibility' | 'uploaded_by' | 'helpers' | 'received' | 'size'>): string {
+/** Voorbeeld: a sample recording (Liedjes, Voorbeeldliedjes), removed with the sample songs. */
+const SAMPLE_BADGE = '<span class="rbadge smpb" data-tip="Voorbeeld: gemaakt bij de voorbeeldliedjes. Weg met Voorbeelden verwijderen in Liedjes.">Voorbeeld</span>';
+function badge(r: Pick<Rec, 'id' | 'state' | 'unread' | 'kept' | 'take' | 'visibility' | 'uploaded_by' | 'helpers' | 'received' | 'size'> & { sample?: boolean }): string {
+  if (r.sample) return SAMPLE_BADGE + (r.unread ? '<span class="rbadge new">Nieuw</span>' : '');
   if (r.state === 'uploading') { const u = ups.get(r.id); return `<span class="rbadge">${u ? (u.failed ? 'Mislukt' : Math.floor((u.sent / u.file.size) * 100) + '%') : recorderBusy(r.id) ? 'Opnemen' : 'Onderbroken'}</span>` }
   return (r.unread ? '<span class="rbadge new">Nieuw</span>' : '') + (r.visibility === 'private' ? `<span class="rbadge own" data-tip="${r.take ? 'Uit de band gehaald: alleen jij ziet deze take' : isMine(r as Rec) ? 'Je eigen bron: alleen jij' : `Eigen ronde van ${esc(r.uploaded_by)}; jij kijkt mee`}${r.helpers.length ? ` (met ${esc(r.helpers.map(memberName).join(', '))})` : ''}">${r.take ? 'Uit de band' : 'Eigen ronde'}</span>` : r.state === 'draft' && !r.take ? '<span class="rbadge">Concept</span>' : '');
 }
@@ -746,7 +776,7 @@ function libChanged() {
 }
 /** A row of the library was chosen: a private source opens in the editor for whoever may edit it, the rest to listen. */
 function openRow(r: LibRow) {
-  if (isSource(r) && r.state !== 'uploading') void openRec(r.id, true, undefined, true);
+  if (isSource(r) && !isLoose(r) && r.state !== 'uploading') void openRec(r.id, true, undefined, true);
   else void openRec(r.id);
 }
 
@@ -760,24 +790,58 @@ function eventOptions(evs: EvInfo[], sel?: number) {
 function setOptions(sel?: number, label = 'Geen setlijst') {
   return `<option value="0">${label}</option>${sets.map(s => `<option value="${s.id}"${sel === s.id ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}`;
 }
+const baseName = (f: File) => f.name.replace(/\.[^.]+$/, '');
+/**
+ * The upload form. First the file(s) and what it is (kind): a session (a night: date, part, event,
+ * setlist, as before), or a loose recording (a home take, an original, an instrumental, a karaoke
+ * track, a stem: a song, the eigen-werk tick, and for other artists' tracks the rights note).
+ * Several stems at once become one stem group, each with its part.
+ */
 function formHtml() {
   const f = newForm!, p = pend().filter(x => pendRecs.some(r => r.id === x.id && !ups.has(r.id)));
-  return `<form class="rform" id="rForm">
-    <h2>Opname toevoegen</h2>
-    <p class="small">Je opname begint privé. Controleer de voorgestelde hoofdstukken en publiceer alleen de nummers die de band mag horen.</p>
-    ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
-    <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}"><span>${icon('upload')} ${f.file ? esc(f.file.name) + ' · ' + fmtBytes(f.file.size) : 'Kies een bestand'}</span></label>
-    <input name="name" maxlength="120" placeholder="Naam, bv. Repetitie oefenruimte" aria-label="Naam" value="${esc(f.file ? f.file.name.replace(/\.[^.]+$/, '') : '')}">
+  const files = f.files?.length ? f.files : f.file ? [f.file] : [], many = files.length > 1;
+  const k = f.kind, loose = !!k && k !== 'session';
+  const pick = files.length ? (many ? `${files.length} bestanden · ${fmtBytes(files.reduce((s, x) => s + x.size, 0))}` : `${esc(files[0].name)} · ${fmtBytes(files[0].size)}`) : 'Kies een bestand';
+  const name = f.name ?? (files[0] ? baseName(files[0]) : '');
+  const songSel = `<label class="small">Liedje <select name="song" aria-label="Liedje"><option value="0">Geen liedje (nog)</option>${songs.map(x => `<option value="${x.id}"${f.song === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>`;
+  const session = `<p class="small">Je opname begint privé. Controleer de voorgestelde hoofdstukken en publiceer alleen de nummers die de band mag horen.</p>
+    <input name="name" maxlength="120" placeholder="Naam, bv. Repetitie oefenruimte" aria-label="Naam" value="${esc(name)}">
     <div class="row">
       <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required>
       <select name="part" aria-label="Dagdeel"><option value="">Dagdeel</option><option value="middag">Middag</option><option value="avond">Avond</option></select>
       <select name="event" aria-label="Afspraak in de planner"><option value="0">Geen afspraak</option></select>
       <select name="setlist" aria-label="Setlijst" data-tip="De setlijst die gespeeld werd: de hoofdstukken krijgen de liedjes in deze volgorde">${setOptions(undefined, 'Setlijst (of die van de afspraak)')}</select>
-    </div>
-    <div class="row"><button class="pri" type="submit"${f.file ? '' : ' disabled'}>${icon('upload')} Uploaden</button>
-      <button type="button" data-a="record" data-tip="Neem nu op met de microfoon van dit apparaat; het gaat meteen naar de server, in stukjes, zodat er niets verloren gaat; alleen jij ziet het tot je het deelt">${icon('mic')} Opnemen in de browser</button>
+    </div>`;
+  const stems = k === 'stem' ? `<div class="rstems"><b class="small">${many ? 'Welke partij is elk bestand? Samen worden ze één groep stemmen.' : 'Welke partij?'}</b>${files.map((x, i) => `<label class="small"><span>${esc(x.name)}</span><input name="lab${i}" maxlength="60" placeholder="bv. Bas, Drums, Zang" aria-label="Partij van ${esc(x.name)}" value="${esc(f.labels?.[i] ?? baseName(x))}"></label>`).join('')}</div>` : '';
+  const own = ownWorkKind(k) ? `<label class="chk small" data-tip="${esc(OWN_TIP)}"><input type="checkbox" name="own"${f.own ?? k === 'home' ? ' checked' : ''}> Eigen werk: de band maakte dit zelf</label>` : '';
+  const looseHtml = `<p class="small">Hij hoort bij een liedje, niet bij een avond. Alleen jij hoort hem tot je hem publiceert voor de band.</p>
+    ${many ? '' : `<input name="name" maxlength="120" placeholder="Naam, bv. Thuis, akoestisch" aria-label="Naam" value="${esc(name)}">`}
+    <div class="row">${songSel}<label class="small">Datum <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required></label></div>
+    ${stems}${own}
+    ${otherArtists(k) ? `<p class="small rnote rights">${icon('lock')} ${esc(RIGHTS_NOTE)}</p>` : ''}`;
+  return `<form class="rform" id="rForm">
+    <h2>${f.song && songTitle(f.song) ? `Opname bij ${esc(songTitle(f.song))}` : 'Opname toevoegen'}</h2>
+    ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
+    <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}" multiple><span>${icon('upload')} ${pick}</span></label>
+    <b class="small">Wat is het?</b>
+    ${kindPicker(k)}
+    ${!k ? '<p class="small rnote">Kies wat je uploadt: een opname van een avond, of een losse opname bij een liedje.</p>' : k === 'session' ? session : looseHtml}
+    <div class="row"><button class="pri" type="submit"${files.length && k ? '' : ' disabled'}>${icon('upload')} Uploaden${many ? ` (${files.length})` : ''}</button>
+      ${k === 'session' || k === 'home' || !k ? `<button type="button" data-a="record" data-tip="Neem nu op met de microfoon van dit apparaat; het gaat meteen naar de server, in stukjes, zodat er niets verloren gaat; alleen jij ziet het tot je het deelt">${icon('mic')} Opnemen in de browser</button>` : ''}
       <button type="button" data-a="cancel">Annuleren</button></div>
   </form>`;
+}
+/** Keep what was typed in the form (before it is drawn again for another kind). */
+function keepForm() {
+  const f = document.getElementById('rForm') as HTMLFormElement | null;
+  if (!f || !newForm) return;
+  const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement | null);
+  if (v('name')) newForm.name = v('name')!.value;
+  if (v('day')?.value) newForm.day = v('day')!.value;
+  if (v('song')) newForm.song = +v('song')!.value || 0;
+  if (v('own')) newForm.own = v('own')!.checked;
+  const files = newForm.files ?? [];
+  if (v('lab0')) newForm.labels = files.map((_, i) => v('lab' + i)?.value ?? '');
 }
 /** This device's interrupted uploads that the server still has (the form offers to continue them). */
 async function checkPend() {
@@ -786,25 +850,40 @@ async function checkPend() {
   pendRecs = got.filter(g => g.ok && g.j.state === 'uploading').map(g => g.j);
   if (newForm && pendRecs.length) drawMain();
 }
-function formMeta() {
+function formMeta(): UpMeta {
   const f = document.getElementById('rForm') as HTMLFormElement | null;
   const v = (n: string) => (f?.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '';
-  return { name: v('name').trim(), day: v('day') || isoDay(Date.now()), part: v('part'), event: +v('event') || 0, setlist: +v('setlist') || 0 };
+  const kind = newForm?.kind || 'session';
+  if (kind === 'session') return { name: v('name').trim(), day: v('day') || isoDay(Date.now()), part: v('part'), event: +v('event') || 0, setlist: +v('setlist') || 0 };
+  const own = (f?.elements.namedItem('own') as HTMLInputElement | null)?.checked ?? false;
+  return { name: v('name').trim(), day: v('day') || isoDay(Date.now()), part: '', event: 0, setlist: 0, kind, song: +v('song') || 0, own_work: own };
+}
+/**
+ * A session recorded in the browser tonight (the form's day is the session day, until 04:00 the
+ * evening before, or the calendar day) and no event picked by hand: the server puts it on
+ * tonight's planned event, the nearest by start time (store.PickEvent). Its local clock goes along.
+ */
+function liveMeta(meta: UpMeta, manualEvent: boolean): UpMeta & { started?: string } {
+  const now = new Date(), p = (n: number) => String(n).padStart(2, '0');
+  if ((meta.kind ?? 'session') !== 'session' || manualEvent || (meta.day !== sessionDay(now) && meta.day !== isoDay(now.getTime()))) return meta;
+  return { ...meta, event: 0, started: `${isoDay(now.getTime())}T${p(now.getHours())}:${p(now.getMinutes())}` };
 }
 async function fillFormEvents() {
   const f = document.getElementById('rForm') as HTMLFormElement | null;
   if (!f) return;
-  const input = f.elements.namedItem('day') as HTMLInputElement, day = input.value;
-  const sel = f.elements.namedItem('event') as HTMLSelectElement;
+  const input = f.elements.namedItem('day') as HTMLInputElement, day = input?.value;
+  const sel = f.elements.namedItem('event') as HTMLSelectElement | null;
+  if (!sel || !input) return; // a loose recording has no night
   sel.innerHTML = eventOptions([]);
   const evs = await eventsOn(day);
   if (!f.isConnected || input.value !== day) return;
-  sel.innerHTML = eventOptions(evs, evs.length === 1 ? evs[0].id : undefined);
-  if (evs.length === 1 && evs[0].part) (f.elements.namedItem('part') as HTMLSelectElement).value = evs[0].part;
+  const selected = newForm?.manualEvent ? evs.find(e => e.id === newForm?.event) : evs.length === 1 ? evs[0] : undefined;
+  sel.innerHTML = eventOptions(evs, selected?.id);
+  if (selected?.part) (f.elements.namedItem('part') as HTMLSelectElement).value = selected.part;
 }
 
 function uploadingHtml(r: Rec) {
-  const rec = recorderHtml(r.id);
+  const rec = recorderHtml(r.id, nightCur?.key || nightOf(r));
   if (rec) return rec;
   const u = ups.get(r.id), a = analyses.get(r.id);
   if (!u) {
@@ -843,7 +922,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="Herhalen" data-tip="Dit hoofdstuk herhalen om mee te oefenen (snelheid kies je bij Snelheid)">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${song ? ` <a href="/liedjes/${song.id}" class="small">liedje</a>` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${song ? ` <a href="/liedjes/${song.id}${c.version && versionList()?.song === song.id && versionList()?.band !== c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
@@ -862,16 +941,26 @@ function playerHtml(r: Rec) {
   const t = now();
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
-    r.event_kind ? `<a href="/planner/${r.day.slice(0, 7)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
+    r.event_kind ? `<a href="${eventPath(r.day,r.event)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
     r.duration ? clock(r.duration) : '', r.uploaded_by ? `door ${esc(r.uploaded_by)}` : ''].filter(Boolean);
   const playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
   const sh = shortOf(r), prop = proposals.get(r.id);
-  const src = isSource(r), song = r.take ? takeSong(r) : 0, ch0 = r.chapters[0];
+  const loose = isLoose(r), src = isSource(r) && !loose, song = r.take || r.kind === 'home' ? takeSong(r) : 0, ch0 = r.chapters[0];
   const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
-  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} Bewerken</button>`;
+  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} ${r.take ? 'Take bewerken' : 'Bewerken'}</button>`;
   const more: string[] = [];
-  if (r.take) {
+  if (loose) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
+    if (r.visibility === 'band' && isMine(r)) more.push('<button class="sm" data-a="unshare" data-tip="Alleen jij (en wie meekijkt) hoort hem dan weer; de band niet meer">Terug naar eigen ronde</button>');
+  } else if (r.take) {
+    more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
+    if (r.visibility === 'band' && tier() === 'lid') {
+      if (!r.band_page) more.push(`<button class="sm" data-a="bpadd" data-tip="Andere bands op deze server (ingelogd) kunnen hem afspelen op jullie bandpagina">${icon('globe')} Op de bandpagina zetten</button>`);
+      else {
+        if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar op de bandpagina…</button>`);
+        more.push(`<button class="sm" data-a="bpdel" data-tip="Andere bands${r.band_page === 'public' ? ' en bezoekers zonder account' : ''} zien hem niet meer op jullie bandpagina">${icon('x')} Van de bandpagina halen</button>`);
+      }
+    }
     if (isMine(r) && r.visibility === 'band') more.push(`<button class="sm" data-a="unshare" data-tip="De band ziet deze take niet meer; hij blijft bewaard met zijn gesprek en komt terug als je hem opnieuw publiceert">Uit de band halen</button>`);
   } else {
     if (src && isMine(r)) more.push(`<button class="sm" data-a="helpers" aria-pressed="${helpersOpen}" data-tip="Bandleden uitnodigen om mee te kijken en te helpen bewerken, voordat de band iets hoort">${icon('eye')} Meekijken${r.helpers.length ? ` (${r.helpers.length})` : ''}</button>`);
@@ -879,36 +968,57 @@ function playerHtml(r: Rec) {
     if (r.visibility === 'band' && r.state === 'published') more.push('<button class="sm" data-a="unpublish">Terug naar concept</button>');
     if (r.visibility === 'band' && isMine(r)) more.push('<button class="sm" data-a="unshare" data-tip="Alleen jij (en wie meekijkt) ziet hem dan weer; de band niet meer">Terug naar eigen ronde</button>');
   }
-  if (pub.length && (r.visibility === 'band' || isMine(r))) more.push(`<button class="sm" data-a="srcdel" data-tip="De gepubliceerde nummers hebben hun eigen bestand en blijven gewoon te beluisteren">${icon('x')} Bron verwijderen${r.disk ? ` (${fmtBytes(r.disk)} vrij)` : ''}</button>`);
+  if (!loose && pub.length && (r.visibility === 'band' || isMine(r))) more.push(`<button class="sm" data-a="srcdel" data-tip="De gepubliceerde nummers hebben hun eigen bestand en blijven gewoon te beluisteren">${icon('x')} Bron verwijderen${r.disk ? ` (${fmtBytes(r.disk)} vrij)` : ''}</button>`);
   else if (r.visibility === 'band' || isMine(r)) more.push('<button class="sm" data-a="del">Verwijderen</button>');
-  const actions = src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
+  const helps = isMine(r) || r.helpers.includes(app.me?.id ?? 0);
+  // A loose recording (a home take, a track of a song): the take's listening page, plus publishing it and what it is.
+  const looseActs = `${r.visibility === 'private' && isMine(r) ? `<button class="pri" data-a="lshare" data-tip="Iedereen in de band hoort hem dan${otherArtists(r.kind) ? ' (alleen binnen de band: een nummer van een andere artiest gaat nooit verder)' : ''}">${icon('users')} Publiceren voor de band</button>` : ''}
+        ${song && ch0 ? favHtml(ch0, true) : ''}
+        ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
+        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren'}">${icon('heart')} Bewaard</button>
+        ${r.visibility === 'band' && mayLeave(r) ? `<button data-a="xshare" data-tip="In een gedeelde ruimte met een andere band zetten (eigen werk)">${icon('space')} Delen met andere band…</button>` : ''}
+        ${helps ? `<button data-a="ltrack" data-tip="Naam, soort, liedje, partij en eigen werk">${icon('sliders')} Soort en liedje…</button>` : ''}
+        ${r.read_only ? '' : `<button data-a="edit" data-tip="De editor: inkorten, hoofdstukken, het volume">${icon('pencil')} Bewerken</button>`}`;
+  if (song && full()) {
+    more.unshift(`<button class="sm" data-a="practiceTake">${icon('repeat')} Op mijn werklijst</button>`);
+    if (tier()==='lid') more.push(`<button class="sm" data-a="assignTake">Op leerlijst van…</button>`);
+  }
+  const actions = loose ? looseActs : src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
     : r.take && !full() ? '' // aanhang listens; nothing to change
     : r.take ? `${song && ch0 ? favHtml(ch0, true) : ''}
-        ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="aanhang" aria-pressed="${!!r.aanhang}" data-tip="${r.aanhang ? 'De aanhang (partners, crew, fans) kan deze take beluisteren. Klik om dat terug te nemen.' : 'Ook laten horen aan de aanhang van de band (partners, crew, fans). Zij zien geen teksten, alleen deze take.'}">${icon('users')} Voor aanhang</button>` : ''}
         ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze take gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         ${song ? `<button data-a="ab" data-tip="Alle takes van dit liedje op een tijdlijn; kies er twee en wissel op dezelfde plek (A/B)">${icon('listen')} A/B vergelijken</button>` : ''}
-        ${r.visibility === 'band' ? `<button data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>` : ''}
         ${edit}`
     : `${edit}${r.visibility === 'band' && r.state === 'draft' ? `<button data-a="publish" data-tip="Iedereen in de band ziet de opname zonder concept-label">${icon('check')} Publiceren</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze opname gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>`;
-  const marks = r.take && ch0 ? marksHtml(ch0, 0) : '';
+  const marks = (r.take || loose) && ch0 ? marksHtml(ch0, 0) : '';
   return `
     <div class="rhead">
-      <h2>${nameHtml(nameOf(r), 'span')}${src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}${r.take && r.aanhang && full() ? ' <span class="rbadge" id="rAanhang">Voor aanhang</span>' : ''}</h2>
+      <h2>${nameHtml(nameOf(r), 'span')}${loose ? ` ${kindChip(r)}${r.visibility === 'private' ? ' <span class="rbadge own">Eigen ronde</span>' : ''}${r.own_work ? ' <span class="rchip" data-tip="Eigen werk: de band maakte dit zelf">Eigen werk</span>' : ''}` : src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}${r.take && r.aanhang && full() ? ' <span class="rbadge" id="rAanhang">Voor aanhang</span>' : ''}${r.take && r.band_page ? ` <span class="rbadge" id="rBandPage" data-tip="Staat op de bandpagina (Band, Profiel)">${r.band_page === 'public' ? 'Openbaar op de bandpagina' : 'Op de bandpagina'}</span>` : ''}</h2>
       <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
+      ${loose ? `<p class="small">${r.song ? `${icon('note')} Hoort bij <a href="/liedjes/${r.song}">${esc(songTitle(r.song) || r.song_title || 'het liedje')}</a>` : 'Nog bij geen liedje.'}${factsOf(r.song) ? ` · ${esc(factsOf(r.song))}` : ''}</p>` : ''}
+      ${loose && otherArtists(r.kind) ? `<p class="small rnote rights">${icon('lock')} ${esc(RIGHTS_NOTE)}</p>` : ''}
+      ${loose && r.visibility === 'private' ? `<p class="rnote small">${icon('eye')} Eigen ronde: ${isMine(r) ? 'alleen jij hoort deze opname' : `van ${esc(r.uploaded_by || 'een bandlid')}; jij kijkt mee`}, tot ${isMine(r) ? 'je hem publiceert' : 'die hem publiceert'} voor de band.</p>` : ''}
       ${r.take && factsOf(song) ? `<p class="small tfacts">${icon('note')} ${esc(factsOf(song))}</p>` : ''}
       ${r.take || r.visibility === 'band' ? `<div class="rpills">${pillsOf(r, ['kept', 'faved'])}</div>` : ''}
       ${refHtml(r)}
       ${r.take && r.source ? `<p class="small rsrc">Editie van <a href="/opnames/${r.source.id}">${esc(r.source.name)}</a> (je eigen bron; alleen jij ziet deze link)</p>` : ''}
       ${src ? roundHtml(r) : ''}
-      ${src ? summaryHtml(r) : publishedHtml(r)}
+      ${loose ? '' : src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
         ${actions}
-        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${src ? 'meekijken, delen, verwijderen' : r.take ? 'downloaden, uit de band halen' : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
+        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${loose ? 'downloaden, eigen ronde' : src ? 'meekijken, delen, verwijderen' : r.take ? `downloaden, ${tier() === 'lid' && r.visibility === 'band' ? 'bandpagina, ' : ''}uit de band halen` : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
+      ${r.take && full() && r.visibility === 'band' ? `<div class="row rbar rshare" role="group" aria-label="Take delen">
+        <b class="small">Delen</b>
+        ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="aanhang" aria-pressed="${!!r.aanhang}" data-tip="${r.aanhang ? 'De aanhang (partners, crew, fans) kan deze take beluisteren. Klik om dat terug te nemen.' : 'Ook laten horen aan de aanhang van de band (partners, crew, fans). Zij zien geen teksten, alleen deze take.'}">${icon('users')} Voor aanhang</button>` : ''}
+        ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="hub" aria-pressed="${!!r.hub}" data-tip="${r.hub ? 'In de hub: je band kan deze take als kaart in een plein zetten (alleen ingelogde muzikanten). Klik om hem eruit te halen; kaarten spelen dan niet meer af.' : 'In de hub zetten: dan kan je band deze take als kaart in een plein delen, met muzikanten van andere bands. Gezongen woorden zijn te horen.'}">${icon('globe')} In de hub</button>` : ''}
+        ${r.visibility === 'band' ? `<button data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>` : ''}
+        ${r.event ? `<a class="btn sm" href="/scene/${r.event}?take=${r.id}">Met deelnemers…</a>` : ''}
+      </div>` : ''}
       ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
       ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
       <p class="small" id="rJobs">${jobsHtml(r)}</p>
@@ -917,9 +1027,9 @@ function playerHtml(r: Rec) {
       <p class="small" id="rAnTxt"></p>
       ${exportOpen ? `<div id="rExport" class="rexport">${exportHtml(exRec(r))}</div>` : ''}
     </div>
-    <div class="rwave"><canvas id="rCanvas" aria-label="Golfvorm: tik om te spoelen${loopMode ? ', sleep om een stuk te kiezen om te herhalen' : ''}"></canvas>
+    <div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="Golfvorm: tik om te spoelen${loopMode ? ', sleep om een stuk te kiezen om te herhalen' : ''}"></canvas>
       <div class="rcl" id="rCl" data-tip="Klik hier om een opmerking op dat moment te plaatsen"></div></div>
-    <div class="rtrans">
+    <div class="rtrans" data-lv-scope>
       ${r.chapters.length > 1 ? `<button data-a="prev" aria-label="Vorig hoofdstuk" data-tip="Vorig hoofdstuk (Shift + ←)">${icon('prev')}</button>` : ''}
       <button class="pri" data-a="play" id="rPlay" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauze (spatie)">${icon(playingHere ? 'pause' : 'play')}</button>
       ${r.chapters.length > 1 ? `<button data-a="next" aria-label="Volgend hoofdstuk" data-tip="Volgend hoofdstuk (Shift + →)">${icon('next')}</button>` : ''}
@@ -927,6 +1037,7 @@ function playerHtml(r: Rec) {
       <span id="rNow" class="small"></span>
       <span class="sp"></span>
       <label class="small" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">Snelheid <select id="rSpeed">${SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label>
+      ${volHtml({ id: 'rVol' })}
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>
       <button class="sm" data-a="cmnew" aria-label="Opmerking bij de afspeelpositie" data-tip="Opmerking bij de afspeelpositie (C)">${icon('chat')}</button>
@@ -939,7 +1050,7 @@ function playerHtml(r: Rec) {
     </div>
     ${loopMode ? `<p class="small rloophint">${icon('repeat')} Sleep over de golfvorm om het stuk te kiezen dat herhaald wordt.</p>` : ''}
     ${marks ? `<div class="rtmarks" data-i="0">${marks}</div>` : ''}
-    ${!r.take && !src ? `<h3>Hoofdstukken</h3>
+    ${!r.take && !src && !loose ? `<h3>Hoofdstukken</h3>
     <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">Geen hoofdstukken. Zet ze in Bewerken.</li>`}</ol>` : ''}
     <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
 }
@@ -965,7 +1076,7 @@ export async function openBatch(id: number) {
   await openRec(null, false); history.replaceState(null, '', '/opnames' + libQS());
 }
 /** The night of a recording (store.NightKey), '' for one without a day. */
-const nightOf = (r: Pick<Rec, 'day' | 'part' | 'event'>) => r.day ? nightKey(r.day, r.part ?? '', r.event ?? 0) : '';
+const nightOf = (r: Pick<Rec, 'day' | 'part' | 'event' | 'kind'>) => r.day && !isLoose(r) ? nightKey(r.day, r.part ?? '', r.event ?? 0) : '';
 /** The recording a night page shows by default: the one to edit (edit), else the first whole recording the member sees. */
 function wholeOf(n: Night, edit = false): number {
   const recs = n.rows.filter(r => !r.take), ed = edit ? n.g.recordings?.find(x => x.edit) : undefined;
@@ -1065,7 +1176,15 @@ function drawMain() {
   $('vRec').classList.toggle('has-rec', !!(cur || newForm || nightCur || albumKey));
   $('vRec').classList.toggle('lib-off', libOff);
   if (!editing) parkEditor();
-  if (newForm) { m.innerHTML = formHtml(); fillFormEvents(); return }
+  if (newForm) {
+    m.innerHTML = formHtml();
+    const ready = fillFormEvents();
+    if (new URLSearchParams(location.search).has('microfoon')) void ready.then(() => {
+      const button = m.querySelector<HTMLButtonElement>('[data-a=record]');
+      button?.focus({preventScroll:true}); button?.scrollIntoView({block:'center'});
+    });
+    return;
+  }
   if (albumKey) { m.innerHTML = albumPageHtml(albumKey); mountAlbumPage(m); return }
   if (!cur && !nightCur) { m.innerHTML = emptyHtml(); return }
   drawNight(m);
@@ -1086,6 +1205,7 @@ function drawNight(m: HTMLElement) {
   }
   pg.classList.toggle('editing', editing);
   pg.classList.toggle('rec-open', recOpen);
+  pg.classList.toggle('take-open', !!cur?.take && recOpen && !editing);
   pg.classList.toggle('has-night', !!nightCur);
   drawNightParts();
   // The night's photo album (media.ts) under its header: mounted once per night, so redraws keep it.
@@ -1107,16 +1227,22 @@ function drawNightParts() {
   const h = document.getElementById('rnHead'), tk = document.getElementById('rnTakes');
   if (!h || !tk) return;
   const n = nightCur, playing = P.isPlaying() ? P.playing()?.id ?? 0 : 0;
-  h.innerHTML = n ? nightHtml(n) : '';
-  if (n) fillChips(h);
+  h.innerHTML = n ? nightHtml(n, isTonight(n.key, new Date()) && !recorderBusy() ? shotButton(n.key) : '') : '';
+  if (n) {
+    fillChips(h);
+    // Keep the session shortcut when the current player shows a different
+    // take or is collapsed. Never offer the same editor twice.
+    const edit = h.querySelector<HTMLElement>('[data-sa="edit"]');
+    if (edit && +edit.dataset.id! === cur?.id && !cur.read_only) edit.classList.add('rn-same-edit');
+  }
   tk.innerHTML = n && n.rows.some(r => r.take) ? `<h3 class="rn-h">Takes</h3>${nightTakesHtml(n, cur?.take ? cur.id : playing, groupHi)}` : '';
   const b = document.querySelector<HTMLElement>('#rnRec .rn-play'); if (b) b.innerHTML = icon(mine() && P.isPlaying() ? 'pause' : 'play');
 }
 /** The recording's line: on a phone the collapsed recording (play, what, length, chapters); the night's recordings to pick. */
 function recBarHtml(r: Rec, n: Night | null) {
   const whole = n ? n.rows.filter(x => !x.take) : [];
-  const what = r.take ? 'Take' : isSource(r) ? 'Bron' : 'Hele opname';
-  const chs = !r.take && r.chapters.length ? `${r.chapters.length} ${r.chapters.length === 1 ? 'hoofdstuk' : 'hoofdstukken'}` : '';
+  const what = isLoose(r) ? KIND_NL[r.kind!] : r.take ? 'Take' : isSource(r) ? 'Bron' : 'Hele opname';
+  const chs = !r.take && !isLoose(r) && r.chapters.length ? `${r.chapters.length} ${r.chapters.length === 1 ? 'hoofdstuk' : 'hoofdstukken'}` : '';
   const facts = [what, r.duration ? clock(r.duration) : '', chs].filter(Boolean).join(' · ');
   const pick = whole.length > 1 || (r.take && whole.length) ? `<span class="rn-pick" role="group" aria-label="De opnames van deze avond">${whole.map(x => `<button class="sm" data-a="npick" data-id="${x.id}" aria-pressed="${x.id === r.id}" data-tip="${esc(x.name || 'Opname')}">${icon(isSource(x) ? 'wave' : 'listen')} ${isSource(x) ? 'Bron' : 'Hele opname'}${whole.length > 1 ? `: ${esc(x.name || 'Opname')}` : ''}</button>`).join('')}</span>` : '';
   return `<div class="rn-bar"><button class="sm rn-play" data-a="play" aria-label="Afspelen of pauzeren">${icon(mine() && P.isPlaying() ? 'pause' : 'play')}</button>
@@ -1403,9 +1529,10 @@ function bind() {
   $('vRec').addEventListener('click', async e => {
     if (!(e.target as HTMLElement).closest('#rNew')) return;
     if (!await flushRecording()) return;
-    cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: isoDay(Date.now()), file: null }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
+    cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: sessionDay(new Date()), file: null, kind: 'session', song: 0 }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { newForm = null; openRec(null) };
+  $('rClose').onclick = () => $('rBack').click();
   const m = $('rMain');
   m.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
@@ -1413,8 +1540,9 @@ function bind() {
       const f = t.files[0], p = pend().find(x => x.name === f.name && x.size === f.size && x.modified === f.lastModified);
       const r = p && pendRecs.find(x => x.id === p.id);
       if (r) { toast('Ik ga verder waar de upload bleef.', 4000, 'nod'); resume(r, f); return }
+      keepForm();
       const day = (m.querySelector('[name=day]') as HTMLInputElement)?.value;
-      newForm.file = f;
+      newForm.file = f; newForm.files = [...t.files]; newForm.name = undefined; newForm.labels = undefined;
       const stamp = f.lastModified ? isoDay(f.lastModified) : '';
       if (!newForm.manualDay && !new URLSearchParams(location.search).get('dag') && validDay(stamp)) newForm.day = stamp;
       else newForm.day = day || newForm.day;
@@ -1422,7 +1550,9 @@ function bind() {
       return;
     }
     if (t.id === 'rResume' && cur && t.files?.[0]) { resume(cur, t.files[0]); return }
-    if (t.name === 'day' && newForm) { newForm.manualDay = true; newForm.day = t.value; fillFormEvents(); return }
+    if (t.name === 'day' && newForm) { newForm.manualDay = true; newForm.manualEvent = false; newForm.day = t.value; fillFormEvents(); return }
+    if (t.name === 'event' && newForm) { newForm.manualEvent = true; newForm.event = Number(t.value); return }
+    if (t.name === 'song' && newForm) { newForm.song = +t.value || 0; return }
     if (t.id === 'rSpeed') { P.setSpeed(+t.value); return }
     if (t.id === 'rAll') { P.setAll(t.checked); drawMain(); return }
     if (t.closest('#rExport') && cur) { exportChange(t, exRec(cur)); return }
@@ -1446,11 +1576,21 @@ function bind() {
       if (c && label.trim()) { cur.chapters[i] = addMark(c, markFor.t, label); queueSave() }
       markFor = null; redraw(); return;
     }
-    if (f.id !== 'rForm' || !newForm?.file) return;
+    if (f.id !== 'rForm' || !newForm?.file || !newForm.kind) return;
     (f.querySelector('[type=submit]') as HTMLButtonElement).disabled = true;
-    await startUpload(newForm.file, formMeta());
+    keepForm();
+    const meta = formMeta(), files = newForm.files?.length ? newForm.files : [newForm.file], labels = newForm.labels ?? [];
+    // Several stems at once are one stem group; several files of another kind each their own recording.
+    const group = meta.kind === 'stem' ? newStemGroup() : '';
+    for (let i = 0; i < files.length; i++) {
+      const fm: UpMeta = { ...meta, ...(files.length > 1 || !meta.name ? { name: baseName(files[i]) } : {}),
+        ...(meta.kind === 'stem' ? { stem_group: group, stem_label: (labels[i] ?? '').trim() || baseName(files[i]) } : {}) };
+      await startUpload(files[i], fm, i === files.length - 1);
+    }
   });
   m.addEventListener('click', async e => {
+    const kb = (e.target as HTMLElement).closest<HTMLElement>('#rForm [data-kind]');
+    if (kb && newForm) { keepForm(); newForm.kind = kb.dataset.kind as Kind; drawMain(); m.querySelector<HTMLElement>(`#rForm [data-kind="${newForm.kind}"]`)?.focus(); return }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-cm]');
     if (!b) return;
     if (await commentAction(b)) return;
@@ -1493,7 +1633,7 @@ async function resume(r: Rec, f: File) {
 
 async function action(b: HTMLElement, a: string, i: number) {
   if (a === 'cancel') { newForm = null; history.pushState(null, '', '/opnames' + libQS()); drawMain(); return }
-  if (a === 'record') { const meta = formMeta(); newForm = null; await recorderAction('start', meta); return }
+  if (a === 'record') { const meta = liveMeta(formMeta(), !!newForm?.manualEvent); newForm = null; await recorderAction('start', meta); return }
   if (a?.startsWith('rec')) { await recorderAction(a, formMeta()); return }
   if (a === 'nrec') { recOpen = !recOpen; drawMain(); return }
   if (a === 'npick') { const id = +b.dataset.id!; if (nightCur) await openNight(nightCur.key, true, { rec: id }); else await openRec(id); return }
@@ -1523,7 +1663,7 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'cplay': seek(ch.start); if (!P.isPlaying()) P.play(); break;
     case 'edit': if (!c.read_only) enterEditor(); break;
     case 'ref': {
-      const song = takeSong(c);
+      const song = takeSong(c), was = refs.find(x => x.song === song);
       const r = c.reference ? await api('DELETE', `/api/recordings/refs?song=${song}`) : await api<SongRef>('PUT', '/api/recordings/refs', { song, recording: c.id });
       if (!r.ok) { toast(r.status === 403 ? 'Alleen bandleden kiezen de referentie.' : 'Dat lukte niet.'); return }
       refs = refs.filter(x => x.song !== song);
@@ -1531,11 +1671,33 @@ async function action(b: HTMLElement, a: string, i: number) {
       for (const x of list) x.reference = refs.some(y => y.recording === x.id);
       c.reference = !c.reference;
       libChanged(); // the song's other take may have been the reference
-      toast(c.reference ? `De referentie voor ${songTitle(song) || 'dit liedje'}: de band speelt en luistert hiermee.` : 'Geen referentie meer voor dit liedje.', 4000, c.reference ? 'nod' : undefined);
+      // Undo puts back whatever was the reference before (or none).
+      undoToast(c.reference ? `De referentie voor ${songTitle(song) || 'dit liedje'}, voor de band: de band speelt en luistert hiermee.` : 'Geen referentie meer voor dit liedje, voor de band.', async () => {
+        const u = was ? await api<SongRef>('PUT', '/api/recordings/refs', { song, recording: was.recording }) : await api('DELETE', `/api/recordings/refs?song=${song}`);
+        if (!u.ok) { toast('Ongedaan maken lukte niet.', 5000, 'shake'); return }
+        refs = [...refs.filter(x => x.song !== song), ...(was ? [u.j as SongRef] : [])];
+        for (const x of list) x.reference = refs.some(y => y.recording === x.id);
+        c.reference = refs.some(y => y.recording === c.id); // the open take is its own object
+        libChanged(); drawList(); drawMain(); toast('Ongedaan gemaakt.', 2500);
+      }, 8000, c.reference ? 'nod' : undefined);
       drawList(); drawMain(); break;
     }
+    case 'practiceTake': if (takeSong(c)) void practiceLater(takeSong(c)); break;
+    case 'assignTake': if (tier()==='lid' && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || 'Liedje'); break;
     case 'xshare': await shareToSpace(b, c); break;
-    case 'ab': { const song = takeSong(c); if (song) openSongRecs(song); break }
+    case 'lshare': {
+      // A loose recording goes to the band whole (it is one piece): publish and share in one step.
+      if (!await flushRecording() || cur !== c) return;
+      const r = await api<Rec>('POST', `/api/recordings/${c.id}/share`, { band: true, rev: c.rev });
+      if (!r.ok) { toast(r.status === 409 ? 'De opname is gewijzigd. Probeer het nog eens.' : 'Publiceren lukte niet.', 6000, 'shake'); return }
+      Object.assign(c, { visibility: r.j.visibility, shared_at: r.j.shared_at, state: r.j.state, rev: r.j.rev });
+      const l = list.find(x => x.id === c.id); if (l) Object.assign(l, { visibility: c.visibility, state: c.state });
+      libChanged();
+      toast(otherArtists(c.kind) ? 'Gepubliceerd voor de band (alleen binnen de band).' : 'Gepubliceerd: de band kan luisteren.', 5000, 'nod');
+      drawList(); drawMain(); break;
+    }
+    case 'ltrack': await trackDialog(c); break;
+    case 'ab': { const song = takeSong(c); if (song) openSongRecs(song, c.id); break }
     case 'more': moreOpen = !moreOpen; drawMain(); document.querySelector<HTMLElement>('#rMain [data-a=more]')?.focus({preventScroll:true}); break;
     case 'publish':
       c.state = 'published'; await save();
@@ -1581,6 +1743,19 @@ async function action(b: HTMLElement, a: string, i: number) {
       toast(c.aanhang ? 'De aanhang kan deze take nu beluisteren.' : 'Niet meer voor de aanhang.', 3500, c.aanhang ? 'nod' : undefined);
       drawMain(); break;
     }
+    case 'hub': {
+      const r = await api<{ hub: boolean }>('PUT', `/api/recordings/${c.id}/hub`, { on: !c.hub });
+      if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); return }
+      c.hub = r.j.hub;
+      toast(c.hub ? 'In de hub: je kunt deze take nu in een plein delen.' : 'Uit de hub: kaarten in pleinen spelen hem niet meer af.', 3500, c.hub ? 'nod' : undefined);
+      drawMain(); break;
+    }
+    case 'bpadd': case 'bppub': case 'bpdel': {
+      const to = a === 'bpadd' ? 'bands' : a === 'bppub' ? 'public' : '';
+      if (!await markTake(c.id, to, takeLine(nameOf(c)))) return;
+      c.band_page = to;
+      drawMain(); break;
+    }
     case 'keep': {
       const r = await api<Rec>('PUT', `/api/recordings/${c.id}/keep`, { kept: !c.kept });
       if (!r.ok) { toast('Dat lukte niet.'); return }
@@ -1623,9 +1798,10 @@ function shuttleKey(k: 'j' | 'k' | 'l') {
 
 // ---------- hooks for other views ----------
 /** Planner day inspector: this day's recordings and a way to add one. */
-export async function dayRecordings(el: HTMLElement, day: string) {
+export async function dayRecordings(el: HTMLElement, day: string, event?: number) {
   if (!app.me) return;
-  const l = (await listCached()).filter(r => r.day === day);
+  const l = (await listCached()).filter(r => (event ? r.event === event : r.day === day) && !isLoose(r)); // loose recordings are no night's
+  if (event && !l.length) { el.hidden = true; return }
   if (!el.isConnected) return;
   // One row per sessie (its takes together), then the other recordings of the day.
   const rows: string[] = [], seen = new Set<number>();
@@ -1640,14 +1816,14 @@ export async function dayRecordings(el: HTMLElement, day: string) {
   const rest = l.filter(r => !(r.take && r.batch));
   el.innerHTML = `<h3>${icon('wave')} Opnames</h3>
     ${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `gedeeld door ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
-    <a class="rday add" href="/opnames?dag=${day}">${icon('upload')} Opname toevoegen</a>`;
+    ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}">${icon('upload')} Opname toevoegen</a>`}`;
 }
 
 /** Planner grid: a small mark on days with recordings (accented when one is new to you). */
 export async function markRecordingDays(grid: HTMLElement) {
   if (!app.me) return;
   const l = await listCached(), days = new Map<string, boolean>();
-  for (const r of l) if (r.state !== 'uploading') days.set(r.day, (days.get(r.day) ?? false) || !!r.unread);
+  for (const r of l) if (r.state !== 'uploading' && !isLoose(r)) days.set(r.day, (days.get(r.day) ?? false) || !!r.unread);
   grid.querySelectorAll<HTMLElement>('.pday[data-day]').forEach(d => {
     d.querySelector('.prec')?.remove();
     const has = days.get(d.dataset.day!);
@@ -1712,10 +1888,12 @@ async function livePublished(recs: Rec[], all: Rec[]): Promise<Map<number, Map<s
   return out;
 }
 /** The song's Opnames panel: its versions (the reference, favourites, then newest first) with date and sessie, A/B. */
-export async function songRecordings(el: HTMLElement, songId: number) {
+export async function songRecordings(el: HTMLElement, songId: number, compare = 0) {
   if (!app.me) return;
   listAt = 0;
-  const [l, k, x] = await Promise.all([listCached(), api<TakeVote[]>('GET', `/api/recordings/takes?song=${songId}`), api<SongRef[]>('GET', `/api/recordings/refs?song=${songId}`)]);
+  const [l, k, x, tr] = await Promise.all([listCached(), api<TakeVote[]>('GET', `/api/recordings/takes?song=${songId}`), api<SongRef[]>('GET', `/api/recordings/refs?song=${songId}`),
+    api<Tracks>('GET', `/api/songs/${songId}/tracks`, undefined, true)]);
+  const tracks: Tracks = tr.ok ? tr.j : {};
   let votes: TakeVote[] = k.ok ? k.j : [];
   let ref: SongRef | undefined = x.ok ? x.j[0] : undefined;
   const found = l.flatMap(r => r.state === 'uploading' ? [] : r.chapters.filter(c => c.song === songId).map(c => ({ r, c, recording: r.id, chapter: c.id, day: r.day })));
@@ -1730,13 +1908,37 @@ export async function songRecordings(el: HTMLElement, songId: number) {
   });
   votes = remap(votes);
   if (!el.isConnected) return;
-  if (!all.length) { el.innerHTML = '<p class="small">Nog geen opnames van dit liedje. Publiceer takes uit een sessie (Opnames) en ze verschijnen hier.</p>'; return }
+  // The versions (takes, home takes, sessions) first, then the song's Sporen (tracks.ts): Origineel, Instrumentaal, Karaoke, stems.
+  const box = document.createElement('div'), spEl = document.createElement('div');
+  spEl.className = 'sp-box';
+  el.replaceChildren(box, spEl);
+  const playingTrack = () => P.isPlaying() ? P.playing()?.id ?? 0 : 0;
+  const drawSporen = () => { if (spEl.isConnected) spEl.innerHTML = sporenHtml(tracks, clock, playingTrack()) };
+  drawSporen();
+  const sporenClick = async (e: MouseEvent) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tp],[data-tadd]');
+    if (!t) return false;
+    if (t.dataset.tadd) { nav(`/opnames?nieuw=${t.dataset.tadd}&liedje=${songId}`); return true }
+    const id = +t.dataset.tp!;
+    if (P.playing()?.id === id && P.isPlaying()) { P.pause(); drawSporen(); return true }
+    const g = await api<Rec>('GET', `/api/recordings/${id}`);
+    if (!g.ok) { toast('Dit spoor kun je (nog) niet afspelen.'); return true }
+    P.loadRec(toP(g.j)); P.setLoop(null); P.setUntil(null); P.play(); drawSporen();
+    return true;
+  };
+  P.onPlayer(e => { if (e === 'state' && spEl.isConnected) drawSporen() });
+  if (!all.length) {
+    box.innerHTML = '<p class="small">Nog geen opnames van dit liedje. Publiceer takes uit een sessie (Opnames), of voeg een thuisopname toe, en ze verschijnen hier.</p>';
+    el.onclick = e => { void sporenClick(e) };
+    return;
+  }
   type Hit = (typeof all)[number];
   const kept = (h: Hit) => !!(h.c.keep || h.r.kept);
   const key = (h: Hit) => `${h.r.id}:${h.chapter}`;
   // The reference on top, then the favourites, then the rest newest first (orderSongTakes); drawn again on a change.
   let hits: Hit[] = [];
-  let looping = '', ab: string[] = [];
+  const initialTake = compare ? all.find(h => h.r.id === compare) : null;
+  let looping = '', ab: string[] = initialTake ? [key(initialTake)] : [];
   const canRef = (h: Hit) => !!h.r.take && h.r.visibility === 'band';
   const newest = () => [...all].sort((a, b) => b.day.localeCompare(a.day) || b.r.id - a.r.id).find(canRef);
   const dayShort = (h: Hit) => esc(fmtDay(h.r.day, { day: 'numeric', month: 'short', year: 'numeric' }));
@@ -1753,7 +1955,7 @@ export async function songRecordings(el: HTMLElement, songId: number) {
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}" data-k="${esc(key(h))}">
       <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
       <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}</span>
-      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${badges}${pills}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span></li>
       ${isL && looping === key(h) ? `<li class="rsl"><label class="small">Snelheid <select data-rs>${LOOP_SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label><span class="small">de toonhoogte blijft gelijk</span></li>` : ''}`;
@@ -1770,7 +1972,7 @@ export async function songRecordings(el: HTMLElement, songId: number) {
     const group = (h: Hit) => ref?.recording === h.r.id ? 'ref' : (by.get(takeKey(h))?.length ?? 0) ? 'fav' : 'rest';
     const grouped = hits.some(h => group(h) !== 'rest');
     let last = '';
-    el.innerHTML = `${head}${abBar}<ol class="rsong rtl">${hits.map((h, i) => {
+    box.innerHTML = `${head}${abBar}<ol class="rsong rtl">${hits.map((h, i) => {
       const vs = h.chapter ? by.get(takeKey(h)) ?? [] : [], me = vs.some(v => v.member === app.me?.id);
       const isL = P.playing()?.id === h.r.id && !!lp && Math.abs(lp.start - h.c.start) < 0.01;
       const g = group(h), title = grouped && g !== last ? (g === 'ref'
@@ -1793,6 +1995,7 @@ export async function songRecordings(el: HTMLElement, songId: number) {
   };
   P.onPlayer(e => { if (e === 'state' && el.isConnected) draw() });
   el.onclick = async e => {
+    if (await sporenClick(e)) return;
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rp],[data-rl],[data-rf],[data-rr],[data-ab],[data-abx],[data-abc]');
     if (!b) return;
     if (b.dataset.rp) {
@@ -1852,50 +2055,69 @@ export async function recSong(id: number | null) {
   const b = document.getElementById('sRecBtn');
   if (!b) return;
   b.hidden = !id || !app.me;
-  if (!id || !app.me) return;
+  if (!id || !app.me) { delete b.dataset.audio; return }
   const l = await listCached();
   if (barSong !== id) return;
   const mine = l.filter(r => r.state !== 'uploading' && r.chapters.some(c => c.song === id));
   const live = await livePublished(mine, l);
   if (barSong !== id) return;
   const n = mine.filter(r => r.take || r.chapters.some(c => c.song === id && !live.get(r.id)?.has(c.id))).length;
+  b.dataset.audio = String(mine.some(r=>r.take && r.visibility==='band'));
   b.innerHTML = `${icon('wave')}<span class="tkl"> Opnames</span>${n ? ` <span class="tkn">${n}</span>` : ''}`;
 }
 /** The song's takes on a timeline with the reference and A/B (the song bar's Opnames, a take's A/B vergelijken). */
-function openSongRecs(song = barSong) {
+function openSongRecs(song = barSong, compare = 0) {
   if (!song) return;
   const el = inspector(`Opnames van ${songTitle(song) || 'dit liedje'}`);
   const box = document.createElement('div'); box.id = 'sRecs'; el.append(box);
-  void songRecordings(box, song);
+  void songRecordings(box, song, compare);
+}
+
+/** "Soort en liedje…": rename a loose recording, link it to another song, change its kind, part or eigen-werk tick. */
+async function trackDialog(r: Rec) {
+  if (!await flushRecording() || cur !== r) return;
+  const d = document.createElement('dialog');
+  d.id = 'rTrack';
+  let kind: Kind = r.kind ?? 'home';
+  const body = () => `<form method="dialog" class="rReviewBody"><h2>${icon('sliders')} Wat is deze opname?</h2>
+    <label class="small">Naam <input name="name" maxlength="120" value="${esc(r.name)}"></label>
+    ${kindPicker(kind, LOOSE_KINDS)}
+    <label class="small">Liedje <select name="song"><option value="0">Geen liedje</option>${songs.map(x => `<option value="${x.id}"${(r.song ?? 0) === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
+    ${kind === 'stem' ? `<label class="small">Partij <input name="label" maxlength="60" placeholder="bv. Bas" value="${esc(r.stem_label ?? '')}"></label>` : ''}
+    ${ownWorkKind(kind) ? `<label class="chk small" data-tip="${esc(OWN_TIP)}"><input type="checkbox" name="own"${r.own_work ? ' checked' : ''}> Eigen werk: de band maakte dit zelf</label>` : ''}
+    ${otherArtists(kind) ? `<p class="small rnote rights">${icon('lock')} ${esc(RIGHTS_NOTE)}</p>` : ''}
+    <div class="row"><button class="pri" value="ok">${icon('check')} Bewaren</button><button value="">Annuleren</button></div></form>`;
+  d.innerHTML = body();
+  d.addEventListener('click', e => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-kind]');
+    if (!k) return;
+    e.preventDefault();
+    const f = d.querySelector('form')!, v = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
+    r = { ...r, name: v('name')?.value ?? r.name, song: +(v('song')?.value ?? 0) || undefined, own_work: v('own')?.checked ?? r.own_work, stem_label: v('label')?.value ?? r.stem_label };
+    kind = k.dataset.kind as Kind; d.innerHTML = body(); d.querySelector<HTMLElement>(`[data-kind="${kind}"]`)?.focus();
+  });
+  document.body.append(d);
+  d.onclose = async () => {
+    const f = d.querySelector('form')!, v = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null, ok = d.returnValue === 'ok';
+    const q = { name: v('name')?.value.trim() ?? '', kind, song: +(v('song')?.value ?? 0) || 0, stem_label: v('label')?.value.trim() ?? '', stem_group: kind === 'stem' ? r.stem_group || newStemGroup() : '', own_work: !!v('own')?.checked };
+    d.remove();
+    if (!ok) return;
+    const res = await api<Rec>('PUT', `/api/recordings/${r.id}/track`, q);
+    if (!res.ok) { toast(res.status === 403 ? 'Alleen wie hem uploadde (of meekijkt) kan dat.' : 'Dat lukte niet.'); return }
+    if (cur?.id === r.id) { cur = { ...res.j, peaks: cur.peaks }; resetHistory() }
+    const l = list.findIndex(x => x.id === r.id); if (l >= 0) list[l] = { ...res.j, peaks: list[l].peaks };
+    libChanged(); listAt = 0;
+    toast(`Bewaard: ${KIND_NL[kind]}${q.song ? ` bij ${songTitle(q.song)}` : ''}.`, 3500, 'nod');
+    if (cur) { P.sync(toP(cur)); pageTitle() }
+    drawList(); drawMain();
+  };
+  d.showModal();
+  d.querySelector<HTMLInputElement>('[name=name]')?.focus();
 }
 
 /** "Delen met andere band…": the take as a card in a shared space's channel (only takes cross; the server checks). */
-async function shareToSpace(anchor: HTMLElement, r: Rec) {
-  const sp = await api<{ id: number; name: string }[]>('GET', '/api/spaces');
-  if (!sp.ok) { toast('Dat lukte niet.'); return }
-  const chans = (await Promise.all(sp.j.map(async s => {
-    const c = await api<{ id: number; title: string }[]>('GET', `/api/convs?space=${s.id}&kind=channel`, undefined, true);
-    return c.ok ? c.j.map(x => ({ id: x.id, label: `${s.name} · ${x.title}` })) : [];
-  }))).flat();
-  if (!chans.length) { toast('Je band zit nog in geen gedeelde ruimte met een andere band (Overleg, Ruimtes).', 5000); return }
-  const d = document.createElement('dialog');
-  d.id = 'rXshare';
-  d.innerHTML = `<form method="dialog" class="rReviewBody"><h2>${icon('space')} ${esc(takeLine(nameOf(r)))} delen met andere band</h2>
-    ${pillsOf(r, ['uploader'])}
-    <p class="small">Alleen deze take gaat mee, als kaart om te beluisteren en te bespreken. De bron, andere nummers en de tekst blijven in de band.</p>
-    <label class="small">Waar? <select name="c">${chans.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}</select></label>
-    <label class="small">Bericht (mag leeg) <input name="t" maxlength="500"></label>
-    <div class="row"><button class="pri" value="ok">${icon('share')} Delen</button><button value="">Annuleren</button></div></form>`;
-  document.body.append(d);
-  d.onclose = async () => {
-    const ok = d.returnValue === 'ok', f = d.querySelector('form')!, conv = +(f.elements.namedItem('c') as HTMLSelectElement).value, text = (f.elements.namedItem('t') as HTMLInputElement).value.trim();
-    d.remove();
-    if (!ok) return;
-    const res = await api('POST', `/api/convs/${conv}/messages`, { text, card: { kind: 'recording', id: r.id } });
-    toast(res.ok ? 'Gedeeld in de ruimte.' : 'Delen lukte niet: alleen een gepubliceerde take mag de band uit.', 5000, res.ok ? 'nod' : undefined);
-  };
-  void anchor;
-  d.showModal();
+function shareToSpace(anchor: HTMLElement, r: Rec) {
+  return shareCard(anchor,'recording',r.id,takeLine(nameOf(r)),pillsOf(r,['uploader']));
 }
 
 // ---------- view ----------
@@ -1925,18 +2147,36 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
     await openNight(night, false, { edit, rec, group, t: t !== null ? +t : undefined }); return;
   }
   if (id === null && !await flushRecording()) return;
-  if (id === null && q.get('dag')) { cur = null; nightCur = null; newForm = { day: q.get('dag')!, file: null }; void checkPend() }
+  if (id === null && q.get('dag')) { cur = null; nightCur = null; newForm = { day: q.get('dag')!, event: Number(q.get('event')), manualEvent: q.has('event'), file: null, kind: 'session', song: 0 }; void checkPend() }
+  // From a song's panel (/opnames?nieuw=home&liedje=5): that song preset, the kind asked (or preset by a Sporen button).
+  else if (id === null && q.has('nieuw')) {
+    const k = q.get('nieuw') as Kind;
+    cur = null; nightCur = null;
+    if (!newForm || newForm.song !== +(q.get('liedje') ?? 0)) newForm = { day: isoDay(Date.now()), file: null, kind: LOOSE_KINDS.includes(k) ? k : '', song: +(q.get('liedje') ?? 0) || 0 };
+    void checkPend();
+  }
   else if (id !== null && (id !== cur?.id || t !== null || edit !== editing || nightUrl)) await openRec(id, false, t !== null ? +t : undefined, edit);
   else if (id === null && !newForm) { cur = null; nightCur = null; nightUrl = false }
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = 'Opname toevoegen · Akkoord'; else pageTitle();
   drawList(); drawMain();
+  if (q.get('delen')==='1' && id && cur?.id===id && cur.visibility==='band' && (cur.take || isLoose(cur) && mayLeave(cur))) {
+    history.replaceState(history.state,'','/opnames/'+id);
+    const anchor = document.querySelector<HTMLElement>('#rMain [data-a=xshare]');
+    if (anchor) void shareToSpace(anchor,cur);
+  }
 }
 
-const CSS = `${EDITION_CSS}
+const CSS = `${EDITION_CSS}${TRACKS_CSS}
+#sRecs .sp-box{margin-top:18px}#sRecs .sp-l{display:block;list-style:none;margin:0;padding:0}
+#sRecs .sp-t .sr-a{display:flex;justify-content:flex-end}#sRecs .sp-t .sr-a .sm{width:auto;padding:0 8px}
+.rl-grid>.rl-s{grid-column:1/-1}
+#vRec.rdrop::after{content:'Laat los om te uploaden';position:absolute;inset:8px;display:grid;place-items:center;border:3px dashed var(--acc);border-radius:14px;background:color-mix(in srgb,var(--acc) 10%,transparent);font-weight:700;pointer-events:none;z-index:5}
 #vRec{display:none}#vRec.active{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:0}
 #vRec.active>.recm{display:none}
-#vRec{position:relative}#rLibShow,#vRec>.vgrip{display:none}
+#vRec{position:relative}#rLibShow,#vRec>.vgrip,#rClose{display:none}
+#vRec.has-rec #rClose{display:inline-flex;align-items:center;justify-content:center;position:sticky;top:8px;float:right;z-index:6;margin:0 0 -40px 8px;min-width:36px;min-height:36px;border-radius:9px;background:var(--bg)}
+#vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:48px}
 /* Open next to the library on desktop and tablet: a divider sets the library's width (kept per device), the library can
    hide (also next to the editor, which then opens in the detail column); a page of its own on a phone. */
 @media (min-width:701px){
@@ -1970,7 +2210,11 @@ const CSS = `${EDITION_CSS}
    recording is one line above them (play, length, chapters) until tapped; editing takes the full window. */
 .rnight{display:grid;gap:14px;max-width:1100px;min-width:0}
 .rnhead{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;overflow-wrap:anywhere}.rnhead h2{margin:0}.rnhead p{margin:0}
-#rnMedia:empty,#rnTakes:empty{display:none}
+#rnMedia:empty,#rnTakes:empty,.rl-night .rbar:empty,.rnight.editing .rn-same-edit,.rnight.rec-open .rn-same-edit{display:none}
+@media(min-width:701px){.rnight .rn-same-edit{display:none}}
+.rnight .rhead p a{display:inline-block;line-height:24px}
+.rnight .malb-h [data-m=add]{background:var(--card);color:var(--ink);border-color:var(--line)}
+.rnight .malb-h [data-m=add]:hover{border-color:var(--mut)}
 .rn-rec{min-width:0}.rnight.has-night .rn-rec:not(:has(#recEd)){border-top:1px solid var(--line);padding-top:12px}
 .rn-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
 .rn-tog{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px}
@@ -1979,12 +2223,26 @@ const CSS = `${EDITION_CSS}
 .rn-pick{display:flex;flex-wrap:wrap;gap:4px}.rn-pick [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rn-h{margin:0 0 4px;font-size:15px}.rn-takes .rl-nbody{margin-top:0}
 @media (max-width:700px){
-  .rnight:not(.rec-open) .rn-body{display:none}
+  .rnight.take-open #rnMedia{order:1}
+  .rnight.take-open #rnTakes{order:2}
+  .rnight.take-open #rnBody{display:grid;grid-template-columns:minmax(0,1fr)}
+  .rnight.take-open #rnBody>.rwave{order:-2;margin-top:4px}
+  .rnight.take-open #rnBody>.rtrans{order:-1;margin-bottom:8px}
+  .rnight:not(.rec-open) .rn-body,.rnight.rec-open .rn-play{display:none}
+  #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
+  .rnight .malb{margin:0;padding:0}
+  .rnight .malb-h{margin:0;gap:4px 8px}
+  .rnight .malb-h [data-m=add]{min-height:36px}
+  .rnight .malb-h .maanh{margin:0}
+  .rnight .malb:has([data-m=add]) .mempty{display:none}
   .rn-bar .rn-pick{flex-basis:100%}
 }
-@media (max-width:700px){#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
+@media (max-width:700px){#vRec.has-rec #rClose{display:none!important}#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
+.rshare{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;flex-wrap:wrap}
+.rshare :is(button,.btn){justify-content:center;min-height:40px}
+@media(max-width:600px){.rshare b{width:100%}.rshare :is(button,.btn){flex:1 1 130px}}
 .rbar .rfav .avs{margin-left:4px}
 .rpills{margin:2px 0 4px}.rpills .tpills{margin:0}
 .rhead h2 .tname{font-weight:inherit}.rhead h2 .tsub{font-size:.7em}
@@ -1992,6 +2250,7 @@ const CSS = `${EDITION_CSS}
 .rdaytakes a{color:inherit;text-decoration:none}.rdaytakes a:hover .tname{text-decoration:underline}
 .rsong a{min-width:0;flex:1 1 160px}.rchaps .rt .tfacts{display:block}
 .rbadge.ref{background:color-mix(in srgb,#1c7ed6 22%,var(--card))}
+.rbadge.smpb{background:color-mix(in srgb,var(--sup) 18%,var(--card))}
 .rbtext{margin:0;padding:6px 10px;border-left:3px solid var(--acc);background:var(--card);border-radius:0 8px 8px 0;white-space:pre-wrap;max-width:70ch}
 .rbtakes>li .rt{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .rbadge{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,#d9a400 25%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap}
@@ -2151,8 +2410,8 @@ const studioHost = {
 export function initRecordings() {
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
-    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="De bibliotheek weer tonen">${icon('sidebar')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
-    <section class="recm" aria-label="Opname"><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
+    <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="Bibliotheek uitklappen">${icon('right')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
+    <section class="recm" aria-label="Opname"><button id="rClose" class="sm" aria-label="Sluiten" data-tip="Sluiten (Esc): terug naar alle opnames">${icon('x')}</button><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
   document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initLibrary($('rLib'), {
     open: r => openRow(r),
@@ -2194,10 +2453,28 @@ export function initRecordings() {
   const libShow = (off: boolean) => { libOff = off; store(LIB_OFF, off); v.classList.toggle('lib-off', off); dispatchEvent(new Event('resize')); if (!off) focusLibraryRow(cur?.id ?? 0) };
   $('rLib').addEventListener('click', e => { if ((e.target as HTMLElement).closest('#rlHide')) libShow(true) });
   $('rLibShow').onclick = () => libShow(false);
+  // Drop audio files anywhere on Opnames: with a night open they are that night's; otherwise the form asks what they are.
+  const audioFile = (f: File) => /^audio\//.test(f.type) || /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|webm)$/i.test(f.name);
+  v.addEventListener('dragover', e => { if (!app.me || !full() || !e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); v.classList.add('rdrop') });
+  v.addEventListener('dragleave', e => { if (!v.contains(e.relatedTarget as Node | null)) v.classList.remove('rdrop') });
+  v.addEventListener('drop', async e => {
+    v.classList.remove('rdrop');
+    const fs = [...(e.dataTransfer?.files ?? [])].filter(audioFile);
+    if (!app.me || !full() || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    if (!fs.length) { toast('Dat is geen geluidsbestand dat Akkoord kent (mp3, m4a, wav, flac, ogg of webm).', 5000); return }
+    if (!await flushRecording()) return;
+    const n = nightCur && (!cur || !isLoose(cur)) ? nightCur : null;
+    const day = n?.g.day || (fs[0].lastModified ? isoDay(fs[0].lastModified) : isoDay(Date.now()));
+    if (editing) leaveEditor(false);
+    cur = null; nightCur = null; nightUrl = false; groupHi = 0; P.setViewing(0);
+    newForm = { day, file: fs[0], files: fs, kind: n ? 'session' : '', song: 0, manualDay: !!n };
+    history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
+  });
   v.classList.toggle('lib-off', libOff);
   $('rMain').addEventListener('click', e => { if (nightCur && (e.target as HTMLElement).closest('.rl-night, .rl-nbody')) sessionClick(e, { rows: () => nightCur?.rows ?? [] }) });
   const sb = document.createElement('button');
-  sb.id = 'sRecBtn'; sb.hidden = true;
+  sb.id = 'sRecBtn'; sb.hidden = true; sb.setAttribute('aria-label', 'Opnames van dit liedje');
   sb.dataset.tip = 'De opnames van dit liedje: een tijdlijn van takes, de referentie van de band en A/B vergelijken';
   sb.onclick = () => openSongRecs();
   $('sInfo').before(sb);

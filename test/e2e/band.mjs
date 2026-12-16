@@ -3,6 +3,22 @@
 // CHROME=/path/to/chromium overrides the browser.
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1] = process.argv.slice(2);
+// SHOTS=dir: screenshots of the camera parts at phone, iPad portrait/landscape and desktop widths.
+const SHOTS = process.env.SHOTS;
+const SIZES = [[390, 844, 'phone'], [820, 1180, 'ipad'], [1180, 820, 'ipad-land'], [1400, 900, 'desktop']];
+async function shots(P, name, before = async () => {}) {
+  if (!SHOTS) return;
+  for (const [w, h, n] of SIZES) { await P.size(w, h); await before(); await sleep(250); await P.shot(`${SHOTS}/${name}-${n}.png`) }
+  await P.size(1400, 900);
+}
+// Foto maken: a webcam window on a laptop (Chromium's fake camera, cdp.mjs flags); the capture input on touch.
+const PICK_SPY = `window.__clicked=[];window.__click??=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){window.__clicked.push(this.id)}`;
+const PICK_REAL = `HTMLInputElement.prototype.click=window.__click`;
+const TOUCH = `window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(pointer:coarse)'?{matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q)`;
+const NO_TOUCH = `window.matchMedia=window.__mm`;
+const CAM_OPEN = `const d=document.getElementById('camDlg');return d?.open&&!d.querySelector('[data-c=snap]').disabled&&d.querySelector('video').videoWidth>0&&(window.__cam=d.querySelector('video').srcObject)&&true`;
+const CAM_SHOT = `const d=document.getElementById('camDlg');return !d.querySelector('canvas').hidden&&d.querySelector('video').hidden&&!d.querySelector('[data-c=again]').hidden&&!d.querySelector('[data-c=use]').hidden&&d.querySelector('[data-c=snap]').hidden`;
+const CAM_GONE = `return !document.getElementById('camDlg')&&window.__cam.getTracks().length>0&&window.__cam.getTracks().every(t=>t.readyState==='ended')`;
 const page = () => newPage(BASE);
 const selectSet = (p, re) => p.ev(`const o=[...document.querySelectorAll('#gSets option')].find(o=>${re}.test(o.textContent)&&!o.textContent.includes('alleen hier'));const s=document.getElementById('gSets');s.value=o.value;s.dispatchEvent(new Event('change'))`);
 
@@ -10,7 +26,7 @@ try {
   const A = await page(), B = await page(), C = await page();
 
   await A.go('/band');
-  check(await A.until(`return document.getElementById('bBand').textContent.includes('Niet aangemeld')`), 'logged out: band view says not in a band');
+  check(await A.until(`const d=document.getElementById('loginCard');return d?.open&&d.matches(':modal')&&document.getElementById('vSkel').classList.contains('active')`), 'logged out: /band is a skeleton under the Inloggen dialog');
   await A.go('/grepen');
   check((await A.setNames()).length === 1, 'logged out: sample collectie present');
 
@@ -25,19 +41,23 @@ try {
   check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.rev===1&&r.settings.chordBold===false`), 'settings: old device settings seed the account',
     await A.ev(`return (await fetch('/api/me/settings')).json()`));
 
-  // Ik-menu: the picture in the header opens Mijn profiel / Instellingen / Account (also on right click).
-  const menu = P => P.ev(`return [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+  // Ik-menu: the picture in the header opens a short menu of quick things (also on right click);
+  // the rest of Ik is its rail item.
   await A.click('#whoBtn');
   let items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
-  check(['Mijn profiel', 'Instellingen', 'Account', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))), 'ik-menu: profile, settings, account, sign out', items);
+  check(['Account', 'Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy)/.test(t)), 'ik-menu: account, settings, report, what is new, sign out (no profile or privacy)', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings [data-set=instrument]')`), 'ik-menu: Instellingen is its own page');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
-  check((items||[]).some(t => t.startsWith('Account')), 'ik-menu: right click opens it too', items);
+  check((items||[]).some(t => t.startsWith('Probleem melden')), 'ik-menu: right click opens it too', items);
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account')).click()`);
+  check(await A.until(`return location.pathname.endsWith('/ik/account')&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account goes directly to recovery and devices');
+  await A.click('nav.rail a[data-nav=ik]');
+  await A.until(`return !!document.querySelector('#ikTabs a[data-tab=account]')&&document.getElementById('vIk').classList.contains('active')`);
+  await A.click('#ikTabs a[data-tab=account]');
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/account'&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account page (recovery, devices)');
   await A.go('/ik');
   check(await A.until(`return !!document.querySelector('#ikProfile #prName')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='profiel'`), 'ik: /ik is Mijn profiel');
@@ -113,7 +133,39 @@ try {
     await B.ev(`return document.getElementById('bGallery')?.textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
-  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&document.querySelectorAll('#bTabs a').length===3`), 'band: Profiel / Leden / Bandinstellingen tabs');
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='profiel,leden,pot,podium,instellingen'`), 'band: five tabs, Profiel / Leden / Pot / Podium / Bandinstellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
+  // The band tabs (16 Dec): never cut off. At each width every tab is wholly inside the bar, or the bar
+  // scrolls (fading at the edge that has more) with the current tab in view; no tab is wider than its label.
+  const tabsFit = w => B.ev(`await new Promise(r=>setTimeout(r,250));const n=document.getElementById('bTabs'),nb=n.getBoundingClientRect(),as=[...n.querySelectorAll('a')];
+    const on=n.querySelector('a.on').getBoundingClientRect(),scroll=n.scrollWidth>n.clientWidth+1;
+    const clipped=as.filter(a=>a.scrollWidth>a.clientWidth+1).map(a=>a.dataset.tab);
+    const outside=scroll?[]:as.filter(a=>{const r=a.getBoundingClientRect();return r.left<nb.left-1||r.right>nb.right+1}).map(a=>a.dataset.tab);
+    return {w:${w},bar:Math.round(nb.width),scroll,clipped,outside,onIn:on.left>=nb.left-1&&on.right<=nb.right+1,fade:!scroll||n.classList.contains('fade-r')||n.classList.contains('fade-l'),page:document.documentElement.scrollWidth<=innerWidth}`);
+  for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1366, 860]]) {
+    await B.size(w, h);
+    for (const t of ['/band/instellingen', '/band']) {
+      await B.go(t);
+      const f = await tabsFit(w);
+      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: five tabs, none cut off at ${w}px (${t})`, f);
+      if (process.env.E2E_SHOTS && (w === 390 || w === 1366)) await B.shot(`${process.env.E2E_SHOTS}/bandtabs-${w}${t === '/band' ? '' : '-instellingen'}.png`);
+    }
+  }
+  check(await B.ev(`const a=document.querySelector('#bTabs a[data-tab=instellingen]');return a.getAttribute('aria-label')==='Bandinstellingen'&&getComputedStyle(a.querySelector('.tlong')).display!=='none'`), 'band tabs: Bandinstellingen in full on a wide screen');
+  await B.size(390, 844); await B.go('/band');
+  check(await B.ev(`return getComputedStyle(document.querySelector('#bTabs .tshort')).display!=='none'&&getComputedStyle(document.querySelector('#bTabs .tlong')).display==='none'`), 'band tabs: "Instellingen" on a phone');
+  // The old tabs land on their sections: the parent tab, the new URL with an anchor, scrolled there.
+  for (const [old, to, sec] of [['/band/kroniek', '/band', 'kroniek'], ['/band/afspraken', '/band/leden', 'afspraken'], ['/band/leerlijst', '/band/leden', 'leerlijst']]) {
+    await B.go(old);
+    // The section's own content has loaded and the view has scrolled to it (it may settle for a moment).
+    const at = `const s=document.getElementById('${sec}'),v=document.getElementById('vBand');if(!s||s.hidden||!s.querySelector('.bpane')?.childElementCount)return null;const t=s.getBoundingClientRect().top-v.getBoundingClientRect().top;
+      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,scrolled:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it
+    const r = await B.until(`const r=await (async()=>{${at}})();return r?.scrolled?r:null`, 8000) || await B.ev(at);
+    check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'profiel' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
+  }
+  await B.go('/band/podiumplan');
+  check(await B.until(`return location.pathname.endsWith('/band/podium')&&document.querySelector('#bTabs a.on')?.dataset.tab==='podium'&&!!document.querySelector('#bPodium #bPlot:not([hidden])')`), 'band tabs: /band/podiumplan is the Podium tab');
+  check(await B.ev(`return !!document.querySelector('#kroniek')?.hidden&&!document.getElementById('bTabs').hidden`), 'band tabs: Podium keeps the tab bar, the other sections hide');
+  await B.size(1280, 900); await B.go('/band');
   const [cx, cy] = await B.ev(`const c=[...document.querySelectorAll('#bGallery .mcard')].find(x=>x.textContent.includes('Anna'));c.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: cx, y: cy, button: 'right', buttons: 2, clickCount: 1 });
   items = await B.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
@@ -137,8 +189,7 @@ try {
   await A.send('Page.bringToFront');
   // Roles live in the profile (header name); the planner shows them read-only.
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
-  await A.click('#whoBtn');
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Mijn profiel')).click()`);
+  await A.click('nav.rail a[data-nav=ik]');
   await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik'&&!!document.querySelector('#ikProfile [data-prole="zang"]')`);
   await A.click('[data-prole="zang"]');
   await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')`);
@@ -153,6 +204,51 @@ try {
     const i=document.getElementById('prFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`const i=document.querySelector('#whoBtn img.av');return i&&i.complete&&i.naturalWidth===256&&document.querySelector('#ikProfile img.prav')`), 'avatar: upload shows an <img> (256 px)',
     await A.ev(`return document.getElementById('who').innerHTML.slice(0,300)`));
+  // Foto maken next to Foto kiezen: the front camera for a member picture.
+  check(await A.ev(`const b=document.querySelector('#ikProfile [data-p=take]'),i=document.getElementById('prCam');return b?.textContent.trim()==='Foto maken'&&b.previousElementSibling?.dataset.p==='pick'&&i?.getAttribute('capture')==='user'&&i.accept==='image/*'&&i.hidden`),
+    'camera: Foto maken next to Foto kiezen, with a front-camera capture input', await A.ev(`return document.querySelector('#ikProfile .prhead')?.innerHTML.slice(0,600)`));
+  await A.send('Page.bringToFront');
+  const av0 = await A.ev(`return (await (await fetch('/api/me')).json()).avatar`);
+  await A.click('#ikProfile [data-p=take]');
+  check(await A.until(CAM_OPEN, 10000), 'camera (desktop): a webcam window with the live camera', await A.ev(`return document.getElementById('camDlg')?.textContent`));
+  check(await A.ev(`return document.querySelector('#camDlg .camv').classList.contains('mirror')&&document.querySelector('#camDlg h2').textContent.includes('Foto maken')`), 'camera: the front camera is shown mirrored');
+  await shots(A, 'camera-webcam');
+  await A.click('#camDlg [data-c=snap]');
+  check(await A.until(CAM_SHOT), 'camera: a frame taken, with Opnieuw and Gebruiken');
+  await shots(A, 'camera-taken');
+  await A.click('#camDlg [data-c=again]');
+  check(await A.until(`const d=document.getElementById('camDlg');return !d.querySelector('video').hidden&&d.querySelector('canvas').hidden&&!d.querySelector('[data-c=snap]').hidden&&d.querySelector('[data-c=use]').hidden`), 'camera: Opnieuw goes back to the camera');
+  await A.click('#camDlg [data-c=snap]');
+  await A.until(CAM_SHOT);
+  await A.click('#camDlg [data-c=use]');
+  check(await A.until(CAM_GONE), 'camera: Gebruiken closes the window and the camera stops');
+  check(await A.until(`const a=(await (await fetch('/api/me')).json()).avatar;return a>0&&a!==${av0}&&document.querySelector('#whoBtn img.av')?.naturalWidth===256`, 8000), 'camera: the frame becomes the picture (same square shrink and upload)');
+  // Cancel stops the camera too.
+  await A.click('#ikProfile [data-p=take]');
+  await A.until(CAM_OPEN, 10000);
+  await A.click('#camDlg [data-c=cancel]');
+  check(await A.until(CAM_GONE), 'camera: Annuleren closes and stops the camera');
+  // No permission: a short message, and Foto kiezen still works.
+  await A.ev(`window.__gum=navigator.mediaDevices.getUserMedia;navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('denied','NotAllowedError'))`);
+  await A.click('#ikProfile [data-p=take]');
+  check(await A.until(`const d=document.getElementById('camDlg');return d?.open&&d.querySelector('.camerr').textContent.includes('Geen toegang tot de camera')&&!d.querySelector('[data-c=pick]').hidden&&d.querySelector('[data-c=snap]').hidden&&d.querySelector('.camv').hidden`),
+    'camera denied: a short Dutch message and Foto kiezen', await A.ev(`return document.getElementById('camDlg')?.textContent`));
+  await shots(A, 'camera-denied');
+  await A.ev(PICK_SPY);
+  await A.click('#camDlg [data-c=pick]');
+  check(await A.until(`return !document.getElementById('camDlg')&&window.__clicked.includes('prFile')`), 'camera denied: Foto kiezen opens the ordinary file picker');
+  await A.ev(`navigator.mediaDevices.getUserMedia=window.__gum`);
+  // Phone or iPad: the camera app through the capture input, no webcam window.
+  await A.ev(TOUCH); await A.ev(PICK_SPY);
+  await A.click('#ikProfile [data-p=take]');
+  check(await A.until(`return window.__clicked.join()==='prCam'`) && !(await A.ev(`return !!document.getElementById('camDlg')`)), 'camera (touch): Foto maken opens the capture input, not the webcam window');
+  const av1 = await A.ev(`return (await (await fetch('/api/me')).json()).avatar`);
+  await A.ev(`const c=document.createElement('canvas');c.width=480;c.height=640;const g=c.getContext('2d');g.fillStyle='#2f9e44';g.fillRect(0,0,480,640);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));const dt=new DataTransfer();dt.items.add(new File([b],'image.jpg',{type:'image/jpeg'}));
+    const i=document.getElementById('prCam');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`const a=(await (await fetch('/api/me')).json()).avatar;return a>0&&a!==${av1}`, 8000), 'camera (touch): the photo from the camera app becomes the picture');
+  await A.ev(NO_TOUCH); await A.ev(PICK_REAL);
+  await shots(A, 'camera-profile');
   await A.go('/planner/' + day.slice(0, 7));
   check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
@@ -315,6 +411,17 @@ try {
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'logo.png',{type:'image/png'}));
     const i=document.getElementById('bLogoFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`const i=document.querySelector('.bhead img.blogo');return i&&i.complete&&i.naturalWidth===256`), 'band profile: logo uploaded (256 px)');
+  // Foto maken for the band logo: the back camera on a phone, the webcam window here.
+  check(await A.ev(`const b=document.querySelector('#bEdit [data-b=takelogo]'),i=document.getElementById('bLogoCam');return b?.textContent.trim()==='Foto maken'&&i?.getAttribute('capture')==='environment'&&i.accept==='image/*'`), 'camera: Foto maken for the band logo, with a back-camera capture input');
+  await shots(A, 'camera-bandlogo');
+  const logo0 = await A.ev(`return (await (await fetch('/api/band')).json()).logo`);
+  await A.click('#bEdit [data-b=takelogo]');
+  check(await A.until(CAM_OPEN, 10000) && await A.ev(`return document.querySelector('#camDlg h2').textContent.includes('Bandfoto maken')&&!document.querySelector('#camDlg .camv').classList.contains('mirror')`), 'camera: the band photo window (not mirrored)');
+  await A.click('#camDlg [data-c=snap]');
+  await A.until(CAM_SHOT);
+  await A.click('#camDlg [data-c=use]');
+  check(await A.until(CAM_GONE), 'camera: the band photo window closes and the camera stops');
+  check(await A.until(`const l=(await (await fetch('/api/band')).json()).logo;return l>0&&l!==${logo0}`, 8000), 'camera: the frame becomes the band logo');
   await A.ev(`document.getElementById('bEdit').requestSubmit()`);
   check(await A.until(`return document.querySelector('.bhead .bbio')?.textContent==='Wij spelen op vrijdag.\\nVooral eigen werk.'&&!document.getElementById('bEdit')`), 'band profile: bio saved',
     await A.ev(`return document.querySelector('.bhead')?.textContent`));
@@ -343,7 +450,7 @@ try {
   await A.click('[data-b=out]');
   check(await A.until(`return document.getElementById('who').textContent.includes('Niet aangemeld')&&!!document.querySelector('#ikAccount #restoreForm')`), 'logout: back to logged out, Account offers recovery');
   await A.go('/band');
-  check(await A.until(`return document.getElementById('bBand').textContent.includes('Niet aangemeld')`), 'logout: band view says not in a band');
+  check(await A.until(`return document.getElementById('loginCard')?.open&&!document.getElementById('vBand').classList.contains('active')`), 'logout: /band is behind the Inloggen dialog');
   await A.go('/grepen');
   check(!(await A.setNames()).some(n => n.startsWith('Versie')), 'logout: band collecties removed from device', await A.setNames());
   check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'logout: session gone');

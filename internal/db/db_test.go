@@ -546,3 +546,182 @@ func TestConcurrentStartup(t *testing.T) {
 		}
 	}
 }
+
+// Band transitions widen two CHECK constraints in place (widenChecks): the
+// data before stays, the new values are accepted, anything else is not, and
+// no row is lost to a cascade.
+func TestBandTransitionsWidenChecks(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ms, _ := migrations()
+	at := 0
+	for i, m := range ms {
+		if strings.HasSuffix(m.name, "_band_transitions.sql") {
+			at = i
+		}
+	}
+	if at == 0 {
+		t.Fatal("no band transitions migration")
+	}
+	if err := migrateTo(ctx, conn, at); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO workspaces(id, name) VALUES (1, 'Wolven')`,
+		`INSERT INTO members(id, workspace_id, display_name, tier) VALUES (1, 1, 'Anna', 'lid')`,
+		`INSERT INTO songs(id, workspace_id, title) VALUES (1, 1, 'Lied')`,
+		`INSERT INTO ink(song_id, layer, strokes, updated_by, updated_at) VALUES (1, 1, '[]', 1, 0)`,
+	} {
+		if _, err := conn.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := conn.Exec(`UPDATE members SET tier = 'oud-lid'`); err == nil {
+		t.Fatal("oud-lid accepted before the migration")
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`UPDATE members SET tier = 'oud-lid' WHERE id = 1`); err != nil {
+		t.Fatalf("oud-lid: %v", err)
+	}
+	if _, err := conn.Exec(`UPDATE workspaces SET status = 'readonly', status_reason = 'rustend' WHERE id = 1`); err != nil {
+		t.Fatalf("rustend: %v", err)
+	}
+	if _, err := conn.Exec(`UPDATE members SET tier = 'baas' WHERE id = 1`); err == nil {
+		t.Fatal("an unknown tier is accepted")
+	}
+	if _, err := conn.Exec(`UPDATE workspaces SET status_reason = 'zomaar' WHERE id = 1`); err == nil {
+		t.Fatal("an unknown reason is accepted")
+	}
+	var n int
+	conn.QueryRow(`SELECT (SELECT count(*) FROM members) + (SELECT count(*) FROM ink)`).Scan(&n)
+	var ok string
+	conn.QueryRow(`PRAGMA integrity_check`).Scan(&ok)
+	if n != 2 || ok != "ok" {
+		t.Fatalf("rows %d, integrity %q", n, ok)
+	}
+}
+
+// Revisions from before grips were kept: kind "text", no label, grips NULL
+// (unknown), so restoring them keeps the current grips (docs/EDITING.md).
+func TestRevisionKindsMigration(t *testing.T) {
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := 0
+	for _, m := range ms {
+		if strings.HasSuffix(m.name, "_revision_kinds.sql") {
+			v = m.version
+		}
+	}
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, v-1); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO workspaces(id, name, slug) VALUES (1, 'Band', 'band')`,
+		`INSERT INTO songs(id, workspace_id) VALUES (1, 1)`,
+		`INSERT INTO revisions(id, song_id, body) VALUES (1, 1, 'Title: Oud')`,
+	} {
+		if _, err := conn.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := conn.QueryRow(`SELECT kind = 'text' AND label = '' AND sheet_json IS NULL FROM revisions WHERE id = 1`).Scan(&ok); err != nil || !ok {
+		t.Fatalf("old revision after migration: %v %v", ok, err)
+	}
+	if _, err := conn.Exec(`UPDATE revisions SET kind = 'nope' WHERE id = 1`); err == nil {
+		t.Fatal("unknown kind accepted")
+	}
+}
+
+// 0043 drops the rights feature of 0037 (removed by the band leader): a
+// database that ran 0037 with rows in its tables migrates cleanly and keeps
+// none of them, nor their indexes.
+func TestDropRightsMigration(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, 43); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(id, name) VALUES (1, 'Band');
+		INSERT INTO members(id, workspace_id, display_name) VALUES (1, 1, 'Anna');
+		INSERT INTO played(id, workspace_id, day, kind) VALUES (1, 1, '2026-12-01', 'optreden');
+		INSERT INTO played_buma(played_id, state, by_member, at) VALUES (1, 'ingediend', 1, 1);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	conn.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name IN ('song_rights', 'credit_sets', 'credit_lines', 'credit_accepts', 'take_rights', 'played_buma', 'credit_sets_song', 'credit_lines_member')`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d rights tables or indexes left", n)
+	}
+	conn.QueryRow(`SELECT count(*) FROM played`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("played rows = %d, want 1 (only the rights tables go)", n)
+	}
+}
+
+// 0051: every band, existing ones too, starts with one lid deciding
+// (second_lid 0); open tier requests stay as they were (kind 'tier').
+func TestSecondLidMigration(t *testing.T) {
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := 0
+	for _, m := range ms {
+		if strings.HasSuffix(m.name, "_second_lid.sql") {
+			v = m.version
+		}
+	}
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, v-1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(id, name, slug) VALUES (1, 'Band', 'band');
+		INSERT INTO members(id, workspace_id, display_name, tier) VALUES (1, 1, 'Anna', 'lid'), (2, 1, 'Yuri', 'wacht');
+		INSERT INTO tier_requests(workspace_id, member_id, tier, asked_by, joining, created_at) VALUES (1, 2, 'invaller', 1, 1, 1);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var on bool
+	var kind string
+	if err := conn.QueryRow(`SELECT w.second_lid, q.kind FROM workspaces w, tier_requests q WHERE w.id = 1 AND q.member_id = 2`).Scan(&on, &kind); err != nil || on || kind != "tier" {
+		t.Fatalf("existing band after 0053: second_lid %v, kind %q, %v", on, kind, err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(id, name, slug) VALUES (2, 'Nieuw', 'nieuw')`); err != nil {
+		t.Fatal(err)
+	}
+	if conn.QueryRow(`SELECT second_lid FROM workspaces WHERE id = 2`).Scan(&on); on {
+		t.Fatal("a new band starts with a second lid")
+	}
+}

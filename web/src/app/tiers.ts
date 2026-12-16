@@ -1,9 +1,10 @@
 // Tiers in the client (docs/UX.md §4i). The server decides what each tier
 // may see (internal/server/tiers.go); this module only shapes the shell:
 //   - body[data-tier] slims the rail (CSS in app.html): aanhang gets
-//     Overleg, Agenda, Opnames and Ik; someone waiting only Ik;
+//     Overleg, Scene (its agenda), Agenda, Opnames and Ik; someone waiting only Ik;
 //   - Agenda (/agenda): aanhang's list of gigs with the setlist's titles;
 //   - the waiting screen for a member whose invite still needs a second lid;
+//   - an oud-lid gets only their farewell page (/afscheid, lineup.ts) and Ik;
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, on, tier, TIER_NAME, TIER_HINT, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
@@ -14,13 +15,14 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
-export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' {
-  if (!app.me || v === 'beheer' || v === 'aanvragen') return v; // the account's, not the band's (the server checks)
+export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
+  if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'over') return v; // the account's, not the band's (the server checks)
   const t = tier();
   if (t === 'wacht') return v === 'ik' ? v : 'wacht';
+  if (t === 'oud-lid') return v === 'ik' ? v : 'afscheid';
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';
-    return ['overleg', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
+    return ['overleg', 'scene', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
   }
   return v === 'agenda' ? 'planner' as V : v;
 }
@@ -40,6 +42,12 @@ export async function showAgenda() {
   if (!box.innerHTML) box.innerHTML = '<p class="small">Laden…</p>';
   const now = new Date(), from = new Date(now), to = new Date(now);
   from.setDate(from.getDate() - 30); to.setDate(to.getDate() + 365); // within the planner's 400 days
+  const query = new URLSearchParams(location.search);
+  const target = Number(query.get('event')), day = query.get('dag') || '';
+  if (target > 0 && /^\d{4}-\d{2}-\d{2}$/.test(day) && (day < iso(from) || day > iso(to))) {
+    const when = new Date(day+'T12:00');
+    if (Number.isFinite(when.getTime())) { from.setTime(+when); to.setTime(+when); from.setDate(from.getDate()-30); to.setDate(to.getDate()+90) }
+  }
   const r = await api<{ events: Gig[] }>('GET', `/api/planner?from=${iso(from)}&to=${iso(to)}&seen=1`);
   if (!r.ok) { box.innerHTML = '<p class="small">De agenda is nu niet te laden.</p>'; return }
   const today = iso(now), gigs = r.j.events ?? [];
@@ -50,6 +58,10 @@ export async function showAgenda() {
     ${next.length ? `<ul class="gigs" id="gigsNext">${next.map(g => gigHTML(g, false)).join('')}</ul>` : '<p id="gigsNone">Nog geen optredens gepland.</p>'}
     ${past.length ? `<h3>Eerder</h3><ul class="gigs">${past.map(g => gigHTML(g, true)).join('')}</ul>` : ''}`;
   $('gigBadge').hidden = true;
+  if (target > 0) {
+    const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
+    if (selected) { selected.tabIndex = -1; selected.focus({preventScroll:true}); selected.scrollIntoView({block:'center'}) }
+  }
 }
 
 /** The waiting screen: in the band, but a second lid has not approved yet. */

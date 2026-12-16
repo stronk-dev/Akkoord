@@ -25,6 +25,8 @@ try {
   check(await A.ev(`const keys=(await caches.keys()).filter(k=>k.startsWith('akkoord-data'));
     const paths=(await Promise.all(keys.map(async k=>(await (await caches.open(k)).keys()).map(q=>new URL(q.url).pathname.replace(RegExp('^/api/b/[a-z0-9-]+/'),'/api/'))))).flat();
     return paths.includes('/api/songs/${id}') && !paths.some(p=>/^\\/api\\/(?:convs|threads|spaces|notices|directory|recordings)/.test(p))`),'offline library includes the song and excludes discussions and spaces');
+  await A.ev(`setTimeout(()=>location.assign('/uitagenda'),0)`);
+  check(await A.until(`return location.pathname==='/uitagenda' && document.title.includes('Uitagenda')`), 'offline: visit public agenda before losing connectivity');
   process.kill(Number(process.env.SERVER_PID)); await sleep(400);
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return document.getElementById('src').value.includes('Offline proef')`), 'offline: song opens with the server down');

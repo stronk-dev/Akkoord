@@ -1,0 +1,129 @@
+// Browser test of Gesprekken (DESIGN §10.10, UX "Gesprekken"): 1-on-1s
+// across bands. Kees (Kraaien, also in Uilen) sends Anna (Wolven) a contact
+// request; Anna accepts with the chooser ("Alleen wij tweeën" chosen, one
+// line for each option) and lands in the 1-on-1; it is under Gesprekken
+// ("Naam · Band") in her side list, and in both of Kees's bands; Bas (Anna's
+// bandmate) cannot open it. Kees writes from his other band with an
+// @mention: Anna's unread dot and bell. Melden sits in the message menu;
+// cards are not offered. "Met onze bands verder" opens a space between
+// Wolven and Kraaien (not Uilen) that Bas then sees. The export holds
+// gesprekken.json. Anna blocks Kees from the header: the 1-on-1 leaves her list.
+// SHOTS=<dir>: the chooser, a 1-on-1 and Gesprekken in the side list at 1440 and 390.
+// usage: node test/e2e/gesprek.mjs <baseURL> <Wolven invite> <Kraaien invite> <Uilen invite> <Wolven direct> <bin> <db>   (see run.sh)
+import { execFileSync } from 'node:child_process';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, INV_W, INV_K, INV_U, DIR_W, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const path = p => p.ev(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')`);
+const SHOTS = process.env.SHOTS;
+async function shots(p, name) {
+  if (!SHOTS) return;
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h); await sleep(350);
+    await p.shot(`${SHOTS}/gesprek-${name}-${w}.png`);
+  }
+  await p.size(1280, 900); await sleep(200);
+}
+const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
+
+try {
+  const A = await newPage(BASE), B = await newPage(BASE), K = await newPage(BASE);
+  for (const p of [A, B, K]) await visible(p);
+  await A.join(INV_W, 'Anna');
+  await B.join(DIR_W, 'Bas');
+  await K.join(INV_K, 'Kees');
+  await K.go(INV_U.replace(BASE, ''));
+  await K.until(`return !!document.querySelector('#inbA .pri')`);
+  await K.ev(`document.querySelector('#inbA .pri').click()`);
+  check(await K.until(`return location.pathname.startsWith('/b/uilen/')`), 'setup: Kees is in Kraaien and Uilen');
+  for (const n of ['Anna', 'Bas', 'Kees']) cli('trust', '-account', acct(n), '-lift-probation');
+  check((await call(A, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht' })).status === 200, 'setup: Wolven is in the band directory');
+  await call(A, 'PUT', '/api/me/privacy', { findable: true });
+  const anna = (await call(A, 'GET', '/api/me')).j.id;
+  const sent = await call(K, 'POST', '/api/b/kraaien/contact', { to: anna, text: 'Hoi Anna, zin om eens samen te jammen?' });
+  check(sent.status === 201, 'setup: Kees sends Anna a contact request', sent);
+
+  // ---- accept with the chooser ----
+  await A.go('/ik/privacy');
+  await A.until(`return !!document.querySelector('#pvIn [data-pv=accept]')`);
+  await A.ev(`document.querySelector('#pvIn [data-pv=accept]').click()`);
+  check(await A.until(`const d=document.querySelector('.pairdlg');return d&&d.open&&d.querySelector('.pairpick input:checked')?.value==='pair'`), 'accept: the chooser opens with "Alleen wij tweeën" chosen');
+  const opts = await A.ev(`return [...document.querySelectorAll('.pairdlg .pairpick label')].map(l=>l.textContent.replace(/\\s+/g,' ').trim())`);
+  check(opts.length === 2 && /Alleen wij tweeën.*Niemand uit jullie bands/.test(opts[0]) && /Met onze bands.*Wolven en Kraaien/.test(opts[1]), 'accept: one line for each option, with the two bands', opts);
+  await A.ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Gezien'&&b.offsetWidth)?.click()`); // the request's alert, for the pictures
+  await shots(A, 'chooser');
+  await A.ev(`document.querySelector('.pairdlg form').requestSubmit()`);
+  const conv = await A.until(`return /^\\/overleg\\/(\\d+)$/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
+  check(!!conv, 'accept: Anna lands in the 1-on-1', await path(A));
+  check(await A.until(`return document.querySelector('#vTalk .tkmain h2')?.textContent==='Kees · Kraaien'&&!!document.querySelector('.tkdirect')&&document.body.textContent.includes('samen te jammen')`), 'the header names "Kees · Kraaien", "Alleen jullie twee", and the request is the first message', await A.ev(`return location.pathname+' | '+(document.querySelector('#vTalk .tkmain')?.innerHTML||'').slice(0,400)`));
+  check(await A.until(`const h=[...document.querySelectorAll('#vTalk .tkside h4')].find(x=>x.textContent==='Gesprekken');return !!h&&document.querySelector('#vTalk .tkside [data-direct="${conv}"]')?.textContent.includes('Kees · Kraaien')`), 'side list: a "Gesprekken" section with "Kees · Kraaien"');
+  check(await A.ev(`return !document.querySelector('.cvf [data-a=share]')`), 'composer: no "Delen…" (text only)');
+  await shots(A, 'conversation');
+  const out = (await call(K, 'GET', '/api/contact')).j.outgoing;
+  check(out?.[0]?.state === 'accepted' && out[0].conv === +conv, 'Kees sees it was accepted as a 1-on-1', out);
+
+  // ---- Bas (Anna's bandmate) cannot read it ----
+  check((await call(B, 'GET', `/api/convs/${conv}`)).status === 404, 'privacy: Bas gets 404 on the 1-on-1');
+  await B.go('/overleg');
+  await B.until(`return !!document.querySelector('#vTalk .tkside h4')`);
+  check(await B.ev(`return ![...document.querySelectorAll('#vTalk .tkside h4')].some(x=>x.textContent==='Gesprekken')`), 'privacy: Bas has no Gesprekken');
+
+  // ---- Kees, from his other band, with an @mention (Anna is elsewhere) ----
+  await A.go('/overleg/onderwerpen');
+  await K.go(`/b/uilen/overleg`);
+  check(await K.until(`return document.querySelector('#vTalk .tkside [data-direct="${conv}"]')?.textContent.includes('Anna · Wolven')`), 'Kees (in Uilen): the 1-on-1 is under Gesprekken too', await K.ev(`return location.pathname+' | '+(document.querySelector('#vTalk .tkside')?.textContent||'')+' | '+JSON.stringify(await (await fetch('/api/convs/counts')).json().catch(()=>0))`));
+  await K.ev(`document.querySelector('#vTalk .tkside [data-direct="${conv}"]').click()`);
+  await K.until(`return !!document.querySelector('.cvf textarea')&&document.querySelector('#vTalk .tkmain h2')?.textContent==='Anna · Wolven'`);
+  await K.type('.cvf textarea', 'Graag @Anna, donderdag?');
+  await K.ev(`document.querySelector('.cvf').requestSubmit()`);
+  check(await K.until(`return [...document.querySelectorAll('.cvl li')].some(li=>li.textContent.includes('donderdag?'))`), 'Kees posts from Uilen');
+  const ms = (await call(A, 'GET', `/api/convs/${conv}/messages`)).j.messages;
+  check(ms.at(-1)?.author_name === 'Kees' && !ms.at(-1).band && !JSON.stringify(ms).includes('Uilen'), 'Anna sees Kees, never his other band', ms.at(-1));
+  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='mention'&&n.conv===${conv})`), 'the bell: Anna is mentioned');
+  check(await A.until(`return !!document.querySelector('#vTalk .tkside [data-direct="${conv}"] .udot')`, 10000), 'unread: a dot on the 1-on-1', await A.ev(`return JSON.stringify(await (await fetch('/api/convs/counts')).json())`));
+  check(await A.until(`return document.querySelector('[data-nav="overleg"]')?.classList.contains('tkunread')`, 10000), 'unread: a dot on Overleg in the rail');
+  if (SHOTS) { // the side list: at 390 it is Overleg's start page
+    await A.size(1440, 900); await sleep(350); await A.shot(`${SHOTS}/gesprek-sidelist-1440.png`);
+    await A.size(390, 844); await A.go('/overleg'); await A.until(`return !!document.querySelector('#vTalk .tkside [data-direct]')`); await sleep(350);
+    await A.shot(`${SHOTS}/gesprek-sidelist-390.png`);
+    await A.size(1280, 900); await A.go('/overleg/onderwerpen'); await A.until(`return !!document.querySelector('#vTalk .tkside [data-direct="${conv}"]')`);
+  }
+  await A.ev(`document.querySelector('#vTalk .tkside [data-direct="${conv}"]').click()`);
+  check(await A.until(`return !document.querySelector('#vTalk .tkside [data-direct="${conv}"] .udot')`, 8000), 'unread: reading clears the dot');
+
+  // ---- Melden in the message menu ----
+  const mid = ms.at(-1).id;
+  await A.until(`return !!document.getElementById('m${mid}')`);
+  await A.ev(`const el=document.querySelector('#m${mid} .cvmb')||document.getElementById('m${mid}');const r=el.getBoundingClientRect();el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
+  const items = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
+  check(items?.some(t => t.startsWith('Melden')), 'Melden: in the message menu', items);
+  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+
+  // ---- Met onze bands verder (Kees, from Uilen: the space is Kraaien & Wolven) ----
+  await K.until(`return !!document.getElementById('tToBands')`);
+  await K.ev(`document.getElementById('tToBands').click()`);
+  await K.ev(`document.getElementById('tToBands')?.click()`);
+  const sp = await K.until(`return /^\\/overleg\\/ruimte\\/(\\d+)/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
+  check(!!sp, 'Met onze bands verder: Kees lands in a shared space', await path(K));
+  const bands = (await call(B, 'GET', `/api/spaces/${sp}`)).j?.space?.bands?.map(b => b.name).sort();
+  check(JSON.stringify(bands) === '["Kraaien","Wolven"]', 'the space is between Wolven and Kraaien (Bas sees it; not Uilen)', bands);
+  check((await call(B, 'GET', `/api/convs/${conv}`)).status === 404, 'the 1-on-1 stays theirs');
+  await A.go(`/overleg/${conv}`);
+  check(await A.until(`return !!document.getElementById('tToSpace')&&document.body.textContent.includes('gedeelde ruimte')`), 'the 1-on-1 says so and links to the space');
+
+  // ---- export ----
+  const zip = await A.ev(`const b=await (await fetch('/api/account/export')).arrayBuffer();return new TextDecoder('latin1').decode(b).includes('gesprekken.json')`);
+  check(zip, 'export: gesprekken.json is in Anna\'s data');
+
+  // ---- block from the header ----
+  await A.until(`return !!document.querySelector('[data-a=dblock]')`);
+  await A.ev(`document.querySelector('[data-a=dblock]').click()`);
+  await A.until(`return !!document.querySelector('dialog.dlg[open] .pri')`);
+  await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
+  check(await A.until(`return !document.querySelector('#vTalk .tkside [data-direct="${conv}"]')&&(await (await fetch('/api/gesprekken')).json()).length===0`), 'block: the 1-on-1 leaves Anna\'s list');
+  const kp = await call(K, 'POST', `/api/b/kraaien/convs/${conv}/messages`, { text: 'hallo?' });
+  check(kp.status === 403 && kp.j?.reach === 'blocked', 'block: Kees can no longer write in it', kp);
+  finish();
+} catch (e) { finish(e) }

@@ -16,9 +16,11 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/fed"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 	"github.com/stronk-dev/akkoord/internal/webauthn"
 	"github.com/stronk-dev/akkoord/web"
 )
@@ -28,6 +30,7 @@ const sessionCookie = "ak_s"
 type server struct {
 	st     *store.Store
 	app    []byte
+	build  string // the bundle's identity (about.go buildID), in the page and /api/status
 	assets *assets
 	hub    *hub
 	// recordings (recordings.go): "" disables them
@@ -54,11 +57,15 @@ type server struct {
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
-	// federation (fed.go): this server in the federation, the public origin
-	// (-public-url; "" uses the request's), moved bands
-	node      *fed.Node
-	publicURL string
-	moved     *moves
+	// public band pages (publicpage.go): -public-pages=false switches them off
+	publicOff bool
+	// data rights and health (datarights.go): the file the backup job touches
+	backupStamp string
+	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
+	// pushRetry are for tests (which endpoints, how long between tries)
+	push      *pusher
+	pushAllow func(*url.URL) bool
+	pushRetry []time.Duration
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -67,6 +74,7 @@ type Handler struct {
 	http.Handler
 	hub  *hub
 	jobs *jobRunner
+	push *pusher
 }
 
 func (h Handler) Close() { h.hub.close(); h.jobs.close() }
@@ -78,11 +86,13 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		panic("embedded app missing: " + err.Error())
 	}
 	a := loadAssets()
-	s := &server{st: &store.Store{DB: db}, app: a.rewrite(page), assets: a, hub: newHub()}
+	s := &server{st: &store.Store{DB: db}, assets: a, hub: newHub(), build: buildID(page, a)}
+	s.app = []byte(strings.Replace(string(a.rewrite(page)), "__BUILD__", s.build, 1))
 	for _, o := range opts {
 		o(s)
 	}
 	s.jobs = newJobRunner(s)
+	s.push = newPusher(s)
 	if s.ffEnabled() || s.mediaFF() {
 		s.jobs.start()
 	}
@@ -92,10 +102,26 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("file", "favicon.ico"); serveBrand(w, r) })
 	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
 	mux.HandleFunc("GET /sw.js", serveSW(a.serviceWorker()))
+	mux.HandleFunc("GET /.well-known/security.txt", serveSecurityTxt)
+	node := &fed.Node{Keys: &fed.Keys{DB: db}, Operator: func(ctx context.Context) fed.Operator {
+		a := s.st.About(ctx)
+		return fed.Operator{Name: a.OperatorName, Contact: a.OperatorContact}
+	}}
+	if s.rp != nil {
+		node.Origin = s.rp.Origin
+	}
+	if _, err := node.Keys.Current(context.Background()); err != nil {
+		slog.Error("server identity unavailable", "err", err)
+		mux.HandleFunc("GET "+fed.WellKnownPath, func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		})
+	} else {
+		mux.HandleFunc("GET "+fed.WellKnownPath, node.ServeWellKnown)
+	}
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/aanvragen"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/prikbord/{id}/bewerken", "/aanvragen"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -113,7 +139,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Write([]byte("ok\n"))
+		w.Write([]byte("ok " + version.Version + "\n"))
 	})
 
 	// Public API (no session).
@@ -125,6 +151,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /api/join", limits.limit(s.join))
 	mux.HandleFunc("GET /api/s/{token}", limits.limit(s.getShared))
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
+	mux.HandleFunc("GET /podiumplan/{token}", limits.limit(s.publicPlot))
 
 	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
 	mux.HandleFunc("GET /koppel/{code}", s.page(s.app)) // pairing: the URL in the QR on the waiting device
@@ -181,12 +208,22 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/planner/seen", s.auth(s.plannerSeen))
 	mux.Handle("PUT /api/planner/roles", s.auth(s.putRoles(false)))
 	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
+	mux.Handle("GET /api/planner/events/{id}", s.auth(s.getPlannerEvent))
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
 	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
 	mux.Handle("PUT /api/planner/events/{id}/state", s.auth(s.putEventState))
+	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
+	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))
+	mux.Handle("POST /api/stageplot/links", s.auth(s.createPlotLink))
+	mux.Handle("DELETE /api/stageplot/links/{ref}", s.auth(s.revokePlotLink))
+	mux.Handle("GET /api/songs/{id}/files", s.auth(s.listSongFiles))
+	mux.Handle("POST /api/songs/{id}/files", s.auth(s.addSongFile))
+	mux.Handle("GET /api/songs/{id}/files/{fid}", s.auth(s.getSongFile))
+	mux.Handle("DELETE /api/songs/{id}/files/{fid}", s.auth(s.deleteSongFile))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
+	s.potRoutes(mux) // pot.go: the band pot, shared costs, shared rooms
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/played", s.auth(s.listPlayed))
 	mux.Handle("POST /api/played", s.auth(s.createPlayed))
@@ -198,6 +235,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/chord-search", s.auth(searchChords))
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
+	mux.Handle("POST /api/songs/samples", s.auth(s.addSamples))      // samples.go
+	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
 	mux.Handle("PUT /api/songs/{id}", s.auth(s.putSong))
 	mux.Handle("PATCH /api/songs/{id}", s.auth(s.patchSong))
@@ -205,7 +244,19 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/songs/{id}/share", s.auth(s.shareSong))
 	mux.Handle("DELETE /api/songs/{id}", s.auth(s.deleteSong))
 	mux.Handle("GET /api/songs/{id}/revisions", s.auth(s.listRevisions))
+	mux.Handle("GET /api/songs/{id}/versions", s.auth(s.listVersions)) // versions.go
+	mux.Handle("POST /api/songs/{id}/versions", s.auth(s.forkVersion))
+	mux.Handle("PATCH /api/songs/{id}/versions/{vid}", s.auth(s.patchVersion))
+	mux.Handle("DELETE /api/songs/{id}/versions/{vid}", s.auth(s.deleteVersion))
+	mux.Handle("PUT /api/songs/{id}/band", s.auth(s.putBandVersion))
+	mux.Handle("GET /api/songs/{id}/merge", s.auth(s.mergePreview))
+	mux.Handle("POST /api/songs/{id}/merge", s.auth(s.mergeSongs))
+	mux.Handle("POST /api/merges/{mid}/undo", s.auth(s.undoMerge))
+	mux.Handle("GET /api/songs/{id}/myview", s.auth(s.getMyView))
+	mux.Handle("PUT /api/songs/{id}/myview", s.auth(s.putMyView))
+	mux.Handle("GET /api/myviews", s.auth(s.listMyViews))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
+	mux.Handle("POST /api/songs/{id}/revisions/{rid}/restore", s.auth(s.restoreRevision))
 	mux.Handle("GET /api/practice", s.auth(s.getPractice))
 	mux.Handle("POST /api/practice/drills", s.auth(s.postDrill))
 	mux.Handle("POST /api/practice/work", s.auth(s.postWork))
@@ -219,16 +270,30 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.talkRoutes(mux, limits)
 	s.searchRoutes(mux)
 	s.mediaRoutes(mux)
+	s.lineupRoutes(mux)
 
 	s.bandRoutes(mux, limits)
+	s.bandPageRoutes(mux)
+	s.publicRoutes(mux, proxy)
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)
 	s.adminRoutes(mux, limits)
+	s.aboutRoutes(mux)
+	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
-	s.fedRoutes(mux)
+	s.sceneRoutes(mux)                               // social events and open jams (social.go)
+	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
+	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)
+	s.dataRoutes(mux)
+	s.pushRoutes(mux)       // browser notifications (push.go)
+	s.prikbordRoutes(mux)   // the prikbord and saved searches (prikbord.go)
+	s.gesprekRoutes(mux)    // 1-on-1s across bands (gesprekken.go)
+	s.invallerRoutes(mux)   // Invaller zoeken, the invallerlijst, the jam-oproep (invaller.go)
+	s.repertoireRoutes(mux) // repertoire answers: the band's opt-in, Nummers die ik ken (repertoire.go)
+	s.momentRoutes(mux)     // moment cards (moments.go)
 	go s.sweepReclaims()
 
-	return Handler{Handler: securityHeaders(s.redirectMoved(bandPrefix(csrf(mux)))), hub: s.hub, jobs: s.jobs}
+	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -250,7 +315,7 @@ func serveBrand(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/liedjes","scope":"/","display":"standalone",
+const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/liedjes?start=1","scope":"/","display":"standalone",
 "background_color":"#fff7ec","theme_color":"#2a1d16","lang":"nl",
 "icons":[{"src":"/brand/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/brand/icon-512.png","sizes":"512x512","type":"image/png"},
 {"src":"/brand/favicon.svg","sizes":"any","type":"image/svg+xml"}]}`
@@ -405,15 +470,12 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// A read-only band (paused by the admin, or its plan expired;
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !gateHas(wachtGate, r) {
+		// A resting band (lineup.go) still takes its wake votes and the directory choice.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !gateHas(wachtGate, r) && !gateHas(restGate, r) {
 			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note})
 				return
 			}
-		}
-		// A band that moved to another server is read-only here (fed.go).
-		if s.movedGate(w, r, m) {
-			return
 		}
 		if r.Method == http.MethodGet {
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))

@@ -25,16 +25,19 @@ internal/store/store.go         ALL
 internal/server/server.go       ALL
 internal/server/assets.go       ALL
 internal/server/sw.go           ALL
+internal/server/securitytxt.go  band
 internal/server/sessions.go     ALL
 internal/server/live.go         ALL
 web/app.html                    ALL
 web/sw.js                       ALL
 web/web.go                      ALL
 web/brand/**                    ALL
+web/fonts/**                    ALL
 web/src/app/core.ts             ALL
 web/src/app/main.ts             ALL
 web/src/app/icons.ts            ALL
 web/src/app/live.ts             ALL
+web/src/app/presencepure.ts     ALL
 web/src/app/avatar.ts           ALL
 web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
@@ -46,6 +49,10 @@ docs/**                         NONE
 *.md                            NONE
 UNLICENSE                       NONE
 .gitignore                      NONE
+.github/**                      NONE
+.dockerignore                   NONE
+Dockerfile                      NONE
+compose.yaml                    NONE
 deploy/**                       NONE
 testdata/**                     NONE
 test/*.ts                       NONE
@@ -63,6 +70,8 @@ test/e2e/map.txt                band
 test/e2e/run-mobile.sh          NONE
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
+test/e2e/run-screenshots.sh     NONE
+test/e2e/screenshots.mjs        NONE
 
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/*.mjs                  SELF
@@ -70,99 +79,132 @@ test/e2e/menus.mjs              bands
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
-web/src/app/login.ts            band bands signin admin
+web/src/app/login.ts            band bands signin admin signedout about datarights agenda
+web/src/app/skeleton.ts         signedout about
+web/src/app/landing.ts          signedout about
 web/src/app/passkey.ts          signin
 web/src/app/qr.ts               signin bands
-web/src/app/security.ts         signin bands admin
+web/src/app/security.ts         signin bands admin trust
 web/src/app/pow.ts              admin bands
-web/src/app/aanvraag.ts         admin bands
-web/src/app/account.ts          bands signin admin band
+web/src/app/aanvraag.ts         admin bands signedout
+web/src/app/account.ts          bands signin admin band signedout datarights notify
 web/src/app/reclaim.ts          signin band
-web/src/app/links.ts            band bands signin
-web/src/app/bands.ts            bands band signin availability admin
-web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin fedmove
-web/src/app/ik.ts               band bands offline embed signin admin
+web/src/app/links.ts            band bands signin trust
+web/src/app/bands.ts            bands band signin availability admin widescreen
+web/src/app/badges.ts           bands admin social signin tiers lineup
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen
+web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
+web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
-web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin fedmove
-web/src/app/verhuizen.ts        fedmove admin band
-internal/fed/**                 fedmove
-internal/server/fed.go          fedmove admin band
-internal/store/fed.go           fedmove admin
-web/src/app/tiers.ts            tiers
+web/src/app/offline.ts          offline offlinenext bands
+web/src/app/offlineplan.ts      offline offlinenext
+web/src/app/install.ts          install
+web/src/app/ik.ts               install
+test/e2e/install.mjs            SELF
+web/src/app/beheer.ts           admin about trust profile pleinen lineup datarights notify agenda
+web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
-internal/store/account.go       bands signin admin band
-internal/store/accounts.go      bands signin admin band
+internal/store/account.go       bands signin admin band datarights
+internal/store/accounts.go      bands signin admin band jam samenspelen
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
-internal/store/sessions.go      signin bands band admin nightpage
-internal/server/admin.go        admin fedmove
-internal/store/admin.go         admin
+internal/store/sessions.go      signin bands band admin nightpage tracks
+internal/server/admin.go        admin about trust profile pleinen datarights notify
+internal/store/admin.go         admin trust profile lineup datarights notify
+web/src/app/about.ts            about admin
+internal/server/about.go        about
+internal/store/about.go         about
+internal/version/**             about identity
+internal/fed/**                 identity
+internal/server/fed_test.go     identity
+web/notices.txt                 about
+web/contributors.txt            about
+web/changelog.json              about
+cmd/notices/**                  NONE
 internal/server/bandprofile.go  social bands admin band
 internal/store/bandprofile.go   social bands admin band
 internal/server/bandrequests.go admin bands
 internal/store/bandrequests.go  admin bands
-internal/server/bands.go        bands band signin availability admin
-internal/server/members.go      band bands tiers signin social admin
+internal/server/bands.go        bands band signin availability admin tracks
+internal/server/members.go      band bands tiers signin social admin trust
 internal/server/links.go        band bands signin
-internal/store/links.go         band bands signin
-internal/store/invites.go       band bands signin admin
+internal/store/links.go         band bands signin trust
+internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage fedmove
-internal/store/tiers.go         tiers social band nightpage
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw
+internal/store/tiers.go         tiers social band nightpage lineup notify
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
+# Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
+web/src/app/datarights.ts       datarights admin signin bands band
+internal/server/datarights.go   datarights admin samenspelen gesprek invaller repertoire
+internal/server/export.go       datarights lineup
+internal/server/policy.go       datarights
+internal/store/datarights.go    datarights admin notify samenspelen gesprek invaller repertoire
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player
-web/src/app/editor.ts           songs align anchor chords player
+web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen
+web/src/app/editor.ts           songs align anchor chords player editview
+internal/samples/**             samples
+internal/server/samples.go      samples
+internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
-web/src/app/import.ts           import
+web/src/app/import.ts           import gig
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import
-web/src/app/ink.ts              songs
-web/src/app/scat.ts             songs review
-web/src/app/grepen.ts           chords reeks practice band songs
+web/src/app/ink.ts              songs lineup
+web/src/app/scat.ts             songs review jam
+web/src/app/histdiff.ts         history songs
+web/src/app/grepen.ts           chords reeks practice band songs widescreen
 web/src/app/picker.ts           chords reeks songs
-web/src/app/follow.ts           play embed practice songs
-web/src/app/player.ts           play embed
+web/src/app/follow.ts           play embed practice songs tracksplay samples
+web/src/app/sing.ts             tracksplay samples
+web/src/app/trackplay.ts        tracksplay
+web/src/music/stems.ts          tracksplay play embed
+web/src/music/volume.ts         tracksplay player recordings embed
+web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played
+web/src/app/player.ts           play embed tracksplay
 web/src/app/metronome.ts        play practice
-web/src/app/setlists.ts         songs practice review played recordings songrecs
-web/src/app/sethints.ts         songs played
-web/src/app/practice.ts         practice reeks
+web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions widescreen offlinenext
+web/src/app/sethints.ts         songs played gig
+web/src/app/practice.ts         practice reeks widescreen
 web/src/app/reeks.ts            reeks practice
-web/src/app/batch.ts            reeks practice social review
+web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
-web/src/app/played.ts           played songs
+web/src/app/played.ts           played songs versions
 web/src/app/playlog.ts          played songs
 web/src/app/stats.ts            played songs
-internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands
-internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands
-internal/server/sheets.go       band chords reeks practice tiers
-internal/store/sheets.go        band chords reeks practice tiers
+internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples
+internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples versions
+internal/server/sheets.go       band chords reeks practice tiers history
+internal/store/sheets.go        band chords reeks practice tiers history
+internal/store/songviews.go     editview songs
+web/src/app/stats.ts            played songs
 internal/server/chordsearch.go  chords
 internal/catalog/**             chords
 internal/server/ink.go          songs
-internal/store/ink.go           songs
-internal/server/scat.go         songs review
+internal/store/ink.go           songs lineup
+internal/server/lineup.go       lineup tiers
+internal/store/lineup.go        lineup tiers
+web/src/app/lineup.ts           lineup
+internal/server/scat.go         songs review versions
 internal/scat/**                songs review
-internal/server/setlists.go     songs practice review played recordings tiers songrecs
+internal/server/setlists.go     songs practice review played recordings tiers songrecs editview
 internal/store/setlists.go      songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs
 internal/store/played.go        played songs
-internal/store/playednight.go   played
+internal/store/playednight.go   played tracks
 internal/server/search.go       search tiers
 internal/store/search.go        search tiers
 web/src/music/beat.ts           play practice embed
@@ -180,17 +222,30 @@ web/src/music/find.ts           chords songs
 web/src/music/grips.ts          chords reeks practice
 web/src/music/theory.ts         chords reeks practice songs
 web/src/music/instrument.ts     chords reeks practice songs band
-web/src/music/tuning.ts         chords practice songs
+web/src/music/tuning.ts         chords practice songs gig
 web/src/music/share.ts          band chords
 
+# ---- gig pack: bulk import, draaiboek, stage pack, stage plot, tuner ----------
+web/src/app/bulkimport.ts       gig import
+web/src/app/zip.ts              gig
+web/src/app/draaiboek.ts        gig availability
+web/src/app/settimes.ts         gig
+web/src/app/stagepack.ts        gig songs play
+web/src/app/tuner.ts            gig
+web/src/app/plot.ts             gig band
+web/src/music/pitch.ts          gig
+internal/server/gig.go          gig availability
+internal/store/gig.go           gig availability
+
 # ---- recordings, sessions, photos ----------------------------------------------
-web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage
+web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen
+web/src/app/tracks.ts           tracks recordings songrecs nightpage versions
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player recordings songrecs played
 web/src/music/playline.ts       player recordings songrecs played
 web/src/app/recplayer.ts        recordings recedit recformats recnoff photos played songrecs player nightpage
-web/src/app/recrecord.ts        recordings recnoff songrecs nightpage
+web/src/app/recrecord.ts        recordings recnoff songrecs nightpage tracks
 web/src/app/recdecode.ts        recordings recedit recformats recnoff import songrecs nightpage
 web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player nightpage
 web/src/app/recexport.ts        recordings recedit songrecs nightpage
@@ -209,8 +264,11 @@ web/src/music/takename.ts       recordings recedit search songrecs nightpage
 web/src/music/containers.ts     recformats recnoff
 web/src/music/export.ts         recordings recedit recformats songrecs player
 web/src/music/edition.ts        recordings recedit songrecs
-internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage
-internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage
+internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage tracks samples
+internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage lineup tracks samples versions
+internal/store/recnight.go      photos recordings
+internal/server/tracks.go       tracks recordings songrecs social jam
+internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/server/recjobs.go      recordings recedit recformats songrecs nightpage
@@ -219,38 +277,163 @@ internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
-internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs
-internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs
+internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
+internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/prio_*.go       recordings recformats songrecs
 internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 
+# ---- prikbord ----------------------------------------------------------------
+web/src/app/prikbord.ts         prikbord repertoire widescreen
+internal/server/prikbord.go     prikbord
+internal/store/prikbord.go      prikbord repertoire
+test/e2e/prikbord.mjs           SELF
+
+# ---- pleinen ------------------------------------------------------------------
+web/src/app/pleinen.ts          pleinen
+web/src/app/pleinregions.ts     pleinen
+internal/server/pleinen.go      pleinen social
+internal/store/pleinen.go       pleinen social
+test/e2e/pleinen.mjs            SELF
+
 # ---- planner, availability, overleg, talk ------------------------------------
-web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage
+web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller widescreen offlinenext
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability
 web/src/app/quorum.ts           overleg availability played social
-web/src/app/overleg.ts          overleg social review tiers nightpage
+web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen
 web/src/app/talkcss.ts          overleg social
-web/src/app/conv.ts             social review overleg recordings songrecs
-web/src/app/convcards.ts        social review recordings songrecs player
-web/src/app/convcss.ts          social review
-web/src/app/convpop.ts          social review
-web/src/app/convtext.ts         social review recordings songrecs
+web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek
+web/src/app/convcards.ts        social review recordings songrecs player pleinen
+web/src/app/convcss.ts          social review pleinen
+web/src/app/convpop.ts          social review pleinen
+web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
-internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage
-internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs
+internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam gig notify
+internal/store/planner.go       availability overleg played band tiers social practice recordings search songrecs jam pot gig wbw invaller
 internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
-internal/server/talk.go         social review bands admin
-internal/server/spaces.go       social review bands
-internal/store/spaces.go        social review bands
-internal/server/cards.go        social review recordings songrecs nightpage
-internal/store/conversations.go social review overleg recordings bands search songrecs
-internal/store/messages.go      social review overleg recordings songrecs
-internal/store/notices.go       social bands recordings songrecs
+internal/server/talk.go         social review bands admin trust jam pleinen notify samenspelen gesprek
+internal/server/spaces.go       social review bands trust profile tracks
+internal/store/spaces.go        social review bands profile lineup
+internal/server/cards.go        social review recordings songrecs nightpage pleinen tracks
+internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen versions gesprek
+internal/store/messages.go      social review overleg recordings songrecs trust pleinen gesprek
+internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers prikbord gesprek invaller
+
+# ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----
+internal/server/trust.go        trust social samenspelen prikbord gesprek
+internal/store/trust.go         trust social samenspelen prikbord gesprek
+web/src/app/report.ts           trust social
+web/src/app/privacy.ts          trust songs notify gesprek
+test/e2e/trust.mjs              SELF
+
+# ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
+web/src/app/bandpage.ts         profile band
+web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire widescreen
+web/src/app/regions.ts          profile pleinen jam
+internal/server/bandpage.go     profile social samenspelen
+internal/server/publicpage.go   profile
+internal/server/bandpage.go     profile social
+internal/server/publicpage.go   profile agenda
+internal/server/regions.go      profile pleinen jam
+internal/store/bandpage.go      profile
+internal/store/muzikant.go      profile samenspelen
+
+# ---- social events and open jams ----------------------------------------------
+web/src/app/scene.ts            jam wbw samenspelen prikbord invaller widescreen
+web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen
+internal/server/social.go       jam samenspelen invaller
+internal/store/social.go        jam notify samenspelen prikbord invaller
+internal/server/samen.go        samenspelen
+internal/store/samen.go         samenspelen repertoire
+web/src/app/samen.ts            samenspelen jam profile invaller repertoire
+test/e2e/samenspelen.mjs        SELF
+# ---- invaller zoeken, the invallerlijst, the jam-oproep ------------------------
+web/src/app/invaller.ts         invaller repertoire
+internal/server/invaller.go     invaller
+internal/store/invaller.go      invaller repertoire
+test/e2e/invaller.mjs           SELF
+web/src/app/scene.ts            jam wbw agenda invaller
+internal/server/social.go       jam agenda invaller
+internal/server/publicagenda.go agenda
+internal/store/publicagenda.go  agenda
+internal/store/social.go        jam notify agenda invaller
+# ---- repertoire answers (DESIGN §10.12) -------------------------------------
+web/src/app/repertoire.ts       repertoire invaller samenspelen prikbord
+web/src/app/reppure.ts          repertoire
+web/src/app/reppure.test.ts     NONE
+internal/server/repertoire*.go  repertoire
+internal/store/repertoire*.go   repertoire invaller samenspelen prikbord
+test/e2e/repertoire.mjs         SELF
+# ---- Gesprekken (1-on-1s across bands) ----
+web/src/app/gesprek.ts          gesprek prikbord samenspelen trust invaller
+internal/server/gesprekken.go   gesprek prikbord samenspelen trust
+internal/store/gesprekken.go    gesprek prikbord samenspelen trust
+test/e2e/gesprek.mjs            SELF
+internal/store/lineup.go        jam
+
+# ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------
+internal/pot/**                 pot
+internal/server/pot.go          pot
+internal/store/pot.go           pot
+internal/store/sharedcost.go    pot
+internal/store/rooms.go         pot
+web/src/app/pot.ts              pot wbw
+web/src/app/potrooms.ts         pot
+web/src/app/potmoney.ts         pot wbw
+
+# ---- Wie betaalde wat (DESIGN §10.7) -------------------------------------------
+internal/pot/wbw*.go            wbw
+internal/server/wbw*.go         wbw
+internal/store/wbw.go           wbw notify
+web/src/app/wbw.ts              wbw jam
+web/src/app/wbwmoney.ts         wbw
+web/src/app/wbwmoney.test.ts    NONE
+test/e2e/wbw.mjs                SELF
+
+# ---- song versions, fork and merge (DESIGN §4b) -------------------------------
+internal/store/versions.go      versions
+internal/server/versions.go     versions
+web/src/app/versions.ts         versions
+web/src/app/dupes.ts            versions
+web/src/app/dupes.test.ts       NONE
+test/e2e/versions.mjs           SELF
+# ---- browser notifications (push) ----
+internal/server/push*.go        notify invaller
+internal/store/push.go          notify
+internal/webpush/**             notify
+web/src/app/notify.ts           notify
+test/e2e/notify.mjs             SELF
+
+# Cross-feature handoffs
+test/e2e/journeys.mjs SELF
+web/src/app/today.ts journeys
+web/src/app/prepare.ts journeys practice
+web/src/app/choose.ts journeys songs
+web/src/app/destinations.ts journeys notify
+web/src/app/destinations.test.ts NONE
+web/src/app/regionmap.ts journeys prikbord
+web/src/app/regionpoints.ts journeys
+web/src/app/regionpoints.test.ts NONE
+web/src/app/netherlands.ts journeys
+web/src/app/spaceshare.ts journeys recordings
+
+# ---- moment cards (DESIGN §10.12) ---------------------------------------------
+web/src/app/moments.ts          moments
+internal/server/moments.go      moments
+internal/store/moments.go       moments
+test/e2e/moments.mjs            SELF
+web/src/app/ik.ts               moments
+web/src/app/band.ts             moments
+web/src/app/prikbord.ts         moments
+web/src/app/planner.ts          moments widescreen
+web/src/app/invaller.ts         moments
+internal/store/invaller.go      moments
+internal/store/datarights.go    moments
+internal/server/datarights.go   moments

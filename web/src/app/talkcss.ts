@@ -44,6 +44,11 @@ const CSS = `
 .tk{display:grid;gap:8px}.tk h3{margin:8px 0 0}
 [data-nav="overleg"].tkunread::after{content:"";position:absolute;top:6px;left:8px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
 .tknewrow{flex-wrap:wrap;gap:6px}
+@media(max-width:700px){
+  .tknewrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tknewrow button{min-width:0;white-space:normal;line-height:1.25;padding:6px}
+  .tknewrow button:first-child,.tknewrow button:nth-child(2):last-child{grid-column:1/-1}
+}
 .tkl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tkrow{position:relative;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;text-align:left;white-space:normal;padding:8px 24px 8px 10px;min-height:0;height:auto;font-weight:400}
 .tkrow.unread .tkm>b{font-weight:800}.tkrow .udot{top:12px;margin-top:0;right:8px}
@@ -58,7 +63,7 @@ const CSS = `
 .tkvote button{display:inline-flex;gap:6px;align-items:center;min-width:140px;justify-content:space-between}.tkvote button:disabled{opacity:1}
 .tkvote .cnt{font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:8px;padding:0 6px;color:var(--ink)}
 .tkwho{display:flex;flex-wrap:wrap;gap:4px 10px}.tkav{display:inline-flex;gap:4px;align-items:center;font-size:13px}
-.tkback{justify-self:start}.tkkind{display:flex;gap:4px;align-items:center}.tkh{display:flex;gap:6px;align-items:center;margin:0}
+.tkback{justify-self:start}.tknsb{color:inherit;text-decoration:none}.tknsb:hover{text-decoration:underline}.tkkind{display:flex;gap:4px;align-items:center}.tkh{display:flex;gap:6px;align-items:center;margin:0}
 .tkren input{flex:1;min-height:32px}
 .tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}
 .tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
@@ -81,7 +86,7 @@ const CSS = `
   .ritem{padding:8px;gap:6px 8px}
   .ritem>.rmain{display:contents}
   .ritem .rtitle{grid-column:2;align-self:center;gap:4px}
-  .ritem :is(.rctl,.rnotes,.rnote){grid-column:1/-1;min-width:0}
+  .ritem :is(.rctl,.rnotes,.rnote,.jlinks){grid-column:1/-1;min-width:0}
   .rctl .rmin{margin-right:auto;white-space:nowrap}
   .rctl:has(select) .rmin{margin:0}
   .rctl select{flex:1 1 calc(100% - 100px);min-width:102px;max-width:calc(100% - 98px)}

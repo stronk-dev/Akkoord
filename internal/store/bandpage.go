@@ -1,0 +1,411 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The band page (signed in) and the opt-in public band page (DESIGN §6.5,
+// docs/SOCIAL.md §6). Migration 0033. What reaches the public page is
+// filtered here and again by the server's renderer: never song text,
+// chords, setlists, notes, or member names without the member's own opt-in.
+
+// BandLinks are plain links. The server never fetches them.
+type BandLinks struct {
+	Spotify   string `json:"spotify,omitempty"`
+	Bandcamp  string `json:"bandcamp,omitempty"`
+	YouTube   string `json:"youtube,omitempty"`
+	Instagram string `json:"instagram,omitempty"`
+	Website   string `json:"website,omitempty"`
+}
+
+// PublicPage is what the band chose for its public page.
+type PublicPage struct {
+	On        bool   `json:"on"`
+	Slug      string `json:"slug,omitempty"`
+	Bio       bool   `json:"bio"`
+	Links     bool   `json:"links"`
+	Logo      bool   `json:"logo"`
+	Gigs      bool   `json:"gigs"`
+	Takes     bool   `json:"takes"`
+	Indexable bool   `json:"indexable"`
+}
+
+// BandPage is a band's page settings.
+type BandPage struct {
+	Region string     `json:"region"`
+	Genres []string   `json:"genres"`
+	Links  BandLinks  `json:"links"`
+	Public PublicPage `json:"public"`
+}
+
+func defaultPage() BandPage {
+	return BandPage{Genres: []string{}, Public: PublicPage{Bio: true, Links: true, Logo: true, Gigs: true, Takes: true}}
+}
+
+// BandPageOf returns the band's page settings (defaults when none saved).
+func (s *Store) BandPageOf(ctx context.Context, ws int64) (BandPage, error) {
+	p := defaultPage()
+	var genres, links string
+	var slug sql.NullString
+	err := s.DB.QueryRowContext(ctx, `SELECT region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable
+		FROM band_pages WHERE workspace_id = ?`, ws).Scan(&p.Region, &genres, &links, &p.Public.On, &slug, &p.Public.Bio, &p.Public.Links, &p.Public.Logo, &p.Public.Gigs, &p.Public.Takes, &p.Public.Indexable)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, nil
+	}
+	if err != nil {
+		return p, err
+	}
+	p.Public.Slug = slug.String
+	json.Unmarshal([]byte(genres), &p.Genres)
+	json.Unmarshal([]byte(links), &p.Links)
+	if p.Genres == nil {
+		p.Genres = []string{}
+	}
+	return p, nil
+}
+
+// SaveBandPage stores the page (validated by the caller). Switching the
+// public page on for the first time fixes its slug from the band's.
+func (s *Store) SaveBandPage(ctx context.Context, m Member, p BandPage) (BandPage, error) {
+	ws := m.Workspace.ID
+	genres, _ := json.Marshal(p.Genres)
+	links, _ := json.Marshal(p.Links)
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var was bool
+		var slug sql.NullString
+		tx.QueryRowContext(ctx, `SELECT public_on, public_slug FROM band_pages WHERE workspace_id = ?`, ws).Scan(&was, &slug)
+		if p.Public.On && !slug.Valid {
+			base := m.Workspace.Slug
+			if base == "" {
+				tx.QueryRowContext(ctx, `SELECT coalesce(slug, '') FROM workspaces WHERE id = ?`, ws).Scan(&base)
+			}
+			if base == "" {
+				base = "band"
+			}
+			v := base
+			for i := 2; ; i++ {
+				var n int
+				tx.QueryRowContext(ctx, `SELECT count(*) FROM band_pages WHERE public_slug = ?`, v).Scan(&n)
+				if n == 0 {
+					break
+				}
+				v = base + "-" + strconv.Itoa(i)
+			}
+			slug = sql.NullString{String: v, Valid: true}
+		}
+		var by, at any
+		if p.Public.On && !was {
+			by, at = m.ID, nowMS()
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_pages(workspace_id, region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, public_by, public_at, updated_at)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+			ON CONFLICT(workspace_id) DO UPDATE SET region = excluded.region, genres_json = excluded.genres_json, links_json = excluded.links_json,
+				public_on = excluded.public_on, public_slug = coalesce(band_pages.public_slug, excluded.public_slug), show_bio = excluded.show_bio, show_links = excluded.show_links,
+				show_logo = excluded.show_logo, show_gigs = excluded.show_gigs, show_takes = excluded.show_takes, indexable = excluded.indexable,
+				public_by = coalesce(excluded.public_by, band_pages.public_by), public_at = coalesce(excluded.public_at, band_pages.public_at), updated_at = excluded.updated_at`,
+			ws, p.Region, string(genres), string(links), p.Public.On, slug, p.Public.Bio, p.Public.Links, p.Public.Logo, p.Public.Gigs, p.Public.Takes, p.Public.Indexable, by, at, nowMS())
+		return err
+	})
+	if err != nil {
+		return p, err
+	}
+	return s.BandPageOf(ctx, ws)
+}
+
+// PublicBand finds the band whose public page has this slug and is on.
+func (s *Store) PublicBand(ctx context.Context, slug string) (int64, error) {
+	var ws int64
+	err := s.DB.QueryRowContext(ctx, `SELECT workspace_id FROM band_pages WHERE public_slug = ? AND public_on = 1`, slug).Scan(&ws)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return ws, err
+}
+
+// ---------- gigs ----------
+
+// PageGig is a confirmed gig on the band page.
+type PageGig struct {
+	Event  int64  `json:"event"`
+	Day    string `json:"day"`
+	Part   string `json:"part"`
+	Start  string `json:"start,omitempty"`
+	Place  string `json:"place,omitempty"`
+	Shared bool   `json:"shared"`
+	Public bool   `json:"public"`
+}
+
+// PageGigs lists the band's upcoming confirmed gigs (today on), with what was
+// shared. onlyShared / onlyPublic narrow it down.
+func (s *Store) PageGigs(ctx context.Context, ws int64, onlyShared, onlyPublic bool) ([]PageGig, error) {
+	today := time.Now().Format("2006-01-02")
+	evs, err := s.AllEvents(ctx, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	marks := map[int64]bool{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT event_id, public FROM band_page_gigs WHERE workspace_id = ?`, ws)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var pub bool
+		rows.Scan(&id, &pub)
+		marks[id] = pub
+	}
+	rows.Close()
+	out := []PageGig{}
+	for _, e := range evs {
+		if e.Kind != "optreden" || e.State != "bevestigd" {
+			continue // a voorstel or optie never leaves the band (BANDS §13)
+		}
+		pub, shared := marks[e.ID]
+		if (onlyShared && !shared) || (onlyPublic && !pub) {
+			continue
+		}
+		out = append(out, PageGig{Event: e.ID, Day: e.Day, Part: e.Part, Start: e.Start, Place: e.Place, Shared: shared, Public: shared && pub})
+	}
+	return out, nil
+}
+
+// MarkGig shares a confirmed gig (shared) and/or makes it public. Not
+// shared removes the mark.
+func (s *Store) MarkGig(ctx context.Context, m Member, event int64, shared, public bool) error {
+	ws := m.Workspace.ID
+	e, err := s.Event(ctx, ws, event)
+	if err != nil {
+		return err
+	}
+	if !shared {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM band_page_gigs WHERE event_id = ? AND workspace_id = ?`, event, ws)
+		return err
+	}
+	if e.Kind != "optreden" || e.State != "bevestigd" {
+		return ErrConflict
+	}
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO band_page_gigs(event_id, workspace_id, public, marked_by, marked_at) VALUES (?,?,?,?,?)
+		ON CONFLICT(event_id) DO UPDATE SET public = excluded.public, marked_by = excluded.marked_by, marked_at = excluded.marked_at`, event, ws, public, m.ID, nowMS())
+	return err
+}
+
+// ---------- takes ----------
+
+// PageTake is a published take on the band page.
+type PageTake struct {
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	Day      string  `json:"day"`
+	Duration float64 `json:"duration"`
+	Mime     string  `json:"type,omitempty"`
+	Pinned   bool    `json:"pinned"`
+	Public   bool    `json:"public"`
+	OwnWork  bool    `json:"own_work"`
+	Subtitle string  `json:"subtitle,omitempty"` // the picker: the take's own title next to its song
+}
+
+// publishedSQL: r is a published take of the band (the same rule as aanhangSQL without the mark).
+const publishedSQL = `(r.visibility = 'band' AND r.source_rev > 0 AND r.parent_id IS NULL AND r.state != 'uploading')`
+
+// Published reports whether rec is a published take of the band.
+func (r Recording) Published() bool {
+	return r.Visibility == "band" && r.SourceRev > 0 && r.Parent == 0 && r.State != "uploading"
+}
+
+// PageTakes lists the band's published takes with their marks. all: every
+// published take; else only pinned or public ones (the editor, the pages).
+func (s *Store) PageTakes(ctx context.Context, ws int64, all bool) ([]PageTake, error) {
+	cond := ``
+	if !all {
+		cond = ` AND (t.pinned = 1 OR t.public = 1)`
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(t.pinned, 0), coalesce(t.public, 0), coalesce(t.own_work, 0) FROM recordings r
+		LEFT JOIN band_page_takes t ON t.recording_id = r.id
+		WHERE r.workspace_id = ? AND `+publishedSQL+cond+` ORDER BY coalesce(t.public, 0) DESC, coalesce(t.pinned, 0) DESC, r.day DESC, r.id DESC LIMIT 200`, ws)
+	if err != nil {
+		return nil, err
+	}
+	type mark struct {
+		id                    int64
+		pinned, public, owned bool
+	}
+	var ms []mark
+	for rows.Next() {
+		var x mark
+		rows.Scan(&x.id, &x.pinned, &x.public, &x.owned)
+		ms = append(ms, x)
+	}
+	rows.Close()
+	out := []PageTake{}
+	for _, x := range ms {
+		r, err := s.Recording(ctx, ws, x.id)
+		if err != nil || !r.Published() {
+			continue
+		}
+		out = append(out, PageTake{ID: r.ID, Name: r.Name, Subtitle: r.Subtitle, Day: r.Day, Duration: r.Duration, Mime: r.Mime, Pinned: x.pinned, Public: x.public && x.owned, OwnWork: x.owned})
+	}
+	return out, nil
+}
+
+// SearchPageTakes: the band page editor's take picker. The band's published
+// takes whose name, subtitle or day (also as "5 december 2026") holds every
+// word of q, newest first, at most limit, with their marks. Never another
+// band's takes, never an unpublished recording.
+func (s *Store) SearchPageTakes(ctx context.Context, ws int64, q string, limit int) ([]PageTake, error) {
+	words := strings.Fields(strings.ToLower(q))
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, coalesce(t.pinned, 0), coalesce(t.public, 0), coalesce(t.own_work, 0)`+recFrom+`
+		LEFT JOIN band_page_takes t ON t.recording_id = r.id AND t.workspace_id = r.workspace_id
+		WHERE r.workspace_id = ? AND `+publishedSQL+` ORDER BY r.day DESC, r.id DESC LIMIT 2000`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PageTake{}
+	for rows.Next() && len(out) < limit {
+		var pinned, public, owned bool
+		r, err := scanRecording(rows, &pinned, &public, &owned)
+		if err != nil {
+			return nil, err
+		}
+		if !r.Published() {
+			continue
+		}
+		hay := strings.ToLower(r.Name + " " + r.Subtitle + " " + r.Day + " " + dayWords(r.Day))
+		ok := true
+		for _, w := range words {
+			if !strings.Contains(hay, w) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, PageTake{ID: r.ID, Name: r.Name, Subtitle: r.Subtitle, Day: r.Day, Duration: r.Duration, Mime: r.Mime, Pinned: pinned, Public: public && owned, OwnWork: owned})
+		}
+	}
+	return out, rows.Err()
+}
+
+var nlMonths = [...]string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}
+
+// dayWords: "2026-12-05" as "5 december 2026", for searching by date.
+func dayWords(day string) string {
+	t, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return ""
+	}
+	return strconv.Itoa(t.Day()) + " " + nlMonths[t.Month()-1] + " " + strconv.Itoa(t.Year())
+}
+
+// PageTake returns one marked take of the band, if it is still published.
+func (s *Store) PageTake(ctx context.Context, ws, id int64) (PageTake, Recording, error) {
+	var t PageTake
+	err := s.DB.QueryRowContext(ctx, `SELECT pinned, public, own_work FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws).Scan(&t.Pinned, &t.Public, &t.OwnWork)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t, Recording{}, ErrNotFound
+	}
+	if err != nil {
+		return t, Recording{}, err
+	}
+	r, err := s.Recording(ctx, ws, id)
+	if err != nil || !r.Published() {
+		return t, r, ErrNotFound
+	}
+	t.ID, t.Name, t.Day, t.Duration, t.Mime = r.ID, r.Name, r.Day, r.Duration, r.Mime
+	t.Public = t.Public && t.OwnWork
+	return t, r, nil
+}
+
+// TakeMarks: the take's current marks (all false when none).
+func (s *Store) TakeMarks(ctx context.Context, ws, id int64) (pinned, public, ownWork bool) {
+	s.DB.QueryRowContext(ctx, `SELECT pinned, public, own_work FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws).Scan(&pinned, &public, &ownWork)
+	return
+}
+
+// MarkTake pins a published take and/or makes it public (public needs
+// ownWork). Both off removes the mark: revoked at once.
+func (s *Store) MarkTake(ctx context.Context, m Member, id int64, pinned, public, ownWork bool) error {
+	ws := m.Workspace.ID
+	r, err := s.Recording(ctx, ws, id)
+	if err != nil || !r.Published() {
+		return ErrNotFound
+	}
+	if public && !ownWork {
+		return ErrConflict
+	}
+	if !pinned && !public {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws)
+		return err
+	}
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO band_page_takes(recording_id, workspace_id, pinned, public, own_work, marked_by, marked_at) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(recording_id) DO UPDATE SET pinned = excluded.pinned, public = excluded.public, own_work = excluded.own_work, marked_by = excluded.marked_by, marked_at = excluded.marked_at`,
+		id, ws, pinned, public, ownWork, m.ID, nowMS())
+	return err
+}
+
+// ---------- names on the public page (each member's own opt-in) ----------
+
+// PublicName is a member who chose to be named on the public page.
+type PublicName struct {
+	Member int64    `json:"member"`
+	Name   string   `json:"name"`
+	Roles  []string `json:"roles,omitempty"`
+}
+
+// SetPublicName: member m shows (or hides) their own name on the public page.
+func (s *Store) SetPublicName(ctx context.Context, m Member, on bool) error {
+	if !on {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM band_page_names WHERE member_id = ?`, m.ID)
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO band_page_names(member_id, workspace_id, at) VALUES (?,?,?)`, m.ID, m.Workspace.ID, nowMS())
+	return err
+}
+
+// PublicNames lists the band's members who opted in (active lids and invallers only).
+func (s *Store) PublicNames(ctx context.Context, ws int64) ([]PublicName, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name FROM band_page_names n JOIN members m ON m.id = n.member_id
+		WHERE n.workspace_id = ? AND m.workspace_id = n.workspace_id AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') ORDER BY m.id`, ws)
+	if err != nil {
+		return nil, err
+	}
+	out := []PublicName{}
+	for rows.Next() {
+		var p PublicName
+		rows.Scan(&p.Member, &p.Name)
+		out = append(out, p)
+	}
+	rows.Close()
+	for i := range out {
+		r, err := s.DB.QueryContext(ctx, `SELECT role FROM member_roles WHERE member_id = ? ORDER BY role`, out[i].Member)
+		if err != nil {
+			continue
+		}
+		for r.Next() {
+			var v string
+			r.Scan(&v)
+			out[i].Roles = append(out[i].Roles, v)
+		}
+		r.Close()
+	}
+	return out, nil
+}
+
+// ShowsName: did member m opt in?
+func (s *Store) ShowsName(ctx context.Context, m int64) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM band_page_names WHERE member_id = ?)`, m).Scan(&ok)
+	return ok
+}
+
+// MayPublic: does the band's plan allow a public page?
+func (s *Store) MayPublic(ctx context.Context, ws int64) bool {
+	ok := true
+	s.DB.QueryRowContext(ctx, `SELECT coalesce(p.may_public, 1) FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(&ok)
+	return ok
+}

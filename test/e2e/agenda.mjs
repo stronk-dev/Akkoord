@@ -1,0 +1,117 @@
+// Browser test of the public agenda (DESIGN §7.0.3, UX §4n): De Wolven's
+// host ticks Openbaar under Scene in Organiseren; a visitor without an
+// account sees the jam on /uitagenda (kind, band, day, region, text; never
+// the address, the planner place or who comes), filters by region, gets the
+// .ics and the feeds; Aanmelden opens the event page, which asks to sign in
+// with a line on why; the admin switch (CLI) gives 404 and hides the tick;
+// unticking takes it off the page.
+// usage: node test/e2e/agenda.mjs <baseURL> <newWolven> <newKoperkapel> <bin> <db>   (see run.sh)
+import { execFileSync } from 'node:child_process';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, NEW_W, NEW_K, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const page = () => newPage(BASE);
+const W = 'de-wolven', K = 'koperkapel';
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+// Without a session, from outside the browser (the pages' CSP allows no fetch).
+const fetchText = async (_, path) => { const r = await fetch(BASE + path); return { status: r.status, type: r.headers.get('content-type') ?? '', t: await r.text() } };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAY = iso(new Date(Date.now() + 2 * 864e5));
+// A server page (no app): navigate and wait for the document only.
+async function plain(p, path) {
+  await p.send('Page.bringToFront');
+  await p.send('Page.navigate', { url: BASE + path });
+  await sleep(300);
+  await p.until(`return document.readyState === 'complete'`);
+}
+
+try {
+  const L = await page(), S = await page(), V = await page();
+  await L.join(NEW_W, 'Lars');
+  await S.join(NEW_K, 'Sanne');
+  cli('trust', '-account', /^(\d+)\s/m.exec(cli('list', '-q', 'Sanne').split('\n').slice(1).find(l => l.includes('Sanne')) ?? '')?.[1] ?? '0', '-lift-probation');
+  const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'Oefenhok Noord', note: 'Geheime notitie' })).j;
+
+  // ---------- the host: Openbaar under Scene ----------
+  await L.go(`/b/${W}/scene/${ev.id}`);
+  check(await L.until(`return !!document.getElementById('scHost')`), 'host: Organiseren');
+  check(await L.ev(`return document.getElementById('scPublic')?.hidden===true`), 'Openbaar hidden while the event is band-only');
+  await L.ev(`document.querySelector('#scHost [name=vis][value=hub]').click()`);
+  check(await L.until(`return document.getElementById('scPublic')?.hidden===false`), 'choosing Scene shows Openbaar');
+  check(await L.ev(`return !document.querySelector('#scPublic [name=public]').checked&&document.getElementById('scPublic').textContent.includes('Ook zichtbaar voor mensen zonder account')`), 'Openbaar: off by default, with what it means');
+  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));f.elements.instruments.value='gitaar:3, drums:1';f.querySelector('[name=region]').value='utrecht';
+    f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom. Neem je eigen kabel mee.';
+    f.querySelector('[name=public]').checked=true;f.requestSubmit()`);
+  check(await L.until(`return !!document.getElementById('scIsPublic')&&document.querySelector('#scPublic [name=public]')?.checked`), 'host: saved as Openbaar');
+  if (process.env.SHOTS) {
+    await L.size(1440, 1000);
+    await L.ev(`document.getElementById('scPublic').closest('fieldset').scrollIntoView({block:'center'})`);
+    await sleep(200);
+    await L.shot(`${process.env.SHOTS}/agenda-organiseren.png`);
+  }
+  // Someone from another band comes: their name never goes public.
+  check((await call(S, 'PUT', `/api/scene/events/${ev.id}/rsvp`, { category: 'publiek', show_name: true })).status === 200, 'Sanne signs up (show name)');
+
+  // A gig Openbaar on the band page is on the public agenda too (the band page's region, never its place).
+  const gig = (await call(L, 'POST', '/api/planner/events', { day: iso(new Date(Date.now() + 9 * 864e5)), part: 'avond', kind: 'optreden', start: '21:00', place: 'Café De Kroeg' })).j;
+  check((await call(L, 'PUT', '/api/band/page', { region: 'amsterdam', public: { on: true, gigs: true } })).status === 200
+    && (await call(L, 'PUT', `/api/band/page/gigs/${gig.id}`, { public: true })).status === 204, 'setup: a gig Openbaar on the band page');
+
+  // ---------- the visitor: /uitagenda ----------
+  await plain(V, '/uitagenda');
+  const card = `#e${ev.id}`;
+  check(await V.ev(`return !!document.querySelector('${card}')`), 'visitor: the jam is on /uitagenda');
+  const txt = await V.ev(`return document.querySelector('${card}').textContent`);
+  check(txt.includes('Open jam') && txt.includes('De Wolven') && txt.includes('Regio: Utrecht e.o.') && txt.includes('20:30') && txt.includes('Blues en funk'), 'card: kind, band, time, region, text', txt);
+  const html = await V.ev(`return document.documentElement.outerHTML`);
+  check(await V.ev(`return document.querySelector('#e${gig.id}')?.textContent.includes('Regio: Amsterdam e.o.')&&!!document.querySelector('#e${gig.id} h3 a[href^="/p/"]')`), 'the band page gig: listed, linking to the band page');
+  check(!['Kerkstraat', 'Oefenhok', 'Café De Kroeg', 'Geheime', 'Sanne', 'Koperkapel'].some(w => html.includes(w)), 'never the address, the place, the note or who comes');
+  check(await V.ev(`return document.title==='Uitagenda · Akkoord'&&!!document.querySelector('meta[property="og:title"]')&&document.querySelector('meta[name=description]').content.includes('2 evenementen')`), 'title, description and OpenGraph');
+  check(await V.ev(`return !!document.querySelector('#regions a[href="/uitagenda?regio=utrecht"]')`), 'region filter: Utrecht offered');
+  if (process.env.SHOTS) {
+    await V.size(1440, 1000); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-1440.png`);
+    await V.size(390, 844); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-390.png`);
+    await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    await sleep(100); await V.shot(`${process.env.SHOTS}/agenda-390-light.png`);
+    await V.size(1440, 1000); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-1440-light.png`);
+    await V.send('Emulation.setEmulatedMedia', { features: [] });
+  }
+  await plain(V, '/uitagenda?regio=zwolle');
+  check(await V.ev(`return !!document.getElementById('empty')&&!document.querySelector('${card}')&&document.querySelector('#regions [aria-current]')?.textContent==='Zwolle e.o.'`), 'region filter: Zwolle has nothing');
+  if (process.env.SHOTS) { await V.shot(`${process.env.SHOTS}/agenda-empty.png`) }
+  await plain(V, '/uitagenda?regio=utrecht');
+  check(await V.ev(`return !!document.querySelector('${card}')&&!document.querySelector('#e${gig.id}')&&document.querySelector('#feedUrl').textContent.endsWith('/uitagenda.ics?regio=utrecht')`), 'region filter: Utrecht, and the feed link follows it');
+
+  // ---------- feeds ----------
+  const one = await fetchText(V, `/uitagenda.ics?id=${ev.id}`);
+  check(one.status === 200 && one.type.startsWith('text/calendar') && one.t.includes(`UID:agenda-${ev.id}@`) && one.t.includes('STATUS:CONFIRMED') && !one.t.includes('Kerkstraat'), 'In je agenda zetten: one event, no address', one.t);
+  const rss = await fetchText(V, '/uitagenda.rss');
+  check(rss.status === 200 && await L.ev(`const d=new DOMParser().parseFromString(${JSON.stringify(rss.t)},'application/xml');return !d.querySelector('parsererror')&&d.querySelectorAll('item').length===2&&d.querySelector('item title').textContent.includes('Open jam · De Wolven')`), 'RSS: valid, two items');
+
+  // ---------- Aanmelden: sign in first, with a reason ----------
+  await plain(V, '/uitagenda');
+  await V.click(`${card} .btn`);
+  check(await V.until(`return location.pathname==='/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Aanmelden opens the event page and asks to sign in');
+  check(await V.ev(`return document.getElementById('loginH').textContent.includes('Inloggen om je aan te melden')&&!!document.querySelector('#loginSceneNew a[href="/uitagenda"]')`), 'the dialog says why, and leads back to the agenda');
+  if (process.env.SHOTS) { await V.shot(`${process.env.SHOTS}/agenda-signin.png`); await V.size(390, 844); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-signin-390.png`); await V.size(1440, 1000) }
+  // Signed in (Sanne), the same address opens the event itself.
+  await S.go(`/scene/${ev.id}`);
+  check(await S.until(`return !!document.getElementById('scEvent')&&!document.getElementById('loginCard')?.open`), 'signed in: /scene/{id} is the event page');
+  // An old link (an Aanmelden from before the move) still lands on the event.
+  await S.go(`/overleg/scene/${ev.id}`);
+  check(await S.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/scene/${ev.id}'&&!!document.getElementById('scEvent')`), 'signed in: /overleg/scene/{id} redirects to /scene/{id}');
+
+  // ---------- the admin switch ----------
+  cli('set', 'public_agenda', 'off');
+  check((await fetchText(V, '/uitagenda')).status === 404 && (await fetchText(V, '/uitagenda.ics')).status === 404 && (await fetchText(V, '/uitagenda.rss')).status === 404, 'admin off: page and feeds 404');
+  await L.go(`/b/${W}/scene/${ev.id}`);
+  check(await L.until(`return !!document.getElementById('scHost')`) && !(await L.ev(`return !!document.getElementById('scPublic')`)), 'admin off: no Openbaar tick');
+  cli('set', 'public_agenda', 'on');
+  await L.go(`/b/${W}/scene/${ev.id}`);
+  await L.until(`return !!document.querySelector('#scPublic [name=public]')`);
+  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=public]').checked=false;f.requestSubmit()`);
+  check(await L.until(`return !document.getElementById('scIsPublic')`), 'host: unticks Openbaar');
+  await plain(V, '/uitagenda');
+  check(await V.ev(`return !document.querySelector('${card}')&&!!document.querySelector('#e${gig.id}')`), 'unticked: off the public agenda (the gig stays)');
+  finish();
+} catch (e) { finish(e) }

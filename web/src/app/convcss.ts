@@ -163,6 +163,16 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkcards>li>.cvcard{flex:1 1 260px;margin:0;border-top:0;border-right:0;border-bottom:0;border-radius:6px;padding:2px 0 2px 10px;background:none}
 .tkcards>li .acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .tkcards a.grow{color:inherit;text-decoration:none;display:flex;gap:6px;align-items:center}.tkcards a.grow .ic{width:16px;height:16px;color:var(--mut)}
+/* Pleinen (pleinen.ts) */
+.plaud{display:inline-flex;gap:4px;align-items:center}.plaud .ic{width:14px;height:14px}
+.plinfo{margin:0}.plcard p{margin:2px 0}
+.tkacts .on{border-color:var(--acc)}
+.plslow{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:0 6px}.plslow select{min-height:30px}
+.plhat{gap:6px;align-items:center;padding:0 2px 4px}.plhat select{min-height:30px;max-width:100%}
+.cvhid{margin:2px 0;color:var(--mut)}.cvm.hid .cvbody{opacity:.7}
+.cvpromo{border-color:var(--acc)!important;color:var(--acc)!important}
+.pldigest{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;display:grid;gap:6px}.pldigest h3{margin:0}.pldigest ul{margin:2px 0;padding-left:18px}
+#plLog blockquote{margin:4px 0 0;padding-left:8px;border-left:2px solid var(--line)}
 .tkask{max-width:560px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px}
 #noticeBtn{margin-left:auto}#noticeBtn:not([hidden])~#who{margin-left:0}#here:not([hidden])~#noticeBtn{margin-left:0}
 #noticeBtn{position:relative;background:none;border:0;color:#f4ece4;min-height:0;padding:4px;margin-right:4px}

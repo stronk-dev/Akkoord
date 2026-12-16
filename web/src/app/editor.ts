@@ -46,12 +46,20 @@ let ac: { items: string[]; i: number; moved: boolean; from: number; to: number }
 let hoverT = 0, hoverKey = '';
 
 // ---------- highlight ----------
+// Proberen (docs/EDITING.md): the text before a tried change. Changed chords
+// (and other changed lines) are marked against it until it is cleared.
+let diffBase: string[] | null = null;
+export function setDiff(before: string | null) { diffBase = before === null ? null : before.split('\n'); highlight() }
 export function highlight() {
   if (!ta) return;
   const lines = ta.value.split('\n');
   kinds = lineKinds(ta.value);
   pairs = pairRows(ta.value);
-  hl.innerHTML = lines.map((l, i) => pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' }, i)).join('\n') + '\n ';
+  const changed = (l: string, i: number) => !!diffBase && diffBase[i] !== l && kinds[i]?.kind !== 'chord';
+  hl.innerHTML = lines.map((l, i) => {
+    const h = pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' }, i);
+    return changed(l, i) ? `<span class="h-dif">${h}</span>` : h;
+  }).join('\n') + '\n ';
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
@@ -89,10 +97,12 @@ function lineHtml(l: string, k: LineKind, row = -1): string {
       return `<span class="h-k${k.known ? '' : ' h-x'}">${esc(l.slice(0, c))}</span><span class="h-v">${esc(l.slice(c))}</span>`;
     }
     case 'chord': {
-      let out = '', at = 0;
+      let out = '', at = 0, ci = 0;
+      const old = diffBase && row >= 0 && diffBase[row] !== l ? tokenize(diffBase[row] ?? '').filter(t => t.chord).map(t => t.text) : null;
       for (const [i, t] of tokenize(l).entries()) {
         out += esc(l.slice(at, t.col));
-        out += t.chord ? `<span class="h-c${t.text.replace(/^\|+|\|+$/g, '') === active ? ' h-on' : ''}">${esc(t.text)}</span>`
+        const dif = t.chord && old && old[ci++] !== t.text ? ' h-dif' : '';
+        out += t.chord ? `<span class="h-c${t.text.replace(/^\|+|\|+$/g, '') === active ? ' h-on' : ''}${dif}">${esc(t.text)}</span>`
           : isBarMark(t.text) ? `<span class="h-b${hotCls(row, i)}">${esc(t.text)}</span>` : esc(t.text);
         at = t.col + t.text.length;
       }
@@ -185,6 +195,8 @@ function onPopClick(e: MouseEvent) {
 // ---------- edits (through the undo stack where possible) ----------
 let nativeLast = false; // the last edit went into the textarea's own undo history
 function replaceRange(from: number, to: number, text: string, caret = from + text.length) {
+  // Paused (an old version, another key just for you, or a try-out): no edits from the toolbar either.
+  if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
   ta.focus(); ta.setSelectionRange(from, to);
   // execCommand types into whatever has focus: only use it when the textarea really has it (it may be hidden).
   nativeLast = document.activeElement === ta && !!document.execCommand?.('insertText', false, text);
@@ -281,9 +293,9 @@ export function insertBlock(text: string) {
   const prefix = before && !before.endsWith('\n\n') ? '\n' : '';
   replaceRange(ls, ls, prefix + text + '\n\n', ls + prefix.length + text.length);
 }
-function transposeSel(d: number) {
-  let { selectionStart: a, selectionEnd: b } = ta;
-  if (a === b) { a = 0; b = ta.value.length }
+export function transposeSelection(d: number) {
+  const { selectionStart: a, selectionEnd: b } = ta;
+  if (a === b) return;
   const from = ta.value.lastIndexOf('\n', a - 1) + 1;
   let to = ta.value.indexOf('\n', b - (b > a && ta.value[b - 1] === '\n' ? 1 : 0)); if (to < 0) to = ta.value.length;
   const r0 = rowColOf(from).row, all = ta.value.split('\n'), pairs = pairRows(ta.value);
@@ -659,8 +671,6 @@ export function initEditor(h: EditorHooks) {
     `<button id="edNote" data-tip="Een potloodnotitie op de regel van de cursor: ‘allemaal stil’, ‘phaser aan’, ‘opbouwen’… Staat op het blad, nooit openbaar.">${icon('pencil')} Notitie</button>` +
     `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
     `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst: typ of wis je iets in een tekstregel, dan schuiven de akkoorden erboven mee en blijven ze op hun lettergreep. Een akkoord verplaatsen: slepen, of Alt+pijltje.">${icon('link')} Volgen</button>` +
-    `<span class="sp"></span><button id="edDn" data-tip="Selecteer regels en zet de akkoorden een halve toon lager (zonder selectie: alles)">−½</button><button id="edUp" data-tip="Selecteer regels en zet de akkoorden een halve toon hoger (zonder selectie: alles)">+½</button>` +
-    `<button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?">?</button>` +
     `<button id="edMore" aria-label="Meer tekstgereedschap" aria-expanded="false">${icon('dots')}</button>`;
   $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };
   $('edFollow').onmousedown = e => e.preventDefault();
@@ -668,9 +678,6 @@ export function initEditor(h: EditorHooks) {
   $('edNote').onmousedown = e => e.preventDefault();
   $('edNote').onclick = () => insertNote();
   $('edField').onclick = e => { const r = (e.target as HTMLElement).getBoundingClientRect(); fieldsHelp(r.left, r.bottom + 4) };
-  $('edDn').onmousedown = $('edUp').onmousedown = e => e.preventDefault();
-  $('edDn').onclick = () => transposeSel(-1);
-  $('edUp').onclick = () => transposeSel(1);
   $('edHelp').onclick = e => {
     const r = (e.target as HTMLElement).getBoundingClientRect();
     openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>.</span><span class="small">Klik op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span><span class="small">Maatstrepen (<code>|</code>, <code>||</code>, <code>|:</code>, <code>:|</code>) en [secties] verplaats je ook zo: sleep een maatstreep opzij of een sectiekop omhoog of omlaag (Esc breekt af; op een tablet eerst even vasthouden). Toetsen, met de cursor erop: Alt+←/→ zet een maatstreep een plek verder (Alt+Shift: een letter), de akkoorden blijven staan; Alt+↑/↓ op een sectiekop laat de sectie een regel eerder of later beginnen. Rechtsklik: maatstreep invoegen of weghalen. Ctrl+Z maakt het ongedaan, net als typen.</span>`, r.left - 180, r.bottom + 4, 'click');

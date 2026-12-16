@@ -14,9 +14,12 @@ import (
 //
 //	GET /api/recordings/library?kind=band|takes|bronnen|alles&group=sessie|song|flat&sort=day|name|length|who&dir=asc|desc
 //	    &song=&from=&to=&event=&eventkind=&setlist=&flag=kept|ref|fav|mine&uploader=&archived=only|all&batch=&night=&q=&offset=&limit=
+//	    &rkind=session|home|original|backing|karaoke|stem|loose|track (what it is, migration 0040)
 //	  -> {rows, total, count, next, archived, groups, hits}
 //
 // group=sessie (default) groups by night (store.NightKey) and pages by night;
+// loose recordings (home takes, song tracks: no night) are one group, "l"
+// (Losse opnames), after the nights;
 // a night's sources carry, for their uploader and helpers, how many songs are
 // published, not published or changed since (publication).
 //
@@ -87,6 +90,9 @@ func (s *server) library(w http.ResponseWriter, r *http.Request) {
 	q := store.LibQuery{Kind: v.Get("kind"), Group: v.Get("group"), Sort: v.Get("sort"), Asc: v.Get("dir") == "asc",
 		Song: num("song"), From: day("from"), To: day("to"), Event: num("event"), EvKind: v.Get("eventkind"), Setlist: num("setlist"), Flag: v.Get("flag"),
 		Uploader: num("uploader"), Archived: v.Get("archived"), Batch: num("batch"), Night: v.Get("night"), Offset: int(num("offset")), Limit: int(num("limit"))}
+	if k := v.Get("rkind"); k == "loose" || k == "track" || store.ValidKind(k) {
+		q.RKind = k
+	}
 	if v.Get("dir") == "" && (q.Sort == "name" || q.Sort == "who") {
 		q.Asc = true
 	}

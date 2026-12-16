@@ -25,25 +25,27 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("GET /api/convs/counts", s.auth(s.talkCounts))
 	mux.Handle("POST /api/convs", s.auth(s.createConv))
 	mux.Handle("POST /api/recordings/{id}/conv", s.auth(s.recordingConv))
-	mux.Handle("GET /api/convs/{id}", s.auth(s.getConv))
-	mux.Handle("GET /api/convs/{id}/messages", s.auth(s.listMessages))
-	mux.Handle("GET /api/convs/{id}/people", s.auth(s.convPeople))
-	mux.Handle("PUT /api/convs/{id}", s.auth(s.renameConv))
-	mux.Handle("PUT /api/convs/{id}/archived", s.auth(s.archiveConv))
-	mux.Handle("DELETE /api/convs/{id}", s.auth(s.deleteConv))
-	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.seenConv))
-	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.postMessage))
-	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.vote))
-	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.applyProposal))
-	mux.Handle("POST /api/convs/{id}/close", s.auth(s.closeProposal))
-	mux.Handle("GET /api/messages/{id}", s.auth(s.getMessage))
-	mux.Handle("PUT /api/messages/{id}", s.auth(s.editMessage))
-	mux.Handle("DELETE /api/messages/{id}", s.auth(s.deleteMessage))
-	mux.Handle("POST /api/messages/{id}/reactions", s.auth(s.react))
-	mux.Handle("POST /api/messages/{id}/promoted", s.auth(s.promoted))
+	mux.Handle("GET /api/convs/{id}", s.auth(s.asHat(s.getConv, false)))
+	mux.Handle("GET /api/convs/{id}/messages", s.auth(s.asHat(s.listMessages, false)))
+	mux.Handle("GET /api/convs/{id}/people", s.auth(s.asHat(s.convPeople, false)))
+	mux.Handle("PUT /api/convs/{id}", s.auth(s.asHat(s.renameConv, false)))
+	mux.Handle("PUT /api/convs/{id}/archived", s.auth(s.asHat(s.archiveConv, false)))
+	mux.Handle("DELETE /api/convs/{id}", s.auth(s.asHat(s.deleteConv, false)))
+	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.asHat(s.seenConv, false)))
+	mux.Handle("POST /api/convs/seen", s.auth(s.seenAllConvs))
+	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.asHat(s.postMessage, false)))
+	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.asHat(s.vote, false)))
+	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.asHat(s.applyProposal, false)))
+	mux.Handle("POST /api/convs/{id}/close", s.auth(s.asHat(s.closeProposal, false)))
+	mux.Handle("GET /api/messages/{id}", s.auth(s.asHat(s.getMessage, true)))
+	mux.Handle("PUT /api/messages/{id}", s.auth(s.asHat(s.editMessage, true)))
+	mux.Handle("DELETE /api/messages/{id}", s.auth(s.asHat(s.deleteMessage, true)))
+	mux.Handle("POST /api/messages/{id}/reactions", s.auth(s.asHat(s.react, true)))
+	mux.Handle("POST /api/messages/{id}/promoted", s.auth(s.asHat(s.promoted, true)))
 	mux.Handle("GET /api/notices", s.auth(s.listNotices))
 	mux.Handle("POST /api/notices/seen", s.auth(s.seenNotices))
 	s.spaceRoutes(mux, limits)
+	s.pleinRoutes(mux)
 }
 
 // ---------- live pings, to the conversation's audience only ----------
@@ -51,7 +53,19 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 // pingConv tells everyone who can read c that it changed (topic "talk"):
 // exactly the People of c (CanSeeConversation), whatever their band.
 func (s *server) pingConv(r *http.Request, c store.Conv) {
+	if c.Scope == store.ScopePlein {
+		s.pingPlein(r, c)
+		return
+	}
 	m := member(r)
+	if c.Scope == store.ScopeDirect {
+		// A 1-on-1: both people, in every band they have open.
+		ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), By: m.DisplayName, Member: m.ID, Client: clientID(r)}
+		for _, a := range c.DirectAccounts() {
+			s.hub.publishAccount(a, ev)
+		}
+		return
+	}
 	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), By: m.DisplayName, Member: m.ID, Client: clientID(r)}
 	ps, err := s.st.People(r.Context(), m, c)
 	if err != nil {
@@ -166,6 +180,8 @@ func (s *server) listThreads(w http.ResponseWriter, r *http.Request) {
 // talkCounts: the unread dots — per song, channel, space, recording,
 // setlist, band-wide, and the unread notices.
 func (s *server) talkCounts(w http.ResponseWriter, r *http.Request) {
+	s.sceneDigest(r) // the weekly "Deze week in de scene" (social.go)
+	s.releaseHeld(r)
 	c, err := s.st.TalkCounts(r.Context(), member(r))
 	if err != nil {
 		serverErr(w, err)
@@ -184,6 +200,7 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 		Kind     string  `json:"kind"`
 		Title    string  `json:"title"`
 		Song     int64   `json:"song"`
+		Version  int64   `json:"version"` // a version of song (migration 0049); 0: the song as a whole
 		Section  string  `json:"section"`
 		Setlist  int64   `json:"setlist"`
 		Event    int64   `json:"event"`
@@ -200,7 +217,7 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "" {
 		req.Kind = store.KindTopic
 	}
-	t := store.Conv{Kind: req.Kind, Title: cleanName(req.Title, 120), Song: req.Song, Section: cleanName(req.Section, 80),
+	t := store.Conv{Kind: req.Kind, Title: cleanName(req.Title, 120), Song: req.Song, Version: req.Version, Section: cleanName(req.Section, 80),
 		Setlist: req.Setlist, Event: req.Event, Space: req.Space, Artist: cleanName(req.Artist, 120)}
 	switch req.Audience {
 	case "", store.ScopeBand:
@@ -258,6 +275,10 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	people := slices.DeleteFunc(slices.Clone(req.People), func(id int64) bool { return id == m.ID })
+	// In a space other bands read along: the trust rules apply (trust.go).
+	if req.Space != 0 && !s.st.BeheerSpace(r.Context(), req.Space) && !s.allowSocialText(w, r, t.Title+"\n"+text) {
+		return
+	}
 	if !s.allowPost(w, m) {
 		return
 	}
@@ -496,6 +517,40 @@ func (s *server) deleteConv(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// seenAllConvs: Overleg's "Alles gelezen": every conversation I can read
+// (the band's and its spaces'), and their notices.
+func (s *server) seenAllConvs(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	ids, err := s.st.UnreadConvs(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, id := range ids {
+		if err := s.st.MarkRead(r.Context(), m, id); err != nil {
+			storeErr(w, err)
+			return
+		}
+		s.st.SeenConvNotices(r.Context(), m, id)
+	}
+	// The person's 1-on-1s too, each as its hat (gesprekken.go).
+	ds, err := s.st.Directs(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, c := range ds {
+		if c.Unread == 0 {
+			continue
+		}
+		if hat, ok := s.st.DirectHat(r.Context(), c.ID, m.Account); ok {
+			s.st.MarkRead(r.Context(), hat, c.ID)
+			s.st.SeenConvNotices(r.Context(), hat, c.ID)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) seenConv(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -515,6 +570,7 @@ type cardIn struct {
 	Kind    string `json:"kind"`
 	ID      int64  `json:"id"`
 	Chapter string `json:"chapter,omitempty"`
+	Promo   bool   `json:"promo,omitempty"` // a plein: a take posted as promo (a gig always is)
 }
 
 // postMessage: {text, parent?, at?, end?, card?}. A position needs a
@@ -531,6 +587,7 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		At     *float64 `json:"at"`
 		End    *float64 `json:"end"`
 		Card   *cardIn  `json:"card"`
+		AsBand bool     `json:"as_band"` // a plein: post as the band (lid only)
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -547,6 +604,34 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := store.Message{Conv: id, Body: text, Parent: req.Parent}
+	if c.Scope == store.ScopePlein {
+		if req.At != nil || req.End != nil {
+			writeErr(w, http.StatusBadRequest, "a position needs a recording")
+			return
+		}
+		s.postPlein(w, r, c, msg, req.Card, req.AsBand)
+		return
+	}
+	if req.AsBand {
+		writeErr(w, http.StatusBadRequest, "as_band is for pleinen")
+		return
+	}
+	if c.Scope == store.ScopeDirect {
+		// A 1-on-1 across bands: text only (cards carry band material, and
+		// lyrics never leave the band; a share link is text), and the trust
+		// layer as for reaching that person: a block, a freeze, a minor.
+		if req.Card != nil || req.At != nil || req.End != nil {
+			writeErr(w, http.StatusBadRequest, "a 1-on-1 takes text only")
+			return
+		}
+		if c.Gone {
+			writeErr(w, http.StatusConflict, "archived")
+			return
+		}
+		if !s.allowReach(w, r, c.DirectOther(m.Account), "post") || hasLink(text) && !s.allowReach(w, r, 0, "link") {
+			return
+		}
+	}
 	if req.At != nil || req.End != nil {
 		if c.Recording == 0 || req.At == nil {
 			writeErr(w, http.StatusBadRequest, "a position needs a recording")
@@ -580,6 +665,10 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		msg.Card = raw
+	}
+	// In a space other bands read along: the trust rules apply (trust.go).
+	if c.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), c.Space) && !s.allowSocialText(w, r, text) {
+		return
 	}
 	if !s.allowPost(w, m) {
 		return
@@ -642,6 +731,12 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "text required")
 		return
+	}
+	if old, err := s.st.Message(r.Context(), member(r), id); err == nil {
+		if cv, err := s.st.Conv(r.Context(), member(r), old.Conv); err == nil && (cv.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), cv.Space) && !s.allowSocialText(w, r, text) || cv.Scope == store.ScopePlein && !s.pleinText(w, r, text) ||
+			cv.Scope == store.ScopeDirect && (!s.allowReach(w, r, cv.DirectOther(member(r).Account), "post") || hasLink(text) && !s.allowReach(w, r, 0, "link"))) {
+			return
+		}
 	}
 	c, err := s.st.EditMessage(r.Context(), member(r), id, text)
 	if err != nil {
@@ -795,12 +890,13 @@ func (s *server) closeProposal(w http.ResponseWriter, r *http.Request) {
 // ---------- notices ----------
 
 func (s *server) listNotices(w http.ResponseWriter, r *http.Request) {
+	s.releaseHeld(r) // plein notices held in quiet hours
 	ns, err := s.st.AccountNotices(r.Context(), member(r).Account) // one bell for all the person's bands
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ns)
+	writeJSON(w, http.StatusOK, withAlerts(ns)) // push.go: what a notification would say
 }
 
 // seenNotices: {ids: [...]} or {} for all.

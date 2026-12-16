@@ -17,6 +17,8 @@ const CSS = `
 #scatView{position:fixed;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);box-shadow:0 0 0 100vmax var(--desk);z-index:50;background:var(--desk);overflow:auto;display:flex;flex-direction:column}
 #scatView .bar{position:sticky;flex:none;z-index:2;top:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 #scatView .bar .ic{width:20px;height:20px;color:var(--acc)}
+#scatView .scjt:not(:empty){flex:none;display:grid;gap:6px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#scatView .scjt .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #scatView .bar .grow{flex:1;min-width:180px;display:grid}
 #scatView .bar .grow .small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-width:600px){
@@ -74,15 +76,16 @@ export function showScat(s: Scat, close: () => void) {
 }
 
 /** "Delen zonder tekst": make a scat link for a band song, copy it, show it in `out`. */
-export async function shareScat(songId: number, button: HTMLButtonElement, out: HTMLElement, days = 0) {
+/** version: a version that is not the Bandversie (the link then shows that one; else it follows the Bandversie). */
+export async function shareScat(songId: number, button: HTMLButtonElement, out: HTMLElement, days = 0, version?: number) {
   button.disabled = true;
-  const r = await api('POST', `/api/songs/${songId}/share`, { days });
+  const r = await api('POST', `/api/songs/${songId}/share`, { days, ...(version ? { version } : {}) });
   button.disabled = false;
   if (!r.ok) { toast('Link maken lukte niet.', 4000, 'shake'); return }
   const url = location.origin + r.j.path;
   const copied = await copy(url);
   out.hidden = false;
   out.innerHTML = `<a class="small" id="scatLink" href="${esc(r.j.path)}" target="_blank" rel="noopener">${esc(url)}</a>
-    <span class="small">${days ? `${days} dagen geldig` : 'Geldig tot je hem intrekt'} · volgt de nieuwste versie · kenmerk ${esc(r.j.ref.slice(0, 4))} · intrekken onder Band → Bandinstellingen → Actieve links</span>`;
+    <span class="small">${days ? `${days} dagen geldig` : 'Geldig tot je hem intrekt'} · ${version ? 'volgt deze versie' : 'volgt de bandversie'} · kenmerk ${esc(r.j.ref.slice(0, 4))} · intrekken onder Band → Bandinstellingen → Actieve links</span>`;
   toast(copied ? 'Link gekopieerd. Wie hem opent ziet akkoorden, geen songtekst.' : 'Kopieer de link hieronder.', 5000, 'nod');
 }

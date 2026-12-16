@@ -29,16 +29,21 @@ process.chdir(ROOT);
 // server: extra server flags; host: the host in the base URL.
 // ---------------------------------------------------------------------------
 const JOBS = {
+  identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
+  journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
-  play:           { est: 10,  setup: () => [] },
+  editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
+  play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   recnoff:        { est: 16,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Zonderband')] },
   recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },
   practice:       { est: 31,  setup: c => [c.newBand('Oefenband'), c.direct(1)] },
+  widescreen:     { est: 30,  setup: c => [c.newBand('Breedband')] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },
+  history:        { est: 12, setup: c => [c.newBand('Geschiedenisband')] },
   anchor:         { est: 10,  setup: c => [c.newBand('Ankerband')] },
   recformats:     { est: 36,  setup: c => [c.newBand('Formaatband')] },
   social:         { est: 33, setup: c => [c.newBand('Sociaalband'), c.direct(1), c.newBand('Buurband')] },
@@ -49,22 +54,49 @@ const JOBS = {
   embed:          { est: 12,  setup: c => [c.newBand('Spelerband')] },
   review:         { est: 23,  setup: c => [c.newBand('Reviewband'), c.newBand('Andereband')] },
   tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
+  profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
-  availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2)] } },
-  photos:         { est: 11,  setup: c => [c.newBand('Fotoband'), c.direct(1)] },
+  availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
+  // Small media limits (8 MB a file; the band's quota through an admin plan in
+  // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
+  photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
   player:         { est: 45,  setup: c => [c.newBand('Spelerband')] },
   nightpage:      { est: 40,  setup: c => [c.newBand('Nachtband'), c.direct(1)] },
+  signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
+  jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
+  invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },
+  repertoire:     { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
+  moments:        { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'); return [w, k, u, c.bin, c.db] } },
+  samenspelen:    { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
+  agenda:         { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
+  // Browser notifications: the CLI switches push off (admin).
+  notify:         { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db] },
+  wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
+  pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
+  versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
+  lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
+  tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
+  tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
+  samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
+  gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
-  // Two servers: A (this one) and B, a second server process (peer: its port
-  // is PORT+500+10*lane+slot, its own data dir; c.peer.newBand makes its invites).
-  fedmove:        { est: 20, peer: true, setup: c => [c.newBand('Verhuisband'), c.peer.base, c.peer.newBand('Beheer')] },
+  // Grants its admin and sets the broadcast with the CLI (as deploy.sh does).
+  about:          { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  trust:          { est: 40,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.direct(1), c.bin, c.db] } },
+  gesprek:        { est: 30,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.bin, c.db] } },
+  prikbord:       { est: 35,  setup: c => { const w = c.newBand('Wolven'), v = c.newBand('Vlaam'); return [w, v, c.bin, c.db] } },
+  pleinen:        { est: 30,  setup: c => { const w = c.newBand('De Wolven'), s = c.direct(1), k = c.newBand('Koperkapel'); return [w, s, k, c.bin, c.db] } },
+  // A backup stamp file (the script ages it) for the Server panel; Bas becomes admin by the CLI.
+  datarights:     { est: 30,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.db + '.stamp', c.bin, c.db] },
   // Stops this server (SERVER_PID) and starts its own on the same address and data.
+  install:        { est: 9,   setup: c => [c.newBand('Mobiel'), c.direct(1)] },
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
+  offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 
@@ -173,14 +205,8 @@ async function runOne(name, lane, slot, tag = '') {
     newBand: name => cli('-new-workspace', name),
     direct: w => cli('-direct', '-workspace-id', String(w)),
   };
-  // job.peer: a second server (its own port and data) for scripts that need two.
-  if (job.peer) {
-    const pport = PORT + 500 + 10 * lane + slot, pbase = `http://${host}:${pport}`, pdb = join(dir, 'peer.db');
-    const pcli = (...a) => execFileSync(BIN, ['invite', ...a, '-data', pdb, '-base-url', pbase], { encoding: 'utf8' }).trim();
-    c.peer = { base: pbase, addr: `127.0.0.1:${pport}`, db: pdb, newBand: name => pcli('-new-workspace', name), direct: w => pcli('-direct', '-workspace-id', String(w)) };
-  }
   const res = { name: id, lane, ok: 0, fail: 0, status: 'fail', secs: 0, note: '' };
-  let server, script, peer;
+  let server, script;
   try {
     const args = job.setup(c);
     const flags = typeof job.server === 'function' ? job.server(c) : job.server || [];
@@ -191,15 +217,6 @@ async function runOne(name, lane, slot, tag = '') {
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(`${base}/healthz`)).ok } catch { await sleep(100) } }
     if (!up) throw new Error(`server did not start on ${addr}`);
-    if (c.peer) {
-      const plog = createWriteStream(join(LOGS, `${id}.peer.log`));
-      peer = spawn(BIN, ['-addr', c.peer.addr, '-data', c.peer.db, ...flags], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      groups.add(peer.pid);
-      peer.stdout.pipe(plog); peer.stderr.pipe(plog);
-      let pup = false;
-      for (let i = 0; i < 100 && !pup; i++) { try { pup = (await fetch(`${c.peer.base}/healthz`)).ok } catch { await sleep(100) } }
-      if (!pup) throw new Error(`peer server did not start on ${c.peer.addr}`);
-    }
     const env = { ...process.env, CDP_PORT: String(cdp), TMPDIR: join(dir, 'tmp'), E2E_TMP: join(dir, 'tmp'), ...(job.env?.(c) || {}) };
     // --diagnostic-dir is harmless and puts our temp dir on the command line (for sweeps and e2e-clean).
     script = spawn(process.execPath, [`--diagnostic-dir=${join(dir, 'tmp')}`, `test/e2e/${name}.mjs`, base, ...args], { detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -220,7 +237,7 @@ async function runOne(name, lane, slot, tag = '') {
   } catch (e) {
     log.write(`\nFAIL runner: ${e.message}\n`); res.fail++; res.note = e.message.slice(0, 60);
   } finally {
-    for (const p of [script?.pid, server?.pid, peer?.pid]) if (p) { killGroup(p); groups.delete(p) }
+    for (const p of [script?.pid, server?.pid]) if (p) { killGroup(p); groups.delete(p) }
     sweep(dir); // the browser and anything else that names this job's dir
     await new Promise(r => log.end(r));
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });

@@ -97,7 +97,7 @@ func TestRFC9421Ed25519Vector(t *testing.T) {
 	}
 }
 
-// RFC 9530 Appendix B.1 example body: {"hello": "world"}.
+// RFC 9530 Appendix D example body: {"hello": "world"}.
 func TestContentDigestRFC9530(t *testing.T) {
 	body := []byte(`{"hello": "world"}`)
 	const want = "sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:"
@@ -114,7 +114,7 @@ func TestContentDigestRFC9530(t *testing.T) {
 	}
 }
 
-// ---------- our keys, signatures, fetch ----------
+// ---------- our keys and signatures ----------
 
 func openDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -160,7 +160,10 @@ func TestKeysGenerateOnceAndRotate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := k.Current(ctx)
+	b, err := k.Current(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if a.ID != b.ID || a.ID != KeyID(a.Public) || len(a.ID) != 16 {
 		t.Fatalf("key not stable: %s %s", a.ID, b.ID)
 	}
@@ -169,7 +172,10 @@ func TestKeysGenerateOnceAndRotate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur, _ := k.Current(ctx)
+	cur, err := k.Current(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if cur.ID != n.ID || n.ID == a.ID {
 		t.Fatal("rotate did not switch the current key")
 	}
@@ -184,7 +190,7 @@ func TestKeysGenerateOnceAndRotate(t *testing.T) {
 		t.Fatal("tampered succession verified")
 	}
 	pub, _ := k.Published(ctx)
-	if len(pub) != 2 || pub[0].ID != n.ID || pub[1].ID != a.ID || pub[1].Retired.IsZero() {
+	if len(pub) != 2 || pub[0].Private != nil || pub[1].Private != nil || pub[0].ID != n.ID || pub[1].ID != a.ID || pub[1].Retired.IsZero() {
 		t.Fatalf("published: %+v", pub)
 	}
 	c.add(KeyGrace + time.Hour)
@@ -197,9 +203,12 @@ func TestSignVerify(t *testing.T) {
 	ctx := context.Background()
 	c := &clock{}
 	k := &Keys{DB: openDB(t), Now: c.now}
-	key, _ := k.Current(ctx)
+	key, err := k.Current(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	key.Host = "a.example"
-	v := &Verifier{Keys: staticKeys(map[string]ed25519.PublicKey{"a.example#" + key.ID: key.Public}), Now: c.now, Nonces: NewNonceCache()}
+	v := &Verifier{Keys: staticKeys(map[string]ed25519.PublicKey{"a.example#" + key.ID: key.Public}), Now: c.now}
 	ts := httptest.NewServer(echo(v))
 	defer ts.Close()
 	do := func(req *http.Request) (int, string) {
@@ -245,10 +254,14 @@ func TestSignVerify(t *testing.T) {
 			r.ContentLength = 10
 			r.Header.Set("Content-Digest", ContentDigest([]byte(`{"t":"ho"}`)))
 		},
-		"path":  func(r *http.Request) { r.URL.Path = "/other" },
-		"query": func(r *http.Request) { r.URL.RawQuery = "admin=1" },
-		"host":  func(r *http.Request) { r.Host = "evil.example" },
-		"date":  func(r *http.Request) { r.Header.Set("Date", c.now().Add(time.Minute).UTC().Format(http.TimeFormat)) },
+		"method":              func(r *http.Request) { r.Method = "PUT" },
+		"duplicate-input":     func(r *http.Request) { r.Header.Add("Signature-Input", r.Header.Get("Signature-Input")) },
+		"duplicate-signature": func(r *http.Request) { r.Header.Add("Signature", r.Header.Get("Signature")) },
+		"path":                func(r *http.Request) { r.URL.Path = "/other" },
+		"empty-query":         func(r *http.Request) { r.URL.ForceQuery = true },
+		"query":               func(r *http.Request) { r.URL.RawQuery = "admin=1" },
+		"host":                func(r *http.Request) { r.Host = "evil.example" },
+		"date":                func(r *http.Request) { r.Header.Set("Date", c.now().Add(time.Minute).UTC().Format(http.TimeFormat)) },
 		"signature": func(r *http.Request) {
 			r.Header.Set("Signature", SigLabel+"=:"+base64.StdEncoding.EncodeToString(make([]byte, 64))+":")
 		},
@@ -295,16 +308,19 @@ func TestRotationOverWellKnown(t *testing.T) {
 	ctx := context.Background()
 	c := &clock{}
 	conn := openDB(t)
-	on := Settings{On: true}
-	a := &Node{Keys: &Keys{DB: conn, Now: c.now}, Settings: func(context.Context) Settings { return on }, AllowHTTP: true}
+
+	a := &Node{Keys: &Keys{DB: conn, Now: c.now}}
 	wk := httptest.NewServer(http.HandlerFunc(a.ServeWellKnown))
 	defer wk.Close()
 	a.Origin = wk.URL
 	host := HostOf(wk.URL)
-	old, _ := a.Signer(ctx)
+	old, err := a.Signer(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// The receiver resolves keys from the sender's document (fetched here
-	// without the guarded client: this checks Document.Key and rotation).
+	// only from a fixed loopback endpoint to exercise Document.Key).
 	lookup := func(ctx context.Context, h, id string) (ed25519.PublicKey, error) {
 		res, err := http.Get(wk.URL + WellKnownPath)
 		if err != nil {
@@ -334,7 +350,10 @@ func TestRotationOverWellKnown(t *testing.T) {
 	if _, err := a.Keys.Rotate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	nk, _ := a.Signer(ctx)
+	nk, err := a.Signer(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if nk.Host != host || send(nk) != 200 || send(old) != 200 {
 		t.Fatal("after rotation: new and (within grace) old key must verify")
 	}
@@ -344,123 +363,12 @@ func TestRotationOverWellKnown(t *testing.T) {
 	}
 }
 
-func TestFetchGuard(t *testing.T) {
-	ctx := context.Background()
-	conn := openDB(t)
-	var hits atomic.Int32
-	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		if r.Header.Get("Cookie") != "" {
-			t.Error("cookie sent")
-		}
-		if r.URL.Path == "/redirect" {
-			http.Redirect(w, r, "/elsewhere", 302)
-			return
-		}
-		if r.URL.Path == "/big" {
-			w.Write(bytes.Repeat([]byte("x"), 2<<20))
-			return
-		}
-		w.Write([]byte(r.Header.Get("Signature-Input")))
-	}))
-	defer peer.Close()
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(100) }))
-	defer other.Close()
-
-	set := Settings{}
-	n := &Node{Keys: &Keys{DB: conn}, Settings: func(context.Context) Settings { return set }, Origin: "https://me.example", AllowHTTP: true}
-
-	// Off: nothing goes out, not even to a listed peer.
-	set.ExtraPeers = []string{peer.URL}
-	if _, err := n.Fetch(ctx, peer.URL+"/x"); !errors.Is(err, ErrOff) {
-		t.Fatalf("off: %v", err)
-	}
-	var nilNode *Node
-	if _, err := nilNode.Fetch(ctx, peer.URL); !errors.Is(err, ErrOff) {
-		t.Fatal("nil node must refuse")
-	}
-	set.On = true
-	// Not allowed: a host on no list.
-	if _, err := n.Fetch(ctx, other.URL+"/x"); !errors.Is(err, ErrNotAllowed) {
-		t.Fatalf("unlisted host: %v", err)
-	}
-	// Allowed peer: signed request.
-	res, err := n.Fetch(ctx, peer.URL+"/x")
-	if err != nil || res.Status != 200 || !strings.Contains(string(res.Body), `keyid="me.example#`) {
-		t.Fatalf("allowed: %v %+v", err, res)
-	}
-	// Register URLs are allowed too; blocked wins over every list.
-	set.ExtraPeers = nil
-	set.RegisterURLs = []string{peer.URL}
-	if _, err := n.Fetch(ctx, peer.URL+"/x"); err != nil {
-		t.Fatal("register host refused:", err)
-	}
-	set.BlockedServers = []string{HostOf(peer.URL)}
-	if _, err := n.Fetch(ctx, peer.URL+"/x"); !errors.Is(err, ErrNotAllowed) {
-		t.Fatal("blocked host allowed")
-	}
-	set.BlockedServers = nil
-	// No redirects followed; the size cap holds; https only without AllowHTTP.
-	if res, err := n.Fetch(ctx, peer.URL+"/redirect"); err != nil || res.Status != 302 {
-		t.Fatalf("redirect: %v %+v", err, res)
-	}
-	if _, err := n.Fetch(ctx, peer.URL+"/big"); !errors.Is(err, ErrTooLarge) {
-		t.Fatalf("size cap: %v", err)
-	}
-	n.AllowHTTP = false
-	if _, err := n.Fetch(ctx, peer.URL+"/x"); !errors.Is(err, ErrNotAllowed) {
-		t.Fatal("plain http allowed")
-	}
-	n.AllowHTTP = true
-	// The F1 hook admits attested peers.
-	n.Peers = func(_ context.Context, h string) bool { return h == HostOf(other.URL) }
-	if _, err := n.Fetch(ctx, other.URL+"/x"); err != nil {
-		t.Fatal("peer hook ignored:", err)
-	}
-	// Without a public origin we cannot sign.
-	n.Origin = ""
-	if _, err := n.Fetch(ctx, peer.URL+"/x"); err == nil {
-		t.Fatal("fetched without a signing host")
-	}
-	if hits.Load() > 200 {
-		t.Fatalf("unexpected hits %d", hits.Load())
-	}
-}
-
-// Two in-process servers: A's signed request verifies at B with the key B
-// looks up on A's well-known through its own guarded client.
-func TestTwoServersSigned(t *testing.T) {
-	ctx := context.Background()
-	on := func(peers ...string) func(context.Context) Settings {
-		return func(context.Context) Settings { return Settings{On: true, ExtraPeers: peers} }
-	}
-	a := &Node{Keys: &Keys{DB: openDB(t)}, AllowHTTP: true}
-	b := &Node{Keys: &Keys{DB: openDB(t)}, AllowHTTP: true}
-	muxA := http.NewServeMux()
-	muxA.HandleFunc("GET "+WellKnownPath, a.ServeWellKnown)
-	sa := httptest.NewServer(muxA)
-	defer sa.Close()
-	var sb *httptest.Server
-	muxB := http.NewServeMux()
-	muxB.Handle("/inbox", echo(&Verifier{Keys: b.LookupKey, Nonces: NewNonceCache()}))
-	sb = httptest.NewServer(muxB)
-	defer sb.Close()
-	a.Origin, b.Origin = sa.URL, sb.URL
-	a.Settings, b.Settings = on(sb.URL), on(sa.URL)
-	res, err := a.Send(ctx, "POST", sb.URL+"/inbox", []byte(`{"t":"ping"}`), "application/json")
-	if err != nil || res.Status != 200 || !strings.HasPrefix(string(res.Body), HostOf(sa.URL)+" ") {
-		t.Fatalf("A→B: %v %+v", err, res)
-	}
-	// B no longer allows A: B cannot fetch A's key, so it refuses.
-	b.Settings = on()
-	if res, _ := a.Send(ctx, "POST", sb.URL+"/inbox", []byte(`{}`), "application/json"); res.Status != 401 {
-		t.Fatalf("B accepted a server it does not allow: %d", res.Status)
-	}
-}
-
 func TestWellKnownOff(t *testing.T) {
-	set := Settings{OperatorName: "Marco", OperatorContact: "beheer@example.org"}
-	n := &Node{Keys: &Keys{DB: openDB(t)}, Settings: func(context.Context) Settings { return set }}
+
+	n := &Node{Keys: &Keys{DB: openDB(t)}, Operator: func(context.Context) Operator { return Operator{Name: "Marco", Contact: "beheer@example.org"} }}
+	if _, err := n.Keys.Current(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	get := func() (Document, map[string]any) {
 		rec := httptest.NewRecorder()
 		n.ServeWellKnown(rec, httptest.NewRequest("GET", WellKnownPath, nil))
@@ -475,47 +383,9 @@ func TestWellKnownOff(t *testing.T) {
 		d.Protocols[0] != "akkoord-fed/0" || raw["protocol_version"] == nil || raw["min_peer_protocol"] == nil || raw["version"] == nil {
 		t.Fatalf("well-known: %s", mustJSON(raw))
 	}
-	set.On, set.RegisterMode = true, true
-	if d, _ = get(); d.Federation != "on" || !d.Register {
-		t.Fatalf("on: %+v", d)
-	}
 }
 
 func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
-
-func TestNames(t *testing.T) {
-	if h := BandHandle("de-wolven", "https://Akkoord.Example/"); h != "de-wolven@akkoord.example" {
-		t.Fatal(h)
-	}
-	if h := BandHandle("wolven", "http://127.0.0.1:24400"); h != "wolven@127.0.0.1:24400" {
-		t.Fatal(h)
-	}
-	if BandHandle("", "https://x") != "" || BandHandle("x", "") != "" {
-		t.Fatal("empty parts")
-	}
-	if l, h, ok := ParseHandle("wolven@akkoord.example"); !ok || l != "wolven" || h != "akkoord.example" {
-		t.Fatal(l, h)
-	}
-	secret := bytes.Repeat([]byte{7}, 32)
-	r1 := PersonRef(secret, 42, "b.example", "a.example")
-	r2 := PersonRef(secret, 42, "c.example", "a.example")
-	r3 := PersonRef(secret, 43, "b.example", "a.example")
-	if !strings.HasPrefix(r1, "p_") || !strings.HasSuffix(r1, "@a.example") || len(r1) != len("p_")+20+len("@a.example") {
-		t.Fatal(r1)
-	}
-	if r1 == r2 || r1 == r3 || PersonRef(secret, 42, "B.example", "a.example") != r1 {
-		t.Fatal("refs must be pairwise per host and per account, stable")
-	}
-	if strings.Contains(r1, "42") {
-		t.Fatal("ref leaks the account id")
-	}
-	n := &Node{Keys: &Keys{DB: openDB(t)}, Origin: "https://a.example"}
-	x, err := n.PersonRef(context.Background(), 42, "b.example")
-	y, _ := n.PersonRef(context.Background(), 42, "b.example")
-	if err != nil || x != y || !strings.HasSuffix(x, "@a.example") {
-		t.Fatal(x, y, err)
-	}
-}
 
 func FuzzParseInputs(f *testing.F) {
 	f.Add(`akkoord=("@method" "@target-uri");created=1;keyid="a#b";tag="akkoord-v1"`)

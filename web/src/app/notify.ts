@@ -1,0 +1,231 @@
+// Browser notifications on this device (DESIGN §10.8, band leader's decision
+// of 16 Dec 2026). Off by default and per device (localStorage, never the
+// account): Ik → Instellingen → "Meldingen op dit apparaat", with a switch
+// per kind. Turning it on asks the browser's permission, only on that tap.
+//
+// - While a page is open, even hidden (live.ts keeps a hidden page connected
+//   as "bg" then): a local notification when the live channel says the bell
+//   changed, from the bell's own list (GET /api/notices carries each notice's
+//   `alert`, made on the server). No external service. Not for the page you
+//   are looking at.
+// - Akkoord closed: Web Push (server/push.go), when the server offers it. The
+//   browser maker's push service carries an encrypted message it cannot read.
+// - Never moment cards, digests or anything promotional: the server gives
+//   those no alert at all.
+import { api, app, band, here, nav, load, store, on, esc, toast } from './core.ts';
+import { onLive, keepInBackground, reopenLive } from './live.ts';
+import { icon } from './icons.ts';
+
+/** The kinds a device can switch on: [key, label, hint]. */
+export const NOTIFY_KINDS: [string, string, string][] = [
+  ['talk', 'Vermeldingen en antwoorden', 'Iemand noemt je (@naam) of antwoordt op je bericht.'],
+  ['requests', 'Invalverzoeken en beschikbaarheidsvragen', 'Ook: iemand wil erbij in je band of mee naar je jam.'],
+  ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
+  ['wbw', 'Wie betaalde wat', 'Een uitgave met jou erin, een Betaling om te bevestigen.'],
+];
+export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KINDS.map(([k, l]) => [k, l]));
+
+interface Pref { on: boolean; kinds: string[] }
+interface Alert { kind: string; title: string; body: string; path: string; tag: string }
+interface PushInfo { push: boolean; key: string; subscribed: boolean; kinds: string[] }
+
+const KEY = 'akkoord.notify';
+export const pref = (): Pref => {
+  const p = load<Partial<Pref>>(KEY, {});
+  return { on: !!p.on, kinds: Array.isArray(p.kinds) ? p.kinds : NOTIFY_KINDS.map(k => k[0]) };
+};
+const setPref = (p: Pref) => store(KEY, p);
+
+const supported = () => typeof Notification !== 'undefined';
+const permission = () => supported() ? Notification.permission : 'denied';
+/** Web Push works here (not iPhone Safari outside the Home Screen, not plain http). */
+export const pushable = () => isSecureContext && 'serviceWorker' in navigator && typeof PushManager !== 'undefined';
+const active = () => app.me !== null && pref().on && permission() === 'granted';
+
+let info: PushInfo | null = null;
+const changed: Array<() => void> = [];
+/** Redraw hooks (Instellingen, Privacy). */
+export const onNotifyChange = (f: () => void) => { changed.push(f) };
+const tell = () => { for (const f of changed) f() };
+
+async function pushInfo(): Promise<PushInfo | null> {
+  if (!app.me) return null;
+  const r = await api<PushInfo>('GET', '/api/push', undefined, true);
+  info = r.ok ? r.j : null;
+  return info;
+}
+
+const keyBytes = (b64: string) => {
+  const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - b64.length % 4) % 4));
+  return Uint8Array.from(s, c => c.charCodeAt(0));
+};
+const same = (a: ArrayBuffer | null | undefined, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i]);
+
+async function registration(): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, new Promise<null>(r => setTimeout(() => r(null), 4000))]);
+  } catch { return null }
+}
+
+/** Subscribe this device (or update its kinds). false: push is not possible here now. */
+async function subscribe(): Promise<boolean> {
+  if (!pushable() || !info?.push || !info.key) return false;
+  const reg = await registration();
+  if (!reg) return false;
+  try {
+    const key = keyBytes(info.key);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !same(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null } // the server's key changed
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    const r = await api('PUT', '/api/push', { endpoint: j.endpoint, keys: j.keys, kinds: pref().kinds }, true);
+    return r.ok;
+  } catch { return false } // blocked, headless, no push service: the open tab still notifies
+}
+
+async function unsubscribe() {
+  if (app.me) await api('DELETE', '/api/push', undefined, true);
+  const reg = pushable() ? await registration() : null;
+  try { await (await reg?.pushManager.getSubscription())?.unsubscribe() } catch { /* gone already */ }
+}
+
+/** Bring the server in line with this device: on load, and after a change. */
+export async function syncPush() {
+  if (!app.me) return;
+  await pushInfo();
+  if (active() && pref().kinds.length) await subscribe();
+  else if (info?.subscribed) await unsubscribe();
+  tell();
+}
+
+/** The switch (only this tap asks the browser). */
+export async function setNotify(onNow: boolean) {
+  if (onNow) {
+    if (!supported()) { toast('Deze browser kan geen meldingen tonen.', 5000, 'shake'); return }
+    const p = permission() === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (p !== 'granted') { setPref({ ...pref(), on: false }); tell(); toast('Je browser staat geen meldingen toe voor Akkoord.', 6000, 'shake'); return }
+    setPref({ ...pref(), on: true });
+    primed = false; await check(); // what is in the bell now stays quiet
+  } else setPref({ ...pref(), on: false });
+  reopenLive();
+  await syncPush();
+  toast(onNow ? 'Meldingen staan aan op dit apparaat.' : 'Meldingen staan uit op dit apparaat.', 3000, 'nod');
+}
+
+export async function setNotifyKind(kind: string, onNow: boolean) {
+  const p = pref();
+  const kinds = NOTIFY_KINDS.map(k => k[0]).filter(k => k === kind ? onNow : p.kinds.includes(k));
+  setPref({ ...p, kinds });
+  await syncPush();
+}
+
+/** Signed out: this device gets nothing any more (the server dropped its subscription with the session). */
+export async function forgetDevice() {
+  setPref({ ...pref(), on: false });
+  const reg = pushable() ? await registration() : null;
+  try { await (await reg?.pushManager.getSubscription())?.unsubscribe() } catch { /* gone already */ }
+  reopenLive();
+  tell();
+}
+
+// ---------- local notifications while a page is open ----------
+const shown = new Set<string>();
+let primed = false, checking = false;
+
+/** The page you are looking at: no notification for it. */
+function lookingAt(path: string) {
+  if (document.hidden || !document.hasFocus()) return false;
+  const m = /^\/b\/([a-z0-9-]+)(\/.*)$/.exec(path);
+  if (m && band() && m[1] !== band()) return false;
+  const target = (m ? m[2] : path).split('#')[0];
+  return target === here() || target === here() + location.search;
+}
+
+/** Open an in-app path (a notification was tapped). */
+export function openPath(path: string) {
+  if (!path.startsWith('/')) return;
+  const m = /^\/b\/([a-z0-9-]+)(\/.*)$/.exec(path);
+  if (m && m[1] !== band()) { location.assign(path); return }
+  nav(m ? m[2] : path);
+}
+
+async function show(a: Alert) {
+  const opts = { body: a.body, tag: a.tag, icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', data: { path: a.path }, lang: 'nl' } as NotificationOptions;
+  const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/').catch(() => undefined) : undefined;
+  if (reg) { try { await reg.showNotification(a.title, opts); return } catch { /* fall back */ } }
+  try {
+    const n = new Notification(a.title, opts);
+    n.onclick = () => { focus(); openPath(a.path); n.close() };
+  } catch { /* Android Chrome: only through the service worker */ }
+}
+
+async function check() {
+  if (!active() || checking) return;
+  checking = true;
+  try {
+    const r = await api<Array<{ id: number; read: boolean; alert?: Alert }>>('GET', '/api/notices', undefined, true);
+    if (!r.ok) return;
+    const kinds = pref().kinds;
+    for (const n of r.j) {
+      const a = n.alert;
+      if (!a || shown.has(a.tag)) continue;
+      shown.add(a.tag);
+      if (!primed || n.read || !kinds.includes(a.kind) || lookingAt(a.path)) continue;
+      show(a);
+    }
+    primed = true;
+  } finally { checking = false }
+}
+
+export function initNotify() {
+  keepInBackground(active);
+  onLive(e => {
+    if (e.type !== 'changed') return;
+    if (e.topic === 'notices') check();
+    if (e.topic === 'push') syncPush(); // the admin switched push, or another tab changed it
+  });
+  on('me', () => { primed = false; shown.clear(); if (app.me) { check(); syncPush() } });
+  // The service worker hands over a tapped notification to this page.
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) openPath(String(e.data.open)) });
+  // Another tab of this device flipped the switch.
+  addEventListener('storage', e => { if (e.key === KEY) { reopenLive(); tell() } });
+}
+
+// ---------- Ik → Instellingen ----------
+/** "Meldingen op dit apparaat" (ik.ts puts it under Dit apparaat). */
+export function notifyHtml(): string {
+  const p = pref(), perm = permission();
+  const head = `<h3 id="ntHead">Meldingen op dit apparaat</h3>`;
+  if (!app.me) return head + `<p class="small" id="ntNote">Meld je aan om meldingen te krijgen.</p>`;
+  if (!supported()) return head + `<p class="small" id="ntNote">Deze browser kan geen meldingen tonen.</p>`;
+  const on = p.on && perm === 'granted';
+  const note = perm === 'denied' ? `${icon('warn')} Je browser blokkeert meldingen van Akkoord. Sta ze toe in de site-instellingen van je browser en zet dit daarna weer aan.`
+    : info && !info.push ? `${icon('lock')} <b>Uitgezet door de beheerder</b>: je krijgt alleen meldingen zolang Akkoord open is, ook op de achtergrond.`
+    : !pushable() ? `Deze browser geeft alleen meldingen zolang Akkoord open is. Op iPhone en iPad: zet Akkoord eerst op je beginscherm.`
+    : `Ook als Akkoord dicht is: de melding gaat dan versleuteld via de pushdienst van je browsermaker (Google, Mozilla of Apple), die ziet dat er iets binnenkomt maar niet wat.`;
+  return head + `<div class="ntbox" id="ntBox">
+    <label class="ntsw"><input type="checkbox" id="ntOn"${on ? ' checked' : ''}> <span><b>Meldingen van je browser</b><br><span class="small">Standaard uit; geldt alleen voor deze browser op dit apparaat.</span></span></label>
+    <p class="small" id="ntNote" data-admin-off="${info && !info.push ? 1 : 0}">${note}</p>
+    <div class="ntkinds" id="ntKinds"${on ? '' : ' hidden'}>${NOTIFY_KINDS.map(([k, l, h]) => `<label class="ntsw"><input type="checkbox" data-ntkind="${k}"${p.kinds.includes(k) ? ' checked' : ''}> <span>${esc(l)}${h ? `<br><span class="small">${esc(h)}</span>` : ''}</span></label>`).join('')}
+    <p class="small">Nooit: momentkaarten, weekoverzichten of reclame.</p></div></div>`;
+}
+
+let css = false;
+/** Wire the section inside root (ik.ts); redraw() draws the settings again. */
+export function wireNotify(root: HTMLElement, redraw: () => void) {
+  if (!css) {
+    css = true;
+    const s = document.createElement('style');
+    s.textContent = `.ntsw{display:flex;gap:10px;align-items:flex-start;margin:6px 0}.ntsw input{flex:none;width:20px;height:20px;margin-top:2px}
+.ntkinds{border-left:2px solid var(--line);padding-left:10px;margin-top:4px}#ntNote{overflow-wrap:anywhere}`;
+    document.head.append(s);
+  }
+  root.addEventListener('change', async e => {
+    const t = e.target as HTMLInputElement;
+    if (t.id === 'ntOn') { t.disabled = true; await setNotify(t.checked); redraw() }
+    else if (t.dataset.ntkind) await setNotifyKind(t.dataset.ntkind, t.checked);
+  });
+  onNotifyChange(redraw);
+  if (app.me && !info) pushInfo().then(() => redraw());
+}

@@ -1,0 +1,11 @@
+-- The public agenda (docs/DESIGN.md §7.0.3): a scene event the host band
+-- marks "Openbaar" is listed on /uitagenda and its iCal and RSS feeds, for
+-- people without an account. Only while it is shared with the scene (hub)
+-- and bevestigd (a cancelled one stays listed as cancelled, so feeds can
+-- say so). Never the address, participants or songs.
+--
+-- social_events.public  1 = Openbaar. Off for every event, existing ones too.
+--
+-- The server-wide switch is server_settings "public_agenda" = "off"
+-- (akkoord admin set public_agenda off, Beheer → server); no row = on.
+ALTER TABLE social_events ADD COLUMN public INTEGER NOT NULL DEFAULT 0;

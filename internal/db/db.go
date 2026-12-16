@@ -200,6 +200,23 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_band_transitions.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"members", `'aanhang', 'wacht')`, `'aanhang', 'wacht', 'oud-lid')`},
+			{"workspaces", `'admin', 'plan')`, `'admin', 'plan', 'rustend')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_song_versions.sql") {
+		// Revision kinds of versions: fork (Nieuwe versie), version (Maak dit
+		// de bandversie, Oude versies) and merge (Samenvoegen als versies).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"revisions", `'restore', 'import')`, `'restore', 'import', 'fork', 'version', 'merge')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err
@@ -211,6 +228,41 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		return backfillSlugs(ctx, tx)
 	}
 	return nil
+}
+
+// widenChecks adds values to IN (...) CHECK constraints: for each {table,
+// old, new}, old must occur exactly once in the table's SQL and becomes new.
+// SQLite cannot ALTER a constraint, and rebuilding a table that others
+// reference (members, workspaces) would cascade-delete through their foreign
+// keys inside the migration's transaction. Widening a CHECK does not change
+// what is stored, so editing the schema text is the documented way
+// (sqlite.org/lang_altertable.html, "other kinds of table schema changes"):
+// writable_schema, then a schema_version bump so every connection reloads.
+func widenChecks(ctx context.Context, tx *sql.Conn, changes [][3]string) error {
+	var ver int
+	if err := tx.QueryRowContext(ctx, `PRAGMA schema_version`).Scan(&ver); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `PRAGMA writable_schema = ON`); err != nil {
+		return err
+	}
+	for _, c := range changes {
+		var def string
+		if err := tx.QueryRowContext(ctx, `SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = ?`, c[0]).Scan(&def); err != nil {
+			return fmt.Errorf("widen %s: %w", c[0], err)
+		}
+		if strings.Count(def, c[1]) != 1 {
+			return fmt.Errorf("widen %s: expected one %q in its schema", c[0], c[1])
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sqlite_schema SET sql = ? WHERE type = 'table' AND name = ?`, strings.Replace(def, c[1], c[2], 1), c[0]); err != nil {
+			return fmt.Errorf("widen %s: %w", c[0], err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `PRAGMA writable_schema = OFF`); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA schema_version = %d`, ver+1))
+	return err
 }
 
 // backfillSlugs gives every band its URL name (/b/{slug}/…), unique, from

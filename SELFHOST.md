@@ -1,0 +1,260 @@
+# Running Akkoord yourself
+
+Akkoord is one Go binary with the web app embedded and a SQLite database next to it. One small server, or a spare machine, is enough for a handful of bands. This guide uses placeholder names: replace `akkoord.example` with your own address.
+
+Background: [docs/DESIGN.md](docs/DESIGN.md) (§6 sign-in and admin, §9 recordings, §9b photos and videos).
+
+## Requirements
+
+- **To run:** Linux, macOS or Windows; amd64 or arm64. No other software is needed. Memory and CPU use are small; disk space is mostly recordings (a 2-hour WAV is about 1.2 GB) and photos and videos.
+- **To build:** Go (the version in [go.mod](go.mod)). The web bundle (`web/dist`) is committed, so Node isn't needed to build. Node is only used for the tests.
+- **For other people to use it:** a domain name and a reverse proxy with HTTPS (below). Passkeys only work over HTTPS on a real hostname, or on `localhost`.
+- **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups.
+- **Or:** Docker, with the published images ([below](#with-docker)).
+
+The core works without any external service. Akkoord sends no telemetry and checks for no updates. What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players. Fonts ship with the binary.
+
+## Build and run
+
+```sh
+git clone https://github.com/stronk-dev/Akkoord.git
+cd Akkoord
+make build                 # bin/akkoord (CGO_ENABLED=0, a static binary)
+bin/akkoord -addr 127.0.0.1:8080 -data /var/lib/akkoord/akkoord.db -public-url https://akkoord.example
+```
+
+For another platform: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o akkoord ./cmd/akkoord`. `make build-linux` makes `bin/akkoord-linux-amd64`.
+
+The first start creates the database and applies every migration. Check it is up: `curl http://127.0.0.1:8080/healthz` answers `ok`.
+
+### The first band and the first admin
+
+There is no open sign-up. On a fresh server, make the first band and its setup link:
+
+```sh
+bin/akkoord invite -data /var/lib/akkoord/akkoord.db -base-url https://akkoord.example -new-workspace "De Band"
+```
+
+Open the printed link. The first account that joins through it is offered *Maak mij beheerder* once (Ik → Account). Later, or on a server that already runs, `akkoord admin claim -data …` prints a one-time code that a signed-in account can type under Ik → Account to become an admin. `akkoord admin help` lists the other admin commands; the same tools are in the app at `/beheer`.
+
+After that, members invite each other in the app, and new bands can ask for a place through *Band aanvragen* (`/aanvragen`), which an admin approves.
+
+### Flags
+
+| Flag | Default | What it does |
+|---|---|---|
+| `-addr` | `127.0.0.1:8080` | Listen address. Keep it on localhost behind a reverse proxy. |
+| `-data` | `akkoord.db` | The SQLite database. |
+| `-public-url` | `$AKKOORD_PUBLIC_URL` | The address people use, e.g. `https://akkoord.example`. Passkeys need it (its host is the relying party). |
+| `-recordings` | `recordings/` next to the database | Session recordings (audio files). |
+| `-max-recording-mb` | 2048 | Largest recording upload. |
+| `-media` | `media/` next to the database | Session photos and videos. |
+| `-media-max-file` | 4096 | Largest photo or video upload in MB (0: no limit). |
+| `-media-band-quota` | 500 | Photos and videos per band in GB (0: no limit). |
+| `-media-url` | off | A separate media origin that bypasses a CDN, with signed short-lived URLs. |
+| `-ffmpeg`, `-ffprobe` | on `PATH` | Paths, or `none` to switch off. |
+| `-check-migrations` | | Rehearse an upgrade on a private temporary copy of the database and exit. |
+
+Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
+
+`akkoord -h` and `akkoord admin help` print the full list.
+
+### As a systemd service
+
+[deploy/deploy.sh](deploy/deploy.sh) is what the project's own server uses: it builds for Linux, copies the binary over SSH, creates a system user `akkoord`, installs the hardened unit [deploy/akkoord.service.in](deploy/akkoord.service.in) (data in `/var/lib/akkoord`), rehearses the migrations and restarts. Put your host in the gitignored `deploy/deploy.env` (copy [deploy/deploy.env.example](deploy/deploy.env.example)), then `make deploy`. `make invite` and `make admin ARGS=…` run the CLI on that host.
+
+### With Docker
+
+Images are published for linux/amd64 and linux/arm64 on every release tag:
+
+| Image | What's in it |
+|---|---|
+| `ghcr.io/stronk-dev/akkoord:latest`, `:vYYYY.MM.DD` | Debian slim with ffmpeg (recording proxies, waveforms, renders, video thumbnails) |
+| `ghcr.io/stronk-dev/akkoord:slim`, `:vYYYY.MM.DD-slim` | Distroless, no ffmpeg, no shell. Everything still works; recordings are analysed in the browser |
+
+The same images are mirrored to Docker Hub as `cpnchad/akkoord`. Both run as uid 65532, listen on port 8080, and keep their data in three volumes: `/data` (the database), `/recordings` and `/media`. Both have a `HEALTHCHECK` (`akkoord healthcheck`, which asks `/healthz`; no curl needed). To build one yourself: `docker build -t akkoord .` (with ffmpeg) or `docker build -t akkoord:slim --target slim .`; add `--build-arg VERSION=$(deploy/version.sh)` for the version `/healthz` shows.
+
+#### First steps
+
+[compose.yaml](compose.yaml) runs Akkoord on this machine only (`http://localhost:8080`), with nothing else needed:
+
+```sh
+curl -O https://raw.githubusercontent.com/stronk-dev/Akkoord/master/compose.yaml   # or clone the repo
+docker compose up -d
+docker compose ps                     # STATUS says (healthy) after a few seconds
+```
+
+Then the first band, and its setup link (use your public address as `-base-url` once you have one):
+
+```sh
+docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http://localhost:8080 -new-workspace "De Band"
+```
+
+Open the printed link and join. On a server without an admin, that first account is offered *Maak mij beheerder* once (Ik → Account). If you skipped it, or later want another admin:
+
+```sh
+docker compose exec akkoord akkoord admin claim -data /data/akkoord.db
+```
+
+prints a one-time code (valid 10 minutes); signed in, open Ik → Account → *Beheerder worden* and type it. `docker compose exec akkoord akkoord admin help` lists the other admin commands. Every CLI command needs `-data /data/akkoord.db` in the container.
+
+compose.yaml has three optional parts, commented out and explained in the file: a Caddy service for HTTPS, a Litestream service for database backups, and a healthcheck override. Settings go in a `.env` file next to compose.yaml:
+
+```sh
+AKKOORD_DOMAIN=akkoord.example
+AKKOORD_PUBLIC_URL=https://akkoord.example
+```
+
+#### Choosing a reverse proxy
+
+For anyone but you, Akkoord needs HTTPS in front of it ([Reverse proxy and HTTPS](#reverse-proxy-and-https) has the details). Passkeys only work over HTTPS, and only on the exact address in `AKKOORD_PUBLIC_URL`: a passkey made on `https://akkoord.example` doesn't work on `https://www.akkoord.example` or an IP address. Whatever proxy you use, two headers matter:
+
+- `X-Forwarded-Proto: https`, so session cookies are marked secure. Akkoord believes it from whoever reaches its port, so publish the port only to the proxy (compose binds it to `127.0.0.1`).
+- `X-Real-IP` with the visitor's address. Akkoord believes it only from the address in `AKKOORD_TRUSTED_PROXY`; without it every visitor shares one rate limit on sign-in, invites and *Band aanvragen*.
+
+**Caddy** (the example in compose.yaml, recommended if you have no proxy yet). It gets and renews a Let's Encrypt certificate by itself, sends `X-Forwarded-Proto` on its own, and needs only a few lines of configuration: [deploy/docker/Caddyfile](deploy/docker/Caddyfile). Point a DNS name at the machine, open ports 80 and 443, set the `.env` above, and uncomment the `caddy` service, its volumes, the `networks:` lines and `AKKOORD_TRUSTED_PROXY`. The compose network has a fixed range so that Caddy's address (`172.30.80.2`) never changes, because `AKKOORD_TRUSTED_PROXY` takes one address.
+
+**nginx** if it already runs on the machine. Get a certificate with certbot (`certbot --nginx -d akkoord.example`), then in the `server` block:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_http_version 1.1;
+    proxy_buffering off;          # /api/live is a server-sent event stream
+    proxy_read_timeout 1h;
+    client_max_body_size 32m;     # uploads come in 16 MiB chunks
+}
+```
+
+and `AKKOORD_TRUSTED_PROXY` set to the address nginx reaches the container from: with the port published on `127.0.0.1`, that is usually the Docker bridge gateway (`172.17.0.1`, or the compose network's gateway; `docker network inspect` shows it).
+
+**Traefik** if your other containers already use it. Drop the `ports:` of the akkoord service, join Traefik's network, and add labels:
+
+```yaml
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.akkoord.rule: Host(`akkoord.example`)
+      traefik.http.routers.akkoord.entrypoints: websecure
+      traefik.http.routers.akkoord.tls.certresolver: letsencrypt
+      traefik.http.services.akkoord.loadbalancer.server.port: "8080"
+```
+
+Traefik sends `X-Forwarded-Proto` but not `X-Real-IP` by default: add a headers middleware or accept the shared rate limit, and give Traefik a fixed address for `AKKOORD_TRUSTED_PROXY`.
+
+HAProxy, a Cloudflare tunnel or anything else works the same way: TLS, the two headers, no buffering for `/api/live`, uploads of 32 MiB.
+
+#### Backups with Litestream
+
+[Litestream](https://litestream.io) is a small program that watches the SQLite database and copies every change, a few seconds after it happens, to S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, MinIO) or a folder. If the server dies you lose seconds, not a day, and you can restore the database as of any moment in the retention window. It runs beside Akkoord, not in it. In compose.yaml, uncomment the `litestream` service, configure [deploy/docker/litestream.yml](deploy/docker/litestream.yml), and put the credentials in `.env`:
+
+```sh
+LITESTREAM_BUCKET=my-band-backups
+LITESTREAM_ENDPOINT=https://<account>.r2.cloudflarestorage.com   # leave out for AWS S3
+LITESTREAM_ACCESS_KEY_ID=…
+LITESTREAM_SECRET_ACCESS_KEY=…
+```
+
+To restore onto an empty `/data` volume (a new machine, or after moving the broken database aside):
+
+```sh
+docker compose stop akkoord litestream
+docker compose run --rm litestream restore -if-replica-exists /data/akkoord.db
+docker compose up -d
+```
+
+`litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
+
+Litestream doesn't cover recordings or photos and videos. Back up the `recordings` and `media` volumes with rsync or [restic](https://restic.net), as described under [Backups](#backups); on the Docker host they are under `docker volume inspect <project>_akkoord-recordings` (the `Mountpoint`).
+
+#### Upgrading the container
+
+```sh
+docker compose pull            # or pin a tag: image: ghcr.io/stronk-dev/akkoord:v2026.12.16
+docker compose up -d
+```
+
+Migrations run at startup and only forward: there is no way back to an older image once a newer one has opened the database (an older binary refuses to start on it). **Back up first**: with Litestream, check it is current (`docker compose logs litestream`); without, stop the container and copy the `/data` volume. To rehearse an upgrade on a private copy of the database, after the pull and before `up`: `docker compose run --rm akkoord -check-migrations`. Pinning a tag instead of `latest` means you choose when to upgrade.
+
+## Reverse proxy and HTTPS
+
+Akkoord speaks plain HTTP and expects a reverse proxy in front for TLS. Any proxy works (Caddy, Nginx, Traefik, a tunnel). What matters:
+
+- **Forward the scheme.** Send `X-Forwarded-Proto: https`, so session cookies are marked secure. The app trusts this header because it only listens on localhost: don't expose its port to the network directly.
+- **Forward the client address** in `X-Real-IP` and set `AKKOORD_TRUSTED_PROXY`, or every visitor shares one rate limit.
+- **Body size.** Recordings, photos and videos are uploaded in 16 MiB chunks: allow at least 32 MiB for `/api/recordings/{id}/chunk` and `/api/media/{id}/chunk` (in Nginx: `client_max_body_size 32m;` in a location for those paths). A proxy 413 leaves the upload stuck at 0%.
+- **Long-lived responses.** `/api/live` is a server-sent event stream: turn off response buffering for it and allow long read timeouts (in Nginx: `proxy_buffering off; proxy_read_timeout 1h;`).
+- **Range requests** for `/api/recordings/…` must pass through unchanged (no compression, no buffering of whole files).
+- **Caching.** Bundles under `/assets/` are content-hashed and served `immutable`; HTML is `no-cache, no-transform`; `/api` is `no-store`. A CDN can follow these headers as they are.
+
+A minimal Caddy site, for example:
+
+```
+akkoord.example {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+		flush_interval -1
+	}
+}
+```
+
+### Anubis (optional)
+
+The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
+
+## Browser notifications (Web Push)
+
+People can switch on browser notifications per device (Ik → Instellingen → *Meldingen op dit apparaat*; off by default). While Akkoord is open in a tab they need nothing from outside. When it is closed, the server sends an encrypted message through the browser maker's push service, which sees that a message arrives but not what it says (DESIGN §10.8):
+
+- **Outgoing HTTPS.** The server makes outgoing HTTPS requests (port 443) to the push services: `fcm.googleapis.com` (Chrome, Edge on Android, Brave), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari, iPhone and iPad from the Home Screen), `*.notify.windows.com` (older Edge). Nothing else is accepted as a push address. A firewall that blocks these only stops notifications for closed tabs.
+- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
+- **Switching it off.** `akkoord admin set push off` (or Beheer → *Mededeling en server*) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you turn it off, remove the push line from your privacy page (Beheer → Beleid).
+
+## The public agenda
+
+Bands can mark a confirmed scene event *Openbaar*; gigs marked *Openbaar* on a public band page count too. They are listed for anyone, without an account, at `/uitagenda` (with `?regio=utrecht` and the other region ids as a filter) and in two feeds people can subscribe to: `/uitagenda.ics` (iCalendar; moves and cancellations update) and `/uitagenda.rss` (RSS 2.0), both with the same `?regio=`. They show the kind, band, day and time, region and the band's text; never an address or who comes (DESIGN §7.0.3).
+
+- **Switching it off.** `akkoord admin set public_agenda off` (or Beheer → *Mededeling en server* → *Openbare agenda*): the page and feeds answer 404 and bands no longer see the tick. `set public_agenda on` allows it again. `-public-pages=false` switches it off together with the public band pages, and a plan without *Openbare bandpagina* keeps that band's events off it.
+- **Caching.** The page is `no-cache` like every page; the feeds are `public, max-age=300`, so a proxy may serve them up to five minutes old.
+
+## ffmpeg (optional)
+
+With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoomable waveforms and condensed renders of recordings, and thumbnails and small copies of videos. Without them everything still works: recordings are analysed and exported in the browser, and videos play as uploaded. The log says which mode it runs in at startup. Install it from your distribution (`apt install ffmpeg`) and restart; `-ffmpeg none -ffprobe none` switches it off.
+
+## Backups
+
+Three things to back up, separately:
+
+1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
+2. **Recordings** (`recordings/`): Litestream doesn't cover them. Files are written once and renamed into place when complete, so a nightly rsync is enough:
+   ```sh
+   rsync -a --delete --exclude '*.part' /var/lib/akkoord/recordings/ backup:akkoord-recordings/
+   ```
+   The derived `*.proxy.webm`, `*.peaks.*` and `*.chapter-*.webm` can be excluded too: a server with ffmpeg makes them again at startup.
+3. **Photos and videos** (`media/`), the same way:
+   ```sh
+   rsync -a --delete --exclude '*.part' /var/lib/akkoord/media/ backup:akkoord-media/
+   ```
+   Keep `.urlkey` if you use `-media-url`. `*.d.jpg`, `*.t.jpg`, `*.p.jpg` and `*.s.mp4` are derived and can be excluded.
+
+A database restored without its files leaves recordings that don't play; files without their rows are orphans that can be deleted. **Practise a restore** once: restore all three into a scratch directory, start a second instance on another port with `-data`, `-recordings` and `-media` pointing there, and play a recording.
+
+## Upgrades and migrations
+
+```sh
+git pull
+make build
+bin/akkoord -check-migrations -data /var/lib/akkoord/akkoord.db   # rehearses on a private copy
+# then stop the service, swap the binary, start it
+```
+
+- Migrations are numbered SQL files in [internal/db/migrations](internal/db/migrations), applied in order at startup, each in its own transaction. They are **forward only**: there is no downgrade. **Back up before upgrading.**
+- A binary refuses to start on a database newer than itself, so an accidental downgrade fails safely instead of damaging data.
+- `deploy/deploy.sh` runs `-check-migrations` before it swaps the binary and keeps the old one if the check fails.
+- Releases are tagged `vYYYY.MM.DD` (calendar versions); each tag publishes the Docker images. Developer-facing changes are noted in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+## Security
+
+Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Each server answers `/.well-known/security.txt` with the project's contact. Keep the server and Go up to date, and keep the listen address on localhost.

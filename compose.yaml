@@ -1,0 +1,107 @@
+# Akkoord with Docker Compose (SELFHOST.md "With Docker").
+#
+#   docker compose up -d
+#   docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http://localhost:8080 -new-workspace "De Band"
+#
+# As it stands this runs on this machine only (http://localhost:8080), with
+# nothing else needed. For other people, uncomment the Caddy service below
+# (automatic HTTPS) or put your own reverse proxy in front, and set
+# AKKOORD_PUBLIC_URL to the address people use (passkeys need it). The
+# Litestream service streams the database to a backup as it changes.
+services:
+  akkoord:
+    image: ghcr.io/stronk-dev/akkoord:latest   # with ffmpeg; :slim is distroless without it
+    # Or build from this checkout instead of pulling (docker compose up -d --build):
+    # build:
+    #   context: .
+    #   target: ffmpeg     # or: slim
+    restart: unless-stopped
+    # Only on this machine: the app trusts X-Forwarded-Proto from whoever
+    # reaches it, so let only your reverse proxy in. With the Caddy service
+    # you can drop this; Caddy reaches akkoord:8080 over the compose network.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      AKKOORD_PUBLIC_URL: ${AKKOORD_PUBLIC_URL:-}   # e.g. https://akkoord.example (set it in .env)
+      # The proxy's address as Akkoord sees it: only it may set X-Real-IP, which
+      # the rate limits on sign-in, invites and Band aanvragen use. With the
+      # Caddy service below that is its fixed address on the akkoord network.
+      # AKKOORD_TRUSTED_PROXY: "172.30.80.2"
+    volumes:
+      - akkoord-data:/data
+      - akkoord-recordings:/recordings
+      - akkoord-media:/media
+    # The image already has a HEALTHCHECK (`akkoord healthcheck` asks /healthz,
+    # no curl needed); `docker compose ps` shows it. Override it here to tune it:
+    # healthcheck:
+    #   test: ["CMD", "akkoord", "healthcheck"]
+    #   interval: 30s
+    #   timeout: 5s
+    #   start_period: 20s
+    #   retries: 3
+    # With the Caddy service:
+    # networks:
+    #   akkoord:
+
+  # Caddy: a reverse proxy that gets and renews a Let's Encrypt certificate by
+  # itself. Needs a DNS name pointing at this machine and ports 80 and 443 open.
+  # In a .env file next to this one set AKKOORD_DOMAIN=akkoord.example and
+  # AKKOORD_PUBLIC_URL=https://akkoord.example; uncomment AKKOORD_TRUSTED_PROXY
+  # and the networks: lines above and below. The site is deploy/docker/Caddyfile.
+  # caddy:
+  #   image: caddy:2
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #     - "443:443/udp"     # HTTP/3
+  #   environment:
+  #     AKKOORD_DOMAIN: ${AKKOORD_DOMAIN}
+  #   volumes:
+  #     - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy-data:/data        # certificates: keep this volume
+  #     - caddy-config:/config
+  #   depends_on:
+  #     akkoord:
+  #       condition: service_healthy
+  #   networks:
+  #     akkoord:
+  #       ipv4_address: 172.30.80.2   # = AKKOORD_TRUSTED_PROXY
+
+  # Litestream: copies every change to the database to S3-compatible storage
+  # (AWS S3, Backblaze B2, Cloudflare R2, MinIO) or a folder, within seconds.
+  # Configure deploy/docker/litestream.yml; restoring is described there and in
+  # SELFHOST.md. It does not cover recordings and media: back those volumes up
+  # with rsync or restic.
+  # litestream:
+  #   image: litestream/litestream:0.3
+  #   restart: unless-stopped
+  #   user: "65532:65532"   # the app's uid, so a restored database stays writable
+  #   command: replicate
+  #   environment:
+  #     LITESTREAM_ACCESS_KEY_ID: ${LITESTREAM_ACCESS_KEY_ID}
+  #     LITESTREAM_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY}
+  #     LITESTREAM_BUCKET: ${LITESTREAM_BUCKET}
+  #     LITESTREAM_ENDPOINT: ${LITESTREAM_ENDPOINT:-}   # empty for AWS S3
+  #   volumes:
+  #     - ./deploy/docker/litestream.yml:/etc/litestream.yml:ro
+  #     - akkoord-data:/data
+  #     # For a folder replica instead (owned by uid 65532):
+  #     # - ./backup:/backup
+  #   depends_on:
+  #     - akkoord
+
+volumes:
+  akkoord-data:
+  akkoord-recordings:
+  akkoord-media:
+  # caddy-data:
+  # caddy-config:
+
+# With the Caddy service: a network with a fixed range, so Caddy's address
+# (AKKOORD_TRUSTED_PROXY) never changes. Pick another subnet if it clashes.
+# networks:
+#   akkoord:
+#     ipam:
+#       config:
+#         - subnet: 172.30.80.0/24

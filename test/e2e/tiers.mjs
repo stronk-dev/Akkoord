@@ -1,6 +1,7 @@
 // Browser test of membership tiers (docs/DESIGN.md §10 Tiers): invite an
-// aanhang (in at once); invite an invaller who waits for a second lid, who
-// approves; invite a lid that the second lid rejects; change a tier; the
+// aanhang (in at once); the setting "Nieuwe leden en invallers" (default: wie
+// uitnodigt, beslist; switched on in Bandinstellingen); invite an invaller who
+// waits for a second lid, who approves; invite a lid that the second lid rejects; change a tier; the
 // aanhang view (slim rail, Agenda with setlist titles, no lyrics in the DOM or
 // in any response); the invaller view (no "Alleen leden" channel); phone.
 // usage: node test/e2e/tiers.mjs <baseURL> <invite>   (see run.sh)
@@ -74,11 +75,18 @@ try {
   await G.go('/liedjes');
   check(await G.until(`${path}.startsWith('/overleg')&&document.getElementById('vTalk').classList.contains('active')`), 'aanhang: Liedjes leads to Overleg', await G.ev(path));
   const rail = await railShown(G);
-  check(JSON.stringify(rail) === JSON.stringify(['opnames', 'overleg', 'agenda', 'ik']), 'aanhang: rail is Opnames, Overleg, Agenda, Ik', rail);
-  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim());return t.length===1&&t[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
+  check(JSON.stringify(rail) === JSON.stringify(['opnames', 'overleg', 'scene', 'agenda', 'ik']), 'aanhang: rail is Opnames, Overleg, Scene, Agenda, Ik', rail);
+  check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim());const ch=t.filter(x=>x!=='Alle gesprekken');return ch.length===1&&ch[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
     await G.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
   check(await G.until(`return document.getElementById('vTalk').textContent.includes('Welkom bij de aanhang')`), 'aanhang: reads the Aanhang channel');
   check(!(await G.ev(`return !!document.querySelector('#vTalk .cvshare')`)), 'aanhang: no "Delen…" for cards');
+  // Scene: the agenda only (no tabs); the prikbord and the directories are for lids and invallers.
+  await G.click('nav.rail a[data-nav=scene]');
+  check(await G.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')&&document.getElementById('scTabs').hidden&&!document.getElementById('scTabs').offsetHeight`) && (await G.ev(path)) === '/scene', 'aanhang: Scene shows the agenda, without tabs', await G.ev(path));
+  for (const to of ['/scene/prikbord', '/scene/muzikanten', '/scene/bands', '/overleg/banden']) {
+    await G.go(to);
+    check(await G.until(`${path}==='/scene'&&!!document.getElementById('scAgenda')`), `aanhang: ${to} lands on the scene agenda`, await G.ev(path));
+  }
   await G.go('/agenda');
   check(await G.until(`return document.getElementById('vAgenda').classList.contains('active')&&document.querySelector('#gigsNext .gig')?.textContent.includes('Paradiso')`), 'agenda: the gig');
   check(await G.ev(`const t=document.getElementById('vAgenda').textContent;return t.includes('Nachtvlucht')&&t.includes('Zomertour')&&!t.includes('Oefenhok')`), 'agenda: setlist titles, no rehearsal',
@@ -106,6 +114,18 @@ try {
   // ---- a second lid: a one-lid band lets the lid decide alone ----
   await invite(A, A, B, 'lid', 'Bas');
   check(await tierOf(B) === 'lid', 'invite lid in a one-lid band: in at once');
+
+  // ---- the setting: Bandinstellingen → Nieuwe leden en invallers ----
+  await A.send('Page.bringToFront');
+  await A.size(1440, 900);
+  await A.go('/band/instellingen');
+  const set0 = await A.until(`const f=document.getElementById('secondLid');return f&&{off:f.querySelector('input[value="0"]').checked,text:f.textContent}`);
+  check(set0 && set0.off && set0.text.includes('Wie uitnodigt, beslist') && set0.text.includes('overgenomen account'), 'setting: default is "Wie uitnodigt, beslist", each choice explained', set0);
+  await A.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
+  if (process.env.SHOTS) await A.shot(process.env.SHOTS + '/secondlid-1440.png');
+  await A.ev(`document.querySelector('#secondLid input[value="1"]').click()`);
+  check(await A.until(`return document.getElementById('toast').textContent.includes('tweede lid keurt voortaan')`), 'setting: switching on is immediate');
+  check((await call(B, 'GET', '/api/band')).j?.second_lid === true, 'setting: on for the band');
 
   // ---- invite an invaller: waits for a second lid, who approves ----
   await invite(A, A, V, 'invaller', 'Vera').catch(() => {});
@@ -181,12 +201,39 @@ try {
   await A.go('/band');
   check(await A.until(`const c=[...document.querySelectorAll('#bGallery .mcard')];return c.find(x=>x.textContent.includes('Vera'))?.querySelector('.tierpill')?.textContent==='Aanhang'&&c.find(x=>x.textContent.includes('Groupie'))?.querySelector('.tierpill')?.textContent==='Invaller'&&!c.find(x=>x.textContent.includes('Anna'))?.querySelector('.tierpill')`), 'pills: tiers on the band page');
 
+  // ---- switching the setting off needs the other lid ----
+  await A.size(1440, 900);
+  await A.go('/band/instellingen');
+  await A.until(`return !!document.querySelector('#secondLid input[value="0"]')`);
+  await A.ev(`document.querySelector('#secondLid input[value="0"]').click()`);
+  check(await A.until(`return document.getElementById('toast').textContent.includes('Zodra een ander lid')`), 'setting off: asks the other lid');
+  check(await A.until(`const r=document.getElementById('oneLidReq');return !r.hidden&&!r.querySelector('[data-tapprove]')&&!!r.querySelector('[data-treject]')&&document.querySelector('#secondLid input[value="1"]').checked`), 'setting off: still on; the asker can only withdraw');
+  check((await call(A, 'GET', '/api/band')).j?.second_lid === true, 'setting off: still on until approved');
+  await B.send('Page.bringToFront');
+  await B.go('/liedjes');
+  await B.click('#noticeBtn');
+  check(await B.until(`return document.getElementById('inspB').textContent.includes('één lid weer genoeg')`), 'setting off: a notice in the other lid\'s bell', await B.ev(`return document.getElementById('inspB').textContent.slice(0,600)`));
+  await B.ev(`[...document.querySelectorAll('#inspB [data-n]')].find(b=>b.textContent.includes('één lid weer genoeg')).click()`);
+  check(await B.until(`${path}==='/band/instellingen'&&!!document.querySelector('#oneLidReq [data-tapprove]')`), 'setting off: the notice opens Bandinstellingen with Goedkeuren');
+  await B.size(390, 844);
+  await B.go('/band/instellingen');
+  await B.until(`return !!document.querySelector('#oneLidReq [data-tapprove]')`);
+  await B.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
+  const fit = await B.ev(`const f=document.getElementById('secondLid');return f.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1`);
+  check(fit, 'setting: fits on a phone');
+  if (process.env.SHOTS) await B.shot(process.env.SHOTS + '/secondlid-390.png');
+  await B.click('#oneLidReq [data-tapprove]');
+  check(await B.until(`return document.getElementById('toast').textContent.includes('wie uitnodigt, beslist weer')`), 'setting off: the other lid approves');
+  check(await B.until(`return document.getElementById('oneLidReq').hidden&&document.querySelector('#secondLid input[value="0"]').checked`), 'setting off: Bandinstellingen shows one lid deciding');
+  check((await call(A, 'GET', '/api/band')).j?.second_lid === false, 'setting off: off for the band');
+  await B.size(1280, 860);
+
   // ---- phone ----
   await V.size(390, 844);
   await V.go('/agenda');
   const phone = await V.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none');const rail=document.querySelector('nav.rail').getBoundingClientRect();
     return document.querySelector('#gigsNext .gig')&&{n:r.length,fit:r.every(a=>{const b=a.getBoundingClientRect();return b.left>=rail.left-1&&b.right<=rail.right+1&&b.width>40}),more:getComputedStyle(document.getElementById('railMore')).display,wide:document.scrollingElement.scrollWidth<=innerWidth+1}`);
-  check(phone && phone.n === 4 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang rail of four, Agenda fits', phone);
+  check(phone && phone.n === 5 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang rail of five (with Scene), Agenda fits', phone);
   await A.size(390, 844);
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);

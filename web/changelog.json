@@ -1,0 +1,459 @@
+[
+  {
+    "id": "2026-12-16-serveridentiteit",
+    "date": "2026-12-16",
+    "title": "Een eigen sleutel voor elke server",
+    "items": [
+      "Elke Akkoord-server heeft nu een eigen digitale handtekening. Daarmee kan een apparaat straks controleren van welke server een opdracht komt.",
+      "Op de openbare serverpagina staan de publieke sleutel, de versie en de gegevens van de beheerder die al in Over Akkoord staan. Akkoord deelt geen bandgegevens met andere servers."
+    ]
+  },
+  {
+    "id": "2026-12-16-zoeken-instellingen",
+    "date": "2026-12-16",
+    "title": "Zoeken vindt ook instellingen",
+    "items": [
+      "Typ in Zoeken bijvoorbeeld pedaal, bluetooth, podiumlicht of uitnodigen: je gaat meteen naar die pagina of instelling, en die licht even op.",
+      "Mijn agenda bleef op laden staan. Dat is opgelost."
+    ]
+  },
+  {
+    "id": "2026-12-16-vandaag",
+    "date": "2026-12-16",
+    "title": "Vandaag, je band in één oogopslag",
+    "items": [
+      "Open Vandaag voor je volgende afspraken, openstaande vragen, oefenwerk en recente gesprekken. Op je telefoon vind je Vandaag onder Meer. Onderaan kun je het als startpagina kiezen voor deze band op dit apparaat.",
+      "Onder Ik → Agenda zie je ook waar je invalt en naar welke activiteiten in de Scene je gaat. Tik op een afspraak om die in de juiste band te openen.",
+      "Zoek in Overleg → Alle gesprekken naar een gesprek. Meldingen brengen je direct naar het bericht, de afspraak of de gedeelde uitgave.",
+      "Via je profielfoto → Account kom je meteen bij je apparaten en herstelcode."
+    ]
+  },
+  {
+    "id": "2026-12-16-repetitie",
+    "date": "2026-12-16",
+    "title": "Van liedje naar repetitie en opname",
+    "items": [
+      "Zet een liedje vanuit het liedjesmenu op een bestaande of nieuwe setlijst. Je kunt het ook aan de leerlijst van een bandlid toevoegen. Wat al is afgevinkt, blijft afgevinkt.",
+      "Op een setlijst met bekende speeltijden kun je via de tijdsbalk naar een nummer springen. Vanuit de repetitie kun je meteen een lastig stuk oefenen.",
+      "Voeg je vanuit de repetitie een opname toe, dan staat de juiste afspraak al ingevuld. Maak je tijdens het delen een nieuwe ruimte aan, dan kom je terug bij je selectie. Je kiest zelf wanneer je deelt.",
+      "Per ongeluk op Verwijderen gedrukt in de planner? Je hebt tien seconden om het ongedaan te maken. Sluit je het paneel binnen die tijd, dan blijft de afspraak ook staan."
+    ]
+  },
+  {
+    "id": "2026-12-16-regiokaart",
+    "date": "2026-12-16",
+    "title": "De Scene op de kaart",
+    "items": [
+      "Kies Kaart bij activiteiten, muzikanten of bands om te zien wat er in de buurt is. Tik op een regio om de resultaten te bekijken. De kaart toont aantallen per regio en vraagt niet om je locatie.",
+      "Op het Prikbord kun je wisselen tussen Lijst, Bord en Kaart. Zoek je een oefenruimte? Filter op ruimtes en bekijk het aanbod per regio."
+    ]
+  },
+  {
+    "id": "2026-12-16-offline",
+    "date": "2026-12-16",
+    "title": "Klaar voor offline",
+    "items": [
+      "Je volgende 2 optredens en 2 repetities staan vanzelf op je telefoon of laptop, ook zonder internet: de setlijst, de liedjes met akkoorden en grepen, jouw eigen weergave, het draaiboek en de planner.",
+      "Op de setlijst en bij het optreden in de planner zie je of het klaar is: Klaar voor offline, Bezig… of Niet alles offline, met de reden erbij.",
+      "Na het optreden gaat het weer van je apparaat. Alleen tekst: opnames en backing tracks blijven online. Uitloggen wist alles.",
+      "Liever niet? Zet het uit onder Ik → Instellingen → Wat er komt offline. Alle liedjes offline (vroeger Offline bewaren) staat daar ook nog."
+    ]
+  },
+  {
+    "id": "2026-12-16-breed",
+    "date": "2026-12-16",
+    "title": "Planner en Grepen op een breed scherm",
+    "items": [
+      "Op een breed scherm staat de planner in het midden in plaats van tegen de linkerkant, en Grepen gebruikt de ruimte: een rij grepen past in zijn geheel in plaats van opzij te scrollen."
+    ]
+  },
+  {
+    "id": "2026-12-16-oefenen",
+    "date": "2026-12-16",
+    "title": "Oefenen netter",
+    "items": [
+      "De werklijst onder Oefenen: elk stuk is één kaart met afvinken, tekst en knoppen erin, met ruimte ertussen. Op een breed scherm staat de pagina in het midden, op een telefoon staan de knoppen netjes onderaan de kaart."
+    ]
+  },
+  {
+    "id": "2026-12-16-installeren",
+    "date": "2026-12-16",
+    "title": "Akkoord op je beginscherm",
+    "items": [
+      "Op je telefoon of tablet staat boven je liedjes een knop om Akkoord te installeren. Tip gesloten? Je vindt de knop ook onder Ik → Instellingen.",
+      "Wil je zonder internet lezen? Open de app via het nieuwe icoon en kies Ik → Instellingen → Offline bewaren."
+    ]
+  },
+  {
+    "id": "2026-12-16-tips",
+    "date": "2026-12-16",
+    "title": "Tips op het juiste moment",
+    "items": [
+      "Soms helpt iets uit de scene precies op dat moment. Akkoord zet dan een rustige kaart boven je liedjes, een dag later, nooit als melding of pushbericht.",
+      "Gaat er iemand uit de band, dan kun je met één tik een nieuw bandlid zoeken: je krijgt een concept voor het prikbord met het instrument al ingevuld. Er gaat niets vanzelf online.",
+      "Mist er voor een optreden of repetitie binnen tien dagen een instrument en kan niemand die het speelt? Dan opent Invaller zoeken meteen op die dag.",
+      "Na een jam vraagt de kaart of je nog eens samen wilt spelen, staat jullie band na een maand nog nergens in de scene dan wijst hij de bandgids aan, en zoeken bands in jouw regio een invaller dan vraagt hij of je op de invallerlijst wilt.",
+      "Hoogstens één kaart van een soort per week. Niet nu zet die soort 30 dagen stil, en onder Ik → Instellingen zet je alle tips uit met Tips op het juiste moment.",
+      "Wie jonger is dan 16, krijgt geen tips die tot contact met onbekenden leiden."
+    ]
+  },
+  {
+    "id": "2026-12-16-repertoire",
+    "date": "2026-12-16",
+    "title": "Hoeveel nummers kent een invaller?",
+    "items": [
+      "Nieuw in Bandinstellingen: Repertoire-overlap tonen bij invallers en het prikbord. Een lid zet het aan; standaard staat het uit.",
+      "Staat het aan, dan zie je bij een invaller die Kan zegt hoeveel nummers van de setlijst die persoon kent, bijvoorbeeld kent 9 van de 14. Bij reacties op jullie prikbordbericht en na een jam bij Nog eens samen spelen staat kent 9 van jullie 40.",
+      "Alleen het getal: nooit welke nummers, nooit van welke band. Akkoord vergelijkt alleen titel en artiest, nooit songteksten, akkoorden of grepen. Eigen nummers tellen buiten de band nooit mee.",
+      "Onder Ik → Muzikantkaart staat Nummers die ik ken: covers die je kunt meespelen, ook buiten je bands. Voeg ze een voor een toe of plak een lijst (titel - artiest). Alleen jij ziet die lijst.",
+      "Een getal verschijnt pas bij minstens 8 nummers en als iemand er minstens 3 kent. Wijzigingen tellen pas de volgende dag mee, zodat niemand een lijst kan uitpluizen. Wie jonger is dan 16, telt nooit mee."
+    ]
+  },
+  {
+    "id": "2026-12-16-invallers",
+    "date": "2026-12-16",
+    "title": "Invaller zoeken en de invallerlijst",
+    "items": [
+      "Op de invallerlijst zetten: onder Ik → Muzikantkaart zet je per instrument een schakelaar aan, bijvoorbeeld Beschikbaar als invaller: basgitaar. Kies je regio, en zet eventueel Ook last-minute (binnen 48 uur) aan. Standaard staat alles uit.",
+      "Mist jullie band iemand op een bevestigd optreden of een repetitie? Tik in de planner op Invaller zoeken en kies het instrument. Alleen muzikanten van de lijst in jullie regio die die dag in al hun bands vrij zijn, krijgen de vraag: Kan jij op 21 dec?",
+      "Jullie zien alleen wie Kan zegt, als naam en instrument, met Speelde al met je als dat zo is. Wie bezet is, in welke band iemand speelt of wie nee zegt, zie je nooit.",
+      "Kies je iemand, dan begint een gesprek met z'n tweeën (of met jullie bands). De anderen horen dat er al iemand gevonden is.",
+      "Binnen 48 uur heet het de Invallerlijn: dan krijgen alleen mensen die last-minute aanzetten de vraag. Een band vraagt voor hoogstens 3 datums per week.",
+      "Organiseer je een open jam zonder drummer? Tik op Oproep: drums. Wie Ik speel mee zegt, staat meteen bij de aanmeldingen.",
+      "Akkoord bewaart niet wie vrij of bezet was. Je lijst en antwoorden zitten bij Mijn gegevens downloaden en verdwijnen met je account. Wie jonger is dan 16, staat nooit op de lijst."
+    ]
+  },
+  {
+    "id": "2026-12-16-nieuweruimte",
+    "date": "2026-12-16",
+    "title": "Nieuwe ruimte: kies de band",
+    "items": [
+      "Nieuwe ruimte met een andere band (Overleg) opent een eigen pagina: kies de band uit de bandgids en vraag een ruimte, of maak er een met een uitnodigingslink als de band er niet tussen staat. Geen formulier meer midden in een open gesprek.",
+      "Je eigen band in de bandgids geeft niet langer 'bestaat niet': je ziet je kaart zoals andere bands hem zien."
+    ]
+  },
+  {
+    "id": "2026-12-16-gesprekken",
+    "date": "2026-12-16",
+    "title": "Gesprekken met z'n tweeën",
+    "items": [
+      "Kom je in contact met iemand van een andere band (een geaccepteerd contactverzoek, Kennismaken of Ook interesse op het prikbord, of Contact opnemen na een jam), dan kies jij hoe jullie verder praten: Alleen wij tweeën of Met onze bands.",
+      "Alleen wij tweeën is een gesprek tussen jullie twee. Niemand uit jullie bands leest mee. Je vindt het onder Overleg → Gesprekken, in al je bands.",
+      "Met onze bands opent een gedeelde ruimte tussen jullie bands, zoals eerder. Begon je met z'n tweeën, dan kan een van jullie later alsnog kiezen voor Met onze bands verder.",
+      "In een gesprek werken @vermelden, reageren, de stip voor nieuw, de bel en meldingen. Wie je blokkeert, kan je daar niet meer bereiken. Melden kan bij elk bericht.",
+      "Liedjes en andere kaarten blijven in de band: een gesprek is alleen tekst. Wil je een liedje laten zien, plak dan een deellink.",
+      "Bij Mijn gegevens downloaden zit het hele gesprek. Verwijder je je account, dan verdwijnen je berichten en sluit het gesprek voor de ander."
+    ]
+  },
+  {
+    "id": "2026-12-16-scene",
+    "date": "2026-12-16",
+    "title": "Scene heeft een eigen plek",
+    "items": [
+      "Scene staat nu als eigen onderdeel in het menu, direct onder Overleg. Daar vind je de agenda van de scene, het prikbord, de Muzikanten met hun Muzikantkaart en de bands op deze server.",
+      "Overleg gaat weer over jullie eigen band: kanalen, onderwerpen, de ruimtes met andere bands en de pleinen.",
+      "Op je telefoon staat Scene onder Meer.",
+      "De aanhang ziet onder Scene de agenda met de evenementen van de scene.",
+      "Oude links naar de scene, het prikbord of Bands zoeken werken nog en brengen je naar de nieuwe plek.",
+      "Op het prikbord staan de soorten bij Plaatsen op je telefoon nu netjes in twee rijen van drie."
+    ]
+  },
+  {
+    "id": "2026-12-16-volume",
+    "date": "2026-12-16",
+    "title": "Volume in elke speler",
+    "items": [
+      "Elke speler heeft nu een volumeknop: de opname en de take, Nu speelt, de minispeler, Meespelen, Meezingen en de meespeelsporen van een jam. Klik op de luidspreker om het geluid uit en weer aan te zetten, of schuif.",
+      "Tot 200 %: een zachte repetitieopname zet je harder dan hij is opgenomen, zonder dat hij gaat kraken. Dubbelklik of houd de knop even vast, en hij staat weer op 100 %.",
+      "Het volume geldt voor alle spelers tegelijk en blijft bewaard op dit apparaat. Met de focus in een speler zet je het met ↑ en ↓ telkens 5 % harder of zachter.",
+      "In Meespelen staan er twee: Muziek en Klik. De klik van de metronoom houdt zijn eigen volume.",
+      "Op een iPhone of iPad werken de schuifjes van de partijen (stems) nu ook.",
+      "YouTube gaat tot 100 %. Spotify laat het volume niet instellen: gebruik daar het volume van de Spotify-speler of van je apparaat."
+    ]
+  },
+  {
+    "id": "2026-12-16-uitagenda",
+    "date": "2026-12-16",
+    "title": "De uitagenda: openbaar voor iedereen",
+    "items": [
+      "Organiseer je een optreden, open jam of open repetitie op de scene? Zet onder Organiseren Openbaar aan: dan staat het ook op de uitagenda van deze server, voor mensen zonder account. Met soort, band, dag, regio en jullie tekst; nooit het adres of wie er komen.",
+      "Een optreden dat openbaar op jullie bandpagina staat, komt er vanzelf ook op.",
+      "Op de uitagenda kun je filteren op regio en elk evenement in je eigen agenda zetten. Er is ook een agenda-abonnement en een RSS-feed, zodat nieuwe, verschoven en afgelaste evenementen vanzelf binnenkomen.",
+      "Wie zonder account op Aanmelden drukt, krijgt te zien waarom inloggen nodig is en hoe je aan een uitnodiging komt."
+    ]
+  },
+  {
+    "id": "2026-12-16-samenspelen",
+    "date": "2026-12-16",
+    "title": "Nog eens samen spelen?",
+    "items": [
+      "De dag na een open jam of open repetitie zie je op de pagina van de avond met wie je samen op het podium stond. Bij elke muzikant uit een andere band staat een vinkje: Nog eens samen spelen.",
+      "Je vinkjes zijn van jou alleen. Niemand ziet wie jou aanvinkte, en er zijn geen tellers of sterren. Alleen als jullie elkaar allebei aanvinken, horen jullie het allebei: Jullie willen allebei nog eens samen spelen.",
+      "Dan kun je meteen contact opnemen, zonder verzoek: er opent een gedeelde ruimte tussen jullie bands met jouw bericht als eerste.",
+      "Aanvinken kan twee weken lang; tot het van beide kanten komt, haal je een vinkje gewoon weer weg.",
+      "Daarna zie je Speelde al met je naast elkaars naam bij een jam en op de Muzikantkaart. Die hint verberg je met één tik, alleen voor jezelf.",
+      "Nooit met bandgenoten, nooit met wie jonger is dan 16, en wie elkaar blokkeert ziet er niets meer van."
+    ]
+  },
+  {
+    "id": "2026-12-16-prikbord",
+    "date": "2026-12-16",
+    "title": "Het prikbord",
+    "items": [
+      "Overleg → Scene heeft naast de agenda nu een Prikbord: bands zoeken muzikanten, muzikanten zoeken een band. Ook voor een voorprogramma, een oefenruimte delen, spullen lenen en les.",
+      "Zoeken jullie iemand? Plaats een Gezocht onder Band → Leden: een vast bandlid, een invaller, iemand voor een project of om mee te jammen. Muzikanten reageren met een kort bericht; jullie kiezen met wie je kennismaakt.",
+      "Zoek je zelf een band? Zet een Beschikbaar onder Ik → Muzikantkaart. Er staat geen naam bij: bands tonen interesse, en pas als jij ook wilt zien jullie elkaars naam.",
+      "Niets gevonden? Tik Laat me weten: komt er later iets bij dat past, dan krijg je een rustige melding."
+    ]
+  },
+  {
+    "id": "2026-12-16-tweede-lid",
+    "date": "2026-12-16",
+    "title": "Wie laat nieuwe leden toe?",
+    "items": [
+      "Een invaller of lid uitnodigen of iemand een andere soort geven hoeft niet meer langs een tweede lid: wie uitnodigt, beslist. Dat geldt voor elke band.",
+      "Liever vier ogen? Kies onder Band → Bandinstellingen → Nieuwe leden en invallers voor Een tweede lid keurt goed. Dat beschermt tegen één overgenomen account dat zomaar iemand binnenlaat.",
+      "Aanzetten gaat meteen. Weer uitzetten vraagt het akkoord van een ander lid; wat dan nog op goedkeuring wacht, gaat door."
+    ]
+  },
+  {
+    "id": "2026-12-16-opname-vanavond",
+    "date": "2026-12-16",
+    "title": "Opgelost: opname van vanavond",
+    "items": [
+      "Een opname die je vanavond in de browser start, komt nu bij de repetitie of het optreden van vanavond in de planner (optie of bevestigd), ook na middernacht. Staan er meer, dan die waarvan de begintijd het dichtst bij ligt. Foto's die je tijdens de opname maakt, gaan mee naar dat album."
+    ]
+  },
+  {
+    "id": "2026-12-16-ik",
+    "date": "2026-12-16",
+    "title": "Ik in de zijbalk",
+    "items": [
+      "Ik staat nu onderaan de zijbalk, los van het werk van de band, met je eigen foto. Daar vind je Profiel, Agenda, Wie betaalde wat, Muzikantkaart, Privacy, Account en Instellingen. Op een telefoon zit Ik onder Meer.",
+      "Het menu achter je foto rechtsboven is kort: Instellingen, Probleem melden, Wat is nieuw en Uitloggen. Een bolletje op je foto zegt dat er iets nieuws is in Akkoord.",
+      "Over Akkoord staat onderaan de Ik-pagina. Beheer blijft het slotje bovenin.",
+      "Op de telefoon staat rechtsboven alleen je foto, zodat de naam van je band er weer helemaal in past."
+    ]
+  },
+  {
+    "id": "2026-12-16-meldingen",
+    "date": "2026-12-16",
+    "title": "Meldingen op je apparaat",
+    "items": [
+      "Wil je weten dat iemand je noemt, ook als Akkoord op de achtergrond staat? Zet onder Ik → Instellingen de meldingen aan. Standaard staan ze uit, en je kiest per apparaat.",
+      "Kies zelf waarover: vermeldingen en directe berichten, invalverzoeken en beschikbaarheidsvragen, een verplaatst of afgelast optreden of repetitie, en Wie betaalde wat. Nooit momentkaarten, weekoverzichten of reclame.",
+      "Is Akkoord dicht, dan gaat de melding versleuteld via de pushdienst van je browsermaker (Google, Mozilla of Apple). Die ziet dat er iets binnenkomt, maar niet wat. Er staan nooit songteksten of berichten in, alleen wie en waar.",
+      "Onder Ik → Privacy zie je welke apparaten meldingen krijgen, en haal je er een weg. Uitloggen stopt de meldingen op dat apparaat.",
+      "Nieuw in de bel: een direct bericht van één bandgenoot, en een optreden of repetitie die verplaatst of afgelast is."
+    ]
+  },
+  {
+    "id": "2026-12-16-camera",
+    "date": "2026-12-16",
+    "title": "Foto maken",
+    "items": [
+      "Je profielfoto of het bandlogo maak je nu ook met de camera: tik op Foto maken naast Foto kiezen. Op een telefoon of iPad opent de camera; op een laptop zie je de webcam, maak je de foto en kies je Opnieuw of Gebruiken.",
+      "Tijdens de repetitie of het optreden staat er een knop Foto/video: bovenaan de dag in de planner, naast Stoppen als je opneemt, en bij de avond in Opnames. De foto of video komt meteen in het album van vanavond, eerst alleen voor jou.",
+      "Na elke foto kies je Bekijk album of Nog een. Zo maak je er snel een paar achter elkaar."
+    ]
+  },
+  {
+    "id": "2026-12-16-versies",
+    "date": "2026-12-16",
+    "title": "Versies van een liedje",
+    "items": [
+      "Een liedje kan nu meerdere versies hebben, elk met een eigen tekst, grepen en geschiedenis. Eén ervan is de bandversie: die opent standaard en gaat mee in setlijsten, Podium, Meespelen en deellinks. Wissel naast de titel: Versie: Akoestisch.",
+      "Nieuwe versie maakt een kopie om mee te spelen. De bandversie blijft zoals hij is, tot iemand kiest voor Maak dit de bandversie. De vorige staat dan onder Oude versies, om terug te lezen of terug te halen.",
+      "Staat hetzelfde liedje twee keer in de lijst? Akkoord stelt Samenvoegen als versies voor. Je ziet eerst wat er meegaat (opnames, takes, Overleg, setlijsten) en kiest de namen. Alles komt bij één liedje, met de juiste versie erbij. Ongedaan maken zet ze weer precies apart.",
+      "Op een setlijst kies je per liedje welke versie je speelt."
+    ]
+  },
+  {
+    "id": "2026-12-16-gelezen",
+    "date": "2026-12-16",
+    "title": "Gelezen is gelezen",
+    "items": [
+      "Klik je een melding aan of kies je Alles gelezen bij de bel, dan verdwijnt ook het oranje bolletje bij het gesprek in Overleg.",
+      "Overleg heeft zelf ook Alles gelezen (het vinkje naast Kanalen), voor berichten zonder melding.",
+      "Het bolletje bij Onderwerpen en voorstellen telt nu alleen wat daar ook staat; een ongelezen kanaal of een reactie op een opname hield het eerder aan. Kanalen met een andere band hebben hun eigen bolletje."
+    ]
+  },
+  {
+    "id": "2026-12-16-wiebetaaldwat",
+    "date": "2026-12-16",
+    "title": "Wie betaalde wat",
+    "items": [
+      "Pizza na de jam, drankjes na de repetitie? Bij elke avond staat nu Kosten: wie betaalde, voor wie, en hoeveel. Ook voor mensen van andere banden die er waren.",
+      "Iedereen telt standaard 1. Ging iemand eerder weg, zet die dan op ½ of 1 en de rest op 2. Je ziet meteen wat ieder betaalt, tot op de cent. Precieze bedragen per persoon kan ook.",
+      "Onder Ik → Wie betaalde wat zie je je stand met iedereen, over alle avonden heen. Niemand hoeft af te rekenen. Als je iets terugbetaalt, noteer je een Betaling en de ander zegt of het klopt.",
+      "Sta je ver in het rood, dan zie je een voorstel met zo min mogelijk betalingen. De rode vlag staat op € 30; een lid kan dat aanpassen.",
+      "Alleen wie betaalde en wie meedeelt ziet een uitgave. Akkoord betaalt en int niets en stuurt geen betaalverzoeken."
+    ]
+  },
+  {
+    "id": "2026-12-16-jamsporen",
+    "date": "2026-12-16",
+    "title": "Meespeelsporen bij de jam",
+    "items": [
+      "Organiseer je een open jam? Deel bij een nummer in de pool een instrumentaal- of karaokespoor met wie meespeelt. Zij horen het bij de akkoorden, alleen op de jamdag en de dag erna. De tekst blijft scat.",
+      "Exporteren staat nu op één plek: Bandinstellingen → Exporteren, voor leden. Alles van de band in één zip, met de bandafspraken erbij.",
+      "Regio's komen overal uit dezelfde lijst: bij de bandpagina, de Muzikantkaart, pleinen en evenementen in de scene."
+    ]
+  },
+  {
+    "id": "2026-12-16-transponeren",
+    "date": "2026-12-16",
+    "title": "Transponeren alleen voor jou",
+    "items": [
+      "Met −½ en +½ bekijk je een liedje in een andere toonsoort, alleen voor jezelf. Het liedje van de band blijft zoals het is, en Akkoord onthoudt jouw toonsoort op al je apparaten.",
+      "Toepassen voor de band… laat eerst zien wat er verandert. Pas als je kiest, wordt het voor iedereen, met de grepen erbij.",
+      "Na een wijziging voor de band zie je Ongedaan maken. Er gaat nooit iets verloren: ongedaan maken is gewoon een nieuwe versie.",
+      "Geschiedenis: elke versie zegt wat er veranderde, je vergelijkt twee versies naast elkaar, en terugzetten toont eerst een voorbeeld. De grepen gaan mee."
+    ]
+  },
+  {
+    "id": "2026-12-16-voorbeelden",
+    "date": "2026-12-16",
+    "title": "Voorbeeldliedjes en karaoke",
+    "items": [
+      "Een nieuwe band begint niet meer met een lege lijst: met Voorbeeldliedjes toevoegen krijg je een paar liedjes uit het publieke domein, met akkoorden en een begeleiding om mee te spelen en mee te zingen. In Opnames staat dan ook een voorbeeldsessie. Met Voorbeelden verwijderen is alles weer weg.",
+      "Tijden uit LRCLIB blijven bij het liedje bewaard, zodat Meezingen regel voor regel meeloopt met het origineel.",
+      "Zoek karaoke op YouTube: bij een liedje en in Meespelen. Plak de video die je kiest als link, dan speelt hij hier mee."
+    ]
+  },
+  {
+    "id": "2026-12-16-bandtabs",
+    "date": "2026-12-16",
+    "title": "Band: vijf tabbladen",
+    "items": [
+      "De balk bovenin Band past weer: Profiel, Leden, Pot, Podium en Bandinstellingen. De Kroniek staat nu onderaan Profiel, de Bandafspraken en de Leerlijst onder Leden, en Podiumplan heet Podium. Oude links komen gewoon op de goede plek uit."
+    ]
+  },
+  {
+    "id": "2026-12-16-liedje-toevoegen",
+    "date": "2026-12-16",
+    "title": "Eén knop om een liedje toe te voegen",
+    "items": [
+      "Bovenaan de liedjeslijst staat nu één knop: + Liedje. Die zegt per keuze wat je ermee doet: Opzoeken (artiest en titel, eerst een voorbeeld), Leeg liedblad, Plakken of bestand (één liedje) en Hele map of zip (al je liedjes in één keer naar de band)."
+    ]
+  },
+  {
+    "id": "2026-12-16-wie-waar",
+    "date": "2026-12-16",
+    "title": "Zien waar je band is",
+    "items": [
+      "Bovenin zie je nu waar je bandgenoten zijn: \"Anna · Liedjes: Maybe in Time\", \"Anna · Planner\" of \"Anna · Plein: Gear\". Kun je iets zelf niet openen, zoals een opname die nog niet gedeeld is, dan zie je alleen \"Opnames\".",
+      "Ook wat ze doen: bewerkt, speelt mee, neemt op of luistert. Klik op een rondje voor het hele lijstje, met Ga erheen.",
+      "Bewerkt iemand hetzelfde liedje als jij, dan staat dat boven het blad, nog voor jullie elkaars werk overschrijven.",
+      "Liever niet? Zet onder Ik → Privacy \"Laat mijn band zien waar ik ben in Akkoord\" uit. Dan zien ze alleen dat je Akkoord open hebt."
+    ]
+  },
+  {
+    "id": "2026-12-16-bewerken",
+    "date": "2026-12-16",
+    "title": "Pleinen en evenementen bewerken",
+    "items": [
+      "Een plein heeft nu Bewerken (het potlood bovenin): leden van de band die het plein beheert passen de naam en de omschrijving aan. Wie het plein open heeft, ziet de nieuwe naam meteen; het logboek houdt bij wat er veranderde.",
+      "Een voorstel voor een plein kun je aanpassen zolang de beheerder er nog niet naar keek.",
+      "Op de pagina van een scene-evenement stel je als organiserende band nu ook de datum en de tijd bij. Wie zich aanmeldde, krijgt meteen een melding dat het verplaatst is."
+    ]
+  },
+  {
+    "id": "2026-12-16-bandtools",
+    "date": "2026-12-16",
+    "title": "De pot, sporen en het optreden",
+    "items": [
+      "Band → Pot: gages en kosten bijhouden, en wie wat krijgt. Kosten van een jam deel je met een andere band, en een oefenruimte huur je samen.",
+      "Sporen bij een liedje: het origineel, een instrumentale of karaoke-versie, partijen los, of een take van thuis. Speel ermee mee, langzamer of in een lus.",
+      "Afscheid en nieuwe leden: een vertrekkend lid kiest wat er met zijn partijen gebeurt, en een nieuw lid krijgt een leerlijst voor het volgende optreden.",
+      "Bandafspraken om samen te accepteren, een kroniek van de band, en een band die even rust kan later weer wakker worden.",
+      "Voor het optreden: een draaiboek met de tijden van de dag, een podiumplan met inputlijst, en een stemapparaat.",
+      "Al je liedjes in één keer verhuizen naar Akkoord, uit een map of zip.",
+      "Jouw gegevens: download alles van jezelf, of verwijder je account. Wat je met de band maakte, blijft van de band.",
+      "Probleem melden vind je in het Ik-menu."
+    ]
+  },
+  {
+    "id": "2026-12-16-bandpagina-takes",
+    "date": "2026-12-16",
+    "title": "Takes op de bandpagina",
+    "items": [
+      "Op de bandpagina staan nu alleen de takes die jullie kiezen, niet meer de hele lijst. Met Take kiezen… zoek je er een op naam, liedje of datum.",
+      "Ook vanuit Opnames: in het menu van een take staat Op de bandpagina zetten (en weer eraf halen).",
+      "Openbaar maken vraagt nog steeds eerst of het eigen werk is."
+    ]
+  },
+  {
+    "id": "2026-12-16-beheerknop",
+    "date": "2026-12-16",
+    "title": "Beheer bovenin",
+    "items": [
+      "Beheerders zien nu een slotje bovenin, naast zoeken. Het getal laat zien hoeveel aanvragen en meldingen er wachten."
+    ]
+  },
+  {
+    "id": "2026-12-16-fotos",
+    "date": "2026-12-16",
+    "title": "Foto's in de pleinen",
+    "items": [
+      "In de pleinen zie je nu iemands foto uit de band waarvoor die praat. Post je als band, dan staat het bandlogo erbij.",
+      "Muzikantkaart: vink Foto tonen aan om je foto te laten zien in plaats van je beginletters. Standaard staat dat uit."
+    ]
+  },
+  {
+    "id": "2026-12-16-over",
+    "date": "2026-12-16",
+    "title": "Over Akkoord",
+    "items": [
+      "Nieuw: Over Akkoord (Ik → Over Akkoord). Daar zie je de versie, wie deze server draait, met dank aan, en hoe je Akkoord kunt steunen.",
+      "Onze afspraken: geen advertenties, geen tracking, geen AI-training op jullie liedjes, en teksten nooit openbaar. Ook wat er gebeurt als deze server ooit stopt.",
+      "Wat is nieuw: na een update zie je hier één keer wat er veranderd is.",
+      "Een balk bovenin laat weten als Akkoord even wordt bijgewerkt, of als er een nieuwe versie klaarstaat (herladen)."
+    ]
+  },
+  {
+    "id": "2026-12-16",
+    "date": "2026-12-16",
+    "title": "Inloggen, foto's en de opnamebibliotheek",
+    "items": [
+      "Inloggen zonder je andere apparaat: met een passkey, of met gebruikersnaam en wachtwoord (Ik → Account).",
+      "Kwijt? Je band kan je helpen terugkomen. Dat duurt 72 uur, en je oude apparaten kunnen het stoppen.",
+      "Foto's en video's van een avond, in een album bij de sessie.",
+      "Opnames: één rij per avond, een rasterweergave, een datum bij elke take en een archief dat je zelf kiest.",
+      "Gespeeld vult zich vanuit de opname van de avond. Een los nummer typ je er gewoon bij.",
+      "Leden, invallers en aanhang: wie wat mag zien en doen in de band.",
+      "Beschikbaarheid over al je bands heen, met botsingen in Mijn agenda.",
+      "Spelers van YouTube en Spotify spelen in de app mee, en zijn uit te zetten in Instellingen.",
+      "Nu speelt: een grote speler met tijdlijn en sneltoetsen om te spoelen.",
+      "Band aanvragen: ken je hier nog niemand, vraag dan de beheerder om een band te beginnen."
+    ]
+  },
+  {
+    "id": "2026-12-15",
+    "date": "2026-12-15",
+    "title": "Eén account, meerdere bands",
+    "items": [
+      "Eén account voor al je bands, met een bandkiezer naast het logo.",
+      "Zoeken met Ctrl/⌘ K, door liedjes, setlijsten, afspraken, opnames, Overleg en collecties.",
+      "Overleg: kanalen, gedeelde ruimtes, reacties en kaarten om liedjes of opnames te delen.",
+      "Opnames: uploaden, hoofdstukken, takes, opmerkingen op de tijdlijn en een eigen bewerkscherm.",
+      "Opnames blijven privé tot je ze met de band deelt.",
+      "Liedjes importeren: plakken, een bestand, of de tekst opzoeken (LRCLIB). Akkoorden kunnen schuiven naar de juiste lettergreep.",
+      "Podium: bladeren met vegen, pagina-stippen en een pedaal of pijltjestoetsen."
+    ]
+  },
+  {
+    "id": "2026-12-15-plannen",
+    "date": "2026-12-15",
+    "title": "Plannen, oefenen en meespelen",
+    "items": [
+      "Planner: een maand in beeld, wie er kan, rollen, en een agenda-feed voor je telefoon.",
+      "Oefenen: je eigen werklijst en een trainer voor akkoordwissels.",
+      "Meespelen met een opname, YouTube, Spotify of de metronoom, met de secties die meelopen.",
+      "Gespeeld: wat de band speelde, met statistiek en tips voor de setlijst.",
+      "Tekenen op het blad met een stylus, en aanwijzen terwijl je praat.",
+      "Delen zonder tekst: een link toont alleen de scat-versie, nooit de echte tekst.",
+      "Werkt offline: je liedjes blijven open, en wijzigingen gaan mee zodra je weer verbinding hebt."
+    ]
+  }
+]

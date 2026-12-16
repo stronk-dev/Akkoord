@@ -34,6 +34,7 @@ import { icon } from './icons.ts';
 import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
+import { kindChip, isLoose, KIND_SHORT, type Kind } from './tracks.ts';
 
 export interface LibRow {
   id: number; name: string; subtitle?: string; song?: number; song_title?: string; day: string; part?: string;
@@ -41,9 +42,11 @@ export interface LibRow {
   uploader: number; uploaded_by: string; take?: boolean; batch?: number; kept?: boolean; faved?: boolean; my_fav?: boolean;
   reference?: boolean; archived?: boolean; unread?: boolean; visibility: 'private' | 'band'; state: string; helpers: number[];
   chapters: number; size: number; received: number; group: string;
+  kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
+  sample?: boolean; // Voorbeeld (Liedjes, Voorbeeldliedjes)
 }
 /** A recording of a night that is not a take (a source, or one shared whole), and what the band has of it. */
-export interface LibRec { id: number; name: string; visibility: string; chapters: number; edit?: boolean; published?: number; unpublished?: number; changed?: number }
+export interface LibRec { id: number; name: string; visibility: string; chapters: number; sample?: boolean; edit?: boolean; published?: number; unpublished?: number; changed?: number }
 export interface LibGroup {
   key: string; count: number; takes: number; duration: number; day?: string; part?: string; event?: number; event_kind?: string; setlist_name?: string;
   uploaded_by?: string; text?: string; title?: string; unread?: number; archived?: boolean; archived_by?: string; archived_at?: number;
@@ -79,9 +82,14 @@ type Arch = 'bottom' | 'hide' | 'only';
 interface Opts {
   mode: Mode; group: 'sessie' | 'song' | 'flat'; sort: 'day' | 'name' | 'length' | 'who'; dir: 'asc' | 'desc' | '';
   song: number; period: string; from: string; to: string; ctx: string; flag: string; who: number; arch: Arch; view: 'rows' | 'grid';
+  soort: string; // what it is: '' everything, a kind, 'loose' (Losse opnames) or 'track' (other artists' tracks)
 }
 const KEY = 'akkoord.rec.lib';
-const DEF: Opts = { mode: 'sessies', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows' };
+const DEF: Opts = { mode: 'sessies', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows', soort: '' };
+/** The Soort filter: what a recording is (the server's rkind). */
+const SOORTEN: [string, string][] = [['', 'Alles'], ['session', 'Sessies'], ['loose', 'Losse opnames'], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', 'Backing (instrumentaal, karaoke, origineel)'], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'Stemmen']];
+/** The group of loose recordings (store.LooseKey): home takes and song tracks, after the nights. */
+export const LOOSE = 'l';
 const PAGE = 40; // sessions (a flat list: rows, see FLAT)
 const FLAT = 100;
 const PARTS: Record<string, string> = { middag: 'middag', avond: 'avond' };
@@ -156,6 +164,7 @@ function params(offset: number, limit: number, archive = false, plain = false): 
     if (o.ctx.startsWith('s:')) p.set('setlist', o.ctx.slice(2));
     if (o.flag) p.set('flag', o.flag);
     if (o.who) p.set('uploader', String(o.who));
+    if (o.soort) p.set('rkind', o.soort);
     if (q.trim().length >= 2) p.set('q', q.trim());
   }
   // Grouped: "" leaves archived sessions out (and counts them), "only" lists them. Flat: per row.
@@ -175,7 +184,7 @@ function period(): [string, string] {
     default: return /^\d{4}$/.test(o.period) ? [`${o.period}-01-01`, `${o.period}-12-31`] : ['', ''];
   }
 }
-const filtered = () => !!(o.song || o.period || o.ctx || o.flag || o.who || o.arch !== 'bottom' || q.trim().length >= 2);
+const filtered = () => !!(o.song || o.period || o.ctx || o.flag || o.who || o.soort || o.arch !== 'bottom' || q.trim().length >= 2);
 const saveOpts = () => store(KEY, o);
 const unit = () => o.group === 'flat' ? ['opname', 'opnames'] : o.group === 'song' ? ['liedje', 'liedjes'] : ['sessie', 'sessies'];
 
@@ -241,29 +250,31 @@ async function loadArchive(more = false) {
 // ---------- drawing ----------
 function topHtml() {
   return `<div class="rl-top">
-      <h2 class="rl-h"><button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek verbergen" aria-expanded="true" aria-controls="rLib" data-tip="De bibliotheek verbergen: de opname of de editor krijgt de hele breedte">${icon('sidebar')}</button>Opnames <span class="small" id="rlCount"></span></h2>
+      <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
+      <button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek inklappen" aria-expanded="true" aria-controls="rLib" data-tip="Bibliotheek inklappen: de sessie krijgt de hele breedte">${icon('left')}</button>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoeken: liedje, titel, markering, opmerking" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
       <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm${m === 'bronnen' ? ' fullonly' : ''}" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       <div class="seg rl-view" role="group" aria-label="Weergave">${viewBtns()}</div>
-      <label class="small rl-grp">Groeperen <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>per sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>per liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>niet</option></select></label>
-      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')} Filters<b id="rlFiltN"></b></button>
-      <button class="pri fullonly" id="rNew">${icon('upload')} Opname toevoegen</button>
+      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="Filters" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')}<span class="lbl"> Filters</span><b id="rlFiltN"></b></button>
+      <button class="pri fullonly" id="rNew" aria-label="Opname toevoegen">${icon('upload')}<span class="lbl"> Opname toevoegen</span></button>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="Filters">${filtersHtml()}</div>`;
 }
 function viewBtns() {
   const dis = o.group !== 'sessie' ? ' disabled data-tip="Raster: alleen per sessie"' : '';
-  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')} Rijen</button><button class="sm" data-view="grid" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')} Raster</button>`;
+  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" aria-label="Rijen" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')}<span class="lbl"> Rijen</span></button><button class="sm" data-view="grid" aria-label="Raster" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')}<span class="lbl"> Raster</span></button>`;
 }
 function filtersHtml() {
   const songs = host.songs(), sets = host.sets(), ms = host.members();
   const y = new Date().getFullYear();
   const s = (v: unknown, x: unknown) => v === x ? ' selected' : '';
   return `<div class="rl-sheet-h"><b>Filters</b><button class="sm" data-lf="close">Klaar</button></div>
+      <label class="small rl-grp">Groeperen op <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>Sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>Liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>Niet groeperen</option></select></label>
     <label>Liedje <select id="rlSong"><option value="0">Alle liedjes</option>${songs.map(x => `<option value="${x.id}"${s(o.song, x.id)}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
     <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${s(o.period, '30')}>Laatste 30 dagen</option><option value="90"${s(o.period, '90')}>Laatste 3 maanden</option><option value="year"${s(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>Van … tot …</option></select></label>
     ${o.period === 'custom' ? `<label>Van <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>Tot <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
     <label>Afspraak of setlijst <select id="rlCtx"><option value="">Alles</option><optgroup label="Afspraak"><option value="k:repetitie"${s(o.ctx, 'k:repetitie')}>Repetities</option><option value="k:optreden"${s(o.ctx, 'k:optreden')}>Optredens</option></optgroup>${sets.length ? `<optgroup label="Setlijst">${sets.map(x => `<option value="s:${x.id}"${s(o.ctx, 's:' + x.id)}>${esc(x.name || 'Naamloos')}</option>`).join('')}</optgroup>` : ''}</select></label>
+    <label>Soort <select id="rlSoort" data-tip="Wat het is: sessies, thuisopnames, of de sporen van een liedje (origineel, instrumentaal, karaoke, stemmen)">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(l)}</option>`).join('')}</select></label>
     <label>Kenmerk <select id="rlFlag"><option value="">Alles</option><option value="ref"${s(o.flag, 'ref')}>Referentie</option><option value="kept"${s(o.flag, 'kept')}>Bewaard</option><option value="fav"${s(o.flag, 'fav')}>Favoriet van iemand</option><option value="mine"${s(o.flag, 'mine')}>Mijn favorieten</option></select></label>
     <label>Door <select id="rlWho"><option value="0">Iedereen</option>${ms.map(m => `<option value="${m.id}"${s(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
     <label>Archief <select id="rlArch" data-tip="Het archief: sessies die iemand van de band archiveerde omdat ze niet meer nodig zijn"><option value="bottom"${s(o.arch, 'bottom')}>Archief: onderaan tonen</option><option value="hide"${s(o.arch, 'hide')}>Archief: verbergen</option><option value="only"${s(o.arch, 'only')}>Alleen het archief</option></select></label>
@@ -306,7 +317,12 @@ function drawBody() {
   el.setAttribute('role', grouped() ? 'tree' : 'grid');
   const head = grouped() ? '' : headHtml();
   const empty = !(grouped() ? keys.length : rows.length);
-  el.innerHTML = `${noticeHtml()}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
+  // Only surface sources returned for this member and current library filters.
+  const unfinished = o.mode === 'bronnen' ? (grouped() ? keys.flatMap(k => rowsBy.get(k) || []) : rows).filter(r => !r.take && !r.sample && !r.archived &&
+    (r.state === 'uploading' || r.state === 'draft' || groups[r.group]?.recordings?.some(x=>x.id===r.id && (x.unpublished || x.changed)))) : [];
+  const resume = unfinished.length ? `<details class="rl-resume"><summary>Verder werken · ${unfinished.length} in deze selectie</summary>
+    ${unfinished.map(r=>`<a href="/opnames/${r.id}${r.state === 'uploading' ? '' : '/bewerken'}"><span>${esc(r.name)} · ${esc(r.day)}</span>${host.badge(r)}</a>`).join('')}</details>` : '';
+  el.innerHTML = `${noticeHtml()}${resume}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
   if (empty) {
     el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : archN ? 'Alles staat in het archief (hieronder).' : 'Nog geen opnames van de band.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
   }
@@ -318,7 +334,7 @@ function appendItems(from: number) {
   if (!el) return;
   root.querySelector('.rl-more')?.remove();
   const cur = host.current(), out: string[] = [];
-  if (grouped()) for (let i = from; i < keys.length; i++) out.push(gridOn() ? cardHtml(keys[i], cur) : sessHtml(keys[i], cur));
+  if (grouped()) for (let i = from; i < keys.length; i++) out.push(gridOn() && keys[i] !== LOOSE ? cardHtml(keys[i], cur) : sessHtml(keys[i], cur));
   else for (let i = from; i < rows.length; i++) out.push(rowHtml(rows[i], i, cur.id));
   el.insertAdjacentHTML('beforeend', out.join(''));
   if (next) el.insertAdjacentHTML('afterend', `<div class="rl-more small" role="none"><button class="sm" data-lf="more">Meer laden (${grouped() ? keys.length : rows.length} van ${total})</button></div>`);
@@ -346,11 +362,18 @@ function drawArchive() {
 const takesOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => r.take);
 const othersOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => !r.take);
 function sessTitle(g: LibGroup, k: string) {
+  if (k === LOOSE) return 'Losse opnames';
   if (k.startsWith('s')) return +k.slice(1) ? g.title || rowsBy.get(k)?.[0]?.song_title || 'Liedje' : 'Zonder liedje';
   return nightTitle(g);
 }
 function sessMeta(g: LibGroup, k: string) {
-  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : (g.recordings?.length ? 'nog geen takes' : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
+  if (k === LOOSE) {
+    const rs = rowsBy.get(k) ?? [], by = new Map<string, number>();
+    for (const r of rs) { const s = KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
+    return [plural(g.count, 'opname', 'opnames'), 'thuisopnames en sporen van liedjes, bij geen avond', [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
+  }
+  const sample = !!g.recordings?.length && g.recordings.every(r => r.sample); // the Voorbeeld-sessie: its name, not "nog geen takes"
+  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : sample ? g.recordings!.map(r => r.name).join(', ') : (g.recordings?.length ? 'nog geen takes' : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
   // Who: on this line, unless the one recording's line below says it.
   if (!k.startsWith('s') && (g.takes || (g.recordings?.length ?? 0) !== 1)) parts.push(g.uploaded_by ?? '');
   return parts.filter(Boolean).join(' · ');
@@ -367,15 +390,17 @@ export function recInfo(g: LibGroup, rs: LibRow[]): string {
     return `<span class="small rl-rm">${icon('wave')} ${esc([plural(recs.length, 'opname', 'opnames'), d ? host.clock(d) : ''].filter(Boolean).join(' · '))}</span>`;
   }
   const x = recs[0], r = rs.find(y => y.id === x.id);
-  const pub = x.edit && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
+  const pub = x.edit && !x.sample && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
   const what = x.visibility === 'private' ? 'Bron' : 'Hele opname';
   return `<span class="small rl-rm">${icon(x.visibility === 'private' ? 'wave' : 'listen')} ${esc([what, r?.duration ? host.clock(r.duration) : '', x.chapters ? plural(x.chapters, 'nummer', 'nummers') : '', pub, r?.uploaded_by ?? ''].filter(Boolean).join(' · '))}</span>`;
 }
 /** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
 function sessBadges(g: LibGroup) {
   const recs = g.recordings ?? [];
-  const unpub = recs.reduce((s, r) => s + (r.edit ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit ? r.changed ?? 0 : 0), 0);
-  return (g.unread ? '<span class="rbadge new">Nieuw</span>' : '')
+  // A sample (Voorbeeld-sessie) is the band's as a whole recording: no nudge to publish takes from it.
+  const unpub = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.changed ?? 0 : 0), 0);
+  return (recs.length && recs.every(r => r.sample) ? '<span class="rbadge smpb" data-tip="Voorbeeld: gemaakt bij de voorbeeldliedjes">Voorbeeld</span>' : '')
+    + (g.unread ? '<span class="rbadge new">Nieuw</span>' : '')
     + (g.archived ? `<span class="rbadge arch" data-tip="Gearchiveerd${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${g.archived_at ? ` op ${esc(new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}">Gearchiveerd</span>` : '')
     + (recs.some(r => r.visibility === 'private') && !g.takes ? '<span class="rbadge own" data-tip="Nog niet gepubliceerd: alleen jij (en wie meekijkt) ziet deze opname">Eigen ronde</span>' : '')
     + (unpub ? `<span class="rchip" data-tip="Nummers die de band nog niet heeft: kies ze in Bewerken">${unpub} niet gepubliceerd</span>` : '')
@@ -390,9 +415,10 @@ function soonHtml(g: LibGroup, k: string) {
 function sessActions(g: LibGroup, k: string, page = false) {
   const ed = (g.recordings ?? []).find(r => r.edit);
   const night = k.startsWith('n');
-  return (night ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
+  if (k === LOOSE) return (rowsBy.get(k) ?? []).length ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle losse opnames na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '';
+  return (night && !page ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
     + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="Bekijken" data-tip="De sessie bekijken: de hele opname met hoofdstukken en alle takes, per wie ze publiceerde">${icon('listen')}<span class="lbl"> Bekijken</span></button>` : '')
-    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="Bewerken" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : '')
+    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? 'Bron bewerken' : 'Bewerken'}" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> ${page ? 'Bron bewerken' : 'Bewerken'}</span></button>` : '')
     + (k.startsWith('n') ? g.archived
       ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="Terughalen" data-tip="Uit het archief halen: de takes staan weer bij hun liedjes">${icon('undo')}<span class="lbl"> Terughalen</span></button>`
       : `<button class="sm rl-arch lidonly" data-sa="arch" data-key="${esc(k)}" aria-label="Archiveren" data-tip="Archiveren: de band heeft deze sessie niet meer nodig. Niets wordt verwijderd; favorieten en referenties blijven bij hun liedje.">${icon('archive')}<span class="lbl"> Archiveren</span></button>` : '');
@@ -407,7 +433,7 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
   return `<div class="rl-s${open ? ' open' : ''}${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" role="none">
     <div class="rl-sh" role="treeitem" tabindex="-1" aria-expanded="${open}" data-key="${esc(k)}">
       <span class="rl-chev">${icon('right')}</span>
-      <span class="rl-st"><span class="rl-stt"><b>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
+      <span class="rl-st"><span class="rl-stt"><b${k.startsWith('n') ? ' data-tip="Sessie bekijken" class="rl-jump"' : ''}>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
       <span class="rl-sa">${sessActions(g, k)}</span>
     </div>
     <div class="rl-sb"${open ? '' : ' inert'}><div class="rl-sbi" role="group">${open ? bodyHtml(k, cur.id) : ''}</div></div>
@@ -415,6 +441,7 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
 }
 /** A session's content: each publisher's line with their takes, the takes without one, then the night's other recordings. */
 export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k], recs = o.mode === 'bronnen', hi = 0): string {
+  if (k === LOOSE) return rs.map((r, i) => lineHtml(r, i, k, cur, false)).join('') || '<p class="small pad">Niets dat je kunt zien.</p>';
   const takes = rs.filter(r => r.take), others = rs.filter(r => !r.take), out: string[] = [];
   const song = k.startsWith('s');
   const bs = g?.batches ?? [];
@@ -440,9 +467,10 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   // Per liedje the song is the heading: the line says when and where; in a night, its song.
   // Per liedje every line leads with its date (and part of the day), whatever else it has: a take
   // without a publish batch has no Sessie pill, and the date is what tells takes of one song apart.
-  const day = song && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
+  const loose = isLoose(r);
+  const day = (song || loose) && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
   const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
-  const pills = takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
+  const pills = (loose ? kindChip(r) + (r.own_work ? '<span class="rchip" data-tip="Eigen werk">Eigen werk</span>' : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
   return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
     <button class="sm rl-play" data-sa="one" aria-label="Afspelen vanaf hier" tabindex="-1">${icon('play')}</button>
     <span class="rl-tn">${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
@@ -477,7 +505,7 @@ function cardHtml(k: string, cur: { id: number; night: string }) {
 }
 function rowHtml(r: LibRow, i: number, cur: number) {
   const omit: PillKind[] = ['kept', 'faved', 'uploader', ...(r.reference ? [] : ['song'] as PillKind[])];
-  const pills = r.take || r.visibility === 'band' ? takePills(r, omit) : '';
+  const pills = kindChip(r) + (r.take || r.visibility === 'band' || isLoose(r) ? takePills(r, omit) : '');
   const h = hits[String(r.id)];
   const nrs = !r.take && r.chapters ? `<span class="small rl-nrs">${plural(r.chapters, 'nummer', 'nummers')}</span>` : '';
   return `<div class="rl-row rl-item${r.id === cur ? ' cur' : ''}" role="row" tabindex="-1" data-id="${r.id}" data-i="${i}" aria-selected="${r.id === cur}">
@@ -582,7 +610,7 @@ export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] }
   if (a) {
     e.preventDefault(); e.stopPropagation();
     const k = a.dataset.key ?? a.closest<HTMLElement>('[data-key]')?.dataset.key ?? '';
-    const takes = scope.rows(k).filter(r => r.take);
+    const takes = scope.rows(k).filter(r => r.take || isLoose(r)); // the lines: takes, and loose recordings
     switch (a.dataset.sa) {
       case 'all': host.play(takes.map(r => r.id), 0); break;
       case 'one': { const line = a.closest<HTMLElement>('.rl-t')!; const i = takes.findIndex(r => r.id === +line.dataset.id!); host.play(takes.map(r => r.id), Math.max(0, i)); break }
@@ -632,7 +660,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       if (lf.dataset.lf === 'more') void more();
       if (lf.dataset.lf === 'archmore') void loadArchive(true);
       if (lf.dataset.lf === 'close') { filtersOpen = false; el.classList.remove('rl-fopen'); el.querySelector('#rlFiltBtn')?.setAttribute('aria-expanded', 'false') }
-      if (lf.dataset.lf === 'clear') { Object.assign(o, { song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom' }); q = ''; saveOpts(); const i = el.querySelector<HTMLInputElement>('#rlQ'); if (i) i.value = ''; refreshFilters(); void reloadLibrary() }
+      if (lf.dataset.lf === 'clear') { Object.assign(o, { song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', soort: '' }); q = ''; saveOpts(); const i = el.querySelector<HTMLInputElement>('#rlQ'); if (i) i.value = ''; refreshFilters(); void reloadLibrary() }
       return;
     }
     if (t.closest('#rlFiltBtn')) { filtersOpen = !filtersOpen; el.classList.toggle('rl-fopen', filtersOpen); t.closest('#rlFiltBtn')!.setAttribute('aria-expanded', String(filtersOpen)); return }
@@ -641,7 +669,13 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const card = t.closest<HTMLElement>('.rl-card');
     if (card) { focusItem(card); host.openNight(card.dataset.key!); return }
     const sh = t.closest<HTMLElement>('.rl-sh');
-    if (sh) { focusItem(sh); toggle(sh.dataset.key!); return }
+    if (sh) {
+      focusItem(sh);
+      const key = sh.dataset.key!;
+      if (key.startsWith('n') && t.closest('.rl-stt b')) host.openNight(key);
+      else toggle(key);
+      return;
+    }
     const row = t.closest<HTMLElement>('.rl-item');
     if (row) { const r = rows[+row.dataset.i!]; if (r) { focusItem(row); host.open(r) } }
   });
@@ -656,6 +690,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       case 'rlCtx': setOpt('ctx', t.value); break;
       case 'rlFlag': setOpt('flag', t.value); break;
       case 'rlWho': setOpt('who', +t.value); break;
+      case 'rlSoort': setOpt('soort', t.value); break;
       case 'rlArch': setOpt('arch', t.value as Arch); break;
       default: return;
     }
@@ -742,7 +777,16 @@ export const LIB_CSS = `
 .rl-q .ic{width:16px;height:16px;color:var(--mut);flex:none}.rl-q input{border:0;flex:1;min-width:0;background:none;padding-left:0}.rl-q:focus-within{outline:3px solid var(--sup);outline-offset:1px}.rl-q input:focus-visible{outline:0}
 .rlib .rmode,.rlib .rl-view{display:inline-flex;margin:0}.rlib .rmode button,.rlib .rl-view button{flex:none}
 .rl-view .ic{width:14px;height:14px;vertical-align:-2px}
-.rl-grp{display:flex;align-items:center;gap:6px}.rl-grp select{min-height:32px}
+/* Keep adding a recording with the heading. Filtering and layout belong with search. */
+#vRec:not(.has-rec) .rl-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"h h new new" "mode q filt view"}
+.rl-h{grid-area:h}.rl-q{grid-area:q;max-width:none;min-width:0}.rl-fb{grid-area:filt}
+.rmode{grid-area:mode}.rl-view{grid-area:view}#rNew{grid-area:new;justify-self:end}
+@media(min-width:701px) and (max-width:1030px){
+  .rl-top .rl-view .lbl,.rl-fb .lbl{display:none}
+}
+.rl-top #rlFiltBtn{min-height:36px}
+.rl-night .rl-cover:not(:has(img)){display:none}
+.rl-night .rl-cover.big:has(img){justify-self:start;width:min(180px,100%)}
 .rl-fb b{color:var(--acc)}
 .rl-filters{display:none;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}.rlib.rl-fopen .rl-filters{display:flex}
 .rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:220px;color:var(--ink)}
@@ -758,9 +802,12 @@ body.has-recmini .rl-body{padding-bottom:110px}
 .rl-s.cur>.rl-sh{box-shadow:inset 3px 0 0 var(--acc)}
 .rl-chev{display:inline-flex;color:var(--mut);transition:transform .16s ease}.rl-chev .ic{width:14px;height:14px}
 .rl-s.open .rl-chev,.rl-archs.open .rl-archh>.ic{transform:rotate(90deg)}
+.rl-jump:hover{text-decoration:underline;text-underline-offset:3px}
+.rl-resume{margin:8px 12px 12px;padding:10px;border:1px solid var(--line);border-radius:12px}
+.rl-resume summary{cursor:pointer;font-weight:600}.rl-resume a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;overflow-wrap:anywhere}
 .rl-st{display:grid;gap:1px;min-width:0}.rl-stt{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;overflow-wrap:anywhere}.rl-stt b{margin-right:2px}
 .rl-sm{color:var(--mut)}
-.rl-sa,.rl-ca{display:flex;gap:4px;align-items:center}.rl-sa .sm,.rl-ca .sm{min-height:30px;white-space:nowrap}
+.rl-sa,.rl-ca{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.rl-sa .sm,.rl-ca .sm{min-height:30px;white-space:nowrap}
 .rl-sb{display:grid;grid-template-rows:0fr;transition:grid-template-rows .16s ease}.rl-s.open>.rl-sb{grid-template-rows:1fr}
 .rl-sbi{overflow:hidden;min-height:0;padding:0 0 0 26px}.rl-s.open .rl-sbi{padding-bottom:8px}
 @media (prefers-reduced-motion:reduce){.rl-sb,.rl-chev{transition:none}}
@@ -811,10 +858,19 @@ body.has-recmini .rl-body{padding-bottom:110px}
 #vRec.has-rec .rl-hide{display:inline-flex}
 #vRec.has-rec .rl-row{grid-template-columns:minmax(0,1fr) 88px 46px}
 #vRec.has-rec .rl-row .c-ctx,#vRec.has-rec .rl-row .c-who,#vRec.has-rec .rl-row .c-flags,#vRec.has-rec .rl-part{display:none}
-#vRec.has-rec .rl-filters,#vRec.has-rec .rl-grp{display:none}
+#vRec.has-rec .rl-filters{display:none}
 #vRec.has-rec .rlib.rl-fopen .rl-filters{display:flex}
-#vRec.has-rec .rl-q{flex-basis:100%;max-width:none;order:5}
+#vRec.has-rec .rl-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new hide" "mode mode mode" "q view filt";gap:8px;align-items:center;padding:10px 12px 8px}
+#vRec.has-rec .rl-h{grid-area:h;margin:0;font-size:18px}#vRec.has-rec #rNew{grid-area:new;justify-self:end;min-height:32px;padding:0 9px}#vRec.has-rec #rlHide{grid-area:hide}
+#vRec.has-rec .rmode{grid-area:mode;display:flex}#vRec.has-rec .rmode button{flex:1}
+#vRec.has-rec .rl-q{grid-area:q;max-width:none}#vRec.has-rec .rl-view{grid-area:view;justify-self:end}#vRec.has-rec .rl-fb{grid-area:filt}
+#vRec.has-rec .rl-top .lbl{display:none}
+.rl-hide{border:0;background:none;color:var(--mut);min-width:32px;min-height:32px;justify-content:center;align-items:center;align-self:center}.rl-hide:hover{color:var(--ink);background:var(--card)}
 #vRec.has-rec .rl-sa .lbl{display:none}
+/* Once a night is open, its actions live beside the player. Keep shortcuts on other nights. */
+#vRec.has-rec:has(#rnHead .rl-night) :is(.rl-s,.rl-card).cur[data-key^="n"] :is(.rl-sh .rl-sa,.rl-ca){display:none}
+#vRec.has-rec .rl-sh{grid-template-columns:14px minmax(0,1fr);align-items:start}#vRec.has-rec .rl-sh .rl-chev{margin-top:3px}#vRec.has-rec .rl-sa{grid-column:2;flex-wrap:wrap}
+#vRec.has-rec .rl-sm,#vRec.has-rec .rl-rm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vRec.has-rec .rl-t{grid-template-columns:30px minmax(0,1fr) 42px auto}#vRec.has-rec .rl-tp{display:none}
 #vRec.has-rec .rl-sbi{padding-left:10px}
 #vRec.has-rec .rl-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
@@ -823,26 +879,33 @@ body.has-recmini .rl-body{padding-bottom:110px}
   .rl-row .c-who,.rl-part{display:none}
 }
 @media (max-width:700px){
-  .rl-top{padding:10px 10px 6px;gap:6px}.rl-h{font-size:18px;flex-basis:100%}
-  .rl-q{flex:1 1 0;max-width:none;order:3}
-  .rlib .rmode{order:5;flex:1 1 100%;display:flex}.rlib .rmode button{flex:1;padding-inline:4px}
-  .rlib .rl-view{order:6}
-  .rl-grp{display:none}.rl-fb{order:4}
-  .rl-row .c-flags,.rl-part{display:inline}
-  #rNew{order:2;position:absolute;right:10px;top:6px;min-height:34px;padding:0 10px}
-  .rl-top{position:relative}
+  #vRec:not(.has-rec) .rl-top{padding:10px;gap:6px;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new new" "mode mode mode" "q filt view"}
+  .rl-h{font-size:18px;flex-wrap:wrap;gap:4px}
+  .rlib .rmode{display:flex}.rlib .rmode button{flex:1;padding-inline:4px}
+  .rl-top .rl-view .lbl,.rl-fb .lbl{display:none}
+  .rl-top .rl-view button{padding-inline:8px;min-width:34px}
+  .rl-top #rNew{min-height:36px;padding:0 10px}
+  .rl-top #rlCount{font-size:12px}
+  .rl-top .rl-view,.rl-top .rl-fb{justify-self:end}
+  .rl-top #rlFiltBtn{width:37px;justify-content:center}
+  .rl-top .rl-q input{padding-right:0}
   .rl-headrow{display:none}
   .rl-body{padding:0 4px 90px}
   .rl-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:7px 8px}
   .rl-item .c-name{grid-column:1/-1}.rl-item .c-ctx{display:block;grid-column:1/-1}
   .rl-item .c-day{grid-column:1}.rl-item .c-len{grid-column:2}.rl-item .c-flags{grid-column:1/-1}.rl-item .c-flags:empty{display:none}
   .rl-item .c-who{display:none}
-  .rl-sh{grid-template-columns:14px minmax(0,1fr);padding:8px 4px}.rl-sa{grid-column:2;flex-wrap:wrap}.rl-sa .lbl{display:inline}
+  .rl-sh{grid-template-columns:14px minmax(0,1fr);padding:8px 4px}
+  .rl-sh [data-sa=arch] .lbl,.rl-sh [data-sa=unarch] .lbl{display:none}
+  .rl-sh :is([data-sa=arch],[data-sa=unarch]){margin-left:auto}
+  .rl-sh .rl-sa .sm{min-height:36px;padding:0 8px}
+  .rl-sh .rl-sa .mchip:empty{display:none}
+  .rl-sa{grid-column:2;flex-wrap:wrap}.rl-sa .lbl{display:inline}
   .rl-sbi{padding-left:6px}
   .rl-t{grid-template-columns:30px minmax(0,1fr) auto;row-gap:0}.rl-tp{grid-column:2/-1;grid-row:2}.rl-t .rtime{grid-column:3;grid-row:1}.rl-tf{grid-column:2/-1;justify-content:flex-start}.rl-tf:empty{display:none}
   .rl-grid{grid-template-columns:1fr 1fr;gap:8px}.rl-cb{padding:6px 8px}
-  .rlib .rl-filters{display:none;position:fixed;inset:auto 0 0 0;z-index:60;background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px #0006;max-height:80dvh;overflow:auto}
-  .rlib.rl-fopen .rl-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .rlib .rl-filters{display:none;position:fixed;inset:auto var(--safe-r) var(--safe-end) var(--safe-l);z-index:60;background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:0 14px 14px;box-shadow:0 -8px 30px #0006;max-height:min(80dvh,var(--safe-h));overflow:auto;overscroll-behavior:contain}
+  .rlib.rl-fopen .rl-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .rl-filters select,.rl-filters input{max-width:100%;width:100%}
-  .rl-sheet-h{display:flex;grid-column:1/-1;justify-content:space-between;align-items:center}
+  .rl-sheet-h{position:sticky;top:0;background:var(--bg);z-index:1;padding-block:10px 6px;display:flex;grid-column:1/-1;justify-content:space-between;align-items:center}
 }`;

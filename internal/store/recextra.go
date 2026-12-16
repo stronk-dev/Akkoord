@@ -157,8 +157,10 @@ func (s *Store) Takes(ctx context.Context, ws, song, viewer int64) ([]Take, erro
 
 // SetTake makes a chapter the member's favourite take of the song.
 func (s *Store) SetTake(ctx context.Context, m Member, song, rec int64, chapter string) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO recording_takes(member_id, song_id, workspace_id, recording_id, chapter, updated_at) VALUES (?,?,?,?,?,?)
-		ON CONFLICT(member_id, song_id) DO UPDATE SET recording_id = excluded.recording_id, chapter = excluded.chapter, updated_at = excluded.updated_at`,
+	// The version tag is the chapter's (migration 0049).
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO recording_takes(member_id, song_id, workspace_id, recording_id, chapter, updated_at, version_id) VALUES (?1,?2,?3,?4,?5,?6,
+		(SELECT json_extract(j.value, '$.version') FROM recordings r, json_each(r.chapters_json) j WHERE r.id = ?4 AND json_extract(j.value, '$.id') = ?5))
+		ON CONFLICT(member_id, song_id) DO UPDATE SET recording_id = excluded.recording_id, chapter = excluded.chapter, updated_at = excluded.updated_at, version_id = excluded.version_id`,
 		m.ID, song, m.Workspace.ID, rec, chapter, now())
 	return err
 }

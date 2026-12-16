@@ -1,0 +1,32 @@
+# Optional CI: the unit tests only (make test = Go + Node's built-in TS
+# runner). Needs no secrets and no network beyond Go module download. The
+# browser tests (make e2e) are run locally before landing; see CONTRIBUTING.md.
+name: test
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # The repository uses SHA-256 object names, which actions/checkout cannot
+      # fetch ("couldn't find remote ref"), so check out with plain git.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: make test

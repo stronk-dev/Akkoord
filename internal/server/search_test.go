@@ -58,6 +58,15 @@ func TestSearchPrivacy(t *testing.T) {
 	mkSong(t, a, "Title: Havenlicht\nArtist: Wij\n\n[Couplet]\nG Em\nhet zoutwater komt binnen\n")
 	mkSong(t, x, "Title: Vreemdlied\n\n[Intro]\nC\nzoutwater van hen\n")
 
+	var ev struct{ ID int64 }
+	if a.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-12", "part": "avond", "kind": "repetitie", "place": "Studio Vlinder"}, &ev) != 201 {
+		t.Fatal("event setup")
+	}
+	results, _ := searchFor(t, b, "vlinder")
+	if results.kinds("event") != 1 || results.Groups[0].Hits[0].Href != "/planner/2026-12?event="+itoa(ev.ID) {
+		t.Fatalf("search should open the actual appointment: %+v", results)
+	}
+
 	// A recording shared with the band, with a marker and a timed comment.
 	rec, _ := recWithSong(t, a)
 	edit := map[string]any{"name": "Repetitie", "day": "2026-12-12", "state": "draft", "duration": 600.0, "rev": rec.Rev,

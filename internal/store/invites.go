@@ -83,11 +83,15 @@ type InviteInfo struct {
 	Tier      string    `json:"tier,omitempty"` // what a band invite makes you (lid, invaller, aanhang)
 }
 
-// Use the same eligibility check at lookup, approval and redemption.
-const validInvite = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
+// inviteAlive: not expired, not used up, its device owner still in the band.
+const inviteAlive = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
  AND (i.max_uses IS NULL OR i.uses<i.max_uses)
  AND (i.member_id IS NULL OR EXISTS (SELECT 1 FROM members m WHERE m.id=i.member_id
  AND m.workspace_id=i.workspace_id AND m.removed_at IS NULL))`
+
+// Use the same eligibility check at lookup, approval and redemption: alive
+// and not held for an admin (a band on invite review, trust.go).
+const validInvite = inviteAlive + ` AND i.held=0`
 
 func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	token, _ = invite.Canon(token) // a pairing code as typed: k7qm 3xpa
@@ -266,7 +270,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if in {
 			return "", 0, ErrAlreadyMember
 		}
-		res, err := tx.ExecContext(ctx, "INSERT INTO members(workspace_id,display_name,account_id) VALUES(?,?,?)", ws, name, acct)
+		res, err := tx.ExecContext(ctx, "INSERT INTO members(workspace_id,display_name,account_id,invited_by) VALUES(?,?,?,?)", ws, name, acct, creator)
 		if err != nil {
 			return "", 0, err
 		}
@@ -277,14 +281,18 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil); err != nil {
 			return "", 0, err
 		}
-		return "", id, tx.Commit()
+		if err := tx.Commit(); err != nil {
+			return "", 0, err
+		}
+		s.noticed(0, 0, ws) // a joining member waiting for approval
+		return "", id, nil
 	}
 	res, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
 	if err != nil {
 		return "", 0, err
 	}
 	newAcct, _ := res.LastInsertId()
-	res, err = tx.ExecContext(ctx, "INSERT INTO members(workspace_id,display_name,account_id) VALUES(?,?,?)", ws, name, newAcct)
+	res, err = tx.ExecContext(ctx, "INSERT INTO members(workspace_id,display_name,account_id,invited_by) VALUES(?,?,?,?)", ws, name, newAcct, creator)
 	if err != nil {
 		return "", 0, err
 	}
@@ -296,7 +304,11 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	if err != nil {
 		return "", 0, err
 	}
-	return tok, id, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return "", 0, err
+	}
+	s.noticed(0, 0, ws) // a joining member waiting for approval
+	return tok, id, nil
 }
 
 func (s *Store) Cancel(ctx context.Context, ticket string) error {

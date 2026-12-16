@@ -110,7 +110,7 @@ export function initPractice() {
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
     <button data-tab="lijst" data-tip="Jouw lijst van liedjes en stukken die nog werk nodig hebben. Vink af wat klaar is">Werklijst</button>
     <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div></div>
-    <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
+    <div id="prLearn" hidden></div><section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
@@ -134,6 +134,7 @@ export function initPractice() {
 function setTab(t: Tab) {
   tab = t;
   for (const b of $('vPrac').querySelectorAll<HTMLElement>('[data-tab]')) { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', String(b.dataset.tab === t)) }
+  $('prLearn').hidden = t !== 'lijst' || !$('prLearn').childElementCount;
   $('prLijst').hidden = t !== 'lijst'; $('prWissel').hidden = t !== 'wissels';
   if (t !== 'wissels') stopDrill(false);
   if (t === 'lijst') drawList();
@@ -145,15 +146,25 @@ export async function showPractice() {
   const q = new URLSearchParams(location.search);
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
   if (q.has('wissel')) { const w = q.get('wissel')!; bronSel = w === 'lijst' || w === 'rij' ? 'lijst' : 'song:' + w; bronSec = undefined; tab = 'wissels' }
+  if (q.has('lijst')) tab = 'lijst';
   if (q.has('bron')) { bronSel = q.get('bron')!; bronSec = q.has('sectie') ? q.get('sectie')! : undefined; tab = 'wissels' }
   const om = q.get('oefening');
   if (om === 'wissels' || om === 'reeks' || om === 'mix') mode = om;
   if (!app.me) {
+    $('prLearn').replaceChildren();
     $('prLijst').innerHTML = `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Oefenen werkt binnen een band: meld je eerst aan.</p></div>`;
     setTab('lijst'); return;
   }
   await flushPending();
-  await fetchAll();
+  const who = owner();
+  const [,learn] = await Promise.all([fetchAll(), api<{items:{song:number; title:string;done:boolean;reference?:number}[]}>('GET','/api/leerlijst',undefined,true)]);
+  if (who !== owner()) return;
+  const todo = learn.ok ? (learn.j.items || []).filter(it => !it.done) : [];
+  $('prLearn').innerHTML = todo.length ? `<div class="jcard">
+    <div class="jhead"><h3>Mijn leerlijst · ${todo.length} te gaan</h3><a href="/band/leerlijst">Alles en afvinken</a></div>
+    ${todo.slice(0,3).map(it=>`<div class="jhead"><a href="/liedjes/${it.song}">${esc(it.title)}</a>
+      <span class="jlinks">${it.reference ? `<a href="/opnames/${it.reference}">Referentie</a>` : ''}
+      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks">Oefenen</a></span></div>`).join('')}</div>` : '';
   setTab(tab);
 }
 
@@ -364,7 +375,10 @@ async function drawWissel() {
     const q = splitWork(data.work).open;
     bronSel = q.length ? 'lijst' : songs[0] ? 'song:' + songs[0].id : '';
   }
-  el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>
+  const origin = /^(song|setlist):(\d+)$/.exec(bronSel);
+  const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">Liedblad</a>`
+    : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}">Setlijst</a>` : '';
+  el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>${back}
     ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || 'zonder naam')}</span><button class="sm" data-a="whole" data-tip="Het hele liedje">${icon('x')}</button>` : ''}
     <span class="sp"></span><button class="sm" id="prFind" hidden data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen gebruiken, of een nieuw liedje ermee beginnen">Waar zit deze reeks?</button><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
     <p class="small" id="prBronNote">Grepen zoeken…</p>
@@ -611,7 +625,7 @@ let barSong: number | null = null, sectionsOf: () => string[] = () => [];
 export function practiceSong(id: number | null, sections: () => string[]) {
   sectionsOf = sections;
   let btn = document.getElementById('sPractice');
-  const bar = $('vSongs').querySelector('.sbar');
+  const bar = $('vSongs').querySelector('.song-tools');
   if (!btn && bar) {
     btn = document.createElement('button');
     btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', 'Op mijn werklijst');
@@ -632,6 +646,7 @@ export function practiceSong(id: number | null, sections: () => string[]) {
   if (id !== barSong) { const b = document.getElementById('prBar'); if (b) b.hidden = true }
   barSong = app.me ? id : null;
   const q = new URLSearchParams(location.search);
+  if (barSong && q.get('sectie')) scrollTo(q.get('sectie')!);
   if (barSong && q.has('oefen')) {
     const sec = q.get('oefen') ?? '';
     openBar(sec);
@@ -705,25 +720,29 @@ async function barDone() {
 
 const CSS = `
 #vPrac{overflow:auto;width:100%}
-.prwrap{padding:14px 18px 40px;max-width:980px;width:100%;display:grid;gap:12px;align-content:start}
+.prwrap{padding:14px 18px 40px;max-width:920px;width:100%;margin-inline:auto;display:grid;gap:14px;align-content:start}
+#prLijst{display:grid;gap:14px;align-content:start}#prLijst>p.small{margin:0}
 .prhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .prgig{display:flex;gap:8px;align-items:center;margin:0;background:color-mix(in srgb,var(--acc) 10%,var(--card));border-radius:10px;padding:8px 10px}
 .prgig .ic{color:var(--acc);flex:none}
-.prq{list-style:none;margin:0;padding:0;display:grid;gap:5px}
-.prq li{display:flex;gap:6px;align-items:center}
-.prq-a{flex:1;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:inherit;text-decoration:none}
-.prq-a:hover{border-color:var(--mut)}
+.prq{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.prq li{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 6px}
+.prq li:hover{border-color:var(--mut)}
+.prq-a{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:4px 2px;color:inherit;text-decoration:none}
+.prq-a:hover b{text-decoration:underline}
 .prq-a .t{flex:1;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.prq-a .t .small{flex-basis:100%}
-.pradd{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pradd input{flex:1 1 200px;min-width:0}
-.prq li.fresh .prq-a{border-color:var(--acc)}.prq li.ticking{opacity:.4}
+.pradd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}.pradd input{flex:1 1 200px;min-width:0}
+.prq li.fresh{border-color:var(--acc)}.prq li.ticking{opacity:.4}
 .prtick{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;padding:0}
 .prtick .ic{opacity:.25}.prtick:hover .ic,.prtick:focus-visible .ic{opacity:1;color:#2f9e44}
-.prbtns{display:inline-flex;gap:3px;flex:none}.prbtns .armed,.prlog .armed{color:var(--acc);border-color:var(--acc)}
+.prbtns{display:inline-flex;gap:2px;flex:none}.prbtns button{background:transparent;border-color:transparent}.prbtns button:hover:not(:disabled){border-color:var(--line);background:var(--bg)}
+@media(max-width:700px){.prq li{flex-wrap:wrap;row-gap:2px}.prq-a{flex:1 1 0}.prbtns{flex:1 0 100%;width:auto;box-sizing:border-box;justify-content:flex-end;border-top:1px solid var(--line);padding-top:4px}}
+#prLijst,.prq,.prq li{min-width:0}.prwrap{box-sizing:border-box}.prbtns .armed,.prlog .armed{color:var(--acc);border-color:var(--acc)}
 .prnote:empty{display:none}.prnote-in{flex:1;min-width:0}
 .prcue{font-size:12px;color:var(--acc);display:inline-flex;align-items:center;gap:3px}.prcue .ic{width:13px;height:13px}
 #prDone summary{cursor:pointer;font-weight:600;margin-bottom:6px}.prlog .sp{flex:1}
 .prsec{font-size:12px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 6px}
-.prlog{list-style:none;padding:0;margin:0;display:grid;gap:3px;font-size:14px}.prlog li{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.prlog{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px;font-size:14px}.prlog li{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
 .prlog a{color:inherit;font-weight:600}
 .prch{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
 .prch li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 10px}
@@ -754,6 +773,6 @@ const CSS = `
 #prBar .lbl{font-weight:600;display:inline-flex;align-items:center;gap:4px}#prBar select,#prBar input{min-height:34px}#prBar input{width:min(190px,40vw)}
 #prBar .prnext{color:var(--sup);font-weight:600;display:inline-flex;align-items:center;gap:2px;text-decoration:none}
 .song{position:relative}
-@media (max-width:700px){.prwrap{padding:10px 8px 30px}.prq li{flex-wrap:wrap}.prq .prq-a{flex:1 1 calc(100% - 48px)}.prbtns{margin-left:42px}.prpair .dg{width:44px}#prBar{bottom:6px}
+@media (max-width:700px){.prwrap{padding:10px 8px 30px}.prpair .dg{width:44px}#prBar{bottom:6px}
   .prdrill{padding:8px;gap:6px}.prctl{gap:6px}.prctl select{flex:1 1 140px;min-width:0}.prgo .pri,.prgo #prStop{flex:1;min-height:48px}}
 `;

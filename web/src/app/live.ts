@@ -1,15 +1,23 @@
-// Live channel: one EventSource per page while it is visible. The server pings
+// Live channel: one EventSource per page while it is visible (and, with this
+// device's notifications on, while hidden too: notify.ts). The server pings
 // "changed" after every successful write by someone else in the band, so open
 // pages refresh at once instead of on their next poll; it also carries presence
 // and relayed ephemeral events (the ink pointer). Polling stays as the fallback.
+//
+// Presence detail: each page tells the band its path and what it is doing
+// (setDoing: editing, playing along, recording, listening), unless the person
+// switched that off under Ik → Privacy. The server relays only the path; this
+// side names it from what the viewer may open (titleFor), so a private
+// recording shows as "Opnames" and nothing else.
 
-import { $, app, esc, on, api, clientId, here as path, bp } from './core.ts';
+import { $, app, esc, on, api, clientId, here as path, bp, menu, nav, type CtxItem } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
+import { spotOf, presenceLine, goTarget, DOING_ORDER, type Spot } from './presencepure.ts';
 
 export interface LiveEvent {
   type: 'changed' | 'presence' | 'relay' | 'job';
   topic?: string; path?: string; by?: string; member?: number; client?: string;
-  data?: any; here?: { client: string; member: number; name: string; where?: string }[];
+  data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string }[];
 }
 
 let es: EventSource | null = null;
@@ -21,6 +29,9 @@ export const onPresence = (f: () => void) => { presenceSubs.push(f) };
 
 /** Listen to events from others (own echoes are dropped). */
 export const onLive = (f: (e: LiveEvent) => void) => { subs.push(f) };
+const openSubs: Array<() => void> = [];
+/** Called each time the stream (re)connects, e.g. after a server restart. */
+export const onLiveOpen = (f: () => void) => { openSubs.push(f) };
 /** Who else has the app open, per page. */
 export const presence = () => here;
 
@@ -31,14 +42,26 @@ async function loadMembers() {
   if (r.ok) { rememberAvatars(r.j); drawPresence() }
 }
 
+// A hidden page closes its stream, unless this device wants notifications
+// (notify.ts): then it stays connected as "bg", which the band does not see.
+let wantBackground: () => boolean = () => false;
+export const keepInBackground = (f: () => boolean) => { wantBackground = f };
+/** Reconnect now (notifications switched on or off while hidden). */
+export const reopenLive = () => { if (document.hidden) { if (wantBackground()) open(); else close() } };
+// A page being left (or put in the back/forward cache) opens nothing more:
+// the hidden-for-notifications rule must not start a stream while unloading.
+let leaving = false;
 function open() {
   close();
-  if (!app.me || document.hidden || typeof EventSource === 'undefined') return;
+  if (leaving || !app.me || typeof EventSource === 'undefined' || document.hidden && !wantBackground()) return;
   loadMembers();
-  es = new EventSource(bp(`/api/live?client=${clientId}&where=${encodeURIComponent(path())}`));
+  es = new EventSource(bp(`/api/live?client=${clientId}${document.hidden ? '&bg=1' : app.me.hide_where ? '' : `&where=${encodeURIComponent(path())}`}`));
+  sentKey = ''; if (doingNow()) sendWhere(); // a reconnect while recording or editing
+  es.onopen = () => { for (const f of openSubs) f() };
   es.onmessage = m => {
     let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
     if (e.type === 'presence') { here = e.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
+    if (e.type === 'changed' && e.topic && TOPIC_KIND[e.topic]) forget(TOPIC_KIND[e.topic]);
     if (e.client === clientId) return;
     if (e.type === 'changed' && e.topic === 'members') loadMembers();
     for (const f of subs) f(e);
@@ -52,32 +75,110 @@ export function relay(data: unknown) {
   fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: JSON.stringify({ data }) }).catch(() => { /* offline */ });
 }
 
-let whereT = 0;
+// ---------- what this page is doing ----------
+const doing = new Set<string>();
+const doingNow = () => DOING_ORDER.find(k => doing.has(k)) ?? '';
+/** This page starts or stops an activity the band may see (edit, play, record, listen). */
+export function setDoing(kind: 'edit' | 'play' | 'record' | 'listen', on: boolean) {
+  if (doing.has(kind) === on) return;
+  const before = doingNow();
+  if (on) doing.add(kind); else doing.delete(kind);
+  if (doingNow() !== before) sendWhere();
+}
+
+let whereT = 0, sentKey = '';
 function sendWhere() {
   clearTimeout(whereT);
   whereT = window.setTimeout(() => {
-    if (!es || !app.me) return;
-    fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: JSON.stringify({ where: path() }) }).catch(() => {});
+    if (!es || !app.me || app.me.hide_where) return; // switched off: the page says nothing
+    const body = { where: path(), doing: doingNow() }, key = JSON.stringify(body);
+    if (key === sentKey) return;
+    sentKey = key;
+    fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: key }).catch(() => { sentKey = '' });
   }, 400);
 }
+
+/** Ik → Privacy changed: send where this page is again (or stop sending). */
+export function whereChanged() { open() } // reconnects with or without ?where=
+
+// ---------- naming a bandmate's page, from what this viewer may open ----------
+// Per item: the title, null when the viewer can't open it (or it's gone), or
+// missing while the lookup runs. Only GETs the viewer could make themselves.
+const TOPIC_KIND: Record<string, Spot['kind']> = { songs: 'song', setlists: 'set', recordings: 'rec' };
+const titles = new Map<string, { t: string | null; at: number }>();
+const looking = new Set<string>();
+const TTL = 5 * 60_000;
+function forget(kind: Spot['kind']) { for (const k of [...titles.keys()]) if (k.startsWith(kind + ':')) titles.delete(k) }
+async function lookup(kind: NonNullable<Spot['kind']>, id: number): Promise<string | null | undefined> {
+  const one = async <T,>(url: string, f: (j: T) => string | undefined) => { const r = await api<T>('GET', url, undefined, true); return r.ok ? f(r.j) || null : r.status === 403 || r.status === 404 ? null : undefined };
+  const list = async <T extends { id: number },>(url: string, f: (x: T) => string, pick: (j: any) => T[] = j => j) => one<any>(url, j => { const x = (pick(j) ?? []).find((x: T) => x.id === id); return x ? f(x) : '' });
+  switch (kind) {
+    case 'song': return one<{ title?: string }>(`/api/songs/${id}`, j => j.title || 'Naamloos');
+    case 'set': return one<{ name?: string }>(`/api/setlists/${id}`, j => j.name || 'Naamloos');
+    case 'rec': return one<{ name?: string }>(`/api/recordings/${id}`, j => j.name || 'Naamloos');
+    case 'conv': return list<{ id: number; title: string }>('/api/convs?kind=channel', x => x.title); // the band's channels this viewer is in
+    case 'plein': return list<{ id: number; title: string }>('/api/pleinen', x => x.title, j => j.pleinen);
+    case 'space': return list<{ id: number; name: string }>('/api/spaces', x => x.name);
+  }
+}
+/** The title of what where points at for this viewer: string, null (not theirs to see), undefined (still looking). */
+function titleFor(where?: string): string | null | undefined {
+  const s = spotOf(where);
+  if (!s?.kind || !s.id || !app.me || app.me.tier === 'aanhang' || app.me.tier === 'wacht') return null;
+  const k = `${s.kind}:${s.id}`, c = titles.get(k);
+  if (c && Date.now() - c.at < TTL) return c.t;
+  if (!looking.has(k)) {
+    looking.add(k);
+    lookup(s.kind, s.id).then(t => { if (t !== undefined) titles.set(k, { t, at: Date.now() }) }).catch(() => {}).finally(() => { looking.delete(k); drawPresence() });
+  }
+  return c?.t;
+}
+
+interface Other { id: number; name: string; where?: string; doing?: string; same: boolean }
+/** One line per other member (several pages count once: the busiest one, else the one on this page). */
+export function others(): Other[] {
+  const out = new Map<number, Other>();
+  const rank = (o: { doing?: string; where?: string; same: boolean }) => (o.doing ? 4 - DOING_ORDER.indexOf(o.doing) + 10 : 0) + (o.same ? 2 : 0) + (o.where ? 1 : 0);
+  for (const h of here) {
+    if (h.client === clientId || h.member === app.me?.id) continue; // yourself on another tab/device is not company
+    const o: Other = { id: h.member, name: h.name, where: h.where, doing: h.doing, same: !!h.where && h.where === path() };
+    const had = out.get(h.member);
+    if (!had || rank(o) > rank(had)) out.set(h.member, o);
+  }
+  return [...out.values()];
+}
+/** Who of the band edits the song at path p right now (the editor's "Anna bewerkt dit liedje ook"). */
+export const editingHere = (p: string) => others().filter(o => o.doing === 'edit' && o.where === p).map(o => o.name);
+
+const lineOf = (o: Other) => presenceLine(o.name, o.where, o.doing, titleFor(o.where));
 
 function drawPresence() {
   const el = document.getElementById('here');
   if (!el) return;
-  // One dot per other member (several devices count once); never yourself.
-  const others = new Map<number, { id: number; name: string; where: Set<string> }>();
-  for (const h of here) {
-    if (h.client === clientId || h.member === app.me?.id) continue; // yourself on another tab/device is not company
-    const o = others.get(h.member) ?? { id: h.member, name: h.name, where: new Set() };
-    if (h.where) o.where.add(h.where);
-    others.set(h.member, o);
-  }
-  el.hidden = !others.size;
-  el.innerHTML = [...others.values()].map(o => {
-    const same = o.where.has(path());
-    return `<span class="hdot${same ? ' same' : ''}" data-tip="${esc(o.name)}${same ? ' kijkt mee op deze pagina' : ' heeft Akkoord open'}">${avatar(o, 24)}</span>`;
+  const list = others();
+  el.hidden = !list.length;
+  el.innerHTML = list.map(o => {
+    const tip = lineOf(o) + (o.same ? ' (op deze pagina)' : '');
+    return `<button type="button" class="hdot${o.same ? ' same' : ''}" data-member="${o.id}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="menu">${avatar(o, 24)}</button>`;
   }).join('');
 }
+
+/** The dots' popover: everyone with their line, and Ga erheen where this viewer may go. */
+function openHere(anchor: HTMLElement) {
+  const list = others();
+  if (!list.length) return;
+  const items: CtxItem[] = [{ label: 'Nu in Akkoord' }, ...list.map(o => {
+    const t = titleFor(o.where), to = goTarget(o.where, t);
+    const it: CtxItem = { label: lineOf(o), lead: avatar(o, 20) };
+    if (to && to !== path()) Object.assign(it, { hint: 'Ga erheen', run: () => nav(to) });
+    else if (o.same) it.hint = 'Op deze pagina';
+    return it;
+  })];
+  menu(anchor, items, 'Wie er nu in Akkoord is', 'end');
+}
+
+// Another page: editing was about the last one (audio keeps playing across pages).
+function moved() { doing.delete('edit'); sendWhere(); drawPresence() }
 
 export function initLive() {
   on('me', open);
@@ -85,10 +186,13 @@ export function initLive() {
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {
     const orig = history[k].bind(history);
-    history[k] = (...a: Parameters<History['pushState']>) => { const p = path(); orig(...a); if (path() !== p) { sendWhere(); drawPresence() } };
+    history[k] = (...a: Parameters<History['pushState']>) => { const p = path(); orig(...a); if (path() !== p) moved() };
   }
-  addEventListener('popstate', () => { sendWhere(); drawPresence() });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) close(); else open() });
+  addEventListener('popstate', moved);
+  document.addEventListener('visibilitychange', () => { if (leaving) return; if (document.hidden && !wantBackground()) close(); else open() });
+  addEventListener('pagehide', () => { leaving = true; close() });
+  addEventListener('pageshow', e => { if (leaving || e.persisted) { leaving = false; open() } });
   addEventListener('online', open);
   $('here').hidden = true;
+  $('here').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.hdot'); if (b) openHere(b) });
 }

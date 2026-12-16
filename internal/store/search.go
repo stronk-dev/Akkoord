@@ -132,7 +132,7 @@ var statusNL = map[string]string{"suggestie": "Suggestie", "uitzoeken": "Uitzoek
 func (s *Store) searchSongs(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.key, s.status, s.archived_at IS NOT NULL, coalesce(r.body, '')
 		FROM songs s LEFT JOIN revisions r ON r.id = s.head_revision_id
-		WHERE s.workspace_id = ? AND s.deleted_at IS NULL
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL
 		  AND (lower(s.title) LIKE ?2 ESCAPE '\' OR lower(s.artist) LIKE ?2 ESCAPE '\' OR lower(s.key) = lower(?3) OR lower(coalesce(r.body, '')) LIKE ?2 ESCAPE '\')
 		ORDER BY lower(s.title) LIKE ?2 ESCAPE '\' DESC, s.archived_at IS NOT NULL, s.title COLLATE NOCASE LIMIT ?4`, ws, likeArg(q), q, SearchLimit)
 	if err != nil {
@@ -180,7 +180,7 @@ func joinFacts(fs ...string) string {
 
 // songTitles maps the band's song ids to titles.
 func (s *Store) songTitles(ctx context.Context, ws int64) (map[int64]string, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, title FROM songs WHERE workspace_id = ? AND deleted_at IS NULL`, ws)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, title FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND version_of IS NULL`, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) 
 		}
 		h.Sub = joinFacts(day, start)
 		if len(day) >= 7 {
-			h.Href = "/planner/" + day[:7]
+			h.Href = "/planner/" + day[:7] + "?event=" + strconv.FormatInt(h.ID, 10)
 		}
 		if contains(note, q) && !contains(place, q) {
 			h.Hit = "notitie: " + snippet(note, q)
@@ -302,7 +302,7 @@ func (s *Store) searchGigs(ctx context.Context, ws int64, m Member, q string) ([
 		if start == "" {
 			start = part
 		}
-		h.Kind, h.Title, h.Sub, h.Href = "event", joinFacts(eventKindNL["optreden"], place), joinFacts(day, start), "/agenda"
+		h.Kind, h.Title, h.Sub, h.Href = "event", joinFacts(eventKindNL["optreden"], place), joinFacts(day, start), "/agenda?event="+strconv.FormatInt(h.ID, 10)+"&dag="+day
 		out = append(out, h)
 	}
 	return out, rows.Err()
@@ -538,7 +538,7 @@ func (s *Store) searchCollecties(ctx context.Context, ws int64, m Member, q stri
 		if err := rows.Scan(&h.ID, &h.Title, &mine); err != nil {
 			return nil, err
 		}
-		h.Kind, h.Href = "collectie", "/grepen"
+		h.Kind, h.Href = "collectie", "/grepen?collectie="+strconv.FormatInt(h.ID, 10)
 		h.Sub = map[bool]string{true: "persoonlijk", false: "van de band"}[mine]
 		out = append(out, h)
 	}

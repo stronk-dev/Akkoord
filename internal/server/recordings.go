@@ -111,6 +111,7 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/recordings/{id}/publish", s.auth(s.recEnabled(s.publishTakes)))
 	mux.Handle("PUT /api/recordings/{id}/keep", s.auth(s.recEnabled(s.keepRecording)))
 	mux.Handle("PUT /api/recordings/{id}/aanhang", s.auth(s.recEnabled(s.setRecAanhang)))
+	s.trackRoutes(mux)
 }
 
 func (s *server) recEnabled(h http.HandlerFunc) http.HandlerFunc {
@@ -160,16 +161,19 @@ func sniffAudio(b []byte) (ext, mime string) {
 // ---------- validation ----------
 
 type recChapter struct {
-	ID    string    `json:"id,omitempty"` // stable across edits (favourite takes point at it); assigned here
-	Start float64   `json:"start"`
-	End   float64   `json:"end"`
-	Title string    `json:"title"`
-	Song  int64     `json:"song,omitempty"`
-	Item  *int      `json:"item,omitempty"` // setlist item index
-	Marks []recMark `json:"marks,omitempty"`
-	Gain  float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
-	Omit  bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
-	Keep  bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
+	ID    string  `json:"id,omitempty"` // stable across edits (favourite takes point at it); assigned here
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+	Title string  `json:"title"`
+	Song  int64   `json:"song,omitempty"`
+	// Version: the song version this chapter is (migration 0049). A newly
+	// linked chapter gets the Bandversie of that moment; it can be changed.
+	Version int64     `json:"version,omitempty"`
+	Item    *int      `json:"item,omitempty"` // setlist item index
+	Marks   []recMark `json:"marks,omitempty"`
+	Gain    float64   `json:"gain,omitempty"` // dB, -24..+12: playback and server renders apply it
+	Omit    bool      `json:"omit,omitempty"` // left out when publishing the selection (takes)
+	Keep    bool      `json:"keep,omitempty"` // "Bewaard": a keeper take
 }
 
 // recMark is a named point inside a chapter ("solo begint", "fout").
@@ -227,6 +231,16 @@ type recReq struct {
 	Cuts     []recSpan    `json:"cuts"`     // create with parent: what was cut out
 	TakeOf   int64        `json:"take_of"`  // create: a take of this recording's chapter at rev, rendered in the browser
 	Chapter  string       `json:"chapter"`  // create with take_of
+	// create: what it is (migration 0040, tracks.go); absent: a session.
+	Kind      string `json:"kind"`
+	Song      int64  `json:"song"`
+	StemGroup string `json:"stem_group"`
+	StemLabel string `json:"stem_label"`
+	OwnWork   bool   `json:"own_work"`
+	Version   int64  `json:"version"` // the song version (migration 0049)
+	// create: a session started now in the browser, its local wall-clock time
+	// ("2006-01-02T15:04"); without an event it joins tonight's (startedNight).
+	Started string `json:"started"`
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -389,7 +403,7 @@ func (q *recReq) edit(songs map[int64]bool) (store.Recording, string) {
 			marks = append(marks, recMark{T: roundMS(min(max(mk.T, c.Start), c.End)), Label: label})
 		}
 		slices.SortStableFunc(marks, func(a, b recMark) int { return cmp.Compare(a.T, b.T) })
-		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Item: c.Item, Marks: marks,
+		chs[i] = recChapter{ID: c.ID, Start: roundMS(c.Start), End: roundMS(c.End), Title: cleanName(c.Title, 120), Song: c.Song, Version: c.Version, Item: c.Item, Marks: marks,
 			Gain: math.Round(c.Gain*10) / 10, Omit: c.Omit, Keep: c.Keep}
 	}
 	sks := make([]recSpan, len(q.Skips))
@@ -487,6 +501,8 @@ type recView struct {
 	SourceRef *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
 	ReadOnly  bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
 	Disk      int64        `json:"disk,omitempty"`
+	Hub       bool         `json:"hub,omitempty"`       // a take the band put in the hub (pleinen.go): plein cards may carry it
+	BandPage  string       `json:"band_page,omitempty"` // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
 }
 
 // takeRef names a take or a take's source.
@@ -511,6 +527,14 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		}
 	}
 	v.Disk = s.diskUse(rec)
+	v.Hub = rec.Take && store.Full(m.Tier) && s.st.IsHubTake(r.Context(), m.Workspace.ID, rec.ID)
+	if rec.Take && rec.Published() && store.Full(m.Tier) {
+		if pinned, public, own := s.st.TakeMarks(r.Context(), m.Workspace.ID, rec.ID); public && own {
+			v.BandPage = "public"
+		} else if pinned {
+			v.BandPage = "bands"
+		}
+	}
 	v.ReadOnly = !s.mayEditTake(r.Context(), rec, m.ID)
 	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {
 		if src, err := s.st.Recording(r.Context(), m.Workspace.ID, rec.Source); err == nil && src.Uploader == m.ID && src.Parent == 0 {
@@ -583,6 +607,12 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		rec, msg = q.meta()
+		if msg == "" {
+			msg = s.startedNight(r, &q, &rec)
+		}
+		if msg == "" {
+			msg = s.applyTrack(r.Context(), member(r).Workspace.ID, &rec, q.Kind, q.Song, q.Version, q.StemGroup, q.StemLabel, q.OwnWork)
+		}
 	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
@@ -619,6 +649,26 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, rec)
+}
+
+// startedNight puts a session recorded in the browser right now, without an
+// event of its own, on tonight's planner event (store.PickEvent), or else on
+// the session day (until 04:00 the evening before). An upload of a file, or a
+// recording whose event was picked by hand, keeps what it says.
+func (s *server) startedNight(r *http.Request, q *recReq, rec *store.Recording) string {
+	if q.Started == "" || q.Event != 0 || (q.Kind != "" && q.Kind != store.KindSession) {
+		return ""
+	}
+	now, err := time.Parse("2006-01-02T15:04", q.Started)
+	if err != nil {
+		return "started must be YYYY-MM-DDTHH:MM"
+	}
+	rec.Day = store.SessionDay(now)
+	ev, ok, err := s.st.EventAt(r.Context(), member(r).Workspace.ID, now)
+	if err == nil && ok {
+		rec.Day, rec.Part, rec.Event = ev.Day, ev.Part, ev.ID
+	}
+	return ""
 }
 
 // purgeAbandoned drops uploads nobody continued for a week.
@@ -940,6 +990,12 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, msg := q.edit(songs)
+	if msg == "" {
+		if rec.Chapters, err = s.tagChapters(r.Context(), m.Workspace.ID, rec.Chapters, old.Chapters); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
 	lv, msg2 := q.levels()
 	if msg == "" {
 		msg = msg2
@@ -949,6 +1005,9 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.ID = id
+	if old.Loose() {
+		rec = keepTrack(old, rec)
+	}
 	if !s.mayEditTake(r.Context(), old, m.ID) {
 		// Someone else's take: only its markers change; everything else stays
 		// as its uploader left it (levels included).

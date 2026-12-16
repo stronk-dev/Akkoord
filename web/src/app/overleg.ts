@@ -9,6 +9,7 @@
 
 import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav } from './core.ts';
 import { icon } from './icons.ts';
+import { shownVersion, versionList } from './versions.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
 import { avatar } from './avatar.ts';
@@ -30,7 +31,7 @@ interface Ev { id: number; day: string; kind: string }
 type Pane =
   | { kind: 'song'; song: SongDoc; threads: Thread[] }
   | { kind: 'thread'; thread: Thread; song: SongDoc | null; back: number | null }
-  | { kind: 'new'; type: Kind; song: SongDoc | null; back: number | null };
+  | { kind: 'new'; type: Kind; song: SongDoc | null; back: number | null; target?: {value:string; label:string} };
 
 let counts: Record<string, Talk> = {};
 let unreadAll = 0; // threads with something unread, band-wide
@@ -40,7 +41,7 @@ let promoting = 0, renaming = false;
 let view: ConvView | null = null; // the thread's conversation
 let all: Counts | null = null;
 const countSubs: Array<(c: Counts) => void> = [];
-export interface Counts { songs: Record<string, Talk>; unread: number; channels: Record<string, number>; spaces: Record<string, number>; notices: number }
+export interface Counts { songs: Record<string, Talk>; unread: number; topics: number; channels: Record<string, number>; spaces: Record<string, number>; directs?: Record<string, number>; notices: number }
 /** talkview.ts hook: called with every fresh count. */
 export const onCounts = (f: (c: Counts) => void) => { countSubs.push(f); if (all) f(all) };
 let pending = false; // a live update waits until nobody is typing
@@ -61,7 +62,7 @@ async function refreshCounts() {
   const r = await api<Counts>('GET', '/api/convs/counts', undefined, true);
   if (!r.ok) return;
   all = r.j;
-  counts = r.j.songs; unreadAll = r.j.unread + Object.values(r.j.channels ?? {}).filter(Boolean).length + Object.values(r.j.spaces ?? {}).filter(Boolean).length;
+  counts = r.j.songs; unreadAll = r.j.topics + Object.values(r.j.channels ?? {}).filter(Boolean).length + Object.values(r.j.spaces ?? {}).filter(Boolean).length + Object.values(r.j.directs ?? {}).filter(Boolean).length;
   drawBadges();
   for (const f of countSubs) f(r.j);
 }
@@ -102,7 +103,7 @@ function rowHtml(t: Thread, withSong: boolean) {
   const tally = st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
   return `<li><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
     <span class="tki">${icon(kindIcon(t.kind, !!t.recording))}</span>
-    <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>
+    <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="Over de versie ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
@@ -111,9 +112,9 @@ function rowHtml(t: Thread, withSong: boolean) {
 }
 
 function newButtons(song: SongDoc | null) {
-  const b = [`<button class="sm" data-new="topic">${icon('plus')} Onderwerp</button>`];
-  if (!song || song.status === 'suggestie' || song.archived_at) b.push(`<button class="sm" data-new="add" data-tip="De band stemt of dit nummer erbij komt">${icon('plus')} Voorstel: ${song ? 'erbij' : 'nieuw liedje'}</button>`);
-  if (!song || !song.archived_at) b.push(`<button class="sm" data-new="drop" data-tip="De band stemt of dit nummer uit het repertoire gaat">${icon('x')} Voorstel: ${song ? 'eruit' : 'liedje eruit'}</button>`);
+  const b = [`<button class="sm pri" data-new="topic">${icon('plus')} Nieuw onderwerp</button>`];
+  if (!song || song.status === 'suggestie' || song.archived_at) b.push(`<button class="sm" data-new="add" data-tip="De band stemt of dit nummer erbij komt">${song ? 'Voorstel: liedje erbij' : 'Liedje voorstellen'}</button>`);
+  if (!song || !song.archived_at) b.push(`<button class="sm" data-new="drop" data-tip="De band stemt of dit nummer uit het repertoire gaat">Voorstel: liedje eruit</button>`);
   return `<div class="row tknewrow">${b.join('')}</div>`;
 }
 
@@ -165,7 +166,7 @@ function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
     <div class="small tkkind">${icon(kindIcon(t.kind))} ${KIND_LABEL[t.kind]}</div>
     ${renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="Onderwerp"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="noren">Annuleren</button></form>`
       : `<h3 class="tkh">${esc(t.title)} <button class="sm" data-a="rename" aria-label="Onderwerp wijzigen" data-tip="Onderwerp wijzigen (mag iedereen)">${icon('pencil')}</button></h3>`}
-    ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${a.href}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
+    ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${esc(a.href)}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
     <p class="small">Gestart door ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}</p>
     ${t.kind !== 'topic' ? proposalHtml(t) : ''}
     <div class="tkconv"></div>
@@ -180,9 +181,11 @@ function newHtml(p: Extract<Pane, { kind: 'new' }>) {
   const actions = `<div class="row"><button class="pri">${p.type === 'topic' ? 'Starten' : 'Voorstel doen'}</button><button type="button" data-a="cancel">Annuleren</button></div>`;
   const opts = (xs: { v: string; l: string }[], label: string) => xs.length ? `<optgroup label="${label}">${xs.map(x => `<option value="${x.v}">${esc(x.l)}</option>`).join('')}</optgroup>` : '';
   if (p.type === 'topic') {
-    const over = song
+    const over = p.target
+      ? `<p class="small">Over ${esc(p.target.label)}</p><input type="hidden" name="anchor" value="${esc(p.target.value)}">`
+      : song
       ? `<label>Over <select name="section"><option value="">Hele liedje</option>${sectionNames(song.body).map(s => `<option>${esc(s)}</option>`).join('')}</select></label>`
-      : `<label>Over <select name="anchor"><option value="">De hele band</option>${opts(pk.songs.map(s => ({ v: 's' + s.id, l: s.title || 'Naamloos' })), 'Liedje')}${opts(pk.setlists.map(s => ({ v: 'l' + s.id, l: s.name })), 'Setlijst')}${opts(pk.events.map(e => ({ v: 'e' + e.id, l: 'Repetitie ' + dayLabel(e.day) })), 'Repetitie')}</select></label>`;
+      : `<label>Over <select name="anchor"><option value="">De hele band</option>${opts(pk.songs.map(s => ({ v: 's' + s.id, l: s.title || 'Naamloos' })), 'Liedje')}${opts(pk.setlists.map(s => ({ v: 'l' + s.id, l: s.name })), 'Setlijst')}${opts(pk.events.map(e => ({ v: 'e' + e.id, l: (e.kind === 'optreden' ? 'Optreden ' : 'Repetitie ') + dayLabel(e.day) })), 'Afspraak')}</select></label>`;
     return `<form class="tkform tknew" data-type="topic">${back}<h3>Nieuw onderwerp${song ? ` over ${esc(song.title)}` : ''}</h3>
       <label>Onderwerp <input name="title" maxlength="120" required placeholder="bv. Intro tempo, Wie zingt het tweede couplet"></label>
       ${over}
@@ -261,7 +264,7 @@ async function loadPicks() {
   const from = new Date(Date.now() - 30 * 864e5), to = new Date(Date.now() + 120 * 864e5);
   const [s, l, p] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
     api<{ events: Ev[] }>('GET', `/api/planner?from=${isoLocal(from)}&to=${isoLocal(to)}`)]);
-  picks = { songs: s.ok ? s.j : [], setlists: l.ok ? l.j : [], events: p.ok ? (p.j.events ?? []).filter(e => e.kind === 'repetitie') : [] };
+  picks = { songs: s.ok ? s.j : [], setlists: l.ok ? l.j : [], events: p.ok ? (p.j.events ?? []).filter(e => e.kind === 'repetitie' || e.kind === 'optreden') : [] };
 }
 
 function openInspector() {
@@ -291,10 +294,27 @@ export async function openThread(id: number, back: number | null = null) {
   if (st === 200) { draw(true); refreshCounts(); drawBand() }
   else b.innerHTML = `<p class="small">${st === 404 ? 'Dit onderwerp bestaat niet (meer).' : 'Laden lukte niet.'}</p>`;
 }
-async function openNew(type: Kind, song: SongDoc | null, back: number | null) {
+/** Read and start topics without losing the originating set or date. */
+export async function discuss(kind: 'event' | 'setlist', id: number, label: string) {
+  const box = openInspector(), loading = box.firstElementChild!;
+  const result = await api<Thread[]>('GET', `/api/convs?kind=topic&${kind}=${id}`);
+  if (!loading.isConnected) return;
+  if (!result.ok) { box.textContent = 'Gesprekken laden lukte niet.'; return }
+  box.innerHTML = `<section class="tk"><h3>${esc(label)}</h3>
+    <p class="small">Overleg met de band</p>
+    <ul class="tkl">${result.j.map(t => rowHtml(t, false)).join('')}</ul>
+    <button class="pri" data-topic>${icon('plus')} Nieuw onderwerp</button></section>`;
+  box.onclick = e => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    if (b.dataset.open) void openThread(+b.dataset.open);
+    if (b.hasAttribute('data-topic')) void openNew('topic', null, null, {value:(kind === 'event' ? 'e' : 'l') + id, label});
+  };
+}
+async function openNew(type: Kind, song: SongDoc | null, back: number | null, target?: {value:string; label:string}) {
   if (!inspectorMine()) openInspector();
-  await loadPicks();
-  pane = { kind: 'new', type, song, back };
+  if (!target) await loadPicks();
+  pane = { kind: 'new', type, song, back, target };
   draw(true);
   document.querySelector<HTMLElement>('#inspB .tknew select[name=song]:not([required]),#inspB .tknew [name=title],#inspB .tknew select')?.focus();
 }
@@ -353,7 +373,12 @@ async function onSubmit(e: SubmitEvent) {
   if (f.classList.contains('tknew') && p.kind === 'new') {
     const body: Record<string, unknown> = { kind: p.type, title: val('title'), text: val('text') };
     if (p.type === 'topic') {
-      if (p.song) { body.song = p.song.id; body.section = val('section') }
+      if (p.song) {
+        body.song = p.song.id; body.section = val('section');
+        // On a song with versions: about the version on screen (DESIGN §4b).
+        const v = shownVersion();
+        if (v && versionList()?.song === p.song.id) body.version = v.id;
+      }
       const an = val('anchor'), id = +an.slice(1);
       if (an[0] === 's') body.song = id; else if (an[0] === 'l') body.setlist = id; else if (an[0] === 'e') body.event = id;
     } else if (p.type === 'add') {
@@ -463,8 +488,7 @@ function drawBand() {
   if (!el?.isConnected) return;
   const shown = filterThreads(bandThreads, bandFilter), unread = bandThreads.filter(t => t.unread).length, open = bandThreads.filter(t => t.kind !== 'topic' && !t.closed_at).length;
   const chips: [Filter, string][] = [['', 'Alles'], ['voorstellen', `Voorstellen${open ? ` (${open} open)` : ''}`], ['ongelezen', `Ongelezen${unread ? ` (${unread})` : ''}`]];
-  el.innerHTML = `<h3>Overleg</h3>
-    <p class="small">Praat over van alles: een liedje, een setlijst, een repetitie of iets anders. Stemmen doe je alleen over een liedje erbij of eruit; uitvoeren doet iemand met één klik.</p>
+  el.innerHTML = `<p class="small">Begin een gesprek of laat de band stemmen over een wijziging in het repertoire.</p>
     ${newButtons(null)}
     <div class="chips">${chips.map(([k, l]) => `<button class="sm${bandFilter === k ? ' on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
     <ul class="tkl">${shown.map(t => rowHtml(t, true)).join('') || `<li class="small">${bandFilter ? 'Niets hier.' : 'Nog geen onderwerpen. Begin er een.'}</li>`}</ul>

@@ -89,5 +89,18 @@ try {
   await A.shot?.(process.env.SHOT_DIR ? process.env.SHOT_DIR + '/search-phone.png' : '/dev/null');
   await A.ev(`document.querySelector('#srch .sropt').click()`);
   check(await A.until(`return document.getElementById('srch').hidden&&location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/${alg}'`), 'phone: tapping a result opens it');
+  // Pages and settings: "pedaal" finds the pedal setting and lands on it.
+  await A.go('/liedjes');
+  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`);
+  await A.until(`return !document.getElementById('srch').hidden`);
+  await A.ev(typeQ('pedaal'));
+  check(await A.until(`const h=document.querySelector('#srch h3'),o=document.querySelector('#srch .sropt');return h?.textContent.includes('instellingen')&&o?.textContent.includes('Pedaal')&&o.textContent.includes('Dit apparaat')`), 'pages and settings: "pedaal" finds Ik → Instellingen → Pedaal first');
+  await A.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+  check(await A.until(`const b=document.querySelector('[data-ik=pedal]'),f=b?.closest('.field');return location.pathname.endsWith('/ik/instellingen')&&f&&f.classList.contains('plflash')&&(()=>{const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()`, 5000), 'Enter opens Instellingen, scrolled to Pedaal and highlighted');
+  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`);
+  await A.until(`return !document.getElementById('srch').hidden`);
+  await A.ev(typeQ('podiumlicht'));
+  check(await A.until(`const o=document.querySelector('#srch .sropt');return o?.textContent.includes('Podiumlicht')`), 'a setting from the settings list is found too (podiumlicht)');
+  await A.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   finish();
 } catch (e) { finish(e) }

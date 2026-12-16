@@ -29,7 +29,9 @@ import (
 // session source; not even by its uploader or a helper), nor a chapter of a
 // published take (the take itself is the card). Into a space only a published
 // take crosses, whole: never a source, a whole session or a chapter of one
-// (the space audio endpoint streams the whole file).
+// (the space audio endpoint streams the whole file). Of the loose recordings
+// (migration 0040) only own work (a home take or a stem with the eigen-werk
+// tick) crosses; another artist's track never does (mayShareTrack).
 
 type storedCard struct {
 	Kind    string `json:"kind"`
@@ -60,6 +62,10 @@ func shareableRec(rec store.Recording, chapter string, space bool) bool {
 		return false
 	}
 	if space {
+		if rec.Loose() {
+			// A home take or a stem with the eigen-werk tick, whole; never another artist's track (tracks.go).
+			return chapter == "" && mayShareTrack(rec, shareSpace)
+		}
 		return rec.Take && chapter == ""
 	}
 	return chapter == "" || !rec.Take
@@ -138,6 +144,9 @@ var partLabel = map[string]string{"middag": "middag", "avond": "avond"}
 
 // cards resolves the cards of messages in conversation c for the viewer.
 func (s *server) cards(r *http.Request, c store.Conv, ms []store.Message) {
+	if c.Scope == store.ScopePlein {
+		s.pleinPics(r, c, ms)
+	}
 	for i := range ms {
 		if len(ms[i].Card) == 0 || ms[i].Deleted {
 			continue
@@ -146,7 +155,9 @@ func (s *server) cards(r *http.Request, c store.Conv, ms []store.Message) {
 		if json.Unmarshal(ms[i].Card, &sc) != nil {
 			continue
 		}
-		if c.Scope == store.ScopeSpace {
+		if c.Scope == store.ScopePlein {
+			ms[i].CardOut = s.pleinCardOut(r, c, ms[i].ID, ms[i].Card)
+		} else if c.Scope == store.ScopeSpace {
 			ms[i].CardOut = s.spaceCard(r, c.Space, sc)
 		} else {
 			ms[i].CardOut = s.bandCard(r, c, sc)
@@ -311,7 +322,8 @@ func (s *server) sharedRecording(ctx context.Context, it store.SpaceItem) (store
 		return store.Recording{}, false
 	}
 	rec, err := s.st.Recording(ctx, it.Band, it.Ref)
-	if err != nil || rec.State == "uploading" || rec.Visibility != "band" || (it.Chapter != "" && !rec.Take) {
+	// A track whose kind or eigen-werk tick changed since stops streaming (tracks.go).
+	if err != nil || rec.State == "uploading" || rec.Visibility != "band" || (it.Chapter != "" && !rec.Take) || !mayShareTrack(rec, shareSpace) {
 		return store.Recording{}, false
 	}
 	return rec, true

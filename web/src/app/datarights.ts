@@ -1,0 +1,150 @@
+// Data rights and help (docs/META.md decisions, DESIGN §6.7): in Ik → Account
+// "Je gegevens" (Mijn gegevens downloaden, Account verwijderen) and "Hulp"
+// (Probleem melden, the policy pages). Probleem melden is also in the Ik
+// menu. A small in-memory ring keeps the page's last errors, which a report
+// may include when the person ticks it; the server redacts again.
+import { $, api, app, esc, toast, mascot } from './core.ts';
+import { icon } from './icons.ts';
+import { reauth } from './security.ts';
+import { clearOffline } from './offline.ts';
+
+// ---------- the error ring (memory only, never stored or sent unasked) ----------
+const ring: string[] = [];
+function keep(s: string) {
+  s = s.replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!s || ring[ring.length - 1] === s) return;
+  ring.push(s);
+  if (ring.length > 10) ring.shift();
+}
+addEventListener('error', e => keep(`${e.message || 'Error'}${e.filename ? ` (${e.filename.replace(location.origin, '')}:${e.lineno})` : ''}`));
+addEventListener('unhandledrejection', e => { const r = e.reason; keep(r instanceof Error ? `${r.name}: ${r.message}` : `Unhandled: ${String(r)}`) });
+/** The page's last errors, oldest first (for Probleem melden). */
+export const lastErrors = () => [...ring];
+
+/** The page path with the band and every id left out, as the report sends it. */
+export const redactedRoute = (p = location.pathname) => p.replace(/^\/b\/[a-z0-9-]+/, '/b/…').split('/').map(x => /\d/.test(x) || x.length > 24 ? '…' : x).join('/');
+/** Quoted text (lyrics, messages) and numbers out of an error line. */
+export const redactedError = (e: string) => e.replace(/"[^"]{12,}"|'[^']{12,}'|“[^”]{12,}”/g, '"…"').replace(/\/b\/[a-z0-9-]+/g, '/b/…').replace(/\?[^\s)]*/g, '').replace(/\d{2,}/g, '#');
+const screenSize = () => `${screen.width}×${screen.height}@${Math.round(devicePixelRatio * 100) / 100}x`;
+
+const POLICIES: [string, string][] = [['/privacy', 'Privacy'], ['/huisregels', 'Huisregels'], ['/cookies', 'Cookies']];
+/** "Privacy · Huisregels · Cookies" (server pages, readable signed out). */
+export const policyLinks = (cls = 'small') => `<span class="${cls} policyLinks">${POLICIES.map(([h, l]) => `<a href="${h}" target="_blank" rel="noopener">${l}</a>`).join(' · ')}</span>`;
+
+// ---------- Ik → Account ----------
+const html = () => `<h3 id="aDataH">Je gegevens</h3>
+  <div class="accountBox">
+    <b>${icon('download')} Mijn gegevens downloaden</b>
+    <span class="small">Eén zip met alles van jou: je account en apparaten (zonder geheimen), je bands en rollen, de versies van liedjes die jij opsloeg, je berichten, je beschikbaarheid, je eigen opnames en foto's (ook privé). Wat anderen maakten zit er niet in.</span>
+    <div class="row"><a class="btn" id="aExport" href="/api/account/export" download>${icon('download')} Downloaden</a></div>
+  </div>
+  <div class="accountBox">
+    <b>${icon('leave')} Account verwijderen</b>
+    <span class="small">Je kunt daarna niet meer inloggen: je passkeys, wachtwoord, herstelcode en apparaten gaan weg. Wat je voor je bands maakte blijft bij de band, onder je naam.</span>
+    <div class="row"><button id="aDelete">Account verwijderen…</button></div>
+  </div>
+  <h3>Hulp</h3>
+  <div class="accountBox">
+    <b>${icon('flag')} Probleem melden</b>
+    <span class="small">Gaat er iets mis? Je melding gaat naar de beheerder van deze server, niet naar internet. Songteksten gaan nooit mee.</span>
+    <div class="row"><button id="aProblem">Probleem melden…</button></div>
+    ${policyLinks()}
+  </div>`;
+
+/** Fill #aData (account.ts puts it on the page). */
+export function drawDataRights() {
+  const box = document.getElementById('aData');
+  if (!box || !app.me || box.dataset.drawn) return;
+  box.dataset.drawn = '1';
+  box.innerHTML = html();
+  $('aDelete').onclick = () => deleteAccount();
+  $('aProblem').onclick = () => reportProblem();
+}
+
+// ---------- Account verwijderen ----------
+interface LastLid { id: number; name: string; slug: string; others: number }
+
+async function deleteAccount() {
+  const r = await api<{ last_lid: LastLid[] }>('GET', '/api/account/delete');
+  if (!r.ok) { toast('Dat lukte niet. Controleer je verbinding.', 5000, 'shake'); return }
+  const last = r.j.last_lid;
+  const d = document.createElement('dialog');
+  d.className = 'dlg'; d.id = 'delDlg'; d.setAttribute('aria-labelledby', 'delH');
+  const lastHtml = last.length ? `<div class="msgbox" id="delLast" role="alert"><p>${icon('warn')} Je bent het laatste <b>lid</b> van ${last.map(b => `<b>${esc(b.name)}</b>`).join(', ')}.</p>
+      <p class="small">Een band heeft een lid nodig om te beheren. Maak eerst iemand anders lid onder Band → Leden${last.some(b => b.others) ? '' : ' (je bent er nu alleen)'}. Of laat de band alleen-lezen worden: wat er staat blijft leesbaar en te downloaden, maar niemand kan nog iets veranderen of uitnodigen tot het beheer hem weer openzet.</p>
+      <label class="small"><input type="checkbox" id="delOrphan"> Laat ${last.length === 1 ? 'deze band' : 'deze bands'} alleen-lezen worden</label></div>` : '';
+  d.innerHTML = `<form method="dialog"><h2 id="delH">${icon('leave')}<span>Account verwijderen</span></h2>
+    <p>Alles blijft, alleen je login gaat.</p>
+    <ul class="small" style="margin:0;padding-left:18px">
+      <li>Je passkeys, wachtwoord, herstelcode en apparaten worden verwijderd. Je bent overal uitgelogd en kunt niet meer inloggen.</li>
+      <li>Je bent geen lid meer van je bands. In de geschiedenis sta je als oud-lid.</li>
+      <li>Wat je maakte (liedjes, versies, berichten, opnames, foto's) blijft bij de band, onder je naam.</li>
+    </ul>
+    <p class="small"><a href="/api/account/export" download id="delExport">${icon('download')} Download je gegevens eerst</a>: daarna kan het niet meer.</p>
+    ${lastHtml}
+    <label class="dlgf"><span>Typ <b>verwijderen</b> om te bevestigen</span><input id="delWord" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></label>
+    <p class="small" id="delMsg" role="alert"></p>
+    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" id="delGo" disabled>Account verwijderen</button></div></form>`;
+  document.body.append(d);
+  const f = d.querySelector('form')!, word = $<HTMLInputElement>('delWord'), go = $<HTMLButtonElement>('delGo');
+  const orphan = d.querySelector<HTMLInputElement>('#delOrphan');
+  const ready = () => { go.disabled = word.value.trim().toLowerCase() !== 'verwijderen' || (!!orphan && !orphan.checked) };
+  word.oninput = ready; if (orphan) orphan.onchange = ready;
+  const end = () => { if (d.open) d.close(); d.remove() };
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  d.onclose = () => d.remove();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true;
+    const body = { confirm: word.value, orphan_ok: !!orphan?.checked };
+    let x = await api('POST', '/api/account/delete', body);
+    if (x.status === 403 && x.j?.reauth) { if (await reauth()) x = await api('POST', '/api/account/delete', body) }
+    if (!x.ok) {
+      go.disabled = false;
+      $('delMsg').textContent = x.status === 409 ? 'Je bent nog het laatste lid van een band. Vink aan dat die alleen-lezen mag worden, of maak eerst iemand anders lid.' : x.status === 403 ? 'Bevestig eerst dat jij het bent.' : 'Verwijderen lukte niet. Probeer het opnieuw.';
+      mascot('shake');
+      return;
+    }
+    end();
+    clearOffline();
+    try { localStorage.removeItem('akkoord.band') } catch { /* storage off */ }
+    sessionStorage.setItem('akkoord.hello', 'Je account is verwijderd. Wat je maakte blijft bij de band. Bedankt voor het samen spelen.');
+    location.assign('/liedjes');
+  };
+  d.showModal();
+  word.focus();
+}
+
+// ---------- Probleem melden ----------
+export async function reportProblem() {
+  if (!app.me) { toast('Log eerst in om een probleem te melden.'); return }
+  const errs = lastErrors().map(redactedError), route = redactedRoute(), size = screenSize();
+  const d = document.createElement('dialog');
+  d.className = 'dlg'; d.id = 'probDlg'; d.setAttribute('aria-labelledby', 'probH');
+  d.innerHTML = `<form method="dialog"><h2 id="probH">${icon('flag')}<span>Probleem melden</span></h2>
+    <p class="small">Je melding gaat naar de beheerder van deze server. Schrijf geen songteksten of berichten van anderen over.</p>
+    <label class="dlgf"><span>Wat ging er mis?</span><textarea id="probNote" rows="4" maxlength="2000" required placeholder="Wat deed je, wat verwachtte je, wat gebeurde er?"></textarea></label>
+    <p class="small">Gaat altijd mee: de pagina <code>${esc(route)}</code> (zonder band of nummers), de versie van Akkoord en je soort browser.</p>
+    <label class="small"><input type="checkbox" id="probScreen" checked> Schermgrootte meesturen (${esc(size)})</label>
+    <label class="small"><input type="checkbox" id="probErrs"${errs.length ? ' checked' : ' disabled'}> De laatste foutmeldingen meesturen (${errs.length})</label>
+    ${errs.length ? `<details class="small"><summary>Bekijk wat er meegaat</summary><pre style="white-space:pre-wrap;margin:4px 0">${esc(errs.join('\n'))}</pre></details>` : ''}
+    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" id="probSend">Versturen</button></div></form>`;
+  document.body.append(d);
+  const f = d.querySelector('form')!;
+  const end = () => { if (d.open) d.close(); d.remove() };
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  d.onclose = () => d.remove();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const note = $<HTMLTextAreaElement>('probNote').value.trim();
+    if (!note) return;
+    const r = await api('POST', '/api/problems', { note, route,
+      screen: $<HTMLInputElement>('probScreen').checked ? size : '', errors: $<HTMLInputElement>('probErrs').checked ? errs : [] });
+    if (!r.ok) { toast(r.status === 429 ? 'Je hebt vandaag al vijf meldingen gedaan. Morgen weer.' : 'Versturen lukte niet.', 6000, 'shake'); return }
+    end();
+    toast('Verstuurd naar de beheerder. Dank je!', 5000, 'nod');
+  };
+  d.showModal();
+  $('probNote').focus();
+}

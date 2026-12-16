@@ -87,7 +87,11 @@ func sheetOut(sh store.Sheet) map[string]any {
 	if b.Chords == nil {
 		b.Chords = []Grip{}
 	}
-	return map[string]any{"id": sh.ID, "name": sh.Name, "rev": sh.Rev, "chords": b.Chords, "updated_at": sh.UpdatedAt, "personal": sh.Owner != 0}
+	out := map[string]any{"id": sh.ID, "name": sh.Name, "rev": sh.Rev, "chords": b.Chords, "updated_at": sh.UpdatedAt, "personal": sh.Owner != 0}
+	if sh.SongRev != 0 { // a song's grips: the "grips" revision it made, on top of song_base
+		out["song_base"], out["song_rev"] = sh.SongBase, sh.SongRev
+	}
+	return out
 }
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -184,7 +188,7 @@ func (s *server) putSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	sh, err := s.st.UpdateSheet(r.Context(), m.Workspace.ID, m.Account, id, req.Rev, name, body)
+	sh, err := s.st.UpdateSheet(r.Context(), m.Workspace.ID, m.Account, m.ID, id, req.Rev, name, body)
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": sheetOut(sh)})
@@ -320,7 +324,7 @@ func (s *server) createSongSheet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	sh, err := s.st.CreateSongSheet(r.Context(), member(r).Workspace.ID, id, body)
+	sh, err := s.st.CreateSongSheet(r.Context(), member(r).Workspace.ID, id, member(r).ID, body)
 	switch {
 	case errors.Is(err, store.ErrExists):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "exists", "current": sheetOut(sh)})

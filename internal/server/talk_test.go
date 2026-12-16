@@ -414,6 +414,18 @@ func TestSpacePrivacy(t *testing.T) {
 	}
 	post(t, a, sc, map[string]any{"card": map[string]any{"kind": "recording", "id": rec.ID}})
 	_, em := post(t, a, sc, map[string]any{"text": "kom je?", "card": map[string]any{"kind": "event", "id": ev.ID}})
+	// The space channel has its own dot for X (keyed by the channel), and reading clears it.
+	var xc struct{ Channels map[string]int }
+	x.do("GET", "/api/convs/counts", nil, &xc)
+	if xc.Channels[itoa(sc)] == 0 {
+		t.Fatalf("space channel has no dot: %+v", xc)
+	}
+	x.do("POST", "/api/convs/"+itoa(sc)+"/seen", nil, nil)
+	xc.Channels = nil
+	x.do("GET", "/api/convs/counts", nil, &xc)
+	if xc.Channels[itoa(sc)] != 0 {
+		t.Fatalf("space channel dot after reading: %+v", xc)
+	}
 	if sm.Card["item"] == nil || sm.Card["id"] != nil {
 		t.Fatalf("space song card refers to the band row: %+v", sm.Card)
 	}
@@ -540,6 +552,11 @@ func TestDirectoryConnectionsBlocks(t *testing.T) {
 	var p store.Profile
 	if code := x.do("PUT", "/api/directory/profile", map[string]any{"listed": true, "city": "Utrecht", "style": "Funk", "about": "Wij spelen <b>hard</b>"}, &p); code != 200 || !p.Listed {
 		t.Fatalf("profile = %d %+v", code, p)
+	}
+	// Your own band's card: how others see it, not "does not exist".
+	var own store.Profile
+	if code := x.do("GET", "/api/directory/"+itoa(ws2), nil, &own); code != 200 || own.State != "own" || own.Name != "Twee" || own.City != "Utrecht" {
+		t.Fatalf("own band card = %d %+v", code, own)
 	}
 	a.do("GET", "/api/directory", nil, &dir)
 	if len(dir) != 1 || dir[0].Name != "Twee" || dir[0].City != "Utrecht" || dir[0].State != "none" {

@@ -51,7 +51,8 @@ try {
   check(await status(B, '/beheer') === 404 && await status(B, '/api/admin') === 404 && await status(B, '/api/admin/bands') === 404, 'non-admin: /beheer and /api/admin are 404');
   await P.go('/');
   check(await status(P, '/beheer') === 404 && await status(P, '/api/admin') === 404, 'signed out: /beheer and /api/admin are 404');
-  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu');
+  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu (only the header lock, for admins)');
+  check(await B.ev(`return document.getElementById('admBtn')?.hidden!==false`), 'non-admin: no Beheer button in the header');
 
   // ---- the CLI grants (ids from `admin list`) ----
   const list = cli('list', '-q', 'Anna');
@@ -59,16 +60,47 @@ try {
   check(!!id && list.includes('Wolven'), 'CLI: admin list shows names and bands', list);
   cli('grant', '-account', id);
   await A.go('/liedjes');
-  check((await whoItems(A)).some(t => t.includes('Beheer')), 'admin: Beheer in the Ik menu');
+  check(!(await whoItems(A)).some(t => t.includes('Beheer')), 'admin: Beheer is not in the Ik menu (the header lock is the way in)');
+  check(await A.until(`const b=document.getElementById('admBtn'),s=document.getElementById('srchBtn');return b&&!b.hidden&&b.getBoundingClientRect().width>0&&(!s||b.getBoundingClientRect().right<=s.getBoundingClientRect().left+1)`), 'admin: a Beheer button in the header, left of search');
   await A.go('/beheer');
   check(await A.until(`return document.getElementById('vAdmin').classList.contains('active')&&document.getElementById('admH')?.textContent.includes('Beheer')`), 'admin: /beheer opens', await A.ev(path));
   check(await A.ev(path) === '/beheer', 'admin: the URL stays /beheer (band prefix tolerated)', await A.ev(path));
 
   // ---- pause invites: Bas's invite shows the message; unpause ----
   await A.until(`return !!document.querySelector('[data-pause=invites]')`);
+  // A page can fit and still have detached labels or staggered number fields.
+  for (const [w,cols] of [[1366,2],[768,2],[320,1],[390,1]]) {
+    await A.size(w, 844);
+    const layout = await A.ev(`
+      const all = sel => [...document.querySelectorAll(sel)], rect = el => el.getBoundingClientRect();
+      const near = (a,b) => Math.abs(a-b)<2;
+      const cards = all('#admPauses form').map(rect), tabs = all('.admtabs button').map(rect);
+      const n = cards.filter(c=>near(c.top,cards[0].top)).length;
+      const planRows = all('.admplanfields').map(row=>[...row.querySelectorAll('input[type=number]')].map(rect));
+      return {
+        columns:n,
+        tabs:tabs.length===9 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
+        pauses:cards.length===4 && cards.every((c,i)=>near(c.left,cards[i%n].left)) &&
+          all('#admPauses form').every(f=>{const b=rect(f.querySelector('button')), t=rect(f.querySelector('input[name=message]'));
+            return near(b.bottom,t.bottom) || (b.top>=t.bottom && near(b.left,t.left))}),
+        numbers:planRows.length>=2 && planRows.every(row=>row.length===3 && row.every((r,i)=>
+          near(r.top,row[0].top) && near(r.left,planRows[0][i].left) && r.width>=60 && r.right<=innerWidth)),
+        hit:all('#admBtn,#noticeBtn,#srchBtn').every(b=>rect(b).width>=30),
+        fits:all('#admBody form, #vAdmin').every(f=>f.scrollWidth<=f.clientWidth+1)
+      }`);
+    check(layout.columns===cols && layout.tabs && layout.pauses && layout.numbers && layout.hit && layout.fits,
+      `Beheer ${w}px: aligned pause cards, tabs, plan limits and header targets`,layout);
+  }
+  await A.size(1366,860);
+  await A.type('#pm-bands','Nog niet opgeslagen');
   await A.type('#pm-invites', 'Even dicht tot maandag');
   await A.ev(`const c=document.querySelector('[data-pause=invites] [name=on]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`return document.querySelector('[data-pause=invites]')?.classList.contains('on')`), 'pause invites: the switch is on');
+  check(await A.ev(`return document.getElementById('pm-bands').value==='Nog niet opgeslagen'`),'saving one pause keeps the neighbouring draft');
+  await A.ev(`const f=document.querySelector('form[data-plan=""]'); f.elements.key.value='proef'; f.elements.label.value='Proef'; f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('form[data-plan=proef] input[name=label]')?.value==='Proef' && document.getElementById('pm-bands').value==='Nog niet opgeslagen'`), 'a plan is added without resetting other forms');
+  await A.ev(`const f=document.querySelector('form[data-plan=proef]');f.elements.max_members.value='8';f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('form[data-plan=proef] input[name=max_members]')?.defaultValue==='8'`),'the updated plan reflects the stored limit');
   await B.send('Page.bringToFront');
   const refused = await makeInvite(B);
   check(/staat op deze server even stil/.test(refused) && refused.includes('Even dicht tot maandag'), 'pause invites: a member who invites sees the pause message', refused);
@@ -82,7 +114,9 @@ try {
   // ---- Band aanvragen: public, proof of work, approved, start code ----
   await P.send('Page.bringToFront');
   await P.go('/');
-  check(await P.until(`return document.querySelector('#loginCard #loginAanvraag')?.getAttribute('href')==='/aanvragen'`), 'signed out: the Inloggen card links to Band aanvragen');
+  check(await P.until(`return document.getElementById('lndAanvraag')?.getAttribute('href')==='/aanvragen'`), 'signed out: the landing page links to Band aanvragen');
+  await P.go('/liedjes');
+  check(await P.until(`return document.querySelector('#loginCard #loginAanvraag')?.getAttribute('href')==='/aanvragen'`), 'signed out: the Inloggen dialog links to Band aanvragen');
   await P.ev(`document.getElementById('loginAanvraag').click()`);
   check(await P.until(`return document.getElementById('vAanvraag').classList.contains('active')&&!!document.getElementById('aqForm')`), 'Band aanvragen: the form opens', await P.ev(path));
   check(await P.ev(`return location.pathname`) === '/aanvragen' && await P.ev(`return document.getElementById('loginCard')?.hidden!==false`), 'Band aanvragen: plain /aanvragen, no login card over it');
@@ -101,6 +135,8 @@ try {
   await tab(A, 'aanvragen');
   const req = await A.until(`const c=document.querySelector('#admReqs [data-req]');return c&&c.textContent`);
   check(req && req.includes('De Nieuwe') && req.includes('Instagram @lotte') && req.includes('Ik speel bas'), 'admin: the request is in the queue with note and contact', req);
+  check(await A.until(`const n=document.querySelector('#admBtn .nb');return n&&+n.textContent>=1&&document.getElementById('admBtn').getAttribute('aria-current')==='page'`, 70000), 'admin: the header button counts the waiting request and is marked on /beheer');
+  if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/admin-header.png`);
   await A.ev(`document.querySelector('#admReqs [data-approve]').click()`);
   check(await A.until(`return !document.querySelector('#admReqs [data-approve]')`), 'admin: approved');
   await P.send('Page.bringToFront');
@@ -167,9 +203,9 @@ try {
   check(await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('De Nieuwe'));return c&&!!c.querySelector('[data-badge=officieel]')`), 'badge: De Nieuwe shows Officieel in Beheer → Bands');
   const nieuweId = (await call(A, 'GET', '/api/admin/bands')).j.find(b => b.name === 'De Nieuwe').id;
   await B.send('Page.bringToFront');
-  await B.go('/overleg/banden');
+  await B.go('/scene/bands');
   check(await B.until(`const li=[...document.querySelectorAll('#tDir li')].find(l=>l.textContent.includes('De Nieuwe'));return li&&li.querySelector('[data-badge=officieel]')?.textContent.includes('Officieel')`), 'badge: Officieel in the directory');
-  await B.go('/overleg/band/' + nieuweId);
+  await B.go('/scene/bands/' + nieuweId);
   check(await B.until(`return document.querySelector('#tCardBadges [data-badge=officieel]')?.textContent.includes('Officieel')`), 'badge: Officieel on the band page');
   check((await call(B, 'GET', '/api/directory')).j.find(p => p.name === 'De Nieuwe')?.badges?.[0]?.key === 'officieel', 'badge: in the directory JSON');
 
@@ -203,11 +239,17 @@ try {
   // ---- phone ----
   await A.size(390, 844);
   await A.go('/beheer');
-  const phone = await A.until(`const t=[...document.querySelectorAll('#admWrap [data-tab]')];return t.length===5&&{fit:t.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1&&document.getElementById('vAdmin').scrollWidth<=innerWidth+1,cards:[...document.querySelectorAll('#admPauses .admcard')].every(c=>c.getBoundingClientRect().right<=innerWidth+1)}`);
+  const phone = await A.until(`const t=[...document.querySelectorAll('#admWrap [data-tab]')];return t.length>=8&&{fit:t.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1&&document.getElementById('vAdmin').scrollWidth<=innerWidth+1,cards:[...document.querySelectorAll('#admPauses .admcard')].every(c=>c.getBoundingClientRect().right<=innerWidth+1)}`);
   check(phone && phone.fit && phone.wide && phone.cards, 'phone: /beheer tabs and pause cards fit', phone);
   await tab(A, 'bands');
   const pb = await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')];return c.length&&{fit:c.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.getElementById('vAdmin').scrollWidth<=innerWidth+1}`);
   check(pb && pb.fit && pb.wide, 'phone: Beheer → Bands fits', pb);
+  // On a phone the tabs are a select (Onderdeel): choosing Pleinen opens it.
+  await A.ev(`const s=document.querySelector('.admSelect select'); s.value='pleinen'; s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`return !!document.querySelector('#admPKind') && getComputedStyle(document.querySelector('.admtabs')).display==='none'`),'phone: the Onderdeel select replaces the tabs and opens Pleinen');
+  await A.ev(`const k=document.querySelector('#admPKind'); k.value='regio'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.ev(`const fields=[...document.querySelectorAll('#admPlein label.field :is(select,input)')].map(x=>x.getBoundingClientRect());
+    return fields.length===5&&fields.every(r=>r.width>0&&Math.abs(r.left-fields[0].left)<1&&Math.abs(r.width-fields[0].width)<1)`),'phone: conditional region aligns with all the other fields');
   const Q = await page();
   await Q.size(390, 844);
   await Q.go('/aanvragen');

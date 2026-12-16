@@ -25,6 +25,9 @@ const (
 	ScopeAanhang  = "aanhang"  // lid + invaller + aanhang
 	ScopePrivate  = "private"  // the people listed
 	ScopeSpace    = "space"    // lid + invaller of every band in the space
+	// ScopePlein: a plein's conversation (pleinen.go). Stored as scope space
+	// in the plein's own space (no band is in it); read as "plein".
+	ScopePlein = "plein"
 )
 
 // Member tiers (members.tier, migration 0025; tiers.go). MemberTier is the
@@ -72,6 +75,10 @@ func TierSees(scope, tier string) bool {
 		return tier == TierLid || tier == TierInvaller
 	case ScopePrivate:
 		return Full(tier) || tier == TierAanhang // explicitly added people (never someone still waiting)
+	case ScopePlein:
+		return Full(tier) || tier == TierAanhang // and then the plein's audience (CanSeeConversation)
+	case ScopeDirect:
+		return Full(tier) || tier == TierAanhang // the person's own, in any band they are in (not while waiting)
 	}
 	return false
 }
@@ -144,11 +151,14 @@ type Conv struct {
 	SongTitle     string  `json:"song_title,omitempty"`
 	SongStatus    string  `json:"song_status,omitempty"`
 	SongArchived  bool    `json:"song_archived,omitempty"`
+	Version       int64   `json:"version,omitempty"`      // the song version it is about (migration 0049)
+	VersionName   string  `json:"version_name,omitempty"` // its name
 	Section       string  `json:"section,omitempty"`
 	Setlist       int64   `json:"setlist,omitempty"`
 	SetlistName   string  `json:"setlist_name,omitempty"`
 	Event         int64   `json:"event,omitempty"`
 	EventDay      string  `json:"event_day,omitempty"`
+	EventKind     string  `json:"event_kind,omitempty"`
 	Item          string  `json:"item,omitempty"`
 	Recording     int64   `json:"recording,omitempty"`
 	RecordingName string  `json:"recording_name,omitempty"`
@@ -172,9 +182,29 @@ type Conv struct {
 	Votes    []ThreadVote `json:"votes,omitempty"`
 	Members  int          `json:"members,omitempty"` // who can vote
 	Result   string       `json:"result,omitempty"`  // open | aangenomen | verworpen
+	// Pleinen only (pleinen.go): the plein; Space, Messages and Unread stay 0.
+	Plein int64 `json:"plein,omitempty"`
+	// 1-on-1s only (scope direct, gesprekken.go), as the viewer sees them:
+	// their own hat (the member they speak as), the other's "Naam · Band"
+	// (also the Title), the other's hat (to block or report), the space
+	// opened later with "Met onze bands verder", and whether the other
+	// deleted their account (then it is read-only).
+	Self        int64  `json:"self,omitempty"`
+	Other       string `json:"other,omitempty"`
+	OtherMember int64  `json:"other_member,omitempty"`
+	BandSpace   int64  `json:"band_space,omitempty"`
+	Gone        bool   `json:"gone,omitempty"`
 
-	ws int64 // the band of a band or private conversation
+	dA, dB, dSpace int64 // a 1-on-1: its two accounts and its own space
+
+	ws         int64  // the band of a band or private conversation
+	plSpace    int64  // a plein's own space
+	plAudience string // muzikanten | iedereen
+	plState    string
 }
+
+// PleinSpace is the plein's own space (0 for any other conversation).
+func (c Conv) PleinSpace() int64 { return c.plSpace }
 
 // Thread is the old name of a conversation, kept for the Overleg code.
 type Thread = Conv
@@ -259,6 +289,21 @@ func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool
 		return slices.Contains(c.People, m.ID), nil
 	case ScopeSpace:
 		return s.InSpace(ctx, m.Workspace.ID, c.Space)
+	case ScopePlein:
+		// Open pleinen only; aanhang only where the plein is open to them.
+		return (c.plState == PleinOpen || c.plState == PleinClosed) && (Full(tier) || c.plAudience == AudienceAll), nil
+	case ScopeDirect:
+		// Only the two people, through any of their bands; never a bandmate.
+		// One who blocked the other no longer sees it (gesprekken.go).
+		if m.Account == 0 {
+			if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ?`, m.ID).Scan(&m.Account); err != nil {
+				return false, nil
+			}
+		}
+		if m.Account != c.dA && m.Account != c.dB {
+			return false, nil
+		}
+		return !s.BlockedBy(ctx, m.Account, c.DirectOther(m.Account)), nil
 	}
 	return false, nil
 }
@@ -268,7 +313,7 @@ func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool
 // ConvFilter selects conversations. Space > 0: that space's; otherwise the
 // band's own (band and private scope), optionally by anchor.
 type ConvFilter struct {
-	Song, Setlist, Event, Recording, Space int64
+	Song, Setlist, Event, Recording, Space, Plein int64
 	ID                                     int64
 	Kind                                   string
 }
@@ -276,10 +321,16 @@ type ConvFilter struct {
 // convs lists the conversations m may read, newest activity first.
 func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, error) {
 	ws := m.Workspace.ID
-	where, args := []string{}, []any{m.ID, ws}
+	if m.Account == 0 {
+		s.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ?`, m.ID).Scan(&m.Account)
+	}
+	where, args := []string{}, []any{m.ID, ws, m.Account}
 	if f.Space > 0 {
 		where = append(where, `c.space_id = ?`)
 		args = append(args, f.Space)
+	} else if f.Plein > 0 {
+		where = append(where, `pl.id = ?`)
+		args = append(args, f.Plein)
 	} else if f.ID > 0 {
 		where = append(where, `c.id = ?`)
 		args = append(args, f.ID)
@@ -303,10 +354,11 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	seen := `coalesce(r.seen_at, (SELECT created_at * 1000 FROM members WHERE id = ?1))`
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
 		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
-		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), c.item,
+		coalesce(c.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = c.version_id AND v.deleted_at IS NULL), ''),
+		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), coalesce(e.kind, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
-		coalesce(c.archived_at, 0),
+		coalesce(c.archived_at, 0), coalesce(pl.id, 0), coalesce(pl.audience, ''), coalesce(pl.state, ''), dp.space_id IS NOT NULL,
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 AND coalesce(x.author_id, 0) != ?1 AND x.created_at > `+seen+`)
 			+ (c.kind != 'channel' AND coalesce(c.created_by, 0) != ?1 AND c.created_at > `+seen+`
@@ -316,20 +368,23 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		FROM conversations c LEFT JOIN songs sg ON sg.id = c.song_id LEFT JOIN setlists sl ON sl.id = c.setlist_id LEFT JOIN events e ON e.id = c.event_id
 		LEFT JOIN recordings rc ON rc.id = c.recording_id LEFT JOIN spaces sp ON sp.id = c.space_id
 		LEFT JOIN members cm ON cm.id = c.created_by LEFT JOIN members xm ON xm.id = c.closed_by
-		LEFT JOIN conversation_reads r ON r.conversation_id = c.id AND r.member_id = ?1
-		WHERE (c.workspace_id = ?2 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?2))
+		LEFT JOIN conversation_reads r ON r.conversation_id = c.id AND r.member_id = ?1 LEFT JOIN pleinen pl ON pl.space_id = c.space_id
+		LEFT JOIN direct_pairs dp ON dp.conversation_id = c.id AND ?3 IN (dp.a_account, dp.b_account)
+		WHERE (c.workspace_id = ?2 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?2) OR pl.id IS NOT NULL OR dp.space_id IS NOT NULL)
 			AND (c.song_id IS NULL OR sg.deleted_at IS NULL) AND `+strings.Join(where, " AND ")+`
 		ORDER BY c.last_at DESC, c.id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
 	all := []Conv{}
+	var directs []int
 	for rows.Next() {
 		var c Conv
 		var last string
-		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived,
-			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
-			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &c.Archived,
+		var direct bool
+		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
+			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
+			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
 			&c.Messages, &c.Unread, &last); err != nil {
 			rows.Close()
 			return nil, err
@@ -337,17 +392,33 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		if c.Song == 0 {
 			c.SongStatus, c.SongArchived = "", false
 		}
+		if c.Plein != 0 {
+			// A plein: no counts and no preview leave the store (SOCIAL §2.3);
+			// its unread dot comes from Pleinen, for joined pleinen only.
+			c.Scope, c.plSpace, c.Space, c.SpaceName, c.Messages, c.Unread, last = ScopePlein, c.Space, 0, "", 0, 0, ""
+			if c.plState == PleinClosed && c.Archived == 0 {
+				c.Archived = c.LastAt
+			}
+		}
 		if by, body, ok := strings.Cut(last, "\n"); ok {
 			c.LastBy, c.LastBody = by, body
 			if r := []rune(body); len(r) > 140 {
 				c.LastBody = string(r[:140]) + "…"
 			}
 		}
+		if direct {
+			directs = append(directs, len(all))
+		}
 		all = append(all, c)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	for _, i := range directs {
+		if d, ok := s.directByConv(ctx, all[i].ID); ok {
+			s.fillDirect(ctx, &all[i], m, d)
+		}
 	}
 	out := all[:0]
 	for i := range all {
@@ -473,8 +544,10 @@ type Talk struct {
 type Counts struct {
 	Songs    map[int64]Talk `json:"songs"`
 	Unread   int            `json:"unread"`   // band conversations with something unread
+	Topics   int            `json:"topics"`   // of those, what Onderwerpen lists (Threads): the dot there must clear by reading the list
 	Channels map[int64]int  `json:"channels"` // unread per band channel (and private conversation)
 	Spaces   map[int64]int  `json:"spaces"`   // unread conversations per space
+	Directs  map[int64]int  `json:"directs"`  // unread messages per 1-on-1 (Gesprekken; the account's, in every band)
 	Notices  int            `json:"notices"`  // unread notices
 	Recs     map[int64]Talk `json:"recordings,omitempty"`
 	Sets     map[int64]Talk `json:"setlists,omitempty"`
@@ -483,7 +556,7 @@ type Counts struct {
 // TalkCounts gives the unread dots for m: per song, per channel, per space,
 // band-wide, and the notices.
 func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
-	out := Counts{Songs: map[int64]Talk{}, Channels: map[int64]int{}, Spaces: map[int64]int{}, Recs: map[int64]Talk{}, Sets: map[int64]Talk{}}
+	out := Counts{Songs: map[int64]Talk{}, Channels: map[int64]int{}, Spaces: map[int64]int{}, Directs: map[int64]int{}, Recs: map[int64]Talk{}, Sets: map[int64]Talk{}}
 	cs, err := s.convs(ctx, m, ConvFilter{})
 	if err != nil {
 		return out, err
@@ -491,6 +564,9 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 	for _, c := range cs {
 		if c.Unread > 0 && c.Archived == 0 {
 			out.Unread++
+			if c.Kind != KindChannel && c.Scope != ScopePrivate && (c.Recording == 0 || s.bandRecording(ctx, m.Workspace.ID, c.Recording)) {
+				out.Topics++
+			}
 		}
 		if c.Kind == KindChannel || c.Scope == ScopePrivate {
 			out.Channels[c.ID] = c.Unread
@@ -529,11 +605,50 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 			if c.Unread > 0 && c.Archived == 0 {
 				n++
 			}
+			if c.Kind == KindChannel {
+				out.Channels[c.ID] = c.Unread // a space's channel: its own dot in the side list
+			}
 		}
 		out.Spaces[sp] = n
 	}
+	ds, err := s.Directs(ctx, m)
+	if err != nil {
+		return out, err
+	}
+	for _, c := range ds {
+		if c.Archived == 0 {
+			out.Directs[c.ID] = c.Unread
+		}
+	}
 	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM notices WHERE member_id IN (SELECT id FROM members WHERE account_id = ? AND removed_at IS NULL) AND read_at IS NULL`, m.Account).Scan(&out.Notices)
+	out.Notices += s.SceneUnread(ctx, m.Account) // social events (social.go)
 	return out, err
+}
+
+// UnreadConvs lists the conversations with something unread for m: the
+// band's and those of its spaces (what TalkCounts counts).
+func (s *Store) UnreadConvs(ctx context.Context, m Member) ([]int64, error) {
+	filters := []ConvFilter{{}}
+	spaces, err := s.mySpaceIDs(ctx, m.Workspace.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, sp := range spaces {
+		filters = append(filters, ConvFilter{Space: sp})
+	}
+	var out []int64
+	for _, f := range filters {
+		cs, err := s.convs(ctx, m, f)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cs {
+			if c.Unread > 0 {
+				out = append(out, c.ID)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) mySpaceIDs(ctx context.Context, ws int64) ([]int64, error) {
@@ -576,7 +691,7 @@ func (s *Store) checkSong(ctx context.Context, ws, id int64) error {
 		return nil
 	}
 	var ok bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL)`, id, ws).Scan(&ok); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL AND version_of IS NULL)`, id, ws).Scan(&ok); err != nil {
 		return err
 	}
 	if !ok {
@@ -630,6 +745,13 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		if err := s.checkSong(ctx, ws, c.Song); err != nil {
 			return Conv{}, err
 		}
+		if c.Version != 0 {
+			var ok bool
+			s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND version_of = ? AND deleted_at IS NULL)`, c.Version, c.Song).Scan(&ok)
+			if !ok || c.Song == 0 {
+				c.Version = 0
+			}
+		}
 		if err := s.checkIn(ctx, "setlists", ws, c.Setlist); err != nil {
 			return Conv{}, err
 		}
@@ -657,9 +779,9 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		return Conv{}, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, space_id, kind, title, song_id, section, setlist_id, event_id, recording_id, artist, link, created_by, created_at, last_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scope, wsArg, spaceArg, c.Kind, c.Title, nullable(c.Song), c.Section, nullable(c.Setlist), nullable(c.Event), nullable(c.Recording),
-		c.Artist, c.Link, m.ID, at, at)
+	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, space_id, kind, title, song_id, section, setlist_id, event_id, recording_id, artist, link, created_by, created_at, last_at, version_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scope, wsArg, spaceArg, c.Kind, c.Title, nullable(c.Song), c.Section, nullable(c.Setlist), nullable(c.Event), nullable(c.Recording),
+		c.Artist, c.Link, m.ID, at, at, nullable(c.Version))
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return Conv{}, ErrConflict
@@ -728,8 +850,8 @@ func (s *Store) RecordingConv(ctx context.Context, m Member, rec int64) (Conv, e
 
 // RenameConv: anyone who can read a conversation may sharpen its title.
 func (s *Store) RenameConv(ctx context.Context, m Member, id int64, title string) (Conv, error) {
-	if _, err := s.Conv(ctx, m, id); err != nil {
-		return Conv{}, err
+	if c, err := s.Conv(ctx, m, id); err != nil || c.Scope == ScopePlein || c.Scope == ScopeDirect {
+		return Conv{}, errors.Join(err, ErrForbidden) // a plein is renamed in /beheer; a 1-on-1 is named after the other
 	}
 	if _, err := s.DB.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ?`, title, id); err != nil {
 		return Conv{}, err
@@ -747,6 +869,9 @@ func (s *Store) ArchiveConv(ctx context.Context, m Member, id int64, archived bo
 	c, err := s.Conv(ctx, m, id)
 	if err != nil {
 		return c, err
+	}
+	if c.Scope == ScopePlein || c.Scope == ScopeDirect {
+		return c, ErrForbidden // closed in /beheer; a 1-on-1 stays (a block hides it)
 	}
 	if c.Kind != KindChannel && c.Scope != ScopePrivate {
 		return c, ErrBadChoice
@@ -767,7 +892,7 @@ func (s *Store) DeleteConv(ctx context.Context, m Member, id int64) error {
 	if err != nil {
 		return err
 	}
-	if c.CreatedBy != m.ID {
+	if c.CreatedBy != m.ID || c.Scope == ScopePlein || c.Scope == ScopeDirect {
 		return ErrForbidden
 	}
 	var others bool
@@ -824,6 +949,12 @@ func (s *Store) People(ctx context.Context, m Member, c Conv) ([]Person, error) 
 		LEFT JOIN member_avatars a ON a.member_id = mm.id WHERE mm.removed_at IS NULL AND `
 	var args []any
 	switch c.Scope {
+	case ScopeDirect:
+		return s.directPeople(ctx, c), nil // the two people, never their bands
+	case ScopePlein:
+		// Not the scene's member list: only who wrote here as themselves.
+		q += `mm.id IN (SELECT author_id FROM messages WHERE conversation_id = ? AND deleted = 0 AND as_band = 0 AND hidden_at IS NULL)`
+		args = []any{c.ID}
 	case ScopeSpace:
 		q += `mm.workspace_id IN (SELECT workspace_id FROM space_bands WHERE space_id = ?)`
 		args = []any{c.Space}
@@ -864,7 +995,9 @@ func (s *Store) People(ctx context.Context, m Member, c Conv) ([]Person, error) 
 		if !ok {
 			continue
 		}
-		if c.Scope != ScopeSpace {
+		if c.Scope == ScopePlein {
+			x.p.Avatar = 0 // never a picture in a plein: initials
+		} else if c.Scope != ScopeSpace {
 			x.p.Band = ""
 		} else if x.ws != m.Workspace.ID {
 			x.p.Avatar = 0 // avatars are band-only

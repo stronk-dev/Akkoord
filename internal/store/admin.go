@@ -99,10 +99,12 @@ type Config struct {
 	Access       string           `json:"access"`
 	BandsPerWeek int              `json:"bands_per_week"`
 	PowBits      int              `json:"pow_bits"`
+	Push         bool             `json:"push"`          // Web Push on (push.go); off: only notifications in an open tab
+	PublicAgenda bool             `json:"public_agenda"` // the public agenda /uitagenda and its feeds (publicagenda.go)
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx)}
+	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.Paused(ctx, p)
 		c.Pauses[p] = Pause{On: on, Message: msg}
@@ -351,6 +353,7 @@ type AccountInfo struct {
 	Username string   `json:"username,omitempty"`
 	Admin    bool     `json:"admin"`
 	Created  int64    `json:"created"`
+	Trust    *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
 }
 
 // Accounts finds accounts by a member name, band name or username (all
@@ -487,11 +490,12 @@ type Plan struct {
 	StorageMB  int64  `json:"storage_mb"`
 	MediaMB    int64  `json:"media_mb"`
 	MayInvite  bool   `json:"may_invite"`
+	MayPublic  bool   `json:"may_public"` // a public band page (migration 0033)
 	Bands      int    `json:"bands"`
 }
 
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
 		FROM plans p ORDER BY p.key = 'basis' DESC, p.key`)
 	if err != nil {
 		return nil, err
@@ -500,7 +504,7 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	out := []Plan{}
 	for rows.Next() {
 		var p Plan
-		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.Bands); err != nil {
+		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.Bands); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -518,12 +522,12 @@ func (s *Store) SavePlan(ctx context.Context, a Actor, p Plan) error {
 		p.Label = p.Key
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO plans(key, label, max_members, storage_mb, media_mb, may_invite) VALUES (?,?,?,?,?,?)
-			ON CONFLICT(key) DO UPDATE SET label = excluded.label, max_members = excluded.max_members, storage_mb = excluded.storage_mb, media_mb = excluded.media_mb, may_invite = excluded.may_invite`,
-			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO plans(key, label, max_members, storage_mb, media_mb, may_invite, may_public) VALUES (?,?,?,?,?,?,?)
+			ON CONFLICT(key) DO UPDATE SET label = excluded.label, max_members = excluded.max_members, storage_mb = excluded.storage_mb, media_mb = excluded.media_mb, may_invite = excluded.may_invite, may_public = excluded.may_public`,
+			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic); err != nil {
 			return err
 		}
-		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: leden %d, opslag %d MB, media %d MB, uitnodigen %v", p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite))
+		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: leden %d, opslag %d MB, media %d MB, uitnodigen %v, openbare pagina %v", p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic))
 	})
 }
 
@@ -629,11 +633,12 @@ type AdminBand struct {
 	Created    int64      `json:"created"`
 	LastActive int64      `json:"last_active,omitempty"`
 	Badges     []Badge    `json:"badges"`
+	Review     bool       `json:"invite_review,omitempty"` // new invites wait for an admin (trust.go)
 }
 
 func (s *Store) AdminBands(ctx context.Context) ([]AdminBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL),
-			w.plan, w.allowed, w.status, w.status_reason, w.status_note, coalesce(w.status_at, 0), w.created_at, coalesce((SELECT max(last_seen_at) FROM sessions WHERE last_ws = w.id), 0)
+			w.plan, w.allowed, w.status, w.status_reason, w.status_note, coalesce(w.status_at, 0), w.created_at, coalesce((SELECT max(last_seen_at) FROM sessions WHERE last_ws = w.id), 0), w.invite_review
 		FROM workspaces w ORDER BY w.name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
@@ -641,7 +646,7 @@ func (s *Store) AdminBands(ctx context.Context) ([]AdminBand, error) {
 	out := []AdminBand{}
 	for rows.Next() {
 		var b AdminBand
-		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive, &b.Review); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -717,6 +722,8 @@ const (
 
 	ReasonAdmin = "admin" // paused by the server admin
 	ReasonPlan  = "plan"  // the plan expired
+	// ReasonRest ("rustend", lineup.go): the lids put the band to rest; only
+	// Wekken (or the admin) lifts it.
 )
 
 // ErrBandStatus: an unknown state or reason.
@@ -762,6 +769,12 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET status = ?, status_reason = ?, status_note = ?, status_at = ? WHERE id = ?`,
 			st.State, st.Reason, st.Note, at, ws); err != nil {
 			return err
+		}
+		// The admin's state replaces a rest (lineup.go): Wekken has nothing left to lift.
+		for _, q := range []string{`DELETE FROM band_rest WHERE workspace_id = ?`, `DELETE FROM rest_votes WHERE workspace_id = ?`} {
+			if _, err := tx.ExecContext(ctx, q, ws); err != nil {
+				return err
+			}
 		}
 		detail := st.State
 		if st.Reason != "" {

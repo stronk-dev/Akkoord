@@ -178,6 +178,8 @@ type eventReq struct {
 	Setlist int64  `json:"setlist"`
 	Rev     int64  `json:"rev"`
 	State   string `json:"state"` // on create: voorstel | optie | bevestigd (default)
+	// Details: the draaiboek (gig.go); absent keeps what is stored.
+	Details *store.GigDetails `json:"details"`
 }
 
 func (q eventReq) event() (store.Event, string) {
@@ -205,7 +207,11 @@ func (q eventReq) event() (store.Event, string) {
 	if q.State != "" && q.State != "voorstel" && q.State != "optie" && q.State != "bevestigd" {
 		return store.Event{}, "state must be voorstel, optie or bevestigd"
 	}
-	return store.Event{Day: q.Day, Part: q.Part, Kind: q.Kind, Start: q.Start, Place: cleanName(q.Place, 120), Note: note, Setlist: q.Setlist, State: q.State}, ""
+	details, msg := cleanDetails(q.Details)
+	if msg != "" {
+		return store.Event{}, msg
+	}
+	return store.Event{Day: q.Day, Part: q.Part, Kind: q.Kind, Start: q.Start, Place: cleanName(q.Place, 120), Note: note, Setlist: q.Setlist, State: q.State, Details: details}, ""
 }
 
 func eventErr(w http.ResponseWriter, err error) {
@@ -214,6 +220,25 @@ func eventErr(w http.ResponseWriter, err error) {
 		return
 	}
 	serverErr(w, err)
+}
+
+// Resolve a moved event from an older link, within this workspace.
+func (s *server) getPlannerEvent(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, 403, "forbidden")
+		return
+	}
+	ev, err := s.st.Event(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	writeJSON(w, 200, ev)
 }
 
 func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +280,8 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.ID = id
+	before, social := s.sceneBefore(r, id) // social.go
+	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	cur, err := s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -262,6 +289,12 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		eventErr(w, err)
 	default:
+		if social {
+			s.sceneChanged(r, before, false)
+		}
+		if old.Day != cur.Day || old.Part != cur.Part || old.Start != cur.Start || old.Place != cur.Place {
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "moved")) // the band's bell (and push)
+		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
 	}
@@ -287,6 +320,8 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "state (voorstel, optie, bevestigd, geschrapt) and rev required")
 		return
 	}
+	before, social := s.sceneBefore(r, id) // social.go
+	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	cur, err := s.st.SetEventState(r.Context(), member(r), id, req.Rev, req.State)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -296,6 +331,12 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		eventErr(w, err)
 	default:
+		if social {
+			s.sceneChanged(r, before, false)
+		}
+		if req.State == "geschrapt" {
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
+		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
 	}
@@ -319,9 +360,32 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.st.DeleteEvent(r.Context(), member(r), id); err != nil {
+	before, social := s.sceneBefore(r, id) // social.go
+	if social {
+		before.ID = 0 // the notices outlive the event (band name and day say which)
+	}
+	accts := s.st.RSVPAccounts(r.Context(), id)
+	old, err := s.st.Event(r.Context(), member(r).Workspace.ID, id)
+	if err != nil {
 		eventErr(w, err)
 		return
+	}
+	if rev := r.URL.Query().Get("rev"); rev != "" && rev != fmt.Sprint(old.Rev) {
+		writeErr(w, 409, "stale")
+		return
+	}
+	if err := s.st.DeleteEvent(r.Context(), member(r), id, old.Rev); err != nil {
+		if errors.Is(err, store.ErrStale) {
+			writeErr(w, 409, "stale")
+			return
+		}
+		eventErr(w, err)
+		return
+	}
+	old.ID = 0 // gone: the notice keeps its day and kind
+	s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
+	if social {
+		s.sceneNotify(r, before, "event", accts, "cancelled")
 	}
 	s.pingLinkedBands(r)
 	w.WriteHeader(http.StatusNoContent)
@@ -455,6 +519,13 @@ func ics(band, host string, evs []store.Event, now time.Time) string {
 		desc := e.Note
 		if e.SetlistName != "" {
 			desc = strings.TrimSpace("Setlijst: " + e.SetlistName + "\n" + desc)
+		}
+		if e.Details != nil {
+			// The feed URL travels (shared calendars, partners): only the
+			// times, address and parking, never the contact person or phone.
+			if t := detailsText(e.Details.Public()); t != "" {
+				desc = strings.TrimSpace(t + "\n" + desc)
+			}
 		}
 		if desc != "" {
 			add("DESCRIPTION:" + icsText(desc))

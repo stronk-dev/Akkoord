@@ -5,6 +5,9 @@
 // switched off in Instellingen; follow.ts decides, this file only plays).
 
 import { youtubeEmbed, spotifyUri, type Media } from '../song/media.ts';
+import { correct, stemGains, type StemState } from '../music/stems.ts';
+import { youtubeVol } from '../music/volume.ts';
+import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
 
 export interface Source {
   kind: 'audio' | 'manual' | 'youtube' | 'spotify';
@@ -18,6 +21,27 @@ export interface Source {
   pause(): void;
   seek(t: number): void;
   destroy(): void;
+  /** Slow down / speed up with the pitch kept (media elements only: not the embeds). */
+  setRate?(r: number): void;
+  /** Stems: mute/solo/volume per part. */
+  mix?: StemMix;
+  /**
+   * What the listening volume (listen.ts) can do here: 'full' (0–200 %, Web
+   * Audio), 'capped' (YouTube: its own volume, up to 100 %), 'none' (Spotify's
+   * API has no volume; a manual clock plays elsewhere). Default 'full'.
+   */
+  volume?: 'full' | 'capped' | 'none';
+}
+export interface StemMix {
+  stems: StemState[];
+  set(i: number, patch: Partial<StemState>): void;
+  /** The gain each stem plays at now (after mute/solo). */
+  gains(): number[];
+}
+/** Playback rate with the pitch kept (Safari still has the prefixed name). */
+function rateOf(el: HTMLMediaElement, r: number) {
+  el.preservesPitch = true; (el as any).webkitPreservesPitch = true;
+  el.playbackRate = r;
 }
 
 // ---------- local file ----------
@@ -25,15 +49,17 @@ export function audioSource(file: File | Blob, name: string, box: HTMLElement): 
   const url = URL.createObjectURL(file), el = document.createElement('audio');
   el.src = url; el.preload = 'auto'; el.id = 'plAudio';
   box.replaceChildren(el);
+  manage(el);
   return {
     kind: 'audio', label: name, synced: true,
     time: () => el.currentTime,
     duration: () => (Number.isFinite(el.duration) ? el.duration : null),
     playing: () => !el.paused && !el.ended,
-    play() { el.play().catch(() => {}) },
+    play() { listenResume(); el.play().catch(() => {}) },
     pause() { el.pause() },
     seek(t) { el.currentTime = Math.max(0, Math.min(t, Number.isFinite(el.duration) ? el.duration : t)) },
     destroy() { el.pause(); el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); el.remove() },
+    setRate: r => rateOf(el, r),
   };
 }
 
@@ -43,6 +69,7 @@ export function urlSource(url: string, name: string, box: HTMLElement, start = 0
   const el = document.createElement('audio');
   el.src = url; el.preload = 'auto'; el.id = 'plAudio';
   box.replaceChildren(el);
+  manage(el);
   let first = true;
   el.addEventListener('loadedmetadata', () => { if (first && start) el.currentTime = start; first = false });
   el.addEventListener('timeupdate', () => { if (end !== null && el.currentTime >= end) el.pause() });
@@ -52,10 +79,80 @@ export function urlSource(url: string, name: string, box: HTMLElement, start = 0
     time: () => Math.max(0, el.currentTime - start),
     duration: dur,
     playing: () => !el.paused && !el.ended,
-    play() { el.play().catch(() => {}) },
+    play() { listenResume(); el.play().catch(() => {}) },
     pause() { el.pause() },
     seek(t) { const d = dur(); el.currentTime = start + Math.max(0, d === null ? t : Math.min(t, d)) },
     destroy() { el.pause(); el.removeAttribute('src'); el.load(); el.remove() },
+    setRate: r => rateOf(el, r),
+  };
+}
+
+// ---------- stems: one <audio> per part on a shared clock ----------
+/**
+ * Stems of a song (docs/TRACKS.md) played together. The first element is the
+ * clock; the others follow it (music/stems.ts correct: rate nudges for small
+ * drift, a seek for large). Play, pause, seek and rate go to all. Each stem
+ * plays through its own Web Audio GainNode (mute, solo and its slider) into the
+ * listening volume's master gain (listen.ts), so the sliders work on iOS too
+ * (which ignores an element's volume). Without Web Audio: the elements' volume
+ * and muted flag, as before.
+ */
+export function stemsSource(stems: { url: string; label: string }[], name: string, box: HTMLElement): Source {
+  const els = stems.map((s, i) => {
+    const el = document.createElement('audio');
+    el.src = s.url; el.preload = 'auto'; el.className = 'pl-stem'; el.dataset.stem = s.label;
+    if (i === 0) el.id = 'plAudio';
+    rateOf(el, 1);
+    return el;
+  });
+  box.replaceChildren(...els);
+  const [m, ...rest] = els;
+  let rate = 1;
+  const state: StemState[] = stems.map(s => ({ label: s.label, mute: false, solo: false, vol: 1 }));
+  // element → its MediaElementSource → a GainNode per stem → the master gain
+  const c = listenCtx(), out = busIn();
+  const gains = els.map(el => {
+    const n = c && out ? mediaNode(el) : null;
+    if (!c || !out || !n) { el.dataset.listen = 'own'; return null } // its volume is the mixer's (listen.ts leaves it alone)
+    const g = c.createGain();
+    n.disconnect(); n.connect(g).connect(out);
+    tagGain(el, g);
+    return g;
+  });
+  const apply = () => stemGains(state).forEach((g, i) => {
+    const gn = gains[i];
+    if (gn && c) { gn.gain.setTargetAtTime(g, c.currentTime, 0.01); els[i].muted = false }
+    else { els[i].volume = g; els[i].muted = g === 0 }
+  });
+  const follow = () => {
+    for (const f of rest) {
+      if (m.paused !== f.paused) { if (m.paused) f.pause(); else { f.currentTime = m.currentTime; f.play().catch(() => {}) } }
+      if (m.paused) { if (Math.abs(f.currentTime - m.currentTime) > 0.01) f.currentTime = m.currentTime; continue }
+      const c = correct(m.currentTime, f.currentTime, rate);
+      if (c.seek !== null) f.currentTime = c.seek;
+      if (Math.abs(f.playbackRate - c.rate) > 1e-4) rateOf(f, c.rate);
+    }
+  };
+  m.addEventListener('play', follow); m.addEventListener('pause', follow);
+  m.addEventListener('seeked', () => { for (const f of rest) f.currentTime = m.currentTime });
+  m.addEventListener('ended', () => { for (const f of rest) f.pause() });
+  const timer = window.setInterval(follow, 200);
+  apply();
+  return {
+    kind: 'audio', label: name, synced: true,
+    time: () => m.currentTime,
+    duration: () => { const d = els.map(e => e.duration).filter(Number.isFinite); return d.length ? Math.max(...d) : null },
+    playing: () => !m.paused && !m.ended,
+    play() { listenResume(); for (const e of els) e.play().catch(() => {}) },
+    pause() { for (const e of els) e.pause() },
+    seek(t) { const d = Number.isFinite(m.duration) ? m.duration : t; for (const e of els) e.currentTime = Math.max(0, Math.min(t, d)) },
+    destroy() { clearInterval(timer); for (const g of gains) g?.disconnect(); for (const e of els) { e.pause(); e.removeAttribute('src'); e.load(); e.remove() } },
+    setRate(r) { rate = r; for (const e of els) rateOf(e, r) },
+    mix: {
+      stems: state,
+      set(i, patch) { if (state[i]) { Object.assign(state[i], patch); apply() } },
+      gains: () => stemGains(state),
+    },
   };
 }
 
@@ -64,7 +161,7 @@ export function manualClock(label: string): Source {
   let base = 0, since = 0, on = false;
   const now = () => performance.now() / 1000;
   return {
-    kind: 'manual', label, synced: false,
+    kind: 'manual', label, synced: false, volume: 'none',
     time: () => (on ? base + now() - since : base),
     duration: () => null,
     playing: () => on,
@@ -138,15 +235,19 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
         onAutoplayBlocked: () => problem({ fatal: false, msg: 'De browser hield het starten tegen: druk in de speler zelf op afspelen.' }),
       } });
     }), 12000);
+    // The listening volume, through the player's own volume (0..100: YouTube cannot boost).
+    const vol = () => { try { const y = youtubeVol(listenVol(), listenMuted()); p.setVolume?.(y.volume); if (y.mute) p.mute?.(); else p.unMute?.() } catch { /* gone */ } };
+    vol();
+    const off = onListen(vol);
     return {
-      kind: 'youtube', label, synced: true,
+      kind: 'youtube', label, synced: true, volume: 'capped',
       time: () => p.getCurrentTime?.() ?? 0,
       duration: () => p.getDuration?.() || null,
       playing: () => (p.getPlayerState?.() ?? state) === 1,
       play() { p.playVideo() },
       pause() { p.pauseVideo() },
       seek(t) { p.seekTo(Math.max(0, t), true) },
-      destroy() { try { p.destroy() } catch { /* gone */ } f.remove() },
+      destroy() { off(); try { p.destroy() } catch { /* gone */ } f.remove() },
     };
   } catch (e) { f.remove(); throw e }
 }
@@ -188,7 +289,7 @@ export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, labe
       });
     })), 12000);
     return {
-      kind: 'spotify', label, synced: true,
+      kind: 'spotify', label, synced: true, volume: 'none', // the iFrame API has no volume
       time: () => (paused ? pos : pos + (performance.now() - at) / 1000),
       duration: () => dur,
       playing: () => !paused,

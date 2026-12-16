@@ -111,12 +111,13 @@ func quoteSF(s string) string {
 // msg is what a signature base is built from: the request as the sender
 // sent it (client side) or as the receiver understands it (server side).
 type msg struct {
-	method    string
-	scheme    string
-	authority string // host[:port], lowercase
-	path      string // escaped path, "/" when empty
-	query     string // raw query without "?"
-	header    http.Header
+	method     string
+	scheme     string
+	authority  string // host[:port], lowercase
+	path       string // escaped path, "/" when empty
+	query      string // raw query without "?"
+	forceQuery bool
+	header     http.Header
 }
 
 func (m msg) component(name string) (string, error) {
@@ -125,7 +126,7 @@ func (m msg) component(name string) (string, error) {
 		return m.method, nil
 	case "@target-uri":
 		u := m.scheme + "://" + m.authority + m.path
-		if m.query != "" {
+		if m.query != "" || m.forceQuery {
 			u += "?" + m.query
 		}
 		return u, nil
@@ -138,7 +139,7 @@ func (m msg) component(name string) (string, error) {
 	case "@query":
 		return "?" + m.query, nil
 	case "@request-target":
-		if m.query != "" {
+		if m.query != "" || m.forceQuery {
 			return m.path + "?" + m.query, nil
 		}
 		return m.path, nil
@@ -192,7 +193,7 @@ func clientMsg(req *http.Request) msg {
 	if p == "" {
 		p = "/"
 	}
-	return msg{method: req.Method, scheme: strings.ToLower(req.URL.Scheme), authority: strings.ToLower(host), path: p, query: req.URL.RawQuery, header: req.Header}
+	return msg{method: req.Method, scheme: strings.ToLower(req.URL.Scheme), authority: strings.ToLower(host), path: p, query: req.URL.RawQuery, forceQuery: req.URL.ForceQuery, header: req.Header}
 }
 
 // serverMsg: an incoming request. origin is the receiver's public origin
@@ -245,7 +246,7 @@ func Sign(req *http.Request, key *ServerKey) error {
 }
 
 func signAt(req *http.Request, key *ServerKey, now time.Time) error {
-	if key == nil || len(key.Private) != ed25519.PrivateKeySize || key.Host == "" {
+	if key == nil || len(key.Private) != ed25519.PrivateKeySize || key.Host == "" || key.Host != HostOf(key.Host) || key.ID != KeyID(key.Private.Public().(ed25519.PublicKey)) {
 		return errors.New("fed: no signing key (federation needs -public-url)")
 	}
 	body, err := readBody(req, MaxSignedBody)
@@ -282,14 +283,15 @@ type Verifier struct {
 	Keys   KeyLookup
 	Origin string           // our public origin (for @target-uri); "" derives it
 	Now    func() time.Time // nil: time.Now
-	Nonces *NonceCache      // nil: no replay check
+	Nonces *NonceCache      // nil: automatic per verifier
+	local  NonceCache
 }
 
 // Verify checks the "akkoord" signature of req: the covered components, the
 // tag, the time window (created, expires, Date), the body digest and the
 // Ed25519 signature with the sender's key. It returns the sender's host and
-// key id. Mutating methods must carry a nonce, which Nonces (if set) admits
-// once. The body is read (up to MaxSignedBody) and restored.
+// key id. Mutating methods must carry a nonce. Reuse the verifier or share a
+// NonceCache to enforce one-time use across handlers. The body is read (up to MaxSignedBody) and restored.
 func (v *Verifier) Verify(req *http.Request) (host, keyID string, err error) {
 	now := time.Now()
 	if v.Now != nil {
@@ -313,6 +315,9 @@ func (v *Verifier) Verify(req *http.Request) (host, keyID string, err error) {
 	}
 	covered := map[string]bool{}
 	for _, c := range in.components {
+		if covered[c] {
+			return "", "", ErrSignature
+		}
 		covered[c] = true
 	}
 	for _, c := range Covered {
@@ -323,14 +328,14 @@ func (v *Verifier) Verify(req *http.Request) (host, keyID string, err error) {
 	if in.str("tag") != SigTag {
 		return "", "", fmt.Errorf("%w: tag", ErrSignature)
 	}
-	if a, ok := in.get("alg"); ok && a != "ed25519" {
+	if in.str("alg") != "ed25519" {
 		return "", "", fmt.Errorf("%w: alg", ErrSignature)
 	}
 	created, ok := in.num("created")
 	if !ok || abs(now.Unix()-created) > int64(MaxSkew/time.Second) {
 		return "", "", ErrSkew
 	}
-	if exp, ok := in.num("expires"); ok && (exp < now.Unix() || exp-created > int64(MaxSkew/time.Second)) {
+	if exp, ok := in.num("expires"); !ok || exp < created || exp < now.Unix() || exp-created > int64(MaxSkew/time.Second) {
 		return "", "", ErrSkew
 	}
 	date, err := http.ParseTime(req.Header.Get("Date"))
@@ -346,6 +351,9 @@ func (v *Verifier) Verify(req *http.Request) (host, keyID string, err error) {
 		return "", "", fmt.Errorf("%w: keyid", ErrSignature)
 	}
 	host = strings.ToLower(host)
+	if host != HostOf(host) {
+		return "", "", ErrSignature
+	}
 	body, err := readBody(req, MaxSignedBody)
 	if err != nil {
 		return "", "", err
@@ -364,10 +372,14 @@ func (v *Verifier) Verify(req *http.Request) (host, keyID string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("%w: %v", ErrSignature, err)
 	}
-	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, b, sig) {
+	if len(pub) != ed25519.PublicKeySize || KeyID(pub) != keyID || !ed25519.Verify(pub, b, sig) {
 		return "", "", ErrSignature
 	}
-	if nonce != "" && v.Nonces != nil && !v.Nonces.Admit(host+"#"+nonce, now) {
+	nonces := v.Nonces
+	if nonces == nil {
+		nonces = &v.local
+	}
+	if nonce != "" && !nonces.Admit(host+"#"+nonce, now) {
 		return "", "", ErrReplay
 	}
 	return host, keyID, nil
@@ -387,7 +399,7 @@ func parseInputs(fields []string) (map[string]sigInput, error) {
 	for _, f := range fields {
 		for _, member := range splitTop(f, ',') {
 			label, rest, ok := strings.Cut(strings.TrimSpace(member), "=")
-			if !ok || !isToken(label) {
+			if _, exists := out[label]; !ok || exists || !isToken(label) {
 				return nil, fmt.Errorf("%w: Signature-Input", ErrSignature)
 			}
 			in, err := parseInner(rest)
@@ -438,7 +450,10 @@ func parseInner(s string) (sigInput, error) {
 			j++
 		}
 		key := s[i:j]
-		if !isToken(key) || j >= len(s) || s[j] != '=' {
+		if len(in.params) >= 32 {
+			return in, bad
+		}
+		if _, exists := in.get(key); exists || !isToken(key) || j >= len(s) || s[j] != '=' {
 			return in, bad
 		}
 		i = j + 1
@@ -454,6 +469,9 @@ func parseInner(s string) (sigInput, error) {
 		j = i
 		for j < len(s) && (s[j] == '-' || s[j] >= '0' && s[j] <= '9') {
 			j++
+		}
+		if len(strings.TrimPrefix(s[i:j], "-")) > 15 {
+			return in, bad
 		}
 		n, err := strconv.ParseInt(s[i:j], 10, 64)
 		if err != nil {
@@ -508,7 +526,7 @@ func parseSignatures(fields []string) (map[string][]byte, error) {
 	for _, f := range fields {
 		for _, member := range splitTop(f, ',') {
 			label, v, ok := strings.Cut(strings.TrimSpace(member), "=")
-			if !ok || !isToken(label) || len(v) < 2 || v[0] != ':' || v[len(v)-1] != ':' {
+			if _, exists := out[label]; !ok || exists || !isToken(label) || len(v) < 2 || v[0] != ':' || v[len(v)-1] != ':' {
 				return nil, fmt.Errorf("%w: Signature", ErrSignature)
 			}
 			b, err := base64.StdEncoding.DecodeString(v[1 : len(v)-1])
@@ -534,6 +552,9 @@ func NewNonceCache() *NonceCache { return &NonceCache{seen: map[string]time.Time
 func (c *NonceCache) Admit(key string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.seen == nil {
+		c.seen = make(map[string]time.Time)
+	}
 	if len(c.seen) > 1000 {
 		for k, t := range c.seen {
 			if now.Sub(t) > 2*MaxSkew {

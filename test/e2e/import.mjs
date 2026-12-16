@@ -7,9 +7,23 @@ try {
   const a = await page(base);
   await a.go('/liedjes');
   check(await a.ev(`return document.querySelector('#sLookup').hidden`),'lookup: signed out stays local');
+  // Song create: one + Liedje button; its menu says what each way in does.
+  const rows = `return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(b=>b.querySelector('.mi-l').firstChild.textContent+'|'+(b.querySelector('.small')?.textContent||'')+'|'+!!b.querySelector('.mi-i svg'))`;
+  const key = async k => { for (const type of ['keyDown','keyUp']) await a.send('Input.dispatchKeyEvent',{type,key:k,code:k,...(k==='Enter'&&type==='keyDown'?{text:'\r'}:{}),windowsVirtualKeyCode:{Enter:13,ArrowDown:40,Escape:27}[k]}) };
+  check(await a.ev(`const c=document.querySelector('.song-create');return [...c.querySelectorAll('button')].filter(b=>!b.closest('[hidden]')).map(b=>b.id).join()==='sAdd' && document.getElementById('sAdd').getAttribute('aria-label')==='Liedje toevoegen'`),'song create: one + Liedje button at the top of the list');
+  await a.click('#sAdd');
+  check((await a.ev(rows)).map(r=>r.split('|')[0]).join()==='Leeg liedblad,Plakken of bestand','song create: signed out offers no lookup and no bulk', await a.ev(rows));
+  await key('Escape');
   await a.join(invite,'Test');
   await a.go('/liedjes');
-  await a.click('#sImport');
+  await a.ev(`document.getElementById('sAdd').focus()`); await key('Enter');
+  const four = await a.until(`const r=(()=>{${rows}})();return r.length===4&&r`);
+  check(four && four.map(r=>r.split('|')[0]).join()==='Opzoeken,Leeg liedblad,Plakken of bestand,Hele map of zip' && four.every(r=>r.split('|')[1].length>10 && r.endsWith('|true')),'song create: one + Liedje button opens four options with hints', four);
+  check(await a.ev(`return document.getElementById('sAdd').getAttribute('aria-expanded')==='true' && document.activeElement?.textContent.startsWith('Opzoeken')`),'song create: the keyboard opens the menu on the first option');
+  await key('ArrowDown'); await key('ArrowDown');
+  check(await a.ev(`return document.activeElement?.textContent.startsWith('Plakken of bestand')`),'song create: arrows move through the options');
+  await key('Enter');
+  check(await a.until(`return document.querySelector('#songImport')?.open && !document.querySelector('.pop.ctx') && !document.getElementById('imRaw').closest('[hidden]')`),'song create: Plakken of bestand opens the importer (Enter)');
   await a.type('#imRaw', chart);
   await a.click('#imShow');
   check(await a.ev(`return (await (await fetch('/api/songs')).json()).length===0`),'import: preview does not save');
@@ -90,7 +104,8 @@ try {
   await a.click('#imWeak summary');await a.click('#imWeak button:nth-child(2)');
   check(await a.until(`return document.querySelector('#imPlayer').currentTime>=15 && calls.length===2`),'audio: listen from the tempo change');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
-  await a.click('#sLookup');
+  await a.click('#sAdd'); await a.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Opzoeken')).click()`);
+  check(await a.until(`return document.querySelector('#songImport')?.open && !document.querySelector('#imLookup').hidden`),'song create: Opzoeken opens the lookup');
   await a.type('#imLookup [name=title]','Limit');
   await a.type('#imLookup [name=artist]','Voorbeeld');
   await a.click('#imFind');

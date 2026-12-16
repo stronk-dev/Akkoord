@@ -200,8 +200,8 @@ func (s *Store) SetSongRef(ctx context.Context, m Member, song, rec int64) error
 	if err != nil {
 		return err
 	}
-	if r.Visibility != "band" || r.Parent != 0 || r.State == "uploading" {
-		return ErrNotFound
+	if r.Visibility != "band" || r.Parent != 0 || r.State == "uploading" || (r.Loose() && r.Kind != KindHome) {
+		return ErrNotFound // never a private round, nor a track (Sporen) of the song
 	}
 	var chs []struct {
 		Song int64 `json:"song"`
@@ -214,8 +214,11 @@ func (s *Store) SetSongRef(ctx context.Context, m Member, song, rec int64) error
 	}) {
 		return ErrNotFound
 	}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at) VALUES (?,?,?,?,?)
-		ON CONFLICT(workspace_id, song_id) DO UPDATE SET recording_id = excluded.recording_id, set_by = excluded.set_by, set_at = excluded.set_at`,
+	// The version tag: the take's (its chapter on the song), else the loose recording's.
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, version_id) VALUES (?1,?2,?3,?4,?5,
+		(SELECT coalesce((SELECT json_extract(j.value, '$.version') FROM json_each(r.chapters_json) j WHERE json_extract(j.value, '$.song') = ?2 LIMIT 1), r.version_id)
+		 FROM recordings r WHERE r.id = ?3))
+		ON CONFLICT(workspace_id, song_id) DO UPDATE SET recording_id = excluded.recording_id, set_by = excluded.set_by, set_at = excluded.set_at, version_id = excluded.version_id`,
 		m.Workspace.ID, song, rec, m.ID, nowMS())
 	return err
 }

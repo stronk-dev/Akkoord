@@ -69,8 +69,11 @@ try {
   await A.click('#sState'); await A.click('.smenu [data-status=oefenen]');
   check(await A.until(`return (await (await fetch('/api/songs')).json())[0].status==='oefenen'`), 'status saved');
 
-  // Transpose: text, key, and the movable section grip move along.
-  await A.click('#sUp');
+  // Transpose for the band (−½/+½ is a personal view; Toepassen voor de band applies it):
+  // text, key, and the movable section grip move along.
+  await A.click('#sUp'); await A.click('#sApply');
+  await A.until(`return !document.getElementById('tryBar').hidden`);
+  await A.click('#tryApply');
   const t = await A.until(`const v=document.getElementById('src').value;return v.includes('Key: Bbm')&&v`);
   check(t && /Bbm7\s+Ebmaj7/.test(t), 'transpose +½ rewrites key and chords (flat spelling)');
   d = await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet.chords.some(g=>g.n==='Gb'||g.n==='F#')&&d`);
@@ -100,6 +103,7 @@ try {
   await A.ev(`[...document.querySelectorAll('#inspB [data-r]')].find(b=>b.textContent.includes('Bas')).click()`);
   check(await A.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'viewing an old revision shows its text');
   await A.click('#histNote [data-h=restore]');
+  await A.click('#histNote [data-h=apply]'); // the Proberen bar: Terugzetten voor de band
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Tempo: 96')`), 'restore saved the old version as new head');
   await B.pull();
   check(await B.until(`return document.getElementById('src').value.includes('Tempo: 96')`), 'member B sees the restored version');
@@ -313,8 +317,10 @@ try {
     await A.click('.pctl [data-pf=page]'); await sleep(200);
   }
   // Podium view: the stage layout for this screen, scaled into the pane.
+  if(await A.ev("return document.getElementById('pOptions').getAttribute('aria-expanded')==='false'")) await A.click('#pOptions');
+  check(await A.ev("return !!document.querySelector('.pctl [data-sv=screen]').offsetWidth"),'screen layout reachable from Bladopties');
   await A.click('.pctl [data-sv=screen]'); await sleep(400);
-  check((await A.text('#pInfo')).startsWith('Podium'), 'podium view in the sheet pane', await A.text('#pInfo'));
+  check((await A.text('#pInfo')).startsWith('Scherm'), 'screen view in the sheet pane', await A.text('#pInfo'));
   await A.click('#sStage'); await sleep(400);
   const stageCols = await A.ev(`return document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-b').length`);
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
@@ -397,13 +403,13 @@ try {
   await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rcp.x, y: rcp.y, button: 'right', buttons: 0, clickCount: 1 }); await sleep(300);
   check((await A.ev(`return document.querySelector('.ctx')?.innerText||''`)).includes('Op setlijst'), 'context menu on a song');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Op setlijst')).click()`); await sleep(500);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Ctx set')).click()`);
+  await A.ev(`[...document.querySelectorAll('.choose [data-choice]')].find(b=>b.textContent.includes('Ctx set')).click()`);
   check(await A.until(`return (await (await fetch('/api/setlists/${ctxSet}')).json()).items.some(i=>i.song===${id})`), 'context menu: song added to a setlist');
   await A.click('.ptabs [data-tab=text]'); await sleep(200);
 
   // Capo view "klinkend": sounding chords on the sheet, shapes stay in the strip.
   await setSrc(A, 'Title: Capo\nCapo: 2\n[V]\nC      G\nla la la\n'); await sleep(300);
-  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen.'`); await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="sounding"]');
+  await A.until(`return document.getElementById('sStatus').textContent==='Opgeslagen voor de band.'`); await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="sounding"]');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'capo sounding: sheet shows sounding chords',
     await A.ev(`return [...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent)`));
@@ -426,20 +432,15 @@ try {
   await A.go(`/liedjes/${id}`);
   const capoSrc = await srcVal(A);
   await setSrc(A, 'Title: Capo\nCapo: 2\n[Riff]\nC\ne|-------0-|\nB|-----1---|\nG|---0-----|\nD|-9-------|\nA|---------|\nE|---------|\n'); await sleep(300);
-  await A.click('#sUp'); await A.click('#sUp');
+  await A.click('#sUp'); await A.click('#sUp'); await A.click('#sApply');
+  await A.until(`return !document.getElementById('tryBar').hidden`);
+  await A.click('#tryApply');
   check(await A.until(`return document.getElementById('src').value.includes('e|--------2-|\\nB|------3---|\\nG|----2-----|\\nD|-11-------|')`), 'transpose +2 moves tab frets and re-pads the staff', await srcVal(A));
   await setSrc(A, capoSrc); await sleep(1500);
 
-  // Anonymous: device-only songs, grips kept locally.
+  // Signed out: the songs page is a skeleton under the Inloggen dialog (no device-only songs any more).
   await C.go('/liedjes');
-  check(!(await C.ev(`return document.getElementById('sAnon').hidden`)), 'anonymous: explains device-only');
-  await setSrc(C, 'Title: Lokaal\n[V]\nC\nla\n'); await sleep(300);
-  check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1')||'[]').length===1`), 'anonymous: song kept in localStorage');
-  await C.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
-  check(await C.until(`return !!document.querySelector('#strip [data-sym="C"]')`), 'anonymous: strip shows the chord', await C.ev(`return [innerWidth, document.getElementById('strip').innerHTML.slice(0,300), document.getElementById('src').value]`));
-  await C.click('#strip [data-sym="C"]'); await C.until(`return document.querySelector('#inspB .gb')`);
-  await C.click('#inspB .gb');
-  check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1'))[0].grips?.length===1`), 'anonymous: grip pick kept locally');
+  check(await C.until(`return document.getElementById('loginCard')?.open&&document.getElementById('vSkel').classList.contains('active')&&!document.getElementById('vSongs').classList.contains('active')`), 'anonymous: Liedjes is a skeleton under the Inloggen dialog');
   check(await C.ev(`return (await fetch('/api/songs')).status`) === 401, 'anonymous: no API access');
 
   // Setlists: make one, add the song with a gig transpose and a break, play it, member B sees it.
@@ -480,8 +481,9 @@ try {
   // ChordPro: pasting it into a new song offers to convert; "meer" downloads it as .cho.
   const cho = readFileSync(new URL('../../testdata/chordpro/fietsbel.cho', import.meta.url), 'utf8');
   await A.go('/liedjes');
-  await A.click('#sNew');
+  await A.click('#sAdd'); await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Leeg liedblad')).click()`); // song create menu
   const cpId = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]!==${id}&&document.getElementById('src').value.startsWith('Title: Nieuw liedje')&&+m[1]`);
+  check(!!cpId, 'song create: Leeg liedblad opens a new song sheet');
   await A.ev(`const t=document.getElementById('src'),d=new DataTransfer();d.setData('text/plain',${JSON.stringify(cho)});
     t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));
     t.value=${JSON.stringify(cho)};t.dispatchEvent(new Event('input'))`);
@@ -494,6 +496,42 @@ try {
   check(typeof choOut === 'string' && choOut.startsWith('{title: Fietsbel}') && choOut.includes('{start_of_chorus: Refrein}'), 'chordpro: download as .cho', choOut);
   await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
   await A.until(`return (await (await fetch('/api/songs')).json()).length===1`);
+  // Presence detail (16 Dec): Bas sees which song Anna has open, that she
+  // edits it (and the editor says so), only "Opnames" for her private
+  // recording, and only "heeft Akkoord open" once she switches it off.
+  const annaTip = `return [...document.querySelectorAll('#here .hdot')].map(d=>d.dataset.tip).find(t=>t.startsWith('Anna'))||''`;
+  await B.go('/planner');
+  await A.go(`/liedjes/${id}`);
+  const title = (await doc(A, id)).title;
+  check(await B.until(`const t=(()=>{${annaTip}})();return t==='Anna · Liedjes: ${title}'&&t`, 8000), 'presence: Bas sees "Liedjes: <title>" for Anna', await B.ev(annaTip));
+  await setSrc(A, (await srcVal(A)) + '\n');
+  check(await B.until(`const t=(()=>{${annaTip}})();return t==='Anna bewerkt ${title}'&&t`, 8000), 'presence: typing shows "Anna bewerkt <title>"', await B.ev(annaTip));
+  await B.click('#here .hdot');
+  const row = await B.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('.ctxh,[data-ci],.ctxi')].map(r=>r.textContent).join('|')`);
+  check(row && row.startsWith('Nu in Akkoord|') && row.includes(`Anna bewerkt ${title}Ga erheen`), 'presence: the dot opens a list with Ga erheen', row);
+  check(await B.ev(`const d=document.querySelector('#here').getBoundingClientRect(),s=document.getElementById('srchBtn').getBoundingClientRect();return s.left-d.right<40`), 'presence: the dots sit next to search, at the right');
+  await B.shot('/private/tmp/claude-501/s/271738675158/scratchpad/shots/presence.png');
+  await B.ev(`[...document.querySelectorAll('.pop.ctx [data-ci]')].find(b=>b.textContent.includes('Ga erheen')).click()`);
+  check(await B.until(`return location.pathname.endsWith('/liedjes/${id}')`), 'presence: Ga erheen opens her song');
+  check(await B.until(`const n=document.getElementById('coEdit');return !n.hidden&&n.textContent.startsWith('Anna bewerkt dit liedje ook')`, 8000), 'presence: the editor says "Anna bewerkt dit liedje ook"', await B.ev(`return document.getElementById('coEdit').textContent`));
+  await B.go('/planner');
+  const recId = await A.ev(`const r=await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Geheime take',day:'2026-12-12',part:'avond',size:1000,type:'audio/mpeg'})});return (await r.json()).id`);
+  await A.go(`/opnames/${recId}`);
+  check(await B.until(`const t=(()=>{${annaTip}})();return t==='Anna · Opnames'&&t`, 8000), 'presence: a private recording shows only "Opnames"', await B.ev(annaTip));
+  check(await B.ev(`return (await fetch('/api/recordings/${recId}')).status`) === 404, 'presence: and Bas indeed may not open it');
+  await A.go('/ik/privacy');
+  check(await B.until(`return (()=>{${annaTip}})()==='Anna · eigen instellingen'`, 8000), 'presence: Ik pages show "eigen instellingen"', await B.ev(annaTip));
+  await A.until(`return !!document.getElementById('pvWhere')`);
+  check(await A.ev(`return document.getElementById('pvWhere').checked`), 'presence setting: on by default');
+  await A.click('#pvWhere');
+  check(await B.until(`return (()=>{${annaTip}})()==='Anna heeft Akkoord open'`, 8000), 'presence setting off: Bas sees only "heeft Akkoord open"', await B.ev(annaTip));
+  await A.go(`/liedjes/${id}`);
+  await setSrc(A, (await srcVal(A)) + '\n');
+  await sleep(1500);
+  check(await B.ev(annaTip) === 'Anna heeft Akkoord open', 'presence setting off: no page and no "bewerkt" either', await B.ev(annaTip));
+  check(await A.ev(`return (await (await fetch('/api/me/privacy')).json()).privacy.show_where`) === false, 'presence setting: stored off');
+  await A.ev(`await fetch('/api/me/privacy',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({show_where:true})})`);
+
   // Share without lyrics: a public scat link from the song, opened logged out.
   await A.go(`/liedjes/${id}`);
   await setSrc(A, 'Title: Geheimpje\nKey: Am\nNotes: fluistertoon\n\n[Couplet]\nAm          F\nZonnebloemen dansen traag\n> stilletjes\nC       G\nboven het kanaal\n');

@@ -99,7 +99,37 @@ try {
   check(await a.ev(`const b=document.querySelector('[data-sv=paper]'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
-  check(await a.ev("return document.querySelectorAll('.ctx button').length===4"),'all secondary routes available under Meer');
+  check(await a.ev("return document.querySelectorAll('.ctx button').length>=6&&document.querySelector('.ctx button:last-of-type')?.textContent.trim().endsWith('Ik')"),'all secondary routes available under Meer, Ik last');
+
+  await a.size(320,640);
+  await a.go('/band/leden');
+  check(await a.until(`const n=document.querySelector('.members .mname b');
+    return n && n.offsetHeight<=parseFloat(getComputedStyle(n).fontSize)*2 && n.offsetWidth>=30`),'phone: member name stays on one line beside role controls');
+  await a.go('/ik/account');
+  check(await a.until(`const tabs=document.querySelector('#ikTabs'),on=tabs.querySelector('a.on'),r=on?.getBoundingClientRect();
+    return on?.dataset.tab==='account'&&r.left>=0&&r.right<=innerWidth&&(tabs.scrollWidth<=tabs.clientWidth+1||tabs.matches('.fade-l,.fade-r'))`),'phone: the personal tabs scroll (with a fade), Account in view');
+  await a.go(song);
+  check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle');
+    return b?.offsetWidth && b.getBoundingClientRect().top<=title.getBoundingClientRect().bottom &&
+      document.querySelector('.sbar').offsetHeight<105`),'phone: no stranded third row for recordings');
+  await a.size(1366,800);
+  const scope=await call('POST','/api/songs',{body:'Title: Proef\nKey: C\n\n[A]\nC    G\n\n[B]\nF    C\n'},201);
+  await a.go('/liedjes/'+scope.id);
+  if(!await a.ev("return document.getElementById('vSongs').dataset.edit==='1'")) await a.click('#pEdit');
+  await a.ev(`const t=document.querySelector('#src'), start=t.value.indexOf('C    G');t.focus();t.setSelectionRange(start,start+6)`);
+  check(await a.until("return document.querySelector('#sTranspose').classList.contains('selection') && !document.querySelector('#edUp')"),'one transpose pair signals selected lines');
+  await a.click('#sUp');
+  check(await a.ev(`const t=document.querySelector('#src').value;
+    return /Key: C\\n/.test(t) && !t.includes('C    G') && t.includes('F    C')`),'selection leaves the key and other section untouched');
+  await a.ev("const t=document.querySelector('#src');t.setSelectionRange(0,0)");
+  check(await a.until("return !document.querySelector('#sTranspose').classList.contains('selection')"),'clearing selection restores song transpose');
+  // Without a selection ± is my own view (E1); Toepassen voor de band makes it the song's.
+  await a.click('#sUp'); await a.click('#sApply');
+  await a.until("return !document.getElementById('tryBar').hidden");
+  await a.click('#tryApply');
+  check(await a.until("return !document.querySelector('#src').value.includes('Key: C\\n') && !document.querySelector('#src').value.includes('F    C')"),'whole song transpose moves key and both sections');
+  check(await a.until(`return /Opgeslagen/.test(document.querySelector('#sStatus').textContent)`),'transposed song saved');
+  await a.go(song);
 
   // Retain coverage of direct endpoints even where the UI uses another alias.
   await call('PATCH','/api/me',{name:'Test'});

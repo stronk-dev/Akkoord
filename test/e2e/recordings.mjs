@@ -8,10 +8,11 @@
 // the editor (undo/redo, S, snapping to silence, chapter gain, auditioning a
 // cut, J/K/L; the rest in recedit.mjs), grab-to-pan when listening, the server's ffmpeg jobs (measured duration,
 // peaks, proxy, renders) when the server has ffmpeg, and resuming an upload
-// that was broken off.
-// usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2>
+// that was broken off. The listening volume on the recording's page, a take's
+// and the mini player (AUDIT "Player volume (16 Dec)").
+// usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2> [screenshot dir] (or E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV1, INV2] = process.argv.slice(2);
+const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
 
 // A WAV at 44.1 kHz stereo: 22.9 MB, so the 16 MB chunks make two requests.
@@ -237,6 +238,11 @@ try {
   check(!(await B.ev(`return !!document.querySelector('#rMain [data-a=edit]')`)), 'Q8: a bandmate gets no Bewerken on someone\'s take');
   await B.click('#rMain [data-a=ref]');
   check(await B.until(`return document.querySelector('#rMain .rref')?.textContent.includes('gekozen door Bas')&&document.querySelector('#rMain [data-a=ref]').getAttribute('aria-pressed')==='true'`), 'Referentie: picked, "gekozen door Bas" with the date');
+  // Editing model (E1): the band change has an undo toast; undo puts back the previous reference (none), then pick again.
+  await B.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`); await B.click('#toast .undo');
+  check(await B.until(`return document.querySelector('#rMain [data-a=ref]').getAttribute('aria-pressed')==='false'&&!(await (await fetch('/api/recordings/refs')).json()).length`), 'Referentie: the undo toast takes it back');
+  await B.click('#rMain [data-a=ref]');
+  await B.until(`return document.querySelector('#rMain [data-a=ref]').getAttribute('aria-pressed')==='true'`);
   await A.go('/opnames/' + take.id);
   check(await A.until(`return document.querySelector('#rMain [data-a=edit]')&&document.querySelector('#rMain .rref')`), 'the uploader keeps Bewerken and sees the reference');
   // J3/Q3: the song bar's Opnames button: timeline, reference, A/B. The published chapter shows as its take
@@ -354,8 +360,10 @@ try {
     await B.until(`return document.getElementById('rPlay')`);
     await tap(B, '#rPlay');
     await B.until(`return !document.getElementById('recAudio').paused`);
+    check(await B.ev(`return !!document.querySelector('.rtrans #rVol [data-lvb]')`), 'a take\'s page: the volume control too');
     await B.click('[data-nav=setlijsten]');
     check(await B.until(`const m=document.getElementById('recMini');return !m.hidden&&m.querySelector('b').textContent==='Eerste nummer · warmup'&&m.querySelector('.tpill')`), 'mini player: "Eerste nummer · warmup" with pills');
+    check(await B.ev(`return !!document.querySelector('#recMini .vc-pop [data-lvb][aria-haspopup=dialog]')`), 'mini player: a speaker button that opens the volume');
     await B.ev(`document.getElementById('recAudio').pause()`);
     // Phone width: nothing sticks out sideways.
     await B.size(390, 844);
@@ -418,6 +426,35 @@ try {
   const times = await B.ev(`document.getElementById('recAudio').pause();return window.__t`);
   check(jumped && !times.some(t => t > gap.start + 0.6 && t < gap.end - 0.1), 'playback skips the skipped range', { gap, times: times.map(t => +t.toFixed(2)) });
   check(await B.ev(`return document.querySelector('#rChaps li.now')?.dataset.i`) === '1', 'the second chapter is now playing');
+
+  // ----- the listening volume (listen.ts) on the recording's page -----
+  const vst = () => B.ev(`return akListen.state()`);
+  const keyB = async k => { for (const type of ['rawKeyDown', 'keyUp']) await B.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: k === 'ArrowUp' ? 38 : 40 }) };
+  check(await B.ev(`const v=document.querySelector('.rtrans #rVol');return !!v&&!!v.querySelector('[data-lvb]')&&v.querySelector('.vc-r').max==='200'&&v.querySelector('.vc-r').value==='100'`), 'recording page: a volume control in the transport (speaker, 0–200 % at 100 %)');
+  await B.ev(`globalThis.akForceIOSVol=true`); // the iOS path (Web Audio below 100 %); tracksplay covers the element's own volume elsewhere
+  await B.ev(`const r=document.querySelector('#rVol .vc-r');r.value='60';r.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await B.ev(`document.getElementById('recAudio').currentTime=8`);
+  await tap(B, '#rPlay');
+  check(await B.until(`const s=akListen.state(),a=document.getElementById('recAudio');return !a.paused&&akListen.probe(a).routed&&s.ctx==='running'&&Math.abs(s.master-0.6)<0.01`), 'at 60 % the recording plays through Web Audio, the master gain 0.6 after its levels', await vst());
+  await tap(B, '#rVol [data-lvb]');
+  check(await B.until(`const s=akListen.state();return s.muted&&s.master<0.01&&!document.getElementById('recAudio').paused`), 'the speaker mutes it (it keeps playing)');
+  await tap(B, '#rVol [data-lvb]');
+  await B.ev(`document.getElementById('rPlay').focus()`);
+  await keyB('ArrowUp');
+  check(await B.until(`return akListen.state().vol===0.65&&document.querySelector('#rVol .vc-r').value==='65'`), '↑ with the focus on the transport: 65 %', await vst());
+  await B.ev(`document.querySelector('#rVol [data-lvb]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+  check(await B.until(`const s=akListen.state();return s.vol===1&&!s.muted&&Math.abs(s.master-1)<0.001&&!s.limiter`), 'double-click: 100 %, a gain of exactly 1 and no limiter of its own (the levels as before)', await vst());
+  await B.ev(`document.getElementById('recAudio').pause();document.activeElement?.blur()`);
+  if (SHOTS) for (const [w, h, n] of [[1440, 900, '1440'], [820, 1180, '820'], [390, 844, '390']]) { await B.size(w, h); await sleep(400); await B.ev(`document.querySelector('.rtrans').scrollIntoView({block:'center'})`); await sleep(300); await B.shot(`${SHOTS}/vol-recording-${n}.png`) }
+  await B.size(390, 844); await sleep(200);
+  check(await B.ev(`return getComputedStyle(document.querySelector('#rVol .vc-s')).display==='none'&&!!document.querySelector('#rVol [data-lvb][aria-haspopup=dialog]')`), 'phone: the speaker button opens the slider (no slider in the bar)');
+  await B.ev(`document.querySelector('.rtrans').scrollIntoView({block:'center'});document.querySelector('#rVol [data-lvb]').click()`);
+  const pp = await B.until(`const p=document.getElementById('lvPop'),b=document.querySelector('#rVol [data-lvb]').getBoundingClientRect();if(!p)return null;const r=p.getBoundingClientRect();return {near:Math.min(Math.abs(r.top-b.bottom),Math.abs(b.top-r.bottom))<12,in:r.left>=0&&r.right<=innerWidth}`);
+  check(pp?.near && pp.in, 'phone: the slider pops out next to the speaker button, on screen', pp);
+  if (SHOTS) { await sleep(300); await B.shot(`${SHOTS}/vol-recording-390-pop.png`) }
+  await B.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  check(await B.until(`return !document.getElementById('lvPop')`), 'Esc closes it');
+  await B.size(1400, 900);
 
   // The song's Opnames (song bar) lists this recording too.
   await B.go('/liedjes/' + s2.id);
@@ -739,6 +776,18 @@ try {
     check(Math.abs((await A.ev(`return JSON.parse(localStorage.getItem('akkoord.widths'))['--rlw']`)) - (w0 + 150)) < 8, 'divider: the width is kept per device');
     await A.go('/opnames/' + lineId);
     check(await A.until(`return Math.abs(document.getElementById('rLib').getBoundingClientRect().width-${w0 + 150})<8`), 'divider: the width survives a reload');
+    // A session's row in the narrow library: its buttons on their own line under the title, the details one line each (16 Dec).
+    const srow = await A.until(`const h=[...document.querySelectorAll('#rLib .rl-sh')].find(x=>x.querySelector('.rl-sa button')?.offsetWidth);if(!h)return false;const t=h.querySelector('.rl-st').getBoundingClientRect(),a=h.querySelector('.rl-sa').getBoundingClientRect();return a.top>=t.bottom-2&&t.height<=90&&{t:t.height,gap:a.top-t.bottom}`);
+    check(srow, 'narrow library: a session row has its buttons under the title, not squeezing it', srow || await A.ev(`const h=document.querySelector('#rLib .rl-sh');return h&&[h.querySelector('.rl-st')?.getBoundingClientRect().height,h.querySelector('.rl-sa')?.getBoundingClientRect().top,h.querySelector('.rl-st')?.getBoundingClientRect().bottom]`));
+    // The narrow library's header: title left, + and the collapse button at the right end of the same row (16 Dec).
+    const hdr = await A.until(`const l=document.getElementById('rLib').getBoundingClientRect(),h=document.querySelector('#rLib .rl-h').getBoundingClientRect(),x=document.getElementById('rlHide').getBoundingClientRect(),n=document.getElementById('rNew').getBoundingClientRect();return x.width>0&&l.right-x.right<=20&&Math.abs((x.top+x.bottom)/2-(h.top+h.bottom)/2)<=8&&Math.abs(n.top-x.top)<=6&&n.right<=x.left&&x.left>h.right&&{l:l.right,x:x.right}`);
+    check(hdr, 'narrow library: the collapse button sits at the right end of the title row, with + beside it', hdr || await A.ev(`return ['rlHide','rNew'].map(i=>{const r=document.getElementById(i).getBoundingClientRect();return [i,r.left,r.top,r.right]}).concat([document.getElementById('rLib').getBoundingClientRect().right])`));
+    // A selected session or recording has a close button at the top right; it goes back to all recordings.
+    const cl = await A.until(`const b=document.getElementById('rClose'),m=document.querySelector('#vRec>.recm').getBoundingClientRect();if(!b||!b.offsetParent)return false;const r=b.getBoundingClientRect();return m.right-r.right<=48&&r.top-m.top<=40&&{r:r.right}`);
+    check(cl, 'a selected recording has a close button at the top right', cl || await A.ev(`const b=document.getElementById('rClose');if(!b)return 'none';const r=b.getBoundingClientRect(),m=document.querySelector('#vRec>.recm').getBoundingClientRect();return {d:getComputedStyle(b).display,op:!!b.offsetParent,r:[r.left,r.top,r.right],m:[m.left,m.top,m.right],cls:document.getElementById('vRec').className}`));
+    await A.click('#rClose');
+    check(await A.until(`const p=location.pathname;return !document.getElementById('vRec').classList.contains('has-rec')&&(p.endsWith('/opnames')||p.endsWith('/opnames/'))`), 'the close button goes back to all recordings');
+    await A.go('/opnames/' + lineId);
     // With the editor open: the library stays beside it, resizable and hideable.
     await A.go('/opnames/' + id + '/bewerken');
     check(await A.until(`const e=document.getElementById('recEd'),l=document.getElementById('rLib');return !e.hidden&&l.offsetParent&&e.getBoundingClientRect().left>=l.getBoundingClientRect().right-1&&e.closest('#vRec')&&!l.inert`), 'editor open: the library sits beside it (not covered, not inert)');

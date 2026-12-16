@@ -1,30 +1,37 @@
+import { shareCard } from './spaceshare.ts';
+import { discuss } from './overleg.ts';
 import { batch } from './batch.ts';
 // Setlijsten: ordered songs and breaks for a gig or rehearsal. Each item can
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, esc, api, app, load, store, owner, removeStored, toast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
+import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { listenSongs } from './recordings.ts';
 import { transposeKey } from '../song/chord.ts';
 import { parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
-import { markPlayed, suggestFill, factsOfBody } from './played.ts';
+import { markPlayed, suggestFill, factsOfBody, today, type EventLike } from './played.ts';
 import { transitions } from './sethints.ts';
 import type { Candidate } from './sethints.ts';
 
-interface Item { song?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
+interface Item { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
 interface SetDoc { id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
-interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
+interface SongInfo { id: number; title: string; artist: string; key: string; status: string; versions?: number }
+type VerName = { id: number; name: string; band: boolean; old?: number }
 interface SongDoc { id: number; body: string; sheet: { chords: Grip[] } | null }
 
 let sets: SetDoc[] = [];
 let cur: SetDoc | null = null;
 let songs: SongInfo[] = [];
 const docs = new Map<number, SongDoc>();
+// Versions of songs that have them (DESIGN §4b): an item may be pinned to one.
+const vers = new Map<number, VerName[]>();
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
+let optionsOpen = false;
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
@@ -38,11 +45,19 @@ async function refresh() {
   const [r, s] = await Promise.all([api<SetDoc[]>('GET', '/api/setlists'), loadBandSongs()]);
   if (r.ok) sets = r.j;
   songs = s as any;
+  vers.clear();
 }
+/** The doc ids of items: the song's, and a pinned version's. */
+const itemDocs = (items: Item[]) => items.flatMap(it => it.song ? (it.version ? [it.song, it.version] : [it.song]) : []);
 async function loadDocs(ids: number[]) {
   const need = [...new Set(ids)].filter(id => !docs.has(id));
   const ticket = opening, who = owner();
   const current = () => opening === ticket && owner() === who;
+  const multi = [...new Set(ids)].filter(id => (songOf(id)?.versions ?? 0) > 1 && !vers.has(id));
+  await batch(multi, async id => {
+    const r = await api<{ versions: VerName[] }>('GET', `/api/songs/${id}/versions`, undefined, true);
+    if (r.ok && current()) vers.set(id, r.j.versions);
+  }, current);
   await batch(need, async id => {
     const r = await api<SongDoc>('GET', `/api/songs/${id}`);
     if (r.ok && current()) docs.set(id, r.j);
@@ -79,7 +94,7 @@ async function save() {
     c.rev = r.j.rev; c.updated_at = r.j.updated_at;
     if (version !== serial) { queueSave(0); return }
     if (JSON.stringify(load(key, null)) === snapshot) removeStored(key);
-    dirty = false; $('lState').textContent = 'Opgeslagen.'; drawList();
+    dirty = false; $('lState').textContent = 'Opgeslagen voor de band.'; drawList();
   } else if (r.status === 409) { conflict = r.j.current; drawMain() }
   else {
     queueSave(5000);
@@ -87,10 +102,23 @@ async function save() {
   }
 }
 
+/** A band change to the open setlist with an undo toast: undo saves the items as they were (a new rev). */
+function bandEdit(label: string, change: (c: SetDoc) => void) {
+  const c = cur;
+  if (!c) return;
+  const before = JSON.stringify(c.items);
+  change(c); queueSave(); drawMain();
+  undoToast(label, () => {
+    if (cur !== c) { toast('Kan niet meer: een andere setlijst is open.'); return }
+    c.items = JSON.parse(before); queueSave(); drawMain(); toast('Ongedaan gemaakt.', 2500);
+  });
+}
+const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || 'Liedje' : 'Pauze');
+
 // ---------- list ----------
 function drawList() {
   $('lList').innerHTML = app.me
-    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || 'Naamloos')}</b><span class="small">${esc([fmtDate(s.date), s.place, `${s.items.filter(i => i.song).length} liedjes`].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
+    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || 'Naamloos')}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, `${s.items.filter(i => i.song).length} liedjes`].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
       : '<p class="small pad">Nog geen setlijsten.</p>')
     : '<p class="small pad">Setlijsten zijn van de band. Meld je aan met een uitnodiging (Band).</p>';
   $('lNew').hidden = !app.me;
@@ -110,11 +138,13 @@ function rowHtml(it: Item, i: number, n: number) {
   if (it.break) return `<li class="brk" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">Pauze</span>${note}${move}${rm}</li>`;
   const s = songOf(it.song);
   const tr = it.transpose ?? 0;
+  const vs = vers.get(it.song!) ?? [];
+  const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="Welke versie van het liedje op dit optreden. Bandversie: volgt wat de band als bandversie kiest.">versie <select data-a="ver"><option value="">bandversie${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${vs.filter(v => !v.band && (!v.old || v.id === it.version)).map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
   return `<li draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
-    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}</span></a>
+    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}</span></a>
     <span class="key" data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>
-    <span class="tr" data-tip="Alleen voor deze setlijst transponeren; het liedje zelf blijft zoals het is"><button data-a="dn" aria-label="Halve toon omlaag">−½</button><b>${tr ? (tr > 0 ? '+' : '') + tr : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog">+½</button></span>
-    <label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
+    <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b>${tr ? (tr > 0 ? '+' : '') + tr : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button><small class="scope">voor dit optreden</small></span>
+    ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
     ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}</li>`;
 }
 function drawMain() {
@@ -125,6 +155,9 @@ function drawMain() {
   }
   const c = cur;
   let n = 0;
+  const fromEvent = Number(new URLSearchParams(location.search).get('event'));
+  const logNow = !!app.me && (fromEvent > 0 || !!c.date && c.date <= today());
+  const logButton = `<button data-a="played" data-tip="Vastleggen wat jullie echt speelden">${icon('check')} Gespeeld</button>`;
   const total = c.items.reduce((a, it) => a + duration(it.song), 0), known = c.items.filter(it => it.song && duration(it.song)).length, count = c.items.filter(i => i.song).length;
   m.innerHTML = `
     ${conflict ? `<div class="banner"><span>Iemand anders heeft deze setlijst intussen aangepast.</span><span class="row"><button data-a="theirs">Hun versie laden</button><button data-a="mine">Mijn versie erover</button></span></div>` : ''}
@@ -133,16 +166,28 @@ function drawMain() {
       <div class="row">
         <input type="date" id="lDate" value="${esc(c.date)}" aria-label="Datum" data-tip="Datum van het optreden of de repetitie">
         <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
-        <span class="sp"></span>
+        <div class="lplay">
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
-        ${app.me ? `<button data-a="listen" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} Luisteren: band-takes</button>` : ''}
-        <button data-a="options" aria-expanded="false">Meer opties</button>
-        <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen en extra liedjes)">${icon('check')} Gespeeld</button>
+        ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} <span><span class="listen-label">Luisteren: </span>band-takes</span></button>` : ''}
+        ${logNow ? logButton : ''}
+        <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
+        </div>
+      </div>
+      <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
+        ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button><button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
+        ${logNow ? '' : logButton}
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
       </div>
-      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen.'}</span></p>
+      ${count > 1 && known ? `<div class="setTimes" role="group" aria-label="Spring naar een nummer op de setlijst">${c.items.map((it,i)=>{
+        if (it.break) return '<span aria-hidden="true"></span>';
+        const sec = duration(it.song);
+        const length = sec ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2,'0') : 'duur onbekend';
+        const label = esc((songOf(it.song)?.title || 'Liedje') + ' · ' + length);
+        return `<button data-a="jump" data-pos="${i}" style="flex-grow:${sec || 0}" data-tip="${label}" aria-label="${label}">${sec ? length : '?'}</button>`;
+      }).join('')}</div>` : ''}
+      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span> ${offBadge('set', c.id)}</p>
     </div>
     <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
       <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>
@@ -180,11 +225,13 @@ function addSong(id: number) {
 
 async function entries(from = 0): Promise<SetEntry[]> {
   const c = cur!;
-  await loadDocs(c.items.flatMap(it => it.song ? [it.song] : []));
+  // Gig plus personal: each member's own view of a song (Bekijken) adds to the gig transpose on stage.
+  const [, my] = await Promise.all([loadDocs(itemDocs(c.items)), app.me ? api<{ song: number; semis: number; capo: number | null }[]>('GET', '/api/myviews', undefined, true) : null]);
+  const mine = new Map((my?.ok ? my.j : []).map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
   return c.items.slice(from).flatMap((it): SetEntry[] => {
     if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
-    const d = docs.get(it.song!), s = songOf(it.song);
-    return d ? [{ kind: 'song', id: it.song, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' }] : [];
+    const d = (it.version && docs.get(it.version)) || docs.get(it.song!), s = songOf(it.song);
+    return d ? [{ kind: 'song', id: it.song, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
   });
 }
 
@@ -196,6 +243,7 @@ export async function openSet(id: number | null, push = true) {
   if (seq !== opening || (dirty && cur && !checkpoint(cur))) return;
   clearTimeout(saveT);
   dirty = false; conflict = null; fillSugg = null;
+  if (cur?.id !== id) optionsOpen = false;
   cur = id ? sets.find(s => s.id === id) ?? null : null;
   if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return; if (r.ok) cur = r.j }
   if (cur && app.me) {
@@ -213,7 +261,7 @@ export async function openSet(id: number | null, push = true) {
   document.title = `${cur ? cur.name || 'Setlijst' : 'Setlijsten'} · Akkoord`;
   $('vSets').classList.toggle('has-set', !!cur);
   drawList(); drawMain();
-  if (cur) { await loadDocs(cur.items.flatMap(it => it.song ? [it.song] : [])); drawMain() }
+  if (cur) { await loadDocs(itemDocs(cur.items)); drawMain() }
 }
 
 function bind() {
@@ -239,7 +287,16 @@ function bind() {
   });
   m.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
-    if (cur && t.dataset.a === 'capo') { const it = cur.items[+t.closest<HTMLElement>('[data-i]')!.dataset.i!]; if (t.value === '') delete it.capo; else it.capo = +t.value; queueSave() }
+    if (cur && t.dataset.a === 'ver') {
+      const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = +t.value, it = cur.items[i];
+      const name = vers.get(it.song!)?.find(x => x.id === v)?.name;
+      bandEdit(`${titleOf(it)}: ${v ? `versie ${name}` : 'de bandversie'} voor dit optreden.`, c => { const x = c.items[i]; if (v) x.version = v; else delete x.version });
+      void loadDocs(itemDocs(cur.items));
+    }
+    if (cur && t.dataset.a === 'capo') {
+      const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = t.value;
+      bandEdit(`${titleOf(cur.items[i])}: ${v === '' ? 'capo van het liedje' : +v ? `capo ${v}` : 'geen capo'} voor dit optreden.`, c => { const it = c.items[i]; if (v === '') delete it.capo; else it.capo = +v });
+    }
   });
   m.addEventListener('focusin', e => { if ((e.target as HTMLElement).id === 'lAdd') drawResults() });
   m.addEventListener('focusout', e => { if ((e.target as HTMLElement).id === 'lAdd') setTimeout(() => { const b = document.getElementById('lAddRes'); if (b && document.activeElement !== $('lAdd')) b.hidden = true }, 150) });
@@ -259,19 +316,41 @@ function bind() {
     const b = t.closest<HTMLElement>('[data-a]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     const li = b.closest<HTMLElement>('[data-i]'), i = li ? +li.dataset.i! : -1, it = c.items[i];
     switch (b.dataset.a) {
+      case 'jump': {
+        const link = m.querySelector<HTMLAnchorElement>(`#lItems li[data-i="${b.dataset.pos}"] a.t`);
+        link?.focus({preventScroll:true}); link?.scrollIntoView({block:'center'}); break;
+      }
       case 'options': {
         const open = b.getAttribute('aria-expanded') !== 'true';
         b.setAttribute('aria-expanded', String(open));
-        b.textContent = open ? 'Minder opties' : 'Meer opties';
+        optionsOpen = open;
+        $('lOptions').hidden = !open;
+        b.innerHTML = `${open ? 'Minder' : 'Meer'} ${icon('down')}`;
         break;
       }
-      case 'up': case 'dn': it.transpose = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1))); if (!it.transpose) delete it.transpose; queueSave(); drawMain(); break;
+      case 'up': case 'dn': {
+        const n = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1)));
+        bandEdit(`${titleOf(it)}: ${n ? (n > 0 ? '+' : '−') + Math.abs(n) : 'originele toonsoort'} voor dit optreden.`, c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
+        document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] [data-a="${b.dataset.a}"]`)?.focus(); break;
+      }
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (j < 0 || j >= c.items.length) return; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; queueSave(); drawMain(); document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break }
-      case 'rm': c.items.splice(i, 1); queueSave(); drawMain(); break;
+      case 'rm': bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
       case 'play': { const before = c.items.slice(0, i).filter(x => !x.song || docs.has(x.song)).length; playSet(await entries(), before); break }
       case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es); break }
-      case 'played': markPlayed({ setlist: c }); break;
+      case 'space': void shareCard(b,'setlist',c.id,c.name); break;
+      case 'discuss': void discuss('setlist', c.id, c.name || 'Setlijst'); break;
+      case 'played': {
+        const id = Number(new URLSearchParams(location.search).get('event'));
+        let event: EventLike | undefined;
+        if (id > 0) {
+          const linked = await api<EventLike>('GET', '/api/planner/events/' + id);
+          if (!linked.ok || linked.j.setlist !== c.id) { toast('Deze afspraak hoort niet meer bij de setlijst of is niet bereikbaar.'); break }
+          event = linked.j;
+        }
+        if (cur === c) await markPlayed({setlist:c, event});
+        break;
+      }
       case 'train': nav(`/oefenen?bron=setlist:${c.id}`); break;
       case 'fill': {
         const onSet = c.items.flatMap(x => x.song ? [x.song] : []);
@@ -304,8 +383,9 @@ function bind() {
     const li = (e.target as HTMLElement).closest<HTMLElement>('#lItems [data-i]');
     if (!li || from < 0 || !cur) return;
     e.preventDefault();
-    const to = +li.dataset.i!, [x] = cur.items.splice(from, 1);
-    cur.items.splice(to, 0, x); from = -1; queueSave(); drawMain();
+    const to = +li.dataset.i!, f = from;
+    from = -1;
+    bandEdit(`${titleOf(cur.items[f])} verplaatst.`, c => { const [x] = c.items.splice(f, 1); c.items.splice(to, 0, x) });
   });
   m.addEventListener('dragend', () => { from = -1; document.querySelectorAll('#lItems .drag,#lItems .over').forEach(x => x.classList.remove('drag', 'over')) });
   $('lBack').onclick = () => openSet(null);
@@ -314,7 +394,7 @@ function bind() {
   onCtx(m, t => {
     const li = t.closest<HTMLElement>('#lItems [data-i]'); if (!li || !cur) return null;
     const c = cur, i = +li.dataset.i!, it = c.items[i], n = c.items.length;
-    const move = (j: number) => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x); queueSave(); drawMain() };
+    const move = (j: number) => bandEdit(`${titleOf(it)} verplaatst.`, c => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x) });
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
       { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
@@ -322,7 +402,7 @@ function bind() {
     items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
       { label: 'Naar beneden', icon: 'down', off: i === n - 1, run: () => move(n - 1) },
       { label: 'Pauze hierna', icon: 'pause', run: () => { c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
-    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => { c.items.splice(i + 1, 0, { ...it }); queueSave(); drawMain() } });
+    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => bandEdit(`${titleOf(it)} nog een keer op de setlijst.`, c => { c.items.splice(i + 1, 0, { ...it }) }) });
     items.push('-', { label: 'Weghalen', icon: 'x', danger: true, run: () => act(i, 'rm') });
     return items;
   });
@@ -339,6 +419,11 @@ export async function showSets(id: number | null) {
   await refresh();
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else { drawList(); drawMain() }
+  if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
+    history.replaceState(null,'','/setlijsten/'+id);
+    if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();
+    document.querySelector<HTMLElement>('#lMain [data-a=space]')?.click();
+  }
 }
 export function initSets() {
   bind();

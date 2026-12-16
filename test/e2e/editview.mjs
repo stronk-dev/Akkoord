@@ -1,0 +1,154 @@
+// Browser test of the edit model (docs/EDITING.md, E1): the song head's −½/+½
+// is Bekijken (a personal view, remembered per member per song, no revision),
+// Podium and a setlist start from it (gig plus personal), Toepassen voor de
+// band goes through the Proberen bar and saves one labelled revision with an
+// undo toast, scope labels say for whom, and the shared undo toast reverts a
+// status chip, a setlist edit, a grip pick and an event delete.
+// usage: node test/e2e/editview.mjs <baseURL> <invite1> <invite2>
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
+const [BASE, INV1, INV2] = process.argv.slice(2);
+const page = () => newPage(BASE);
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const SONG = 'Title: Bekijklied\nKey: E\n\n[Couplet]\nE        A        B\nla la la la la la la\n';
+const sheetChords = p => p.ev(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')`);
+const revs = (p, id) => p.ev(`return (await (await fetch('/api/songs/${id}/revisions')).json())`);
+const body = async (p, id) => (await call(p, 'GET', `/api/songs/${id}`)).j.body;
+const undo = async p => { await p.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`); await p.click('#toast .undo') };
+
+try {
+  const A = await page(), B = await page(), C = await page();
+  await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
+  for (const P of [A, B]) await P.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:true,list:true,strip:true}))`);
+  const id = (await call(A, 'POST', '/api/songs', { body: SONG })).j.id;
+
+  await A.go(`/liedjes/${id}`);
+  await A.until(`return document.querySelectorAll('#pages .ak-c').length>=3`);
+  check(await sheetChords(A) === 'E A B', 'song opens in the band key', await sheetChords(A));
+  check(await A.ev(`return document.getElementById('sMine').hidden`), 'no view chip without a personal view');
+  check((await A.text('#sStatus')).startsWith('Opgeslagen voor de band'), 'scope: band song says "voor de band"', await A.text('#sStatus'));
+
+  // ---- grip pick: band change with undo ----
+  await A.click('#strip [data-sym="A"]');
+  await A.until(`return document.querySelector('#inspB .gb')`);
+  await A.click('#inspB .gb');
+  check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet?.chords?.length===1`), 'grip pick saved for the band');
+  check((await A.text('#toast')).includes('voor de band'), 'grip pick toast says for whom', await A.text('#toast'));
+  await undo(A);
+  check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet&&d.sheet.chords.length===0`), 'undo toast takes the grip pick back');
+  await A.ev(`document.getElementById('inspX')?.click()`);
+
+  // ---- Bekijken: −½ twice ----
+  const n0 = (await revs(A, id)).length;
+  await A.click('#sDn'); await A.click('#sDn');
+  check(await A.until(`return !document.getElementById('sMine').hidden && document.getElementById('sMineT').textContent==='−2 · alleen voor jou'`), 'chip: "−2 · alleen voor jou"', await A.text('#sMine'));
+  check(await A.until(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'sheet shows the chords two semitones down', await sheetChords(A));
+  check(await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym).join(' ')`) === 'D G A', 'chord strip follows the view');
+  check(await A.ev(`const t=document.getElementById('src');return t.readOnly && t.value.includes('Key: E')`), 'editor keeps the band text and is paused');
+  check(!(await A.ev(`return document.getElementById('mineNote').hidden`)), 'paused editor explains why');
+  check(await A.until(`return document.getElementById('sStatus').textContent==='Alleen voor jou bewaard.'`), 'scope: "Alleen voor jou bewaard."', await A.text('#sStatus'));
+  await sleep(600);
+  check((await revs(A, id)).length === n0, 'a view change makes no revision');
+  check((await body(A, id)).includes('Key: E'), 'the band song is unchanged');
+  check((await call(A, 'GET', `/api/songs/${id}/myview`)).j.semis === -2, 'view remembered in the account');
+
+  // Reload: still there. Bas: not.
+  await A.go(`/liedjes/${id}`);
+  check(await A.until(`return document.getElementById('sMineT').textContent.startsWith('−2') && !document.getElementById('sMine').hidden`), 'reload keeps the personal view');
+  check(await A.until(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'reload: sheet still transposed');
+  await B.go(`/liedjes/${id}`);
+  await B.until(`return document.querySelectorAll('#pages .ak-c').length>=3`);
+  check(await B.ev(`return document.getElementById('sMine').hidden`) && await sheetChords(B) === 'E A B', 'another member does not see my view', await sheetChords(B));
+  check((await call(B, 'GET', `/api/songs/${id}/myview`)).j.semis === 0, 'another member has no view');
+
+  // ---- Podium starts from the view; its ± is on top ----
+  await A.click('#sStage'); await sleep(300);
+  check(await A.until(`return [...new Set([...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'Podium starts transposed');
+  check((await A.text('#stageT')) === '−2', 'Podium shows my view', await A.text('#stageT'));
+  await A.click('#stageUp'); await sleep(100);
+  check((await A.text('#stageT')) === '−1' && (await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)[0]`)) === 'Eb', 'Podium ± adjusts on top');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
+  check((await A.text('#sMineT')).startsWith('−2'), 'closing Podium keeps my view (its ± was temporary)');
+
+  // ---- Proberen: Terug changes nothing ----
+  await A.click('#sApply');
+  check(await A.until(`return !document.getElementById('tryBar').hidden && document.getElementById('src').value.includes('Key: D')`), 'Toepassen voor de band… opens the Proberen bar with the new text');
+  check(await A.ev(`return document.querySelectorAll('#srcHl .h-dif').length`) >= 3, 'changed chords are marked in the editor');
+  check((await revs(A, id)).length === n0, 'trying saves nothing');
+  await A.click('#tryBack');
+  check(await A.until(`return document.getElementById('tryBar').hidden && document.getElementById('src').value.includes('Key: E')`), 'Terug: the band text is back');
+  check(await A.ev(`return document.querySelectorAll('#srcHl .h-dif').length`) === 0, 'Terug: no diff marks');
+
+  // ---- Toepassen voor de band ----
+  await A.click('#sApply');
+  await A.until(`return !document.getElementById('tryBar').hidden`);
+  await A.click('#tryApply');
+  check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Key: D')`), 'Toepassen saves the transposed text');
+  let rs = await revs(A, id);
+  check(rs.length === n0 + 1 && rs[0].label === 'Getransponeerd −2', 'one labelled revision', rs.slice(0, 2));
+  check(await A.until(`return document.getElementById('sMine').hidden`), 'my view is back to 0');
+  check(await A.until(`return (await (await fetch('/api/songs/${id}/myview')).json()).semis===0`), 'my stored view is cleared');
+  check(await A.until(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'the band sheet is now in D');
+  check((await A.text('#sStatus')) === 'Opgeslagen voor de band.', 'scope: "Opgeslagen voor de band."', await A.text('#sStatus'));
+  check((await A.text('#toast')).includes('Getransponeerd −2 voor de band'), 'undo toast names the change', await A.text('#toast'));
+  await undo(A);
+  check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Key: E')`), 'undo restores the old text');
+  rs = await revs(A, id);
+  check(rs.length === n0 + 2 && rs[0].label === 'Ongedaan: Getransponeerd −2' && rs[1].label === 'Getransponeerd −2', 'undo is a new revision; history is kept', rs.slice(0, 3));
+  check(await A.until(`return document.getElementById('sMineT').textContent.startsWith('−2')`), 'undo brings my view back');
+  await A.click('#sMineX');
+  check(await A.until(`return document.getElementById('sMine').hidden && !document.getElementById('src').readOnly`), '× clears my view and unpauses the editor');
+  await sleep(600);
+
+  // ---- status chip: undo ----
+  await A.click('#sState'); await A.click('.smenu [data-status=klaar]');
+  check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).status==='klaar'`), 'status saved');
+  await undo(A);
+  check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).status==='uitzoeken'`), 'undo toast puts the status back');
+
+  // ---- setlist: "voor dit optreden", undo, gig plus personal ----
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Kroeg', items: [{ song: id }] })).j;
+  await A.go(`/setlijsten/${set.id}`);
+  await A.until(`return !!document.querySelector('#lItems [data-a=up]')`);
+  check((await A.text('#lItems .tr .scope')) === 'voor dit optreden', 'setlist ± says "voor dit optreden"');
+  await A.click('#lItems [data-a=up]');
+  check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items[0].transpose===1`), 'setlist transpose saved for the band');
+  check((await A.text('#toast')).includes('voor dit optreden'), 'setlist toast says for this gig', await A.text('#toast'));
+  await undo(A);
+  check(await A.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return s.items.length===1&&!s.items[0].transpose`), 'undo toast reverts the setlist edit');
+  await A.click('#lItems [data-a=rm]');
+  check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items.length===0`), 'removed from the setlist');
+  await undo(A);
+  check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items.length===1`), 'undo puts the song back on the setlist');
+  // Gig +1 and my view −2: on stage −1 (E → Eb).
+  await call(A, 'PUT', `/api/songs/${id}/myview`, { semis: -2 });
+  await A.until(`return !document.getElementById('lState').textContent.includes('Niet')`);
+  await A.click('#lItems [data-a=up]');
+  await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items[0].transpose===1`);
+  await A.click('#lItems [data-a=play]');
+  check(await A.until(`return !document.getElementById('stage').hidden && [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)[0]==='Eb'`), 'stage: gig transpose plus my view', await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)`));
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
+  await call(A, 'PUT', `/api/songs/${id}/myview`, { semis: 0 });
+
+  // ---- planner: event delete with undo ----
+  const planned = await call(A, 'POST', '/api/planner/events', { day: '2027-01-20', part: 'avond', kind: 'optreden', place: 'Paradiso', state: 'optie' });
+  await A.go('/planner/2027-01');
+  await A.until(`return !!document.querySelector('.pday[data-day="2027-01-20"] .dn')`);
+  await A.click('.pday[data-day="2027-01-20"] .dn');
+  await A.until(`return !!document.querySelector('#inspB [data-a=del]')`);
+  await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
+  check(await A.until(`return !!document.querySelector('[data-a=undoDel]')`), 'delete grace period');
+  await A.click('[data-a=undoDel]');
+  check(await A.until(`const e=(await (await fetch('/api/planner?from=2027-01-01&to=2027-01-31')).json()).events;return e?.length===1&&e[0].id===${planned.j.id}&&e[0].state==='optie'`), 'undo preserves the original event');
+
+  // ---- scope labels elsewhere ----
+  await A.go(`/liedjes/${id}`);
+  check(await A.ev(`return document.querySelector('[data-sv=paper]').dataset.tip.includes('alleen op dit apparaat')`), 'device-only sheet options say so');
+  await C.go('/liedjes');
+  await C.ev(`const t=document.getElementById('src');t.value='Title: Lokaal\\n[V]\\nC\\nla\\n';t.dispatchEvent(new Event('input'))`);
+  check(await C.until(`return document.getElementById('sStatus').textContent==='Alleen op dit apparaat.'`, 5000), 'scope: device song says "Alleen op dit apparaat."', await C.text('#sStatus'));
+  await C.click('#sUp');
+  check(await C.until(`return document.getElementById('sMineT').textContent.startsWith('+1') && document.getElementById('src').value.includes('\\nC\\n')`), 'device song: ± is a view too');
+  finish();
+} catch (e) {
+  finish(e);
+}

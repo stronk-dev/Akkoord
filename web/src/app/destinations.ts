@@ -1,0 +1,40 @@
+// One path per intent, independent of the current band. Resolve the band
+// only after choosing the destination, so cross-band actions keep the detail.
+export function eventPath(day?: string, id?: number, request?: number) {
+  const month = day?.match(/^\d{4}-\d{2}/)?.[0];
+  const base = month ? '/planner/' + month : '/planner';
+  if (!id) return base;
+  return base + '?event=' + id + (request ? '&vraag=' + request : '');
+}
+export interface Commitment {
+  id: number; day: string; part: string; kind: string; start?: string; place?: string;
+  band: string; slug: string; state?: string; source?: string; request?: number; tier?: string;
+}
+export function commitmentPath(e: Commitment) {
+  if (e.source === 'scene') return '/scene/' + e.id;
+  if (e.source === 'invaller') return '/ik/muzikantkaart?vraag=' + e.request;
+  return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : eventPath(e.day, e.id));
+}
+export const commitmentLabel = (e: Commitment) => e.source === 'scene'
+  ? ({jam: 'Open jam', open: 'Open repetitie', gig: 'Optreden'} as Record<string,string>)[e.kind] || e.kind
+  : e.source === 'invaller' ? 'Invallen · ' + e.kind : e.kind;
+
+interface Destination {
+  kind: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
+  one_lid?: boolean; space?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
+}
+export function noticePath(n: Destination): string {
+  const request = n.request ? '?vraag=' + n.request : '';
+  if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/ik/muzikantkaart' + request;
+  if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
+  if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
+  if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
+  if (n.kind === 'event') return eventPath(n.day, n.event);
+  if (n.kind === 'approval') return (n.one_lid ? '/band/instellingen' : '/band/leden') + request;
+  if (n.kind === 'connect') return '/scene/bands';
+  if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;
+  if (n.kind === 'takes' && n.batch) return '/opnames/sessie/' + n.batch;
+  if (n.kind === 'comment' && n.recording) return '/opnames/' + n.recording + (n.t != null ? '?t=' + n.t : '');
+  if (n.conv) return '/overleg/' + n.conv + (n.message ? '#m' + n.message : '');
+  return '/overleg';
+}

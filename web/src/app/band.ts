@@ -1,7 +1,13 @@
-// Band: the band's own profile. Header (logo, name, bio) and three tabs:
-//   /band                    Profiel           members gallery, bio, statistiek
-//   /band/leden              Leden             members with roles, invite, approvals, remove
-//   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links
+// Band: the band's own profile. Header (logo, name, bio) and five tabs:
+//   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts),
+//                                              and #kroniek: the band's timeline (lineup.ts)
+//   /band/leden              Leden             members with roles, invite, approvals, remove; vertrek,
+//                                              #afspraken (Bandafspraken) and #leerlijst (lineup.ts)
+//   /band/pot                Pot               the band's money as a ledger (pot.ts; lid and invaller)
+//   /band/podium             Podium            stage plot and input list (plot.ts; lid and invaller)
+//   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links, export, rusten
+// The old tabs keep working: /band/kroniek, /band/afspraken and /band/leerlijst
+// open their parent tab scrolled to the section, /band/podiumplan is Podium.
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
 // Slots for the band directory (city, style, "vindbaar in de bandgids") are
 // marked data-slot. Membership tiers (Lid / Invaller / Aanhang, store/tiers.go):
@@ -9,36 +15,101 @@
 // second lid, links.ts shows the approvals), invites pick a tier.
 
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
-import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, type Tier } from './core.ts';
+import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
+import { showPlot, hidePlot } from './plot.ts';
 import { goStats } from './played.ts';
 import { directorySettings } from './talkview.ts';
-import { moveSettings } from './verhuizen.ts';
+import { bandRepertoire } from './repertoire.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
+import { takePhoto, captureInput, takeButton } from './camera.ts';
+import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
+import { showPot } from './pot.ts';
+import { ledenPrikbord } from './prikbord.ts';
+import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier }
-interface Band { id: number; name: string; bio: string; logo?: number }
-export type BandTab = 'profiel' | 'leden' | 'instellingen';
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
+interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
+export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
+const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan' };
+/** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
+const SECTION_TAB: Record<string, BandTab> = { bPageBox:'profiel', bGids:'instellingen', uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
+const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
 
 let members: Member[] = [];
 let band: Band | null = null;
 let tab: BandTab = 'profiel';
 let editing = false;
+let section = ''; // the section to scroll to once its tab has loaded (kroniek, afspraken, leerlijst)
+let kronAll = false; // the whole Kroniek, not only the latest entries
 let draftBio: string | null = null; // the bio being edited survives redraws (a logo upload)
 const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
-export async function showBand(t: BandTab | 'statistiek' = 'profiel') {
-  if (t === 'statistiek') { await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
+const podium = () => document.getElementById('bPodium');
+
+export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroniek' | 'afspraken' | 'leerlijst' = 'profiel') {
+  const pod = podium();
+  if (t === 'statistiek') { if (pod) hidePlot(pod); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
+  // The old tabs: the parent tab at its section, under the new URL.
+  if (OLD_ROUTE.test(location.pathname)) {
+    const old = OLD_ROUTE.exec(location.pathname)![1];
+    const to = old === 'podiumplan' ? '/band/podium' : SECTION_TAB[old] === 'leden' ? '/band/leden' : '/band';
+    history.replaceState(null, '', location.pathname.replace(OLD_ROUTE, to) + location.search + (old === 'podiumplan' ? '' : '#' + old));
+  }
+  const tt: BandTab = t === 'podiumplan' ? 'podium' : SECTION_TAB[t] ?? t as BandTab;
+  const hash = location.hash.slice(1);
+  section = SECTION_TAB[hash] === tt ? hash : '';
+  if (section === 'kroniek') kronAll = true;
   hideStats($('vBand'));
-  tab = t;
-  document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : 'Band') + ' · Akkoord';
+  tab = tt;
+  document.title = TAB_TITLE[tt] + ' · Akkoord';
   draw();
+  if (tt !== 'podium' && pod) hidePlot(pod);
+  if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
+  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
   await load();
+  if (tt === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
+  await lineupPane();
+  if (section && open()) { toSection(section); section = '' }
+}
+
+/** Scroll the Band view to a section once it has content, and again while
+ *  the page above it still settles (the band page, the gallery) for about a
+ *  second, unless the person scrolls themselves. */
+function toSection(id: string) {
+  const v = $('vBand'), el = document.getElementById(id);
+  if (!el) return;
+  let mine = false, last = -1;
+  const stop = () => { mine = true };
+  const opts = { passive: true, once: true } as const;
+  for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown']) v.addEventListener(t, stop, opts);
+  const go = () => {
+    if (mine || !open() || el.hidden) return;
+    const top = el.getBoundingClientRect().top - v.getBoundingClientRect().top;
+    if (Math.abs(top) > 2 && top !== last) { el.scrollIntoView({ block: 'start' }); last = el.getBoundingClientRect().top - v.getBoundingClientRect().top }
+  };
+  const ro = new ResizeObserver(go);
+  ro.observe($('bBand'));
+  go();
+  const t0 = performance.now();
+  const tick = () => { go(); if (!mine && performance.now() - t0 < 1200) requestAnimationFrame(tick); else { ro.disconnect(); for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown']) v.removeEventListener(t, stop) } };
+  requestAnimationFrame(tick);
+}
+
+const KRON_SHOWN = 8; // Profiel shows the latest entries of the Kroniek, Alles tonen the rest
+
+/** The sections drawn by lineup.ts: they load their own data when shown. */
+async function lineupPane() {
+  if (!app.me || !open()) return;
+  if (tab === 'profiel') await kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN);
+  if (tab === 'instellingen') await rustPane($('rustBox'));
+  if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
+    leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
 }
 
 async function load() {
@@ -47,9 +118,9 @@ async function load() {
   const [ms, b] = await Promise.all([api<Member[]>('GET', '/api/members'), api<Band>('GET', '/api/band')]);
   if (app.me?.id !== me.id) return;
   if (ms.ok) { members = ms.j; rememberAvatars(members) }
-  if (b.ok) band = b.j;
+  if (b.ok) { band = b.j; setSecondLid(!!band.second_lid) }
   draw();
-  if (tab === 'leden') refreshReclaims();
+  if (tab === 'leden') { refreshReclaims(); const pk = document.getElementById('lnPrikbord'); if (pk) ledenPrikbord(pk) }
 }
 
 /** Logo: the uploaded picture, else the band's initials on a colour of its own. */
@@ -74,9 +145,9 @@ function gallery(id: number) {
 
 function memberRows(id: number) {
   const on = online();
-  return members.map(m => `<li data-mid="${m.id}"><span class="mem">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
-      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></span>
-    <span class="mtier" data-slot="tier">${tierControl(m)}</span>
+  return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="Profiel van ${esc(m.name)}">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
+      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></button>
+    <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
     ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
 }
 
@@ -84,7 +155,7 @@ function memberRows(id: number) {
 function tierControl(m: Member) {
   const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
   const wait = asked && !asked.joining ? ` <span class="small" data-tip="Wacht op een tweede lid">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
-  if (tier() !== 'lid' || t === 'wacht') return tierPill(t, true) + wait;
+  if (tier() !== 'lid' || t === 'wacht' || t === 'oud-lid') return tierPill(t, true) + wait;
   return `<select data-tier-of="${m.id}" aria-label="Soort lid van ${esc(m.name)}" data-tip="${esc(TIER_HINT[t])}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
     `<option value="${x}"${x === t ? ' selected' : ''}>${TIER_NAME[x]}</option>`).join('')}</select>${wait}`;
 }
@@ -113,46 +184,77 @@ function header(me: NonNullable<typeof app.me>) {
   return `<header class="bhead">${bandLogo(b, 88)}<div class="bhtext">
       <h2 id="bName">${esc(b.name)}</h2>
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'profiel' ? '' : '<a href="/band">Schrijf er een</a>'}</p>`}
-      <div class="bslot" data-slot="directory" hidden></div><!-- directory branch: city · style · "vindbaar in de bandgids" -->
+      <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">
-      <a href="/band" data-tab="profiel">${icon('users')} Profiel</a>
-      <a href="/band/leden" data-tab="leden">Leden<span class="tabn" id="bReqN" hidden></span></a>
-      <a href="/band/instellingen" data-tab="instellingen">${icon('sliders')} Bandinstellingen</a>
+      <a href="/band" data-tab="profiel">${icon('mic')} Profiel</a>
+      <a href="/band/leden" data-tab="leden" data-tip="Wie er in de band zit, de bandafspraken en leerlijsten">${icon('people')} Leden<span class="tabn" id="bReqN" hidden></span></a>
+      ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
+      <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
+      <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} <span class="tlong">Bandinstellingen</span><span class="tshort">Instellingen</span></a>
     </nav>`;
+}
+
+/** The logo and its buttons in the edit form (redrawn alone after an upload: the bio being typed stays). */
+function logoRow(b: Band) {
+  return `<div class="row blogorow">${bandLogo(b, 64)}<span class="blogobtns"><button type="button" class="sm" data-b="logo">${icon('upload')} ${b.logo ? 'Ander logo of foto' : 'Logo of foto kiezen'}</button>
+        ${takeButton('data-b="takelogo" data-tip="Met de camera van dit apparaat, bijvoorbeeld een bandfoto"')}
+        ${b.logo ? '<button type="button" class="sm" data-b="rmlogo">Weghalen</button>' : ''}</span><input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bLogoCam', 'environment')}</div>`;
 }
 
 function profilePane(me: NonNullable<typeof app.me>) {
   const b = band;
   return `${editing && b ? `<form id="bEdit" class="accountBox">
       <b>Bandprofiel bewerken</b>
-      <div class="row">${bandLogo(b, 64)}<button type="button" class="sm" data-b="logo">${icon('upload')} ${b.logo ? 'Ander logo of foto' : 'Logo of foto kiezen'}</button>
-        ${b.logo ? '<button type="button" class="sm" data-b="rmlogo">Weghalen</button>' : ''}<input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden></div>
-      <p class="small">PNG, JPEG of WebP; wordt vierkant verkleind. Zonder logo tonen we de beginletters van de band.</p>
+      ${logoRow(b)}
+      <p class="small">PNG, JPEG of WebP, of een foto met de camera; wordt vierkant verkleind. Zonder logo tonen we de beginletters van de band.</p>
       <label class="small" for="bBio">Over de band</label>
       <textarea id="bBio" maxlength="600" rows="4" placeholder="Wie zijn jullie, wat spelen jullie, waar?">${esc(draftBio ?? b.bio)}</textarea>
       <!-- directory branch: Plaats, Stijl, "vindbaar in de bandgids" go here -->
       <div class="bslot" data-slot="directory-edit" hidden></div>
       <div class="row"><button class="pri">Opslaan</button><button type="button" data-b="noedit">Annuleren</button></div>
     </form>` : `<div class="row"><button data-b="edit">${icon('pencil')} Profiel bewerken</button><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button></div>`}
+    <nav class="jlinks" aria-label="Waar is de band zichtbaar?">
+      <a href="/band#bPageBox">Bandpagina en openbare agenda</a>
+      <a href="/band/instellingen#bGids">Vermelding in de bandgids</a>
+    </nav>
     <h3>Leden</h3>
     <ul class="gallery" id="bGallery">${gallery(me.id)}</ul>`;
 }
 
 function ledenPane(me: NonNullable<typeof app.me>) {
-  return `<div id="requests" aria-live="polite" hidden></div>
+  return `<div id="lnExtras" class="lnextras" aria-live="polite" hidden></div>
+    <div id="requests" aria-live="polite" hidden></div>
     <div id="approvals" aria-live="polite" hidden></div>
     <div id="reclaims" aria-live="polite" hidden></div>
-    <h3>Leden</h3>
-    <p class="small">Klik met rechts (of houd ingedrukt) op een lid voor meer.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
+    <div class="jhead"><h3>Leden</h3><div class="jlinks">
+      <a class="btn sm" href="/band/leerlijst">Leerlijsten</a>
+      <a class="btn sm lidonly" href="/band/leden#uitnodigen">${icon('plus')} Uitnodigen</a>
+    </div></div>
+    <p class="small">Open een profiel via de naam. Houd ingedrukt of klik rechts voor meer acties.${tier() === 'lid' ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
     <ul class="members">${memberRows(me.id)}</ul>
-    <div class="lidonly"><h3>Iemand uitnodigen</h3>
+    <section id="lnPrikbord" class="lnprik" hidden></section>
+    <div class="lidonly" id="uitnodigen"><h3>Iemand uitnodigen</h3>
     <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
       `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
-    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij). In een band met één lid beslis je alleen.</p>
+    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
+      ? 'Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij). In een band met één lid beslis je alleen.'
+      : 'Dan is iedereen meteen binnen.'} <a href="/band/instellingen">Wie beslist</a></p>
     <div class="row"><button class="pri" data-b="inv">${icon('link')} Uitnodigingslink</button></div>
     <div id="bMsg" class="msgbox" role="status" hidden></div></div>`;
+}
+
+/** Bandinstellingen → Nieuwe leden en invallers: who decides (store/tiers.go). */
+function secondLidPane() {
+  const on = !!band?.second_lid;
+  const opt = (v: boolean, title: string, hint: string) => `<label><input type="radio" name="secondLid" value="${v ? 1 : 0}"${on === v ? ' checked' : ''}><b>${title}</b><span class="small">${hint}</span></label>`;
+  return `<h3 id="nieuweLeden">Nieuwe leden en invallers</h3>
+    <fieldset class="tiersel" id="secondLid"><legend class="small">Wie laat iemand toe als lid of invaller?</legend>
+    ${opt(false, 'Wie uitnodigt, beslist', 'Eén lid is genoeg: een uitnodiging laat iemand meteen binnen, een andere soort geldt meteen.')}
+    ${opt(true, 'Een tweede lid keurt goed', 'Beschermt tegen één overgenomen account dat zomaar iemand binnenlaat. Terugzetten vraagt ook een tweede lid.')}</fieldset>
+    <div id="oneLidReq" aria-live="polite" hidden></div>
+    <p class="small">Aanhang is altijd meteen binnen. De band houdt altijd minstens één lid.</p>`;
 }
 
 function confPane() {
@@ -160,14 +262,19 @@ function confPane() {
   return `<h3><label for="bNameIn">Bandnaam</label></h3>
     <div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>
-    <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
+    <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
+    <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
+    ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
-    <p class="small">Nieuwe leden komen binnen met een uitnodigingslink en wachten tot een bandlid ze toelaat (onder <a href="/band/leden">Leden</a>). Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
+    <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
     <h3>Actieve links</h3>
     <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
     <div id="activeLinks"></div>
-    <div class="bslot lidonly" data-slot="move" hidden></div><!-- Verhuizen (verhuizen.ts) -->
-    ${enterCode}`;
+    ${tier() === 'lid' ? `<h3 id="bExportH">Exporteren</h3>
+    <p class="small">Alles van de band in één zip: elk liedje als tekst met al zijn versies, de setlijsten, de planner, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto's en video's en de bandafspraken. Om te bewaren, of om mee te verhuizen. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.</p>
+    <div class="row"><a class="btn" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} Alles downloaden</a></div>` : ''}
+    ${enterCode}
+    <div id="rustBox" class="bpane"></div>`;
 }
 
 // Re-render only what changed: keeps focus, armed buttons and open forms.
@@ -188,24 +295,37 @@ function draw() {
   }
   if (root.dataset.member !== String(me.id)) {
     root.dataset.member = String(me.id);
-    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div>`;
+    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div>
+      <section id="kroniek" class="bpane bsec" aria-labelledby="kroniekH"><h3 id="kroniekH">${icon('calendar')} Kroniek</h3><div id="bKron" class="bpane"></div></section>
+      <div id="bLeden" class="bpane"></div>
+      <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} Bandafspraken</h3><div id="bAgree" class="bpane"></div></section>
+      <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} Leerlijst</h3><div id="bLearn" class="bpane"></div></section>
+      <div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
+    initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
   draftBio = editing && ta ? ta.value : editing ? draftBio : null;
   put($('bHeadBox'), header(me));
+  fillFacts();
   if (!(editing && $('bProf').querySelector('#bEdit textarea:focus'))) put($('bProf'), profilePane(me));
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['leden', 'bLeden'], ['instellingen', 'bConf']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['profiel', 'kroniek'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
+  fitTabs($('bTabs'));
   if (open()) {
     refreshAccess();
-    // The band directory opt-in (Overleg → Bands zoeken) also lives in Bandinstellingen.
+    // The band directory opt-in (Scene → Bands) also lives in Bandinstellingen.
     const dir = $('bConf').querySelector<HTMLElement>('[data-slot="directory-settings"]');
-    if (dir && dir.hidden && tab === 'instellingen') { dir.hidden = false; directorySettings(dir) }
-    const mv = $('bConf').querySelector<HTMLElement>('[data-slot="move"]');
-    if (mv && mv.hidden && tab === 'instellingen' && tier() === 'lid') { mv.hidden = false; moveSettings(mv) }
+    if (dir && dir.hidden && tab === 'instellingen') {
+      dir.hidden = false;
+      // From a moment card (moments.ts): /band/instellingen#bandgids lands on the listing.
+      directorySettings(dir).then(() => { if (location.hash === '#bandgids') { history.replaceState(null, '', location.pathname); dir.scrollIntoView({ block: 'start', behavior: 'smooth' }); dir.querySelector<HTMLInputElement>('[name=listed]')?.focus({ preventScroll: true }) } });
+    }
+    const rep = $('bConf').querySelector<HTMLElement>('[data-slot="repertoire-settings"]');
+    if (rep && rep.hidden && !rep.dataset.bound && tab === 'instellingen') { rep.dataset.bound = '1'; bandRepertoire(rep) }
   }
 }
 
@@ -227,7 +347,10 @@ function memberPanel(m: Member) {
     <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${tierPill(m.tier, true)}</div>
     <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
     <h3>Rollen</h3><p>${m.roles?.length ? esc(m.roles.join(', ')) : '<span class="small">Nog geen rollen</span>'}</p>
-    ${me ? '<div class="row"><a class="btn" href="/ik">Mijn profiel bewerken</a></div>' : ''}</div>`;
+    <div class="jlinks">
+      ${me ? '<a class="btn" href="/ik">Mijn profiel bewerken</a>' : ''}
+      ${tier()==='lid' && (!m.tier || ['lid','invaller'].includes(m.tier)) ? `<a class="btn" href="/band/leden?voor=${m.id}#leerlijst">Leerlijst maken</a>` : ''}
+    </div></div>`;
   b.onclick = e => { if ((e.target as HTMLElement).closest('a[href="/ik"]')) { e.preventDefault(); nav('/ik') } };
   b.onchange = null; b.onsubmit = null; b.oninput = null;
 }
@@ -239,6 +362,16 @@ function removeMember(rm: HTMLElement) {
     if (r.ok) { members = members.filter(m => m.id !== id); draw(); toast('Uit de band gehaald; al die apparaten zijn uitgelogd.', 5000, 'nod') }
     else toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : 'Verwijderen lukte niet.');
   });
+}
+
+async function saveSecondLid(on: boolean) {
+  const r = await api<Band>('PATCH', '/api/band', { second_lid: on });
+  if (!r.ok) { toast('Opslaan lukte niet. Ben je online?', 5000, 'shake'); draw(); return }
+  if (r.status === 202) toast('Gevraagd. Zodra een ander lid het goedkeurt, beslist weer wie uitnodigt.', 6000, 'nod');
+  else { band = r.j; setSecondLid(!!band.second_lid); toast(on ? 'Een tweede lid keurt voortaan nieuwe leden en invallers goed.' : 'Wie uitnodigt, beslist.', 4000, 'nod') }
+  draw();
+  for (const i of document.querySelectorAll<HTMLInputElement>('input[name="secondLid"]')) i.checked = i.value === (band?.second_lid ? '1' : '0');
+  refreshAccess();
 }
 
 async function saveBand(patch: { name?: string; bio?: string }) {
@@ -260,10 +393,11 @@ export function initBand() {
     return [{ label: m.name },
       { label: 'Profiel bekijken', icon: 'user', run: () => memberPanel(m) },
       { label: 'Naam kopiëren', icon: 'copy', run: async () => toast(await copy(m.name) ? 'Naam gekopieerd.' : 'Kopiëren lukte niet.') },
-      ...(me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik') }] : [
+      ...(me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik') }, ...memberLineupItems(m)] : [
         '-' as const,
         { label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Mijn profiel)', off: true, run: () => {} },
-        ...(tier() === 'lid' && m.tier !== 'wacht' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => {
+        ...memberLineupItems(m),
+        ...(tier() === 'lid' && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => {
           if (tab !== 'leden') nav('/band/leden');
           const sel = document.querySelector<HTMLSelectElement>(`#bLeden [data-tier-of="${m.id}"]`);
           if (sel) { sel.value = t; setTier(sel) }
@@ -286,7 +420,10 @@ export function initBand() {
   });
   root.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
+    if (t.closest('#kronAll')) { kronAll = true; kroniekPane($('bKron')); return }
     const card = t.closest<HTMLElement>('.mcard');
+    const person = (e.target as Element).closest<HTMLElement>('[data-person]');
+    if (person) { const m = members.find(x=>x.id===Number(person.dataset.person)); if (m) memberPanel(m); return }
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }
@@ -294,6 +431,7 @@ export function initBand() {
     if (a === 'stats') { goStats(); return }
     if (a === 'edit' || a === 'noedit') { editing = a === 'edit'; draw(); if (editing) $('bBio')?.focus(); return }
     if (a === 'logo') { $<HTMLInputElement>('bLogoFile').click(); return }
+    if (a === 'takelogo') { takePhoto({ input: $<HTMLInputElement>('bLogoCam'), facing: 'environment', title: 'Bandfoto maken', done: saveLogo, pick: () => $<HTMLInputElement>('bLogoFile').click() }); return }
     if (a === 'rmlogo') {
       const r = await api('DELETE', '/api/band/logo');
       if (!r.ok) { toast('Weghalen lukte niet.', 5000, 'shake'); return }
@@ -310,20 +448,38 @@ export function initBand() {
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.matches('[data-tier-of]')) { setTier(t as unknown as HTMLSelectElement); return }
+    if (t.matches('[data-minor-of]')) {
+      const id = +t.dataset.minorOf!, m = members.find(x => x.id === id);
+      const r = await api('PUT', `/api/members/${id}/minor`, { on: t.checked });
+      if (!r.ok) { t.checked = !t.checked; toast('Wijzigen lukte niet.', 4000, 'shake'); return }
+      if (m) { m.minor = t.checked; toast(t.checked ? `${m.name} staat nu als jonger dan 16: niet vindbaar en geen contact van buiten jullie bands.` : `${m.name} staat niet meer als jonger dan 16.`, 5000, 'nod') }
+      return;
+    }
+    if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
-    if (t.id === 'bLogoFile') {
+    if (t.id === 'bLogoFile' || t.id === 'bLogoCam') {
       const f = t.files?.[0]; t.value = '';
-      if (!f) return;
-      const j = await uploadPicture(f, '/api/band/logo');
-      if (!j) return;
-      if (band) band = { ...band, logo: j.logo };
-      draw(); emit('band');
-      toast('Logo opgeslagen.', 3000, 'nod');
+      if (f) await saveLogo(f);
     }
   });
-  onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load() });
+  async function saveLogo(f: File) {
+    const j = await uploadPicture(f, '/api/band/logo');
+    if (!j) return;
+    if (band) band = { ...band, logo: j.logo };
+    draw(); emit('band');
+    const row = document.querySelector('#bEdit .blogorow');
+    if (row && band) row.outerHTML = logoRow(band);
+    toast('Logo opgeslagen.', 3000, 'nod');
+  }
+  onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });
+  on('band', () => { if (open()) lineupPane() });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });
-  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(tab); else draw() });
+  // A typed or followed #kroniek / #afspraken / #leerlijst on the Band page: that section's tab, scrolled there.
+  addEventListener('hashchange', () => { const h = location.hash.slice(1), t = SECTION_TAB[h]; if (!open() || !t) return;
+    if (t !== tab) history.replaceState(null, '', location.pathname.replace(/\/band(\/[a-z]+)?\/?$/, t === 'leden' ? '/band/leden' : '/band') + location.search + location.hash);
+    showBand(t);
+  });
+  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
   draw();
 }

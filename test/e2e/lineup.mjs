@@ -1,0 +1,158 @@
+// Browser test of band transitions (docs/DESIGN.md §10.2b, UX §4q): Bandafspraken
+// accepted by the lids; a member
+// leaves through the Overdracht (keeps one part as a band layer, takes one
+// along) and becomes oud-lid; a newcomer gets a Leerlijst with the
+// predecessor's part and ticks it off (shared as a count only); the band goes
+// Rustend (edits refused, the export downloads, the Kroniek shows); two
+// former lids, one of them the oud-lid, wake it.
+// usage: node test/e2e/lineup.mjs <baseURL> <invite> <direct1> <direct2> <direct3>   (see run.sh)
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, INV, D1, D2, D3] = process.argv.slice(2);
+const page = () => newPage(BASE);
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const day = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
+const tierOf = async p => (await call(p, 'GET', '/api/me')).j?.tier;
+const stroke = id => ({ id, tool: 'pen', w: 0.12, s: 'Couplet', o: 0, k: '', p: [[1, 0.5], [3, 0.6]] });
+// A two-click (armed) button.
+const armClick = async (p, sel) => { await p.click(sel); await sleep(120); await p.click(sel) };
+
+try {
+  const A = await page(), B = await page(), S = await page(), N = await page();
+  await A.join(INV, 'Anna');
+  await B.join(D1, 'Bas');
+  await S.join(D2, 'Sanne');
+  await N.join(D3, 'Nina');
+  const sid = (await call(S, 'GET', '/api/me')).j.id, nid = (await call(N, 'GET', '/api/me')).j.id;
+
+  // The band's material: three songs on the next gig's setlist; Sanne's ink on two.
+  const songs = [];
+  for (const t of ['Havenlicht', 'Nachtbus', 'Zomerstorm']) songs.push((await call(A, 'POST', '/api/songs', { body: `Title: ${t}\nKey: C\n\n[Couplet]\nC        G\nla la la la\n` })).j.id);
+  const sl = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: songs.map(song => ({ song })) })).j;
+  await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id });
+  for (const [i, song] of songs.slice(0, 2).entries()) await call(S, 'PUT', `/api/ink/${song}/${sid}`, { base: 0, strokes: [stroke('s' + i)] });
+
+  // ---- Bandafspraken: Anna proposes, Bas and Nina accept (3 of 4 lids) ----
+  await A.size(1280, 860);
+  await A.go('/band/leden#afspraken');
+  check(await A.until(`return document.getElementById('agBody')?.value.includes('Vertrekken')`), 'afspraken: the form starts from the prompts');
+  await A.type('#agBody', 'Naam\n- De naam blijft bij wie doorgaat.\n\nVertrekken\n- Een maand van tevoren zeggen.\n');
+  await A.ev(`document.querySelector('#agEdit .pri').click()`);
+  check(await A.until(`return document.getElementById('agDraft')?.textContent.includes('Anna: ja')`), 'afspraken: proposed, the proposer votes ja');
+  for (const [P, who] of [[B, 'Bas'], [N, 'Nina']]) {
+    await P.size(1280, 860);
+    await P.go('/band/leden#afspraken');
+    await P.until(`return !!document.querySelector('#agDraft [data-agvote=ja]')`);
+    await P.click('#agDraft [data-agvote=ja]');
+    check(await P.until(`return document.getElementById('bAgree').textContent.includes('${who}: ja')||!!document.getElementById('agCurrent')`), `afspraken: ${who} votes ja`);
+  }
+  check(await N.until(`return document.getElementById('agCurrent')?.textContent.includes('Een maand van tevoren')`), 'afspraken: accepted by the lids, version 1 applies');
+
+  // ---- a member leaves: Anna starts it from Sanne's row in Leden ----
+  await A.go('/band/leden');
+  await A.until(`return !!document.querySelector('#bLeden [data-mid="${sid}"]')`);
+  await A.ev(`const e=document.querySelector('#bLeden [data-mid="${sid}"]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10}))`);
+  const item = await A.until(`return [...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.includes('Sanne vertrekt'))?.textContent`);
+  check(!!item, 'leave: a lid has "Sanne vertrekt…" on her row', item);
+  await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.includes('Sanne vertrekt')).click()`);
+  check(await A.until(`return document.getElementById('depPanel')&&document.getElementById('inspT').textContent.includes('Sanne vertrekt')`), 'leave: the Overdracht opens for the lid');
+  check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.disabled)&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
+  check(await A.ev(`return document.querySelector('#depPanel .lnagree')?.textContent.includes('Een maand van tevoren')`), 'afspraken: shown when someone leaves');
+
+  // Sanne sees it in Leden and chooses: keep Havenlicht (default), take Nachtbus.
+  await S.size(1280, 860);
+  await S.go('/band/leden');
+  check(await S.until(`return document.querySelector('#depList')?.textContent.includes('kies wat je achterlaat')`), 'leave: the leaver sees "Jij vertrekt" in Leden');
+  await S.click('#depList [data-open-dep]');
+  await S.until(`return !!document.getElementById('depPanel')`);
+  await S.type('#depPart', 'drums');
+  await S.ev(`document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').click()`);
+  check(await S.until(`return document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').classList.contains('on')`), 'leave: the leaver picks "Meenemen"');
+  const dep = (await call(S, 'GET', `/api/departures/${(await call(S, 'GET', '/api/departures')).j[0].id}`)).j;
+  check(dep.part === 'drums' && dep.items?.find(i => i.song === songs[1])?.choice === 'take', 'leave: part and choice saved', dep);
+  const tk = await S.ev(`const h=document.getElementById('depTake').getAttribute('href');const r=await fetch(h);return {cd:r.headers.get('Content-Disposition'),t:await r.text()}`);
+  check(/attachment/.test(tk.cd) && tk.t.includes('Nachtbus') && !tk.t.includes('Havenlicht') && !tk.t.includes('la la'), 'leave: the takeaway has the taken song, no text', tk);
+  await armClick(S, '#depPanel [data-dep=finish]');
+  check(await S.until(`return document.getElementById('vBye')?.classList.contains('active')&&document.getElementById('byeTitle')?.textContent.includes('Oud-lid')`, 12000), 'oud-lid: lands on the farewell page',
+    await S.ev(`return [document.querySelector('.view.active')?.id, document.body.dataset.tier]`));
+  check(await tierOf(S) === 'oud-lid', 'oud-lid: the tier');
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.dataset.nav)`)) === '["ik"]', 'oud-lid: only Ik in the rail');
+  for (const p of ['/api/songs', `/api/songs/${songs[0]}`, '/api/members', '/api/convs', '/api/recordings', '/api/planner']) {
+    const r = await call(S, 'GET', p);
+    check(r.status === 403, `oud-lid: ${p} refused`, r.status);
+  }
+  await S.go('/liedjes');
+  check(await S.until(`${path}==='/afscheid'`), 'oud-lid: Liedjes leads to the farewell page');
+  // The kept part is a labelled band layer; the taken one left.
+  const ink0 = (await call(A, 'GET', `/api/ink/${songs[0]}`)).j, ink1 = (await call(A, 'GET', `/api/ink/${songs[1]}`)).j;
+  check(ink0.length === 1 && ink0[0].layer === sid && ink0[0].part === 'Partij van Sanne (drums)', 'leave: the kept part is a band layer', ink0);
+  check(ink1.length === 0, 'leave: the taken layer left the band', ink1);
+  await A.go(`/band/leden`);
+  check(await A.until(`return document.querySelector('#bLeden [data-mid="${sid}"] .tierpill')?.textContent==='Oud-lid'`), 'leave: Leden shows her as oud-lid');
+
+  // ---- a newcomer's Leerlijst ----
+  await A.go(`/band/leden?voor=${nid}#leerlijst`);
+  await A.until(`return !!document.getElementById('learnMake')`);
+  await A.ev(`document.getElementById('learnWho').value='${nid}';document.getElementById('learnPred').value='${sid}'`);
+  await A.ev(`document.querySelector('#learnMake .pri').click()`);
+  check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'leerlijst: made for Nina');
+  await N.size(1280, 860);
+  await N.go('/band/leden#leerlijst');
+  check(await N.until(`return document.querySelectorAll('#learnMine li').length===3`), 'leerlijst: the gig\'s three songs', await N.ev(`return document.getElementById('bLearn').textContent`));
+  const first = await N.ev(`const li=document.querySelector('#learnMine li');return {title:li.querySelector('b').textContent,part:li.querySelector('[data-part]')?.textContent.trim(),reeks:li.querySelector('a[href*="oefening=reeks"]')?.getAttribute('href')}`);
+  check(first.title === 'Havenlicht' && first.part?.includes('Partij van Sanne (drums)') && first.reeks?.includes(`song:${songs[0]}`), 'leerlijst: the predecessor\'s part and the Reeks drill', first);
+  check(await N.ev(`return document.getElementById('bLearn').textContent.includes('Paradiso')`), 'leerlijst: ordered for the next gig');
+  await N.ev(`document.querySelector('#learnMine [data-tick="${songs[0]}"]').click()`);
+  check(await N.until(`return document.getElementById('learnCount').textContent.startsWith('1 van 3')`), 'leerlijst: ticked off');
+  await A.go('/band/leden');
+  check(await A.until(`return document.getElementById('learnOverview')?.textContent.includes('deelt de voortgang niet')`), 'leerlijst: private by default (the band sees no count)');
+  await N.ev(`document.getElementById('learnShare').click()`);
+  await sleep(400);
+  await A.go('/band/leden');
+  check(await A.until(`return document.getElementById('learnOverview')?.textContent.includes('klaar voor de gig: 1 van 3')`), 'leerlijst: shared, the band sees only the count',
+    await A.ev(`return document.getElementById('learnOverview')?.textContent`));
+
+  // ---- Rustend ----
+  await A.go('/band/instellingen');
+  await A.until(`return !!document.getElementById('restBtn')`);
+  await armClick(A, '#restBtn');
+  check(await A.until(`return document.getElementById('rustVotes')?.textContent.includes('Anna')`), 'rust: Anna\'s vote counts (1 of 2)');
+  await B.size(1280, 860);
+  await B.go('/band/instellingen');
+  await B.until(`return !!document.getElementById('restBtn')`);
+  await armClick(B, '#restBtn');
+  check(await B.until(`return document.getElementById('rustState')?.textContent.includes('rust de band')`, 12000), 'rust: the band rests');
+  check(await B.until(`return document.getElementById('bandPausedBar')?.textContent.includes('Deze band rust')`), 'rust: the bar says so');
+  const ed = await call(A, 'PUT', `/api/songs/${songs[0]}`, { body: 'Title: x', base: 1 });
+  check(ed.status === 403 && ed.j?.reason === 'rustend', 'rust: edits are refused', ed);
+  check((await call(A, 'GET', `/api/songs/${songs[0]}`)).status === 200, 'rust: reading works');
+  await A.go('/band/instellingen');
+  // One band export (Exporteren, lid only); the old /api/export path answers with the same zip.
+  check(await A.until(`return !document.getElementById('exportBtn')&&document.querySelectorAll('#bExport').length===1`), 'one export button in Bandinstellingen (Exporteren)');
+  const zip = await A.until(`const a=document.getElementById('bExport');if(!a)return null;const r=await fetch(a.getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());const s=new TextDecoder('latin1').decode(b);
+    const o=await fetch('/api/export');const ob=new TextDecoder('latin1').decode(new Uint8Array(await o.arrayBuffer()));
+    return {status:r.status,type:r.headers.get('Content-Type'),cd:r.headers.get('Content-Disposition'),pk:s.startsWith('PK'),index:s.includes('index.json'),song:/liedjes\\/Havenlicht-\\d+\\.txt/.test(s),vers:s.includes('/versies/'),
+      old:o.status===200&&ob.startsWith('PK')&&ob.includes('README.txt')&&ob.includes('/versies/')}`);
+  check(zip && zip.status === 200 && zip.type === 'application/zip' && /attachment/.test(zip.cd) && zip.pk && zip.index && zip.song && zip.vers && zip.old, 'rust: the export downloads (zip with songs, versions, index); the old path gives the same format', zip);
+  await A.go('/band#kroniek');
+  const kr = await A.until(`const t=document.getElementById('bKron')?.textContent||'';return t.includes('De band gaat rusten')&&t`);
+  check(kr && kr.includes('Sanne neemt afscheid (drums)') && kr.includes('Eerste liedje') && kr.includes('Nina komt erbij'), 'rust: the Kroniek shows', kr);
+
+  // ---- Wekken: the oud-lid and Bas, two former lids ----
+  await S.go('/afscheid');
+  check(await S.until(`return !!document.getElementById('byeWake')`), 'wekken: the oud-lid may wake the resting band');
+  check(await S.until(`return document.getElementById('byeKroniek')?.textContent.includes('De band gaat rusten')`), 'wekken: the oud-lid reads the Kroniek of the resting band');
+  await armClick(S, '#byeWake');
+  check(await S.until(`return document.getElementById('byeWake')?.disabled`), 'wekken: one vote (needs two)');
+  check((await call(A, 'GET', '/api/rust')).j.resting, 'wekken: still resting after one vote');
+  await B.go('/band/instellingen');
+  await B.until(`return !!document.getElementById('wakeBtn')`);
+  await armClick(B, '#wakeBtn');
+  check(await B.until(`return !(await (await fetch('/api/rust')).json()).resting`, 9000), 'wekken: two former lids wake the band');
+  const ed2 = await call(A, 'POST', '/api/songs', { body: 'Title: Reünie\n\n[Couplet]\nC\nla\n' });
+  check(ed2.status === 201, 'wekken: edits work again', ed2.status);
+  check(await tierOf(S) === 'lid', 'wekken: Sanne has her place back');
+  await A.go('/overleg');
+  check(await A.until(`return document.getElementById('vTalk').textContent.includes('De band is wakker')`, 9000), 'wekken: the band hears it in Algemeen');
+  finish();
+} catch (e) { finish(e) }

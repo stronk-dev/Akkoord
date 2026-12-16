@@ -210,14 +210,14 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State != store.BandActive {
 		out["band_status"] = bs // grace or read-only: the app shows a bar
 	}
-	if mv, ok := s.moved.band(m.Workspace.ID); ok { // moved to another server (fed.go): a notice
-		out["band_moved"] = map[string]any{"to": mv.To, "at": mv.At, "until": mv.Until}
-	}
 	if m.Avatar != 0 {
 		out["avatar"] = m.Avatar
 	}
 	if len(m.Roles) > 0 {
 		out["roles"] = m.Roles
+	}
+	if !s.st.ShowWhere(r.Context(), m.Account) {
+		out["hide_where"] = true // Ik → Privacy: the page sends no where or doing on the live channel
 	}
 	return out
 }
@@ -280,6 +280,12 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// "Jonger dan 16" is for the band's lids only (trust.go).
+	if member(r).Tier != store.TierLid {
+		for i := range ms {
+			ms[i].Minor = false
+		}
+	}
 	writeJSON(w, http.StatusOK, ms)
 }
 
@@ -306,7 +312,16 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24), "tier": req.Tier})
+	// A band on invite review (trust.go): the link waits for an admin.
+	held := s.st.InviteReview(r.Context(), m.Workspace.ID)
+	if held {
+		if err := s.st.HoldInvite(r.Context(), m.Workspace.ID, link.Ref); err != nil {
+			serverErr(w, err)
+			return
+		}
+		s.adminChanged()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24), "tier": req.Tier, "held": held})
 }
 
 const deviceLinkTTL = 5 * time.Minute
@@ -439,11 +454,22 @@ func readImage(w http.ResponseWriter, r *http.Request) ([]byte, string, bool) {
 // serveImage answers with a stored picture: immutable when asked for by its
 // version (?v=), else revalidated by ETag. Private: it needs the session.
 func serveImage(w http.ResponseWriter, r *http.Request, mime string, b []byte, v int64) {
+	serveImageFor(w, r, mime, b, v, "private, max-age=31536000, immutable")
+}
+
+// serveSocialImage: a picture shown in a social place (a plein, a
+// Muzikantkaart). Cached privately for a short while only, so that a block
+// or switching the photo off takes effect soon.
+func serveSocialImage(w http.ResponseWriter, r *http.Request, mime string, b []byte, v int64) {
+	serveImageFor(w, r, mime, b, v, "private, max-age=300")
+}
+
+func serveImageFor(w http.ResponseWriter, r *http.Request, mime string, b []byte, v int64, versioned string) {
 	ver := strconv.FormatInt(v, 10)
 	h := w.Header()
 	h.Set("ETag", `"`+ver+`"`)
 	if r.URL.Query().Get("v") == ver {
-		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+		h.Set("Cache-Control", versioned)
 	} else {
 		h.Set("Cache-Control", "private, no-cache")
 	}

@@ -9,11 +9,12 @@
 
 import { esc, api, toast, clientId, here } from './core.ts';
 import { icon } from './icons.ts';
-import { setClock } from './media.ts';
+import { setClock, shotButton } from './media.ts';
+import { setDoing } from './live.ts';
 import { Analyzer, Resampler, type Analysis } from '../music/segment.ts';
 
 interface Host { opened(id: number): Promise<void>; analysed(id: number, a: Analysis, duration: number): void; complete(id: number): Promise<void>; redraw(): void }
-interface Meta { name: string; day: string; part: string; event: number; setlist: number }
+interface Meta { name: string; day: string; part: string; event: number; setlist: number; started?: string }
 interface Live {
   id: number; mr: MediaRecorder; stream: MediaStream; ctx: AudioContext; meter: AnalyserNode; proc: ScriptProcessorNode;
   an: Analyzer; rs: Resampler; started: number; bytes: number; sent: number; seq: number; level: number; peak: number;
@@ -121,7 +122,7 @@ async function start(meta: Meta) {
     id, mr, stream, ctx, meter, proc, an: new Analyzer(), rs: new Resampler(ctx.sampleRate), started: performance.now(), bytes: 0, sent: 0, seq: 0,
     level: 0, peak: 0, stopping: false, uploading: false, err: '', wake: null, mime: mr.mimeType || mime, timer: 0,
   };
-  live = l;
+  live = l; setDoing('record', true); // presence: "Anna neemt op"
   proc.onaudioprocess = e => { if (!l.stopping) l.an.push(l.rs.push(Float32Array.from(e.inputBuffer.getChannelData(0)))) };
   mr.ondataavailable = async e => {
     if (!e.data.size) return;
@@ -142,7 +143,7 @@ async function start(meta: Meta) {
 async function stop() {
   const l = live;
   if (!l || l.stopping) return;
-  l.stopping = true; draw();
+  l.stopping = true; draw(); setDoing('record', false);
   const duration = (performance.now() - l.started) / 1000;
   await new Promise<void>(res => { l.mr.onstop = () => res(); l.mr.stop() });
   await new Promise(r => setTimeout(r, 300)); // the last ondataavailable stores its piece
@@ -159,7 +160,7 @@ async function finishUpload(id: number, total: number) {
   for (let wait = 2000; ; wait = Math.min(30000, wait * 2)) {
     try {
       const g = await api<{ received: number; state: string }>('GET', `/api/recordings/${id}`, undefined, true);
-      if (!g.ok && g.status === 404) { await dropChunks(id); leftovers.delete(id); live = null; toast('Deze opname bestaat niet meer.'); host.redraw(); return }
+      if (!g.ok && g.status === 404) { await dropChunks(id); leftovers.delete(id); live = null; setDoing('record', false); toast('Deze opname bestaat niet meer.'); host.redraw(); return }
       if (g.ok && g.j.state !== 'uploading') break;
       const have = await sendFrom(id, g.ok ? g.j.received : 0);
       const size = total || have;
@@ -171,7 +172,7 @@ async function finishUpload(id: number, total: number) {
   }
   await dropChunks(id);
   leftovers.delete(id);
-  live = null; resuming = 0;
+  live = null; resuming = 0; setDoing('record', false);
   toast('Opname staat op de server. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
   await host.complete(id);
 }
@@ -208,15 +209,15 @@ function draw() {
   if (!el) host.redraw();
 }
 
-/** The panel for an unfinished recording made in the browser, or '' when it is not one. */
-export function recorderHtml(id: number): string {
+/** The panel for an unfinished recording made in the browser, or '' when it is not one. night: its night's key, for *Foto/video*. */
+export function recorderHtml(id: number, night = ''): string {
   if (live?.id === id) {
     return `<div class="rform rrec"><h2>${icon('rec')} Opnemen</h2>
       <b class="rrect rtime" id="rRecT">${clock((performance.now() - live.started) / 1000)}</b>
       <div class="rlvl" aria-hidden="true"><i id="rRecLvl"></i><span id="rRecPk"></span></div>
       <p class="small" id="rRecInfo">${esc(live.err || `${mb(live.bytes)} opgenomen · ${mb(live.sent)} op de server`)}</p>
       <p class="small">Laat deze pagina open; het scherm blijft aan. Gaat de verbinding weg, dan bewaart dit apparaat alles en gaat het later mee. Het formaat is ${esc(live.mime.split(';')[0] || 'het standaardformaat van de browser')}.</p>
-      <div class="row"><button class="pri" data-a="recstop"${live.stopping ? ' disabled' : ''}>${icon('stop')} ${live.stopping ? 'Afronden…' : 'Stoppen'}</button></div></div>`;
+      <div class="row"><button class="pri" data-a="recstop"${live.stopping ? ' disabled' : ''}>${icon('stop')} ${live.stopping ? 'Afronden…' : 'Stoppen'}</button>${night ? shotButton(night) : ''}</div></div>`;
   }
   if (leftovers.has(id)) {
     return `<div class="rform"><h2>${icon('rec')} Opname afmaken</h2>

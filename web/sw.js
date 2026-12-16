@@ -4,12 +4,19 @@
 // - Page navigations: network first, the cached shell when offline.
 // - Band data (GET /api/b/{band}/...): network first with a short timeout, else
 //   the last copy we saw (marked with X-Akkoord-Offline: 1 so the app can say
-//   so). Only after an explicit download, and only the offline reader's inputs.
+//   so). Only once the device keeps band data (offline by default, or the
+//   explicit download), and only the offline reader's inputs: the lists, songs,
+//   setlists, the member's own view and ink per song, rehearsal agendas and
+//   planner months (offline.ts decides what stays; it prunes the rest).
 //   Each band has its own identity entry (/api/b/{band}/me) and its own bucket
 //   (keyed by that band's member), so one band's lyrics never answer another
 //   band's page and a band you leave is wiped on its own. Bare /api/... (the
 //   person's own things, or old pages) is not cached.
 // - Writes are never cached or replayed here; the app keeps drafts itself.
+// - Browser notifications (opt-in per device, notify.ts and server/push.go):
+//   a Web Push message (decrypted by the browser) becomes a notification;
+//   tapping one focuses an open Akkoord page and hands it the path, or opens
+//   one. Nothing about it is cached.
 // The server fills in VERSION and ASSETS when serving this file.
 
 const VERSION = '__VERSION__';
@@ -21,7 +28,9 @@ const TIMEOUT = 4000;
 
 // Keep only the offline reader's inputs. Room links, discussions, notices,
 // recordings and new endpoints must never implicitly opt into storage.
-const READABLE = /^\/api\/(?:songs(?:\/\d+)?|sheets|setlists(?:\/\d+)?|members|me\/settings)$/;
+const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions))?)?|sheets|setlists(?:\/\d+)?|members|myviews|ink\/\d+|agenda\/\d+|planner|me\/settings)$/;
+// The planner is read per month grid; seen=1 (the visit) shares the month's copy.
+const PLANNER = /^\?from=(\d{4}-\d{2}-\d{2})&to=(\d{4}-\d{2}-\d{2})(?:&seen=1)?$/;
 const IDENTITY = '/api/me';
 const BAND_API = /^\/api\/b\/([a-z0-9-]{1,64})\//;
 const FORMAT = '/owner-format-v3'; // v3: identities per band
@@ -91,6 +100,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
+  // Public band pages (/p/…) are server pages, not the app: never cached, never the shell.
+  if (p.startsWith('/p/') || /^\/(?:uitagenda(?:\.ics|\.rss)?|privacy|huisregels|cookies|licenties)\/?$/.test(p)) return;
 
   if (p.startsWith('/assets/') || p.startsWith('/brand/') || p === '/manifest.webmanifest' || p === '/favicon.ico') {
     e.respondWith((async () => {
@@ -107,7 +118,14 @@ self.addEventListener('fetch', e => {
     const band = BAND_API.exec(p);
     if (!band) return;
     const slug = band[1], rest = '/api/' + p.slice(band[0].length);
-    if (url.search || (rest !== IDENTITY && !READABLE.test(rest))) return;
+    if (rest !== IDENTITY && !READABLE.test(rest)) return;
+    // The cache key: the request itself, or a planner month without the visit flag.
+    let key = req;
+    if (url.search || rest === '/api/planner') {
+      const m = rest === '/api/planner' && PLANNER.exec(url.search);
+      if (!m) return;
+      key = url.origin + p + '?from=' + m[1] + '&to=' + m[2];
+    }
     const generation = epoch;
     e.respondWith((async () => {
       const expected = req.headers.get('X-Akkoord-Owner');
@@ -115,8 +133,8 @@ self.addEventListener('fetch', e => {
       try { res = await withTimeout(fetch(req), TIMEOUT) }
       catch {
         const who = await account(slug).catch(() => '');
-        if (!who || generation !== epoch || (expected && expected !== who) || (!expected && rest !== IDENTITY)) return offlineCopy(req, null);
-        return offlineCopy(req, await caches.open(rest === IDENTITY ? DATA : prefix + who));
+        if (!who || generation !== epoch || (expected && expected !== who) || (!expected && rest !== IDENTITY)) return offlineCopy(key, null);
+        return offlineCopy(key, await caches.open(rest === IDENTITY ? DATA : prefix + who));
       }
       try {
         if (generation !== epoch) return res;
@@ -137,8 +155,8 @@ self.addEventListener('fetch', e => {
           await c.put(idURL(slug), res.clone());
         } else if (who && who === expected && generation === epoch) {
           const c = await caches.open(prefix + who);
-          if (res.ok) await c.put(req, res.clone());
-          else if ([403,404,410].includes(res.status)) await c.delete(req);
+          if (res.ok) await c.put(key, res.clone());
+          else if ([403,404,410].includes(res.status)) await c.delete(key);
         }
       } catch {
         // A storage failure must not turn a successful network read into a failure.
@@ -156,11 +174,51 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       try {
         const res = await withTimeout(fetch(req), TIMEOUT);
-        if (res.ok) (await caches.open(SHELL)).put(SHELL_URL, res.clone());
+        // Only install populates the versioned shell, together with its matching assets.
+        // A successful navigation can also be a public page, a feed or a download.
         return res;
       } catch {
         return (await caches.match(SHELL_URL)) || Response.error();
       }
     })());
   }
+});
+
+// ---------- browser notifications ----------
+self.addEventListener('push', e => {
+  let a = null;
+  try { a = e.data && e.data.json() } catch { a = null }
+  if (!a || typeof a.title !== 'string') return;
+  const path = typeof a.path === 'string' && a.path.startsWith('/') ? a.path : '/';
+  e.waitUntil(self.registration.showNotification(a.title, {
+    body: String(a.body || ''), tag: String(a.tag || ''), icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', lang: 'nl', data: { path },
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const path = (e.notification.data && e.notification.data.path) || '/';
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const same = all.find(c => new URL(c.url).origin === self.location.origin);
+    if (same) {
+      await same.focus();
+      same.postMessage({ open: path }); // notify.ts openPath: within the app, or to the right band
+      return;
+    }
+    await self.clients.openWindow(path);
+  })());
+});
+
+// The browser renewed the subscription: tell the server (same session cookie).
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    const old = e.oldSubscription, key = old && old.options && old.options.applicationServerKey;
+    const sub = e.newSubscription || (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+    if (!sub) return;
+    const kinds = (await (await fetch('/api/push', { credentials: 'same-origin' })).json().catch(() => ({}))).kinds || [];
+    if (!kinds.length) return;
+    const j = sub.toJSON();
+    await fetch('/api/push', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1' }, body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys, kinds }) });
+  })().catch(() => {}));
 });

@@ -26,6 +26,10 @@ import (
 //     conversations), notices, the live channel (liveFor).
 //   - wacht: only the person's own things (personalRoutes) until a second
 //     lid approves.
+//   - oud-lid: a former member (lineup.go): their own things, and only
+//     oudLidRoutes: the afscheidsmap (their own recordings and photos, when
+//     the band left it open: store.CanSee and sees check that), the
+//     Bandafspraken, and of a resting band the Kroniek and Wekken.
 //
 //	GET  /api/approvals                 open tier requests (a lid: the band's; else: my own)
 //	POST /api/approvals/{id}  {approve}  lid other than the asker; the asker may withdraw
@@ -59,6 +63,15 @@ var personalRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen", "POST /api/reclaims/{id}/cancel",
+	// Ik → Privacy (trust.go): the person's own blocks, contact settings and requests.
+	"GET /api/me/privacy", "PUT /api/me/privacy", "GET /api/person-blocks", "POST /api/person-blocks", "DELETE /api/person-blocks/{member}",
+	"GET /api/contact", "DELETE /api/contact/{id}",
+	// Browser notifications (push.go): the person's own devices.
+	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
+	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
+	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
+	// Moment cards (moments.go): the person's own switch and their own cards' state.
+	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -78,7 +91,36 @@ var aanhangRoutes = []string{
 	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
 	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
+	// Melden (trust.go): what aanhang can read, they can report.
+	"POST /api/reports",
+	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
+	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
+	// for an aanhang profile). No pool, songs or takes: those are for players.
+	"GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "GET /api/scene/events/{id}",
+	"PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
+	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
+	// CanSeeConversation); no proposing, moderating or cards.
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
+	"GET /api/pleinen/{id}/messages/{msg}/avatar",
+	// Wie betaalde wat (wbw.go): aanhang only at an event they went to (an
+	// accepted answer: store.WbwAttendee), and their own balances.
+	"GET /api/wbw", "GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "PUT /api/wbw/expenses/{id}",
+	"DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 }
+
+// oudLidRoutes: what an oud-lid may call besides personalRoutes. Nothing
+// current of the band: each handler filters further.
+var oudLidRoutes = []string{
+	"GET /api/afscheid", "GET /api/afscheid/takeaway",
+	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks",
+	"GET /api/media/{id}", "GET /api/media/{id}/file",
+	"GET /api/afspraken", "GET /api/rust", "POST /api/rust/wake", "GET /api/kroniek",
+}
+
+// restGate: changes a resting (read-only) band still takes: waking it, and
+// whether it shows in the directory meanwhile.
+var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"})
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
 // profile, links, the calendar feed, spaces and connections between bands).
@@ -86,19 +128,40 @@ var lidOnly = []string{
 	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
 	"POST /api/approvals/{id}", "POST /api/planner/feed", "DELETE /api/planner/feed",
+	"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
 	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
 	"PUT /api/spaces/{id}/items/{item}/copyable",
+	"DELETE /api/songs/{id}/versions/{vid}", // Oude versies are deleted by a lid (versions.go)
+	// The band page and its public version (bandpage.go). My own name on it
+	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
+	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
+	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
+	// The pot (pot.go): an invaller only reads their own lines (store.PotView)
+	// and books room slots; money is a lid's call.
+	"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",
+	"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
+	"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
+	"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
+	"PUT /api/wbw/threshold", // the band's red flag in Wie betaalde wat
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
+	"PUT /api/members/{id}/minor", // "jonger dan 16" (trust.go)
+	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
+	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
+	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
+	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
+	// Sample songs (samples.go): what goes into the band's library is a lid's call.
+	"POST /api/songs/samples", "DELETE /api/songs/samples",
 }
 
 var (
 	// Server admin routes (admin.go) are the account's, in any band and any
 	// tier; the handlers themselves answer 404 to non-admins.
-	wachtGate   = gateMux(personalRoutes, adminRoutes, fedAdminRoutes, fedPersonal)
-	aanhangGate = gateMux(personalRoutes, adminRoutes, fedAdminRoutes, fedPersonal, aanhangRoutes)
-	lidGate     = gateMux(lidOnly, moveRoutes)
+	wachtGate   = gateMux(personalRoutes, adminRoutes)
+	aanhangGate = gateMux(personalRoutes, adminRoutes, aanhangRoutes)
+	lidGate     = gateMux(lidOnly)
+	oudLidGate  = gateMux(personalRoutes, adminRoutes, oudLidRoutes)
 )
 
 func gateHas(mux *http.ServeMux, r *http.Request) bool {
@@ -118,6 +181,8 @@ func tierAllows(tier string, r *http.Request) bool {
 		return gateHas(aanhangGate, r)
 	case store.TierWacht:
 		return gateHas(wachtGate, r)
+	case store.TierOudLid:
+		return gateHas(oudLidGate, r)
 	}
 	return false
 }
@@ -140,9 +205,9 @@ func liveFor(tier string, ev liveEvent) bool {
 		return false
 	}
 	switch ev.Topic {
-	case "band", "members", "settings", "bands":
+	case "band", "members", "settings", "bands", "status", "push":
 		return true
-	case "planner", "recordings", "notices", "talk", "media": // media: its own audience (mediaAudience) decides further
+	case "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}
 	return false
@@ -173,7 +238,7 @@ func (s *server) decideApproval(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	q, removed, err := s.st.DecideTier(r.Context(), m, id, *req.Approve)
+	q, removed, settled, err := s.st.DecideTier(r.Context(), m, id, *req.Approve)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
@@ -184,6 +249,12 @@ func (s *server) decideApproval(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverErr(w, err)
 		return
+	}
+	for _, x := range settled {
+		s.retier(r, x, false)
+	}
+	if q.Kind == "one_lid" {
+		s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "band"})
 	}
 	s.retier(r, q.Member, removed)
 	w.WriteHeader(http.StatusNoContent)
@@ -334,6 +405,13 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue
 		}
 		e.Note, e.CreatedBy = "", ""
+		if e.Details != nil { // times and place, not the contact person (gig.go)
+			if d := e.Details.Public(); !d.Empty() {
+				e.Details = &d
+			} else {
+				e.Details = nil
+			}
+		}
 		if e.Setlist != 0 {
 			if sl, err := s.st.Setlist(r.Context(), member(r).Workspace.ID, e.Setlist); err == nil {
 				for _, x := range s.setlistSongs(r.Context(), member(r).Workspace.ID, sl) {

@@ -1,0 +1,410 @@
+// Pot (/band/pot): the band's money as a ledger (DESIGN §10.6). Income per
+// gig split among who played (minus that gig's costs first), costs (room,
+// gear, studio, driving), balances per member and "verrekend" (a settlement
+// done outside the app), a CSV per year and a year summary. Shared costs
+// with other bands arrive as proposals a lid accepts; shared rehearsal rooms
+// (rent by agreed shares, a booking calendar) live in potrooms.ts.
+// A ledger only: no payments, payment links or bank numbers. A lid sees and
+// edits everything; an invaller sees only the lines they are in.
+
+import { esc, api, app, toast, arm, bp, tier } from './core.ts';
+import { icon } from './icons.ts';
+import { onLive } from './live.ts';
+import { euro, parseEuro, balanceText } from './potmoney.ts';
+import { drawRooms } from './potrooms.ts';
+
+interface Share { member: number; weight?: number; fee?: number; amount: number }
+interface Entry {
+  id: number; kind: 'inkomst' | 'kosten' | 'verrekend'; category: string; day: string; event?: number; event_name?: string;
+  description: string; amount: number; holder: number; to: number; split: string; km?: number; rate?: number; seats?: number;
+  shared_cost?: number; created_by: string; rev: number; shares: Share[]; covered_by?: number; net?: number; mine: number;
+}
+interface Bal { member: number; name: string; balance: number }
+export interface SharedBand { band: number; name: string; players: number; share?: number; amount: number; status: string; decided_by?: string; mine?: boolean }
+export interface SharedCost { id: number; origin: number; origin_name: string; event?: number; room?: number; room_name?: string; month?: string; day: string;
+  description: string; amount: number; split: string; created_by: string; bands: SharedBand[] }
+interface Summary { year: string; income: number; costs: number; by_category: Record<string, number>; result: number; km: number; gigs: number; settled: number; per_member: Bal[] }
+interface Pot { year: string; years: string[]; members?: { id: number; name: string }[]; names: Record<string, string>; entries: Entry[]; balances: Bal[];
+  kas: number; proposals: SharedCost[]; summary?: Summary; limited?: boolean }
+interface Ev { id: number; day: string; part: string; kind: string; place: string; state: string }
+interface Avail { member: number; day: string; part: string; answer: string }
+
+const CAT: Record<string, string> = { gage: 'Gage', inkomst: 'Overige inkomst', oefenruimte: 'Oefenruimte', gear: 'Gear', studio: 'Studio', rijden: 'Rijden', gedeeld: 'Gedeelde kosten', overig: 'Overig' };
+const SPLIT: Record<string, string> = { equal: 'Gelijk verdeeld', fixed: 'Vaste bedragen eerst, de rest gelijk', custom: 'Naar verhouding' };
+const TAX_URL = 'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/inkomstenbelasting/wanneer_bent_u_ondernemer_voor_de_inkomstenbelasting/bron-van-inkomen';
+const DEFAULT_RATE = 23; // cents per km: a suggestion, the band sets its own
+
+let host: HTMLElement | null = null;
+let pot: Pot | null = null;
+let year = String(new Date().getFullYear());
+let events: Ev[] = [];
+let avail: Avail[] = [];
+let form: { kind: string; entry?: Entry } | null = null;
+let accepting = 0;
+
+const lid = () => tier() === 'lid';
+const name = (id: number) => id === 0 ? 'De pot' : pot?.names[String(id)] ?? (id < 0 ? 'iemand anders' : 'oud lid');
+const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? 'Optreden' : 'Repetitie'}${e.place ? ' ' + e.place : ''}`;
+
+/** Draw the pot into el (the Band view's Pot tab). */
+export async function showPot(el: HTMLElement) {
+  if (!document.getElementById('potCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'potCss', textContent: CSS }));
+  host = el;
+  if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
+  await load();
+}
+
+// One load at a time: a call while one is in flight asks for one more after
+// it (two identical requests at once can stall each other in the browser).
+let inflight = false, again = false;
+async function load() {
+  if (!host || !app.me) return;
+  if (inflight) { again = true; return }
+  inflight = true;
+  try {
+    const [p, pl] = await Promise.all([
+      api<Pot>('GET', `/api/pot?year=${year}`),
+      lid() ? api<{ events: Ev[]; availability: Avail[] }>('GET', `/api/planner?from=${year}-01-01&to=${year}-12-31`) : Promise.resolve(null),
+    ]);
+    if (!p.ok) { if (!again && host?.isConnected) host.innerHTML = '<p class="small">De pot laden lukte niet.</p>'; return }
+    pot = p.j;
+    events = (pl?.ok ? pl.j.events : []).filter(e => e.state !== 'geschrapt');
+    avail = pl?.ok ? pl.j.availability : [];
+    if (!again) draw();
+  } finally {
+    inflight = false;
+    if (again) { again = false; load() }
+  }
+}
+
+function draw() {
+  const box = host, p = pot;
+  if (!box || !p) return;
+  const keep = form ? readForm() : null;
+  // The shared costs and rooms load on their own: keep what they show until they are back (no blank flash).
+  const old = { shared: box.querySelector('#potShared'), rooms: box.querySelector('#potRooms') };
+  box.innerHTML = `<div class="potwrap">
+    <div class="row pothead"><h3>Pot</h3>
+      <label class="small">Jaar <select id="potYear">${p.years.map(y => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
+      ${lid() ? `<span class="potadd">
+        <button class="sm" data-p="new" data-kind="inkomst">${icon('plus')} Gage of inkomst</button>
+        <button class="sm" data-p="new" data-kind="kosten">${icon('plus')} Kosten</button>
+        <button class="sm" data-p="new" data-kind="rijden">${icon('plus')} Rijden</button>
+        <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} Verrekend</button>
+        ${lid() ? '<a class="btn sm" href="/band/pot#potRooms">Oefenruimtes</a>' : ''}
+        <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="Alle regels van ${year} voor een spreadsheet">${icon('download')} CSV ${year}</a></span>` : ''}
+    </div>
+    <p class="small">Een kasboek, geen bank: Akkoord betaalt en int niets. Pizza of drankjes na een avond, betaald door één persoon voor wie er was (ook van andere banden)? Dat zet je bij de avond onder Kosten; je eigen stand staat in <a href="/ik/wiebetaaldwat">Ik → Wie betaalde wat</a>. Wat jullie contant of per bank regelen, zet je hier als <b>verrekend</b>.${p.limited ? ' Je ziet alleen de regels waarin jij staat.' : ''}</p>
+    ${form ? `<div id="potFormBox">${formHtml(form.kind, form.entry)}</div>` : ''}
+    ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>Voorstellen van gedeelde kosten</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
+    <section class="potcard" id="potBal"><h4>${p.limited ? 'Jouw saldo' : 'Wie krijgt wat'}</h4>${balHtml(p)}</section>
+    <section class="potcard potwide"><h4>Regels ${year}</h4>${p.entries.length ? `<ul id="potList">${p.entries.slice().reverse().map(entryHtml).join('')}</ul>` : '<p class="small" id="potList">Nog niets in ' + year + '.</p>'}</section>
+    ${p.summary ? summaryHtml(p.summary) : ''}
+    ${lid() ? '<section class="potcard potwide" id="potShared"></section><section class="potcard potwide" id="potRooms"></section>' : ''}
+  </div>`;
+  if (keep) fillForm(keep);
+  if (!lid()) return;
+  for (const [k, sel] of [['shared', '#potShared'], ['rooms', '#potRooms']] as const) { const n = box.querySelector(sel), o = old[k]; if (n && o) n.replaceWith(o) }
+  drawShared(box.querySelector('#potShared')!);
+  drawRooms(box.querySelector('#potRooms')!, () => load());
+}
+
+function balHtml(p: Pot) {
+  const rows = p.balances.filter(b => b.member !== 0);
+  const out = rows.map(b => `<li data-m="${b.member}"><b>${esc(b.name)}</b> <span class="${b.balance >= 0 ? 'potpos' : 'potneg'}">${balanceText(b.balance)}</span></li>`);
+  if (!p.limited) {
+    const pb = p.balances.find(b => b.member === 0)?.balance ?? 0;
+    out.push(`<li data-m="0"><b>De pot</b> <span>in kas ${euro(p.kas)}${pb ? ' · ' + balanceText(pb, true) : ''}</span></li>`);
+  }
+  return out.length ? `<ul class="potbal">${out.join('')}</ul>` : '<p class="small">Iedereen staat quitte.</p>';
+}
+
+function entryHtml(e: Entry) {
+  const sign = e.kind === 'inkomst' ? '+' : e.kind === 'kosten' ? '−' : '';
+  const what = e.kind === 'verrekend' ? `${esc(name(e.holder))} → ${esc(name(e.to))}` : esc(e.description || CAT[e.category] || e.category);
+  const meta = [fmtDay(e.day), e.kind === 'verrekend' ? 'Verrekend' : CAT[e.category] ?? e.category];
+  if (e.event_name) meta.push(esc(e.event_name));
+  if (e.km) meta.push(`${e.km} km × ${euro(e.rate ?? 0)}${e.seats ? `, ${e.seats} mee` : ''}`);
+  if (e.kind !== 'verrekend' && e.holder >= 0) meta.push((e.kind === 'inkomst' ? 'ontvangen door ' : 'betaald door ') + esc(name(e.holder)));
+  if (e.covered_by) meta.push('gaat eerst van de gage af');
+  else if (e.kind !== 'verrekend' && !pot?.limited) meta.push(SPLIT[e.split] ?? e.split);
+  if (e.kind === 'inkomst' && e.net !== undefined && e.net !== e.amount && !pot?.limited) meta.push(`na kosten ${euro(e.net)}`);
+  const parts = e.shares.filter(s => s.amount !== 0).map(s => `<span data-sm="${s.member}">${esc(name(s.member))} ${euro(s.amount)}</span>`).join('');
+  return `<li data-e="${e.id}"><div class="potline"><span class="potwhat">${what}</span>
+      <span class="potamt">${pot?.limited ? (e.mine ? `jouw deel ${euro(e.mine)}` : e.amount ? sign + euro(e.amount) : '') : sign + euro(e.amount)}</span></div>
+    <div class="small">${meta.join(' · ')}</div>
+    ${parts && !pot?.limited ? `<div class="potparts small">${parts}</div>` : ''}
+    ${lid() ? `<div class="row potrowact"><button class="sm" data-p="edit">${icon('pencil')} Wijzigen</button><button class="sm" data-p="del">Weghalen</button></div>` : ''}</li>`;
+}
+
+function summaryHtml(s: Summary) {
+  const cats = Object.entries(s.by_category).sort((a, b) => b[1] - a[1]);
+  return `<section class="potcard potwide" id="potSum"><h4>Jaaroverzicht ${esc(s.year)}</h4>
+    <table class="pottab"><tbody>
+      <tr><th>Inkomsten</th><td>${euro(s.income)}</td><td class="small">${s.gigs} ${s.gigs === 1 ? 'optreden' : 'optredens'} met gage</td></tr>
+      ${cats.map(([c, v]) => `<tr><th>${esc(CAT[c] ?? c)}</th><td>−${euro(v)}</td><td></td></tr>`).join('')}
+      <tr class="pottot"><th>Resultaat</th><td>${euro(s.result)}</td><td class="small">${s.km ? s.km + ' km gereden' : ''}</td></tr>
+    </tbody></table>
+    ${s.per_member.length ? `<h4>Per persoon (deel van het resultaat)</h4><ul class="potbal">${s.per_member.map(b => `<li><b>${esc(b.member === 0 ? 'De pot' : b.name)}</b> ${euro(b.balance)}</li>`).join('')}</ul>` : ''}
+    <p class="small">Geen belastingadvies. Of muziekinkomsten hobby zijn of een bron van inkomen, lees je bij de Belastingdienst: <a href="${TAX_URL}" target="_blank" rel="noopener">Bron van inkomen</a>.</p>
+    <div class="row"><button class="sm" data-p="print">${icon('file')} Afdrukken</button></div></section>`;
+}
+
+function proposalHtml(c: SharedCost) {
+  const mine = c.bands.find(b => b.mine);
+  const members = pot?.members ?? [];
+  return `<div class="potprop" data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">van ${esc(c.origin_name)} · ${fmtDay(c.day)} · totaal ${euro(c.amount)}</span>
+    ${splitTable(c)}
+    <p>Jullie deel: <b>${euro(mine?.amount ?? 0)}</b></p>
+    ${accepting === c.id ? `<form class="potacc" data-sc="${c.id}">
+      <label>Betaald door <select name="holder"><option value="0">De pot</option>${members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
+      <fieldset><legend class="small">Gedeeld door</legend>${members.map(m => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${esc(m.name)}</label>`).join('')}
+        <label><input type="checkbox" name="share" value="0"> De pot</label></fieldset>
+      <div class="row"><button class="pri">Accepteren</button><button type="button" data-p="noaccept">Annuleren</button></div></form>`
+      : `<div class="row"><button class="sm pri" data-p="accept">${icon('check')} Accepteren</button><button class="sm" data-p="decline">Afwijzen</button></div>`}</div>`;
+}
+
+export function splitTable(c: SharedCost) {
+  const how = c.split === 'players' ? 'per speler' : c.split === 'shares' ? 'naar afgesproken deel' : 'gelijk per band';
+  const st: Record<string, string> = { voorstel: 'voorstel', geaccepteerd: 'geaccepteerd', afgewezen: 'afgewezen' };
+  return `<table class="pottab small"><caption>Verdeling ${how}</caption><tbody>${c.bands.map(b => `<tr data-b="${b.band}"${b.mine ? ' class="potmine"' : ''}><th>${esc(b.name)}</th>
+    <td>${c.split === 'players' ? `${b.players} ${b.players === 1 ? 'speler' : 'spelers'}` : c.split === 'shares' ? `deel ${b.share ?? 0}` : ''}</td><td>${euro(b.amount)}</td>
+    <td class="potst st-${b.status}">${st[b.status] ?? b.status}${b.decided_by ? ' (' + esc(b.decided_by) + ')' : ''}</td></tr>`).join('')}</tbody></table>`;
+}
+
+// ---------- the entry form ----------
+
+function partsFor(evId: number): number[] {
+  const ms = pot?.members ?? [];
+  const e = events.find(x => x.id === evId);
+  if (!e) return ms.map(m => m.id);
+  const kan = avail.filter(a => a.day === e.day && a.part === e.part && a.answer === 'kan').map(a => a.member).filter(id => ms.some(m => m.id === id));
+  return kan.length ? kan : ms.map(m => m.id);
+}
+
+function formHtml(kind: string, e?: Entry) {
+  const ms = pot?.members ?? [];
+  const rijden = kind === 'rijden' || e?.category === 'rijden';
+  const k = rijden ? 'kosten' : kind;
+  const today = new Date().toISOString().slice(0, 10);
+  const day = e?.day ?? (year === today.slice(0, 4) ? today : year + '-01-01');
+  const who = (nm: string, label: string, v: number) => `<label>${label} <select name="${nm}"><option value="0"${v === 0 ? ' selected' : ''}>De pot</option>${ms.map(m => `<option value="${m.id}"${m.id === v ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
+  const title = e ? 'Regel wijzigen' : kind === 'inkomst' ? 'Gage of inkomst' : kind === 'rijden' ? 'Rijden (km-vergoeding)' : kind === 'verrekend' ? 'Verrekend' : 'Kosten';
+  const evOpts = `<option value="0">Geen</option>${events.filter(x => k !== 'inkomst' || x.kind === 'optreden').map(x => `<option value="${x.id}"${x.id === e?.event ? ' selected' : ''}>${esc(evName(x))}</option>`).join('')}`;
+  const sel = new Set(e ? e.shares.map(s => s.member) : partsFor(0));
+  const share = (id: number) => e?.shares.find(s => s.member === id);
+  const partRow = (id: number, label: string) => `<li><label><input type="checkbox" name="part" value="${id}"${sel.has(id) ? ' checked' : ''}> ${esc(label)}</label>
+    <input class="potfee" data-fee="${id}" inputmode="decimal" placeholder="vast €" value="${share(id)?.fee != null ? euro(share(id)!.fee!).replace('€ ', '') : ''}" aria-label="Vast bedrag ${esc(label)}">
+    <input class="potw" data-w="${id}" type="number" min="0" max="1000" value="${share(id)?.weight ?? 1}" aria-label="Deel ${esc(label)}"></li>`;
+  return `<form id="potForm" class="potcard potwide" data-kind="${k}" data-rijden="${rijden ? 1 : 0}" data-split="${e?.split ?? 'equal'}"${e ? ` data-id="${e.id}" data-rev="${e.rev}"` : ''}>
+    <h4>${title}</h4>
+    <div class="potgrid">
+      <label>Datum <input type="date" name="day" value="${day}" required></label>
+      ${k !== 'verrekend' ? `<label>${k === 'inkomst' ? 'Optreden' : 'Bij'} <select name="event">${evOpts}</select></label>` : ''}
+      ${k === 'kosten' && !rijden ? `<label>Soort <select name="category">${['oefenruimte', 'gear', 'studio', 'overig'].map(c => `<option value="${c}"${e?.category === c ? ' selected' : ''}>${CAT[c]}</option>`).join('')}</select></label>` : ''}
+      ${k === 'inkomst' ? `<label>Soort <select name="category">${['gage', 'inkomst'].map(c => `<option value="${c}"${e?.category === c ? ' selected' : ''}>${CAT[c]}</option>`).join('')}</select></label>` : ''}
+      ${k !== 'verrekend' ? `<label class="potwide">Omschrijving <input name="description" maxlength="200" value="${esc(e?.description ?? (rijden ? 'Rijden' : ''))}" placeholder="${k === 'inkomst' ? 'Gage Café De Ster' : 'Zaalhuur, snaren, …'}"></label>` : ''}
+      ${rijden ? `<label>Km <input name="km" type="number" min="1" max="100000" value="${e?.km ?? ''}" required></label>
+        <label>Per km <input name="rate" inputmode="decimal" value="${euro(e?.rate ?? DEFAULT_RATE).replace('€ ', '')}" required></label>
+        <label>Mee in de auto <input name="seats" type="number" min="0" max="9" value="${e?.seats ?? 0}"></label>`
+        : `<label>Bedrag <input name="amount" inputmode="decimal" placeholder="0,00" value="${e ? euro(e.amount).replace('€ ', '') : ''}" required></label>`}
+      ${k === 'verrekend' ? who('holder', 'Van', e?.holder ?? ms[0]?.id ?? 0) + who('to', 'Naar', e?.to ?? 0)
+        : who('holder', k === 'inkomst' ? 'Ontvangen door' : rijden ? 'Bestuurder' : 'Betaald door', e?.holder ?? 0)}
+    </div>
+    ${k !== 'verrekend' ? `<div class="potsplit"><label>Verdeling <select name="split">${Object.entries(SPLIT).map(([v, l]) => `<option value="${v}"${(e?.split ?? 'equal') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de planner “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
+      <ul class="potparts">${ms.map(m => partRow(m.id, m.name)).join('')}${partRow(0, 'De pot')}</ul></div>` : ''}
+    <div class="row"><button class="pri">${e ? 'Opslaan' : 'Toevoegen'}</button><button type="button" data-p="cancel">Annuleren</button></div>
+  </form>`;
+}
+
+interface FormVals { [k: string]: string | string[] }
+function readForm(): FormVals | null {
+  const f = host?.querySelector<HTMLFormElement>('#potForm');
+  if (!f) return null;
+  const v: FormVals = {};
+  for (const el of f.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')) {
+    if (el instanceof HTMLInputElement && el.type === 'checkbox') { if (el.checked) ((v['part'] as string[]) ??= []).push(el.value); continue }
+    const key = el.name || (el.dataset.fee !== undefined ? 'fee' + el.dataset.fee : el.dataset.w !== undefined ? 'w' + el.dataset.w : '');
+    if (key) v[key] = el.value;
+  }
+  v.part ??= [];
+  return v;
+}
+function fillForm(v: FormVals) {
+  const f = host?.querySelector<HTMLFormElement>('#potForm');
+  if (!f) return;
+  for (const el of f.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')) {
+    if (el instanceof HTMLInputElement && el.type === 'checkbox') { el.checked = (v.part as string[]).includes(el.value); continue }
+    const key = el.name || (el.dataset.fee !== undefined ? 'fee' + el.dataset.fee : el.dataset.w !== undefined ? 'w' + el.dataset.w : '');
+    if (key && typeof v[key] === 'string') el.value = v[key] as string;
+  }
+  syncSplit(f);
+}
+function syncSplit(f: HTMLFormElement) {
+  const split = f.querySelector<HTMLSelectElement>('[name=split]')?.value ?? 'equal';
+  f.dataset.split = split;
+}
+
+async function submit(f: HTMLFormElement) {
+  const v = readForm()!;
+  const kind = f.dataset.kind!, rijden = f.dataset.rijden === '1';
+  const body: Record<string, unknown> = { kind, day: v.day, description: v.description ?? '', holder: +(v.holder ?? 0), event: +(v.event ?? 0), category: rijden ? 'rijden' : v.category ?? '' };
+  if (rijden) {
+    const rate = parseEuro(String(v.rate));
+    if (rate === null || !+v.km) { toast('Vul de kilometers en het bedrag per km in.', 4000, 'shake'); return }
+    Object.assign(body, { km: +v.km, rate, seats: +(v.seats ?? 0), amount: 1 });
+  } else {
+    const a = parseEuro(String(v.amount));
+    if (!a) { toast('Vul een bedrag in, bijvoorbeeld 150 of 12,50.', 4000, 'shake'); return }
+    body.amount = a;
+  }
+  if (kind === 'verrekend') body.to = +(v.to ?? 0);
+  else {
+    const split = String(v.split ?? 'equal');
+    body.split = split;
+    const parts = (v.part as string[]).map(Number);
+    if (!parts.length) { toast('Kies wie meedeelt.', 4000, 'shake'); return }
+    body.shares = parts.map(id => {
+      const s: Record<string, number> = { member: id };
+      if (split === 'custom') s.weight = +(v['w' + id] || 0);
+      if (split === 'fixed' && String(v['fee' + id] ?? '').trim()) { const fee = parseEuro(String(v['fee' + id])); if (fee !== null) s.fee = fee }
+      return s;
+    });
+  }
+  const id = f.dataset.id;
+  if (id) body.rev = +f.dataset.rev!;
+  const r = await api(id ? 'PUT' : 'POST', id ? `/api/pot/entries/${id}` : '/api/pot/entries', body);
+  if (r.status === 409) { toast('Iemand anders wijzigde deze regel net; bekijk hem opnieuw.', 6000, 'shake'); form = null; await load(); return }
+  if (!r.ok) { toast(r.j?.error?.includes('split') ? 'Deze verdeling klopt niet: kies minstens één persoon met een deel.' : 'Opslaan lukte niet.', 5000, 'shake'); return }
+  form = null;
+  toast(id ? 'Opgeslagen.' : kind === 'verrekend' ? 'Verrekend genoteerd.' : 'Toegevoegd aan de pot.', 3000, 'nod');
+  if (body.day && String(body.day).slice(0, 4) !== year) year = String(body.day).slice(0, 4);
+  await load();
+}
+
+// ---------- shared costs (lid): the band's items and "Kosten delen" ----------
+
+async function drawShared(el: HTMLElement) {
+  const [cs, cands] = await Promise.all([api<SharedCost[]>('GET', '/api/shared-costs'), api<{ id: number; name: string }[]>('GET', '/api/shared-costs/candidates')]);
+  if (!el.isConnected) return;
+  const list = cs.ok ? cs.j : [], bands = cands.ok ? cands.j : [];
+  const myId = app.me?.workspace.id ?? 0;
+  el.innerHTML = `<h4>Gedeelde kosten met andere banden</h4>
+    <p class="small">Een kostenpost bij een avond (de zaalhuur van een jam, een PA, een geluidsman) verdeel je over de banden die meedoen. Elke band ziet alleen deze post en de verdeling, nooit jullie pot; hun deel komt als voorstel in hun eigen pot.</p>
+    ${list.length ? `<ul class="potshared">${list.map(c => `<li data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">${fmtDay(c.day)} · ${euro(c.amount)}${c.origin !== myId ? ' · van ' + esc(c.origin_name) : ''}</span>${splitTable(c)}
+      ${c.origin === myId && !c.bands.some(b => !b.mine && b.status === 'geaccepteerd') ? `<button class="sm" data-p="scdel">Intrekken</button>` : ''}</li>`).join('')}</ul>` : ''}
+    ${bands.length ? `<details id="scBox"><summary>${icon('plus')} Kosten delen met een andere band</summary>
+      <form id="scForm" class="potgrid">
+        <label>Bij <select name="event">${events.map(x => `<option value="${x.id}">${esc(evName(x))}</option>`).join('')}<option value="0">Geen avond: alleen een datum</option></select></label>
+        <label>Datum (zonder avond) <input type="date" name="day" value="${new Date().toISOString().slice(0, 10)}"></label>
+        <label class="potwide">Omschrijving <input name="description" maxlength="200" placeholder="Zaalhuur jam" required></label>
+        <label>Bedrag <input name="amount" inputmode="decimal" placeholder="0,00" required></label>
+        <label>Verdeling <select name="split"><option value="band">Gelijk per band</option><option value="players">Per speler</option></select></label>
+        <ul class="potparts potwide"><li><label><input type="checkbox" checked disabled> ${esc(app.me?.workspace.name ?? '')} (jullie)</label> <input type="number" min="0" max="100" value="${pot?.members?.length ?? 1}" data-pl="${myId}" aria-label="Spelers"></li>
+          ${bands.map(b => `<li><label><input type="checkbox" name="band" value="${b.id}"> ${esc(b.name)}</label> <input type="number" min="0" max="100" value="1" data-pl="${b.id}" aria-label="Spelers ${esc(b.name)}"></li>`).join('')}</ul>
+        <div class="row potwide"><button class="pri">Voorstellen</button></div>
+      </form></details>` : '<p class="small">Kosten delen kan met banden waarmee jullie een ruimte delen (Overleg).</p>'}`;
+}
+
+async function proposeShared(f: HTMLFormElement) {
+  const fd = new FormData(f), myId = app.me?.workspace.id ?? 0;
+  const amount = parseEuro(String(fd.get('amount') ?? ''));
+  const picked = fd.getAll('band').map(Number);
+  if (!amount || !picked.length) { toast('Vul een bedrag in en kies minstens één andere band.', 4000, 'shake'); return }
+  const pl = (id: number) => +(f.querySelector<HTMLInputElement>(`[data-pl="${id}"]`)?.value ?? 1);
+  const r = await api('POST', '/api/shared-costs', { event: +String(fd.get('event')), day: String(fd.get('day')), description: String(fd.get('description')), amount,
+    split: String(fd.get('split')), bands: [myId, ...picked].map(b => ({ band: b, players: pl(b) })) });
+  if (!r.ok) { toast('Voorstellen lukte niet.', 4000, 'shake'); return }
+  toast('Voorgesteld: elke band ziet zijn deel in de eigen pot.', 5000, 'nod');
+  await load();
+}
+
+// ---------- events ----------
+
+function bind(el: HTMLElement) {
+  el.addEventListener('change', e => {
+    const t = e.target as HTMLElement;
+    if (t.id === 'potYear') { year = (t as HTMLSelectElement).value; form = null; load(); return }
+    const f = t.closest<HTMLFormElement>('#potForm');
+    if (!f) return;
+    if (t.matches('[name=split]')) syncSplit(f);
+    if (t.matches('[name=event]')) {
+      // The day follows the event; a gage also takes who played (the planner's "kan").
+      const ev = events.find(x => x.id === +(t as HTMLSelectElement).value);
+      if (ev) f.querySelector<HTMLInputElement>('[name=day]')!.value = ev.day;
+      if (f.dataset.kind === 'inkomst' && !f.dataset.id) {
+        const want = new Set(partsFor(+(t as HTMLSelectElement).value));
+        for (const c of f.querySelectorAll<HTMLInputElement>('input[name=part]')) c.checked = want.has(+c.value);
+        const d = f.querySelector<HTMLInputElement>('[name=description]')!;
+        if (ev && !d.value) d.value = 'Gage' + (ev.place ? ' ' + ev.place : '');
+      }
+    }
+  });
+  el.addEventListener('submit', async e => {
+    const f = e.target as HTMLFormElement;
+    if (f.id === 'potForm') { e.preventDefault(); await submit(f) }
+    else if (f.id === 'scForm') { e.preventDefault(); await proposeShared(f) }
+    else if (f.classList.contains('potacc')) {
+      e.preventDefault();
+      const fd = new FormData(f), shares = fd.getAll('share').map(Number);
+      if (!shares.length) { toast('Kies wie het deel draagt.', 4000, 'shake'); return }
+      const r = await api('POST', `/api/shared-costs/${f.dataset.sc}/accept`, { holder: +String(fd.get('holder')), shares });
+      if (!r.ok) { toast('Accepteren lukte niet.', 4000, 'shake'); return }
+      accepting = 0;
+      toast('Geaccepteerd: het deel staat nu als kosten in de pot.', 4000, 'nod');
+      await load();
+    }
+  });
+  el.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-p]');
+    if (!b) return;
+    const li = b.closest<HTMLElement>('[data-e]'), sc = b.closest<HTMLElement>('[data-sc]');
+    switch (b.dataset.p) {
+      case 'new': form = { kind: b.dataset.kind! }; draw(); host?.querySelector<HTMLElement>('#potForm input[name=day]')?.focus(); break;
+      case 'cancel': form = null; draw(); break;
+      case 'edit': { const en = pot?.entries.find(x => x.id === +li!.dataset.e!); if (en) { form = { kind: en.kind, entry: en }; draw(); host?.querySelector('#potForm')?.scrollIntoView({ block: 'nearest' }) } break }
+      case 'del': arm(b, 'Echt weghalen?', async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast('Weggehaald.', 3000); await load() } else toast('Weghalen lukte niet.') }); break;
+      case 'accept': accepting = +sc!.dataset.sc!; draw(); break;
+      case 'noaccept': accepting = 0; draw(); break;
+      case 'decline': arm(b, 'Echt afwijzen?', async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
+      case 'scdel': arm(b, 'Echt intrekken?', async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast('Intrekken lukte niet.') }); break;
+      case 'print': window.print(); break;
+    }
+  });
+}
+
+onLive(e => {
+  if (e.type !== 'changed' || (e.topic !== 'pot' && e.topic !== 'rooms') || !host?.isConnected || host.hidden) return;
+  if (form || accepting) return; // don't pull a form away; the next load shows it
+  load();
+});
+
+const CSS = `
+.potwrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;max-width:1100px;align-content:start}
+.potwrap>p,.pothead{grid-column:1/-1;margin:0}.pothead{gap:10px;flex-wrap:wrap;align-items:center}.pothead h3{margin:0}
+.potadd{display:inline-flex;flex-wrap:wrap;gap:6px}
+.potcard{background:var(--card);border-radius:16px;padding:14px 16px;display:grid;gap:8px;align-content:start}
+.potcard h4{margin:0}.potwide{grid-column:1/-1}
+#potList,.potbal,.potshared{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#potList>li{border-bottom:1px solid var(--line);padding-bottom:8px}
+.potline{display:flex;justify-content:space-between;gap:12px}.potamt{font-variant-numeric:tabular-nums;white-space:nowrap}
+.potparts{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;padding:0;list-style:none}
+.potpos{color:var(--ok,#2f7d4f)}.potneg{color:var(--warn,#b3541e)}
+.potrowact{gap:6px}.potbal li{display:flex;justify-content:space-between;gap:10px}
+.potgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 12px}
+.potgrid label,.potsplit>label{display:grid;gap:2px;font-size:13px}
+#potForm .potparts{display:grid;gap:4px}#potForm .potparts li{display:flex;gap:8px;align-items:center}
+.potfee,.potw{width:80px}
+#potForm .potfee,#potForm .potw{display:none}#potForm[data-split=fixed] .potfee,#potForm[data-split=custom] .potw{display:inline-block}
+.pottab{border-collapse:collapse;width:100%}.pottab th{text-align:left;font-weight:500}.pottab td,.pottab th{padding:3px 6px;border-bottom:1px solid var(--line)}
+.pottab caption{text-align:left;color:var(--mut)}.pottab td{font-variant-numeric:tabular-nums}.pottot th,.pottot td{font-weight:700}
+.potmine th{font-weight:700}.potst.st-afgewezen{color:var(--mut);text-decoration:line-through}.potst.st-geaccepteerd{color:var(--ok,#2f7d4f)}
+.potprop{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:6px}
+.potacc fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 12px}
+.potrooms{list-style:none;margin:0;padding:0;display:grid;gap:12px}.potroom{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
+.potbook{list-style:none;margin:0;padding:0;display:grid;gap:4px}.potbook li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.potbook li.potclash{color:var(--warn,#b3541e)}.potcode{font-family:var(--mono,monospace);font-size:18px;letter-spacing:2px}
+@media print{body *{visibility:hidden}#potSum,#potSum *{visibility:visible}#potSum{position:absolute;inset:0}#potSum .row{display:none}}
+`;

@@ -491,7 +491,20 @@ func (s *Store) sharesPerson(ctx context.Context, a, b int64) (bool, error) {
 func (s *Store) BandCard(ctx context.Context, m Member, other int64) (Profile, error) {
 	ws := m.Workspace.ID
 	if other == ws {
-		return Profile{}, ErrNotFound
+		// Your own band (clicked in the directory): the card as other bands
+		// see it, State "own" (no contact, no report). Unlisted, the fields
+		// others never see stay out, like for them.
+		p, err := s.BandProfile(ctx, ws)
+		if err != nil {
+			return Profile{}, err
+		}
+		p.Band, p.State = ws, "own"
+		if !p.Listed {
+			p.City, p.Style, p.About = "", "", ""
+		}
+		p.Contact = s.hasBadge(ctx, ws, "beheer")
+		p.Badges = s.BadgesOf(ctx, ws)[ws]
+		return p, nil
 	}
 	p, err := s.BandProfile(ctx, other)
 	if err != nil || p.Name == "" {
@@ -573,6 +586,7 @@ func (s *Store) Directory(ctx context.Context, m Member) ([]Profile, error) {
 		FROM workspaces w LEFT JOIN band_profiles p ON p.workspace_id = w.id
 		WHERE (p.listed = 1 OR EXISTS (SELECT 1 FROM band_badges g WHERE g.workspace_id = w.id AND g.key = 'beheer')) AND w.id != ?1
 			AND NOT EXISTS (SELECT 1 FROM band_blocks b WHERE (b.workspace_id = ?1 AND b.blocked_ws = w.id) OR (b.workspace_id = w.id AND b.blocked_ws = ?1))
+			AND NOT EXISTS (SELECT 1 FROM band_rest r WHERE r.workspace_id = w.id AND r.hidden = 1) -- a resting band (lineup.go) unless it chose otherwise
 		ORDER BY w.name COLLATE NOCASE`, ws)
 	if err != nil {
 		return nil, err

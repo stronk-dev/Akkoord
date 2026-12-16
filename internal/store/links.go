@@ -11,21 +11,22 @@ type Link struct {
 	Created int64  `json:"created"`
 	Expires int64  `json:"expires"`
 	Uses    int    `json:"uses"`
+	Held    bool   `json:"held,omitempty"` // an invite waiting for an admin (invite review)
 }
 
 func (s *Store) Links(ctx context.Context, m Member) ([]Link, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT i.ref,
  CASE WHEN i.member_id IS NOT NULL THEN 'device' WHEN i.approval=1 THEN 'invite' ELSE 'direct' END,
- '',coalesce(c.display_name,''),i.created_at,coalesce(i.expires_at,0),i.uses
+ '',coalesce(c.display_name,''),i.created_at,coalesce(i.expires_at,0),i.uses,i.held
  FROM invites i LEFT JOIN members c ON i.created_by=c.id
- WHERE i.workspace_id=? AND (i.member_id IS NULL OR i.member_id=?) AND `+validInvite+`
+ WHERE i.workspace_id=? AND (i.member_id IS NULL OR i.member_id=?) AND `+inviteAlive+`
  UNION ALL
- SELECT l.ref,'share',v.name,coalesce(c.display_name,''),l.created_at,coalesce(l.expires_at,0),0
+ SELECT l.ref,'share',v.name,coalesce(c.display_name,''),l.created_at,coalesce(l.expires_at,0),0,0
  FROM share_links l JOIN voicing_sheets v ON v.id=l.target_id AND (v.workspace_id=l.workspace_id OR v.owner_account IS NOT NULL)
  LEFT JOIN members c ON c.id=l.created_by
  WHERE l.kind='voicing_sheet' AND l.workspace_id=? AND (v.owner_account IS NULL OR v.owner_account=?) AND (l.expires_at IS NULL OR l.expires_at>unixepoch())
  UNION ALL
- SELECT l.ref,'scat',s.title,coalesce(c.display_name,''),l.created_at,coalesce(l.expires_at,0),0
+ SELECT l.ref,'scat',s.title,coalesce(c.display_name,''),l.created_at,coalesce(l.expires_at,0),0,0
  FROM share_links l JOIN songs s ON s.id=l.target_id AND s.workspace_id=l.workspace_id AND s.deleted_at IS NULL
  LEFT JOIN members c ON c.id=l.created_by
  WHERE l.kind='song' AND l.rights='public-scat' AND l.workspace_id=? AND (l.expires_at IS NULL OR l.expires_at>unixepoch())
@@ -37,7 +38,7 @@ func (s *Store) Links(ctx context.Context, m Member) ([]Link, error) {
 	list := []Link{}
 	for rows.Next() {
 		var l Link
-		if err := rows.Scan(&l.Ref, &l.Kind, &l.Name, &l.Creator, &l.Created, &l.Expires, &l.Uses); err != nil {
+		if err := rows.Scan(&l.Ref, &l.Kind, &l.Name, &l.Creator, &l.Created, &l.Expires, &l.Uses, &l.Held); err != nil {
 			return nil, err
 		}
 		list = append(list, l)

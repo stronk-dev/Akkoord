@@ -87,6 +87,8 @@ type Event struct {
 	UpdatedAt     int64    `json:"updated_at"`
 	State         string   `json:"state"`    // voorstel | optie | bevestigd | geschrapt
 	StateAt       int64    `json:"state_at"` // unix ms: took this state (or moved)
+	// Details: the draaiboek of a gig (gig.go); nil when nothing is filled in.
+	Details *GigDetails `json:"details,omitempty"`
 }
 
 // Event states and the moves between them. Releasing an optie (vrijgeven)
@@ -421,7 +423,7 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
-		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at, e.state, e.state_at
+		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at, e.state, e.state_at, e.details
 		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		LEFT JOIN members c ON c.id = e.created_by
 		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
@@ -432,9 +434,11 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	out := []Event{}
 	for rows.Next() {
 		var e Event
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt); err != nil {
+		var details string
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details); err != nil {
 			return nil, err
 		}
+		e.Details = parseDetails(details)
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -490,8 +494,8 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 		return Event{}, ErrConflict
 	}
 	t := now()
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at, state, state_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t, e.State, nowMS())
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at, state, state_at, details)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t, e.State, nowMS(), detailsJSON(e.Details))
 	if err != nil {
 		return Event{}, err
 	}
@@ -512,8 +516,9 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	// booking for the automatic answers in the members' other bands.
 	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
 		day = ?1, part = ?2, kind = ?3, start = ?4, place = ?5, note = ?6, setlist_id = ?7,
+		details = coalesce(?14, details),
 		updated_by = ?8, rev = rev + 1, updated_at = ?9 WHERE workspace_id = ?10 AND id = ?11 AND rev = ?13`,
-		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev)
+		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev, detailsArg(e.Details))
 	if err != nil {
 		return Event{}, err
 	}
@@ -690,11 +695,11 @@ func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []
 	return out, nil
 }
 
-func (s *Store) DeleteEvent(ctx context.Context, m Member, id int64) error {
+func (s *Store) DeleteEvent(ctx context.Context, m Member, id, rev int64) error {
 	var day, part, kind string
-	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? RETURNING day, part, kind`, m.Workspace.ID, id).Scan(&day, &part, &kind)
+	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? AND rev = ? RETURNING day, part, kind`, m.Workspace.ID, id, rev).Scan(&day, &part, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
+		return ErrStale
 	}
 	if err != nil {
 		return err
@@ -789,6 +794,9 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		// Practice: drill scores and the work list move over; an open item
 		// the remaining member already has open is dropped.
 		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
+		// Personal song views (Bekijken): the remaining member's own win.
+		`INSERT OR IGNORE INTO song_views(member_id, song_id, semis, capo, updated_at)
+			SELECT ?2, song_id, semis, capo, updated_at FROM song_views WHERE member_id = ?1`,
 		// Personal collecties belong to the account (moved below when it goes).
 		`UPDATE voicing_sheets SET owner_id = ?2 WHERE owner_id = ?1`,
 		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
@@ -834,6 +842,25 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		// Photos and videos (their tray too) and the clock nudges.
 		`UPDATE media SET client_key = '' WHERE uploader_id = ?1 AND client_key IN (SELECT client_key FROM media WHERE uploader_id = ?2)`,
 		`UPDATE media SET uploader_id = ?2 WHERE uploader_id = ?1`,
+		// The pot: lines and shares move over (one share per entry).
+		`UPDATE pot_entries SET holder = ?2 WHERE holder = ?1`,
+		`UPDATE pot_entries SET to_member = ?2 WHERE to_member = ?1`,
+		`UPDATE pot_entries SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE OR IGNORE pot_shares SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM pot_shares WHERE member_id = ?1`,
+		// Wie betaalde wat: expenses, parts (a part of both adds up), Betalingen, the log.
+		`UPDATE wbw_expenses SET payer = ?2 WHERE payer = ?1`,
+		`UPDATE wbw_expenses SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE wbw_expenses SET updated_by = ?2 WHERE updated_by = ?1`,
+		`UPDATE wbw_expenses SET deleted_by = ?2 WHERE deleted_by = ?1`,
+		`UPDATE wbw_parts SET amount = amount + (SELECT f.amount FROM wbw_parts f WHERE f.expense_id = wbw_parts.expense_id AND f.member_id = ?1)
+			WHERE member_id = ?2 AND expense_id IN (SELECT expense_id FROM wbw_parts WHERE member_id = ?1)`,
+		`UPDATE OR IGNORE wbw_parts SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM wbw_parts WHERE member_id = ?1`,
+		`UPDATE wbw_payments SET from_member = ?2 WHERE from_member = ?1`,
+		`UPDATE wbw_payments SET to_member = ?2 WHERE to_member = ?1`,
+		`UPDATE wbw_payments SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE wbw_log SET by_member = ?2 WHERE by_member = ?1`,
 		`DELETE FROM members WHERE id = ?1`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {

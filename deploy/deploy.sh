@@ -33,9 +33,10 @@ fi
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-echo "==> building linux/$GOARCH"
+VERSION="$(deploy/version.sh)"
+echo "==> building linux/$GOARCH ($VERSION)"
 CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" \
-  go build -trimpath -ldflags "-s -w -X github.com/stronk-dev/akkoord/internal/fed.Version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o "$out/akkoord" ./cmd/akkoord
+  go build -trimpath -ldflags "-s -w -X github.com/stronk-dev/akkoord/internal/version.Version=$VERSION" -o "$out/akkoord" ./cmd/akkoord
 sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|g" -e "s|@ADDR@|$AKKOORD_ADDR|g" -e "s|@URL@|${AKKOORD_URL:-}|g" \
   deploy/akkoord.service.in > "$out/akkoord.service"
 
@@ -59,10 +60,17 @@ ssh "$DEPLOY_HOST" "set -e
   if [ -L /var/lib/akkoord ] && [ -d /var/lib/private/akkoord ]; then
     chown -R akkoord:akkoord /var/lib/private/akkoord
   fi
+  # The bar in open pages, Akkoord wordt bijgewerkt (the running binary sets
+  # it, so the database is not migrated early; older binaries skip it). It
+  # ends by itself after 15 minutes if this deploy stops half-way.
+  if [ -x akkoord ] && [ -f '$AKKOORD_DATA' ] && runuser -u akkoord -- ./akkoord admin notice -data '$AKKOORD_DATA' -message 'Akkoord wordt bijgewerkt. Zo weer terug.' -minutes 15 >/dev/null 2>&1; then
+    sleep 6 # the server checks for it every 5 seconds
+  fi
   if [ -f '$AKKOORD_DATA' ]; then
     echo '==> testing migrations on a private copy'
     runuser -u akkoord -- ./akkoord.new -check-migrations -data '$AKKOORD_DATA' || {
       echo 'Migration check failed. Keeping the current binary.' >&2
+      runuser -u akkoord -- ./akkoord admin notice -data '$AKKOORD_DATA' -clear >/dev/null 2>&1 || true
       exit 1
     }
   fi
@@ -84,7 +92,8 @@ ssh "$DEPLOY_HOST" "set -e
     echo 'Invite CLI cannot write the Akkoord database or its directory' >&2
     exit 1
   fi
-  systemctl is-active akkoord && curl -fsS --max-time 3 'http://$AKKOORD_ADDR/healthz' || { journalctl -u akkoord -n 30 --no-pager; exit 1; }"
+  systemctl is-active akkoord && curl -fsS --max-time 3 'http://$AKKOORD_ADDR/healthz' || { journalctl -u akkoord -n 30 --no-pager; exit 1; }
+  runuser -u akkoord -- ./akkoord admin notice -data '$AKKOORD_DATA' -clear >/dev/null 2>&1 || true"
 
 # Optional: with ffmpeg on the host the server makes listening proxies, zoomable
 # waveforms and condensed renders of recordings (DESIGN §9). Never installed here.

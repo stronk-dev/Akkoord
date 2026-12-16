@@ -1,24 +1,32 @@
-.PHONY: web run build build-linux test test-go test-web vet e2e e2e-changed e2e-clean corpus deploy invite admin clean
+.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots release corpus deploy invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
 ADDR ?= 127.0.0.1:8080
-# The version in /.well-known/akkoord (internal/fed.Version). Releases are tagged by hand.
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDVER := -X github.com/stronk-dev/akkoord/internal/fed.Version=$(VERSION)
+# The version in the binary (internal/version): the nearest tag, or the commit
+# date plus a short hash (deploy/version.sh). /healthz and Over Akkoord show it.
+VERSION ?= $(shell deploy/version.sh)
+LDFLAGS := -X github.com/stronk-dev/akkoord/internal/version.Version=$(VERSION)
 
 # Bundle web/src -> web/dist (esbuild via Go, no npm). Commit the result.
 web:
 	go run ./cmd/webbuild
 
 run: web
-	go run ./cmd/akkoord -addr $(ADDR) -data $(DATA)
+	go run -ldflags "$(LDFLAGS)" ./cmd/akkoord -addr $(ADDR) -data $(DATA)
 
 build: web
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDVER)" -o $(BIN) ./cmd/akkoord
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/akkoord
 
 build-linux: web
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w $(LDVER)" -o $(BIN)-linux-amd64 ./cmd/akkoord
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w $(LDFLAGS)" -o $(BIN)-linux-amd64 ./cmd/akkoord
+
+# Third-party licence notices of everything linked into the binary (Go
+# modules, the Go runtime, embedded fonts) -> web/notices.txt, served at
+# /licenties; also the contributors for Over Akkoord. Commit the result: a Go
+# test fails when go.mod changed since.
+notices:
+	go run ./cmd/notices
 
 test: test-go test-web
 
@@ -53,9 +61,25 @@ BASE ?= master
 e2e-changed:
 	test/e2e/run.sh --changed $(BASE) $(ARGS)
 
+# Sample songs' backing tracks and the Voorbeeld-sessie (internal/samples):
+# rendered from each song's chords, sections and tempo, encoded with the local
+# ffmpeg (FFMPEG=...), committed. Rewrites the songs' section stamps to match.
+samples:
+	node internal/samples/samplegen.ts $(FFMPEG)
+
 # Kill headless browsers and servers left behind by e2e runs that are gone.
 e2e-clean:
 	test/e2e/run.sh --clean
+
+# README screenshots: a demo band (original and public-domain songs from
+# testdata/ only) on a fresh server, desktop and phone, light and dark, into
+# docs/img/. Not part of make e2e. ImageMagick, if present, shrinks the PNGs.
+# Name what is on master: date the changelog's Onuitgebracht section and make a local tag (deploy/release.sh). Never pushes.
+release:
+	deploy/release.sh
+
+screenshots:
+	test/e2e/run-screenshots.sh
 
 # First invite on the server, e.g. make invite ARGS='-new-workspace "De Band"'
 invite:

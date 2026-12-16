@@ -1,0 +1,150 @@
+// Browser test of the signed-out app (docs/UX.md §3): the shell with the
+// requested page as skeleton blocks, the Inloggen dialog over it (modal, not
+// dismissable, the page behind inert, no band data fetched), signing in by
+// code keeps the route (also a deep link), the bottom sheet on a phone, and
+// the pages that stay full pages (/aanvragen, share links).
+// usage: node test/e2e/signedout.mjs <baseURL> <invite>   (see runner.mjs)
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, INV] = process.argv.slice(2);
+const page = opts => newPage(BASE, opts);
+const bare = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
+const key = async (P, k, code, vk) => { for (const type of ['rawKeyDown', 'keyUp']) await P.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk }) };
+// Every /api path this page asked for (resource timing).
+const apis = P => P.ev(`return performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname).filter(p=>p.startsWith('/api/'))`);
+const BAND_API = /^\/api\/(b\/|songs|setlists|sheets|recordings|events|sessies|threads|media|members|rehearsal|planner|practice|played|stats|library)/;
+const modal = `const d=document.getElementById('loginCard');return !!d&&d.open&&d.matches(':modal')&&!d.hidden`;
+
+async function deviceCode(A) {
+  await A.go('/ik/account');
+  await A.until(`return !!document.querySelector('[data-b=dev]')`);
+  const old = await A.ev(`return document.getElementById('devCode')?.textContent||''`);
+  await A.click('[data-b=dev]');
+  return A.until(`const c=document.getElementById('devCode')?.textContent;return c&&c!==${JSON.stringify(old)}&&c`);
+}
+async function signIn(P, code) {
+  await P.type('#loginCode', code);
+  await P.ev(`document.getElementById('loginForm').requestSubmit()`);
+}
+
+try {
+  // A member with a song and a recording on a day (a session page to deep-link to).
+  const A = await page();
+  await A.join(INV, 'Anna');
+  await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Maanlied\\n\\n[Couplet]\\nC   G\\nla la'})})).json()`);
+  await A.ev(`const headers={'Content-Type':'application/json','X-Akkoord':'1'};
+    const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Avondopname',day:'2024-01-12',size:128})})).json();
+    const data=new Uint8Array(128);data.set([73,68,51,4]);
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:data});
+    await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});`);
+  const slug = await A.until(`const m=await (await fetch('/api/me')).json();return m.workspace?.slug||m.bands?.[0]?.slug`);
+
+  // ---------- signed out at /: the landing page ----------
+  const L = await page();
+  await L.go('/');
+  check(await L.until(`return document.getElementById('vLanding')?.classList.contains('active')&&document.getElementById('lndH')?.textContent.includes('waar je band het eens wordt')`), '/ signed out: the landing page with the pitch');
+  check(await L.ev(`const t=document.getElementById('vLanding').textContent;return t.includes('Onze afspraken')&&t.includes('Geen advertenties')&&t.includes('Geen tracking')&&t.includes('AI')&&t.includes('nooit openbaar')`), 'landing: Onze afspraken (no ads, no tracking, no AI training, lyrics never public)');
+  check(await L.ev(`return document.getElementById('lndAanvraag').getAttribute('href')==='/aanvragen'&&document.getElementById('lndSelf').href==='https://github.com/stronk-dev/Akkoord'&&['/afspraken','/privacy','/over'].every(h=>!!document.querySelector('.lndFoot a[href="'+h+'"]'))`), 'landing: three doors and the footer links');
+  check(await L.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!document.getElementById('vSkel').classList.contains('active')&&getComputedStyle(document.querySelector('nav.rail')).display==='none'`), 'landing: no dialog, no skeleton, no rail');
+  check(await L.ev(`return performance.getEntriesByType('resource').every(e=>{const o=new URL(e.name).origin;return o===location.origin||o==='https://fonts.googleapis.com'||o==='https://fonts.gstatic.com'})`), 'landing: no external requests (beyond the shell\'s optional Google Fonts, AGENTS rule 5)', await L.ev(`return performance.getEntriesByType('resource').map(e=>e.name).filter(n=>!n.startsWith(location.origin))`));
+  const lasked = await apis(L);
+  check(!lasked.some(p => BAND_API.test(p)), 'landing: no band data requested', lasked);
+  await L.click('#lndInvite');
+  check(await L.until(modal) && await L.ev(`return !!document.getElementById('loginCode')&&document.getElementById('vLanding').classList.contains('active')`), 'landing: "Ik heb een uitnodiging" opens the Inloggen dialog');
+  await key(L, 'Escape', 'Escape', 27);
+  check(await L.until(`return !document.getElementById('loginCard').open`), 'landing: Esc closes the dialog there (the page behind is usable)');
+  await L.size(390, 844);
+  await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  check(await L.until(`const bg=getComputedStyle(document.body).backgroundColor.match(/\\d+/g).map(Number);return bg[0]<60&&document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('lndInvite').getBoundingClientRect().right<=innerWidth`), 'landing: dark and on a phone, nothing overflows');
+
+  // ---------- signed out on /liedjes: skeleton + modal ----------
+  const P = await page();
+  await P.size(1366, 860);
+  await P.go('/liedjes');
+  check(await P.until(modal), 'signed out /liedjes: the Inloggen dialog is open (modal)');
+  check(await P.ev(`const v=document.getElementById('vSkel');const r=v.getBoundingClientRect();const b=[...v.querySelectorAll('.sk')].filter(e=>e.getBoundingClientRect().width>0);return v.classList.contains('active')&&r.width>600&&r.height>400&&b.length>15&&!!v.querySelector('.skside')&&!!v.querySelector('.sksheet')`), 'signed out /liedjes: skeleton blocks shaped like the song list and sheet');
+  check(await P.ev(`return !document.getElementById('vSongs').classList.contains('active')&&!document.getElementById('vSkel').textContent.trim()&&document.querySelector('[data-nav=liedjes]').classList.contains('on')`), 'signed out /liedjes: no real page content, the rail shows the page');
+  const asked = await apis(P);
+  check(!asked.some(p => BAND_API.test(p)), 'signed out /liedjes: no band data requested (/api/songs and the rest)', asked);
+  check(await P.ev(`return document.title`) === 'Liedjes · Akkoord', 'signed out /liedjes: the title names the page', await P.ev(`return document.title`));
+  check(await P.ev(`return ['header.top','nav.rail','main'].every(s=>document.querySelector(s).inert)`), 'signed out: the shell behind the dialog is inert');
+  check(await P.ev(`const a=document.querySelector('[data-nav=setlijsten]').getBoundingClientRect();const e=document.elementFromPoint(a.x+a.width/2,a.y+a.height/2);return !e?.closest('nav.rail')`), 'signed out: a click on the rail does not reach it');
+  check(await P.ev(`const h=document.getElementById('loginH');return h.textContent.includes('Inloggen')&&!!h.querySelector('akkoord-mascot')&&!!document.getElementById('loginCode')&&!!document.querySelector('#loginCard [data-l=pair]')&&!!document.querySelector('#loginCard [data-l=restore]')&&!!document.getElementById('loginPwForm')&&document.getElementById('loginAanvraag')?.getAttribute('href')==='/aanvragen'&&!document.querySelector('#loginCard [data-l=later]')`), 'dialog: code, pairing, reclaim/recovery, password, Band aanvragen; no "Niet nu"');
+  await key(P, 'Escape', 'Escape', 27); await sleep(200); await key(P, 'Escape', 'Escape', 27); await sleep(200);
+  check(await P.ev(modal), 'dialog: Esc does not dismiss it');
+  await P.ev(`document.getElementById('loginPw').open=true`);
+  await key(P, 'Escape', 'Escape', 27); await sleep(200);
+  check(await P.ev(`return !document.getElementById('loginPw').open`) && await P.ev(modal), 'dialog: Esc closes the password sub-step only');
+  await P.click('#loginCard [data-l=pair]');
+  await P.until(`return !!document.getElementById('pairCode')`);
+  await key(P, 'Escape', 'Escape', 27);
+  check(await P.until(`return !!document.getElementById('loginForm')&&!document.getElementById('pairCode')`) && await P.ev(modal), 'dialog: Esc steps back from "Koppel dit apparaat" to the form');
+  check(await P.ev(`const s=getComputedStyle(document.querySelector('#vSkel .sk'),'::after');return s.animationName==='skshine'`), 'skeleton: shimmers');
+  await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  check(await P.until(`return getComputedStyle(document.querySelector('#vSkel .sk'),'::after').display==='none'`), 'skeleton: no shimmer with reduced motion');
+  await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  check(await P.until(`const d=document.getElementById('loginCard'),bg=getComputedStyle(d).backgroundColor,m=bg.match(/\\d+/g).map(Number);return m[0]<60&&m[1]<60&&m[2]<60`), 'dark theme: the dialog is dark');
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+
+  // ---------- other pages: their own shapes ----------
+  await P.go('/planner');
+  check(await P.until(`return document.getElementById('vSkel').classList.contains('active')&&!!document.querySelector('#vSkel .skgrid')&&document.title==='Planner · Akkoord'`) && await P.ev(modal), 'signed out /planner: a planner grid skeleton under the dialog');
+  await P.go('/setlijsten');
+  check(await P.until(`return !!document.querySelector('#vSkel .skrows .skdot')&&document.title==='Setlijsten · Akkoord'`), 'signed out /setlijsten: setlist rows skeleton');
+
+  // ---------- sign in by code: /liedjes loads with real data ----------
+  const code = await deviceCode(A);
+  await P.go('/liedjes');
+  await P.until(modal);
+  await signIn(P, code);
+  check(await P.until(`return ${bare}==='/liedjes'&&location.pathname.startsWith('/b/${slug}/')&&document.body.dataset.ready==='1'&&document.getElementById('vSongs').classList.contains('active')&&document.getElementById('sList').textContent.includes('Maanlied')`, 12000),
+    'sign in by code: the songs page loads at /liedjes with the band\'s songs', await P.ev(`return [location.pathname, document.getElementById('sList')?.textContent.slice(0,120)]`));
+  check(await P.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!document.getElementById('vSkel').classList.contains('active')&&!document.querySelector('main').inert`), 'signed in: the dialog is gone and the page is live');
+
+  // ---------- a deep link keeps its route ----------
+  const night = 'n2024-01-12__0';
+  const Q = await page();
+  await Q.go(`/b/${slug}/opnames/sessie/${night}`);
+  check(await Q.until(modal) && await Q.ev(`return !!document.querySelector('#vSkel .skwave')&&document.title==='Opnames · Akkoord'&&document.querySelector('[data-nav=opnames]').classList.contains('on')`), 'deep link signed out: the Opnames skeleton under the dialog');
+  const code2 = await deviceCode(A);
+  await signIn(Q, code2);
+  check(await Q.until(`return location.pathname==='/b/${slug}/opnames/sessie/${night}'&&document.body.dataset.ready==='1'&&document.getElementById('vRec').classList.contains('active')&&!document.getElementById('loginCard')?.open`, 12000),
+    'deep link: /opnames/sessie/… keeps its route after sign-in', await Q.ev(`return location.pathname`));
+
+  // ---------- phone: a bottom sheet over the skeleton ----------
+  const R = await page();
+  await R.size(390, 844);
+  await R.go('/opnames');
+  check(await R.until(modal), 'phone: the dialog is open');
+  const ph = await R.ev(`const r=document.getElementById('loginCard').getBoundingClientRect();const s=document.querySelector('#vSkel .skside').getBoundingClientRect();return {b:r.bottom,w:r.width,t:r.top,vh:innerHeight,vw:innerWidth,side:s.width,over:document.documentElement.scrollWidth>innerWidth+1}`);
+  check(Math.abs(ph.b - ph.vh) < 2 && Math.abs(ph.w - ph.vw) < 2 && ph.t > 80, 'phone: a bottom sheet', ph);
+  check(ph.side > 300 && !ph.over, 'phone: the skeleton list fills the width behind it, nothing overflows', ph);
+  check(await R.ev(`const c=document.getElementById('loginCode').getBoundingClientRect();return c.bottom<=innerHeight&&c.right<=innerWidth`), 'phone: the code field is on screen');
+
+  // ---------- full pages: /aanvragen and share links ----------
+  const S = await page();
+  await S.go('/aanvragen');
+  check(await S.until(`return document.getElementById('vAanvraag').classList.contains('active')&&!!document.getElementById('aqH')`) && await S.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!document.querySelector('main').inert`), '/aanvragen: a full page, no dialog over it');
+  const song = (await A.ev(`return (await fetch('/api/songs')).json()`)).find(s => s.title === 'Maanlied');
+  await A.go(`/liedjes/${song.id}`);
+  await A.until(`return document.getElementById('sTitle')?.textContent.includes('Maanlied')`);
+  await A.click('#sInfo'); await A.until(`return !!document.querySelector('#inspB [data-a=scat]')`); await A.click('#inspB [data-a=scat]');
+  const scat = await A.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
+  await S.go(scat);
+  check(await S.until(`return !!document.querySelector('#scatView .ak-page')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), 'share link: the scat sheet, no dialog over it', scat);
+  await S.go('/grepen');
+  check(await S.until(`return document.getElementById('vGrepen').classList.contains('active')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/grepen: the chord library stays a full page (share-code imports)');
+  await S.go('/ik/account');
+  check(await S.until(`return !!document.querySelector('#ikAccount #restoreForm')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/ik/account: Account herstellen stays a full page');
+  // Ik in the rail signed out: Instellingen (this device) and Account herstellen, nothing personal.
+  check(await S.ev(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&a.offsetWidth>0&&a.classList.contains('on')&&a.getAttribute('href').endsWith('/ik/instellingen')`), 'signed out: Ik in the rail (lit), pointing at Instellingen');
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["account","instellingen"]', 'signed out: Ik shows only Account and Instellingen', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
+  // From there, Inloggen in the Ik menu brings the dialog back.
+  await S.click('#whoBtn');
+  await S.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Inloggen'))`);
+  const so = await S.ev(`return [...document.querySelectorAll('.ctx button')].map(b=>b.querySelector('.mi-l').firstChild.textContent.trim())`);
+  check(JSON.stringify(so) === JSON.stringify(['Inloggen', 'Instellingen', 'Herstelcode gebruiken', 'Over Akkoord', 'Privacy en huisregels']), 'signed out: the Ik menu is short', so);
+  await S.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Inloggen')).click()`);
+  check(await S.until(`return ${bare}==='/liedjes'&&document.getElementById('loginCard')?.open`), 'Ik menu → Inloggen: back to the dialog over the songs skeleton');
+
+} catch (e) { finish(e) }
+finish();

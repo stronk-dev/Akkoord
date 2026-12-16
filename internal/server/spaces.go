@@ -347,7 +347,7 @@ func (s *server) getProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
-// getBandCard: another band's profile page (/overleg/band/{id}), with how the
+// getBandCard: another band's profile page (/scene/bands/{id}), with how the
 // two bands stand (none | sent | received | connected | blocked).
 func (s *server) getBandCard(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
@@ -359,7 +359,8 @@ func (s *server) getBandCard(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, p)
+	// The band page (bandpage.go) for a band that listed itself or shares a space.
+	writeJSON(w, http.StatusOK, s.bandCardOut(r, p, pageVisible(p)))
 }
 
 // putProfile: the band's directory entry (off by default).
@@ -400,6 +401,9 @@ func (s *server) requestConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	note, _ := cleanText(req.Note, 400)
 	m := member(r)
+	if !s.st.BeheerBand(r.Context(), req.Band) && !s.allowSocialText(w, r, note) { // trust.go: frozen, or a link on probation (never toward beheer)
+		return
+	}
 	if !s.allowPost(w, m) {
 		return
 	}
