@@ -79,7 +79,7 @@ test/e2e/menus.mjs              bands
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
-web/src/app/login.ts            band bands signin admin signedout about datarights
+web/src/app/login.ts            band bands signin admin signedout about datarights agenda
 web/src/app/skeleton.ts         signedout about
 web/src/app/landing.ts          signedout about
 web/src/app/passkey.ts          signin
@@ -98,7 +98,7 @@ web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin about trust profile pleinen lineup datarights notify
+web/src/app/beheer.ts           admin about trust profile pleinen lineup datarights notify agenda
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band datarights
@@ -331,6 +331,8 @@ web/src/app/muzikant.ts         profile samenspelen prikbord
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social samenspelen
 internal/server/publicpage.go   profile
+internal/server/bandpage.go     profile social
+internal/server/publicpage.go   profile agenda
 internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile samenspelen
@@ -344,6 +346,11 @@ internal/server/samen.go        samenspelen
 internal/store/samen.go         samenspelen
 web/src/app/samen.ts            samenspelen jam profile
 test/e2e/samenspelen.mjs        SELF
+web/src/app/scene.ts            jam wbw agenda
+internal/server/social.go       jam agenda
+internal/server/publicagenda.go agenda
+internal/store/publicagenda.go  agenda
+internal/store/social.go        jam notify agenda
 internal/store/lineup.go        jam
 
 # ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------

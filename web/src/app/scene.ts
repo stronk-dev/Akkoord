@@ -19,7 +19,7 @@ export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 interface Ev {
   id: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
-  guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean;
+  guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean; public?: boolean;
 }
 interface Item extends Ev { followed: boolean; mine?: string; going: number; host?: boolean }
 interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string; played_with?: boolean }
@@ -34,6 +34,7 @@ interface Page {
   can_play: boolean; mine?: RSVP; going: Record<string, number>; waitlist: number; people: Person[]; rsvps?: RSVP[];
   instruments?: Inst[]; pool?: Pool[]; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
   samen?: Samen; // "Nog eens samen spelen?" (samen.ts): players, from the day after
+  public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
 }
 
 export const KIND_NL: Record<string, string> = { gig: 'Optreden', jam: 'Open jam', open: 'Open repetitie' };
@@ -63,6 +64,9 @@ const CSS = `
 .sclineup td,.sclineup th{border-top:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
 .sccancel{background:#c92a2a;color:#fff;border-radius:10px;padding:6px 10px}
 .sclyr{white-space:pre-wrap;font-family:inherit;margin:0}
+#scPublic{margin:2px 0 0 29px;padding:8px 10px;border-left:3px solid var(--acc);background:var(--bg);border-radius:0 8px 8px 0}
+#scPublic[hidden]{display:none}
+#scPublic .check{font-weight:600}#scPublic a{color:var(--accent-text)}#scPublic .small{display:block;font-weight:400;margin-top:2px}
 `;
 function css() {
   if (document.getElementById('sceneCss')) return;
@@ -142,7 +146,7 @@ async function showEvent(main: HTMLElement, id: number) {
         <div><b>${esc(when(e))}</b></div>
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}</div>
+        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${e.public && e.effective === 'hub' ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
       </div>
       ${samenHtml(p.samen, e.band_name)}
       ${whoHtml(p)}
@@ -155,6 +159,11 @@ async function showEvent(main: HTMLElement, id: number) {
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
   wrap.onclick = click;
   wrap.onsubmit = submit;
+  // Openbaar only goes with Scene: the tick shows when Scene is chosen.
+  wrap.onchange = ev => {
+    const t = ev.target as HTMLInputElement;
+    if (t.name === 'vis') { const box = document.getElementById('scPublic'); if (box) box.hidden = t.value !== 'hub' }
+  };
   const fb = main.querySelector<HTMLElement>('#scFollow');
   if (fb) fb.onclick = click;
   if (p.acting) loadHostSongs();
@@ -234,7 +243,7 @@ function hostHtml(p: Page) {
     <form id="scHost" class="form">
       <fieldset class="field"><legend>Wie ziet dit</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de planner)</span>' : ''}</label>`).join('')}
-      </div></fieldset>
+      </div>${publicHtml(p)}</fieldset>
       <div class="field-pair" id="scWhen"><label class="field">Datum <input name="day" type="date" required value="${esc(e.day)}"></label>
         <label class="field">Dagdeel <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
         <label class="field">Begint <input name="start" type="time" value="${esc(e.start)}"></label></div>
@@ -259,6 +268,16 @@ function hostHtml(p: Page) {
     ${p.candidate_takes?.length ? `<h3>${icon('wave')} Takes van deze avond delen met wie meespeelde</h3>
       <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> ${esc(t.name)}</label>`).join('')}</div>` : ''}
   </section>`;
+}
+
+/** Openbaar (the public agenda /uitagenda), under Scene: only when the server
+ *  and the plan offer it, shown while Scene is chosen on a confirmed event. */
+function publicHtml(p: Page) {
+  const e = p.event;
+  if (!p.public_agenda || e.state !== 'bevestigd') return '';
+  return `<div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
+      <span class="small">Ook zichtbaar voor mensen zonder account, op de <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> van deze server. Met soort, band, dag, regio en de tekst; nooit het adres of wie er komen.</span></span></label>
+    ${p.page_gig ? '<p class="small" id="scPageGig">Dit optreden staat al openbaar op jullie bandpagina, en daarmee ook op de openbare agenda (zonder tekst).</p>' : ''}</div>`;
 }
 
 async function loadHostSongs() {
@@ -388,6 +407,7 @@ async function submit(e: SubmitEvent) {
       visibility: (f.elements.namedItem('vis') as RadioNodeList).value, kind: val('kind'), region: val('region'), address: val('address'), blurb: val('blurb'),
       approval: checked('approval'), guest_cap: +val('guest_cap') || 0, play_cap: +val('play_cap') || 0, rules: val('rules'),
       share_lyrics: checked('share_lyrics'), votes_locked: checked('votes_locked'),
+      ...(f.elements.namedItem('public') ? { public: checked('public') } : {}),
       day: val('day'), part: val('part'), start: val('start'),
     };
     if (f.elements.namedItem('instruments')) body.instruments = instruments;
