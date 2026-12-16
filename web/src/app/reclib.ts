@@ -34,6 +34,7 @@ import { icon } from './icons.ts';
 import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
+import { kindChip, isLoose, KIND_SHORT, type Kind } from './tracks.ts';
 
 export interface LibRow {
   id: number; name: string; subtitle?: string; song?: number; song_title?: string; day: string; part?: string;
@@ -41,6 +42,7 @@ export interface LibRow {
   uploader: number; uploaded_by: string; take?: boolean; batch?: number; kept?: boolean; faved?: boolean; my_fav?: boolean;
   reference?: boolean; archived?: boolean; unread?: boolean; visibility: 'private' | 'band'; state: string; helpers: number[];
   chapters: number; size: number; received: number; group: string;
+  kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
 }
 /** A recording of a night that is not a take (a source, or one shared whole), and what the band has of it. */
 export interface LibRec { id: number; name: string; visibility: string; chapters: number; edit?: boolean; published?: number; unpublished?: number; changed?: number }
@@ -79,9 +81,14 @@ type Arch = 'bottom' | 'hide' | 'only';
 interface Opts {
   mode: Mode; group: 'sessie' | 'song' | 'flat'; sort: 'day' | 'name' | 'length' | 'who'; dir: 'asc' | 'desc' | '';
   song: number; period: string; from: string; to: string; ctx: string; flag: string; who: number; arch: Arch; view: 'rows' | 'grid';
+  soort: string; // what it is: '' everything, a kind, 'loose' (Losse opnames) or 'track' (other artists' tracks)
 }
 const KEY = 'akkoord.rec.lib';
-const DEF: Opts = { mode: 'sessies', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows' };
+const DEF: Opts = { mode: 'sessies', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows', soort: '' };
+/** The Soort filter: what a recording is (the server's rkind). */
+const SOORTEN: [string, string][] = [['', 'Alles'], ['session', 'Sessies'], ['loose', 'Losse opnames'], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', 'Backing (instrumentaal, karaoke, origineel)'], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'Stemmen']];
+/** The group of loose recordings (store.LooseKey): home takes and song tracks, after the nights. */
+export const LOOSE = 'l';
 const PAGE = 40; // sessions (a flat list: rows, see FLAT)
 const FLAT = 100;
 const PARTS: Record<string, string> = { middag: 'middag', avond: 'avond' };
@@ -156,6 +163,7 @@ function params(offset: number, limit: number, archive = false, plain = false): 
     if (o.ctx.startsWith('s:')) p.set('setlist', o.ctx.slice(2));
     if (o.flag) p.set('flag', o.flag);
     if (o.who) p.set('uploader', String(o.who));
+    if (o.soort) p.set('rkind', o.soort);
     if (q.trim().length >= 2) p.set('q', q.trim());
   }
   // Grouped: "" leaves archived sessions out (and counts them), "only" lists them. Flat: per row.
@@ -175,7 +183,7 @@ function period(): [string, string] {
     default: return /^\d{4}$/.test(o.period) ? [`${o.period}-01-01`, `${o.period}-12-31`] : ['', ''];
   }
 }
-const filtered = () => !!(o.song || o.period || o.ctx || o.flag || o.who || o.arch !== 'bottom' || q.trim().length >= 2);
+const filtered = () => !!(o.song || o.period || o.ctx || o.flag || o.who || o.soort || o.arch !== 'bottom' || q.trim().length >= 2);
 const saveOpts = () => store(KEY, o);
 const unit = () => o.group === 'flat' ? ['opname', 'opnames'] : o.group === 'song' ? ['liedje', 'liedjes'] : ['sessie', 'sessies'];
 
@@ -265,6 +273,7 @@ function filtersHtml() {
     <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${s(o.period, '30')}>Laatste 30 dagen</option><option value="90"${s(o.period, '90')}>Laatste 3 maanden</option><option value="year"${s(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>Van … tot …</option></select></label>
     ${o.period === 'custom' ? `<label>Van <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>Tot <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
     <label>Afspraak of setlijst <select id="rlCtx"><option value="">Alles</option><optgroup label="Afspraak"><option value="k:repetitie"${s(o.ctx, 'k:repetitie')}>Repetities</option><option value="k:optreden"${s(o.ctx, 'k:optreden')}>Optredens</option></optgroup>${sets.length ? `<optgroup label="Setlijst">${sets.map(x => `<option value="s:${x.id}"${s(o.ctx, 's:' + x.id)}>${esc(x.name || 'Naamloos')}</option>`).join('')}</optgroup>` : ''}</select></label>
+    <label>Soort <select id="rlSoort" data-tip="Wat het is: sessies, thuisopnames, of de sporen van een liedje (origineel, instrumentaal, karaoke, stemmen)">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(l)}</option>`).join('')}</select></label>
     <label>Kenmerk <select id="rlFlag"><option value="">Alles</option><option value="ref"${s(o.flag, 'ref')}>Referentie</option><option value="kept"${s(o.flag, 'kept')}>Bewaard</option><option value="fav"${s(o.flag, 'fav')}>Favoriet van iemand</option><option value="mine"${s(o.flag, 'mine')}>Mijn favorieten</option></select></label>
     <label>Door <select id="rlWho"><option value="0">Iedereen</option>${ms.map(m => `<option value="${m.id}"${s(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
     <label>Archief <select id="rlArch" data-tip="Het archief: sessies die iemand van de band archiveerde omdat ze niet meer nodig zijn"><option value="bottom"${s(o.arch, 'bottom')}>Archief: onderaan tonen</option><option value="hide"${s(o.arch, 'hide')}>Archief: verbergen</option><option value="only"${s(o.arch, 'only')}>Alleen het archief</option></select></label>
@@ -319,7 +328,7 @@ function appendItems(from: number) {
   if (!el) return;
   root.querySelector('.rl-more')?.remove();
   const cur = host.current(), out: string[] = [];
-  if (grouped()) for (let i = from; i < keys.length; i++) out.push(gridOn() ? cardHtml(keys[i], cur) : sessHtml(keys[i], cur));
+  if (grouped()) for (let i = from; i < keys.length; i++) out.push(gridOn() && keys[i] !== LOOSE ? cardHtml(keys[i], cur) : sessHtml(keys[i], cur));
   else for (let i = from; i < rows.length; i++) out.push(rowHtml(rows[i], i, cur.id));
   el.insertAdjacentHTML('beforeend', out.join(''));
   if (next) el.insertAdjacentHTML('afterend', `<div class="rl-more small" role="none"><button class="sm" data-lf="more">Meer laden (${grouped() ? keys.length : rows.length} van ${total})</button></div>`);
@@ -347,10 +356,16 @@ function drawArchive() {
 const takesOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => r.take);
 const othersOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => !r.take);
 function sessTitle(g: LibGroup, k: string) {
+  if (k === LOOSE) return 'Losse opnames';
   if (k.startsWith('s')) return +k.slice(1) ? g.title || rowsBy.get(k)?.[0]?.song_title || 'Liedje' : 'Zonder liedje';
   return nightTitle(g);
 }
 function sessMeta(g: LibGroup, k: string) {
+  if (k === LOOSE) {
+    const rs = rowsBy.get(k) ?? [], by = new Map<string, number>();
+    for (const r of rs) { const s = KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
+    return [plural(g.count, 'opname', 'opnames'), 'thuisopnames en sporen van liedjes, bij geen avond', [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
+  }
   const parts = [g.takes ? plural(g.takes, 'take', 'takes') : (g.recordings?.length ? 'nog geen takes' : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
   // Who: on this line, unless the one recording's line below says it.
   if (!k.startsWith('s') && (g.takes || (g.recordings?.length ?? 0) !== 1)) parts.push(g.uploaded_by ?? '');
@@ -391,6 +406,7 @@ function soonHtml(g: LibGroup, k: string) {
 function sessActions(g: LibGroup, k: string, page = false) {
   const ed = (g.recordings ?? []).find(r => r.edit);
   const night = k.startsWith('n');
+  if (k === LOOSE) return (rowsBy.get(k) ?? []).length ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle losse opnames na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '';
   return (night && !page ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
     + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="Bekijken" data-tip="De sessie bekijken: de hele opname met hoofdstukken en alle takes, per wie ze publiceerde">${icon('listen')}<span class="lbl"> Bekijken</span></button>` : '')
     + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? 'Bron bewerken' : 'Bewerken'}" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> ${page ? 'Bron bewerken' : 'Bewerken'}</span></button>` : '')
@@ -416,6 +432,7 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
 }
 /** A session's content: each publisher's line with their takes, the takes without one, then the night's other recordings. */
 export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k], recs = o.mode === 'bronnen', hi = 0): string {
+  if (k === LOOSE) return rs.map((r, i) => lineHtml(r, i, k, cur, false)).join('') || '<p class="small pad">Niets dat je kunt zien.</p>';
   const takes = rs.filter(r => r.take), others = rs.filter(r => !r.take), out: string[] = [];
   const song = k.startsWith('s');
   const bs = g?.batches ?? [];
@@ -441,9 +458,10 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   // Per liedje the song is the heading: the line says when and where; in a night, its song.
   // Per liedje every line leads with its date (and part of the day), whatever else it has: a take
   // without a publish batch has no Sessie pill, and the date is what tells takes of one song apart.
-  const day = song && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
+  const loose = isLoose(r);
+  const day = (song || loose) && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
   const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
-  const pills = takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
+  const pills = (loose ? kindChip(r) + (r.own_work ? '<span class="rchip" data-tip="Eigen werk">Eigen werk</span>' : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
   return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
     <button class="sm rl-play" data-sa="one" aria-label="Afspelen vanaf hier" tabindex="-1">${icon('play')}</button>
     <span class="rl-tn">${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
@@ -478,7 +496,7 @@ function cardHtml(k: string, cur: { id: number; night: string }) {
 }
 function rowHtml(r: LibRow, i: number, cur: number) {
   const omit: PillKind[] = ['kept', 'faved', 'uploader', ...(r.reference ? [] : ['song'] as PillKind[])];
-  const pills = r.take || r.visibility === 'band' ? takePills(r, omit) : '';
+  const pills = kindChip(r) + (r.take || r.visibility === 'band' || isLoose(r) ? takePills(r, omit) : '');
   const h = hits[String(r.id)];
   const nrs = !r.take && r.chapters ? `<span class="small rl-nrs">${plural(r.chapters, 'nummer', 'nummers')}</span>` : '';
   return `<div class="rl-row rl-item${r.id === cur ? ' cur' : ''}" role="row" tabindex="-1" data-id="${r.id}" data-i="${i}" aria-selected="${r.id === cur}">
@@ -583,7 +601,7 @@ export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] }
   if (a) {
     e.preventDefault(); e.stopPropagation();
     const k = a.dataset.key ?? a.closest<HTMLElement>('[data-key]')?.dataset.key ?? '';
-    const takes = scope.rows(k).filter(r => r.take);
+    const takes = scope.rows(k).filter(r => r.take || isLoose(r)); // the lines: takes, and loose recordings
     switch (a.dataset.sa) {
       case 'all': host.play(takes.map(r => r.id), 0); break;
       case 'one': { const line = a.closest<HTMLElement>('.rl-t')!; const i = takes.findIndex(r => r.id === +line.dataset.id!); host.play(takes.map(r => r.id), Math.max(0, i)); break }
@@ -633,7 +651,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       if (lf.dataset.lf === 'more') void more();
       if (lf.dataset.lf === 'archmore') void loadArchive(true);
       if (lf.dataset.lf === 'close') { filtersOpen = false; el.classList.remove('rl-fopen'); el.querySelector('#rlFiltBtn')?.setAttribute('aria-expanded', 'false') }
-      if (lf.dataset.lf === 'clear') { Object.assign(o, { song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom' }); q = ''; saveOpts(); const i = el.querySelector<HTMLInputElement>('#rlQ'); if (i) i.value = ''; refreshFilters(); void reloadLibrary() }
+      if (lf.dataset.lf === 'clear') { Object.assign(o, { song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', soort: '' }); q = ''; saveOpts(); const i = el.querySelector<HTMLInputElement>('#rlQ'); if (i) i.value = ''; refreshFilters(); void reloadLibrary() }
       return;
     }
     if (t.closest('#rlFiltBtn')) { filtersOpen = !filtersOpen; el.classList.toggle('rl-fopen', filtersOpen); t.closest('#rlFiltBtn')!.setAttribute('aria-expanded', String(filtersOpen)); return }
@@ -657,6 +675,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       case 'rlCtx': setOpt('ctx', t.value); break;
       case 'rlFlag': setOpt('flag', t.value); break;
       case 'rlWho': setOpt('who', +t.value); break;
+      case 'rlSoort': setOpt('soort', t.value); break;
       case 'rlArch': setOpt('arch', t.value as Arch); break;
       default: return;
     }

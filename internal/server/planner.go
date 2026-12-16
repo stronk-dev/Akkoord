@@ -178,6 +178,8 @@ type eventReq struct {
 	Setlist int64  `json:"setlist"`
 	Rev     int64  `json:"rev"`
 	State   string `json:"state"` // on create: voorstel | optie | bevestigd (default)
+	// Details: the draaiboek (gig.go); absent keeps what is stored.
+	Details *store.GigDetails `json:"details"`
 }
 
 func (q eventReq) event() (store.Event, string) {
@@ -205,7 +207,11 @@ func (q eventReq) event() (store.Event, string) {
 	if q.State != "" && q.State != "voorstel" && q.State != "optie" && q.State != "bevestigd" {
 		return store.Event{}, "state must be voorstel, optie or bevestigd"
 	}
-	return store.Event{Day: q.Day, Part: q.Part, Kind: q.Kind, Start: q.Start, Place: cleanName(q.Place, 120), Note: note, Setlist: q.Setlist, State: q.State}, ""
+	details, msg := cleanDetails(q.Details)
+	if msg != "" {
+		return store.Event{}, msg
+	}
+	return store.Event{Day: q.Day, Part: q.Part, Kind: q.Kind, Start: q.Start, Place: cleanName(q.Place, 120), Note: note, Setlist: q.Setlist, State: q.State, Details: details}, ""
 }
 
 func eventErr(w http.ResponseWriter, err error) {
@@ -471,6 +477,13 @@ func ics(band, host string, evs []store.Event, now time.Time) string {
 		desc := e.Note
 		if e.SetlistName != "" {
 			desc = strings.TrimSpace("Setlijst: " + e.SetlistName + "\n" + desc)
+		}
+		if e.Details != nil {
+			// The feed URL travels (shared calendars, partners): only the
+			// times, address and parking, never the contact person or phone.
+			if t := detailsText(e.Details.Public()); t != "" {
+				desc = strings.TrimSpace(t + "\n" + desc)
+			}
 		}
 		if desc != "" {
 			add("DESCRIPTION:" + icsText(desc))

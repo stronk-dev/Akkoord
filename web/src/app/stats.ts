@@ -26,7 +26,7 @@ export async function showStats(el: HTMLElement) {
 /** Leave the stats page: the Band view shows its normal content again. */
 export function hideStats(el: HTMLElement) {
   host = null;
-  for (const c of el.children) (c as HTMLElement).hidden = c.id === 'bStats';
+  for (const c of el.children) (c as HTMLElement).hidden = c.id === 'bStats' || c.id === 'bRights';
 }
 onPlayed(() => { if (host?.isConnected && !host.hidden) draw() });
 

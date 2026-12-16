@@ -1,0 +1,157 @@
+// Browser test of data rights and the operator pages (docs/DESIGN.md §6.7):
+// Mijn gegevens downloaden (a zip of my own data), then Account verwijderen
+// (typed confirmation): signed out, the band still shows the song with her
+// name, and signing in with her password fails. Band → Exporteren downloads
+// the band's zip. The admin edits the privacy statement in /beheer and
+// /privacy shows it signed out (linked from the Inloggen card). Probleem
+// melden from the Ik menu reaches /beheer → Meldingen, redacted. The Server
+// panel warns about a stale backup stamp.
+// usage: node test/e2e/datarights.mjs <baseURL> <setup invite> <direct invite> <backup stamp> <akkoord binary> <db>   (see run.sh)
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, utimesSync } from 'node:fs';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, INV, INV2, STAMP, BIN, DB] = process.argv.slice(2);
+const page = () => newPage(BASE);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+// A download link, fetched in the page with its cookies: status, type, and the zip's file names (the central directory is plain text).
+const download = (p, sel) => p.ev(`const a=document.querySelector(${JSON.stringify(sel)});if(!a)return null;const r=await fetch(a.getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());
+  return {status:r.status,type:r.headers.get('content-type'),disp:r.headers.get('content-disposition'),pk:b[0]===0x50&&b[1]===0x4b,text:new TextDecoder('latin1').decode(b)}`);
+async function plain(p, path) { // a server page (no app boot)
+  await p.send('Page.bringToFront');
+  await p.send('Page.navigate', { url: BASE + path });
+  await sleep(300);
+  await p.until(`return document.readyState==='complete'`);
+}
+async function tab(p, name) {
+  await p.until(`return !!document.querySelector('#admWrap [data-tab=${name}]')`, 15000);
+  await p.ev(`document.querySelector('#admWrap [data-tab=${name}]').click()`);
+  await sleep(300);
+}
+
+try {
+  // The backup job last touched its stamp three days ago.
+  writeFileSync(STAMP, '');
+  const old = new Date(Date.now() - 72 * 3600e3);
+  utimesSync(STAMP, old, old);
+
+  const A = await page(), B = await page(), P = await page();
+  await A.join(INV, 'Anna');
+  await B.join(INV2, 'Bas');
+  const list = cli('list', '-q', 'Bas');
+  const bid = /^(\d+)\s/m.exec(list.split('\n').slice(1).find(l => l.includes('Bas')) ?? '')?.[1];
+  cli('grant', '-account', bid);
+
+  // Anna writes a song and sets a password (to prove later that it stops working).
+  await A.send('Page.bringToFront');
+  const song = await call(A, 'POST', '/api/songs', { body: 'Title: Annas lied\n\n[Couplet]\nC G\nde eerste regel\n' });
+  check(song.status === 201, 'Anna: a song', song.status);
+  const pw = await call(A, 'PUT', '/api/account/password', { username: 'anna', password: 'lang genoeg wachtwoord' });
+  check(pw.status === 200, 'Anna: a password', pw);
+
+  // ---- Mijn gegevens downloaden ----
+  await A.go('/ik/account');
+  check(await A.until(`return !!document.getElementById('aExport')&&!!document.getElementById('aDelete')`), 'Ik → Account: Je gegevens (download and delete)');
+  const mine = await download(A, '#aExport');
+  check(mine?.status === 200 && mine.type === 'application/zip' && mine.pk && /akkoord-mijn-gegevens-/.test(mine.disp), 'Mijn gegevens downloaden: a zip', mine && { ...mine, text: undefined });
+  check(['README.txt', 'account.json', 'bands.json', 'liedjes.json', 'berichten.json', 'beschikbaarheid.json'].every(n => mine?.text.includes(n)), 'the zip holds README.txt and the JSON files');
+  check(/liedjes\/[^\n]*Annas-lied/.test(mine?.text ?? ''), 'the zip holds my song revision');
+
+  // ---- Account verwijderen ----
+  await A.click('#aDelete');
+  check(await A.until(`return !!document.querySelector('#delDlg[open]')`), 'Account verwijderen: the dialog opens');
+  check(await A.ev(`return !!document.querySelector('#delDlg a[href="/api/account/export"]')`), 'the dialog offers "Download je gegevens eerst"');
+  check(await A.ev(`return document.getElementById('delGo').disabled`), 'the button waits for the typed word');
+  await A.type('#delWord', 'verwijder');
+  check(await A.ev(`return document.getElementById('delGo').disabled`), 'a wrong word keeps it disabled');
+  await A.type('#delWord', 'verwijderen');
+  check(await A.ev(`return !document.getElementById('delGo').disabled`), 'the typed word enables it');
+  await A.click('#delGo');
+  check(await A.until(`return location.pathname==='/liedjes'&&document.body.dataset.ready==='1'`, 9000), 'deleted: back to the app, signed out', await A.ev(`return location.pathname`));
+  check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'deleted: the session is gone');
+  check(await A.until(`return document.getElementById('toast')?.textContent.includes('account is verwijderd')`), 'deleted: the mascot says so');
+
+  // Signing in with her password fails, through the Inloggen card.
+  await A.until(`return !!document.getElementById('loginPw')`);
+  await A.ev(`document.getElementById('loginPw').open=true`);
+  await A.type('#loginUser', 'anna'); await A.type('#loginPass', 'lang genoeg wachtwoord');
+  await A.ev(`document.querySelector('#loginPwForm .pri').click()`);
+  check(await A.until(`return document.getElementById('loginPwMsg')?.textContent.trim()`), 'sign-in with her password fails', await A.ev(`return document.getElementById('loginPwMsg')?.textContent`));
+  check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'still signed out');
+
+  // The band keeps the song, under her name.
+  await B.go('/liedjes');
+  check(await B.until(`return document.getElementById('sList')?.textContent.includes('Annas lied')`), 'Bas: the song is still in the band');
+  const revs = await call(B, 'GET', `/api/songs/${song.j.id}/revisions`);
+  check(revs.j?.[0]?.author === 'Anna', 'Bas: the revision still says Anna', revs.j);
+  const members = await call(B, 'GET', '/api/members');
+  check(members.j?.length === 1 && members.j[0].name === 'Bas', 'Bas: Anna is no longer a member', members.j);
+
+  // ---- Band → Exporteren ----
+  await B.go('/band/instellingen');
+  check(await B.until(`return !!document.getElementById('bExport')`), 'Band → Bandinstellingen: Exporteren (lid)');
+  const band = await download(B, '#bExport');
+  check(band?.status === 200 && band.pk && /akkoord-[a-z0-9-]+-\d{4}-\d\d-\d\d\.zip/.test(band.disp) && band.text.includes('index.json') && band.text.includes('README.txt') && /versies\/\d+\.txt/.test(band.text),
+    'the band export downloads: index.json, README.txt and every version', band && { ...band, text: undefined });
+
+  // ---- the admin edits the privacy statement; /privacy shows it signed out ----
+  await B.go('/beheer');
+  check(await B.until(`return !!document.querySelector('#admWrap [data-tab=beleid]')`, 15000), 'admin: /beheer opens with Meldingen, Beleid and Server', await B.ev(`return document.getElementById('admWrap')?.textContent.slice(0,300)`));
+  await tab(B, 'beleid');
+  check(await B.until(`return document.querySelector('[data-policy=privacy] textarea')?.value.includes('Wat we niet verzamelen')`), 'Beleid: the privacy template is pre-filled (with the "niet verzameld" list)');
+  await B.ev(`const t=document.querySelector('[data-policy=privacy] textarea');t.value='## Wie zijn wij\\nDeze server is van **De Testbeheerder** in Utrecht.\\n- geen e-mail';t.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await B.ev(`document.querySelector('[data-policy=privacy] .pri').click()`);
+  check(await B.until(`return document.querySelector('[data-policy=privacy] .admpill')?.textContent.includes('laatst gewijzigd')`), 'Beleid: saved, with its date');
+  await P.go('/');
+  check(await P.until(`return !!document.querySelector('.lndFoot a[href="/privacy"]')`), 'signed out: the landing page links to the privacy page');
+  await P.go('/liedjes'); // a band page signed out: the Inloggen dialog
+  check(await P.until(`return !!document.querySelector('#loginCard #loginLegal a[href="/privacy"]')`), 'signed out: the Inloggen card links to the privacy page');
+  await plain(P, '/privacy');
+  const priv = await P.ev(`return {h:document.querySelector('h1')?.textContent,body:document.getElementById('policy')?.innerHTML,stamp:document.getElementById('stamp')?.textContent}`);
+  check(priv.h === 'Privacyverklaring' && priv.body?.includes('<strong>De Testbeheerder</strong>') && /Laatst gewijzigd: \d+ \w+ \d{4}/.test(priv.stamp), '/privacy shows the edited text signed out', priv);
+  await plain(P, '/cookies');
+  check(await P.ev(`return document.body.textContent.includes('geen cookiebanner')`), '/cookies: the template says why there is no banner');
+
+  // ---- Probleem melden → /beheer ----
+  await B.go('/liedjes');
+  await B.ev(`dispatchEvent(new ErrorEvent('error',{message:'Kapot bij "de geheime regel van ons nieuwe lied" in /b/wolven/liedjes/42'}))`);
+  await B.ev(`document.getElementById('whoBtn').click()`);
+  await B.until(`return [...document.querySelectorAll('[role=menuitem]')].some(x=>x.textContent.includes('Probleem melden'))`);
+  await B.ev(`[...document.querySelectorAll('[role=menuitem]')].find(x=>x.textContent.includes('Probleem melden')).click()`);
+  check(await B.until(`return !!document.querySelector('#probDlg[open]')`), 'Ik menu → Probleem melden opens the form');
+  check(await B.ev(`return !document.querySelector('#probDlg pre')?.textContent.includes('geheime')`), 'the preview of the errors already leaves quoted text out');
+  await B.type('#probNote', 'De speler hapert bij het tweede couplet');
+  await B.ev(`document.getElementById('probSend').click()`);
+  check(await B.until(`return document.getElementById('toast')?.textContent.includes('Verstuurd')`), 'Probleem melden: sent');
+  await B.go('/beheer');
+  await tab(B, 'meldingen');
+  const prob = await B.until(`const c=document.querySelector('#admProbs [data-prob]');return c&&c.textContent`);
+  check(prob?.includes('De speler hapert') && prob.includes('/b/…/liedjes') && prob.includes('Kapot') && !prob.includes('geheime') && !prob.includes('wolven'), 'Meldingen: the report is there, redacted', prob);
+  await B.ev(`document.querySelector('#admProbs [data-done]').click()`);
+  check(await B.until(`return !document.querySelector('#admProbs [data-done]')`), 'Meldingen: marked done');
+
+  // ---- Server: a stale backup ----
+  await tab(B, 'server');
+  const health = await B.until(`const b=document.getElementById('admBackup');return b&&{stale:b.dataset.stale,text:b.textContent,version:document.getElementById('admVersion')?.textContent,usage:document.getElementById('admUsage')?.textContent}`);
+  check(health?.stale === 'true' && /3 dagen geleden/.test(health.text) && health.text.includes('Ouder dan 36 uur'), 'Server: the stale backup warning', health);
+  check(!!health?.version && /opnames/.test(health.usage ?? ''), 'Server: version and use per band', health);
+  utimesSync(STAMP, new Date(), new Date());
+  await tab(B, 'logboek'); await tab(B, 'server');
+  check(await B.until(`return document.getElementById('admBackup')?.dataset.stale==='false'`), 'Server: a fresh stamp clears the warning');
+  const log = await (async () => { await tab(B, 'logboek'); return B.until(`return document.getElementById('admLog')?.textContent`) })();
+  check(log?.includes('account verwijderd') && log.includes('beleid gewijzigd'), 'Logboek: the deletion and the policy edit', log);
+
+  // Phone: the account page and the dialog fit.
+  await B.size(390, 844);
+  await B.go('/ik/account');
+  await B.until(`return !!document.getElementById('aDelete')`);
+  check(await B.ev(`return document.documentElement.scrollWidth<=390`), 'phone: Ik → Account fits the width');
+  await B.click('#aDelete');
+  check(await B.until(`const d=document.querySelector('#delDlg[open]');return d&&d.getBoundingClientRect().width<=390`), 'phone: the delete dialog fits');
+  check(await B.ev(`return document.getElementById('delLast')?.textContent.includes('laatste')`), 'Bas is the last lid: the dialog explains handing over or read-only');
+  await B.ev(`document.querySelector('#delDlg [type=button]').click()`);
+} catch (e) {
+  finish(e);
+  process.exit(1);
+}
+finish();

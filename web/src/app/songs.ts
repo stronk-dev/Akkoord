@@ -18,6 +18,7 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
+import { rightsInto } from './rights.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
@@ -30,7 +31,11 @@ import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink, embedsAllowed, stageSource } from './follow.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
-import { tokenize } from '../song/chord.ts';
+import { tokenize, transposeKey, transposeChord } from '../song/chord.ts';
+import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
+import { openTuner } from './tuner.ts';
+import { facts } from './sethints.ts';
+import { initSongFiles, showSongFiles } from './bulkimport.ts';
 import { shareScat } from './scat.ts';
 import { practiceSong, practiceCtx } from './practice.ts';
 import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
@@ -533,6 +538,7 @@ export async function openBand(id: number, push = true) {
   } else { removeStored(LS_DRAFT() + id); status(`Bewaard door ${r.j.updated_by || 'onbekend'}`) }
   closeInspector(); showSong(true); drawList();
   practiceSong(id, () => song.sections.map(s => s.name));
+  void showSongFiles(id);
 }
 
 function openLocal(lid: string) {
@@ -549,6 +555,7 @@ function openLocal(lid: string) {
   history.pushState(null, '', '/liedjes');
   status('Staat alleen op dit apparaat.');
   closeInspector(); showSong(true); drawList();
+  void showSongFiles(null);
 }
 
 async function create(body: string) {
@@ -1108,7 +1115,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
+  b.innerHTML = `<div class="row">${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div><div data-rights></div>' : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
@@ -1122,7 +1129,7 @@ function infoPanel() {
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
-  if (cur?.kind === 'band') playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id);
+  if (cur?.kind === 'band') { playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id); rightsInto(b.querySelector<HTMLElement>('[data-rights]')!, cur.id) }
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
@@ -1206,15 +1213,38 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0): View {
 }
 const curEntry = () => (queue ? queue[qi] : null);
 function stageQueueInfo() {
-  if (!queue) { $('stageQ').textContent = ''; return }
+  if (!queue) { $('stageQ').textContent = ''; nextCard(null); return }
   const next = queue.slice(qi + 1).find(e => e.kind === 'song') as any;
   $('stageQ').textContent = `${qi + 1}/${queue.length}${next ? ' · volgende: ' + next.title : ' · laatste'}`;
+  clockEnter(qi);
+  nextShow();
+}
+/** The "volgende" card: the next song's title, key and first chord, on the last page (or a break, or scrolling). */
+function nextShow() {
+  const e = curEntry();
+  const n = queue?.slice(qi + 1).find(x => x.kind === 'song') as Extract<SetEntry, { kind: 'song' }> | undefined;
+  if (!queue || !n || $('stage').hidden || !(e?.kind === 'break' || scrolling || stagePage >= stagePages - 1)) { nextCard(null); return }
+  const base = parsed.get(n.body) ?? parseSong(n.body), capo = Math.max(0, Math.min(12, parseInt(base.meta.capo || '0', 10) || 0));
+  const g = n.capo ?? capo, t = parseTuning(base.meta.tuning || '');
+  const first = base.chords[0] ? transposeChord(base.chords[0], n.transpose + capo - g) : '';
+  nextCard({ title: n.title, key: base.meta.key ? transposeKey(base.meta.key, n.transpose) : '', first, capo: g, tuning: t.id === 'std' ? '' : t.name });
+}
+/** Next or previous song of the set (a pedal or the card), from any page. */
+function stageSong(d: number) {
+  if (!queue) { toast('Geen set: speel een setlijst om met je pedaal naar het volgende liedje te gaan.', 3000); return }
+  const to = qi + d;
+  if (to < 0 || to >= queue.length) return;
+  const st = $('stage');
+  qi = to; viewSemis = 0; autoStop(); autoP = 0; stagePage = 0; st.scrollTop = 0;
+  stageRender(); drawAuto();
+  if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
 }
 /** Play a set on stage, starting at entry i. */
-export function playSet(entries: SetEntry[], i = 0) {
+export function playSet(entries: SetEntry[], i = 0, anchor?: number) {
   if (!entries.length) return;
   queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
   stageOpen();
+  clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }
 /** Print a set: an overview page, then every song (with its gig transpose and capo). */
 export function printSet(name: string, sub: string, entries: SetEntry[]) {
@@ -1318,6 +1348,7 @@ function showStagePage() {
 function showLabel() {
   $('stageP').textContent = stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
   drawDots();
+  nextShow();
 }
 /** Page indicator: one dot per page, the current one filled; tap a dot to go there. */
 function drawDots() {
@@ -1345,8 +1376,9 @@ const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'l
 function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
-  if (e) return { key: songKey(), body: e.body, editable: false };
-  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined };
+  const st = !$('stage').hidden ? viewSemis : 0; // the stage's own transpose: the audio is not shifted (Meespelen says so)
+  if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, semis: e.transpose + st };
+  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined, semis: st };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number) {
@@ -1406,6 +1438,7 @@ async function stageOpen() {
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   ($('stageMascot') as any).play?.('sing');
   stageReturn = document.activeElement as HTMLElement;
+  stagePackOpen();
   for (const el of document.querySelectorAll<HTMLElement>('body > main,body > header,body > nav,body > #insp,body > #inbox')) {
     if (!el.inert) { stageBackground.add(el); el.inert = true }
   }
@@ -1415,6 +1448,7 @@ async function stageOpen() {
   await keepAwake();
 }
 function stageClose() {
+  stagePackClose();
   autoStop(); viewSemis = 0; queue = null; inkStop(); render();
   $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1469,6 +1503,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Bewerken', icon: 'pencil', run: () => open().then(() => setPanes({ edit: true, tab: 'text' })) },
     { label: 'Op het podium', icon: 'play', run: () => open().then(stageOpen) },
     { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
+    { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
     { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id, at.x, at.y) },
     { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + '/liedjes/' + id).then(() => toast('Link gekopieerd.')) },
@@ -1677,6 +1712,13 @@ function bind() {
     toast({ auto: 'Automatisch: scrollen als het scherm staand is, bladeren als het liggend is.', pages: 'Pagina’s: het scherm vol, bladeren met pijltjes of tikken.', scroll: 'Scrollen: één kolom, van boven naar beneden.' }[settings.stageLayout], 3500);
   };
   $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
+  initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });
+  addEventListener('akkoord:songs', () => { void refreshList() });
+  initStagePack({ page: stageGo, song: stageSong, auto: () => auto ? autoStop() : autoStart(), open: () => !$('stage').hidden });
+  $('stageLight').onclick = cycleLight;
+  $('stageLockBtn').onclick = () => setLock(!stageLocked());
+  $('stagePedal').onclick = openPedal;
+  $('stageTune').onclick = () => { const e = curEntry(); const b = e?.kind === 'song' ? parsed.get(e.body) ?? parseSong(e.body) : song; openTuner(b.meta.tuning || '', b.title) };
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
   // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
@@ -1732,6 +1774,7 @@ function bind() {
   addEventListener('keydown', e => {
     if ($('stage').hidden || e.defaultPrevented || document.querySelector('dialog[open]')) return;
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]') || (e.key === ' ' && (e.target as HTMLElement)?.closest?.('button,a'))) return;
+    if (stageKey(e)) return; // the pedal's mapping and the lock (stagepack.ts)
     if (e.key === 'Escape') stageClose();
     else if (e.key === 'p' || e.key === 'P') auto ? autoStop() : autoStart();
     else if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); stageGo(1) }
