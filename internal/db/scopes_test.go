@@ -1,0 +1,173 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The table ownership manifest (TOPOLOGY section 6). Explicit lists keep
+// a new cross-band join from silently choosing where its rows will live.
+// A mixed table has to stay global until split, even if some of its rows
+// carry a workspace_id. E.g. messages.workspace_id is the sender's band,
+// which need not own the conversation.
+const globalTables = `
+account_alerts account_settings accounts admin_claims admin_log band_badges
+band_blocks band_cells band_connections band_follows band_profiles band_requests
+cells contact_requests conversation_members conversation_reads conversation_votes
+conversations direct_pairs event_rsvps event_takes fed_keys invaller_asks
+invaller_instruments invaller_optin invaller_requests jam_comparisons
+jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
+moment_cards moment_mutes moment_off musician_cards pairings passkeys person_blocks
+plans plein_held plein_joins plein_log plein_moderators plein_prefs pleinen
+prikbord_interest prikbord_posts prikbord_reactions prikbord_searches
+problem_reports push_marks push_subscriptions reclaim_approvals reclaims reports
+room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
+samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
+shared_costs social_events space_bands space_invites space_items spaces tunebook
+tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
+webauthn_challenges
+`
+
+// Each row lives in the cell that owns its workspace_id.
+const bandTables = `
+agendas archived_nights availability band_agreements band_page_gigs band_page_names
+band_page_takes band_pages band_parts band_rest calendar_feeds departures events
+hub_takes invites jobs learn_lists media media_nights members planner_changes played
+pot_entries practice_log publish_batches recording_policies recording_takes
+recordings repertoire_band repertoire_lists required_roles rest_log rest_members
+rest_votes setlists share_links song_files song_merges song_refs songs
+stage_plot_links stage_plots tier_requests voicing_sheets work_items workspace_logos
+`
+
+// A band child inherits its owner's cell through a required foreign key.
+// The parent must itself have a direct workspace key.
+type bandKey struct{ column, parent, target string }
+
+var bandChildren = map[string]bandKey{
+	"agreement_votes":       {"agreement_id", "band_agreements", "id"},
+	"departure_items":       {"departure_id", "departures", "id"},
+	"ink":                   {"song_id", "songs", "id"},
+	"join_requests":         {"invite_hash", "invites", "token_hash"},
+	"learn_items":           {"list_id", "learn_lists", "id"},
+	"member_avatars":        {"member_id", "members", "id"},
+	"member_roles":          {"member_id", "members", "id"},
+	"notices":               {"member_id", "members", "id"},
+	"played_songs":          {"played_id", "played", "id"},
+	"pot_shares":            {"entry_id", "pot_entries", "id"},
+	"recording_clocks":      {"recording_id", "recordings", "id"},
+	"recording_helpers":     {"recording_id", "recordings", "id"},
+	"recording_review_seen": {"recording_id", "recordings", "id"},
+	"recording_revisions":   {"recording_id", "recordings", "id"},
+	"recording_seen":        {"recording_id", "recordings", "id"},
+	"revisions":             {"song_id", "songs", "id"},
+	"song_views":            {"song_id", "songs", "id"},
+}
+
+func TestTableScopes(t *testing.T) {
+	conn, err := Open(context.Background(), filepath.Join(t.TempDir(), "scope.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	global := map[string]bool{}
+	direct := map[string]bool{}
+	for _, table := range strings.Fields(globalTables) {
+		global[table] = true
+	}
+	for _, table := range strings.Fields(bandTables) {
+		direct[table] = true
+	}
+
+	rows, err := conn.Query(`SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var tables []string
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, table)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range tables {
+		key, child := bandChildren[table]
+		switch {
+		case global[table]:
+			if direct[table] || child {
+				t.Errorf("%s is both global and band", table)
+			}
+		case table == "workspaces":
+			checkBandKey(t, conn, table, bandKey{column: "id"})
+		case table == "recording_copies":
+			// A failed remote deletion must retain its band id after
+			// deleting that band. This tombstone cannot use a cascading FK.
+			checkBandKey(t, conn, table, bandKey{column: "workspace_id"})
+		case direct[table]:
+			checkBandKey(t, conn, table, bandKey{"workspace_id", "workspaces", "id"})
+		case child:
+			if !direct[key.parent] {
+				t.Errorf("no direct band owner for %s via %s", table, key.parent)
+			}
+			checkBandKey(t, conn, table, key)
+		default:
+			t.Errorf("%s needs an explicit band or global scope in scopes_test.go", table)
+		}
+	}
+}
+
+func checkBandKey(t *testing.T, conn *sql.DB, table string, key bandKey) {
+	t.Helper()
+	var valid bool
+	kind := "INTEGER"
+	if key.target == "token_hash" {
+		kind = "BLOB"
+	}
+	err := conn.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM pragma_table_info(?1) WHERE name=?2 AND type=?3
+		AND ("notnull" OR (pk=1 AND type='INTEGER'
+		    AND NOT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE pk>1)))
+	)`, table, key.column, kind).Scan(&valid)
+	if err != nil || !valid {
+		t.Errorf("missing required band key %s.%s (%v)", table, key.column, err)
+		return
+	}
+	if key.parent == "" {
+		return
+	}
+	err = conn.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM pragma_foreign_key_list(?) WHERE "from"=? AND "table"=? AND "to"=?
+	)`, table, key.column, key.parent, key.target).Scan(&valid)
+	if err != nil || !valid {
+		t.Errorf("missing band path %s.%s -> %s.%s (%v)", table, key.column, key.parent, key.target, err)
+	}
+}
+
+func TestCellMigration(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "cells.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := migrateTo(ctx, conn, 62); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(name) VALUES ('One'),('Two')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := conn.QueryRow(`SELECT count(*) FROM band_cells WHERE cell_id='local'`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("backfilled %d bands (%v)", count, err)
+	}
+}

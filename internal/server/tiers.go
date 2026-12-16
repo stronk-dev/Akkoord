@@ -306,13 +306,7 @@ func (s *server) retier(r *http.Request, id int64, removed bool) {
 	if removed {
 		s.hub.disconnect(id)
 	} else if t, err := s.st.TierOf(ctx, id); err == nil {
-		s.hub.mu.Lock()
-		for c := range s.hub.conns {
-			if c.pres.Member == id {
-				c.tier = t
-			}
-		}
-		s.hub.mu.Unlock()
+		s.hub.retier(id, t)
 	}
 	var acct int64
 	s.st.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ?`, id).Scan(&acct)

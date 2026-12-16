@@ -573,6 +573,10 @@ func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, 
 // LinkedBands lists the other bands that share an active person with band
 // ws: whose automatic answers change when ws's bookings do.
 func (s *Store) LinkedBands(ctx context.Context, ws int64) ([]int64, error) {
+	return s.cells().linkedBands(ctx, ws)
+}
+
+func (s localCells) linkedBands(ctx context.Context, ws int64) ([]int64, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT o.workspace_id FROM members m
 		JOIN members o ON o.account_id = m.account_id AND o.workspace_id != m.workspace_id AND o.removed_at IS NULL AND o.tier IN ('lid', 'invaller')
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.account_id IS NOT NULL ORDER BY 1`, ws)
@@ -591,12 +595,15 @@ func (s *Store) LinkedBands(ctx context.Context, ws int64) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// withAuto merges the automatic answers into band ws's hand answers: for
-// each member, the strongest booking in their other bands on a day part
-// (kan niet over misschien). A hand answer given after that booking wins
-// (an override); an older one is hidden behind the automatic answer.
-// Nothing is stored, so releasing or cancelling a booking lifts it at once.
-func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []Availability, nowMs int64) ([]Availability, error) {
+// A booking stripped of event details before it can cross bands. Since
+// and Answer let the receiving planner apply its own override rules.
+type busyDay struct {
+	Busy
+	Member, Since     int64
+	Day, Part, Answer string
+}
+
+func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]busyDay, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, e.day, e.part, e.kind, e.state, e.state_at, w.id, w.name
 		FROM members m
 		JOIN members o ON o.account_id = m.account_id AND o.workspace_id != m.workspace_id AND o.removed_at IS NULL AND o.tier IN ('lid', 'invaller')
@@ -608,6 +615,43 @@ func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []
 		return nil, err
 	}
 	defer rows.Close()
+	var out []busyDay
+	var bands []int64
+	seen := map[int64]bool{}
+	for rows.Next() {
+		var d busyDay
+		var kind string
+		if err := rows.Scan(&d.Member, &d.Day, &d.Part, &kind, &d.State, &d.Since, &d.Band, &d.Name); err != nil {
+			return nil, err
+		}
+		d.Answer = autoAnswer(kind, d.State)
+		out = append(out, d)
+		if !seen[d.Band] {
+			bands = append(bands, d.Band)
+			seen[d.Band] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// The global badge directory can answer the whole range in one query.
+	badges := s.BadgesOf(ctx, bands...)
+	for i := range out {
+		out[i].Badges = badges[out[i].Band]
+	}
+	return out, nil
+}
+
+// withAuto merges the automatic answers into band ws's hand answers: for
+// each member, the strongest booking in their other bands on a day part
+// (kan niet over misschien). A hand answer given after that booking wins
+// (an override); an older one is hidden behind the automatic answer.
+// Nothing is stored, so releasing or cancelling a booking lifts it at once.
+func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []Availability, nowMs int64) ([]Availability, error) {
+	days, err := s.cells().busyDays(ctx, ws, from, to)
+	if err != nil {
+		return nil, err
+	}
 	type slot struct {
 		member    int64
 		day, part string
@@ -620,14 +664,9 @@ func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []
 	strength := map[string]int{"misschien": 1, "niet": 2}
 	autos := map[slot]*auto{}
 	var order []slot
-	for rows.Next() {
-		var k slot
-		var kind, state, name string
-		var at, band int64
-		if err := rows.Scan(&k.member, &k.day, &k.part, &kind, &state, &at, &band, &name); err != nil {
-			return nil, err
-		}
-		ans := autoAnswer(kind, state)
+	for _, d := range days {
+		k := slot{d.Member, d.Day, d.Part}
+		ans, at := d.Answer, d.Since
 		a := autos[k]
 		if a == nil {
 			a = &auto{}
@@ -642,19 +681,16 @@ func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []
 		}
 		seen := false
 		for i, b := range a.busy {
-			if b.Band == band {
+			if b.Band == d.Band {
 				seen = true
-				if state == "bevestigd" {
-					a.busy[i].State = state
+				if d.State == "bevestigd" {
+					a.busy[i].State = d.State
 				}
 			}
 		}
 		if !seen {
-			a.busy = append(a.busy, Busy{Band: band, Name: name, State: state, Badges: s.BadgesOf(ctx, band)[band]})
+			a.busy = append(a.busy, d.Busy)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	if len(autos) == 0 {
 		return hand, nil

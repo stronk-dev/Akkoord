@@ -204,7 +204,7 @@ func (s *server) watchNotice() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.hub.closing:
+		case <-s.streams.closing:
 			return
 		case <-t.C:
 			if now := s.st.NoticeStamp(contextBG()); now != last {
