@@ -568,7 +568,9 @@ async function tryApply() {
   // Text and grips as one revision (kind transpose), atomically (docs/EDITING.md decision 3).
   const r = await commitBand({ body: t.after, chords: t.chords, kind: 'transpose', label });
   if (!r.ok) { if (r.status === 409 && r.current) showConflict(r.current); else toast('Opslaan lukte niet (offline?).', 5000, 'shake'); drawMine(); return }
-  if (cur !== c || dirty || conflict) { drawMine(); return }
+  // Saved for the band: my view is in the song now, so it goes back to 0 even
+  // when typing went on meanwhile (that is saved on top as usual).
+  if (cur !== c) return;
   setMine({ semis: 0, capo: keep }, true, false); // the band change is the news here
   status('Opgeslagen voor de band.');
   undoToast(`${label} voor de band.`, async () => {
