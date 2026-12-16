@@ -136,8 +136,10 @@ try {
   // The old tabs land on their sections: the parent tab, the new URL with an anchor, scrolled there.
   for (const [old, to, sec] of [['/band/kroniek', '/band', 'kroniek'], ['/band/afspraken', '/band/leden', 'afspraken'], ['/band/leerlijst', '/band/leden', 'leerlijst']]) {
     await B.go(old);
-    const r = await B.until(`const s=document.getElementById('${sec}'),v=document.getElementById('vBand');if(!s||s.hidden||!s.textContent.trim())return null;const t=s.getBoundingClientRect().top-v.getBoundingClientRect().top;
-      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),scrolled:v.scrollTop>0||t<200}`);
+    // The section's own content has loaded and the view has scrolled to it (it may settle for a moment).
+    const at = `const s=document.getElementById('${sec}'),v=document.getElementById('vBand');if(!s||s.hidden||!s.querySelector('.bpane')?.childElementCount)return null;const t=s.getBoundingClientRect().top-v.getBoundingClientRect().top;
+      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,scrolled:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it
+    const r = await B.until(`const r=await (async()=>{${at}})();return r?.scrolled?r:null`, 8000) || await B.ev(at);
     check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'profiel' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
   }
   await B.go('/band/podiumplan');
