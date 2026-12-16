@@ -50,7 +50,7 @@ try {
   await L.click(`#inspB [data-scene="${ev.id}"]`);
   check(await L.until(`return location.pathname.endsWith('/overleg/scene/${ev.id}')&&!!document.getElementById('scHost')`), 'Scene link opens the event page with the host form');
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';
-    f.querySelector('[name=region]').value='Utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
+    f.querySelector('[name=region]').value='utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
   check(await L.until(`return !!document.querySelector('#scHost [name=instruments]')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=instruments]').value='gitaar:2, drums:1';f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';f.requestSubmit()`);
   check(await L.until(`return [...document.querySelectorAll('#scHost [name=instruments]')].some(i=>i.value.includes('gitaar:2'))`), 'host: instruments with places and house rules');
@@ -66,7 +66,8 @@ try {
   // ---------- a musician of another band signs up on guitar ----------
   await S.go(`/b/${K}/overleg/scene`);
   check(await S.until(`return !!document.querySelector('#tScene')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
-  check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht')`), 'agenda: region shown');
+  check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht e.o.')`), 'agenda: region shown (its label from the one list)');
+  check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
   await S.click(`#scList [data-ev="${ev.id}"]`);
   await S.until(`return !!document.getElementById('scRsvp')`);
   check(!(await S.ev(`return document.getElementById('scEvent').textContent.includes('Kerkstraat')`)), 'Sanne before signing up: no address');

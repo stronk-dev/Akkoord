@@ -180,17 +180,19 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	regions := map[string]bool{}
-	for _, it := range items {
-		if it.Region != "" {
-			regions[it.Region] = true
+	// The regions of what is on, for the filter: {id, name} like GET /api/regions.
+	names := map[string]string{}
+	for i := range items {
+		items[i].Region, items[i].RegionName = shownRegion(items[i].Region)
+		if items[i].Region != "" {
+			names[items[i].Region] = items[i].RegionName
 		}
 	}
-	rl := []string{}
-	for k := range regions {
-		rl = append(rl, k)
+	rl := []map[string]string{}
+	for id, n := range names {
+		rl = append(rl, map[string]string{"id": id, "name": n})
 	}
-	sort.Strings(rl)
+	sort.Slice(rl, func(i, j int) bool { return rl[i]["name"] < rl[j]["name"] })
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl})
 }
 
@@ -233,6 +235,7 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	if !store.ShowAddress(v.host, v.rsvp.Status) {
 		e.Address = ""
 	}
+	e.Region, e.RegionName = shownRegion(e.Region)
 	tier, _ := s.st.MemberTier(ctx, m)
 	follows, _ := s.st.Follows(ctx, m.Account)
 	out := map[string]any{
@@ -349,7 +352,14 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 	if in.Kind == "" {
 		in.Kind = v.e.Kind
 	}
-	in.Region = cleanName(in.Region, 60)
+	// A region from the one list (regions.go), stored as its id; an older
+	// free text stays as long as the host leaves it alone.
+	if k := regionKey(in.Region); k != "" {
+		in.Region = k
+	} else if in.Region = cleanName(in.Region, 60); in.Region != "" && in.Region != v.e.Region {
+		writeErr(w, http.StatusBadRequest, "unknown region")
+		return
+	}
 	in.Address = cleanName(in.Address, 200)
 	var okText bool
 	if in.Blurb, okText = cleanText(in.Blurb, 1000); !okText && in.Blurb != "" {

@@ -112,6 +112,7 @@ type SceneEvent struct {
 	Effective   string `json:"effective"`  // as it works now (hub only while bevestigd)
 	Kind        string `json:"kind"`       // gig | jam | open
 	Region      string `json:"region"`
+	RegionName  string `json:"region_name,omitempty"` // filled by the server (regions.go)
 	Address     string `json:"address,omitempty"`
 	Blurb       string `json:"blurb"`
 	Approval    bool   `json:"approval"`

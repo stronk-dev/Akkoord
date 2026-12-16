@@ -346,7 +346,7 @@ func TestJamBackingTracks(t *testing.T) {
 		t.Fatalf("kees listens = %d", code)
 	}
 
-	song, _ := mkSong(t, lars, "Title: Cover\nArtist: Iemand anders\n\n[Couplet]\nC\nla\n")
+	song, _ := mkSong(t, lars, "Title: Cover\nArtist: Iemand anders\n\n[Couplet]\nC\nzilvermeeuwen\n")
 	mk := func(kind string) trackDoc {
 		r := upTrack(t, lars, map[string]any{"name": kind, "kind": kind, "song": song})
 		share(t, lars, r.ID)
@@ -381,7 +381,7 @@ func TestJamBackingTracks(t *testing.T) {
 	var raw map[string]any
 	sanne.do("GET", pool, nil, &ps)
 	sanne.do("GET", pool, nil, &raw)
-	if ps.Kind != "scat" || len(ps.Tracks) != 1 || ps.Tracks[0].ID != backing.ID || strings.Contains(raw["body"].(string), "la") {
+	if ps.Kind != "scat" || len(ps.Tracks) != 1 || ps.Tracks[0].ID != backing.ID || strings.Contains(raw["body"].(string), "zilvermeeuw") {
 		t.Fatalf("the player sees the track with scat, never the words: %+v", ps)
 	}
 	code, _, hdr := sanne.raw("GET", audio, nil, nil)

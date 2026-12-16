@@ -42,10 +42,16 @@ import (
 // POST /api/admin/pleinen/{id} {approve, note}, PUT /api/admin/pleinen/{id},
 // GET /api/admin/pleinen/log.
 
-// pleinRegions: the fixed city-region list. Agent P's web/src/app/regions.ts
-// (Muzikantkaart) holds the same kind of list: dedupe when merging.
-var pleinRegions = []string{"Amsterdam", "Rotterdam", "Den Haag", "Utrecht", "Eindhoven", "Groningen", "Tilburg", "Almere", "Breda", "Nijmegen",
-	"Arnhem", "Haarlem", "Enschede", "Amersfoort", "Apeldoorn", "Den Bosch", "Zwolle", "Leiden", "Maastricht", "Leeuwarden", "Deventer", "Delft", "Alkmaar", "Middelburg"}
+// pleinRegionIDs: a regional plein's region as the app reads it, the id of
+// the one list (regions.go); pleinen made before it stored the city name.
+func pleinRegionIDs(ps []store.Plein) []store.Plein {
+	for i := range ps {
+		if k := regionKey(ps[i].Region); k != "" {
+			ps[i].Region = k
+		}
+	}
+	return ps
+}
 
 // pleinSlow: the slow-mode steps a moderator can pick (seconds).
 var pleinSlow = []int{0, 30, 120, 600, 3600}
@@ -87,7 +93,7 @@ func (s *server) listPleinen(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pleinen": ps, "proposals": mine, "regions": pleinRegions, "slow": pleinSlow,
+	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "proposals": pleinRegionIDs(mine), "regions": regionList(), "slow": pleinSlow,
 		"prefs": s.st.PleinPrefsOf(r.Context(), m.Account), "admin": s.st.IsAdmin(r.Context(), m.Account)})
 }
 
@@ -132,12 +138,13 @@ func pleinIn(w http.ResponseWriter, req pleinReq) (store.PleinIn, bool) {
 		in.Audience = store.AudienceMusicians
 	}
 	if in.Kind == "regio" {
-		if !slices.Contains(pleinRegions, in.Region) {
+		// An id of the one list (regions.go); an older plein's city name maps to it.
+		if in.Region = regionKey(in.Region); in.Region == "" {
 			writeErr(w, http.StatusBadRequest, "region must be one of the list")
 			return in, false
 		}
 		if in.Title == "" {
-			in.Title = in.Region
+			in.Title = regionShort(in.Region)
 		}
 	} else {
 		in.Region = ""
@@ -779,7 +786,7 @@ func (s *server) adminPleinen(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pleinen": ps, "regions": pleinRegions})
+	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "regions": regionList()})
 }
 
 // adminCreatePlein: an admin seeds a plein. owner: a band id (default the
