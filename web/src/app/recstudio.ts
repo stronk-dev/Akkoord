@@ -39,7 +39,7 @@ export interface StudioRec {
   /** Editions: recordings published from chosen songs of this one (the source stays private), or the source of this one. */
   editions?: { id: number; name: string }[]; source?: { id: number; name: string } | null;
   /** A source's chapters as the band has them (server: published), and whether this is a take. */
-  published?: { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number }[]; take?: boolean;
+  published?: { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number; parts_ready?: boolean }[]; take?: boolean;
 }
 export interface Proposal { chapters: Chapter[]; skips: T.Span[] }
 export interface StudioHost {
@@ -466,7 +466,7 @@ function pubChip(c: Chapter | undefined): string {
   const r = rec();
   if (!c || !r || r.take || (!r.published?.length && !host.canPublish())) return '';
   const p = r.published?.find(x => x.chapter === c.id), st = p?.state ?? 'none', [label, tip] = PUB[st];
-  return p?.take ? `<a class="re-chip ${st}" href="/opnames/${p.take}" data-tip="${esc(tip)}">${label} →</a>` : `<span class="re-chip ${st}" data-tip="${esc(tip)}">${label}</span>`;
+  return p?.take ? `<a class="re-chip ${st}" href="/opnames/${p.take}" data-tip="${esc(tip)}${p.parts_ready ? ' · Partijen beschikbaar' : ''}">${p.parts_ready ? icon('sliders') : ''}${label} →</a>` : `<span class="re-chip ${st}" data-tip="${esc(tip)}">${label}</span>`;
 }
 
 function pickHtml(): string {

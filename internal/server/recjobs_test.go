@@ -432,7 +432,7 @@ func (j *jobRunner) waitIdle() {
 	}
 	for end := time.Now().Add(25 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		var n int
-		if err := j.s.st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE state IN ('queued','leased')`).Scan(&n); err != nil {
+		if err := j.s.st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE kind!='parts' AND state IN ('queued','leased')`).Scan(&n); err != nil {
 			panic(err)
 		}
 		j.mu.Lock()

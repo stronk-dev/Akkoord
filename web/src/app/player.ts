@@ -97,11 +97,16 @@ export function urlSource(url: string, name: string, box: HTMLElement, start = 0
  * (which ignores an element's volume). Without Web Audio: the elements' volume
  * and muted flag, as before.
  */
-export function stemsSource(stems: { url: string; label: string }[], name: string, box: HTMLElement): Source {
+export function stemsSource(stems: { url: string; label: string }[], name: string, box: HTMLElement,
+  recording?: { output: AudioNode; fail: () => void }): Source {
+  let alive = true;
+  const fail = () => { if (alive) recording?.fail() };
+  const playStem = (el: HTMLAudioElement) => el.play().catch(e => { if (e.name !== 'AbortError') fail() });
   const els = stems.map((s, i) => {
     const el = document.createElement('audio');
-    el.src = s.url; el.preload = 'auto'; el.className = 'pl-stem'; el.dataset.stem = s.label;
-    if (i === 0) el.id = 'plAudio';
+    el.src = s.url; el.preload = 'auto'; el.className = recording ? 'rp-stem' : 'pl-stem'; el.dataset.stem = s.label;
+    if (i === 0) el.id = recording ? 'recAudio' : 'plAudio';
+    if (recording) el.addEventListener('error', fail);
     rateOf(el, 1);
     return el;
   });
@@ -110,10 +115,10 @@ export function stemsSource(stems: { url: string; label: string }[], name: strin
   let rate = 1;
   const state: StemState[] = stems.map(s => ({ label: s.label, mute: false, solo: false, vol: 1 }));
   // element → its MediaElementSource → a GainNode per stem → the master gain
-  const c = listenCtx(), out = busIn();
+  const c = listenCtx(), out = recording?.output ?? busIn();
   const gains = els.map(el => {
     const n = c && out ? mediaNode(el) : null;
-    if (!c || !out || !n) { el.dataset.listen = 'own'; return null } // its volume is the mixer's (listen.ts leaves it alone)
+    if (!c || !out || !n) { if (recording) queueMicrotask(fail); el.dataset.listen = 'own'; return null } // its volume is the mixer's (listen.ts leaves it alone)
     const g = c.createGain();
     n.disconnect(); n.connect(g).connect(out);
     tagGain(el, g);
@@ -125,8 +130,9 @@ export function stemsSource(stems: { url: string; label: string }[], name: strin
     else { els[i].volume = g; els[i].muted = g === 0 }
   });
   const follow = () => {
+    if (!alive) return;
     for (const f of rest) {
-      if (m.paused !== f.paused) { if (m.paused) f.pause(); else { f.currentTime = m.currentTime; f.play().catch(() => {}) } }
+      if (m.paused !== f.paused) { if (m.paused) f.pause(); else { f.currentTime = m.currentTime; playStem(f) } }
       if (m.paused) { if (Math.abs(f.currentTime - m.currentTime) > 0.01) f.currentTime = m.currentTime; continue }
       const c = correct(m.currentTime, f.currentTime, rate);
       if (c.seek !== null) f.currentTime = c.seek;
@@ -143,10 +149,10 @@ export function stemsSource(stems: { url: string; label: string }[], name: strin
     time: () => m.currentTime,
     duration: () => { const d = els.map(e => e.duration).filter(Number.isFinite); return d.length ? Math.max(...d) : null },
     playing: () => !m.paused && !m.ended,
-    play() { listenResume(); for (const e of els) e.play().catch(() => {}) },
+    play() { listenResume(); for (const e of els) playStem(e) },
     pause() { for (const e of els) e.pause() },
     seek(t) { const d = Number.isFinite(m.duration) ? m.duration : t; for (const e of els) e.currentTime = Math.max(0, Math.min(t, d)) },
-    destroy() { clearInterval(timer); for (const g of gains) g?.disconnect(); for (const e of els) { e.pause(); e.removeAttribute('src'); e.load(); e.remove() } },
+    destroy() { alive = false; clearInterval(timer); for (const g of gains) g?.disconnect(); for (const e of els) { e.pause(); e.removeAttribute('src'); e.load(); e.remove() } },
     setRate(r) { rate = r; for (const e of els) rateOf(e, r) },
     mix: {
       stems: state,

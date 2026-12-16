@@ -27,6 +27,8 @@ try {
       return (await fetch(path+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b})).ok && (await fetch(path+'/complete',{method:'POST',headers})).ok`);
     check(ok, 'private upload');
     check(await p.until(`const r=await (await fetch('/api/recordings/1')).json();return r.jobs.some(j=>j.kind==='proxy'&&j.state==='done')`,15000), 'the local runner finishes');
+    check(await p.until(`const r=await (await fetch('/api/recordings/1/parts')).json();return !r.available&&r.state==='queued'`),
+      'no parts worker installed: the original remains queued separately');
     sql(`UPDATE jobs SET state='failed',failures=3,error='Secret source' WHERE kind='proxy'`);
   }
   execFileSync(bin,['admin','grant','-account',sql('SELECT id FROM accounts LIMIT 1'),'-data',db]);
@@ -77,8 +79,10 @@ try {
       INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,created_at,updated_at)
       VALUES (2,2,'peaks','{}',1,1),(2,2,'proxy','{}',2,2);`);
     server = spawn(bin,['-addr',addr,'-data',db],{stdio:'ignore'});
-    for(let i=0;i<100 && sql("SELECT count(*) FROM jobs WHERE state!='done'")!=='0';i++) await sleep(100);
-    check(sql("SELECT count(*) FROM jobs WHERE state!='done'")==='0', 'restarted server finishes queued and expired jobs');
+    for(let i=0;i<100 && sql("SELECT count(*) FROM jobs WHERE state!='done' AND kind!='parts'")!=='0';i++) await sleep(100);
+    check(sql("SELECT count(*) FROM jobs WHERE state!='done' AND kind!='parts'")==='0', 'restarted server finishes queued and expired jobs');
+    check(sql("SELECT count(*) FROM jobs WHERE kind='parts' AND state='queued' AND attempt=0")==='2',
+      'startup backfills the second original and the encoder leaves both parts jobs untouched');
     check(sql("SELECT group_concat(workspace_id) FROM (SELECT workspace_id FROM jobs WHERE kind IN ('proxy','peaks') ORDER BY served)")==='2,1,2,1','the least recently served band gets the next turn');
     check(sql("SELECT attempt FROM jobs WHERE recording_id=1 AND kind='proxy'")==='3','restart reclaimed the expired lease on the same row');
   }

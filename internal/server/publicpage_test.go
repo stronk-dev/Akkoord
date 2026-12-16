@@ -132,6 +132,9 @@ func TestPublicPageFilters(t *testing.T) {
 	if code, body, _ := pubGet(t, ts.URL+u, map[string]string{"Range": "bytes=0-9"}); code != 206 || len(body) != 10 {
 		t.Fatalf("take range = %d (%d bytes)", code, len(body))
 	}
+	if code, _, _ := pubGet(t, ts.URL+u+"&v=part:no-vocals&download=1", nil); code != 404 {
+		t.Fatalf("public signed URL accepted parts = %d", code)
+	}
 	if code, _, _ := pubGet(t, ts.URL+u[:len(u)-2]+"xx", nil); code != 404 {
 		t.Fatalf("tampered token = %d", code)
 	}
@@ -225,6 +228,9 @@ func TestPublicPageFilters(t *testing.T) {
 	audio := takes[0].(map[string]any)["audio"].(string)
 	if code, _, _ := x.raw("GET", audio, nil, map[string]string{"Range": "bytes=0-3"}); code != 206 {
 		t.Fatalf("pinned take for another band = %d", code)
+	}
+	if code, _, _ := x.raw("GET", audio+"?v=part:bass", nil, nil); code != 404 {
+		t.Fatalf("directory accepted parts = %d", code)
 	}
 	if code, _, _ := x.raw("GET", "/api/directory/1/takes/"+itoa(f.src.ID)+"/audio", nil, nil); code != 404 {
 		t.Fatalf("an unpinned recording = %d", code)

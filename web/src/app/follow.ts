@@ -12,7 +12,7 @@
 // Media elements can loop a section and slow down with the pitch kept; stems
 // get a mixer (mute/solo/volume); Meezingen (sing.ts) scrolls the lyrics.
 
-import { $, app, esc, load, settings, store, toast, bp, full } from './core.ts';
+import { $, app, on, owner, esc, load, settings, store, toast, bp, full } from './core.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/timeline.ts';
@@ -24,7 +24,8 @@ import { songReference } from './recordings.ts';
 import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
 import { loopJump, RATES, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
-import { setDoing } from './live.ts';
+import { PARTS } from '../music/parts.ts';
+import { onLive, onLiveOpen, setDoing } from './live.ts';
 import { volHtml } from './listen.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
@@ -85,7 +86,7 @@ async function play() {
   audio(); // unlock audio inside the click
   if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: countOn, clicks: true }); draw(); return }
   if (!media) return;
-  if (countOn) { busy = true; draw(); await countInOnly(bpm, meter); busy = false }
+  if (countOn) { const g = gen; busy = true; draw(); await countInOnly(bpm, meter); busy = false; if (g !== gen) return }
   media.play(); draw();
 }
 function pause() {
@@ -110,20 +111,26 @@ function stopAll() {
 }
 
 // ---------- the song ----------
+let trackRequest = 0;
+async function loadTracks(want: number, fresh = false) {
+  const request = ++trackRequest;
+  const ts = await songTracks(want, fresh);
+  if (refFor !== want || request !== trackRequest) return;
+  const old = tracks.find(t => t.id === mediaId);
+  tracks = trackSources(ts);
+  if (old && !tracks.some(t => t.id === mediaId)) {
+    stopAll();
+    if (singOpen()) closeSing();
+  }
+  if (dock) draw();
+}
 function sync(): boolean {
   const s = hooks.shown();
   if (!s) return false;
   if (s.key !== key) { // another song: start over
     stopAll(); key = s.key; cur = -1; staged = -1; bpmSet = false;
     ref = null; refFor = s.song ?? 0; tracks = []; loop = null;
-    if (refFor) {
-      const want = refFor;
-      tracksReady = songTracks(want).then(ts => {
-        if (refFor !== want) return;
-        tracks = trackSources(ts);
-        if (dock) draw();
-      });
-    } else tracksReady = Promise.resolve();
+    tracksReady = refFor ? loadTracks(refFor) : Promise.resolve();
     if (refFor) {
       const want = refFor;
       songReference(want).then(r => {
@@ -228,7 +235,7 @@ function drawSources() {
   const links = mediaLinks(), emb = embedsAllowed();
   $('dkSrc').innerHTML = links.map(({ label }, i) =>
     `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="${emb ? `${label} speelt hier, ingesloten. Het blad volgt de speler.` : `Open ${label} in een nieuw tabblad. Start de klok zelf.${app.me ? ' (Insluiten staat uit in Instellingen.)' : ''}`}">${icon(emb ? 'play' : 'listen')} ${esc(label)}${emb ? '' : ' ↗'}</button>`).join('') +
-    tracks.map(t => `<button class="sm" data-src="${esc(t.id)}" aria-pressed="${mediaId === t.id}" data-tip="${esc(TRACK_TIP[t.kind])}">${icon(t.kind === 'stems' ? 'list' : 'wave')} ${esc(t.label)}</button>`).join('') +
+    tracks.map(t => `<button class="sm" data-src="${esc(t.id)}" aria-pressed="${mediaId === t.id}" data-tip="${esc(TRACK_TIP[t.kind])}">${icon(t.kind === 'parts' ? 'sliders' : t.kind === 'stems' ? 'list' : 'wave')} ${esc(t.label)}</button>`).join('') +
     (ref ? `<button class="sm" data-src="ref" aria-pressed="${mediaId === 'ref'}" data-tip="${ref.reference ? `De referentie van de band${ref.by ? `, gekozen door ${esc(ref.by)}` : ''}` : 'Er is nog geen referentie gekozen: dit is de nieuwste take'} (${esc(ref.rec.day)})">${icon('wave')} ${ref.reference ? 'Referentie-take' : 'Nieuwste take'}</button>` : '') +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>` +
@@ -240,6 +247,8 @@ const TRACK_TIP: Record<TrackSource['kind'], string> = {
   karaoke: 'Karaokeversie, geüpload bij dit liedje: zing mee (Meezingen).',
   home: 'Een thuisopname van iemand uit de band.',
   stem: 'Eén partij.',
+  parts: 'De vier partijen van het origineel. Speel mee met je eigen mix.',
+  'no-vocals': 'Het origineel zonder zang, met dezelfde tijdlijn.',
   stems: 'De partijen los (stems): zet er een uit of speel er een alleen.',
 };
 function draw() {
@@ -314,10 +323,10 @@ function drawMix() {
 const canSing = () => !!app.me && full() && sungLines(song) > 0;
 function sing() {
   if (!canSing()) return;
-  // The karaoke track, else the instrumental, plays (unless one of them already does).
-  const k = tracks.find(t => t.kind === 'karaoke') ?? tracks.find(t => t.kind === 'backing');
+  // Prefer a band's own karaoke or instrumental track, then a vocal-free original.
+  const k = tracks.find(t => t.kind === 'karaoke') ?? tracks.find(t => t.kind === 'backing') ?? tracks.find(t => t.kind === 'no-vocals');
   const on = tracks.find(t => t.id === mediaId);
-  if (k && !(on && (on.kind === 'karaoke' || on.kind === 'backing'))) void choose(k.id);
+  if (k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
   openSing({
     song: () => song, bpm: () => (mode === 'metro' ? bpm : parseTempo(song.meta.tempo)), beats: () => meter.beats,
     time: () => Math.max(0, now()), playing: () => playing() || busy,
@@ -326,7 +335,7 @@ function sing() {
     volume: () => volKind(),
     volHtml: () => volFor(volKind(), undefined),
     // Imported line times (LRCLIB) belong to the original's clock: its link (embedded or by hand) or the Origineel track.
-    original: () => mode === 'media' && (mediaId[0] === 'm' || tracks.find(t => t.id === mediaId)?.kind === 'original'),
+    original: () => mode === 'media' && (mediaId[0] === 'm' || tracks.find(t => t.id === mediaId)?.tracks[0].kind === 'original'),
   });
 }
 
@@ -366,13 +375,29 @@ async function choose(id: string, pick = false) {
     const tr = tracks.find(t => t.id === id);
     if (!tr || mediaId === id) return;
     if (pick) remember('track:' + id);
+    const original = tr.tracks[0], previous = tracks.find(t => t.id === mediaId);
+    const same = original.kind === 'original' && previous?.tracks[0].id === original.id;
+    const at = same ? now() : 0, resume = same && playing();
     stopAll(); mediaId = id;
     const url = (rid: number) => bp(`/api/recordings/${rid}/audio`);
-    media = tr.kind === 'stems'
-      ? stemsSource(tr.tracks.map(t => ({ url: url(t.id), label: t.stem_label || t.name || 'Stem' })), tr.label, $('dkMedia'))
-      : urlSource(url(tr.tracks[0].id), tr.label, $('dkMedia'));
+    const base = url(original.id);
+    if (tr.kind === 'parts') {
+      media = stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), tr.label, $('dkMedia'));
+    } else if (tr.kind === 'stems') {
+      media = stemsSource(tr.tracks.map(t => ({ url: url(t.id), label: t.stem_label || t.name || 'Stem' })), tr.label, $('dkMedia'));
+    } else media = urlSource(base + (tr.kind === 'no-vocals' ? '?v=part:no-vocals' : ''), tr.label, $('dkMedia'));
     mode = 'media'; media.setRate?.(rate);
+    if (tr.kind === 'parts' || tr.kind === 'no-vocals') {
+      const g = gen;
+      for (const el of $('dkMedia').querySelectorAll('audio')) el.addEventListener('error', () => {
+        if (gen !== g) return;
+        stopAll(); draw();
+        toast('Partijen laden lukte niet. Kies een andere versie.');
+      }, { once: true });
+    }
     $('plAudio').addEventListener('seeked', tick);
+    if (at) media.seek(at);
+    if (resume) media.play();
     draw(); startWanted(); return;
   }
   if (id === 'metro') {
@@ -541,6 +566,22 @@ export const playButton = () => `<button class="sm lnk" data-play data-tip="Mees
 
 export function initFollow(h: FollowHooks) {
   hooks = h;
+  let identity = owner();
+  on('me', () => {
+    if (owner() !== identity || !full()) {
+      identity = owner(); trackRequest++;
+      tracks = []; ref = null;
+      if (dock) closeDock();
+    }
+  });
+  const recheck = () => { if (dock && refFor && tracks.some(t => t.tracks[0].parts_ready)) tracksReady = loadTracks(refFor, true) };
+  onLiveOpen(recheck);
+  onLive(e => {
+    if (!dock || !refFor || e.topic !== 'recordings') return;
+    const id = e.type === 'job' && e.data?.kind === 'parts' && e.data.state === 'done' ? e.data.recording
+      : Number(/^\/api\/recordings\/(\d+)(?:\/(?:share|helpers))?$/.exec(e.path ?? '')?.[1]);
+    if (id && tracks.some(t => t.tracks[0].id === id)) tracksReady = loadTracks(refFor, true);
+  });
   $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) openDock() });
   // Tapping a section title while playing along jumps there.
   document.addEventListener('click', e => {
