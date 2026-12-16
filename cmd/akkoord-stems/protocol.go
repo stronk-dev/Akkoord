@@ -1,0 +1,197 @@
+//go:build linux || darwin
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type client struct {
+	http        *http.Client
+	base, token string
+}
+
+type claim struct {
+	Lease, Key string
+	Size       int64
+	Duration   float64
+}
+
+var errLost = errors.New("lease expired")
+
+func newClient(addr, token string) (*client, error) {
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil || !ap.Addr().IsLoopback() || ap.Addr().Zone() != "" || ap.Port() == 0 || len(token) < 32 || len(token) > 512 || strings.ContainsAny(token, " \t\r\n") {
+		return nil, errors.New("expected numeric loopback address:port and private token of at least 32 characters")
+	}
+	return &client{
+		base: "http://" + ap.String(), token: token,
+		http: &http.Client{
+			Transport:     &http.Transport{ResponseHeaderTimeout: 30 * time.Minute, IdleConnTimeout: time.Minute},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}, nil
+}
+
+func (c *client) send(req *http.Request, lease string) (*http.Response, error) {
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	if lease != "" {
+		req.Header.Set("X-Lease", lease)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	switch resp.StatusCode {
+	case 200, 204:
+		return resp, nil
+	case 507:
+		resp.Body.Close()
+		return nil, errYield
+	case 409:
+		resp.Body.Close()
+		return nil, errLost
+	default:
+		resp.Body.Close()
+		return nil, fmt.Errorf("unexpected HTTP status %d", resp.StatusCode)
+	}
+}
+
+// Control requests have short deadlines independent of audio transfers.
+// Nothing received from the server is copied to logs or subprocess arguments.
+func (c *client) post(ctx context.Context, path, lease string, data any, out *claim) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var b bytes.Buffer
+	if data != nil {
+		if err := json.NewEncoder(&b).Encode(data); err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.base+path, &b)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if path == "/claim" {
+		req.Header.Set("X-Model", "mel-ht-v1")
+	}
+	resp, err := c.send(req, lease)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == 204 {
+		return nil
+	}
+	if out == nil {
+		return errors.New("unexpected body")
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(out); err != nil {
+		return err
+	}
+	key, err := hex.DecodeString(out.Key)
+	if err != nil || len(key) != sha256.Size || out.Lease == "" || out.Size <= 0 || out.Duration < 0 {
+		return errors.New("invalid claim")
+	}
+	return nil
+}
+
+func (c *client) source(ctx context.Context, j claim, path string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Hour)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/source", nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := c.send(req, j.Lease)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || resp.ContentLength >= 0 && resp.ContentLength != j.Size {
+		return "", errors.New("source size mismatch")
+	}
+	f, err := os.OpenFile(path, os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	io.WriteString(h, j.Key)
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, j.Size+1))
+	closeErr := f.Close()
+	if err != nil {
+		return "", err
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	if n != j.Size {
+		return "", errors.New("incomplete source")
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+var parts = []string{"vocals", "drums", "bass", "rest", "no-vocals", "no-drums", "no-bass", "no-rest"}
+
+func (c *client) complete(ctx context.Context, lease, dir string) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Hour)
+	defer cancel()
+	var sizes []string
+	var readers []io.Reader
+	var size int64
+	h := sha256.New()
+	for _, name := range parts {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		path := filepath.Join(dir, name+".m4a")
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 2<<30 {
+			return errors.New("invalid part")
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		n, err := io.Copy(h, f)
+		if err != nil || n != info.Size() {
+			return errors.New("incomplete part")
+		}
+		readers = append(readers, io.NewSectionReader(f, 0, n))
+		sizes = append(sizes, strconv.FormatInt(n, 10))
+		size += n
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.base+"/complete", io.MultiReader(readers...))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("X-Sizes", strings.Join(sizes, ","))
+	req.Header.Set("X-SHA256", hex.EncodeToString(h.Sum(nil)))
+	req.ContentLength = size
+	resp, err := c.send(req, lease)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 204 {
+		return errors.New("unexpected completion status")
+	}
+	return nil
+}

@@ -1,0 +1,156 @@
+# Partijen on the app host
+
+The app can run without this worker. Enabling the listener queues the current
+model generation for **new and older eligible originals**, including private
+rounds, tracks and published takes. Starting one worker starts draining that
+queue. No manual upload, SQL update or batch API is needed. Inform users and
+check storage before starting it.
+
+Each job uses the original, up to 12 hours. Allow the source size plus about
+4.5 GB per hour of scratch, plus the eight AAC files at roughly 460 MB per
+hour in recording storage. A long rehearsal and its separately published
+takes count separately. Back up the recordings and any configured bucket.
+Exclude the worker's private scratch and credential from exports and images.
+Keep at least 8 GiB available for CPU inference. GPU selection requires at
+least 8 GiB of free VRAM and working NVIDIA utilisation counters. Benchmark
+the actual card before enabling automatic processing.
+
+## Linux service
+
+Use a trusted single host and systemd with LoadCredential and the %d
+specifier. Both processes must run in the same network namespace. The
+private listener uses bearer authentication over literal loopback. Keep the
+port reserved for the app, never proxy or publish it, and do not use this
+configuration on hosts with untrusted local users who can bind the port.
+The normal public app port has no worker routes. The worker accesses
+originals through this listener only. It needs no database, upload directory,
+object-store credentials or incoming connections.
+
+Build and install from the same commit as the app. Use Python 3.14, ffmpeg,
+ffprobe and Go as in go.mod. The CUDA variant is for Linux x86_64 with
+nvidia-smi and a compatible CUDA 13 driver. The CPU variant needs no NVIDIA
+packages. The following commands assume a fresh installation. Run the
+installation commands as an operator with root privileges, keeping the
+virtual environment and scripts read-only to the service.
+
+```sh
+set -eu
+d=/opt/akkoord-stems
+install -d -m 0755 "$d" "$d/models"
+install -m 0644 tools/stems/*.py tools/stems/requirements*.txt "$d/"
+CGO_ENABLED=0 go build -trimpath -o "$d/akkoord-stems" ./cmd/akkoord-stems
+python3.14 -m venv "$d/env"
+# Choose exactly one. Use requirements-cuda.txt for CUDA.
+"$d/env/bin/python" -m pip install -r "$d/requirements.txt"
+# Check the model licences before downloading. For an offline install,
+# place the two approved exports in models/ and omit the download command.
+"$d/env/bin/python" "$d/weights.py" "$d/models" --download
+"$d/env/bin/python" "$d/weights.py" "$d/models"
+chmod 0644 "$d"/models/*.onnx
+```
+
+Versions, source revisions, checksums and listening checks are in the
+[separator guide](../../tools/stems/README.md). Only installation fetches
+dependencies and weights. Use a fresh environment when changing providers.
+
+### Optional bounded GPU smoke test
+
+This runs no queue and uses synthetic audio. Choose one idle card by UUID,
+with the worker stopped. Run as an unprivileged user. Use a fresh directory
+each time to avoid measuring a checkpoint hit. Watch GPU load, power and
+VRAM in another terminal. Stop if the card is needed for video.
+
+```sh
+nvidia-smi --query-gpu=index,uuid,utilization.gpu,utilization.encoder,utilization.decoder,memory.free,power.draw --format=csv
+# Set GPU_UUID to the selected GPU-... value first.
+export CUDA_VISIBLE_DEVICES="${GPU_UUID:?select one idle GPU}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 ORT_DISABLE_TELEMETRY=1
+d=/opt/akkoord-stems
+tmp=$(mktemp -d)
+ffmpeg -v error -f lavfi -i sine=frequency=440:sample_rate=44100:duration=30 -ac 2 -c:a pcm_s16le "$tmp/sample.wav"
+time timeout -k 15s 10m "$d/env/bin/python" "$d/worker.py" --models "$d/models" \
+  --work "$tmp/test" --input "$tmp/sample.wav" --device cuda:0 --threads 1 <<EOF
+continue
+EOF
+ffprobe -v error -show_entries stream=duration,codec_name "$tmp/test/rest.m4a"
+```
+
+The expected result is eight playable files of approximately 30 seconds.
+Discard the temporary test directory afterwards. A short timing measurement
+does not establish the maximum throughput or VRAM required for long inputs.
+
+### Enable automatic processing
+
+Generate the credential **once**. The first command sequence fails if the
+credential already exists. Keep the file root-readable only. Both units
+read it through systemd's service-specific credentials directory.
+
+```sh
+set -eu
+install -d -m 0700 /etc/akkoord-stems
+(umask 077; set -C; openssl rand -hex 32 > /etc/akkoord-stems/token)
+install -d /etc/systemd/system/akkoord.service.d
+install -m 0644 deploy/stems/listener.conf /etc/systemd/system/akkoord.service.d/stems.conf
+install -m 0644 deploy/stems/akkoord-stems.service /etc/systemd/system/
+# CUDA only, with the CUDA Python environment installed:
+# install -d /etc/systemd/system/akkoord-stems.service.d
+# install -m 0644 deploy/stems/cuda.conf /etc/systemd/system/akkoord-stems.service.d/
+systemctl daemon-reload
+systemctl restart akkoord
+systemctl enable --now akkoord-stems
+journalctl -u akkoord-stems -n 25
+```
+
+The CUDA drop-in exposes devices only to the worker. If the NVIDIA devices
+require a group, grant only the needed supplementary group to this unit.
+STEMS_DEVICES accepts cpu, cuda, a comma-separated subset such as 0,2, or
+auto (CPU if nvidia-smi is absent). If changing variants, also change the
+environment and remove any obsolete CUDA drop-in. For credential rotation,
+stop the worker, atomically replace the token, restart the app and then the
+worker. Ordinary app deployments preserve the drop-ins. Update worker code
+and models with the service stopped.
+
+## Container alternative
+
+Build either target from a clean Git archive. The image contains no models
+or credentials. Example for the CPU worker on Linux with the app listener
+on host loopback. Supply a private 0700 state directory owned by UID 65532,
+a separate 0400 copy of the same token readable by that UID and the two
+verified read-only models. Keep outbound networking restricted to loopback
+with host policy. The CPU profile uses Linux /proc and the configured time
+zone. Do not mount the app's data or credentials directory.
+
+```sh
+git archive HEAD | docker build -f deploy/stems/Dockerfile --target cpu -t akkoord-stems:cpu -
+docker run --rm --name akkoord-stems --network host --read-only --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges --cpus=1.5 --memory=16g \
+  -v /etc/localtime:/etc/localtime:ro \
+  -v /opt/akkoord-stems/models:/opt/akkoord-stems/models:ro \
+  -v /srv/stems/state:/var/lib/akkoord-stems \
+  -v /srv/stems/token:/etc/akkoord-stems/token:ro akkoord-stems:cpu
+```
+
+For NVIDIA use the cuda target and tag, the NVIDIA container toolkit and
+add `--gpus all` before the image name. For a containerised app, configure
+its private listener with AKKOORD_STEMS_LISTEN and AKKOORD_STEMS_TOKEN_FILE
+and use `--network container:<app-container>` instead of host networking.
+Never map the worker port to a host interface.
+
+## Operation
+
+Beheer → Server shows load, waiting reasons and progress. Allow a minute
+for the initial samples. A busy forecast permits short jobs only (known
+duration up to 10 minutes). Live activity can veto even short work. The
+worker checks both models before its first claim on each device. It runs one
+lease, heartbeats every 15 seconds and checks again between segments (up to
+five minutes of GPU audio or 30 seconds of CPU audio). A yield saves progress
+without consuming a retry. The four-hour attempt limit also yields. Reclaims
+fetch the original again and reuse checkpoints only for matching content,
+identity and model generation. An interrupted attempt can leave private
+checkpoints until the worker next sweeps entries aged 24 hours or more.
+
+Stop with `systemctl stop akkoord-stems` to pause. Existing playback and
+uploads continue. On restart, remaining eligible jobs resume. To uninstall,
+disable the worker, remove its app listener drop-in, reload systemd and
+restart the app. Purge the private scratch and token after stopping both
+consumers. Previously installed sets remain available.
