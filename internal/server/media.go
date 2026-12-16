@@ -1391,7 +1391,6 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 			if err := s.ff.remuxClean(ctx, orig, clean, it.Ext); err == nil {
 				outputs = append(outputs, mOrig(it.ID, it.Ext))
 				orig = clean
-				it.Warn = ""
 			} else {
 				os.Remove(clean)
 				if ctx.Err() != nil {
@@ -1403,6 +1402,11 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		vm, err := s.ff.probeVideo(ctx, orig)
 		if err != nil {
 			return fail("probe", err)
+		}
+		// Do not clear the original's metadata warning if probing the
+		// staged remux failed. It only becomes clean on installation.
+		if orig == staged(mOrig(it.ID, it.Ext)) {
+			it.Warn = ""
 		}
 		it.Width, it.Height = vm.Width, vm.Height
 		if vm.Duration > 0 {

@@ -1,8 +1,11 @@
 // Server administration: no private data in the queue, retry with the
 // existing row and real audio. The disposable fixture simulates a failure.
-import { execFileSync } from 'node:child_process';
+import { copyFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
-const [base, invite, bin, db] = process.argv.slice(2);
+let server;
+const [base, invite, bin, db, addr] = process.argv.slice(2);
 const sql = query => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, query], { encoding:'utf8' }).trim();
 
 try {
@@ -45,6 +48,24 @@ try {
     await p.click('#admJobs [data-refresh]');
     check(await p.until(`return !document.querySelector('#admJobs [data-retry]') && document.querySelector('#admJobs').textContent.includes('Poging 2')`),'successful task cannot be retried');
     check(sql("SELECT count(*) FROM admin_log WHERE action='job_retry'")==='1','retry audited');
+    // Restart the disposable server with an expired lease. Both bands
+    // have pending work, plus a stale worker that must back off.
+    process.kill(Number(process.env.SERVER_PID));
+    await sleep(400);
+    const dir = join(dirname(db),'recordings');
+    copyFileSync(join(dir,'1.wav'),join(dir,'2.wav'));
+    sql(`INSERT INTO recordings (workspace_id,day,ext,state,size,received,probed,peak_rate,proxy_ext)
+      VALUES(2,'2026-12-12','wav','draft',16044,16044,1,8000,'webm');
+      UPDATE jobs SET state='queued' WHERE kind='peaks';
+      UPDATE jobs SET state='leased',runner_id='local',lease_until=1 WHERE kind='proxy';
+      INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,created_at,updated_at)
+      VALUES (2,2,'peaks','{}',1,1),(2,2,'proxy','{}',2,2);`);
+    server = spawn(bin,['-addr',addr,'-data',db],{stdio:'ignore'});
+    for(let i=0;i<100 && sql("SELECT count(*) FROM jobs WHERE state!='done'")!=='0';i++) await sleep(100);
+    check(sql("SELECT count(*) FROM jobs WHERE state!='done'")==='0', 'restarted server finishes queued and expired jobs');
+    check(sql("SELECT group_concat(workspace_id) FROM (SELECT workspace_id FROM jobs WHERE kind IN ('proxy','peaks') ORDER BY served)")==='2,1,2,1','the least recently served band gets the next turn');
+    check(sql("SELECT attempt FROM jobs WHERE recording_id=1 AND kind='proxy'")==='3','restart reclaimed the expired lease on the same row');
   }
 } catch(e){finish(e)}
+finally { server?.kill() }
 finish();

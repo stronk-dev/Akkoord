@@ -922,7 +922,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="Herhalen" data-tip="Dit hoofdstuk herhalen om mee te oefenen (snelheid kies je bij Snelheid)">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${song ? ` <a href="/liedjes/${song.id}${c.version && versionList()?.song === song.id && versionList()?.band !== c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };

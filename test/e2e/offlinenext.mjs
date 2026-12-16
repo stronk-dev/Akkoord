@@ -1,9 +1,5 @@
-// Browser test of offline by default (DESIGN §9d): without any setting, the
-// next gig's setlist, its songs and the planner are kept on the device and
-// say "Klaar voor offline"; a song browsed but not planned is pruned again;
-// with the network off (CDP, page and service worker) the setlist, Podium and
-// the planner work; the device switch turns it off and wipes the copies; and
-// sign-out clears everything.
+// Every band library is kept by default. Exercise a band with event
+// material, one without any setlists, and a separate aanhang account.
 // usage: node test/e2e/offlinenext.mjs <baseURL> <invite>   (SHOTS=dir for screenshots)
 import { page as newPage, sleep, check, finish, browserSend, sessionSend } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
@@ -35,18 +31,29 @@ try {
   await A.ev(req('POST', '/api/planner/events', { day: PAST, part: 'avond', kind: 'optreden', place: 'Vorige zaal', setlist: old.id }));
   check(!!gig?.id && !!rep?.id, 'setup: a gig with a setlist, a rehearsal and a past gig', [gig, rep]);
 
+  const other = (await A.ev(req('POST','/api/bands',{name:'Losse liedjes'}))).j;
+  const elsewhere = '/api/b/'+other.slug;
+  const loose = [];
+  for (const word of ['eik','iep']) {
+    const song = (await A.ev(req('POST',elsewhere+'/songs',{body:`Title: De ${word}\n\n[Couplet]\nD\nboom ${word}\n`}))).j;
+    loose.push([song.id, word]);
+  }
+  await A.ev(req('POST',elsewhere+'/sheets',{name:'Bosgrepen',chords:[{n:'C',f:[-1,3,2,0,1,0],g:[0,3,2,0,1,0],b:1}]}));
+  await A.ev(req('POST',elsewhere+'/planner/events',{day:REP,part:'avond',kind:'repetitie',place:'Bosrand'}));
+  const me = (await A.ev(req('GET','/api/me'))).j;
+  const home = '/b/'+me.workspace.slug;
   // No setting: the next gig's setlist says it is ready.
   await A.go(`/setlijsten/${set.id}`);
   check(await A.until(`return !!navigator.serviceWorker.controller`, 8000), 'service worker controls the page');
   check(await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.dataset.st==='klaar'`, 20000), 'setlist: Klaar voor offline without any setting',
     await A.ev(`return document.querySelector('#lMain [data-off]')?.outerHTML`));
   check(await A.ev(`return document.querySelector('#lMain [data-off="set:${set.id}"]').textContent.includes('Klaar voor offline')`), 'setlist: the badge reads Klaar voor offline');
-  check(await A.ev(`return document.querySelector('#lList [data-off="set:${set.id}"]')?.dataset.st==='klaar' && !document.querySelector('#lList [data-off="set:${old.id}"]')?.dataset.st`), 'setlist list: a small mark on the kept set, none on the past one');
+  check(await A.ev(`return document.querySelector('#lList [data-off="set:${set.id}"]')?.dataset.st==='klaar' && document.querySelector('#lList [data-off="set:${old.id}"]')?.dataset.st==='klaar'`), 'setlist list: every set is kept, including past performances');
   let paths = await A.ev(CACHED);
   check([`/api/songs/${s1}`, `/api/songs/${s2}`, `/api/setlists/${set.id}`, `/api/songs/${s1}/myview`, `/api/agenda/${rep.id}`, '/api/sheets'].every(p => paths.includes(p)) && paths.some(p => p.startsWith('/api/planner?from=')),
     'cache: the set, its songs, my view, the rehearsal agenda, grips and the planner month', paths);
-  check(!paths.includes(`/api/songs/${s3}`) && !paths.includes(`/api/setlists/${old.id}`) && !paths.some(p => /recordings|tracks|audio|convs|notices/.test(p)), 'cache: not the past gig, never audio or talk', paths);
-  check(await A.ev(`const k=Object.keys(localStorage).filter(k=>k.startsWith('akkoord.offline.warm.')&&k.endsWith('.next'));return k.length===1&&!/lente|zomer|Utrecht|Markt/.test(localStorage.getItem(k[0]))`), 'device note: ids and days only, no lyrics or places');
+  check(paths.includes(`/api/songs/${s3}`) && paths.includes(`/api/setlists/${old.id}`) && !paths.some(p => /recordings|tracks|audio|convs|notices/.test(p)), 'cache: past material, never audio or talk', paths);
+  check(await A.ev(`const k=Object.keys(localStorage).filter(k=>k.startsWith('akkoord.offline.warm.')&&k.endsWith('.next'));return k.length>=1&&k.every(x=>!/lente|zomer|Utrecht|Markt/.test(localStorage.getItem(x)))`), 'device note: ids and days only, no lyrics or places');
   if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-setlist-1440.png`) }
 
   // The planner event carries the badge too.
@@ -55,16 +62,21 @@ try {
     await A.ev(`return document.querySelector('.plev')?.outerHTML?.slice(0,400)`));
   if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-planner-1440.png`) }
   await A.go('/ik/instellingen');
-  check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Klaar voor offline: 1 optreden, 1 repetitie, 2 liedjes')`, 8000), 'Ik: the summary names what is kept', await A.ev(`return document.getElementById('ikOff')?.textContent`));
-  check(await A.ev(`return document.querySelector('[data-ik=autoOn]').classList.contains('on')&&!document.querySelector('[data-ik=offline]').classList.contains('on')`), 'Ik: on by default; all songs off');
+  check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Offline in deze band: 4 liedjes, 2 setlijsten')`, 8000), 'Ik: the summary names what is kept', await A.ev(`return document.getElementById('ikOff')?.textContent`));
+  check(await A.ev(`return document.querySelector('[data-ik=autoOn]').classList.contains('on')&&!document.querySelector('[data-ik=offlineOff]')`), 'Ik: one device switch on by default');
   if (SHOTS) { await A.ev(`document.querySelector('.ikoff').scrollIntoView({block:'center'})`); await sleep(300); await A.shot(`${SHOTS}/offline-settings-1440.png`) }
 
-  // A song browsed but not planned is pruned on the next refresh.
-  await A.go(`/liedjes/${s4}`);
-  await A.until(`return document.getElementById('src').value.includes('winter')`);
-  check((await A.ev(CACHED)).includes(`/api/songs/${s4}`), 'browsed song is cached while open');
-  await A.ev(`dispatchEvent(new Event('online'))`);
-  check(await cachedUntil(A, p => !p.includes(`/api/songs/${s4}`) && p.includes(`/api/songs/${s1}`)), 'eviction: a song that is not on what is next is dropped again', await A.ev(CACHED));
+  check(await A.until(`const t=document.getElementById('ikOff').textContent;return t.includes(' MB')&&/Blijft bewaard|kan dit opruimen/.test(t)`), 'Ik: device estimate and storage persistence');
+  check(await cachedUntil(A,p=>loose.every(([id])=>p.includes('/api/songs/'+id))), 'second membership without setlists cached before visiting');
+  check(await A.ev(`return (await caches.keys()).filter(k=>k.startsWith('akkoord-data-member-')).length===2`),'separate buckets');
+  // No repeat downloads of unchanged song bodies after a successful refresh.
+  await A.ev(`window.reads=[];const f=window.fetch;window.fetch=(url,...args)=>{if(/^[/]api[/]b[/].+[/]songs[/][0-9]+$/.test(url))window.reads.push(url);return f(url,...args)}`);
+  await A.click('[data-ik=offline]');
+  check(await A.until(`return !document.querySelector('[data-ik=offline]').disabled && window.reads.length===0`), 'revision check skips all unchanged text', await A.ev('return window.reads'));
+  const looseSong = (await A.ev(req('GET',`/api/songs/${s4}`))).j;
+  await A.ev(req('PUT',`/api/songs/${s4}`,{base:looseSong.rev,body:looseSong.body+'nieuw'}));
+  await A.click('[data-ik=offline]');
+  check(await A.until(`return !document.querySelector('[data-ik=offline]').disabled && window.reads.length===1&&window.reads[0].endsWith('/songs/${s4}')`), 'only the changed song is fetched again', await A.ev('return window.reads'));
 
   // Phone width.
   await A.size(390, 844);
@@ -109,6 +121,18 @@ try {
   check(await A.until(`return document.getElementById('src').value.includes('lente')`, 8000), 'offline: a kept song opens on its own');
   await A.go(`/planner/${GIG.slice(0, 7)}?dag=${GIG}`);
   check(await A.until(`return !!document.querySelector('.plev [data-off="ev:${gig.id}"]')&&document.querySelector('.plev').textContent.includes('Café de Zon')`, 10000), 'offline: the planner shows the gig with its badge');
+  const path = '/b/'+other.slug;
+  for (const [id,word] of loose) {
+    await A.go(path+'/liedjes/'+id);
+    check(await A.until(`return document.getElementById('src').value.includes('boom ${word}')`), 'offline: unplanned song '+word);
+  }
+  await A.go(path+'/grepen');
+  check(await A.until(`return [...document.querySelectorAll('#gSets option')].some(o=>o.textContent.includes('Bosgrepen'))`), 'offline: grip collection in a band with no setlist', await A.setNames());
+  await A.go(path+'/planner/'+REP.slice(0,7)+'?dag='+REP);
+  check(await A.until(`return document.querySelector('.plev')?.textContent.includes('Bosrand')`), 'offline: unlinked rehearsal in second band');
+  await A.go(home+'/liedjes/'+s4);
+  check(await A.until(`return document.getElementById('src').value.includes('nieuw')`),'offline: changed song recovered in first band');
+
   // A song that did not make it (evicted by the browser, say): the badge says so, with the reason.
   await A.go(`/setlijsten/${set.id}`);
   await A.ev(`for(const k of (await caches.keys()).filter(k=>k.startsWith('akkoord-data-member-'))){const c=await caches.open(k);for(const q of await c.keys())if(new URL(q.url).pathname.endsWith('/songs/${s2}'))await c.delete(q)}`);
@@ -137,6 +161,19 @@ try {
   await A.click('[data-ik=autoOn]');
   check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Klaar voor offline')`, 15000), 'switch on: kept again', await A.ev(`return [document.getElementById('ikOff')?.textContent, document.getElementById('who').textContent, localStorage.getItem('akkoord.offline.auto'), location.pathname, navigator.onLine, (await fetch('/api/me')).status]`));
   check(await cachedUntil(A, p => p.includes(`/api/songs/${s2}`)), 'switch on: the songs are back in the cache');
+
+  const G = await newPage(BASE);
+  await G.go('/liedjes');
+  const inv = (await A.ev(req('POST','/api/invites',{tier:'aanhang'}))).j;
+  const pending = (await G.ev(req('POST','/api/join',{token:inv.token,name:'Gast'}))).j;
+  const requests = (await A.ev(req('GET','/api/requests'))).j;
+  await A.ev(req('POST','/api/requests/'+requests.find(r=>r.name==='Gast').id,{approve:true}));
+  await G.ev(req('POST','/api/claim',pending));
+  await G.go(home+'/agenda');
+  check((await G.ev(req('GET','/api/me'))).j.tier==='aanhang','guest signed in as aanhang');
+  await G.ev(`dispatchEvent(new Event('online'))`);
+  await sleep(650);
+  check(!(await G.ev(CACHED)).length && (await G.ev(req('GET','/api/offline?from='+REP))).status===403, 'aanhang has no offline band data or index access');
 
   // Sign-out clears it.
   await A.go('/ik/account');

@@ -227,7 +227,7 @@ func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i := range rows {
-		rows[i].Retry = rows[i].State == "failed" && slices.Contains(s.jobs.kinds, rows[i].Kind)
+		rows[i].Retry = rows[i].Retry && slices.Contains(s.jobs.kinds, rows[i].Kind)
 	}
 	writeJSON(w, http.StatusOK, rows)
 }
@@ -250,6 +250,6 @@ func (s *server) adminRetryJob(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// jobTemp isolates simultaneous attempts. ffmpeg writes its own .part
+// temp isolates simultaneous attempts. ffmpeg writes its own .part
 // underneath this name until the store transaction installs the result.
 func (q *job) temp(path string) string { return fmt.Sprintf("%s.job-%d-%d", path, q.ID, q.attempt) }
