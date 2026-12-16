@@ -26,6 +26,14 @@
     ]
   },
   {
+    "id": "2026-12-16-versie-hoofdstuk",
+    "date": "2026-12-16",
+    "title": "Welke versie speelden jullie?",
+    "items": [
+      "Kies in de opname-editor bij een gekoppeld liedje de versie die je hoort. Zo open je vanuit dat hoofdstuk ook later het juiste blad."
+    ]
+  },
+  {
     "id": "2026-12-16-serveridentiteit",
     "date": "2026-12-16",
     "title": "Een eigen sleutel voor elke server",
