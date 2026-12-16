@@ -96,7 +96,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
   // Public band pages (/p/…) are server pages, not the app: never cached, never the shell.
-  if (p.startsWith('/p/')) return;
+  if (p.startsWith('/p/') || /^\/(?:uitagenda(?:\.ics|\.rss)?|privacy|huisregels|cookies|licenties)\/?$/.test(p)) return;
 
   if (p.startsWith('/assets/') || p.startsWith('/brand/') || p === '/manifest.webmanifest' || p === '/favicon.ico') {
     e.respondWith((async () => {
@@ -162,8 +162,8 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       try {
         const res = await withTimeout(fetch(req), TIMEOUT);
-        // The policy pages (/privacy, /huisregels, /cookies) are server pages, not the app shell.
-        if (res.ok && !/^\/(privacy|huisregels|cookies)\/?$/.test(new URL(req.url).pathname)) (await caches.open(SHELL)).put(SHELL_URL, res.clone());
+        // Only install populates the versioned shell, together with its matching assets.
+        // A successful navigation can also be a public page, a feed or a download.
         return res;
       } catch {
         return (await caches.match(SHELL_URL)) || Response.error();

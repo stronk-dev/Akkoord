@@ -39,7 +39,7 @@ try {
   await L.ev(`document.querySelector('#scHost [name=vis][value=hub]').click()`);
   check(await L.until(`return document.getElementById('scPublic')?.hidden===false`), 'choosing Scene shows Openbaar');
   check(await L.ev(`return !document.querySelector('#scPublic [name=public]').checked&&document.getElementById('scPublic').textContent.includes('Ook zichtbaar voor mensen zonder account')`), 'Openbaar: off by default, with what it means');
-  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=kind]').value='jam';f.querySelector('[name=region]').value='utrecht';
+  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));f.elements.instruments.value='gitaar:3, drums:1';f.querySelector('[name=region]').value='utrecht';
     f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom. Neem je eigen kabel mee.';
     f.querySelector('[name=public]').checked=true;f.requestSubmit()`);
   check(await L.until(`return !!document.getElementById('scIsPublic')&&document.querySelector('#scPublic [name=public]')?.checked`), 'host: saved as Openbaar');
