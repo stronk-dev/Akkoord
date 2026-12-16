@@ -324,6 +324,12 @@ func (s *server) cardTakeAudio(w http.ResponseWriter, r *http.Request) {
 
 // serveTakeFile streams a take's file with Range support, never cached.
 func (s *server) serveTakeFile(w http.ResponseWriter, r *http.Request, rec store.Recording) {
+	// Public, directory, space and jam links can only play the original.
+	// The authenticated recording route handles member parts separately.
+	if strings.HasPrefix(r.URL.Query().Get("v"), "part:") {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
 	f, err := s.original(r.Context(), rec.ID, rec.Ext)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "file missing")

@@ -36,7 +36,7 @@ const bandTables = `
 agendas archived_nights availability band_agreements band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds departures events
 hub_takes invites jobs learn_lists media media_nights members planner_changes played
-pot_entries practice_log publish_batches recording_policies recording_takes
+pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_files song_merges song_refs songs
 stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
@@ -107,7 +107,7 @@ func TestTableScopes(t *testing.T) {
 			}
 		case table == "workspaces":
 			checkBandKey(t, conn, table, bandKey{column: "id"})
-		case table == "recording_copies":
+		case table == "recording_copies" || table == "part_retirements":
 			// A failed remote deletion must retain its band id after
 			// deleting that band. This tombstone cannot use a cascading FK.
 			checkBandKey(t, conn, table, bandKey{column: "workspace_id"})

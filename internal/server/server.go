@@ -43,9 +43,12 @@ type server struct {
 	recMax   int64
 	recLocks recLocks
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
-	ff    tools
-	jobs  *jobRunner
-	posts postLimit // message posting rate (talk.go)
+	ff        tools
+	jobs      *jobRunner
+	parts     *jobRunner
+	fakeParts bool
+	fakeDelay time.Duration
+	posts     postLimit // message posting rate (talk.go)
 	// photos and videos of a night (media.go): nil disables them
 	media        mediaStorage
 	mediaMax     int64  // bytes per file, 0: no limit
@@ -98,6 +101,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		o(s)
 	}
 	s.jobs = newJobRunner(s)
+	if s.recDir != "" {
+		s.startParts()
+	}
 	s.push = newPusher(s)
 	if s.ffEnabled() || s.mediaFF() || s.remote != nil && s.recDir != "" {
 		s.jobs.start()

@@ -201,7 +201,9 @@ func (s *server) songTracks(w http.ResponseWriter, r *http.Request) {
 		out[k] = []recView{}
 	}
 	for _, rec := range rs {
-		out[rec.Kind] = append(out[rec.Kind], s.view(rec))
+		v := s.view(rec)
+		v.PartsReady = store.Full(m.Tier) && s.hasParts(rec)
+		out[rec.Kind] = append(out[rec.Kind], v)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

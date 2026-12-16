@@ -13,6 +13,7 @@ import (
 // Recording is a session recording's metadata. The audio itself is a file
 // owned by the server package; Ext is empty until the first chunk was sniffed.
 type Recording struct {
+	PartsModel string          `json:"-"` // internal readiness hint for tracks and published takes
 	ID         int64           `json:"id"`
 	Name       string          `json:"name"`
 	Day        string          `json:"day"`

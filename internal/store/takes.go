@@ -14,7 +14,7 @@ import (
 // SourceTakes lists the complete takes published from source (all of them:
 // the caller filters what a viewer may see).
 func (s *Store) SourceTakes(ctx context.Context, ws, source int64) ([]Recording, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+`
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+partsModelSQL+recFrom+`
 		WHERE r.workspace_id = ? AND r.source_id = ? AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, ws, source)
 	if err != nil {
 		return nil, err
@@ -22,7 +22,9 @@ func (s *Store) SourceTakes(ctx context.Context, ws, source int64) ([]Recording,
 	defer rows.Close()
 	var out []Recording
 	for rows.Next() {
-		r, err := scanRecording(rows)
+		var model string
+		r, err := scanRecording(rows, &model)
+		r.PartsModel = model
 		if err != nil {
 			return nil, err
 		}

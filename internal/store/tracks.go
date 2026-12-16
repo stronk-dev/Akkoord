@@ -105,7 +105,7 @@ func (s *Store) HasTakes(ctx context.Context, ws, id int64) bool {
 // SongTracks lists the loose recordings of a song that viewer may see (home
 // takes and tracks; uploads in progress only for their uploader), newest first.
 func (s *Store) SongTracks(ctx context.Context, ws, viewer, song int64) ([]Recording, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+recFrom+`
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+partsModelSQL+recFrom+`
 		WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND r.song_id = ?3 AND r.kind != 'session'
 		AND (r.state != 'uploading' OR r.uploaded_by = ?2) AND `+visibleSQL("?2")+`
 		ORDER BY r.created_at DESC, r.id DESC`, ws, viewer, song)
@@ -115,7 +115,9 @@ func (s *Store) SongTracks(ctx context.Context, ws, viewer, song int64) ([]Recor
 	defer rows.Close()
 	out := []Recording{}
 	for rows.Next() {
-		r, err := scanRecording(rows)
+		var model string
+		r, err := scanRecording(rows, &model)
+		r.PartsModel = model
 		if err != nil {
 			return nil, err
 		}

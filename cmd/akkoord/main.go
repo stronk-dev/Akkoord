@@ -51,6 +51,7 @@ func main() {
 		region := flag.String("s3-region", os.Getenv("AKKOORD_S3_REGION"), "S3 signing region")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
+		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
 		mediaDir := flag.String("media", "", "directory for session photos and videos (default: media/ next to the database)")
 		mediaMax := flag.Int64("media-max-file", server.DefaultMediaMaxMB, "largest photo or video upload in MB (0: no limit)")
@@ -88,7 +89,10 @@ func main() {
 					os.Exit(1)
 				}
 			}
-			err = serve(*addr, *dataPath, server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
+			if *fakeParts {
+				slog.Warn("fake parts separator enabled, test instances only")
+			}
+			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
 				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp))
 		}
 	}

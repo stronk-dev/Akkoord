@@ -40,8 +40,8 @@ type PlacementReport struct {
 func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementReport, error) {
 	report := PlacementReport{Bands: []PlacementBand{}, S3: target != ""}
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'local'),
- (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL),
- (SELECT count(*) FROM recording_copies WHERE target!=?)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
+ (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL) + (SELECT count(*) FROM part_retirements),
+ (SELECT count(*) FROM recording_copies WHERE target!=?2) + (SELECT count(*) FROM recording_parts WHERE target!='' AND target!=?2) + (SELECT count(*) FROM part_retirements WHERE target!='' AND target!=?2)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
 	if err != nil {
 		return report, err
 	}
@@ -100,9 +100,10 @@ func (s *Store) ScheduleStorage(ctx context.Context, id int64) error {
  LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
  LEFT JOIN recording_copies c ON c.recording_id=r.id
  WHERE (?2=0 OR r.id=?2) AND `+originalsSQL+` AND
- CASE `+ruleSQL+` WHEN 'local' THEN c.object_key IS NOT NULL
+ (CASE `+ruleSQL+` WHEN 'local' THEN c.object_key IS NOT NULL
  WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
  ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END
+ OR EXISTS (SELECT 1 FROM recording_parts rp WHERE rp.recording_id=r.id AND rp.policy!=`+ruleSQL+`))
  ON CONFLICT(recording_id,kind,chapter) DO UPDATE SET state='queued',failures=0,error='',not_before=0,updated_at=?1 WHERE jobs.state='done'`, nowMS(), id)
 	return err
 }

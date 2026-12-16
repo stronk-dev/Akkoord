@@ -598,7 +598,7 @@ func (s *Store) BandStorage(ctx context.Context, ws int64) int64 {
 	var n int64
 	s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(size), 0) FROM recordings WHERE workspace_id = ?`, ws).Scan(&n)
 	m, _ := s.BandMediaBytes(ctx, ws)
-	return n + m
+	return n + m + s.BandPartBytes(ctx, ws)
 }
 
 // MediaQuota is the band's own limit for media: the plan's media MB when
@@ -627,6 +627,7 @@ type AdminBand struct {
 	Slug       string     `json:"slug"`
 	Members    int        `json:"members"`
 	Storage    int64      `json:"storage"`
+	PartsBytes int64      `json:"parts_bytes"`
 	Plan       string     `json:"plan"`
 	Allowed    bool       `json:"allowed"`
 	Status     BandStatus `json:"status"`
@@ -657,6 +658,7 @@ func (s *Store) AdminBands(ctx context.Context) ([]AdminBand, error) {
 	for i := range out {
 		ids[i] = out[i].ID
 		out[i].Storage = s.BandStorage(ctx, out[i].ID)
+		out[i].PartsBytes = s.BandPartBytes(ctx, out[i].ID)
 	}
 	bs := s.BadgesOf(ctx, ids...)
 	for i := range out {

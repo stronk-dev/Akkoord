@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -92,6 +93,8 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/recordings/{id}/verify", s.auth(s.recEnabled(s.verifyUpload)))
 	mux.Handle("PUT /api/recordings/{id}/chunk", s.auth(s.recEnabled(s.putChunk)))
 	mux.Handle("POST /api/recordings/{id}/complete", s.auth(s.recEnabled(s.completeRecording)))
+	mux.Handle("GET /api/recordings/{id}/parts", s.auth(s.recEnabled(s.recordingParts)))
+	mux.Handle("POST /api/recordings/{id}/parts", s.auth(s.recEnabled(s.recordingParts)))
 	mux.Handle("GET /api/recordings/{id}/audio", s.auth(s.recEnabled(s.recordingAudio)))
 	mux.Handle("GET /api/recordings/{id}/comments", s.auth(s.recEnabled(s.listRecComments)))
 	mux.Handle("POST /api/recordings/{id}/comments", s.auth(s.recEnabled(s.addRecComment)))
@@ -497,14 +500,15 @@ func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
 // of its chapters (takes) and the disk space deleting it would free.
 type recView struct {
 	store.Recording
-	Jobs      []jobView    `json:"jobs,omitempty"`
-	Published []chapterPub `json:"published,omitempty"`
-	Editions  []takeRef    `json:"editions,omitempty"`  // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
-	SourceRef *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
-	ReadOnly  bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
-	Disk      int64        `json:"disk,omitempty"`
-	Hub       bool         `json:"hub,omitempty"`       // a take the band put in the hub (pleinen.go): plein cards may carry it
-	BandPage  string       `json:"band_page,omitempty"` // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
+	PartsReady bool         `json:"parts_ready,omitempty"`
+	Jobs       []jobView    `json:"jobs,omitempty"`
+	Published  []chapterPub `json:"published,omitempty"`
+	Editions   []takeRef    `json:"editions,omitempty"`  // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
+	SourceRef  *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
+	ReadOnly   bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
+	Disk       int64        `json:"disk,omitempty"`
+	Hub        bool         `json:"hub,omitempty"`       // a take the band put in the hub (pleinen.go): plein cards may carry it
+	BandPage   string       `json:"band_page,omitempty"` // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
 }
 
 // takeRef names a take or a take's source.
@@ -529,6 +533,11 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		}
 	}
 	v.Disk = s.diskUse(rec)
+	if store.Full(m.Tier) {
+		if parts, err := s.st.Parts(r.Context(), m.Workspace.ID, rec.ID, m.ID); err == nil {
+			v.Disk += parts.Bytes
+		}
+	}
 	v.Hub = rec.Take && store.Full(m.Tier) && s.st.IsHubTake(r.Context(), m.Workspace.ID, rec.ID)
 	if rec.Take && rec.Published() && store.Full(m.Tier) {
 		if pinned, public, own := s.st.TakeMarks(r.Context(), m.Workspace.ID, rec.ID); public && own {
@@ -1081,6 +1090,10 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.State == "uploading" {
 		writeErr(w, http.StatusNotFound, "upload not complete")
+		return
+	}
+	if name, ok := strings.CutPrefix(r.URL.Query().Get("v"), "part:"); ok {
+		s.servePart(w, r, rec, name)
 		return
 	}
 	if r.URL.Query().Get("v") != "proxy" {

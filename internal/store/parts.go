@@ -1,0 +1,166 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+const partsModelSQL = `, coalesce((SELECT model_set FROM recording_parts WHERE recording_id=r.id AND audio_rev=r.audio_rev),'')`
+
+// ScheduleParts also covers private and loose recordings. The only excluded
+// sources are incomplete uploads, staged takes and condensed children. A new
+// model generation can supersede an attempt without hiding the usable set.
+func (s *Store) ScheduleParts(ctx context.Context, id, gen int64) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,kind,spec_json,created_at,updated_at,priority)
+ SELECT r.workspace_id,r.id,'parts',json_object('gen',?3),?1,?1,
+ CASE WHEN rp.gen IS NOT NULL THEN -1 WHEN r.source_rev>0 OR r.kind!='session' THEN 5000000000
+ ELSE r.created_at END
+ FROM recordings r LEFT JOIN recording_parts rp ON rp.recording_id=r.id
+ WHERE (?2=0 OR r.id=?2) AND `+originalsSQL+` AND coalesce(rp.gen,0)<?3
+ ORDER BY r.id DESC
+ ON CONFLICT(recording_id,kind,chapter) DO UPDATE SET state='queued',spec_json=excluded.spec_json,
+ priority=excluded.priority,updated_at=?1,error='',failures=0,runner_id='',lease_until=0,not_before=0,result=0
+ WHERE json_extract(jobs.spec_json,'$.gen')<?3`, nowMS(), id, gen)
+	return err
+}
+
+type PartFile struct {
+	Offset, Size int64
+	Ext, MIME    string
+}
+
+// PartSet is internal only; never serialize a key, target or digest to a client.
+type PartSet struct {
+	Workspace, Recording, AudioRev     int64
+	WantedPolicy                       string
+	JobID, Attempt                     int64
+	State                              string
+	Gen, Bytes, MadeAt                 int64
+	Model, WeightsSHA, Version, Runner string
+	Key, Digest, Policy, Target        string
+	Files                              map[string]PartFile
+}
+
+// Parts reads source, job and active generation together. viewer=0 is for
+// internal workers only. A listener's access is checked again on this read.
+func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err error) {
+	var manifest string
+	err = s.DB.QueryRowContext(ctx, `SELECT r.workspace_id,r.id,r.audio_rev,`+ruleSQL+`,
+ coalesce(j.id,0),coalesce(j.attempt,0),coalesce(j.state,'queued'),
+ coalesce(t.gen,0),coalesce(t.bytes,0),coalesce(t.made_at,0),
+ coalesce(t.model_set,''),coalesce(t.weights_sha,''),coalesce(t.worker_version,''),coalesce(t.runner_id,''),
+ coalesce(t.object_key,''),coalesce(t.digest,''),coalesce(t.policy,''),coalesce(t.target,''),coalesce(t.manifest,'{}')
+ FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
+ LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='parts'
+ LEFT JOIN recording_parts t ON t.recording_id=r.id AND t.audio_rev=r.audio_rev
+ WHERE r.workspace_id=?1 AND r.id=?2 AND `+originalsSQL+` AND (?3=0 OR `+visibleSQL("?3")+`)`, ws, id, viewer).Scan(
+		&p.Workspace, &p.Recording, &p.AudioRev, &p.WantedPolicy, &p.JobID, &p.Attempt, &p.State,
+		&p.Gen, &p.Bytes, &p.MadeAt, &p.Model, &p.WeightsSHA, &p.Version, &p.Runner, &p.Key, &p.Digest, &p.Policy, &p.Target, &manifest)
+	if err == nil {
+		err = json.Unmarshal([]byte(manifest), &p.Files)
+	}
+	return
+}
+
+// Retry is scoped to the current uploader/helpers even if the band can listen.
+func (s *Store) RetryParts(ctx context.Context, ws, id, member int64) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE jobs SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?1
+ WHERE workspace_id=?2 AND recording_id=?3 AND kind='parts' AND state='failed' AND EXISTS
+ (SELECT 1 FROM recordings r WHERE r.id=?3 AND (r.uploaded_by=?4 OR EXISTS
+ (SELECT 1 FROM recording_helpers WHERE recording_id=r.id AND member_id=?4)))`, nowMS(), ws, id, member)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrStale
+	}
+	return nil
+}
+
+func (s *Store) BandPartBytes(ctx context.Context, ws int64) int64 {
+	var n int64
+	s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(bytes),0) FROM recording_parts WHERE workspace_id=?`, ws).Scan(&n)
+	return n
+}
+
+// A staging key is owned by a single attempt. The six-hour worker deadline
+// always expires before a crashed writer's reservation can be swept.
+func (s *Store) ReserveParts(ctx context.Context, p PartSet) error {
+	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO part_retirements(object_key,workspace_id,target,sweep_at) VALUES(?,?,?,unixepoch()+7*3600)`, p.Key, p.Workspace, p.Target)
+		return err
+	})
+}
+
+// Only swap a verified bundle into place if the same source, policy, lease
+// and predecessor are still current. A concurrent move or re-separation
+// cannot silently roll back a newer generation. The old key retires by trigger.
+func (s *Store) InstallParts(ctx context.Context, p PartSet, previous string) error {
+	j, ok := ctx.Value(leaseKey{}).(Job)
+	if !ok || j.Workspace != p.Workspace || j.Recording != p.Recording || !(j.Kind == "storage" || j.Kind == "parts" && j.Input.Gen == p.Gen) {
+		return ErrLease
+	}
+	manifest, err := json.Marshal(p.Files)
+	if err != nil {
+		return err
+	}
+	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		var key string
+		var gen int64
+		err := tx.QueryRowContext(ctx, `SELECT coalesce(t.object_key,''),coalesce(t.gen,0) FROM recordings r
+ LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
+ LEFT JOIN recording_parts t ON t.recording_id=r.id
+ WHERE r.workspace_id=? AND r.id=? AND r.audio_rev=? AND `+ruleSQL+`=?`, p.Workspace, p.Recording, p.AudioRev, p.Policy).Scan(&key, &gen)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrStale
+		}
+		if err != nil {
+			return err
+		}
+		if key != previous || j.Kind == "parts" && p.Gen <= gen || j.Kind == "storage" && p.Gen != gen {
+			return ErrStale
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM part_retirements WHERE object_key=? AND workspace_id=? AND target=? AND sweep_at>unixepoch()`, p.Key, p.Workspace, p.Target)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrStale
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM recording_parts WHERE recording_id=?`, p.Recording); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO recording_parts(recording_id,workspace_id,audio_rev,gen,model_set,weights_sha,worker_version,runner_id,made_at,bytes,manifest,object_key,digest,policy,target)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, p.Recording, p.Workspace, p.AudioRev, p.Gen, p.Model, p.WeightsSHA, p.Version, p.Runner, p.MadeAt, p.Bytes, string(manifest), p.Key, p.Digest, p.Policy, p.Target)
+		return err
+	})
+}
+
+type RetiredPart struct{ Key, Target string }
+
+func (s *Store) RetiredParts(ctx context.Context, target string) ([]RetiredPart, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,target FROM part_retirements WHERE (target='' OR target=?) AND sweep_at<=unixepoch() ORDER BY sweep_at LIMIT 8`, target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RetiredPart
+	for rows.Next() {
+		var p RetiredPart
+		if err := rows.Scan(&p.Key, &p.Target); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+func (s *Store) FinishRetiredPart(ctx context.Context, key string, deleted bool) error {
+	q := `DELETE FROM part_retirements WHERE object_key=?`
+	if !deleted {
+		q = `UPDATE part_retirements SET sweep_at=unixepoch()+60 WHERE object_key=?`
+	}
+	_, err := s.DB.ExecContext(ctx, q, key)
+	return err
+}

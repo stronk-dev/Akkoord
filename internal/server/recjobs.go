@@ -107,10 +107,11 @@ var errDiskFull = errors.New("not enough disk space")
 
 // progress updates a running job (frac 0..1) and publishes it now and then.
 func (s *server) progress(q *job, frac float64) {
-	s.jobs.mu.Lock()
+	j := s.jobLane(q)
+	j.mu.Lock()
 	q.Progress = math.Round(min(max(frac, 0), 1)*1000) / 1000
 	due := time.Since(q.lastPub) >= progressEvery
-	s.jobs.mu.Unlock()
+	j.mu.Unlock()
 	if due {
 		s.publishJob(q, false)
 	}
@@ -118,21 +119,34 @@ func (s *server) progress(q *job, frac float64) {
 
 // publishJob tells the members who may see the recording how the job is doing.
 func (s *server) publishJob(q *job, force bool) {
-	s.jobs.mu.Lock()
+	j := s.jobLane(q)
+	j.mu.Lock()
 	if !force && time.Since(q.lastPub) < progressEvery {
-		s.jobs.mu.Unlock()
+		j.mu.Unlock()
 		return
 	}
 	q.lastPub = time.Now()
 	v := q.jobView
-	s.jobs.mu.Unlock()
+	j.mu.Unlock()
 	rec, err := s.st.Recording(context.Background(), q.ws, q.Recording)
 	if err != nil {
 		return
 	}
 	data, _ := json.Marshal(v)
 	path := "/api/recordings/" + strconv.FormatInt(q.Recording, 10)
-	s.hub.publishTo(q.ws, liveEvent{Type: "job", Topic: "recordings", Path: path, Data: data}, s.audienceOf(context.Background(), q.ws, rec))
+	audience := s.audienceOf(context.Background(), q.ws, rec)
+	if q.Kind == "parts" {
+		path += "/parts"
+		if v.State == "failed" {
+			// Others may have a progress indicator to clear. Send a
+			// refresh only, without the failure or its details.
+			if rec.Visibility == "band" {
+				s.hub.publishTo(q.ws, liveEvent{Type: "changed", Topic: "recordings", Path: path}, func(id int64) bool { return !partsEditor(rec, id) })
+			}
+			audience = func(id int64) bool { return partsEditor(rec, id) }
+		}
+	}
+	s.hub.publishTo(q.ws, liveEvent{Type: "job", Topic: "recordings", Path: path, Data: data}, audience)
 }
 
 // publishChanged: the recording offers something new (a duration, peaks, a proxy, a condensed version).
@@ -150,6 +164,7 @@ func (s *server) publishChanged(ws, id int64) {
 func (s *server) derive(ws, id int64) {
 	s.deriveMissing(store.Underived{ID: id, Workspace: ws})
 	s.jobs.place(id)
+	s.scheduleParts(id)
 }
 
 func (s *server) deriveMissing(u store.Underived) {
@@ -177,6 +192,7 @@ func chapterFile(chapter string) string { return "chapter-" + chapter + ".webm" 
 // and stops its jobs.
 func (s *server) removeFiles(rec store.Recording) {
 	s.jobs.forget(rec.ID)
+	s.cleanRetiredParts(s.jobs.ctx, false)
 	os.Remove(s.partPath(rec.ID))
 	if rec.Ext != "" {
 		os.Remove(s.audioPath(rec.ID, rec.Ext))

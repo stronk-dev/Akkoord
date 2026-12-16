@@ -194,6 +194,13 @@ func (s *server) stage(ctx context.Context, p store.Placement, size int64) (stri
 func (s *server) runStorage(ctx context.Context, q *job) error {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
+	if err := s.runOriginalStorage(ctx, q); err != nil {
+		return err
+	}
+	return s.moveParts(ctx, q)
+}
+
+func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 	rec, err := s.st.Recording(ctx, q.ws, q.Recording)
 	if err != nil {
 		return err
