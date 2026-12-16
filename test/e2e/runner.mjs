@@ -93,6 +93,7 @@ const JOBS = {
   // Stops this server (SERVER_PID) and starts its own on the same address and data.
   install:        { est: 9,   setup: c => [c.newBand('Mobiel'), c.direct(1)] },
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
+  offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 

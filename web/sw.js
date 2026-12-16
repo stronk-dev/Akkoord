@@ -4,7 +4,10 @@
 // - Page navigations: network first, the cached shell when offline.
 // - Band data (GET /api/b/{band}/...): network first with a short timeout, else
 //   the last copy we saw (marked with X-Akkoord-Offline: 1 so the app can say
-//   so). Only after an explicit download, and only the offline reader's inputs.
+//   so). Only once the device keeps band data (offline by default, or the
+//   explicit download), and only the offline reader's inputs: the lists, songs,
+//   setlists, the member's own view and ink per song, rehearsal agendas and
+//   planner months (offline.ts decides what stays; it prunes the rest).
 //   Each band has its own identity entry (/api/b/{band}/me) and its own bucket
 //   (keyed by that band's member), so one band's lyrics never answer another
 //   band's page and a band you leave is wiped on its own. Bare /api/... (the
@@ -25,7 +28,9 @@ const TIMEOUT = 4000;
 
 // Keep only the offline reader's inputs. Room links, discussions, notices,
 // recordings and new endpoints must never implicitly opt into storage.
-const READABLE = /^\/api\/(?:songs(?:\/\d+)?|sheets|setlists(?:\/\d+)?|members|me\/settings)$/;
+const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions))?)?|sheets|setlists(?:\/\d+)?|members|myviews|ink\/\d+|agenda\/\d+|planner|me\/settings)$/;
+// The planner is read per month grid; seen=1 (the visit) shares the month's copy.
+const PLANNER = /^\?from=(\d{4}-\d{2}-\d{2})&to=(\d{4}-\d{2}-\d{2})(?:&seen=1)?$/;
 const IDENTITY = '/api/me';
 const BAND_API = /^\/api\/b\/([a-z0-9-]{1,64})\//;
 const FORMAT = '/owner-format-v3'; // v3: identities per band
@@ -113,7 +118,14 @@ self.addEventListener('fetch', e => {
     const band = BAND_API.exec(p);
     if (!band) return;
     const slug = band[1], rest = '/api/' + p.slice(band[0].length);
-    if (url.search || (rest !== IDENTITY && !READABLE.test(rest))) return;
+    if (rest !== IDENTITY && !READABLE.test(rest)) return;
+    // The cache key: the request itself, or a planner month without the visit flag.
+    let key = req;
+    if (url.search || rest === '/api/planner') {
+      const m = rest === '/api/planner' && PLANNER.exec(url.search);
+      if (!m) return;
+      key = url.origin + p + '?from=' + m[1] + '&to=' + m[2];
+    }
     const generation = epoch;
     e.respondWith((async () => {
       const expected = req.headers.get('X-Akkoord-Owner');
@@ -121,8 +133,8 @@ self.addEventListener('fetch', e => {
       try { res = await withTimeout(fetch(req), TIMEOUT) }
       catch {
         const who = await account(slug).catch(() => '');
-        if (!who || generation !== epoch || (expected && expected !== who) || (!expected && rest !== IDENTITY)) return offlineCopy(req, null);
-        return offlineCopy(req, await caches.open(rest === IDENTITY ? DATA : prefix + who));
+        if (!who || generation !== epoch || (expected && expected !== who) || (!expected && rest !== IDENTITY)) return offlineCopy(key, null);
+        return offlineCopy(key, await caches.open(rest === IDENTITY ? DATA : prefix + who));
       }
       try {
         if (generation !== epoch) return res;
@@ -143,8 +155,8 @@ self.addEventListener('fetch', e => {
           await c.put(idURL(slug), res.clone());
         } else if (who && who === expected && generation === epoch) {
           const c = await caches.open(prefix + who);
-          if (res.ok) await c.put(req, res.clone());
-          else if ([403,404,410].includes(res.status)) await c.delete(req);
+          if (res.ok) await c.put(key, res.clone());
+          else if ([403,404,410].includes(res.status)) await c.delete(key);
         }
       } catch {
         // A storage failure must not turn a successful network read into a failure.
