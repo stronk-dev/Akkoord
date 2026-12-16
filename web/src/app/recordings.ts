@@ -869,7 +869,7 @@ function playerHtml(r: Rec) {
   const sh = shortOf(r), prop = proposals.get(r.id);
   const src = isSource(r), song = r.take ? takeSong(r) : 0, ch0 = r.chapters[0];
   const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
-  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} Bewerken</button>`;
+  const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} ${r.take ? 'Take bewerken' : 'Bewerken'}</button>`;
   const more: string[] = [];
   if (r.take) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
@@ -1110,7 +1110,13 @@ function drawNightParts() {
   if (!h || !tk) return;
   const n = nightCur, playing = P.isPlaying() ? P.playing()?.id ?? 0 : 0;
   h.innerHTML = n ? nightHtml(n) : '';
-  if (n) fillChips(h);
+  if (n) {
+    fillChips(h);
+    // Keep the session shortcut when the current player shows a different
+    // take or is collapsed. Never offer the same editor twice.
+    const edit = h.querySelector<HTMLElement>('[data-sa="edit"]');
+    if (edit && +edit.dataset.id! === cur?.id && !cur.read_only) edit.classList.add('rn-same-edit');
+  }
   tk.innerHTML = n && n.rows.some(r => r.take) ? `<h3 class="rn-h">Takes</h3>${nightTakesHtml(n, cur?.take ? cur.id : playing, groupHi)}` : '';
   const b = document.querySelector<HTMLElement>('#rnRec .rn-play'); if (b) b.innerHTML = icon(mine() && P.isPlaying() ? 'pause' : 'play');
 }
@@ -1982,7 +1988,11 @@ const CSS = `${EDITION_CSS}
    recording is one line above them (play, length, chapters) until tapped; editing takes the full window. */
 .rnight{display:grid;gap:14px;max-width:1100px;min-width:0}
 .rnhead{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;overflow-wrap:anywhere}.rnhead h2{margin:0}.rnhead p{margin:0}
-#rnMedia:empty,#rnTakes:empty{display:none}
+#rnMedia:empty,#rnTakes:empty,.rl-night .rbar:empty,.rnight.editing .rn-same-edit,.rnight.rec-open .rn-same-edit{display:none}
+@media(min-width:701px){.rnight .rn-same-edit{display:none}}
+.rnight .rhead p a{display:inline-block;line-height:24px}
+.rnight .malb-h [data-m=add]{background:var(--card);color:var(--ink);border-color:var(--line)}
+.rnight .malb-h [data-m=add]:hover{border-color:var(--mut)}
 .rn-rec{min-width:0}.rnight.has-night .rn-rec:not(:has(#recEd)){border-top:1px solid var(--line);padding-top:12px}
 .rn-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
 .rn-tog{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px}
@@ -2209,7 +2219,7 @@ export function initRecordings() {
   v.classList.toggle('lib-off', libOff);
   $('rMain').addEventListener('click', e => { if (nightCur && (e.target as HTMLElement).closest('.rl-night, .rl-nbody')) sessionClick(e, { rows: () => nightCur?.rows ?? [] }) });
   const sb = document.createElement('button');
-  sb.id = 'sRecBtn'; sb.hidden = true;
+  sb.id = 'sRecBtn'; sb.hidden = true; sb.setAttribute('aria-label', 'Opnames van dit liedje');
   sb.dataset.tip = 'De opnames van dit liedje: een tijdlijn van takes, de referentie van de band en A/B vergelijken';
   sb.onclick = () => openSongRecs();
   $('sInfo').before(sb);

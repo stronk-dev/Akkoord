@@ -27,7 +27,7 @@ export async function musicianList(el: HTMLElement) {
   const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
   if (!r.ok) { el.innerHTML = ''; return }
   el.innerHTML = r.j.length ? `<ul class="tkcards" id="mkList">${r.j.map(c => `<li>${musicianCard(c)}</li>`).join('')}</ul>`
-    : '<p class="small" id="mkList">Nog niemand heeft een Muzikantkaart aangezet. Zet de jouwe aan onder <a href="/ik/muzikantkaart">Ik → Muzikantkaart</a>.</p>';
+    : '<p class="small" id="mkList">Nog niemand heeft een Muzikantkaart aangezet.</p>';
 }
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);

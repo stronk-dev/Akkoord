@@ -25,6 +25,7 @@ let cur: SetDoc | null = null;
 let songs: SongInfo[] = [];
 const docs = new Map<number, SongDoc>();
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
+let optionsOpen = false;
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
@@ -133,10 +134,13 @@ function drawMain() {
       <div class="row">
         <input type="date" id="lDate" value="${esc(c.date)}" aria-label="Datum" data-tip="Datum van het optreden of de repetitie">
         <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
-        <span class="sp"></span>
+        <div class="lplay">
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
-        ${app.me ? `<button data-a="listen" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} Luisteren: band-takes</button>` : ''}
-        <button data-a="options" aria-expanded="false">Meer opties</button>
+        ${app.me ? `<button data-a="listen" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} Band-takes</button>` : ''}
+        <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
+        </div>
+      </div>
+      <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
         <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen en extra liedjes)">${icon('check')} Gespeeld</button>
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
@@ -196,6 +200,7 @@ export async function openSet(id: number | null, push = true) {
   if (seq !== opening || (dirty && cur && !checkpoint(cur))) return;
   clearTimeout(saveT);
   dirty = false; conflict = null; fillSugg = null;
+  if (cur?.id !== id) optionsOpen = false;
   cur = id ? sets.find(s => s.id === id) ?? null : null;
   if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return; if (r.ok) cur = r.j }
   if (cur && app.me) {
@@ -262,7 +267,9 @@ function bind() {
       case 'options': {
         const open = b.getAttribute('aria-expanded') !== 'true';
         b.setAttribute('aria-expanded', String(open));
-        b.textContent = open ? 'Minder opties' : 'Meer opties';
+        optionsOpen = open;
+        $('lOptions').hidden = !open;
+        b.innerHTML = `${open ? 'Minder' : 'Meer'} ${icon('down')}`;
         break;
       }
       case 'up': case 'dn': it.transpose = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1))); if (!it.transpose) delete it.transpose; queueSave(); drawMain(); break;
