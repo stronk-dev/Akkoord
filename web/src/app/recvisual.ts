@@ -9,7 +9,7 @@ const labels = { bars: 'Spectrum', scope: 'Oscilloscoop', ring: 'Cirkel', echo: 
 const key = 'akkoord.rec.visual';
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function visualizer(audio: HTMLAudioElement, root: HTMLElement) {
+export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: AudioNode | null = null) {
   const button = root.querySelector<HTMLButtonElement>('[data-n=visual]')!;
   const canvas = root.querySelector<HTMLCanvasElement>('.pf-art')!;
   const g = canvas.getContext('2d');
@@ -23,6 +23,7 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement) {
   function release() {
     cancelAnimationFrame(frame);
     source?.disconnect();
+    if (mix && analyser) mix.disconnect(analyser);
     analyser?.disconnect();
     stream?.getTracks().forEach(t => t.stop());
     ctx?.close().catch(() => {});
@@ -43,7 +44,7 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement) {
     if (kind === 'off' || !g) { fallback(); return }
     const a = audio as HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
     const capture = a.captureStream ?? a.mozCaptureStream;
-    if (!capture || !window.AudioContext) { fallback(); return }
+    if (!mix && (!capture || !window.AudioContext)) { fallback(); return }
     if (activeSrc !== audio.src || stream?.getAudioTracks()[0]?.readyState === 'ended') release();
     button.disabled = false;
     button.textContent = labels[kind];
@@ -52,18 +53,23 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement) {
     canvas.dataset.mode = kind;
     cancelAnimationFrame(frame);
     if (audio.paused || audio.readyState < 1) { release(); return }
-    if (!ctx) {
+    if (!analyser) {
       try {
         activeSrc = audio.src;
-        stream = capture.call(audio);
-        if (!stream.getAudioTracks().length) { fallback(); return }
-        const c = ctx = new AudioContext();
-        source = c.createMediaStreamSource(stream);
-        analyser = c.createAnalyser();
+        if (!mix) {
+          stream = capture!.call(audio);
+          if (!stream.getAudioTracks().length) { fallback(); return }
+          ctx = new AudioContext();
+          source = ctx.createMediaStreamSource(stream);
+        }
+        // The mixer is already routed. Tap the sum, never just its clock.
+        const input = mix ?? source!;
+        analyser = input.context.createAnalyser();
         analyser.fftSize = samples.length;
         analyser.smoothingTimeConstant = 0.78;
-        source.connect(analyser); // no destination, no second sound
-        if (c.state === 'suspended') c.resume().catch(() => { if (ctx === c) fallback() });
+        input.connect(analyser); // no destination, no second sound
+        const c = ctx;
+        if (c?.state === 'suspended') c.resume().catch(() => { if (ctx === c) fallback() });
       } catch { fallback(); return }
     }
     const css = getComputedStyle(canvas);

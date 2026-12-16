@@ -6,6 +6,7 @@ import * as P from './recplayer.ts';
 import { markAt, onLine, toR, toV, type Line } from '../music/playline.ts';
 import { watchTimedComments } from './reccomments.ts';
 import { judged, loadJudge, ratingLine } from './judge.ts';
+import { partsSlot } from './recparts.ts';
 import { visualizer } from './recvisual.ts';
 
 const narrow = matchMedia('(max-width: 980px)');
@@ -31,6 +32,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     </section>
     <aside id="pfPanel" aria-label="Wachtrij en details">
       <header><h2>Wachtrij</h2><button class="sm" data-fold aria-label="Wachtrij sluiten">${icon('x')}</button></header>
+      <div class="pf-parts"></div>
       <div class="pf-rating" hidden></div>
       <div class="pf-queue"></div>
       <div class="pf-notes"></div>
@@ -43,7 +45,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   box.append(bubble);
   document.body.append(box);
   box.showModal();
-  const art = visualizer(P.audioEl(), box);
+  let audio = P.audioEl(), art = visualizer(audio, box, P.mixBus());
   let current = -1, index = -2, activeChapter = -1;
   let notes: { t: number; label: string }[] = [];
   let stopComments: (() => void) | undefined;
@@ -105,7 +107,13 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     }).join('')}` : '';
   }
   function refresh(r: P.PRec, line: Line, context: string, links: string) {
+    if (audio !== P.audioEl()) {
+      art.close();
+      audio = P.audioEl();
+      art = visualizer(audio, box, P.mixBus());
+    }
     if (current !== r.id) {
+      get('.pf-parts').innerHTML = partsSlot(r.id, 'pfParts');
       current = r.id;
       notes = [];
       stopComments?.();
@@ -165,7 +173,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   const back = () => { if (narrow.matches && !side.hidden) show(false, true); else leave() };
   box.addEventListener('cancel', e => { e.preventDefault(); back() });
   return {
-    refresh, position, back, cycle: art.next,
+    refresh, position, back, cycle: () => art.next(),
     close() {
       stopComments?.();
       window.removeEventListener('judgechange', syncRatings);

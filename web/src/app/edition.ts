@@ -19,7 +19,7 @@ import type { Span } from '../music/export.ts';
 
 export interface EdRec { id: number; rev: number; duration: number; size: number; visibility: string; chapters: (SelChapter & { title: string; id?: string })[]; skips: Span[] }
 /** A chapter's publication state at the source (no entry: not published). */
-export interface ChapterPub { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number }
+export interface ChapterPub { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number; parts_ready?: boolean }
 export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = { none: 'niet gepubliceerd', published: 'gepubliceerd', changed: 'gewijzigd sinds publicatie', withdrawn: 'uit de band gehaald' };
 export interface Selection { omit: boolean[]; publish: boolean; text?: string; post?: boolean }
 

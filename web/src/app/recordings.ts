@@ -28,6 +28,7 @@ import { eventPath } from './destinations.ts';
 import { $, esc, api, app, owner, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
+import { initParts, partsSlot, partsNote } from './recparts.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
 import {
@@ -68,7 +69,7 @@ function verTag(song: number | undefined, v: number | undefined): string {
   return n ? ` <span class="vertag" title="Hoort bij de versie ${esc(n)}">${icon('branch')}${esc(n)}</span>` : '';
 }
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
-interface Job { id: number; recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish'; chapter?: string; state: 'queued' | 'running' | 'done' | 'failed'; progress: number; error?: string; result?: number }
+interface Job { id: number; recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish' | 'parts'; chapter?: string; state: 'queued' | 'running' | 'done' | 'failed'; progress: number; error?: string; result?: number }
 export interface Rec {
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
   uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
@@ -921,11 +922,12 @@ function marksHtml(c: RChapter, i: number) {
 }
 function chapterRow(c: RChapter, i: number, t: number) {
   const playing = chapterAt(t, cur!.chapters) === i;
+  const take = full() && cur!.published?.find(p => p.chapter === c.id && p.parts_ready && p.state !== 'withdrawn')?.take;
   const song = c.song ? songs.find(s => s.id === c.song) : null;
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="Herhalen" data-tip="Dit hoofdstuk herhalen om mee te oefenen (snelheid kies je bij Snelheid)">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${take ? ` <a href="/opnames/${take}" class="small" aria-label="Naar de take met partijen" data-tip="Partijen beschikbaar in de take">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}${c.song && !cur!.take && cur!.visibility === 'band' ? `<span data-jchapter="${esc(c.id)}">${ratingLine(judged(cur!.id, c.id))}</span>` : ''}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
@@ -1027,6 +1029,7 @@ function playerHtml(r: Rec) {
       ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
       ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
       <p class="small" id="rJobs">${jobsHtml(r)}</p>
+      ${full() && r.state !== 'uploading' ? `<p class="small" data-parts-note="${r.id}">${partsNote(r.id)}</p>` : ''}
       ${prop ? `<p class="small rnote">${icon('auto')} Er is een nieuw voorstel van de analyse. <button class="sm" data-a="edit">Bekijken in Bewerken</button></p>` : ''}
       ${sh ? `<p class="small">${icon('hop')} De band luistert naar de ingekorte versie (${clock(sh.duration)})${P.playAll() ? ', behalve nu: Alles afspelen staat aan' : ''}.</p>` : ''}
       <p class="small" id="rAnTxt"></p>
@@ -1051,6 +1054,7 @@ function playerHtml(r: Rec) {
         <button class="sm" data-a="norm" data-v="1" aria-pressed="${P.normOn()}" data-tip="Het niveau dat in Bewerken is ingesteld${r.proxy ? ' (de lichte versie van de server: gelijkmatig volume, snel geladen)' : ''}">${icon('gain')} Genormaliseerd</button>
         <button class="sm" data-a="norm" data-v="0" aria-pressed="${!P.normOn()}" data-tip="Het geüploade bestand, zonder normaliseren">Origineel</button>
       </span>
+      ${r.state !== 'uploading' ? partsSlot(r.id, 'rParts') : ''}
       <span class="seg"><button data-a="zout" aria-label="Uitzoomen" data-tip="Uitzoomen (Ctrl + scrollen zoomt waar de muis staat)">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie; scrol of sleep daarna over de golfvorm om te schuiven">+</button></span>
     </div>
     ${loopMode ? `<p class="small rloophint">${icon('repeat')} Sleep over de golfvorm om het stuk te kiezen dat herhaald wordt.</p>` : ''}
@@ -1161,10 +1165,10 @@ function helpersHtml(r: Rec) {
     ${others.length ? others.map(m => `<label class="chk small"><input type="checkbox" value="${m.id}"${r.helpers.includes(m.id) ? ' checked' : ''}> ${esc(m.name)}</label>`).join('') : '<span class="small">Er zijn nog geen andere bandleden.</span>'}
     <div class="row"><button class="sm pri" type="submit">Bewaren</button><button class="sm" type="button" data-a="helpers">Sluiten</button></div></form>`;
 }
-const JOB_NL: Record<Job['kind'], string> = { probe: 'gegevens lezen', peaks: 'golfvorm om in te zoomen', proxy: 'lichte versie om te luisteren', short: 'ingekorte versie', chapter: 'hoofdstuk', publish: 'takes voor de band' };
+const JOB_NL: Record<Job['kind'], string> = { probe: 'gegevens lezen', peaks: 'golfvorm om in te zoomen', proxy: 'lichte versie om te luisteren', short: 'ingekorte versie', chapter: 'hoofdstuk', publish: 'takes voor de band', parts: 'partijen' };
 /** What the server is doing for this recording (ffmpeg). */
 function jobsHtml(r: Rec) {
-  const js = jobsOf.get(r.id) ?? r.jobs ?? [];
+  const js = (jobsOf.get(r.id) ?? r.jobs ?? []).filter(j => j.kind !== 'parts');
   const busy = js.filter(j => j.state === 'queued' || j.state === 'running');
   const bad = js.filter(j => j.state === 'failed');
   const parts = busy.map(j => `${j.state === 'running' ? `${JOB_NL[j.kind]} ${Math.floor(j.progress * 100)}%` : `${JOB_NL[j.kind]} (wacht)`}`);
@@ -2476,6 +2480,7 @@ const studioHost = {
 };
 
 export function initRecordings() {
+  initParts(id => cur?.id === id && ensure());
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
     <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="Bibliotheek uitklappen">${icon('right')}<span class="rail-l" aria-hidden="true">Opnames</span></button>

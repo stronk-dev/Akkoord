@@ -5,13 +5,13 @@
 // Tracks of other artists stay inside the band, like lyrics: the server only
 // lists what the viewer may hear.
 
-import { api, app } from './core.ts';
+import { api, app, full, owner } from './core.ts';
 
 export type TrackKind = 'home' | 'original' | 'backing' | 'karaoke' | 'stem';
 export interface Track {
   id: number; name: string; kind: TrackKind; song: number | null;
   stem_group: string | null; stem_label: string | null; own_work: boolean;
-  day?: string; duration?: number;
+  day?: string; duration?: number; parts_ready?: boolean;
 }
 export const KIND_NAME: Record<TrackKind, string> = { original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', home: 'Thuisopname', stem: 'Stem' };
 const KINDS = Object.keys(KIND_NAME) as TrackKind[];
@@ -23,7 +23,7 @@ export function toTrack(r: any): Track | null {
   return {
     id: r.id, name: String(r.name ?? ''), kind: r.kind, song,
     stem_group: r.stem_group || null, stem_label: r.stem_label || null, own_work: !!r.own_work,
-    day: r.day, duration: typeof r.duration === 'number' ? r.duration : undefined,
+    day: r.day, parts_ready: full() && !!r.parts_ready, duration: typeof r.duration === 'number' ? r.duration : undefined,
   };
 }
 /** The response ({home: [...], original: [...], …}, each newest first), flattened. */
@@ -32,32 +32,40 @@ export function flatten(j: any): Track[] {
   return rows.map(toTrack).filter((t): t is Track => !!t);
 }
 
-const cache = new Map<number, { at: number; p: Promise<Track[]> }>();
+const cache = new Map<string, { at: number; p: Promise<Track[]> }>();
 /** The song's tracks this member may hear ([] signed out, or before the server knows tracks). */
 export function songTracks(song: number, fresh = false): Promise<Track[]> {
   if (!app.me || !song) return Promise.resolve([]);
-  const c = cache.get(song);
+  const key = owner() + '.' + song;
+  const c = cache.get(key);
   if (c && !fresh && Date.now() - c.at < 30000) return c.p;
   const p = api('GET', `/api/songs/${song}/tracks`, undefined, true).then(r => (r.ok ? flatten(r.j) : [])).catch(() => []);
-  cache.set(song, { at: Date.now(), p });
+  cache.set(key, { at: Date.now(), p });
   return p;
 }
 
 /** A play-along source: a single track, or a stem group (several tracks played together). */
-export type TrackSource = { id: string; label: string; kind: TrackKind | 'stems'; tracks: Track[] };
+export type TrackSource = { id: string; label: string; kind: TrackKind | 'stems' | 'parts' | 'no-vocals'; tracks: Track[] };
 /** The sources a song's tracks give, in the order the dock shows them: Origineel, Instrumentaal, Karaoke, stems, home takes. */
 export function trackSources(ts: Track[]): TrackSource[] {
   const out: TrackSource[] = [];
   for (const k of ['original', 'backing', 'karaoke'] as TrackKind[]) {
     const of = ts.filter(t => t.kind === k);
-    for (const t of of) out.push({ id: 't' + t.id, label: KIND_NAME[k] + (of.length > 1 && t.name ? ': ' + t.name : ''), kind: k, tracks: [t] });
+    for (const t of of) {
+      const label = KIND_NAME[k] + (of.length > 1 && t.name ? ': ' + t.name : '');
+      out.push({ id: 't' + t.id, label, kind: k, tracks: [t] });
+      if (k === 'original' && t.parts_ready && app.me && full()) {
+        out.push({ id: `t${t.id}-parts`, label: label + ' · partijen', kind: 'parts', tracks: [t] });
+        out.push({ id: `t${t.id}-no-vocals`, label: label + ' · zonder zang', kind: 'no-vocals', tracks: [t] });
+      }
+    }
   }
   const groups = new Map<string, Track[]>();
   for (const t of ts) if (t.kind === 'stem') { const g = t.stem_group || 'stem-' + t.id; groups.set(g, [...(groups.get(g) ?? []), t]) }
   for (const [g, list] of groups) {
     // A stable mixer order: by label, so "Bas" is always in the same place.
     list.sort((a, b) => (a.stem_label || a.name).localeCompare(b.stem_label || b.name, 'nl'));
-    out.push({ id: 'g' + g, label: `Stems (${list.length})` + (groups.size > 1 ? ': ' + g : ''), kind: 'stems', tracks: list });
+    out.push({ id: 'g' + g, label: `Partijen (${list.length})` + (groups.size > 1 ? ': ' + g : ''), kind: 'stems', tracks: list });
   }
   const home = ts.filter(t => t.kind === 'home');
   for (const t of home) out.push({ id: 't' + t.id, label: KIND_NAME.home + (t.name ? ': ' + t.name : ''), kind: 'home', tracks: [t] });

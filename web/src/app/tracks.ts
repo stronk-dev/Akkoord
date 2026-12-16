@@ -61,7 +61,7 @@ export function kindPicker(sel: Kind | '', kinds: Kind[] = ['session', ...LOOSE_
 }
 
 /** A track of the tracks endpoint (GET /api/songs/{id}/tracks): enough to play and open it. */
-export interface Track extends Kinded { id: number; name: string; duration: number; visibility: string; state: string; uploaded_by: string; uploader: number; version_name?: string }
+export interface Track extends Kinded { id: number; parts_ready?: boolean; name: string; duration: number; visibility: string; state: string; uploaded_by: string; uploader: number; version_name?: string }
 export type Tracks = Partial<Record<Kind, Track[]>>;
 
 /** The stems of a song, by group (newest group first, its stems in upload order). */
@@ -79,7 +79,7 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
   const line = (r: Track, label: string) => `<li class="sr-t sp-t" data-tk="${r.id}">
       <button class="sm rl-play" data-tp="${r.id}" aria-label="Afspelen" data-tip="Dit spoor afspelen">${icon(playing === r.id ? 'pause' : 'play')}</button>
       <span class="rl-when"><b class="sp-k">${esc(label)}</b></span>
-      <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="Openen">${esc(r.name || label)}</a>${r.version_name ? ` <span class="vertag" title="Hoort bij de versie ${esc(r.version_name)}">${icon('branch')}${esc(r.version_name)}</span>` : ''}${r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${r.state === 'uploading' ? '<span class="rbadge">Onderbroken</span>' : ''}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="Openen">${esc(r.name || label)}${r.parts_ready ? ` <span data-tip="Partijen beschikbaar">${icon('sliders')}</span>` : ''}</a>${r.version_name ? ` <span class="vertag" title="Hoort bij de versie ${esc(r.version_name)}">${icon('branch')}${esc(r.version_name)}</span>` : ''}${r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${r.state === 'uploading' ? '<span class="rbadge">Onderbroken</span>' : ''}</span>
       <span class="small rtime">${r.duration ? clock(r.duration) : ''}</span><span class="sr-a"></span></li>`;
   const add = (k: Kind, label: string) => `<li class="sr-t sp-t sp-miss"><span class="rl-play rl-ic" aria-hidden="true">${icon(KIND_IC[k])}</span>
       <span class="rl-when"><b class="sp-k">${esc(KIND_SHORT[k])}</b></span>
@@ -93,11 +93,11 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
   }
   const groups = stemGroups(t.stem ?? []);
   for (const g of groups) {
-    out.push(`<li class="sr-g sp-g">${icon('layers')} <b>Stemmen</b><span>${g.length} ${g.length === 1 ? 'partij' : 'partijen'}</span></li>`);
+    out.push(`<li class="sr-g sp-g">${icon('layers')} <b>Partijen</b><span>${g.length}</span></li>`);
     out.push(...g.map(r => line(r, r.stem_label || 'Stem')));
   }
-  out.push(`<li class="sp-more"><button class="sm" data-tadd="stem" data-tip="${esc(KIND_TIP.stem)}">${icon('layers')} Stemmen toevoegen</button><button class="sm" data-tadd="home" data-tip="${esc(KIND_TIP.home)}">${icon('mic')} Thuisopname toevoegen</button></li>`);
-  return `<section class="sporen" aria-label="Sporen"><p class="srh small"><span class="srh-n">${icon('layers')} Sporen</span><span>origineel, instrumentaal, karaoke en stemmen</span></p><ol class="rsong sp-l">${out.join('')}</ol></section>`;
+  out.push(`<li class="sp-more"><button class="sm" data-tadd="stem" data-tip="${esc(KIND_TIP.stem)}">${icon('layers')} Partijen toevoegen</button><button class="sm" data-tadd="home" data-tip="${esc(KIND_TIP.home)}">${icon('mic')} Thuisopname toevoegen</button></li>`);
+  return `<section class="sporen" aria-label="Sporen"><p class="srh small"><span class="srh-n">${icon('layers')} Sporen</span><span>origineel, instrumentaal, karaoke en partijen</span></p><ol class="rsong sp-l">${out.join('')}</ol></section>`;
 }
 
 export const TRACKS_CSS = `
