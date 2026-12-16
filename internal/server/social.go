@@ -243,6 +243,12 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		"profile":  map[string]any{"name": m.DisplayName, "band": m.Workspace.Name, "tier": tier},
 		"can_play": (e.Kind == "jam" || e.Kind == "open") && store.Full(tier),
 	}
+	if v.acting {
+		// Openbaar (the public agenda): offered when the server and the band's
+		// plan allow it; page_gig: a gig already Openbaar on the band page.
+		out["public_agenda"] = s.publicAgendaOn(r) && s.st.MayPublic(ctx, e.Band)
+		out["page_gig"] = s.st.PublicPageGig(ctx, e.Band, e.ID)
+	}
 	if v.host {
 		var slug string
 		s.st.DB.QueryRowContext(ctx, `SELECT coalesce(slug, '') FROM workspaces WHERE id = ?`, e.Band).Scan(&slug)
@@ -361,6 +367,9 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Address = cleanName(in.Address, 200)
+	if !s.publicAgendaOn(r) || !s.st.MayPublic(r.Context(), v.e.Band) {
+		in.Public = nil // not offered: keep what was stored (it is not listed anyway)
+	}
 	var okText bool
 	if in.Blurb, okText = cleanText(in.Blurb, 1000); !okText && in.Blurb != "" {
 		writeErr(w, http.StatusBadRequest, "text too long")

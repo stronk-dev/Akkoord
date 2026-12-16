@@ -15,7 +15,7 @@ import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
-interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean }
+interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean }
 interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
 interface Overview { config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
@@ -256,8 +256,9 @@ function drawTab() {
     case 'beleid': return drawPolicies(body);
     case 'server': {
       // The broadcast and Over deze server (about.ts), then the server's health (data rights).
-      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admHealthBox"></div>';
+      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><div id="admHealthBox"></div>';
       drawPush($('admPushBox'));
+      drawPublicAgenda($('admAgendaBox'));
       return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox'))]);
     }
     case 'logboek': return drawLog(body);
@@ -683,6 +684,22 @@ function drawPush(box: HTMLElement) {
     try {
       if (saved(await adm('PUT', '/api/admin/push', { on: t.checked }), t.checked ? 'Web Push staat aan.' : 'Web Push staat uit.')) { c.push = t.checked; t.closest('form')!.classList.toggle('on', !c.push) }
       else t.checked = c.push;
+    } finally { t.disabled = false }
+  };
+}
+
+// ---------- the public agenda (publicagenda.go) ----------
+function drawPublicAgenda(box: HTMLElement) {
+  const c = ov!.config;
+  box.innerHTML = `<section><h3>${icon('calendar')} Openbare agenda</h3>
+    <form class="admcard form${c.public_agenda ? '' : ' on'}" id="admAgenda"><label class="admswitch"><input type="checkbox" name="agenda"${c.public_agenda ? ' checked' : ''}> Openbare agenda aan</label>
+    <p class="small">Bands kunnen een bevestigd evenement op de scene <b>Openbaar</b> maken: dan staat het op <a href="/uitagenda" target="_blank" rel="noopener">/uitagenda</a> en in de iCal- en RSS-feeds, ook voor mensen zonder account. Soort, band, dag, regio en tekst; nooit het adres of wie er komen. Uit: die pagina en feeds geven 404 en bands zien het vinkje niet. Ook met <code>akkoord admin set public_agenda off</code>.</p></form></section>`;
+  const t = box.querySelector<HTMLInputElement>('[name=agenda]')!;
+  t.onchange = async () => {
+    t.disabled = true;
+    try {
+      if (saved(await adm('PUT', '/api/admin/public-agenda', { on: t.checked }), t.checked ? 'De openbare agenda staat aan.' : 'De openbare agenda staat uit.')) { c.public_agenda = t.checked; t.closest('form')!.classList.toggle('on', !c.public_agenda) }
+      else t.checked = c.public_agenda;
     } finally { t.disabled = false }
   };
 }

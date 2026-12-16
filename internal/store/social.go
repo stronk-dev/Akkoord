@@ -121,22 +121,23 @@ type SceneEvent struct {
 	Rules       string `json:"rules"`
 	ShareLyrics bool   `json:"share_lyrics"`
 	VotesLocked bool   `json:"votes_locked"`
-	SharedAt    int64  `json:"-"` // social_events.created_at (the digest)
-	HostAccount int64  `json:"-"` // the account behind the member who planned it (mayReach)
+	Public      bool   `json:"public"` // Openbaar: on the public agenda (stored; listed only while hub, see PublicEvents)
+	SharedAt    int64  `json:"-"`      // social_events.created_at (the digest)
+	HostAccount int64  `json:"-"`      // the account behind the member who planned it (mayReach)
 }
 
 const sceneCols = `e.id, e.workspace_id, w.name, e.day, e.part, coalesce(e.start, ''), e.kind, e.state,
 	coalesce(se.visibility, 'band'), coalesce(se.hub_kind, CASE e.kind WHEN 'optreden' THEN 'gig' ELSE 'open' END),
 	coalesce(se.region, ''), coalesce(se.address, ''), coalesce(se.blurb, ''), coalesce(se.approval, 0), coalesce(se.guest_cap, 0),
 	coalesce(se.play_cap, 0), coalesce(se.rules, ''), coalesce(se.share_lyrics, 0), coalesce(se.votes_locked, 0), coalesce(se.created_at, 0),
-	coalesce(cm.account_id, 0)`
+	coalesce(cm.account_id, 0), coalesce(se.public, 0)`
 const sceneFrom = ` FROM events e JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
 	LEFT JOIN members cm ON cm.id = e.created_by`
 
 func scanScene(sc interface{ Scan(...any) error }) (SceneEvent, error) {
 	var e SceneEvent
 	err := sc.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount)
+		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public)
 	e.Effective = EffectiveVisibility(e.Visibility, e.State)
 	return e, err
 }
@@ -186,6 +187,7 @@ type SceneSettings struct {
 	ShareLyrics bool           `json:"share_lyrics"`
 	VotesLocked bool           `json:"votes_locked"`
 	Instruments map[string]int `json:"instruments"` // jam: places per instrument (0 = no cap); nil = keep
+	Public      *bool          `json:"public"`      // Openbaar on the public agenda; nil = keep. Only with hub: anything else clears it
 }
 
 // SetScene saves an event's scene side (the host band; checked by the caller).
@@ -200,6 +202,11 @@ func (s *Store) SetScene(ctx context.Context, ws, id int64, in SceneSettings) (S
 	if in.Visibility == VisHub && e.State != "bevestigd" {
 		return e, ErrHubState
 	}
+	public := e.Public
+	if in.Public != nil {
+		public = *in.Public
+	}
+	public = public && in.Visibility == VisHub
 	now := nowMS()
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -208,13 +215,13 @@ func (s *Store) SetScene(ctx context.Context, ws, id int64, in SceneSettings) (S
 	defer tx.Rollback()
 	// created_at: when it first went beyond the band (new in the weekly digest).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO social_events(event_id, workspace_id, visibility, hub_kind, region, address, blurb, approval,
-		guest_cap, play_cap, rules, share_lyrics, votes_locked, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		guest_cap, play_cap, rules, share_lyrics, votes_locked, public, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(event_id) DO UPDATE SET visibility = excluded.visibility, hub_kind = excluded.hub_kind, region = excluded.region,
 		address = excluded.address, blurb = excluded.blurb, approval = excluded.approval, guest_cap = excluded.guest_cap,
-		play_cap = excluded.play_cap, rules = excluded.rules, share_lyrics = excluded.share_lyrics, votes_locked = excluded.votes_locked,
+		play_cap = excluded.play_cap, rules = excluded.rules, share_lyrics = excluded.share_lyrics, votes_locked = excluded.votes_locked, public = excluded.public,
 		created_at = CASE WHEN social_events.visibility = 'band' AND excluded.visibility != 'band' THEN excluded.created_at ELSE social_events.created_at END,
 		updated_at = excluded.updated_at`,
-		id, ws, in.Visibility, in.Kind, in.Region, in.Address, in.Blurb, in.Approval, in.GuestCap, in.PlayCap, in.Rules, in.ShareLyrics, in.VotesLocked, now, now); err != nil {
+		id, ws, in.Visibility, in.Kind, in.Region, in.Address, in.Blurb, in.Approval, in.GuestCap, in.PlayCap, in.Rules, in.ShareLyrics, in.VotesLocked, public, now, now); err != nil {
 		return e, err
 	}
 	if in.Instruments != nil {
@@ -838,7 +845,7 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 		var a AgendaItem
 		var e SceneEvent
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount,
+			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public,
 			&a.Going, &a.Mine)
 		if err != nil {
 			return nil, err

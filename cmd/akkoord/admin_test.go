@@ -172,3 +172,35 @@ func TestAdminSetPush(t *testing.T) {
 		t.Fatal("push still off")
 	}
 }
+
+// set public_agenda off|on: the public agenda and its feeds, server-wide.
+func TestAdminSetPublicAgenda(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "t.db")
+	conn, err := db.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	run := func(args ...string) error { return admin(append(args, "-data", path)) }
+	if err := run("set", "public_agenda", "maybe"); err == nil {
+		t.Fatal("set public_agenda maybe accepted")
+	}
+	if err := run("set", "public_agenda", "off"); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := db.Open(ctx, path)
+	st := &store.Store{DB: c}
+	if !st.PublicAgendaOff(ctx) || st.Config(ctx).PublicAgenda {
+		t.Fatal("public agenda still on")
+	}
+	c.Close()
+	if err := run("set", "public_agenda", "on"); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = db.Open(ctx, path)
+	defer c.Close()
+	if (&store.Store{DB: c}).PublicAgendaOff(ctx) {
+		t.Fatal("public agenda still off")
+	}
+}
