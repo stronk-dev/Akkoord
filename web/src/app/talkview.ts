@@ -17,11 +17,11 @@ interface Chan extends ConvInfo { unread: number; last_at: number; people?: numb
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
-interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number }
+interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
 interface Notice { id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
 
-type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'home' };
+type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'band'; id: number } | { kind: 'home' };
 
 let route: Route = { kind: 'home' };
 let chans: Chan[] = [];
@@ -45,6 +45,7 @@ function parse(p: string): Route {
   if (/^\/overleg\/onderwerpen\/?$/.test(p)) return { kind: 'topics' };
   if ((m = /^\/overleg\/ruimte\/(\d+)\/?$/.exec(p))) return { kind: 'space', id: +m[1] };
   if (/^\/overleg\/banden\/?$/.test(p)) return { kind: 'bands' };
+  if ((m = /^\/overleg\/band\/(\d+)\/?$/.exec(p))) return { kind: 'band', id: +m[1] };
   if ((m = /^\/overleg\/nieuw(?:\/(\d+))?\/?$/.exec(p))) return { kind: 'new', space: m[1] ? +m[1] : 0 };
   return { kind: 'home' };
 }
@@ -119,6 +120,7 @@ export async function showTalk() {
     case 'topics': main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Onderwerpen en voorstellen</h2></header><section id="bTalk" class="tkpanel"></section>`; return bandTalk($('bTalk'));
     case 'space': return showSpace(main, route.id);
     case 'bands': return showBands(main);
+    case 'band': return showBandCard(main, route.id);
     case 'new': return showNew(main, route.space);
   }
 }
@@ -225,6 +227,28 @@ async function showBands(main: HTMLElement) {
       ${blocks.length ? `<h3>Geblokkeerd</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">Deblokkeren</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
   directorySettings($('tDirProfile'));
+}
+
+/** Another band's page: reached from "Bezet bij …" in the planner (a person
+ *  plays in both bands) or the directory. One click asks for a channel. */
+async function showBandCard(main: HTMLElement, id: number) {
+  const r = await api<Profile>('GET', `/api/directory/${id}`);
+  if (!r.ok) { main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a><h2>Band</h2></header><p class="tkpanel">Deze band bestaat niet (meer) of is niet voor jullie zichtbaar.</p>`; return }
+  const p = r.j;
+  document.title = `${p.name} · Akkoord`;
+  const act = p.state === 'connected' ? `<p>${icon('check')} Jullie zijn verbonden.${p.space ? ` <a class="btn sm" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de gedeelde ruimte</a>` : ''}</p>`
+    : p.state === 'sent' ? `<p class="small">${icon('send')} Kanaal aangevraagd. ${esc(p.name)} beslist.</p>`
+    : p.state === 'received' ? `<p><b>${esc(p.name)}</b> wil contact. <button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button> <button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">Afwijzen</button></p>`
+    : p.state === 'blocked' ? '<p class="small">Geblokkeerd. Deblokkeren kan onder Bands zoeken en verbinden.</p>'
+    : `<p><button class="pri" data-a="connect" data-band="${p.band}" id="tCardConnect">${icon('chat')} Kanaal aanvragen</button></p>
+       <p class="small">Na een ja van ${esc(p.name)} krijgen jullie samen een ruimte met een kanaal. Akkoord deelt daarbij niets vanzelf.</p>`;
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
+    <div class="tkpanel tkcard">
+      ${p.city || p.style ? `<p class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</p>` : ''}
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}
+      ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
+      ${act}
+    </div>`;
 }
 
 // ---------- events ----------

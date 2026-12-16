@@ -264,9 +264,9 @@ func TestTierRecordings(t *testing.T) {
 		t.Fatalf("aanhang sees %d recordings before any is marked", len(list))
 	}
 	want(t, g.do("GET", tp, nil, nil), 404)
-	want(t, v.do("PUT", tp+"/aanhang", map[string]bool{"on": true}, nil), 403) // not the uploader, not a lid
+	want(t, v.do("PUT", tp+"/aanhang", map[string]bool{"on": true}, nil), 403)       // not the uploader, not a lid
 	want(t, f.a.do("PUT", f.path+"/aanhang", map[string]bool{"on": true}, nil), 400) // a source, not a take
-	want(t, f.b.do("PUT", tp+"/aanhang", map[string]bool{"on": true}, nil), 200)  // a lid
+	want(t, f.b.do("PUT", tp+"/aanhang", map[string]bool{"on": true}, nil), 200)     // a lid
 	want(t, g.do("GET", "/api/recordings", nil, &list), 200)
 	if len(list) != 1 || list[0].ID != take.ID {
 		t.Fatalf("aanhang list = %+v", list)
