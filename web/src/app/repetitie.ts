@@ -1,3 +1,5 @@
+import { dayRecordings } from './recordings.ts';
+import { discuss } from './overleg.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { tier } from './core.ts';
 import { eventPath } from './destinations.ts';
@@ -200,11 +202,13 @@ function draw(force = true) {
   const keepAdd = keep('rAdd'), keepTopic = keep('rTopic');
   v.innerHTML = `<div class="rwrap">
     <div class="rhead"><button class="sm" data-a="back" aria-label="Terug naar de planner">${icon('back')}</button>
-      <div><h2>Repetitie</h2><div class="small">${eventLine(a.event)}${a.event.setlist ? ` · setlijst <a href="/setlijsten/${a.event.setlist}">${esc(a.event.setlist_name || 'setlijst')}</a>` : ''}</div></div></div>
+      <div><h2>Repetitie</h2><div class="small">${eventLine(a.event)}${a.event.setlist ? ` · setlijst <a href="/setlijsten/${a.event.setlist}?event=${a.event.id}">${esc(a.event.setlist_name || 'setlijst')}</a>` : ''}</div></div></div>
     <div class="jlinks"><a class="btn sm" href="/opnames?dag=${a.event.day}&event=${a.event.id}">${icon('upload')} Opname toevoegen</a>
+      <button class="sm" data-a="discuss">Overleg</button>
       ${a.event.setlist ? `<a class="btn sm" href="/oefenen?bron=setlist:${a.event.setlist}">Setlijst oefenen</a>` : ''}
     </div>
     ${a.event.note ? `<p class="small plnote">${esc(a.event.note)}</p>` : ''}
+    ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
     <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || '<li class="small pad">Nog niets op de agenda. Voeg hieronder liedjes of onderwerpen toe.</li>'}</ol>
     <p class="small">${a.items.length ? `${a.items.reduce((t, i) => t + (i.minutes ?? 0), 0)} min gepland · ` : ''}${a.rev ? `bijgewerkt door ${esc(a.updated_by || '?')}` : 'nog niet opgeslagen'}</p>
@@ -213,7 +217,9 @@ function draw(force = true) {
       <form id="rTopicF" class="row"><input id="rTopic" maxlength="200" placeholder="Onderwerp…" aria-label="Onderwerp" value="${esc(keepTopic)}"><button>${icon('plus')} Onderwerp</button></form>
     </div>
     ${summaryHtml()}
+    <section id="rehRecs"></section>
   </div>`;
+  void dayRecordings($('rehRecs'), a.event.day, a.event.id);
   if (refocus) v.querySelector<HTMLElement>(refocus)?.focus();
 }
 function drawResults() {
@@ -356,6 +362,7 @@ function onClick(e: MouseEvent) {
   const note = ag.notes.find(n => n.id === +(b.dataset.note ?? 0));
   const now = Date.now();
   switch (b.dataset.a) {
+    case 'discuss': void discuss('event', ag.event.id, 'Repetitie · ' + ag.event.day); break;
     case 'work': document.getElementById('rAdd')?.blur(); if (it?.song) void practiceLater(it.song,it.section); break;
     case 'assign': if (it?.song) void assignSong(it.song,title(it)); break;
     case 'done': if (it) { apply(setDone(id, !it.done, now)); if (!it.done) mascot('nod') } break;

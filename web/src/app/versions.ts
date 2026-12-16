@@ -19,6 +19,7 @@ export interface VerHost {
   cur(): { id: number; v?: number; rev: number } | null;
   open(id: number, v?: number): Promise<void>;
   flush(): Promise<boolean>;
+  history(): Promise<void>;
   songs(): { id: number; title: string; artist: string; updated_at: number; versions?: number }[];
   refresh(): Promise<void>;
 }
@@ -86,7 +87,8 @@ function versionMenu() {
   if (cur.old) items.push({ label: cur.name, icon: 'archive', hint: 'oude versie', on: true, run: () => {} });
   items.push('-');
   if (!cur.band) items.push({ label: 'Maak dit de bandversie', icon: 'check', run: () => void makeBand(cur.id) });
-  items.push({ label: 'Nieuwe versie…', icon: 'plus', run: () => void forkVersion() },
+  items.push({ label: 'Geschiedenis van deze versie', icon:'list', run: () => void host.history() },
+    { label: 'Nieuwe versie…', icon: 'plus', run: () => void forkVersion() },
     { label: 'Alle versies' + (oldVersions().length ? ` en oude versies (${oldVersions().length})` : ''), icon: 'layers', run: () => void versionsPanel() });
   menu($('sVer'), items, 'Versies');
 }

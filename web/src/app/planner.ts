@@ -1,3 +1,4 @@
+import { discuss } from './overleg.ts';
 import { eventPath } from './destinations.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green when every required role is
@@ -10,7 +11,7 @@ import { eventPath } from './destinations.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
+import { $, esc, api, app, tier, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -256,11 +257,12 @@ function partHtml(day: string, part: Part) {
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
       <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''}</div>
       <div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
-      ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
+      ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.kind === 'repetitie' ? agendaSlot(e.id) : ''}
-      <div class="row"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Scene</a>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
+      <div class="plactions"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button></div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
       ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}
       ${e.state !== 'geschrapt' ? costsSlot(e.id) : ''}
     </div>`).join('');
@@ -333,7 +335,7 @@ function nowHtml(d: string) {
   const evs = eventsOf(d).filter(e => e.state !== 'geschrapt' && isTonight(nightKey(e.day, e.part, e.id), new Date()));
   return evs.map(e => {
     const btn = shotButton(nightKey(e.day, e.part, e.id), true, 'pri');
-    return btn ? `<div class="plnow ev-${e.kind}" data-ev="${e.id}"><span class="grow"><b>${KIND_NL[e.kind]}${e.start ? ' ' + esc(e.start) : ''}</b> <span class="small">${e.part === 'middag' ? 'vanmiddag' : 'vanavond'}${e.place ? ' · ' + esc(e.place) : ''}</span></span>${btn}</div>` : '';
+    return `<div class="plnow ev-${e.kind}" data-ev="${e.id}"><span class="grow"><b>${KIND_NL[e.kind]}${e.start ? ' ' + esc(e.start) : ''}</b> <span class="small">${e.part === 'middag' ? 'vanmiddag' : 'vanavond'}${e.place ? ' · ' + esc(e.place) : ''}</span></span><a href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1" class="btn sm">${icon('mic')} Opnemen</a>${btn}</div>`;
   }).join('');
 }
 // Keep the event and all dependent rows intact until the grace period expires.
@@ -537,6 +539,7 @@ function dayClick(e: MouseEvent) {
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
     case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;
     case 'cancel': editing = null; drawDay(); break;
+    case 'discuss': if (ev) void discuss('event', ev.id, ev.kind + ' · ' + ev.day); break;
     case 'played': if (ev) markPlayed({ event: ev }); break;
     case 'sheet': if (ev) openDaySheet(ev); break;
     case 'state': if (ev) { const to = b.dataset.to as EvState; if (to === 'geschrapt') arm(b, 'Echt schrappen?', () => moveEvent(ev, to)); else moveEvent(ev, to) } break;

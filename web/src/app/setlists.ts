@@ -1,3 +1,5 @@
+import { shareCard } from './spaceshare.ts';
+import { discuss } from './overleg.ts';
 import { batch } from './batch.ts';
 // Setlijsten: ordered songs and breaks for a gig or rehearsal. Each item can
 // be transposed or capo'd for this gig only; the song itself never changes.
@@ -11,7 +13,7 @@ import { listenSongs } from './recordings.ts';
 import { transposeKey } from '../song/chord.ts';
 import { parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
-import { markPlayed, suggestFill, factsOfBody } from './played.ts';
+import { markPlayed, suggestFill, factsOfBody, today, type EventLike } from './played.ts';
 import { transitions } from './sethints.ts';
 import type { Candidate } from './sethints.ts';
 
@@ -152,6 +154,9 @@ function drawMain() {
   }
   const c = cur;
   let n = 0;
+  const fromEvent = Number(new URLSearchParams(location.search).get('event'));
+  const logNow = !!app.me && (fromEvent > 0 || !!c.date && c.date <= today());
+  const logButton = `<button data-a="played" data-tip="Vastleggen wat jullie echt speelden">${icon('check')} Gespeeld</button>`;
   const total = c.items.reduce((a, it) => a + duration(it.song), 0), known = c.items.filter(it => it.song && duration(it.song)).length, count = c.items.filter(i => i.song).length;
   m.innerHTML = `
     ${conflict ? `<div class="banner"><span>Iemand anders heeft deze setlijst intussen aangepast.</span><span class="row"><button data-a="theirs">Hun versie laden</button><button data-a="mine">Mijn versie erover</button></span></div>` : ''}
@@ -163,15 +168,24 @@ function drawMain() {
         <div class="lplay">
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
         ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} <span><span class="listen-label">Luisteren: </span>band-takes</span></button>` : ''}
+        ${logNow ? logButton : ''}
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
         </div>
       </div>
       <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
-        <button data-a="played" data-tip="Na het optreden of de repetitie: vastleggen wat jullie echt speelden (datum, plaats, overgeslagen en extra liedjes)">${icon('check')} Gespeeld</button>
+        ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button><button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
+        ${logNow ? '' : logButton}
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
       </div>
+      ${count > 1 && known ? `<div class="setTimes" role="group" aria-label="Spring naar een nummer op de setlijst">${c.items.map((it,i)=>{
+        if (it.break) return '<span aria-hidden="true"></span>';
+        const sec = duration(it.song);
+        const length = sec ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2,'0') : 'duur onbekend';
+        const label = esc((songOf(it.song)?.title || 'Liedje') + ' · ' + length);
+        return `<button data-a="jump" data-pos="${i}" style="flex-grow:${sec || 0}" data-tip="${label}" aria-label="${label}">${sec ? length : '?'}</button>`;
+      }).join('')}</div>` : ''}
       <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span></p>
     </div>
     <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
@@ -301,6 +315,10 @@ function bind() {
     const b = t.closest<HTMLElement>('[data-a]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     const li = b.closest<HTMLElement>('[data-i]'), i = li ? +li.dataset.i! : -1, it = c.items[i];
     switch (b.dataset.a) {
+      case 'jump': {
+        const link = m.querySelector<HTMLAnchorElement>(`#lItems li[data-i="${b.dataset.pos}"] a.t`);
+        link?.focus({preventScroll:true}); link?.scrollIntoView({block:'center'}); break;
+      }
       case 'options': {
         const open = b.getAttribute('aria-expanded') !== 'true';
         b.setAttribute('aria-expanded', String(open));
@@ -319,7 +337,19 @@ function bind() {
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
       case 'play': { const before = c.items.slice(0, i).filter(x => !x.song || docs.has(x.song)).length; playSet(await entries(), before); break }
       case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es); break }
-      case 'played': markPlayed({ setlist: c }); break;
+      case 'space': void shareCard(b,'setlist',c.id,c.name); break;
+      case 'discuss': void discuss('setlist', c.id, c.name || 'Setlijst'); break;
+      case 'played': {
+        const id = Number(new URLSearchParams(location.search).get('event'));
+        let event: EventLike | undefined;
+        if (id > 0) {
+          const linked = await api<EventLike>('GET', '/api/planner/events/' + id);
+          if (!linked.ok || linked.j.setlist !== c.id) { toast('Deze afspraak hoort niet meer bij de setlijst of is niet bereikbaar.'); break }
+          event = linked.j;
+        }
+        if (cur === c) await markPlayed({setlist:c, event});
+        break;
+      }
       case 'train': nav(`/oefenen?bron=setlist:${c.id}`); break;
       case 'fill': {
         const onSet = c.items.flatMap(x => x.song ? [x.song] : []);
@@ -388,6 +418,11 @@ export async function showSets(id: number | null) {
   await refresh();
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else { drawList(); drawMain() }
+  if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
+    history.replaceState(null,'','/setlijsten/'+id);
+    if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();
+    document.querySelector<HTMLElement>('#lMain [data-a=space]')?.click();
+  }
 }
 export function initSets() {
   bind();

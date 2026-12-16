@@ -30,6 +30,7 @@ import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { initFollow, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
+import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord } from '../song/chord.ts';
@@ -171,6 +172,7 @@ export function initSongs() {
   initVersions({
     cur: () => (cur?.kind === 'band' ? cur : null),
     open: (id, v) => openBand(id, true, v),
+    history: historyPanel,
     flush,
     songs: () => band,
     refresh: refreshList,
@@ -692,7 +694,12 @@ export async function openBand(id: number, push = true, v?: number) {
   setText(r.j.body);
   src().setSelectionRange(0,0);
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
-  if (push) history.pushState(null, '', url); else if (location.pathname.endsWith(`/liedjes/${id}`) && location.search !== (v ? `?versie=${v}` : '')) history.replaceState(null, '', url);
+  if (push) history.pushState(null, '', url);
+  else if (location.pathname.endsWith(`/liedjes/${id}`)) {
+    const current = new URL(location.href);
+    if (v) current.searchParams.set('versie', String(v)); else current.searchParams.delete('versie');
+    if (current.href !== location.href) history.replaceState(null,'',current);
+  }
   const d = load<Draft | null>(LS_DRAFT() + (v || id), null);
   if (d && d.body !== r.j.body) {
     src().value = d.body; dirty = true; rerender();
@@ -1320,20 +1327,21 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 }
 
 function infoPanel() {
-  const b = inspector('Meer');
+  const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}
-    ${isBand ? `<h3>Versies</h3><div class="row"><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
+  b.innerHTML = `<div class="row">${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+    ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
     <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a style="display:inline-block;line-height:24px" href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
-    <h3>Delen</h3>
+    <h3>Delen en exporteren</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
     ${isBand && cur?.kind === 'band' ? (i => originLine(i?.origin, i?.origin_at))(band.find(x => x.id === (cur as { id: number }).id)) : ''}
     ${isBand && copyTargets().length ? `<div class="row">${copyTargets().map(o => `<button data-a="copyto" data-to="${esc(o.slug)}">${icon('copy')} Kopie naar ${esc(o.name)}</button>`).join('')}</div><p class="small">Een eigen kopie voor die band, met eigen geschiedenis. Wijzigingen hier gaan niet mee.</p>` : ''}
+    ${isBand ? `<div class="row"><button data-a="space">${icon('space')} Bandversie met andere band delen…</button></div>` : ''}
     ${chordProButtons()}
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
@@ -1356,6 +1364,7 @@ function infoPanel() {
     if (t.dataset.a === 'merge' && cur.kind === 'band') { closeInspector(); void pickMerge(cur.id); return }
     if (t.dataset.a === 'copyto' && cur.kind === 'band') { const it = copyItems(cur.id).find((_, i) => copyTargets()[i].slug === t.dataset.to); if (it && it !== '-' && it.run) it.run(); return }
     if (chordProAction(t.dataset.a, src().value, create)) return;
+    if (t.dataset.a === 'space' && cur.kind === 'band') { void shareCard(t,'song',cur.id,song.title); return }
     if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value, cur.v); return }
     if (t.dataset.a === 'toband' && cur.kind === 'local') {
       const lid = cur.lid, ls = local.find(x => x.lid === lid);
@@ -1833,7 +1842,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
     { label: 'Liedtekst zoeken', icon: 'search', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) startImport(true,undefined,undefined,true) }) },
-    { label: 'Oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
+    { label: 'Grepen oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
     { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
     ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', run: () => assignSong(id, band.find(s => s.id === id)?.title || 'Liedje') }] : []),
     { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id) },
@@ -1949,6 +1958,14 @@ function bind() {
   alignBtn.onmousedown = e => e.preventDefault();
   alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
   $('edFollow').after(alignBtn);
+  const lookup = document.createElement('button');
+  lookup.id = 'edLookup';
+  lookup.innerHTML = `${icon('search')} Liedtekst`;
+  lookup.dataset.tip = 'Liedtekst zoeken voor dit nummer en eerst bekijken met je akkoorden';
+  lookup.onclick = () => { if (app.me) startImport(true,undefined,undefined,true) };
+  const showLookup = () => { lookup.hidden = !app.me };
+  on('me',showLookup); showLookup();
+  alignBtn.after(lookup);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
   const toolbars = [$('sActions'), $('pOptions'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {
@@ -2267,12 +2284,17 @@ export async function showSongs(id: number | null) {
   await refreshList();
   drawList();
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
-  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (v && cur.v !== v)) await openBand(id, false, v); else showSong(true) }
+  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v); else showSong(true) }
   else if (!cur) await openFirst();
   else showSong(false);
   rerender();
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
   drawCoEdit();
+  if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
+    history.replaceState(null,'','/liedjes/'+id);
+    infoPanel();
+    document.querySelector<HTMLElement>('#inspB [data-a=space]')?.click();
+  }
 }
 
 /** For other views ("toevoegen aan liedje"): band songs list. */

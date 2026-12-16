@@ -409,3 +409,4 @@ web/src/app/regionmap.ts journeys prikbord
 web/src/app/regionpoints.ts journeys
 web/src/app/regionpoints.test.ts NONE
 web/src/app/netherlands.ts journeys
+web/src/app/spaceshare.ts journeys recordings

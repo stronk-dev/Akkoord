@@ -42,9 +42,38 @@ export function pagePath(path: string): string {
   if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path) || SERVER_PAGE.test(path)) return path;
   return '/b/' + bandSlug + (path === '/' ? '' : path);
 }
+// The reader, directories and panels scroll independently. Store only offsets
+// in memory, keyed by an opaque history entry (including Back then Forward).
+const scrollAreas = ['.view.active', '.slist', '#sList', '#lList', '.setl', '.tkpanel', '.tkside',
+  '.tkmain', '.scpage', '#rLib', '#rList', '.recm', '.bmain', '.ikmain', '.plwrap', '.rwrap'];
+const offsets = new Map<number, number[]>();
+let entry = 1, sequence = 1;
+history.replaceState({...history.state, akEntry:entry}, '');
+function rememberScroll() {
+  const view = document.querySelector<HTMLElement>('.view.active');
+  if (!view) return;
+  offsets.set(entry, scrollAreas.map((sel,i) => (i ? view.querySelector(sel) : view)?.scrollTop ?? 0));
+  if (offsets.size > 80) offsets.delete(offsets.keys().next().value!);
+}
+export function returning() {
+  rememberScroll();
+  entry = history.state?.akEntry ?? ++sequence;
+  const old = offsets.get(entry), id = entry;
+  return () => {
+    const view = document.querySelector<HTMLElement>('.view.active');
+    if (!view || entry !== id || !old || location.hash) return;
+    scrollAreas.forEach((sel,i) => {
+      const area = i ? view.querySelector<HTMLElement>(sel) : view;
+      if (area) area.scrollTop = old[i];
+    });
+  };
+}
 for (const k of ['pushState', 'replaceState'] as const) {
   const orig = history[k].bind(history);
-  history[k] = (data: unknown, unused: string, url?: string | URL | null) => orig(data, unused, typeof url === 'string' ? pagePath(url) : url);
+  history[k] = (data: unknown, unused: string, url?: string | URL | null) => {
+    if (k === 'pushState') { rememberScroll(); entry = ++sequence }
+    orig({...data as object, akEntry:entry}, unused, typeof url === 'string' ? pagePath(url) : url);
+  };
 }
 {
   const orig = window.fetch.bind(window);

@@ -1,4 +1,5 @@
 import { loadRegions } from './regions.ts';
+import { pendingShare } from './spaceshare.ts';
 import { viewSwitch } from './regionmap.ts';
 import { noticePath } from './destinations.ts';
 import { batch } from './batch.ts';
@@ -190,7 +191,7 @@ export async function showTalk() {
   switch (route.kind) {
     case 'inbox': return showInbox(main);
     case 'conv': return showConv(main, route.id);
-    case 'topics': main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Onderwerpen en voorstellen</h2></header><section id="bTalk" class="tkpanel"></section>`; return bandTalk($('bTalk'));
+    case 'topics': return showTopics(main);
     case 'space': return showSpace(main, route.id);
     case 'new': return showNew(main, route.space);
     case 'newspace': return showNewSpace(main);
@@ -251,6 +252,12 @@ async function showInbox(main: HTMLElement) {
   draw();
 }
 
+async function showTopics(main: HTMLElement) {
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Onderwerpen en voorstellen</h2></header><section id="bTalk" class="tkpanel"></section>`; await bandTalk($('bTalk'));
+  const id = Number(new URLSearchParams(location.search).get('onderwerp'));
+  if (id > 0 && route.kind === 'topics' && here().startsWith('/overleg/onderwerpen')) await openThread(id);
+}
+
 // ---------- one channel ----------
 async function showConv(main: HTMLElement, id: number) {
   let c = [...chans, ...Object.values(spaceChans).flat(), ...directs].find(x => x.id === id);
@@ -259,9 +266,15 @@ async function showConv(main: HTMLElement, id: number) {
     // subject thread in the inspector; a shared item's discussion shows here.
     const r = await api<{ conv: Chan }>('GET', `/api/convs/${id}`);
     if (!r.ok) { main.innerHTML = '<p>Dit gesprek bestaat niet (meer) of is niet voor jou.</p>'; return }
-    if (r.j.conv.recording) { go(`/opnames/${r.j.conv.recording}`); return }
+    if (r.j.conv.recording) { history.replaceState(null, '', `/opnames/${r.j.conv.recording}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
     if (r.j.conv.plein) { history.replaceState(null, '', `/overleg/plein/${r.j.conv.plein}${location.hash}`); route = { kind: 'plein', id: r.j.conv.plein }; drawSide(); return showPlein(main, r.j.conv.plein, drawSide) }
-    if (r.j.conv.scope !== 'space' && r.j.conv.scope !== 'direct') { go('/overleg/onderwerpen'); openThread(id); return }
+    if (r.j.conv.scope !== 'space' && r.j.conv.scope !== 'direct') {
+      if (route.kind !== 'conv' || route.id !== id || !main.isConnected) return;
+      history.replaceState(null, '', '/overleg/onderwerpen?onderwerp=' + id + location.hash);
+      route = {kind:'topics'};
+      drawSide();
+      return showTopics(main);
+    }
     c = r.j.conv;
   }
   if (c.scope === 'direct') return showDirect(main, c);
@@ -322,7 +335,7 @@ async function showSpace(main: HTMLElement, id: number) {
       <button class="sm" data-a="srename" data-id="${id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
       <button class="sm" data-a="leave" data-id="${id}" aria-label="Verlaten">${icon('leave')}<span class="lbl"> Verlaten</span></button></span></header>
     <div class="tkpanel">
-      ${returnTake()}
+      ${pendingShare().html}
       <p class="small">Een ruimte deelt alleen wat iemand er plaatst. Een liedje gaat zonder tekst (scat) mee, een afspraak alleen met datum, tijd en plek, een opname alleen om te beluisteren.</p>
       <h3>Bands</h3><ul class="tkcards">${sp.bands.map(b => `<li><span class="grow"><b>${esc(b.name)}</b> ${badgePills(b.badges)} <span class="small">${b.accepted_by ? `geaccepteerd door ${esc(b.accepted_by)}` : 'begonnen'}, ${esc(ago(Date.now() - b.joined_at))}</span></span><span class="acts">${b.mine ? '<span class="small">jouw band</span>' : `<button class="sm" data-a="block" data-band="${b.id}" data-name="${esc(b.name)}">${icon('block')} Blokkeren</button>`}</span></li>`).join('')}</ul>
       <div id="tInvite"></div>
@@ -355,13 +368,8 @@ let dirSort = true, dirBadge = '';
 /** "Nieuwe ruimte met een andere band": pick the band from the band gids
  *  (one contact request; after their yes you share a space), or, for a band
  *  that is not listed, make the space and send a one-time invite link. */
-function returnTake() {
-  const take = Number(new URLSearchParams(location.search).get('take'));
-  return Number.isSafeInteger(take) && take>0 ? `<div class="jcard"><b>Verder met je take</b><span class="small">Er is nog niets gedeeld. Kies na het verbinden zelf het kanaal en bevestig het delen.</span><a href="/opnames/${take}?delen=1">Terug naar de take</a></div>` : '';
-}
 function spaceAfterCreation(id:number) {
-  const take = Number(new URLSearchParams(location.search).get('take'));
-  go('/overleg/ruimte/'+id+(Number.isSafeInteger(take) && take>0 ? '?take='+take : ''));
+  go('/overleg/ruimte/'+id+pendingShare().query);
 }
 async function showNewSpace(main: HTMLElement) {
   document.title = 'Nieuwe ruimte · Akkoord';
@@ -374,7 +382,7 @@ async function showNewSpace(main: HTMLElement) {
     : `<button class="sm pri" data-a="connect" data-band="${p.band}">${icon('share')} Ruimte vragen</button>`;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a><h2 class="tkh">${icon('space')}Nieuwe ruimte</h2></header>
     <div class="tkpanel" id="tNewSp">
-      ${returnTake()}
+      ${pendingShare().html}
       ${incoming.length ? `<h3>Verzoeken aan jullie</h3><ul class="tkcards">${incoming.map(x => `<li><span class="grow"><b>${esc(x.from_name)}</b> wil een ruimte (${esc(x.by)})${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span><span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span></li>`).join('')}</ul>` : ''}
       <h3>Met welke band?</h3>
       <p class="small">Bands op deze server uit de bandgids. Zij krijgen één verzoek; na hun ja hebben jullie samen een ruimte met een kanaal. Akkoord deelt niets vanzelf.</p>
