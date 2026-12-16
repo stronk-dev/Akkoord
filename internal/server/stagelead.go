@@ -41,10 +41,11 @@ type stageAction struct {
 	stagePoint
 }
 
-// The global counter keeps a late stop from ending a replacement session.
+// Monotonic time-based sequences fence late stops without exposing a
+// count of activity in other bands. Unix microseconds fit JS integers.
 // Followers resync on reconnect and periodically, also after a dropped cue.
-func (h *hub) lead(k stageKey, rev, member int64, client string, a stageAction, now time.Time) (stageCue, bool) {
-	l := &h.stage
+func (s *server) lead(k stageKey, rev, member int64, client string, a stageAction, now time.Time) (stageCue, bool) {
+	l := &s.stage
 	l.Lock()
 	defer l.Unlock()
 	if l.leases == nil {
@@ -53,14 +54,14 @@ func (h *hub) lead(k stageKey, rev, member int64, client string, a stageAction, 
 	for key, v := range l.leases {
 		if !now.Before(v.until) || (key == k && v.cue.Rev != rev) {
 			delete(l.leases, key)
-			l.seq++
-			h.stageSignal(key, stageCue{Set: key.set, Seq: l.seq})
+			l.seq = max(l.seq+1, now.UnixMicro())
+			s.stageSignal(key, stageCue{Set: key.set, Seq: l.seq})
 		}
 	}
 	old, exists := l.leases[k]
 	cue := old.cue
 	if !exists {
-		cue = stageCue{Set: k.set, Rev: rev, Seq: l.seq}
+		cue = stageCue{Set: k.set, Rev: rev, Seq: max(l.seq, now.UnixMicro())}
 	}
 	if a.Action == "" {
 		return cue, true
@@ -89,7 +90,7 @@ func (h *hub) lead(k stageKey, rev, member int64, client string, a stageAction, 
 	default:
 		return cue, false
 	}
-	l.seq++
+	l.seq = max(l.seq+1, now.UnixMicro())
 	cue = stageCue{Set: k.set, Rev: rev, Seq: l.seq}
 	if a.Action == "stop" {
 		delete(l.leases, k)
@@ -98,13 +99,13 @@ func (h *hub) lead(k stageKey, rev, member int64, client string, a stageAction, 
 		cue.stagePoint = a.stagePoint
 		l.leases[k] = stageLease{cue, client, now.Add(time.Minute)}
 	}
-	h.stageSignal(k, cue)
+	s.stageSignal(k, cue)
 	return cue, true
 }
 
-func (h *hub) stageSignal(k stageKey, c stageCue) {
+func (s *server) stageSignal(k stageKey, c stageCue) {
 	data, _ := json.Marshal(c)
-	h.publish(k.band, liveEvent{Type: "stage", Data: data})
+	s.hub.publish(k.band, liveEvent{Type: "stage", Data: data})
 }
 
 func (s *server) stagePosition(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +134,7 @@ func (s *server) stagePosition(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cue, ok := s.hub.lead(stageKey{m.Workspace.ID, id}, sl.Rev, m.ID, clientID(r), a, time.Now())
+	cue, ok := s.lead(stageKey{m.Workspace.ID, id}, sl.Rev, m.ID, clientID(r), a, time.Now())
 	if !ok {
 		writeJSON(w, 409, cue)
 		return

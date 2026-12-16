@@ -9,11 +9,11 @@ import (
 )
 
 func TestSetLeadership(t *testing.T) {
-	h := newHub()
+	s := &server{hub: newHub()}
 	k := stageKey{7, 9}
 	now := time.Now()
 	step := func(who int64, client, action string, base int64, good bool) stageCue {
-		c, ok := h.lead(k, 3, who, client, stageAction{Action: action, Rev: 3, Base: base}, now)
+		c, ok := s.lead(k, 3, who, client, stageAction{Action: action, Rev: 3, Base: base}, now)
 		if ok != good {
 			t.Fatalf("%s by %d: %+v ok=%v", action, who, c, ok)
 		}
@@ -22,6 +22,13 @@ func TestSetLeadership(t *testing.T) {
 	first := step(1, "a", "lead", 0, true)
 	step(1, "second-device", "beat", first.Seq, false)
 	step(2, "b", "lead", 0, false)
+	other, ok := s.lead(stageKey{8, k.set}, 3, 5, "other", stageAction{Action: "lead", Rev: 3}, now)
+	if !ok || other.Leader != 5 || step(1, "a", "", 0, true).Leader != 1 {
+		t.Fatal("bands must have independent sessions")
+	}
+	if v, ok := s.lead(stageKey{8, k.set}, 4, 5, "other", stageAction{Action: "beat", Rev: 3, Base: other.Seq}, now); ok || v.Leader != 0 {
+		t.Fatal("old position survived a setlist revision")
+	}
 	step(2, "b", "take", 0, false)
 	next := step(2, "b", "take", first.Seq, true)
 	step(1, "a", "stop", first.Seq, false)
