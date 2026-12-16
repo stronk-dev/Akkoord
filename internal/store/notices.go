@@ -34,6 +34,7 @@ type Notice struct {
 	Connection int64    `json:"connection,omitempty"`
 	State      string   `json:"state,omitempty"`      // a connection's state
 	Batch      int64    `json:"batch,omitempty"`      // takes: the publish batch
+	Expense    int64    `json:"expense,omitempty"`    // personal balance, only for participants
 	Count      int      `json:"count,omitempty"`      // takes: how many takes the viewer sees in it
 	Recording  int64    `json:"recording,omitempty"`  // comment: the take; takes: its first take
 	RecName    string   `json:"rec_name,omitempty"`   // comment: the take's name; takes: what the batch was (setlist, event or day)

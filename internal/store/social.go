@@ -946,6 +946,9 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			return nil, err
 		}
 		n.ID = -n.ID
+		if n.Kind == "wbw" && n.What == "expense" {
+			n.Expense, n.Count = int64(n.Count), 0
+		}
 		b := BandNotice{}
 		if n.Kind == "inval" { // invaller.go: what is "ask:bas"; a Kan goes to the asking band's planner
 			n.What, n.Instrument, _ = strings.Cut(n.What, ":")

@@ -13,20 +13,20 @@ export interface Commitment {
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;
   if (e.source === 'invaller') return '/ik/muzikantkaart?vraag=' + e.request;
-  return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda' : eventPath(e.day, e.id));
+  return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : eventPath(e.day, e.id));
 }
 export const commitmentLabel = (e: Commitment) => e.source === 'scene'
   ? ({jam: 'Open jam', open: 'Open repetitie', gig: 'Optreden'} as Record<string,string>)[e.kind] || e.kind
   : e.source === 'invaller' ? 'Invallen · ' + e.kind : e.kind;
 
 interface Destination {
-  kind: string; event?: number; day?: string; request?: number; what?: string; post?: number;
+  kind: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
   one_lid?: boolean; space?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
 }
 export function noticePath(n: Destination): string {
   const request = n.request ? '?vraag=' + n.request : '';
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/ik/muzikantkaart' + request;
-  if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat';
+  if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   if (n.kind === 'event') return eventPath(n.day, n.event);

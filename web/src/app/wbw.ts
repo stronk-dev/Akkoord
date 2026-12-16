@@ -79,6 +79,7 @@ function drawSlot(el: HTMLElement, id: number) {
   const h = el.dataset.h === 'h3' ? 'h3' : 'h4';
   el.innerHTML = `<${h}>${icon('euro')} Kosten <span class="small">Wie betaalde wat</span></${h}>
     ${p.expenses.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}</ul>` : '<p class="small wbwnone">Nog niets. Betaalde iemand iets voor anderen, zoals pizza of de zaal? Zet het hier.</p>'}
+    ${p.pot_band && !st.form ? '<p class="small">Deel de rekening met mensen, of kies bij Uitgave voor de bandpot.</p>' : ''}
     ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} Uitgave</button><a class="btn sm" href="/ik/wiebetaaldwat">${icon('euro')} Mijn saldo</a></div>`}`;
   if (st.form) syncForm(el, p, st.form);
 }
@@ -285,6 +286,11 @@ export async function showWbw(el: HTMLElement) {
   if (!r.ok) { el.innerHTML = '<h2>Wie betaalde wat</h2><p class="small">Laden lukte niet.</p>'; return }
   ov = { ...r.j.overview, band: r.j.band, lid: r.j.lid };
   drawIk();
+  const id = Number(new URLSearchParams(location.search).get('uitgave'));
+  if (id > 0) {
+    const row = el.querySelector<HTMLElement>('#wbwList [data-x="'+id+'"]');
+    if (row) { row.tabIndex = -1; row.focus({preventScroll:true}); row.scrollIntoView({block:'center'}) }
+  }
 }
 
 function drawIk() {

@@ -93,6 +93,17 @@ func TestWieBetaaldeWat(t *testing.T) {
 	pizza := map[string]any{"description": "Pizza na de jam", "amount": 4800, "mode": "weights", "payer": S, "parts": parts(S, 4, K, 4, L, 2, J, 2)}
 	var x store.WbwExpense
 	want(t, sanne.do("POST", evURL+"/expenses", pizza, &x), 201)
+	var notices []store.BandNotice
+	want(t, kees.do("GET", "/api/notices", nil, &notices), 200)
+	foundExpense := false
+	for _, n := range notices {
+		if n.Kind == "scene-wbw" && n.Expense == x.ID {
+			foundExpense = alertOf(n).Path == "/ik/wiebetaaldwat?uitgave="+itoa(x.ID)
+		}
+	}
+	if !foundExpense {
+		t.Fatal("missing expense link for participant")
+	}
 	amt := map[int64]int64{}
 	for _, p := range x.Parts {
 		amt[p.Member] = p.Amount

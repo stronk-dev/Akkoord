@@ -138,7 +138,8 @@ function lookingAt(path: string) {
   if (document.hidden || !document.hasFocus()) return false;
   const m = /^\/b\/([a-z0-9-]+)(\/.*)$/.exec(path);
   if (m && band() && m[1] !== band()) return false;
-  return (m ? m[2] : path) === here();
+  const target = (m ? m[2] : path).split('#')[0];
+  return target === here() || target === here() + location.search;
 }
 
 /** Open an in-app path (a notification was tapped). */

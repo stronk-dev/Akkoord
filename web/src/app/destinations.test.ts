@@ -9,11 +9,13 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-inval',what:'kan',day:'2027-01-03',event:4,request:7}), '/planner/2027-01?event=4&vraag=7');
   assert.equal(noticePath({kind:'scene-inval',what:'ask',request:2}), '/ik/muzikantkaart?vraag=2');
   assert.equal(noticePath({kind:'event',day:'2027-01-02'}), '/planner/2027-01');
+  assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
   assert.equal(noticePath({kind:'reply',conv:1,message:3}), '/overleg/1#m3');
 });
 test('personal commitments do not take a guest to a private planner', () => {
   const e = {id:42,day:'2027-12-01',part:'avond',kind:'jam',band:'Jazz',slug:'jazz'};
   assert.equal(commitmentPath(e), '/b/jazz/planner/2027-12?event=42');
+  assert.equal(commitmentPath({...e, tier:'aanhang'}), '/b/jazz/agenda?event=42&dag=2027-12-01');
   assert.equal(commitmentPath({...e, source:'scene'}), '/scene/42');
   assert.equal(commitmentPath({...e, source:'invaller',request:9}), '/ik/muzikantkaart?vraag=9');
 });
