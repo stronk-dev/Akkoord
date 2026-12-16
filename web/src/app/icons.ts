@@ -89,6 +89,7 @@ const P: Record<string, string> = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>',
   space: '<circle cx="8" cy="12" r="5"/><circle cx="16" cy="12" r="5"/>',
+  euro: '<path d="M17 7.2A6.5 6.5 0 1 0 17 16.8"/><path d="M4 10.5h9M4 13.5h9"/>',
   card: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7 10h6M7 14h10"/>',
   share: '<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8l6.4-3.6M8.3 13.2l6.4 3.6"/>',
   block: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',

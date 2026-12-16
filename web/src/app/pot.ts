@@ -94,7 +94,7 @@ function draw() {
         <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} Verrekend</button>
         <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="Alle regels van ${year} voor een spreadsheet">${icon('download')} CSV ${year}</a></span>` : ''}
     </div>
-    <p class="small">Een kasboek, geen bank: Akkoord betaalt en int niets. Wat jullie contant of per bank regelen, zet je hier als <b>verrekend</b>.${p.limited ? ' Je ziet alleen de regels waarin jij staat.' : ''}</p>
+    <p class="small">Een kasboek, geen bank: Akkoord betaalt en int niets. Pizza of drankjes na een avond, betaald door één persoon voor wie er was (ook van andere banden)? Dat zet je bij de avond onder Kosten; je eigen stand staat in <a href="/ik/wiebetaaldwat">Ik → Wie betaalde wat</a>. Wat jullie contant of per bank regelen, zet je hier als <b>verrekend</b>.${p.limited ? ' Je ziet alleen de regels waarin jij staat.' : ''}</p>
     ${form ? `<div id="potFormBox">${formHtml(form.kind, form.entry)}</div>` : ''}
     ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>Voorstellen van gedeelde kosten</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
     <section class="potcard" id="potBal"><h4>${p.limited ? 'Jouw saldo' : 'Wie krijgt wat'}</h4>${balHtml(p)}</section>

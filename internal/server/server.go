@@ -249,6 +249,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
 	s.sceneRoutes(mux) // social events and open jams (social.go)
+	s.wbwRoutes(mux)   // Wie betaalde wat (wbw.go)
 	s.dataRoutes(mux)
 	go s.sweepReclaims()
 

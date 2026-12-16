@@ -56,7 +56,7 @@ async function route() {
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|instellingen|pot))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
-  else if ((m = /^\/ik(?:\/(instellingen|account|agenda|privacy|muzikantkaart))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
+  else if ((m = /^\/ik(?:\/(instellingen|account|agenda|privacy|muzikantkaart|wiebetaaldwat))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
   else if (/^\/afscheid\/?$/.test(p)) v = 'afscheid';
