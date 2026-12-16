@@ -72,7 +72,7 @@ Images are published for linux/amd64 and linux/arm64 on every release tag:
 | `ghcr.io/stronk-dev/akkoord:latest`, `:vYYYY.MM.DD` | Debian slim with ffmpeg (recording proxies, waveforms, renders, video thumbnails) |
 | `ghcr.io/stronk-dev/akkoord:slim`, `:vYYYY.MM.DD-slim` | Distroless, no ffmpeg, no shell. Everything still works; recordings are analysed in the browser |
 
-The same images are mirrored to Docker Hub. Both run as uid 65532, listen on port 8080, and keep their data in three volumes: `/data` (the database), `/recordings` and `/media`. Both have a `HEALTHCHECK` (`akkoord healthcheck`, which asks `/healthz`; no curl needed). To build one yourself: `docker build -t akkoord .` (with ffmpeg) or `docker build -t akkoord:slim --target slim .`; add `--build-arg VERSION=$(deploy/version.sh)` for the version `/healthz` shows.
+The same images are mirrored to Docker Hub as `cpnchad/akkoord`. Both run as uid 65532, listen on port 8080, and keep their data in three volumes: `/data` (the database), `/recordings` and `/media`. Both have a `HEALTHCHECK` (`akkoord healthcheck`, which asks `/healthz`; no curl needed). To build one yourself: `docker build -t akkoord .` (with ffmpeg) or `docker build -t akkoord:slim --target slim .`; add `--build-arg VERSION=$(deploy/version.sh)` for the version `/healthz` shows.
 
 #### First steps
 

@@ -11,7 +11,7 @@ A private collaboration tool for bands: chord sheets and voicings, songs with ly
 | `latest`, `vYYYY.MM.DD` | With ffmpeg: recording proxies, waveforms, renders and video thumbnails on the server. |
 | `slim`, `vYYYY.MM.DD-slim` | Distroless, no ffmpeg (recordings are then analysed in the browser). |
 
-Images are built for `linux/amd64` and `linux/arm64` from the tagged source by GitHub Actions. The same images are on `ghcr.io/stronk-dev/akkoord`.
+Images are built for `linux/amd64` and `linux/arm64` from the tagged source by GitHub Actions. The same images are on `ghcr.io/stronk-dev/akkoord` and `cpnchad/akkoord`.
 
 ## Quick start
 

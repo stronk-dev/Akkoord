@@ -19,8 +19,8 @@ on:
   workflow_dispatch:
 env:
   GHCR_IMAGE: ghcr.io/stronk-dev/akkoord
-  DOCKERHUB_IMAGE: docker.io/stronkdev/akkoord # placeholder: your Docker Hub namespace
-  DOCKERHUB_REPO: stronkdev/akkoord # the same, without docker.io/ (for the description step)
+  DOCKERHUB_IMAGE: docker.io/cpnchad/akkoord
+  DOCKERHUB_REPO: cpnchad/akkoord # the same, without docker.io/ (for the description step)
 permissions:
   contents: read
   packages: write
