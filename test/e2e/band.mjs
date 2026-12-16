@@ -113,7 +113,7 @@ try {
     await B.ev(`return document.getElementById('bGallery')?.textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
-  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&document.querySelectorAll('#bTabs a').length===3`), 'band: Profiel / Leden / Bandinstellingen tabs');
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='profiel,leden,leerlijst,afspraken,kroniek,instellingen'`), 'band: Profiel / Leden / Leerlijst / Afspraken / Kroniek / Bandinstellingen tabs');
   const [cx, cy] = await B.ev(`const c=[...document.querySelectorAll('#bGallery .mcard')].find(x=>x.textContent.includes('Anna'));c.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: cx, y: cy, button: 'right', buttons: 2, clickCount: 1 });
   items = await B.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);

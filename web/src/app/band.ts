@@ -1,7 +1,10 @@
-// Band: the band's own profile. Header (logo, name, bio) and three tabs:
+// Band: the band's own profile. Header (logo, name, bio) and the tabs:
 //   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts)
-//   /band/leden              Leden             members with roles, invite, approvals, remove
-//   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links
+//   /band/leden              Leden             members with roles, invite, approvals, remove; vertrek (lineup.ts)
+//   /band/leerlijst          Leerlijst         a newcomer's songs for the next gig (lineup.ts)
+//   /band/afspraken          Afspraken         Bandafspraken, accepted by the lids (lineup.ts)
+//   /band/kroniek            Kroniek           the band's timeline (lineup.ts)
+//   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links, export, rusten
 //   /band/pot                Pot               the band's money as a ledger (pot.ts; lid and invaller)
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
 // Slots for the band directory (city, style, "vindbaar in de bandgids") are
@@ -22,10 +25,12 @@ import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 import { showPot } from './pot.ts';
+import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number }
-export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot';
+export type BandTab = 'profiel' | 'leden' | 'leerlijst' | 'afspraken' | 'kroniek' | 'instellingen' | 'pot';
+const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', leerlijst: 'Leerlijst', afspraken: 'Bandafspraken', kroniek: 'Bandkroniek', instellingen: 'Bandinstellingen', pot: 'Pot' };
 
 let members: Member[] = [];
 let band: Band | null = null;
@@ -40,11 +45,22 @@ export async function showBand(t: BandTab | 'statistiek' | 'rechten' = 'profiel'
   if (t === 'rechten') { await showRights($('vBand')); return }
   hideStats($('vBand')); hideRights();
   tab = t;
-  document.title = (t === 'leden' ? 'Leden' : t === 'instellingen' ? 'Bandinstellingen' : t === 'pot' ? 'Pot' : 'Band') + ' · Akkoord';
+  document.title = TAB_TITLE[t] + ' · Akkoord';
   draw();
   if (t === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
   await load();
   if (t === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
+  await lineupPane();
+}
+
+/** The tabs drawn by lineup.ts: they load their own data when shown. */
+async function lineupPane() {
+  if (!app.me || !open()) return;
+  if (tab === 'leerlijst') await leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0));
+  if (tab === 'afspraken') await afsprakenPane($('bAgree'));
+  if (tab === 'kroniek') await kroniekPane($('bKron'));
+  if (tab === 'instellingen') await rustPane($('rustBox'));
+  if (tab === 'leden') await ledenExtras($('lnExtras'));
 }
 
 async function load() {
@@ -90,7 +106,7 @@ function memberRows(id: number) {
 function tierControl(m: Member) {
   const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
   const wait = asked && !asked.joining ? ` <span class="small" data-tip="Wacht op een tweede lid">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
-  if (tier() !== 'lid' || t === 'wacht') return tierPill(t, true) + wait;
+  if (tier() !== 'lid' || t === 'wacht' || t === 'oud-lid') return tierPill(t, true) + wait;
   return `<select data-tier-of="${m.id}" aria-label="Soort lid van ${esc(m.name)}" data-tip="${esc(TIER_HINT[t])}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
     `<option value="${x}"${x === t ? ' selected' : ''}>${TIER_NAME[x]}</option>`).join('')}</select>${wait}`;
 }
@@ -125,6 +141,9 @@ function header(me: NonNullable<typeof app.me>) {
     <nav class="tabs" id="bTabs" aria-label="Band">
       <a href="/band" data-tab="profiel">${icon('users')} Profiel</a>
       <a href="/band/leden" data-tab="leden">Leden<span class="tabn" id="bReqN" hidden></span></a>
+      <a href="/band/leerlijst" data-tab="leerlijst">${icon('list')} Leerlijst</a>
+      <a href="/band/afspraken" data-tab="afspraken">${icon('check')} Afspraken</a>
+      <a href="/band/kroniek" data-tab="kroniek">${icon('calendar')} Kroniek</a>
       ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">Pot</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen">${icon('sliders')} Bandinstellingen</a>
     </nav>`;
@@ -148,7 +167,8 @@ function profilePane(me: NonNullable<typeof app.me>) {
 }
 
 function ledenPane(me: NonNullable<typeof app.me>) {
-  return `<div id="requests" aria-live="polite" hidden></div>
+  return `<div id="lnExtras" class="lnextras" aria-live="polite" hidden></div>
+    <div id="requests" aria-live="polite" hidden></div>
     <div id="approvals" aria-live="polite" hidden></div>
     <div id="reclaims" aria-live="polite" hidden></div>
     <h3>Leden</h3>
@@ -173,7 +193,8 @@ function confPane() {
     <h3>Actieve links</h3>
     <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
     <div id="activeLinks"></div>
-    ${enterCode}`;
+    ${enterCode}
+    <div id="rustBox" class="bpane"></div>`;
 }
 
 // Re-render only what changed: keeps focus, armed buttons and open forms.
@@ -194,7 +215,7 @@ function draw() {
   }
   if (root.dataset.member !== String(me.id)) {
     root.dataset.member = String(me.id);
-    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div>`;
+    root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div><div id="bLeden" class="bpane"></div><div id="bLearn" class="bpane"></div><div id="bAgree" class="bpane"></div><div id="bKron" class="bpane"></div><div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div>`;
     initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
@@ -205,7 +226,7 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['leden', 'bLeden'], ['instellingen', 'bConf'], ['pot', 'bPot']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['leden', 'bLeden'], ['leerlijst', 'bLearn'], ['afspraken', 'bAgree'], ['kroniek', 'bKron'], ['instellingen', 'bConf'], ['pot', 'bPot']]) $(id).hidden = k !== tab;
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   if (open()) {
@@ -267,10 +288,11 @@ export function initBand() {
     return [{ label: m.name },
       { label: 'Profiel bekijken', icon: 'user', run: () => memberPanel(m) },
       { label: 'Naam kopiëren', icon: 'copy', run: async () => toast(await copy(m.name) ? 'Naam gekopieerd.' : 'Kopiëren lukte niet.') },
-      ...(me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik') }] : [
+      ...(me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik') }, ...memberLineupItems(m)] : [
         '-' as const,
         { label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Mijn profiel)', off: true, run: () => {} },
-        ...(tier() === 'lid' && m.tier !== 'wacht' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => {
+        ...memberLineupItems(m),
+        ...(tier() === 'lid' && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => {
           if (tab !== 'leden') nav('/band/leden');
           const sel = document.querySelector<HTMLSelectElement>(`#bLeden [data-tier-of="${m.id}"]`);
           if (sel) { sel.value = t; setTier(sel) }
@@ -336,7 +358,8 @@ export function initBand() {
       toast('Logo opgeslagen.', 3000, 'nod');
     }
   });
-  onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load() });
+  onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });
+  on('band', () => { if (open()) lineupPane() });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });
   on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/rechten\/?$/.test(location.pathname) ? 'rechten' : /\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });

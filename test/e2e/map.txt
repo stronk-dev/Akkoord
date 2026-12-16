@@ -90,14 +90,14 @@ web/src/app/account.ts          bands signin admin band signedout
 web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
-web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot
+web/src/app/badges.ts           bands admin social signin tiers lineup
+web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot lineup
 web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin about trust profile pleinen
-web/src/app/tiers.ts            tiers about
+web/src/app/beheer.ts           admin about trust profile pleinen lineup
+web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band
 internal/store/accounts.go      bands signin admin band jam rights
@@ -106,7 +106,7 @@ internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage
 internal/server/admin.go        admin about trust profile pleinen
-internal/store/admin.go         admin trust profile
+internal/store/admin.go         admin trust profile lineup
 web/src/app/about.ts            about admin
 internal/server/about.go        about
 internal/store/about.go         about
@@ -126,8 +126,8 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot
-internal/store/tiers.go         tiers social band nightpage
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup
+internal/store/tiers.go         tiers social band nightpage lineup
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
@@ -144,7 +144,7 @@ web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import
-web/src/app/ink.ts              songs
+web/src/app/ink.ts              songs lineup
 web/src/app/scat.ts             songs review jam
 web/src/app/grepen.ts           chords reeks practice band songs
 web/src/app/picker.ts           chords reeks songs
@@ -167,7 +167,10 @@ internal/store/sheets.go        band chords reeks practice tiers
 internal/server/chordsearch.go  chords
 internal/catalog/**             chords
 internal/server/ink.go          songs
-internal/store/ink.go           songs
+internal/store/ink.go           songs lineup
+internal/server/lineup.go       lineup tiers
+internal/store/lineup.go        lineup tiers
+web/src/app/lineup.ts           lineup
 internal/server/scat.go         songs review
 internal/scat/**                songs review
 internal/server/setlists.go     songs practice review played recordings tiers songrecs
@@ -231,7 +234,7 @@ web/src/music/containers.ts     recformats recnoff
 web/src/music/export.ts         recordings recedit recformats songrecs player
 web/src/music/edition.ts        recordings recedit songrecs
 internal/server/recordings.go   recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage
-internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage
+internal/store/recordings.go    recordings recedit recformats recordingdates recnoff photos played search songrecs nightpage lineup
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/server/recjobs.go      recordings recedit recformats songrecs nightpage
@@ -277,7 +280,7 @@ internal/server/overleg.go      overleg social review
 internal/store/overleg.go       overleg social review
 internal/server/talk.go         social review bands admin trust jam pleinen
 internal/server/spaces.go       social review bands trust profile
-internal/store/spaces.go        social review bands profile
+internal/store/spaces.go        social review bands profile lineup
 internal/server/cards.go        social review recordings songrecs nightpage pleinen
 internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen rights
 internal/store/messages.go      social review overleg recordings songrecs trust pleinen
