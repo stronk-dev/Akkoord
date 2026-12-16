@@ -1,0 +1,18 @@
+Title: Sluis
+Artist: Akkoord testset
+C  x32010
+Tempo map: 0:00=90 0:15=120
+Order: Intro, Kade, Hoek, Kade, Hoek
+[Intro @0:00]
+C
+e|--0-1--|
+[Kade @0:08 @0:16]
+C F
+[Hoek @0:12 @0:20]
+G D
+> samen
+[Reservestuk]
+Dm
+Als de sluis nog dicht is
+> alleen bij toegift
+e|--3-2--|

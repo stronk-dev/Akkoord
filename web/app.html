@@ -305,7 +305,7 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 #imBody{height:36dvh;tab-size:4;white-space:pre;font-variant-ligatures:none}
 #imTimes{display:grid;grid-template-columns:max-content minmax(0,1fr);align-content:start;gap:8px 12px;max-height:36dvh;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;background:var(--card);border-radius:10px;padding:12px;line-height:1.45}
 #imTimes .small{font-variant-numeric:tabular-nums;padding-top:2px}
-#imError,#imStats{overflow-wrap:anywhere}
+#imError,#imStats,#imChartInfo,#imWhere{overflow-wrap:anywhere}
 #imError{color:var(--acc)}
 #imError:empty,#imHint:empty,#imLookup [role=status]:empty,#imHits:empty{display:none}
 #imTabs{display:flex;gap:4px;padding:4px;background:var(--card);border-radius:12px}
@@ -315,9 +315,13 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 #imText,#imLookup fieldset,#imAudio,#imExtra{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:none;padding:0;margin:0;min-width:0}
 #imLookup label{display:grid;gap:4px;flex:1 1 165px;min-width:0}
 #imLookup input,.imWrap input[type=file]{min-width:0;width:100%}
-#imHits{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:6px;max-height:36dvh;overflow:auto;overscroll-behavior:contain}
-#imHits button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;text-align:left;align-items:center;overflow-wrap:anywhere;white-space:normal;padding:9px 12px;height:auto;line-height:1.35}
-#imHits strong{font-weight:600}
+.imActions{display:flex;flex-wrap:wrap;gap:6px}
+.imActions button{flex:auto}
+#imChordHits:empty{display:none}
+#imChordHits,#imChordHits div,#imHits{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+#imChordHits summary{cursor:pointer;padding:7px 0}
+#imChordHits button,#imHits button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;text-align:left;align-items:center;overflow-wrap:anywhere;white-space:normal;padding:9px 12px;height:auto;line-height:1.35}
+#imChordHits strong,#imHits strong{font-weight:600}
 #imHits .small{grid-column:1/-1}
 #imHits .imMore{display:block;text-align:center}
 .imBadge{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
