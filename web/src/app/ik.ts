@@ -20,7 +20,7 @@ import { icon } from './icons.ts';
 import { showProfile, initProfile } from './profile.ts';
 import { showAccount, initAccount, logout } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
-import { warm, clearOffline } from './offline.ts';
+import { warm, clearOffline, autoOn, setAuto, allSongsOn, allSongsOff, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
 import { initInstall, installHtml } from './install.ts';
 import { showAgenda } from './bands.ts';
 import { openLogin } from './login.ts';
@@ -150,9 +150,23 @@ function drawSettings() {
     }).join('')).join('') +
     `${momentSwitchHtml()}<div id="ikNotify">${notifyHtml()}</div>
     <h3>Dit apparaat</h3>
-    <div class="field fullonly"><span>Offline</span><p class="small">Bewaar bandgegevens alleen op je eigen apparaat. Zonder internet blijven gedownloade liedjes en setlijsten leesbaar tot je ze wist of uitlogt.</p><div class="row"><button data-ik="offline" data-tip="Haalt alle liedjes en setlijsten nu op, zodat ze zonder internet werken (bijv. in de studio). Gebruik dit alleen op je eigen apparaat.">${icon('download')} Offline bewaren</button><button data-ik="clearOffline">Offline kopieën wissen</button></div></div>
+    ${offlineHtml()}
     <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
+}
+
+/** Ik → Instellingen → Dit apparaat: offline by default, and all songs as the advanced choice. */
+function offlineHtml() {
+  const auto = autoOn(), all = allSongsOn();
+  const seg = (on: boolean, yes: string, no: string, label: string) => `<div class="seg" role="group" aria-label="${label}"><button class="${on ? 'on' : ''}" data-ik="${yes}" aria-pressed="${on}">Aan</button><button class="${on ? '' : 'on'}" data-ik="${no}" aria-pressed="${!on}">Uit</button></div>`;
+  return `<div class="field fullonly ikoff"><span>Wat er komt offline</span>
+      ${seg(auto, 'autoOn', 'autoOff', 'Wat er komt offline houden')}
+      <span class="small">De volgende 2 optredens en 2 repetities blijven op dit apparaat, ook zonder internet: setlijsten, liedjes met akkoorden en grepen, jouw eigen weergave, draaiboek en planner. Alleen tekst, alleen in deze browser; na het optreden gaat het weer weg, en uitloggen wist alles.</span>
+      <p class="small ikoffst" id="ikOff" role="status">${offlineSummary()}</p></div>
+    <div class="field fullonly ikoff"><span>Ook alle liedjes offline</span>
+      ${seg(all, 'offline', 'offlineOff', 'Ook alle liedjes offline')}
+      <span class="small">Alle liedjes en setlijsten van de band, bijvoorbeeld voor de studio. Opnames en backing tracks blijven online.</span>
+      <div class="row"><button data-ik="clearOffline" data-tip="Wist de bandgegevens die op dit apparaat staan. Je eigen concepten blijven.">Offline kopieën wissen</button></div></div>`;
 }
 
 export function initIk() {
@@ -187,7 +201,20 @@ export function initIk() {
     if (a?.dataset.ik === 'pedal') openPedal();
     if (a?.dataset.ik === 'tuner') openTuner();
     if (a?.dataset.ik === 'clearOffline') {
-      clearOffline(); toast('Offline kopieën worden gewist. Je eigen concepten blijven bewaard.');
+      clearOffline(); drawSettings(); toast(autoOn() ? 'Offline kopieën gewist; je eigen concepten blijven. Wat er komt, wordt bij het volgende openen weer bewaard.' : 'Offline kopieën worden gewist. Je eigen concepten blijven bewaard.', 6000);
+    }
+    if (a?.dataset.ik === 'autoOn' || a?.dataset.ik === 'autoOff') {
+      const v = a.dataset.ik === 'autoOn';
+      if (v === autoOn()) return;
+      setAuto(v); drawSettings();
+      toast(v ? 'Wat er komt, wordt weer op dit apparaat bewaard.' : allSongsOn() ? 'Uit. Alle liedjes blijven bewaard zolang dat aan staat.' : 'Uit. De offline kopieën van deze band zijn van dit apparaat gewist.', 5000);
+      return;
+    }
+    if (a?.dataset.ik === 'offlineOff') {
+      if (!allSongsOn()) return;
+      allSongsOff(); drawSettings();
+      toast(autoOn() ? 'Alleen wat er komt blijft op dit apparaat.' : 'De offline kopieën van deze band zijn van dit apparaat gewist.', 5000);
+      return;
     }
     if (a?.dataset.ik === 'offline') {
       if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
@@ -197,6 +224,7 @@ export function initIk() {
       a.disabled = false;
       if (n < 0) { toast("Niet alles kon worden bewaard. Controleer je verbinding en opslag.", 6000, "shake"); return }
       toast(`${n} liedjes en je setlijsten staan klaar voor offline gebruik.`, 5000, 'nod');
+      drawSettings(); void refreshNext();
     }
     if (a?.dataset.ik === 'widths') {
       const w = load<Record<string, number>>('akkoord.widths', {});
@@ -207,6 +235,7 @@ export function initIk() {
     }
   });
   on('settings', () => { if (active() && tab === 'instellingen') drawSettings() });
+  onOfflineChange(() => { const el = document.getElementById('ikOff'); if (el) el.innerHTML = offlineSummary() });
   onSync(() => { const s = document.getElementById('ikSync'); if (s) s.innerHTML = syncLine() });
   on('me', () => { if (active()) showIk(tab) });
   on('profile', () => { if (active() && tab === 'profiel') showProfile() });
