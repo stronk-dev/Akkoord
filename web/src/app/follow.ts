@@ -5,18 +5,28 @@
 // the section being played is highlighted on the sheet and on stage, and the
 // stage turns its pages to follow it. On stage a compact control names the
 // source; the dock may fold away there and keeps playing.
+//
+// A song's tracks (docs/TRACKS.md: Origineel, Instrumentaal, Karaoke, home
+// takes, stems) are sources too. With an Origineel and no pick on this device,
+// it is the default: section stamps (Markeer) are then timed to the original.
+// Media elements can loop a section and slow down with the pitch kept; stems
+// get a mixer (mute/solo/volume); Meezingen (sing.ts) scrolls the lyrics.
 
-import { $, app, esc, load, settings, store, toast, bp } from './core.ts';
+import { $, app, esc, load, settings, store, toast, bp, full } from './core.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/timeline.ts';
 import { mediaOf, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, urlSource, manualClock, youtubeSource, spotifySource, type Source, type EmbedProblem } from './player.ts';
+import { audioSource, urlSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
 import { songReference } from './recordings.ts';
+import { songTracks, trackSources, type TrackSource } from './tracks.ts';
+import { loopJump, RATES, type Loop } from '../music/stems.ts';
+import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
 
-export interface Shown { key: string; body: string; editable: boolean; song?: number } // song: the band song's id (for its reference take)
+/** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
+export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number }
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
@@ -35,6 +45,9 @@ let key = '', body = '', song: Song = parseSong(''), tl: Span[] = [];
 let cur = -1, staged = -1, timer = 0, busy = false;
 // The band's reference take of the shown song (else its newest take), as a play-along source.
 let ref: Awaited<ReturnType<typeof songReference>> = null, refFor = 0;
+// The song's tracks as sources (Origineel, Instrumentaal, Karaoke, stems, home takes), and when they are known.
+let tracks: TrackSource[] = [], tracksReady: Promise<unknown> = Promise.resolve();
+let loop: Loop | null = null, rate = 1, semis = 0;
 
 const stageOpen = () => !$('stage').hidden;
 /** Embedded YouTube/Spotify players: only for signed-in members, unless switched off in Instellingen. */
@@ -100,7 +113,15 @@ function sync(): boolean {
   if (!s) return false;
   if (s.key !== key) { // another song: start over
     stopAll(); key = s.key; cur = -1; staged = -1; bpmSet = false;
-    ref = null; refFor = s.song ?? 0;
+    ref = null; refFor = s.song ?? 0; tracks = []; loop = null;
+    if (refFor) {
+      const want = refFor;
+      tracksReady = songTracks(want).then(ts => {
+        if (refFor !== want) return;
+        tracks = trackSources(ts);
+        if (dock) draw();
+      });
+    } else tracksReady = Promise.resolve();
     if (refFor) {
       const want = refFor;
       songReference(want).then(r => {
@@ -111,6 +132,7 @@ function sync(): boolean {
     }
     if (dock) drawSources();
   }
+  if ((s.semis ?? 0) !== semis) { semis = s.semis ?? 0; if (dock) drawPractice() }
   if (s.body !== body) {
     body = s.body; song = parseSong(body); meter = parseMeter(song.meta.time);
     if (!bpmSet) bpm = parseTempo(song.meta.tempo) ?? 100;
@@ -131,8 +153,12 @@ export const mediaLabel = (m: Media, url: string) => m.kind === 'spotify' ? 'Spo
 function pickId(): string {
   const p = picked(key), links = mediaLinks();
   if (p === 'ref') return ref ? 'ref' : '';
+  if (p.startsWith('track:')) { const id = p.slice(6); if (tracks.some(t => t.id === id)) return id }
   const i = links.findIndex(l => l.m.url.trim() === p);
-  return i >= 0 ? 'm' + i : links.length ? 'm0' : '';
+  if (i >= 0) return 'm' + i;
+  // No pick: the Origineel (stamps belong to its clock), else the first link, else another track.
+  const orig = tracks.find(t => t.kind === 'original');
+  return orig ? orig.id : links.length ? 'm0' : tracks[0]?.id ?? '';
 }
 /** The source to start when the dock opens: a link only as an embed (a new tab is never opened unasked). */
 function preferred(): string {
@@ -144,7 +170,7 @@ function sourceName(): string {
   if (mode === 'metro') return 'Metronoom';
   if (mode === 'media' && media) return media.label;
   const id = pickId(), l = id[0] === 'm' ? mediaLinks()[+id.slice(1)] : null;
-  return l ? l.label : id === 'ref' && ref ? (ref.reference ? 'Referentie-take' : 'Nieuwste take') : '';
+  return l ? l.label : id === 'ref' && ref ? (ref.reference ? 'Referentie-take' : 'Nieuwste take') : tracks.find(t => t.id === id)?.label ?? '';
 }
 
 // ---------- highlight + stage ----------
@@ -161,6 +187,8 @@ function tick() {
   if (!sync()) { $('dkSec').textContent = 'Pauze'; return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
+  // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
+  if (loop && media && mode === 'media' && media.playing()) { const j = loopJump(loop, t); if (j !== null) media.seek(j) }
   if (stageOpen() && cur >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(cur) }
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
@@ -198,13 +226,23 @@ function drawSources() {
   const links = mediaLinks(), emb = embedsAllowed();
   $('dkSrc').innerHTML = links.map(({ label }, i) =>
     `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="${emb ? `${label} speelt hier, ingesloten. Het blad volgt de speler.` : `Open ${label} in een nieuw tabblad. Start de klok zelf.${app.me ? ' (Insluiten staat uit in Instellingen.)' : ''}`}">${icon(emb ? 'play' : 'listen')} ${esc(label)}${emb ? '' : ' ↗'}</button>`).join('') +
+    tracks.map(t => `<button class="sm" data-src="${esc(t.id)}" aria-pressed="${mediaId === t.id}" data-tip="${esc(TRACK_TIP[t.kind])}">${icon(t.kind === 'stems' ? 'list' : 'wave')} ${esc(t.label)}</button>`).join('') +
     (ref ? `<button class="sm" data-src="ref" aria-pressed="${mediaId === 'ref'}" data-tip="${ref.reference ? `De referentie van de band${ref.by ? `, gekozen door ${esc(ref.by)}` : ''}` : 'Er is nog geen referentie gekozen: dit is de nieuwste take'} (${esc(ref.rec.day)})">${icon('wave')} ${ref.reference ? 'Referentie-take' : 'Nieuwste take'}</button>` : '') +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>`;
 }
+const TRACK_TIP: Record<TrackSource['kind'], string> = {
+  original: 'Het origineel, geüpload bij dit liedje (alleen voor de band). Tijden die je markeert horen bij deze opname.',
+  backing: 'Instrumentale versie, geüpload bij dit liedje: speel of zing zelf mee.',
+  karaoke: 'Karaokeversie, geüpload bij dit liedje: zing mee (Meezingen).',
+  home: 'Een thuisopname van iemand uit de band.',
+  stem: 'Eén partij.',
+  stems: 'De partijen los (stems): zet er een uit of speel er een alleen.',
+};
 function draw() {
   if (!dock) return;
   drawSources();
+  drawPractice();
   $('dkCount').setAttribute('aria-pressed', String(countOn));
   $('dkBpm').textContent = String(Math.round(bpm));
   $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
@@ -218,6 +256,61 @@ function draw() {
   mb.dataset.tip = dock.classList.contains('dk-min') ? 'Speler weer tonen' : 'Speler inklappen (blijft spelen)';
   tick();
 }
+/** Practising: loop, slow-down, the transpose note, the stem mixer, Meezingen and the Origineel as the clock. */
+function drawPractice() {
+  if (!dock) return;
+  const live = mode === 'media' && !!media && media.synced;
+  $('dkPrac').hidden = !live;
+  const lb = $('dkLoop');
+  lb.setAttribute('aria-pressed', String(!!loop));
+  lb.innerHTML = `${icon('repeat')} ${loop ? `Herhaalt ${fmtClock(loop.a)}–${fmtClock(loop.b)}` : 'Herhaal sectie'}`;
+  lb.dataset.tip = loop ? 'Herhalen uitzetten' : 'Herhaal de sectie die nu speelt';
+  const rs = $<HTMLSelectElement>('dkRate');
+  rs.hidden = !media?.setRate; rs.value = String(rate);
+  // The audio is not pitch-shifted: say so when the sheet is transposed.
+  const pn = $('dkPitch');
+  pn.hidden = !(live && semis);
+  if (semis) pn.textContent = `Het blad staat ${Math.abs(semis)} halve ${Math.abs(semis) === 1 ? 'toon' : 'tonen'} ${semis > 0 ? 'hoger' : 'lager'} dan de opname: de opname zelf klinkt in de oorspronkelijke toonsoort.`;
+  const orig = tracks.find(t => t.kind === 'original'), ob = $('dkOrig');
+  ob.hidden = !orig || mediaId === orig.id;
+  $('dkSing').hidden = !canSing();
+  drawMix();
+}
+function drawMix() {
+  const el = $('dkMix'), mix = mode === 'media' ? media?.mix : undefined;
+  if (!mix) { el.hidden = true; el.replaceChildren(); el.dataset.src = ''; return }
+  el.hidden = false;
+  if (el.dataset.src !== mediaId) {
+    el.dataset.src = mediaId;
+    el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} Partijen</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
+      `<button class="sm" data-a="mute" aria-label="${esc(st.label)} uit" data-tip="Uitzetten (mute)">M</button>` +
+      `<button class="sm" data-a="solo" aria-label="${esc(st.label)} alleen" data-tip="Alleen deze partij (solo)">S</button>` +
+      `<input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-vol="${i}" aria-label="Volume ${esc(st.label)}"></span>`).join('');
+  }
+  const g = mix.gains();
+  for (const sp of el.querySelectorAll<HTMLElement>('.dk-stem')) {
+    const i = +sp.dataset.i!, st = mix.stems[i];
+    sp.querySelector('[data-a=mute]')!.setAttribute('aria-pressed', String(st.mute));
+    sp.querySelector('[data-a=solo]')!.setAttribute('aria-pressed', String(st.solo));
+    sp.dataset.gain = String(g[i]); sp.classList.toggle('off', g[i] === 0);
+  }
+}
+/** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), and only with lines to sing. */
+const canSing = () => !!app.me && full() && sungLines(song) > 0;
+function sing() {
+  if (!canSing()) return;
+  // The karaoke track, else the instrumental, plays (unless one of them already does).
+  const k = tracks.find(t => t.kind === 'karaoke') ?? tracks.find(t => t.kind === 'backing');
+  const on = tracks.find(t => t.id === mediaId);
+  if (k && !(on && (on.kind === 'karaoke' || on.kind === 'backing'))) void choose(k.id);
+  openSing({
+    song: () => song, bpm: () => (mode === 'metro' ? bpm : parseTempo(song.meta.tempo)), beats: () => meter.beats,
+    time: () => Math.max(0, now()), playing: () => playing() || busy,
+    toggle: () => (playing() || busy ? pause() : play()), seek: t => seek(t),
+    source: () => sourceName(),
+  });
+}
+
 /** A message under the player: a problem with the embed, always with the way out. */
 function note(html: string) {
   if (!dock) return;
@@ -246,7 +339,20 @@ async function choose(id: string, pick = false) {
     const r = ref, c = r.chapter;
     media = r.rec.take ? urlSource(bp(`/api/recordings/${r.rec.id}/audio`), r.reference ? 'Referentie-take' : 'Nieuwste take', $('dkMedia'))
       : urlSource(bp(`/api/recordings/${r.rec.id}/audio`), 'Opname', $('dkMedia'), c.start, c.end);
-    mode = 'media';
+    mode = 'media'; media.setRate?.(rate);
+    $('plAudio').addEventListener('seeked', tick);
+    draw(); startWanted(); return;
+  }
+  if (id[0] === 't' || id[0] === 'g') {
+    const tr = tracks.find(t => t.id === id);
+    if (!tr || mediaId === id) return;
+    if (pick) remember('track:' + id);
+    stopAll(); mediaId = id;
+    const url = (rid: number) => bp(`/api/recordings/${rid}/audio`);
+    media = tr.kind === 'stems'
+      ? stemsSource(tr.tracks.map(t => ({ url: url(t.id), label: t.stem_label || t.name || 'Stem' })), tr.label, $('dkMedia'))
+      : urlSource(url(tr.tracks[0].id), tr.label, $('dkMedia'));
+    mode = 'media'; media.setRate?.(rate);
     $('plAudio').addEventListener('seeked', tick);
     draw(); startWanted(); return;
   }
@@ -287,7 +393,7 @@ function startWanted() {
 }
 function useFile(f: File) {
   stopAll(); mediaId = 'file';
-  media = audioSource(f, f.name, $('dkMedia')); mode = 'media';
+  media = audioSource(f, f.name, $('dkMedia')); mode = 'media'; media.setRate?.(rate);
   $('plAudio').addEventListener('seeked', tick);
   draw();
 }
@@ -303,6 +409,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   if (dock) { if (!o.min) { dock.classList.remove('dk-min'); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus(); return }
   dock = document.createElement('div'); dock.id = 'dock'; dock.setAttribute('role', 'region'); dock.setAttribute('aria-label', 'Meespelen');
   dock.innerHTML = `<div class="dk-row"><b class="dk-t">${icon('listen')} Meespelen</b><span id="dkSrc" class="dk-src"></span><span class="sp"></span>
+      <button class="sm" id="dkSing" data-a="sing" data-tip="Meezingen: de tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
       <button class="sm" id="dkMin" data-a="min" aria-label="Speler inklappen" hidden></button>
       <button class="sm" data-a="close" aria-label="Meespelen sluiten" data-tip="Sluiten (stopt het afspelen)">${icon('x')}</button></div>
     <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
@@ -317,11 +424,23 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
       <button class="sm" id="dkCount" data-a="count" data-tip="Eén maat aftellen voor het begint">Aftellen</button>
       <span class="dk-grp" data-tip="Tempo (uit Tempo:) en maatsoort (uit Maat:)"><button class="sm" data-a="slower" aria-label="Langzamer">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="Sneller">+</button><button class="sm" data-a="tap" data-tip="Tik een paar keer mee in de maat">Tik</button></span>
       <input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik">
-    </div>`;
+    </div>
+    <div class="dk-row dk-prac" id="dkPrac" hidden>
+      <button class="sm" id="dkLoop" data-a="loop"></button>
+      <select id="dkRate" aria-label="Snelheid van de opname" data-tip="Langzamer oefenen; de toonhoogte blijft gelijk">${RATES.map(r => `<option value="${r}">${r === 1 ? 'Normaal tempo' : Math.round(r * 100) + '%'}</option>`).join('')}</select>
+      <button class="sm" id="dkOrig" data-a="orig" data-tip="Speel het Origineel: tijden die je markeert horen bij die opname" hidden>${icon('flag')} Origineel als klok</button>
+    </div>
+    <div id="dkPitch" class="dk-note small" role="status" hidden></div>
+    <div class="dk-row dk-mix" id="dkMix" hidden></div>`;
   document.body.append(dock);
   $<HTMLInputElement>('dkVol').value = String(getVolume());
   $('dkVol').oninput = e => setVolume(+(e.target as HTMLInputElement).value);
   $('dkFile').onchange = e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) useFile(f) };
+  $('dkRate').onchange = e => { rate = +(e.target as HTMLSelectElement).value || 1; media?.setRate?.(rate); draw() };
+  $('dkMix').addEventListener('input', e => {
+    const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-vol]');
+    if (r && media?.mix) { media.mix.set(+r.dataset.vol!, { vol: +r.value }); drawMix() }
+  });
   dock.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-src]');
     if (!b) return;
@@ -333,6 +452,21 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
       case 'back': seek(now() - 5); break;
       case 'fwd': seek(now() + 5); break;
       case 'mark': markNext(); break;
+      case 'loop': {
+        if (loop) { loop = null; draw(); break }
+        const sp = tl[cur];
+        if (!sp) { toast('Speel eerst even, dan herhaalt Akkoord de sectie die op dat moment klinkt.'); break }
+        loop = { a: sp.start, b: sp.end }; draw();
+        toast(`${sp.name} wordt herhaald (${fmtClock(sp.start)}–${fmtClock(sp.end)}).`, 2500, 'nod');
+        break;
+      }
+      case 'orig': { const o = tracks.find(t => t.kind === 'original'); if (o) void choose(o.id, true); break }
+      case 'sing': sing(); break;
+      case 'mute': case 'solo': {
+        const i = +(b.closest<HTMLElement>('[data-i]')?.dataset.i ?? -1), st = media?.mix?.stems[i];
+        if (st) { media!.mix!.set(i, b.dataset.a === 'mute' ? { mute: !st.mute } : { solo: !st.solo }); drawMix() }
+        break;
+      }
       case 'count': countOn = !countOn; store('akkoord.play.countin', countOn); draw(); break;
       case 'slower': setBpm(bpm - 1); break;
       case 'faster': setBpm(bpm + 1); break;
@@ -348,9 +482,14 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
-  const first = o.play ? pickId() : preferred(); // the stage's play button asks for it: a new tab is fine then
-  if (first) void choose(first);
-  else if (wantPlay) { wantPlay = false; dock.classList.remove('dk-min'); draw() }
+  // The song's tracks decide the default (the Origineel first): wait for them, briefly.
+  const g = gen;
+  void Promise.race([tracksReady, new Promise(r => setTimeout(r, 1500))]).then(() => {
+    if (!dock || g !== gen || mode !== 'none') return;
+    const first = o.play ? pickId() : preferred(); // the stage's play button asks for it: a new tab is fine then
+    if (first) void choose(first);
+    else if (wantPlay) { wantPlay = false; dock.classList.remove('dk-min'); draw() }
+  });
 }
 /** Plays one of the song's links in the dock right away (opens the dock if needed). */
 export async function playLink(url: string) {
@@ -364,7 +503,7 @@ export async function playLink(url: string) {
 }
 export function closeDock() {
   if (!dock) return;
-  stopAll(); clearInterval(timer); watch.disconnect();
+  stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing();
   dock.remove(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;

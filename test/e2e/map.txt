@@ -115,8 +115,8 @@ internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player
+web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay
 web/src/app/editor.ts           songs align anchor chords player
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
@@ -130,8 +130,11 @@ web/src/app/ink.ts              songs
 web/src/app/scat.ts             songs review
 web/src/app/grepen.ts           chords reeks practice band songs
 web/src/app/picker.ts           chords reeks songs
-web/src/app/follow.ts           play embed practice songs
-web/src/app/player.ts           play embed
+web/src/app/follow.ts           play embed practice songs tracksplay
+web/src/app/sing.ts             tracksplay
+web/src/app/tracks.ts           tracksplay
+web/src/music/stems.ts          tracksplay play embed
+web/src/app/player.ts           play embed tracksplay
 web/src/app/metronome.ts        play practice
 web/src/app/setlists.ts         songs practice review played recordings songrecs
 web/src/app/sethints.ts         songs played
