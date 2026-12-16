@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-17-akkoorden",
+    "date": "2026-12-17",
+    "title": "Kies de juiste uitvoering",
+    "items": [
+      "Bij het importeren staan akkoordenschema’s van de gezochte artiest apart van die van andere artiesten.",
+      "Controleer in het voorbeeld de bron, de duur en de band waarin je het liedje opslaat. Met ‘Andere bron’ kies je een andere uitvoering.",
+      "Geen schema gevonden? Je ziet nu ook of de server een catalogus heeft. Je kunt altijd zelf een schema invullen."
+    ]
+  },
+  {
     "id": "2026-12-17-partijen",
     "date": "2026-12-17",
     "title": "Oefen mee met je eigen band",

@@ -168,11 +168,11 @@ internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
-web/src/app/import.ts           import gig
+web/src/app/import.ts           import align gig
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
-web/src/app/lookup.ts           import
+web/src/app/lookup.ts           import align
 web/src/app/ink.ts              songs lineup
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
