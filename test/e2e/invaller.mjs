@@ -65,6 +65,7 @@ try {
   check(ko.instruments.join() === 'basgitaar' && !ko.last_minute && ko.region === 'utrecht', 'saved: basgitaar, no last-minute, Utrecht', ko);
   await K.ev(`const s=document.getElementById('ivAdd');s.value='contrabas';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await K.until(`return !!document.querySelector('[data-inst=contrabas]')&&!document.querySelector('[data-inst=contrabas]').checked`), 'Ander instrument: adds a switch, off');
+  check(await K.ev(`const names=[...document.querySelectorAll('#ivList .ivinst')];return names.length>0 && names.every(x=>getComputedStyle(x).color===getComputedStyle(x.parentElement).color && x.closest('label').querySelector('[role=switch]'))`), 'instrument names inherit the switch label colour');
   await shots(K, 'switches', '#ivList');
 
   // Mia (jonger dan 16): the switches are locked.

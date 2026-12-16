@@ -16,7 +16,8 @@
 // editor plays everything, skips included, unless "Speel zoals de band hoort"
 // is on. Saving, undo and the analysis stay with recordings.ts (the host).
 
-import { esc, toast, load, store, onCtx, ctxMenu, type CtxItem } from './core.ts';
+import type { VerList } from './versions.ts';
+import { api, esc, owner, toast, load, store, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { clockCardHtml } from './media.ts';
 import * as P from './recplayer.ts';
@@ -269,6 +270,7 @@ function shell(): string {
       <button class="pri" data-e="done" data-tip="Klaar met bewerken: terug naar luisteren">${icon('check')} Klaar</button>
     </header>
     <div class="re-trans" role="toolbar" aria-label="Afspelen">
+      <div class="rc-badge"></div>
       <button data-e="prev" aria-label="Vorig segment" data-tip="Naar het begin van het vorige segment (Shift + ←)">${icon('prev')}</button>
       <button class="pri" data-e="play" id="rePlay" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauze (spatie)">${icon('play')}</button>
       <button data-e="next" aria-label="Volgend segment" data-tip="Naar het volgende segment (Shift + →)">${icon('next')}</button>
@@ -378,9 +380,36 @@ function drawSide() {
     meta.querySelector('#reSet')!.innerHTML = host.setOptions();
     meta.querySelector('[data-e=assign]')?.toggleAttribute('hidden', !rec()!.setlist);
   } else el.innerHTML = segHtml() + pickHtml() + levelHtml() + suggHtml() + listHtml() + metaHtml() + (rec() ? clockCardHtml(rec()!.id) : '');
+  const slot = el.querySelector<HTMLElement>('[data-versions]');
+  if (slot) showChapterVersions(slot);
   el.scrollTop = keep;
   if (focus && focus !== 'reName') (el.querySelector('#' + focus) as HTMLElement | null)?.focus();
   drawLevels();
+}
+
+// Keep requests scoped to this editor session. The global sheet picker
+// belongs to a different song and may be open in the background.
+const chapterLists = new Map<number, Promise<VerList | null>>();
+async function showChapterVersions(slot: HTMLElement) {
+  const song = Number(slot.dataset.versions), current = Number(slot.dataset.selected), who = owner();
+  let pending = chapterLists.get(song);
+  if (!pending) {
+    pending = api<VerList>('GET', '/api/songs/' + song + '/versions', undefined, true).then(r => r.ok ? r.j : null);
+    chapterLists.set(song, pending);
+  }
+  const list = await pending;
+  if (!slot.isConnected || who !== owner() || chapterLists.get(song) !== pending) return;
+  if (!list) {
+    chapterLists.delete(song);
+    slot.textContent = 'Versies laden lukt nu niet.';
+    slot.hidden = false;
+    return;
+  }
+  if (list.versions.length < 2) return;
+  slot.innerHTML = `<label class="re-f">Versie <select id="reVersion" data-song="${song}">${list.versions.map(v =>
+    `<option value="${v.id}"${v.id === (current || list.band) ? ' selected' : ''}>${esc(v.name)}${v.band ? ' · Bandversie' : v.old ? ' · Oud' : ''}</option>`
+  ).join('')}</select></label>`;
+  slot.hidden = false;
 }
 
 function segHtml(): string {
@@ -398,6 +427,7 @@ function segHtml(): string {
     ${c ? titleField(c) : ''}
     ${c && pubChip(c) ? `<p class="re-f re-pubrow small">Voor de band ${pubChip(c)}</p>` : ''}
     <label class="re-f" data-tip="Koppelen aan liedje: welk liedje van de band dit is${s.kind === 'pause' ? ' (de pauze wordt dan dat liedje)' : ''}">Liedje <select id="reSong"><option value="0">${s.kind === 'song' ? 'Geen liedje' : 'Kies om er een liedje van te maken'}</option>${host.songs().map(x => `<option value="${x.id}"${c?.song === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
+    ${c?.song ? `<div hidden data-versions="${c.song}" data-selected="${c.version || 0}"></div>` : ''}
     <div class="re-f">Begin ${nudger('start')}</div>
     <div class="re-f">Eind ${nudger('end')}</div>
     <p class="small">Lengte ${clock(s.end - s.start)}</p>
@@ -1097,6 +1127,14 @@ function bind() {
     if (t.dataset.sens) { host.setSens({ [t.dataset.sens]: +t.value }); return }
     if (t.dataset.pick) { togglePick(segs()[+t.dataset.pick]); return }
     if (t.id === 'reSkip') { const ss = segs(), i = selIdx(ss); if (i >= 0) apply(T.setSkip(doc(), dur(), i, t.checked)); return }
+    if (t.id === 'reVersion') {
+      const ss = segs(), s = ss[selIdx(ss)];
+      if (s?.kind === 'song' && r.chapters[s.ch].song === Number(t.dataset.song) && +t.value > 0) {
+        r.chapters[s.ch] = { ...r.chapters[s.ch], version: +t.value };
+        host.changed();
+      }
+      return;
+    }
     if (t.id === 'reSong') {
       const ss = segs(), i = selIdx(ss);
       if (i >= 0) apply(T.link(doc(), dur(), i, +t.value, id => songTitle(id)), '', ss[i]);
@@ -1180,6 +1218,7 @@ export function openStudio() {
   const r = rec();
   if (!r) return;
   if (!open || openId !== r.id) {
+    chapterLists.clear();
     view = V.all(dur()); sel = null; selB = -1; bounds = []; rejected = new Set(); picked = new Set(); preview = null; lv = null;
   }
   if (!open) studioReturn = document.activeElement as HTMLElement;
@@ -1213,6 +1252,7 @@ export function studioState() { if (open) drawTop() }
 export function closeStudio() {
   if (!open) return;
   open = false;
+  chapterLists.clear();
   root.hidden = true; root.innerHTML = '';
   modal(false);
   studioReturn?.focus({ preventScroll: true }); studioReturn = null;
@@ -1253,7 +1293,7 @@ body.has-recedit{overflow:hidden}body.has-recedit #recMini{display:none}
 .re-card summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none}.re-card summary::-webkit-details-marker{display:none}
 .re-card[open]>summary{margin-bottom:4px}.re-card>summary h3{flex:1}
 .re-kind{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;color:#fff;background:var(--c)}.re-kind.pause{color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card))}
-.re-f{display:grid;gap:3px;font-size:13px;color:var(--mut)}.re-f input:not([type=checkbox]):not([type=range]),.re-f select{min-height:32px;color:var(--ink)}
+.re-f{display:grid;gap:3px;font-size:13px;color:var(--mut)}.re-f input:not([type=checkbox]):not([type=range]),.re-f select{min-width:0;max-width:100%;min-height:32px;color:var(--ink)}
 label.chk.re-f{display:flex;color:var(--ink)}
 .re-songh{margin:2px 0 0;font-size:15px;overflow-wrap:anywhere}.re-songh .small{display:block;color:var(--mut)}
 .re-tin{display:flex;gap:4px;align-items:center}.re-tin input{width:7.5em;font-variant-numeric:tabular-nums}
