@@ -39,6 +39,8 @@ func (s *server) dataRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/export", s.auth(s.bandExport))
 	for _, k := range store.Policies {
 		mux.HandleFunc("GET /"+k, s.policyPage(k))
+		// An old or hand-made band-prefixed link (/b/{slug}/privacy) goes to the one page.
+		mux.Handle("GET /b/{slug}/"+k, http.RedirectHandler("/"+k, http.StatusMovedPermanently))
 	}
 }
 
