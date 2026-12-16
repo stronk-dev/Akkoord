@@ -202,7 +202,7 @@ akkoord.example {
 
 ### Anubis (optional)
 
-The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*` (calendar apps run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
+The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
 
 ## Browser notifications (Web Push)
 
@@ -211,6 +211,13 @@ People can switch on browser notifications per device (Ik → Instellingen → *
 - **Outgoing HTTPS.** The server makes outgoing HTTPS requests (port 443) to the push services: `fcm.googleapis.com` (Chrome, Edge on Android, Brave), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari, iPhone and iPad from the Home Screen), `*.notify.windows.com` (older Edge). Nothing else is accepted as a push address. A firewall that blocks these only stops notifications for closed tabs.
 - **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
 - **Switching it off.** `akkoord admin set push off` (or Beheer → *Mededeling en server*) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you turn it off, remove the push line from your privacy page (Beheer → Beleid).
+
+## The public agenda
+
+Bands can mark a confirmed scene event *Openbaar*; gigs marked *Openbaar* on a public band page count too. They are listed for anyone, without an account, at `/uitagenda` (with `?regio=utrecht` and the other region ids as a filter) and in two feeds people can subscribe to: `/uitagenda.ics` (iCalendar; moves and cancellations update) and `/uitagenda.rss` (RSS 2.0), both with the same `?regio=`. They show the kind, band, day and time, region and the band's text; never an address or who comes (DESIGN §7.0.3).
+
+- **Switching it off.** `akkoord admin set public_agenda off` (or Beheer → *Mededeling en server* → *Openbare agenda*): the page and feeds answer 404 and bands no longer see the tick. `set public_agenda on` allows it again. `-public-pages=false` switches it off together with the public band pages, and a plan without *Openbare bandpagina* keeps that band's events off it.
+- **Caching.** The page is `no-cache` like every page; the feeds are `public, max-age=300`, so a proxy may serve them up to five minutes old.
 
 ## ffmpeg (optional)
 

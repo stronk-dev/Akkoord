@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-16-uitagenda",
+    "date": "2026-12-16",
+    "title": "De uitagenda: openbaar voor iedereen",
+    "items": [
+      "Organiseer je een optreden, open jam of open repetitie op de scene? Zet onder Organiseren Openbaar aan: dan staat het ook op de uitagenda van deze server, voor mensen zonder account. Met soort, band, dag, regio en jullie tekst; nooit het adres of wie er komen.",
+      "Een optreden dat openbaar op jullie bandpagina staat, komt er vanzelf ook op.",
+      "Op de uitagenda kun je filteren op regio en elk evenement in je eigen agenda zetten. Er is ook een agenda-abonnement en een RSS-feed, zodat nieuwe, verschoven en afgelaste evenementen vanzelf binnenkomen.",
+      "Wie zonder account op Aanmelden drukt, krijgt te zien waarom inloggen nodig is en hoe je aan een uitnodiging komt."
+    ]
+  },
+  {
     "id": "2026-12-16-samenspelen",
     "date": "2026-12-16",
     "title": "Nog eens samen spelen?",
