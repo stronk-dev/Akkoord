@@ -1,0 +1,550 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// Data rights and operator pages (docs/META.md, DESIGN §6.7): the person's
+// own data (Mijn gegevens downloaden), Account verwijderen ("everything
+// stays, only the login goes"), the band export's index, policy texts,
+// problem reports and the numbers of the health panel. The server streams
+// the files (server/datarights.go, server/export.go); the store only lists.
+
+// ---------- generic rows ----------
+
+// Rows runs a query and returns each row as a column → value map: text and
+// blobs as strings, JSON columns (*_json) parsed. Used for export indexes,
+// where the columns are the documentation.
+func (s *Store) Rows(ctx context.Context, q string, args ...any) ([]map[string]any, error) {
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, err
+		}
+		row := make(map[string]any, len(cols))
+		for i, c := range cols {
+			v := vals[i]
+			if b, ok := v.([]byte); ok {
+				v = string(b)
+			}
+			if str, ok := v.(string); ok && strings.HasSuffix(c, "_json") {
+				if json.Valid([]byte(str)) {
+					v = json.RawMessage(str)
+				}
+				c = strings.TrimSuffix(c, "_json")
+			}
+			row[c] = v
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+// ---------- Mijn gegevens downloaden ----------
+
+// ExportFile is a file the export copies from disk (a recording or a photo
+// or video original): the zip path is chosen by the server.
+type ExportFile struct {
+	ID   int64  `json:"id"`
+	Band string `json:"band"` // slug
+	Name string `json:"name"`
+	Ext  string `json:"ext"`
+}
+
+// MyExport is everything that is the person's own, as JSON documents
+// (file name → value), plus the files to copy.
+type MyExport struct {
+	Docs       map[string]any
+	Recordings []ExportFile
+	Media      []ExportFile
+	Avatars    []Avatar
+}
+
+// Avatar is one membership's picture.
+type Avatar struct {
+	Band  string
+	Mime  string
+	Bytes []byte
+}
+
+// mine: the account's members, past and present.
+const mine = `(SELECT id FROM members WHERE account_id = ?)`
+
+// MyData collects the account's own data. Only rows the person wrote,
+// uploaded or answered; never another member's private recording.
+func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
+	x := MyExport{Docs: map[string]any{}}
+	var err error
+	q := func(name, query string, args ...any) {
+		if err != nil {
+			return
+		}
+		var v []map[string]any
+		v, err = s.Rows(ctx, query, args...)
+		x.Docs[name] = v
+	}
+	q("account", `SELECT id, created_at, coalesce(username, '') AS username, password_at, recovery_hash IS NOT NULL AS recovery_phrase_set,
+		admin_at IS NOT NULL AS server_admin FROM accounts WHERE id = ?`, acct)
+	q("settings", `SELECT body_json, updated_at FROM account_settings WHERE account_id = ?`, acct)
+	q("passkeys", `SELECT name, synced, created_at, last_used_at FROM passkeys WHERE account_id = ? ORDER BY id`, acct)
+	q("devices", `SELECT device, created_at, last_seen_at FROM sessions WHERE account_id = ? ORDER BY created_at`, acct)
+	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
+		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
+		m.created_at AS joined, m.removed_at AS left_at
+		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
+	q("songs", `SELECT r.id AS revision, r.song_id AS song, r.parent_id AS parent, r.created_at, s.title, s.artist, w.name AS band, coalesce(w.slug, '') AS band_slug
+		FROM revisions r JOIN songs s ON s.id = r.song_id JOIN workspaces w ON w.id = s.workspace_id
+		WHERE r.author_id IN `+mine+` ORDER BY r.id`, acct)
+	q("messages", `SELECT m.id, m.created_at, m.edited_at, m.body, coalesce(c.title, '') AS conversation, c.scope, coalesce(w.name, '') AS band
+		FROM messages m JOIN conversations c ON c.id = m.conversation_id LEFT JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.author_id IN `+mine+` AND m.deleted = 0 ORDER BY m.created_at`, acct)
+	q("availability", `SELECT w.name AS band, a.day, a.part, a.answer, a.updated_at FROM availability a JOIN workspaces w ON w.id = a.workspace_id
+		WHERE a.member_id IN `+mine+` ORDER BY a.day, a.part`, acct)
+	q("collecties", `SELECT name, body_json, created_at, updated_at FROM voicing_sheets WHERE owner_account = ? ORDER BY id`, acct)
+	q("recordings", `SELECT r.id, w.name AS band, coalesce(w.slug, '') AS band_slug, r.name, r.day, r.ext, r.mime, r.size, r.duration, r.visibility, r.state,
+		r.chapters_json, r.created_at FROM recordings r JOIN workspaces w ON w.id = r.workspace_id
+		WHERE r.uploaded_by IN `+mine+` AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
+	q("media", `SELECT m.id, w.name AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
+		FROM media m JOIN workspaces w ON w.id = m.workspace_id WHERE m.uploader_id IN `+mine+` AND m.state = 'ready' ORDER BY m.id`, acct)
+	if err != nil {
+		return x, err
+	}
+	for _, r := range x.Docs["recordings"].([]map[string]any) {
+		x.Recordings = append(x.Recordings, fileOf(r))
+	}
+	for _, r := range x.Docs["media"].([]map[string]any) {
+		x.Media = append(x.Media, fileOf(r))
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(w.slug, w.id), a.mime, a.bytes FROM member_avatars a JOIN members m ON m.id = a.member_id
+		JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ?`, acct)
+	if err != nil {
+		return x, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a Avatar
+		if err := rows.Scan(&a.Band, &a.Mime, &a.Bytes); err != nil {
+			return x, err
+		}
+		x.Avatars = append(x.Avatars, a)
+	}
+	return x, rows.Err()
+}
+
+func fileOf(r map[string]any) ExportFile {
+	str := func(k string) string { v, _ := r[k].(string); return v }
+	id, _ := r["id"].(int64)
+	return ExportFile{ID: id, Band: str("band_slug"), Name: str("name"), Ext: str("ext")}
+}
+
+// RevBody is one revision's text, for streaming.
+type RevBody struct {
+	ID   int64
+	Song int64
+	Band string // slug
+	Body string
+}
+
+// RevisionPage pages through revision texts by id (after, n): of band ws, or
+// (ws 0) those the account wrote. A page at a time keeps an export's memory
+// flat, whatever the band's history.
+func (s *Store) RevisionPage(ctx context.Context, ws, acct, after int64, n int) ([]RevBody, error) {
+	where, arg := `s.workspace_id = ? AND s.deleted_at IS NULL`, ws
+	if ws == 0 {
+		where, arg = `r.author_id IN `+mine, acct
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.song_id, coalesce(w.slug, ''), r.body FROM revisions r JOIN songs s ON s.id = r.song_id
+		JOIN workspaces w ON w.id = s.workspace_id WHERE `+where+` AND r.id > ? ORDER BY r.id LIMIT ?`, arg, after, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RevBody
+	for rows.Next() {
+		var b RevBody
+		if err := rows.Scan(&b.ID, &b.Song, &b.Band, &b.Body); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// ---------- the band export ----------
+
+// BandExport is a band's index: everything but the texts and files, which
+// the server streams (RevisionPage, the recording and media originals).
+type BandExport struct {
+	Docs       map[string]any
+	Recordings []ExportFile
+	Media      []ExportFile
+}
+
+// BandData lists what a band export holds: the band, its members (names,
+// tiers and roles; no accounts or sessions), songs with their revisions,
+// setlists, planner events, the played log, and the recordings and photos
+// the whole band can see (never a member's private recording or an
+// unshared photo).
+func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
+	x := BandExport{Docs: map[string]any{}}
+	var err error
+	q := func(name, query string) {
+		if err != nil {
+			return
+		}
+		var v []map[string]any
+		v, err = s.Rows(ctx, query, ws)
+		x.Docs[name] = v
+	}
+	q("band", `SELECT name, coalesce(slug, '') AS slug, bio, created_at FROM workspaces WHERE id = ?`)
+	q("members", `SELECT m.display_name AS name, m.tier, m.instrument, coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
+		m.created_at AS joined, m.removed_at AS left_at FROM members m WHERE m.workspace_id = ? ORDER BY m.id`)
+	q("songs", `SELECT id, title, artist, key, capo, status, head_revision_id AS head, created_at, updated_at, archived_at, origin_band
+		FROM songs WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY title COLLATE NOCASE, id`)
+	q("revisions", `SELECT r.id, r.song_id AS song, r.parent_id AS parent, coalesce(m.display_name, '') AS author, r.created_at
+		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL ORDER BY r.id`)
+	q("setlists", `SELECT id, name, body_json, created_at, updated_at FROM setlists WHERE workspace_id = ? ORDER BY id`)
+	q("events", `SELECT e.id, e.day, e.part, e.kind, e.state, e.start, e.place, e.note, e.setlist_id, coalesce(m.display_name, '') AS created_by, e.created_at, e.updated_at
+		FROM events e LEFT JOIN members m ON m.id = e.created_by WHERE e.workspace_id = ? ORDER BY e.day, e.part`)
+	q("played", `SELECT p.id, p.day, p.kind, p.place, p.note, p.setlist_name, p.event_id,
+		(SELECT json_group_array(json_object('title', ps.title, 'artist', ps.artist, 'key', ps.key, 'song', ps.song_id)) FROM (SELECT * FROM played_songs WHERE played_id = p.id ORDER BY pos) ps) AS songs_json
+		FROM played p WHERE p.workspace_id = ? ORDER BY p.day`)
+	q("recordings", `SELECT r.id, r.name, r.day, r.part, r.event_id, coalesce(m.display_name, '') AS uploaded_by, r.ext, r.mime, r.size, r.duration, r.state,
+		r.chapters_json, r.skips_json, r.source_id AS take_of, r.source_chapter AS take_chapter, r.for_aanhang, r.created_at
+		FROM recordings r LEFT JOIN members m ON m.id = r.uploaded_by
+		WHERE r.workspace_id = ? AND r.visibility = 'band' AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`)
+	q("media", `SELECT x.id, x.name, x.kind, x.day, x.part, x.event_id, coalesce(m.display_name, '') AS uploaded_by, x.ext, x.mime, x.size, x.taken_at, x.width, x.height, x.duration
+		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' ORDER BY x.id`)
+	if err != nil {
+		return x, err
+	}
+	for _, r := range x.Docs["recordings"].([]map[string]any) {
+		x.Recordings = append(x.Recordings, fileOf(r))
+	}
+	for _, r := range x.Docs["media"].([]map[string]any) {
+		x.Media = append(x.Media, fileOf(r))
+	}
+	return x, nil
+}
+
+// ---------- Account verwijderen ----------
+
+// LastLidBand is a band where the account is the only lid.
+type LastLidBand struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Slug   string `json:"slug"`
+	Others int    `json:"others"` // other active members (invaller, aanhang, waiting)
+}
+
+// ErrLastLidBands: the account is the last lid of a band; it has to hand
+// over (make someone else lid) or accept that the band becomes read-only.
+var ErrLastLidBands = errors.New("the last lid of a band: hand over first, or let the band become read-only")
+
+// LastLidBands lists the bands where the account is the only lid.
+func (s *Store) LastLidBands(ctx context.Context, acct int64) ([]LastLidBand, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''),
+		(SELECT count(*) FROM members o WHERE o.workspace_id = w.id AND o.removed_at IS NULL AND o.id != m.id)
+		FROM members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.account_id = ? AND m.removed_at IS NULL AND m.tier = 'lid'
+		  AND (SELECT count(*) FROM members l WHERE l.workspace_id = w.id AND l.removed_at IS NULL AND l.tier = 'lid') = 1
+		ORDER BY w.name COLLATE NOCASE`, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []LastLidBand{}
+	for rows.Next() {
+		var b LastLidBand
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Others); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// OrphanNote is what a band sees when its last lid deleted their account.
+const OrphanNote = "Deze band heeft geen lid meer: het laatste lid heeft zijn account verwijderd. Lezen en downloaden werkt; vraag het beheer om de band weer open te zetten."
+
+// Deleted is what Account verwijderen ended: the memberships (member id →
+// band id), for the live channel.
+type Deleted struct {
+	Members map[int64]int64
+}
+
+// DeleteAccount: everything stays, only the login goes (decided 16 Dec
+// 2026). Songs, revisions, messages, recordings and photos stay with the
+// band under the member's name. Passkeys, password, recovery phrase, link
+// codes, devices, sessions, pairings and alerts are deleted; every
+// membership ends (a former member in history, like "Uit de band"); open
+// reclaims stop; the account is marked deleted so no flow signs it in again
+// (newSession refuses it). A band where this is the last lid needs
+// orphanOK: it then becomes read-only with OrphanNote.
+func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orphanOK bool) (Deleted, error) {
+	d := Deleted{Members: map[int64]int64{}}
+	last, err := s.LastLidBands(ctx, acct)
+	if err != nil {
+		return d, err
+	}
+	if len(last) > 0 && !orphanOK {
+		return d, ErrLastLidBands
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		var gone sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT deleted_at FROM accounts WHERE id = ?`, acct).Scan(&gone); err != nil || gone.Valid {
+			return ErrNotFound
+		}
+		at := now()
+		a := Actor{Account: acct, Name: name}
+		for _, b := range last {
+			if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET status = 'readonly', status_reason = 'admin', status_note = ?, status_at = ? WHERE id = ?`, OrphanNote, s.clock(), b.ID); err != nil {
+				return err
+			}
+			if err := s.logTx(ctx, tx, a, "band_orphaned", fmt.Sprintf("%s (band %d)", b.Name, b.ID), "het laatste lid verwijderde zijn account; de band is alleen-lezen"); err != nil {
+				return err
+			}
+		}
+		rows, err := tx.QueryContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash = NULL WHERE account_id = ? AND removed_at IS NULL RETURNING id, workspace_id`, at, acct)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var m, ws int64
+			if err := rows.Scan(&m, &ws); err != nil {
+				rows.Close()
+				return err
+			}
+			d.Members[m] = ws
+		}
+		rows.Close()
+		for _, q := range []string{
+			// As when a lid removes a member: their invite links and picture go.
+			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
+			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
+			`DELETE FROM sessions WHERE account_id = ?`,
+			`DELETE FROM passkeys WHERE account_id = ?`,
+			`DELETE FROM pairings WHERE account_id = ?`,
+			`DELETE FROM webauthn_challenges WHERE account_id = ?`,
+			`DELETE FROM account_alerts WHERE account_id = ?`,
+			`DELETE FROM account_settings WHERE account_id = ?`,
+			`DELETE FROM join_requests WHERE account_id = ?`,
+		} {
+			args := []any{acct}
+			if strings.Count(q, "?") == 2 {
+				args = append(args, acct)
+			}
+			if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE reclaims SET state = 'cancelled', ended_at = ?, ended_by = 'het account is verwijderd', ended_how = 'deleted'
+			WHERE (old_account = ? OR new_account = ?) AND state IN ('approving', 'code', 'waiting')`, at, acct, acct); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET recovery_hash = NULL, link_hash = NULL, link_until = NULL, username = NULL, username_key = NULL,
+			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "account_delete", fmt.Sprintf("%s (account %d)", name, acct), fmt.Sprintf("%d lidmaatschap(pen) beëindigd", len(d.Members)))
+	})
+	return d, err
+}
+
+// AccountDeleted reports whether the account was deleted.
+func (s *Store) AccountDeleted(ctx context.Context, acct int64) bool {
+	var gone bool
+	s.DB.QueryRowContext(ctx, `SELECT deleted_at IS NOT NULL FROM accounts WHERE id = ?`, acct).Scan(&gone)
+	return gone
+}
+
+// ---------- policy pages ----------
+
+// Policies: the operator's pages, served signed out at /{key}.
+var Policies = []string{"privacy", "huisregels", "cookies"}
+
+func validPolicy(key string) bool {
+	for _, p := range Policies {
+		if p == key {
+			return true
+		}
+	}
+	return false
+}
+
+// ErrPolicy: not one of Policies.
+var ErrPolicy = errors.New("unknown policy page")
+
+// PolicyText is the operator's text of a policy page ("" with at 0: the
+// built-in template is shown).
+func (s *Store) PolicyText(ctx context.Context, key string) (text string, at int64) {
+	text = s.Setting(ctx, "policy_"+key)
+	fmt.Sscan(s.Setting(ctx, "policy_"+key+"_at"), &at)
+	return text, at
+}
+
+// SetPolicy saves the operator's text ("" goes back to the template).
+func (s *Store) SetPolicy(ctx context.Context, a Actor, key, text string) error {
+	if !validPolicy(key) {
+		return ErrPolicy
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if text == "" {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM server_settings WHERE key IN (?, ?)`, "policy_"+key, "policy_"+key+"_at"); err != nil {
+				return err
+			}
+			return s.logTx(ctx, tx, a, "policy_reset", key, "")
+		}
+		if err := s.setSetting(ctx, tx, "policy_"+key, text); err != nil {
+			return err
+		}
+		if err := s.setSetting(ctx, tx, "policy_"+key+"_at", fmt.Sprint(s.clock())); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "policy", key, fmt.Sprintf("%d tekens", len([]rune(text))))
+	})
+}
+
+// ---------- Probleem melden ----------
+
+// Problem is a member's report to the server admin.
+type Problem struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Note    string `json:"note"`
+	Route   string `json:"route"`
+	Version string `json:"version"`
+	Browser string `json:"browser"`
+	Screen  string `json:"screen,omitempty"`
+	Errors  string `json:"errors,omitempty"`
+	Created int64  `json:"created"`
+	Done    int64  `json:"done,omitempty"`
+	DoneBy  string `json:"done_by,omitempty"`
+}
+
+// AddProblem stores a report (already redacted by the server).
+func (s *Store) AddProblem(ctx context.Context, acct int64, p Problem) (int64, error) {
+	var id int64
+	err := s.DB.QueryRowContext(ctx, `INSERT INTO problem_reports(account_id, name, note, route, version, browser, screen, errors, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`, nullable(acct), p.Name, p.Note, p.Route, p.Version, p.Browser, p.Screen, p.Errors, s.clock()).Scan(&id)
+	return id, err
+}
+
+// ProblemsToday counts an account's reports of the last 24 hours.
+func (s *Store) ProblemsToday(ctx context.Context, acct int64) int {
+	var n int
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM problem_reports WHERE account_id = ? AND created_at > ?`, acct, s.clock()-86400).Scan(&n)
+	return n
+}
+
+// Problems lists the reports, open ones first, newest first.
+func (s *Store) Problems(ctx context.Context) ([]Problem, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, name, note, route, version, browser, screen, errors, created_at, coalesce(done_at, 0), done_by
+		FROM problem_reports ORDER BY done_at IS NOT NULL, created_at DESC LIMIT 300`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Problem{}
+	for rows.Next() {
+		var p Problem
+		if err := rows.Scan(&p.ID, &p.Name, &p.Note, &p.Route, &p.Version, &p.Browser, &p.Screen, &p.Errors, &p.Created, &p.Done, &p.DoneBy); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// OpenProblems counts the reports not marked done.
+func (s *Store) OpenProblems(ctx context.Context) int {
+	var n int
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM problem_reports WHERE done_at IS NULL`).Scan(&n)
+	return n
+}
+
+// SetProblemDone marks a report done (or open again).
+func (s *Store) SetProblemDone(ctx context.Context, a Actor, id int64, done bool) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var at any
+		by := ""
+		if done {
+			at, by = s.clock(), a.Name
+		}
+		if err := affected(tx.ExecContext(ctx, `UPDATE problem_reports SET done_at = ?, done_by = ? WHERE id = ?`, at, by, id)); err != nil {
+			return err
+		}
+		action := "problem_done"
+		if !done {
+			action = "problem_open"
+		}
+		return s.logTx(ctx, tx, a, action, fmt.Sprintf("melding %d", id), "")
+	})
+}
+
+// ---------- server health ----------
+
+// BandUsage is a band's bytes on disk, as the database counts them.
+type BandUsage struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Recordings int64  `json:"recordings"`
+	Media      int64  `json:"media"`
+}
+
+// Usage lists every band's recordings and media bytes, biggest first.
+func (s *Store) Usage(ctx context.Context) ([]BandUsage, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name,
+		coalesce((SELECT sum(size) FROM recordings r WHERE r.workspace_id = w.id), 0) AS rec,
+		coalesce((SELECT sum(max(bytes, size)) FROM media m WHERE m.workspace_id = w.id), 0) AS med
+		FROM workspaces w ORDER BY rec + med DESC, w.name COLLATE NOCASE`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BandUsage{}
+	for rows.Next() {
+		var u BandUsage
+		if err := rows.Scan(&u.ID, &u.Name, &u.Recordings, &u.Media); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// DBFile is the main database file's path ("" for an in-memory database).
+func (s *Store) DBFile(ctx context.Context) string {
+	var seq int
+	var name, file string
+	s.DB.QueryRowContext(ctx, `PRAGMA database_list`).Scan(&seq, &name, &file)
+	return file
+}
+
+// DBBytes is the database's size by its pages (without the WAL).
+func (s *Store) DBBytes(ctx context.Context) int64 {
+	var pages, size int64
+	s.DB.QueryRowContext(ctx, `PRAGMA page_count`).Scan(&pages)
+	s.DB.QueryRowContext(ctx, `PRAGMA page_size`).Scan(&size)
+	return pages * size
+}

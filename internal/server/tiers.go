@@ -66,6 +66,8 @@ var personalRoutes = []string{
 	// Ik → Privacy (trust.go): the person's own blocks, contact settings and requests.
 	"GET /api/me/privacy", "PUT /api/me/privacy", "GET /api/person-blocks", "POST /api/person-blocks", "DELETE /api/person-blocks/{member}",
 	"GET /api/contact", "DELETE /api/contact/{id}",
+	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
+	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -136,6 +138,7 @@ var lidOnly = []string{
 	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
 	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
+	"GET /api/band/export", // the whole band's songs, recordings and photos in one zip (export.go)
 }
 
 var (

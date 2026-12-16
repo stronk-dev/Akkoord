@@ -1,0 +1,232 @@
+package server
+
+import (
+	"fmt"
+	"html"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// The operator's policy pages (/privacy, /huisregels, /cookies): readable
+// signed out, server-rendered, no script and no third-party request (not
+// even the fonts). The operator edits the text in /beheer → Beleid; until
+// then the built-in template shows, with [[…]] where only the operator can
+// fill in. The privacy template follows the app's real data flows (docs/
+// meta/02 §B), including what is not collected.
+
+var policyTitles = map[string]string{
+	"privacy":    "Privacyverklaring",
+	"huisregels": "Huisregels",
+	"cookies":    "Cookies en opslag",
+}
+
+// Under 16 in the Netherlands: a parent's consent (AVG art. 8, UAVG art. 5).
+const under16 = "Ben je jonger dan 16? Dan heb je toestemming nodig van een ouder of voogd om Akkoord te gebruiken (AVG artikel 8, UAVG artikel 5). Vraag die voordat je een uitnodiging aanneemt."
+
+func policyTemplate(key string) string {
+	switch key {
+	case "privacy":
+		return privacyTemplate
+	case "huisregels":
+		return huisregelsTemplate
+	case "cookies":
+		return cookiesTemplate
+	}
+	return ""
+}
+
+const privacyTemplate = `## Wie zijn wij
+Deze Akkoord-server wordt beheerd door [[naam van de beheerder]], [[plaats, land]]. Contact: via *Contact met beheer* in de app, of [[een contactadres]].
+Akkoord is vrije software (publiek domein). Deze server is van de beheerder, niet van de makers van Akkoord.
+
+## Wat we bewaren, waarom en hoe lang
+- **Je naam, foto, instrument en rollen in een band**: zodat de band ziet wie wie is. Grondslag: de overeenkomst (je bent lid van een band). Bewaard zolang je lid bent; na je vertrek blijft je naam bij wat je maakte.
+- **Liedjes, songteksten, berichten, opnames, foto's en video's**: het werk van de band. Grondslag: de overeenkomst. Bewaard zolang de band ze bewaart. Songteksten zijn nooit openbaar; een deellink toont alleen nonsens-lettergrepen in plaats van de tekst.
+- **Je beschikbaarheid in de planner**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
+- **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
+- **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Mijn apparaten*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
+- **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
+- **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
+
+## Wat we niet verzamelen
+- geen e-mailadres en geen telefoonnummer
+- geen locatie
+- geen statistieken, analytics of tracking
+- geen advertenties, en we verkopen niets door
+- je liedjes worden niet gebruikt om AI te trainen
+
+## Met wie we iets delen
+Alleen als jij er zelf om vraagt:
+- **LRCLIB** krijgt artiest en titel als je in de importer een songtekst opzoekt.
+- **YouTube** (youtube-nocookie.com) en **Spotify** krijgen het nummer van de video of het lied als je op een ingesloten speler drukt. Uit te zetten in Ik → Instellingen.
+Verder verwerken voor ons: [[de hostingpartij en het land]] (de server) en [[eventueel Cloudflare of een andere proxy]]. Back-ups staan bij [[waar de back-ups staan]] en worden [[hoe lang]] bewaard.
+
+## Jouw rechten
+Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
+- **Mijn gegevens downloaden** (Ik → Account) geeft je alles van jou in één zip.
+- **Account verwijderen** (Ik → Account) haalt je inloggegevens, apparaten en sessies weg. Wat je voor de band maakte blijft bij de band, onder je naam.
+- Een lid kan de hele band exporteren (Band → Bandinstellingen).
+Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.
+
+## Jonger dan 16
+` + under16
+
+const huisregelsTemplate = `## Afspraken op deze server
+1. Deel alleen muziek waarvan jullie de rechten hebben, of die je privé oefent. Songteksten blijven binnen de band.
+2. Wees aardig tegen elkaar, ook tegen andere bands in de bandgids en in gedeelde ruimtes.
+3. De band is zelf verantwoordelijk voor wat hij uploadt. Een lid beheert de band: wie erin mag, en als wat.
+4. Het beheer kan een band op alleen-lezen zetten, bijvoorbeeld bij misbruik. Er wordt dan niets verwijderd en je kunt alles blijven downloaden.
+5. Meldingen over inhoud (bijvoorbeeld auteursrecht) gaan naar de beheerder: [[hoe je het beheer bereikt]]. We reageren binnen [[termijn]].
+
+## Wat we beloven
+- Geen advertenties, geen tracking, geen verkoop van gegevens.
+- Songteksten worden nooit openbaar.
+- Als deze server stopt, hoor je dat [[termijn]] van tevoren en kun je tot de laatste dag alles downloaden.
+
+## Wat we niet beloven
+Dit is een hobbyserver. We doen ons best, maar beloven niets over beschikbaarheid. Maak zelf ook af en toe een export.
+
+## Jonger dan 16
+` + under16 + `
+
+## Wijzigingen
+Veranderen deze afspraken, dan staat dat in de app voordat het ingaat.`
+
+const cookiesTemplate = `## Alleen wat nodig is
+Akkoord gebruikt geen tracking. Daarom vragen we niets en tonen we geen cookiebanner.
+
+## Wat er op je apparaat staat
+- **Eén cookie** (ak_s): je sessie, zodat je ingelogd blijft. Alleen voor deze server, niet leesbaar voor scripts, 400 dagen geldig of tot je uitlogt.
+- **Lokale opslag** (localStorage) met dingen als de band die je het laatst gebruikte, hints die je al zag en concepten van liedjes die nog niet verstuurd zijn.
+- **Een offline-kopie** (service worker): de app zelf, en als je *Offline bewaren* kiest de liedjes van je band, zodat ze ook zonder verbinding werken. Uitloggen haalt de bandkopieën weg.
+Dit is allemaal nodig om de app te laten werken (functioneel); daar is geen toestemming voor nodig, wel uitleg (Telecommunicatiewet artikel 11.7a).
+
+## Ingesloten spelers
+Druk je op een ingesloten YouTube- of Spotify-speler, dan kan die speler eigen cookies of opslag zetten. Dat gebeurt pas als jij op afspelen drukt. Je kunt de spelers uitzetten in Ik → Instellingen; de link opent dan in een nieuw tabblad.`
+
+var (
+	reBold      = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	reEm        = regexp.MustCompile(`\*([^*]+)\*`)
+	rePlaceh    = regexp.MustCompile(`\[\[([^\]]+)\]\]`)
+	reNumbered  = regexp.MustCompile(`^\d+\.\s+`)
+	rePolicyURL = regexp.MustCompile(`https?://[^\s<]+[^\s<.,;:)]`)
+)
+
+// inline: escaped text with **bold**, *emphasis*, [[fill-ins]] and links.
+func inline(s string) string {
+	s = html.EscapeString(s)
+	s = reBold.ReplaceAllString(s, "<strong>$1</strong>")
+	s = reEm.ReplaceAllString(s, "<em>$1</em>")
+	s = rePlaceh.ReplaceAllString(s, `<mark title="Nog in te vullen door de beheerder">[$1]</mark>`)
+	return rePolicyURL.ReplaceAllStringFunc(s, func(u string) string { return `<a href="` + u + `" rel="noopener">` + u + `</a>` })
+}
+
+// renderPolicy turns the plain text into HTML: "## " headings, "- " and
+// "1. " lists, blank lines between paragraphs. Everything is escaped.
+func renderPolicy(text string) string {
+	var b strings.Builder
+	list := ""
+	para := []string{}
+	flush := func() {
+		if len(para) > 0 {
+			b.WriteString("<p>" + strings.Join(para, "<br>") + "</p>\n")
+			para = para[:0]
+		}
+	}
+	closeList := func() {
+		if list != "" {
+			b.WriteString("</" + list + ">\n")
+			list = ""
+		}
+	}
+	for _, line := range strings.Split(text, "\n") {
+		t := strings.TrimSpace(line)
+		switch {
+		case t == "":
+			flush()
+			closeList()
+		case strings.HasPrefix(t, "### "):
+			flush()
+			closeList()
+			b.WriteString("<h3>" + inline(t[4:]) + "</h3>\n")
+		case strings.HasPrefix(t, "## "), strings.HasPrefix(t, "# "):
+			flush()
+			closeList()
+			b.WriteString("<h2>" + inline(strings.TrimLeft(t, "# ")) + "</h2>\n")
+		case strings.HasPrefix(t, "- "), reNumbered.MatchString(t):
+			flush()
+			kind, item := "ul", strings.TrimPrefix(t, "- ")
+			if reNumbered.MatchString(t) {
+				kind, item = "ol", reNumbered.ReplaceAllString(t, "")
+			}
+			if list != kind {
+				closeList()
+				b.WriteString("<" + kind + ">\n")
+				list = kind
+			}
+			b.WriteString("<li>" + inline(item) + "</li>\n")
+		default:
+			closeList()
+			para = append(para, inline(t))
+		}
+	}
+	flush()
+	closeList()
+	return b.String()
+}
+
+// nlStamp: a unix time as "16 december 2026" (nlMonths is publicpage.go's).
+func nlStamp(unix int64) string {
+	t := time.Unix(unix, 0)
+	return fmt.Sprintf("%d %s %d", t.Day(), nlMonths[t.Month()-1], t.Year())
+}
+
+func (s *server) policyPage(key string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		text, at := s.st.PolicyText(r.Context(), key)
+		stamp := "Laatst gewijzigd: " + nlStamp(at)
+		if text == "" {
+			text, stamp = policyTemplate(key), "Dit is het standaardsjabloon van Akkoord; de beheerder van deze server heeft het nog niet aangepast."
+		}
+		var nav strings.Builder
+		for _, k := range []string{"privacy", "huisregels", "cookies"} {
+			if k == key {
+				nav.WriteString(`<b aria-current="page">` + policyTitles[k] + `</b>`)
+			} else {
+				nav.WriteString(`<a href="/` + k + `">` + policyTitles[k] + `</a>`)
+			}
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache, no-transform")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'")
+		fmt.Fprintf(w, policyHTML, policyTitles[key], nav.String(), policyTitles[key], html.EscapeString(stamp), renderPolicy(text))
+	}
+}
+
+const policyHTML = `<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%s · Akkoord</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#fff7ec;--ink:#2a1d16;--mut:#6b5d52;--card:#fffdf8;--line:#ead9c4;--acc:#c2410c}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1612;--ink:#f6ebdd;--mut:#bba996;--card:#271e18;--line:#3b2f26;--acc:#fb923c}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+header a.home{font-weight:800;font-size:20px;color:var(--ink);text-decoration:none;margin-right:auto}
+nav{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
+a{color:var(--acc)}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 20px 16px}
+h1{font-size:26px;margin:16px 0 2px}.stamp{color:var(--mut);font-size:14px;margin:0 0 12px}
+h2{font-size:19px;margin:22px 0 6px}h3{font-size:16px;margin:16px 0 4px}
+li{margin:3px 0}mark{background:#fde68a;color:#2a1d16;border-radius:4px;padding:0 3px}
+footer{color:var(--mut);font-size:13px;margin-top:20px}
+</style></head><body><main>
+<header><a class="home" href="/">Akkoord.</a><nav>%s</nav></header>
+<h1>%s</h1><p class="stamp" id="stamp">%s</p>
+<article id="policy">
+%s</article>
+<footer>Akkoord is vrije software. Deze server en zijn regels zijn van de beheerder.</footer>
+</main></body></html>
+`

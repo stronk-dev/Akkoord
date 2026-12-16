@@ -78,7 +78,7 @@ test/e2e/menus.mjs              bands
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
-web/src/app/login.ts            band bands signin admin signedout about
+web/src/app/login.ts            band bands signin admin signedout about datarights
 web/src/app/skeleton.ts         signedout about
 web/src/app/landing.ts          signedout about
 web/src/app/passkey.ts          signin
@@ -86,27 +86,27 @@ web/src/app/qr.ts               signin bands
 web/src/app/security.ts         signin bands admin trust
 web/src/app/pow.ts              admin bands
 web/src/app/aanvraag.ts         admin bands signedout
-web/src/app/account.ts          bands signin admin band signedout
+web/src/app/account.ts          bands signin admin band signedout datarights
 web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers lineup
-web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot lineup
-web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile
+web/src/app/band.ts             band bands tiers social played admin signin trust profile rights pot lineup datarights
+web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin about trust profile pleinen lineup
+web/src/app/beheer.ts           admin about trust profile pleinen lineup datarights
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
-internal/store/account.go       bands signin admin band
+internal/store/account.go       bands signin admin band datarights
 internal/store/accounts.go      bands signin admin band jam rights
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks
-internal/server/admin.go        admin about trust profile pleinen
-internal/store/admin.go         admin trust profile lineup
+internal/server/admin.go        admin about trust profile pleinen datarights
+internal/store/admin.go         admin trust profile lineup datarights
 web/src/app/about.ts            about admin
 internal/server/about.go        about
 internal/store/about.go         about
@@ -126,11 +126,17 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup
+internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights
 internal/store/tiers.go         tiers social band nightpage lineup
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin
 internal/webauthn/**            signin
+# Data rights and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
+web/src/app/datarights.ts       datarights admin signin bands band
+internal/server/datarights.go   datarights admin
+internal/server/export.go       datarights
+internal/server/policy.go       datarights
+internal/store/datarights.go    datarights admin
 
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay

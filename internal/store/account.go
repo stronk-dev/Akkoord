@@ -149,8 +149,18 @@ func (s *Store) Recover(ctx context.Context, phrase string) (string, int64, erro
 // allowed for 10 minutes after (DESIGN §6.3).
 func newSession(ctx context.Context, tx *sql.Tx, acct, ws int64, fresh bool) (string, error) {
 	tok, h := NewToken()
-	_, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,last_ws,ref,auth_at) VALUES(?,?,nullif(?,0),lower(hex(randomblob(12))),CASE WHEN ? THEN unixepoch() END)", h, acct, ws, fresh)
-	return tok, err
+	// A deleted account (Account verwijderen) never gets a session again,
+	// whichever flow asks.
+	res, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash,account_id,last_ws,ref,auth_at)
+		SELECT ?,?,nullif(?,0),lower(hex(randomblob(12))),CASE WHEN ? THEN unixepoch() END
+		WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND deleted_at IS NOT NULL)`, h, acct, ws, fresh, acct)
+	if err != nil {
+		return "", err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return "", ErrNotFound
+	}
+	return tok, nil
 }
 
 // Merge proof is issued by the departing account and can only be used

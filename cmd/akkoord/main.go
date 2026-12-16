@@ -49,6 +49,7 @@ func main() {
 		mediaMax := flag.Int64("media-max-file", server.DefaultMediaMaxMB, "largest photo or video upload in MB (0: no limit)")
 		mediaQuota := flag.Int64("media-band-quota", server.DefaultMediaQuotaGB, "photos and videos per band in GB (0: no limit; lids are warned at 80%)")
 		mediaURL := flag.String("media-url", "", "separate media origin that bypasses the CDN, e.g. https://media.example (off by default; media URLs get signed short-lived tokens)")
+		backupStamp := flag.String("backup-stamp", "", "a file your backup job touches after each run; /beheer shows its age and warns after 36 hours")
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
 		flag.Parse()
@@ -73,7 +74,7 @@ func main() {
 			}
 			slog.Info("akkoord", "version", version.Version)
 			err = serve(*addr, *dataPath, server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages))
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp))
 		}
 	}
 	if err != nil {
