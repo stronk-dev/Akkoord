@@ -1,9 +1,10 @@
-# Single-file Partijen trial
+# Partijen separation tools
 
-This is a local CPU listening tool for a band operator. It accepts one file
-and produces aligned comparison WAVs in a new private folder. It does not
-contact Akkoord, publish audio or take jobs from the queue. The server worker
-and its scheduling policy are separate work. See [the design](../../docs/STEMS.md).
+[trial.py](trial.py) produces aligned comparison WAVs on a local CPU for a
+listening test. [worker.py](worker.py) is the private CPU or CUDA engine
+invoked by the local Go runner. Both use the same verified model exports.
+Only the runner contacts Akkoord and handles leases and transfers. See
+[the design](../../docs/STEMS.md).
 
 ## Set up once
 
@@ -97,6 +98,50 @@ When you finish listening, remove the trial output directory according to
 your agreement with the uploader. Keep the original and the model directory
 separate. No files are automatically shared or uploaded.
 
+## Runner integration
+
+Use the CPU requirements above or install `requirements-cuda.txt` in a
+separate Linux x86-64 environment with a CUDA 13 compatible host driver.
+The CUDA dependencies include cuDNN 9. Use ffmpeg with AAC and 24-bit FLAC
+encoding. Check an idle device before claiming work. For a CUDA check,
+replace `cpu` with `cuda:0` and restrict CUDA_VISIBLE_DEVICES to the
+selected GPU UUID.
+
+```sh
+"$py" tools/stems/worker.py --check --models "$trial/models" --device cpu
+```
+
+The check validates both exports, opens both inference sessions in sequence
+and checks the encoder tools. A missing CUDA provider or failed CUDA session
+stops the worker. ONNX can still place individual operations on the CPU.
+Successful initialization alone does not establish GPU performance or memory
+requirements.
+
+The Go parent replaces `--check` with `--input FILE --work DIR --threads 1`.
+Use a fresh private directory (0700) per source generation, outside the
+server document root. Raw stereo PCM stays in a bounded window around the
+current segment. Both models run over a common sample timeline with eight
+seconds of context at each side. Segments cover five minutes on CUDA and
+30 seconds on CPU, where inference can take many times the playback length.
+After each segment the engine releases the model sessions and writes
+`progress 0.123456` on stdout. It waits for `continue` followed by a newline
+on stdin. EOF or low scratch space yields with exit code 75. A restart
+validates the input and model identity, re-decodes the source and checks
+each cached segment's context and FLAC hash before skipping inference.
+
+Checkpoints store four stereo signals in 24-bit FLAC. The final pass streams
+them through one continuous AAC encoder per output, with shared headroom
+and no inherited tags. Outputs are `vocals.m4a`, `drums.m4a`, `bass.m4a`,
+`rest.m4a` and the four corresponding `no-` files. Each is stereo AAC-LC
+at 44.1 kHz and a target rate of 128 kb/s. Only exit zero authorizes the
+parent to submit all eight together. Retain the private work directory on
+yield and remove it after completion or revocation.
+
+The decoder caps a source at 12 hours. Budget around 4.5 GB per audio hour
+for local checkpoint and encoder space in addition to the source file,
+with at least 1 GiB spare. The final eight outputs total roughly 460 MB
+per hour, depending on content.
+
 ## Lightweight verification
 
 Add the test-only ONNX graph builder to the isolated environment. No weights,
@@ -110,4 +155,6 @@ GPU, production database or real recording are needed.
 The tests run tiny locally generated graphs through the CPU runtime, check
 the stereo spectral round trip and sample alignment, compare partial and
 continuous inference, simulate interruption and reject corrupt downloads.
-The test graphs have the exports' tensor interfaces and synthetic arithmetic.
+The CLI tests exercise actual ffmpeg encoding, checkpoint and yield handling,
+resumption and all eight AAC outputs. The test graphs have the exports'
+tensor interfaces and synthetic arithmetic.

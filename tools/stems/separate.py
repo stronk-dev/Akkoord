@@ -1,5 +1,7 @@
 """Offline adapters for the exact ONNX graphs in weights.py. Audio is [channel, time]."""
+from contextlib import redirect_stdout
 import os
+import sys
 
 import numpy as np
 
@@ -37,7 +39,7 @@ def waveform(spec):
     return audio[:, keep] / norm[keep]
 
 
-def load_model(kind, path, threads):
+def load_model(kind, path, threads, device="cpu"):
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     import onnxruntime as ort
     ort.disable_telemetry_events()
@@ -45,7 +47,21 @@ def load_model(kind, path, threads):
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    session = ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
+    providers = ["CPUExecutionProvider"]
+    # Keep runtime diagnostics out of the parent process's progress protocol.
+    with redirect_stdout(sys.stderr):
+        if device != "cpu":
+            provider = "CUDAExecutionProvider"
+            if provider not in ort.get_available_providers():
+                raise RuntimeError("CUDA provider missing")
+            ort.preload_dlls(directory="")
+            providers = [(provider, {"device_id": int(device.removeprefix("cuda:")),
+                                     "cudnn_conv_algo_search": "HEURISTIC"})]
+        session = ort.InferenceSession(str(path), sess_options=options, providers=providers)
+        session.disable_fallback()
+        # The constructor can silently fall back before disable_fallback().
+        if device != "cpu" and session.get_providers()[0] != provider:
+            raise RuntimeError("CUDA initialization failed")
 
     def infer(audio):
         if kind == "vocals":
@@ -61,14 +77,14 @@ def load_model(kind, path, threads):
     return infer
 
 
-def separate(kind, infer, mix, begin, end):
+def separate(kind, infer, mix, begin, end, offset=0):
     """Render [begin, end) using windows on a global grid, even after a restart.
 
     Neighbours evaluate the same boundary windows independently. The overlap
     blend is identical to one uninterrupted pass, with no silent edge samples.
     """
     width, step, fade = WINDOWS[kind]
-    n = mix.shape[1]
+    n = mix.shape[1] + offset
     result = np.zeros((1 if kind == "vocals" else 2, 2, end - begin), np.float32)
     norm = np.zeros(end - begin, np.float32)
     weight = np.ones(width, np.float32)
@@ -79,7 +95,9 @@ def separate(kind, infer, mix, begin, end):
     first = max(0, (begin - width - origin) // step + 1)
     for start in range(origin + first * step, end, step):
         left, right = max(start, 0), min(start + width, n)
-        x = mix[:, left:right]
+        if left < offset:
+            raise ValueError("Insufficient context before this segment")
+        x = mix[:, left - offset:right - offset]
         if x.shape[1] < width:
             x = np.pad(x, ((0, 0), (left - start, start + width - right)), mode="reflect")
         y = infer(x)
