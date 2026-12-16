@@ -289,12 +289,24 @@ func (s *Store) reconcile(ctx context.Context, ws int64, e nightEvent, derived [
 			return nil, err
 		}
 		prev = p.Items
+		// Avoid taking the writer for unchanged nights on every log read.
+		if len(derived) > 0 && sameItems(derived, prev) && day == e.Day && kind == e.Kind && place == e.Place && setlist == e.Setlist {
+			return derived, nil
+		}
+	} else if len(derived) == 0 {
+		return derived, nil
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	// Reserve SQLite's writer before freezeItems reads song revisions. This
+	// touches no rows and honors busy_timeout if a recording job is writing.
+	// Upgrading an existing read snapshot instead can fail immediately.
+	if _, err := tx.ExecContext(ctx, `UPDATE played SET rev=rev WHERE 0`); err != nil {
+		return nil, err
+	}
 	items, err := freezeItems(ctx, tx, ws, append([]PlayedItem(nil), derived...), prev, false)
 	if err != nil {
 		return nil, err

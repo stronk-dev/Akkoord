@@ -78,6 +78,8 @@ try {
   check(await A.until(`return document.querySelector('#playerFull[open] .pf-blocks')?.childElementCount===3 && document.querySelector('.pf-next').textContent.includes('Lange lijnen') && document.querySelector('.pf-context').textContent.includes('Yara')`), 'Vergroten shows the session, uploader, chapters and next song');
   await advancing('one advancing native stream while analysing', true);
   await art('bars');
+  await A.ev("tracks.find(t=>t.readyState==='live').stop()");
+  await advancing('an ended capture is renewed without replacing the native player', true);
   check(await A.until(`return document.querySelectorAll('.pf-points button').length===2 && document.querySelector('#pfPanel').textContent.includes('Gitaar valt in') && document.querySelector('#pfPanel').textContent.includes('Mooie overgang')`), 'permitted timed comments and markers appear in the lane and sidebar');
   check(!(await api('recordings/judge')).takes.length && !await A.ev(`return !!document.querySelector('#pfPanel [data-judge-key]')`), 'a private source with song links has no rating controls even for its uploader');
   for (const [w,h] of [[1440,900],[1366,768],[1920,1080],[820,1180],[390,844]]) {
@@ -196,7 +198,7 @@ try {
     const moving = await A.until(`const c=document.querySelector('.pf-art');
       const t=document.createElement('canvas');t.width=120;t.height=60;
       const g=t.getContext('2d');g.drawImage(c,0,0,120,60);
-      return [...g.getImageData(0,0,120,28).data].some(v=>v>20)`, 2500);
+      return [...g.getImageData(0,0,120,28).data].some(v=>v>20)`);
     check(moving, 'the oscilloscope shows actual audio after switching takes',
       await A.ev(`return [recAudio.currentTime,akListen.probe(recAudio),recAudio.src,document.querySelector('.pf-art').dataset.mode]`));
     await shot('rated');

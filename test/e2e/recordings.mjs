@@ -446,8 +446,9 @@ try {
   check(await B.until(`const s=akListen.state();return s.vol===1&&!s.muted&&Math.abs(s.master-1)<0.001&&!s.limiter`), 'double-click: 100 %, a gain of exactly 1 and no limiter of its own (the levels as before)', await vst());
   await B.ev(`document.getElementById('recAudio').pause();document.activeElement?.blur()`);
   if (SHOTS) for (const [w, h, n] of [[1440, 900, '1440'], [820, 1180, '820'], [390, 844, '390']]) { await B.size(w, h); await sleep(400); await B.ev(`document.querySelector('.rtrans').scrollIntoView({block:'center'})`); await sleep(300); await B.shot(`${SHOTS}/vol-recording-${n}.png`) }
-  await B.size(390, 844); await sleep(200);
-  check(await B.ev(`return getComputedStyle(document.querySelector('#rVol .vc-s')).display==='none'&&!!document.querySelector('#rVol [data-lvb][aria-haspopup=dialog]')`), 'phone: the speaker button opens the slider (no slider in the bar)');
+  await B.size(390, 844);
+  // CSS reflows before the media-query change listener updates aria-haspopup.
+  check(await B.until(`return getComputedStyle(document.querySelector('#rVol .vc-s')).display==='none'&&!!document.querySelector('#rVol [data-lvb][aria-haspopup=dialog]')`), 'phone: the speaker button opens the slider (no slider in the bar)');
   await B.ev(`document.querySelector('.rtrans').scrollIntoView({block:'center'});document.querySelector('#rVol [data-lvb]').click()`);
   const pp = await B.until(`const p=document.getElementById('lvPop'),b=document.querySelector('#rVol [data-lvb]').getBoundingClientRect();if(!p)return null;const r=p.getBoundingClientRect();return {near:Math.min(Math.abs(r.top-b.bottom),Math.abs(b.top-r.bottom))<12,in:r.left>=0&&r.right<=innerWidth}`);
   check(pp?.near && pp.in, 'phone: the slider pops out next to the speaker button, on screen', pp);

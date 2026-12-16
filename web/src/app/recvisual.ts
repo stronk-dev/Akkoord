@@ -45,20 +45,23 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     const a = audio as HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
     const capture = a.captureStream ?? a.mozCaptureStream;
     if (!mix && (!capture || !window.AudioContext)) { fallback(); return }
-    if (activeSrc !== audio.src || stream?.getAudioTracks()[0]?.readyState === 'ended') release();
+    if (activeSrc !== audio.src || (stream && !stream.active)) release();
     button.disabled = false;
     button.textContent = labels[kind];
     button.title = 'Wissel beeld (V)';
-    root.classList.toggle('pf-static', audio.paused || audio.readyState < 1);
+    // When jumping to another take, loadedmetadata can still precede the
+    // new audio track. Capture only once this source has decoded samples.
+    const waiting = audio.paused || audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || audio.currentSrc !== audio.src;
+    root.classList.toggle('pf-static', waiting);
     canvas.dataset.mode = kind;
     cancelAnimationFrame(frame);
-    if (audio.paused || audio.readyState < 1) { release(); return }
+    if (waiting) { release(); return }
     if (!analyser) {
       try {
         activeSrc = audio.src;
         if (!mix) {
           stream = capture!.call(audio);
-          if (!stream.getAudioTracks().length) { fallback(); return }
+          if (!stream.active || !stream.getAudioTracks().length) { fallback(); return }
           ctx = new AudioContext();
           source = ctx.createMediaStreamSource(stream);
         }
@@ -78,6 +81,9 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     g.clearRect(0, 0, canvas.width, canvas.height);
     const paint = (now: number) => {
       if (!analyser || !canvas.isConnected || document.hidden) { release(); return }
+      // An ended capture need not pause the underlying element. Reattach
+      // to the current track without touching the listener's transport.
+      if (stream && !stream.active) { update(); return }
       frame = requestAnimationFrame(paint);
       if (now - last < (kind === 'meter' ? 140 : 15)) return;
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -157,7 +163,7 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
   }
   const feedback = document.createElement('canvas');
   feedback.width = 480; feedback.height = 240;
-  const events = ['loadedmetadata', 'playing', 'pause', 'emptied'];
+  const events = ['loadeddata', 'playing', 'pause', 'emptied'];
   for (const ev of events) audio.addEventListener(ev, update);
   motion.addEventListener('change', update);
   document.addEventListener('visibilitychange', update);

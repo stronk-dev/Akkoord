@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-16-terugluisteren",
+    "date": "2026-12-16",
+    "title": "Terugluisteren na de repetitie",
+    "items": [
+      "Gespeeld wacht even als de opname nog wordt verwerkt. Zo verschijnt de lijst ook als je hem direct na het delen opent.",
+      "Bij het wisselen van take volgt het beeld in de grote speler de nieuwe opname."
+    ]
+  },
+  {
     "id": "2026-12-16-partijen",
     "date": "2026-12-16",
     "title": "Partijen in de testversie",
