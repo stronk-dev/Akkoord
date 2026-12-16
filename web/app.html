@@ -779,6 +779,15 @@ textarea#src:focus-visible{outline:none}
 .bppicklist button:not(:disabled):hover{border-color:var(--ink)}
 .bppicklist button .grow{flex:1;min-width:0}.bppicklist button>.ic{flex:none;width:16px;height:16px;color:var(--mut)}
 .bppicklist button:disabled{opacity:.65;cursor:default}.bppicklist .bpon{display:inline-flex;gap:4px;align-items:center;flex:none;white-space:nowrap}.bppicklist .bpon .ic{width:14px;height:14px}
+.bpPublic{display:grid;min-width:0;gap:14px;padding:clamp(12px,2vw,20px);background:var(--card);border:1px solid var(--line);border-radius:14px}
+.bpPublic h3{margin:0}
+#bpUrl{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+#bpUrl a{display:inline-flex;align-items:center;gap:6px;min-height:40px;font-weight:650}
+#bpUrl a .ic{width:18px;height:18px}
+#bpUrl .small{width:100%;user-select:all;overflow-wrap:anywhere}
+#bpMine{border-top:1px solid var(--line);padding-top:12px}
+.bpPublic .bpshow{grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px 14px}
+.bpPublic .bpshow legend{margin-bottom:10px}
 .bpshow,.mkbands{min-width:0;border:0;padding:0;margin:0;display:grid;gap:6px}
 #bPageBox .form,#ikCard .form{max-width:560px}
 .mkcard{display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1}.mkcard .grow{min-width:0}

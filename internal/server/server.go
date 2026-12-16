@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/fed"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 	"github.com/stronk-dev/akkoord/internal/webauthn"
@@ -102,6 +103,21 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
 	mux.HandleFunc("GET /sw.js", serveSW(a.serviceWorker()))
 	mux.HandleFunc("GET /.well-known/security.txt", serveSecurityTxt)
+	node := &fed.Node{Keys: &fed.Keys{DB: db}, Operator: func(ctx context.Context) fed.Operator {
+		a := s.st.About(ctx)
+		return fed.Operator{Name: a.OperatorName, Contact: a.OperatorContact}
+	}}
+	if s.rp != nil {
+		node.Origin = s.rp.Origin
+	}
+	if _, err := node.Keys.Current(context.Background()); err != nil {
+		slog.Error("server identity unavailable", "err", err)
+		mux.HandleFunc("GET "+fed.WellKnownPath, func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		})
+	} else {
+		mux.HandleFunc("GET "+fed.WellKnownPath, node.ServeWellKnown)
+	}
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
