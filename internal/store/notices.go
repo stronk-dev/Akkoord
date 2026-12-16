@@ -122,23 +122,9 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 			}
 		}
 	}
-	// A message in a private conversation of two people is a direct message:
-	// the other one gets a dm notice, one at a time (none while an earlier
-	// one is still unread), so a chat does not fill the bell.
-	if c.Scope == ScopePrivate && c.Space == 0 && len(people) == 2 {
-		for _, p := range people {
-			if done[p.ID] {
-				continue
-			}
-			done[p.ID] = true
-			var open bool
-			s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM notices WHERE member_id = ? AND conversation_id = ? AND kind = 'dm' AND read_at IS NULL)`, p.ID, c.ID).Scan(&open)
-			if !open {
-				s.addNotice(ctx, p.ID, "dm", m.ID, refs)
-				out = append(out, p.ID)
-			}
-		}
-	}
+	// No dm notices (band leader, 16 Dec 2026): a private
+	// conversation notifies like any other, by mention or reply. The 'dm' kind
+	// stays valid in the table for notices made before.
 	// A comment on a recording reaches its followers: the uploader, whoever
 	// wrote in its conversation before, and whoever made it their favourite
 	// take; only those who can read the conversation (people).

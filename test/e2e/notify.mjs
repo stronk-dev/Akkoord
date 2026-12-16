@@ -56,7 +56,7 @@ try {
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
   check(kinds === 'talk:true,requests:true,events:true,wbw:true', 'four kinds, all on', kinds);
   const labels = await L.ev(`return document.getElementById('ntKinds').textContent`);
-  check(labels.includes('Vermeldingen en directe berichten') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
+  check(labels.includes('Vermeldingen en antwoorden') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
   check(!!sub && sub.kinds.join(',') === 'talk,requests,events,wbw', 'the subscription is stored with its kinds', sub);

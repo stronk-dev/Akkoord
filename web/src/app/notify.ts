@@ -18,7 +18,7 @@ import { icon } from './icons.ts';
 
 /** The kinds a device can switch on: [key, label, hint]. */
 export const NOTIFY_KINDS: [string, string, string][] = [
-  ['talk', 'Vermeldingen en directe berichten', 'Iemand noemt je, antwoordt je of schrijft jou alleen.'],
+  ['talk', 'Vermeldingen en antwoorden', 'Iemand noemt je (@naam) of antwoordt op je bericht.'],
   ['requests', 'Invalverzoeken en beschikbaarheidsvragen', 'Ook: iemand wil erbij in je band of mee naar je jam.'],
   ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
   ['wbw', 'Wie betaalde wat', 'Een uitgave met jou erin, een Betaling om te bevestigen.'],
