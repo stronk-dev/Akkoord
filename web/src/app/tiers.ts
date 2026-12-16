@@ -4,6 +4,7 @@
 //     Overleg, Agenda, Opnames and Ik; someone waiting only Ik;
 //   - Agenda (/agenda): aanhang's list of gigs with the setlist's titles;
 //   - the waiting screen for a member whose invite still needs a second lid;
+//   - an oud-lid gets only their farewell page (/afscheid, lineup.ts) and Ik;
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, on, tier, TIER_NAME, TIER_HINT, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
@@ -14,10 +15,11 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
-export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' {
+export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
   if (!app.me || v === 'beheer' || v === 'aanvragen') return v; // the account's, not the band's (the server checks)
   const t = tier();
   if (t === 'wacht') return v === 'ik' ? v : 'wacht';
+  if (t === 'oud-lid') return v === 'ik' ? v : 'afscheid';
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';
     return ['overleg', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';

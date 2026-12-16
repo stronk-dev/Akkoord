@@ -18,7 +18,8 @@ export interface Stroke {
   id: string; tool: 'pen' | 'hl'; color?: string; w: number;
   s: string; o: number; k: string; p: number[][]; t?: number;
 }
-interface Layer { layer: number; name: string; rev: number; strokes: Stroke[]; updated_by?: string }
+/** part: a former member's kept layer ("Partij van Sanne (drums)", lineup.ts), read-only. */
+interface Layer { layer: number; name: string; part?: string; rev: number; strokes: Stroke[]; updated_by?: string }
 type Tool = 'pen' | 'hl' | 'eraser' | 'ptr';
 
 const COLORS = ['#1d1a17', '#c0392b', '#2f5fa7', '#2e8b57'];
@@ -362,7 +363,7 @@ function drawBar() {
     `<span class="seg grp"><button data-target="me" class="${target === 'me' ? 'on' : ''}" data-tip="Teken op je eigen laag">Mijn laag</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="Teken op de gedeelde bandlaag">Band</button></span>` +
     `<button data-a="undo" data-tip="Ongedaan maken"${undo.length ? '' : ' disabled'}>${icon('undo')}</button>` +
     `<details class="layers"><summary data-tip="Lagen tonen of verbergen, afdrukken">${icon('layers')}</summary><div>` +
-    (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? avatar({ id: l.layer, name: l.layer === app.me?.id ? app.me.name : l.name }, 18) + ' ' : ''}${l.layer ? esc(l.layer === app.me?.id ? 'Mijn laag' : l.name || 'Bandlid') : 'Band'} <span class="small">${l.strokes.length}</span></label>`).join('') : '<span class="small">Nog niets getekend.</span>') +
+    (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? avatar({ id: l.layer, name: l.layer === app.me?.id ? app.me.name : l.name }, 18) + ' ' : ''}${l.layer ? esc(l.layer === app.me?.id ? 'Mijn laag' : l.part || l.name || 'Bandlid') : 'Band'} <span class="small">${l.strokes.length}</span></label>`).join('') : '<span class="small">Nog niets getekend.</span>') +
     `<label><input type="checkbox" data-print${prefs.print ? ' checked' : ''}> Meeprinten</label>` +
     (loose.length ? `<button data-a="loose" class="sm">${loose.length} losse krabbel${loose.length > 1 ? 's' : ''} wissen</button><span class="small">Hun regel staat niet meer in de tekst.</span>` : '') +
     `</div></details>` +

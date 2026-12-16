@@ -23,11 +23,12 @@ import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht' | 'beheer' | 'aanvragen';
-const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', beheer: 'vAdmin', aanvragen: 'vAanvraag' };
+type View = 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen';
+const VIEWS: Record<View, string> = { liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
+import { showAfscheid } from './lineup.ts';
 import { initRehearsal, showRehearsal } from './repetitie.ts';
 import { initOverleg } from './overleg.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
@@ -50,10 +51,11 @@ async function route() {
   else if ((m = /^\/opnames\/album\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; album = m[1] }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
-  else if ((m = /^\/band(?:\/(statistiek|leden|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
+  else if ((m = /^\/band(?:\/(statistiek|leden|leerlijst|afspraken|kroniek|instellingen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
   else if ((m = /^\/ik(?:\/(instellingen|account|agenda))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'profiel' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
+  else if (/^\/afscheid\/?$/.test(p)) v = 'afscheid';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
   else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
@@ -83,6 +85,7 @@ async function route() {
   if (v === 'overleg') await showTalk();
   if (v === 'agenda') await showAgenda();
   if (v === 'wacht') await showWait();
+  if (v === 'afscheid') await showAfscheid();
   if (v === 'beheer') await showBeheer();
   if (v === 'aanvragen') { drawLogin(); await showAanvraag() } // the Inloggen card steps aside here
 }

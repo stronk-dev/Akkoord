@@ -15,7 +15,7 @@ interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; 
 interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; bands: number }
 interface Overview { config: Config; plans: Plan[]; open_requests: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
-interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan'; note?: string; since?: number }
+interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
 interface ABand { id: number; name: string; slug: string; members: number; storage: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[] }
 interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number }
 interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
@@ -234,7 +234,7 @@ async function drawBands(body: HTMLElement) {
   });
 }
 
-const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.state === 'readonly' ? (s.reason === 'plan' ? 'Alleen-lezen: plan verlopen' : 'Alleen-lezen: gepauzeerd') : '';
+const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.state === 'readonly' ? (s.reason === 'plan' ? 'Alleen-lezen: plan verlopen' : s.reason === 'rustend' ? 'Rustend (door de band)' : 'Alleen-lezen: gepauzeerd') : '';
 
 /** A band's state: active, grace (the plan runs out; it still works) or
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */

@@ -95,7 +95,8 @@ func (r Recording) VisibleTo(m int64) bool {
 // published takes the band marked for aanhang.
 func visibleSQL(v string) string {
 	return `((r.visibility = 'band' OR r.uploaded_by = ` + v + ` OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ` + v + `))
-	AND (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier IN ('lid', 'invaller')) OR ` + aanhangSQL + `))`
+	AND (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier IN ('lid', 'invaller'))
+		OR (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier = 'aanhang') AND ` + aanhangSQL + `)))`
 }
 
 // aanhangSQL: recording r is a published take of the band marked for aanhang.
@@ -113,7 +114,10 @@ func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (b
 		return false, nil
 	}
 	if tier, err := s.TierOf(ctx, m); err != nil || !Full(tier) {
-		return err == nil && rec.ForAanhangOK(), err // aanhang: only takes marked for them, never a condensed child
+		if tier == TierOudLid { // the afscheidsmap: their own recordings, while the band leaves it open (lineup.go)
+			return err == nil && rec.Uploader == m && rec.Parent == 0 && s.AfscheidOpen(ctx, m), err
+		}
+		return err == nil && tier == TierAanhang && rec.ForAanhangOK(), err // aanhang: only takes marked for them, never a condensed child
 	}
 	if rec.Parent != 0 {
 		p, err := s.Recording(ctx, ws, rec.Parent)
