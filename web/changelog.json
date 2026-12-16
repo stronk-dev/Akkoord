@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-16-jampool",
+    "date": "2026-12-16",
+    "title": "Hoeveel nummers ken je op de jam?",
+    "items": [
+      "Speel je mee bij een open jam? Bij Nummers zie je bijvoorbeeld ‘Je kent 7 van de 20’. Alleen jij ziet dat getal. Je bands en je eigen lijst Nummers die ik ken tellen mee.",
+      "De organiserende band zet dit aan via Bandinstellingen → Repertoire-overlap. Het getal verschijnt vanaf acht nummers en drie overeenkomsten. Wijzigt de lijst, dan kan het een uur duren voordat je het weer ziet."
+    ]
+  },
+  {
     "id": "2026-12-16-verwerking",
     "date": "2026-12-16",
     "title": "Opnames verder verwerken na een herstart",

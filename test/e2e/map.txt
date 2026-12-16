@@ -349,9 +349,9 @@ internal/store/bandpage.go      profile
 internal/store/muzikant.go      profile samenspelen
 
 # ---- social events and open jams ----------------------------------------------
-web/src/app/scene.ts            jam wbw samenspelen prikbord invaller widescreen
+web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
 web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen
-internal/server/social.go       jam samenspelen invaller
+internal/server/social.go       repertoire jam samenspelen invaller
 internal/store/social.go        jam notify samenspelen prikbord invaller
 internal/server/samen.go        samenspelen
 internal/store/samen.go         samenspelen repertoire
