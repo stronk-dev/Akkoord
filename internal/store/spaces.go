@@ -452,6 +452,68 @@ type Profile struct {
 	// For the viewer: none | sent | received | connected.
 	State string `json:"state,omitempty"`
 	Conn  int64  `json:"connection,omitempty"`
+	// Card only: someone is in both bands (why the viewer may see it), and
+	// the first space the two bands share.
+	Shared bool  `json:"shared,omitempty"`
+	Space  int64 `json:"space,omitempty"`
+}
+
+// sharesPerson: is someone an active member of both bands? (Then each band
+// sees the other's name on that person's automatic answers, docs/BANDS.md §13.)
+func (s *Store) sharesPerson(ctx context.Context, a, b int64) (bool, error) {
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members x JOIN members y ON y.account_id = x.account_id
+		WHERE x.workspace_id = ? AND y.workspace_id = ? AND x.removed_at IS NULL AND y.removed_at IS NULL AND x.account_id IS NOT NULL)`, a, b).Scan(&ok)
+	return ok, err
+}
+
+// BandCard is another band's profile as m's band may see it: for a band in
+// the directory, one sharing a space with m's band, or one sharing a person
+// with it ("Bezet bij …" links here). City, style and about only when the
+// band listed itself. Anything else: ErrNotFound.
+func (s *Store) BandCard(ctx context.Context, m Member, other int64) (Profile, error) {
+	ws := m.Workspace.ID
+	if other == ws {
+		return Profile{}, ErrNotFound
+	}
+	p, err := s.BandProfile(ctx, other)
+	if err != nil || p.Name == "" {
+		return Profile{}, errors.Join(err, ErrNotFound)
+	}
+	shared, err := s.sharesPerson(ctx, ws, other)
+	if err != nil {
+		return Profile{}, err
+	}
+	space, err := s.sharesSpace(ctx, ws, other)
+	if err != nil {
+		return Profile{}, err
+	}
+	bl, err := s.blocked(ctx, ws, other)
+	if err != nil {
+		return Profile{}, err
+	}
+	if !shared && !space && (!p.Listed || bl) {
+		return Profile{}, ErrNotFound
+	}
+	if !p.Listed {
+		p.City, p.Style, p.About = "", "", ""
+	}
+	p.Shared = shared
+	p.State = "none"
+	switch {
+	case bl:
+		p.State = "blocked"
+	case space:
+		p.State = "connected"
+		s.DB.QueryRowContext(ctx, `SELECT min(x.space_id) FROM space_bands x JOIN space_bands y ON y.space_id = x.space_id WHERE x.workspace_id = ? AND y.workspace_id = ?`, ws, other).Scan(&p.Space)
+	default:
+		var id, from int64
+		if err := s.DB.QueryRowContext(ctx, `SELECT id, from_ws FROM band_connections WHERE state = 'pending' AND ((from_ws = ?1 AND to_ws = ?2) OR (from_ws = ?2 AND to_ws = ?1))`, ws, other).Scan(&id, &from); err == nil {
+			p.Conn = id
+			p.State = map[bool]string{true: "sent", false: "received"}[from == ws]
+		}
+	}
+	return p, nil
 }
 
 // BandProfile is m's band's own entry (not listed when none was saved).
@@ -540,8 +602,14 @@ type Connection struct {
 // RequestConnection: m asks band to (listed, not blocked, not connected) to connect.
 func (s *Store) RequestConnection(ctx context.Context, m Member, to int64, note string) (Connection, error) {
 	ws := m.Workspace.ID
+	// A band in the directory, or one that shares a person with this band
+	// (asked from its card, behind "Bezet bij …").
 	var listed bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT listed FROM band_profiles WHERE workspace_id = ?`, to).Scan(&listed); err != nil || !listed || to == ws {
+	s.DB.QueryRowContext(ctx, `SELECT listed FROM band_profiles WHERE workspace_id = ?`, to).Scan(&listed)
+	if !listed {
+		listed, _ = s.sharesPerson(ctx, ws, to)
+	}
+	if !listed || to == ws {
 		return Connection{}, ErrNotFound
 	}
 	if bl, err := s.blocked(ctx, ws, to); err != nil || bl {

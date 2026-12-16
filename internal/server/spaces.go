@@ -32,6 +32,7 @@ func (s *server) spaceRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/space-invites/{token}", s.auth(limits.limit(s.acceptSpaceInvite)))
 	mux.Handle("GET /api/directory", s.auth(s.directory))
 	mux.Handle("GET /api/directory/profile", s.auth(s.getProfile))
+	mux.Handle("GET /api/directory/{id}", s.auth(s.getBandCard))
 	mux.Handle("PUT /api/directory/profile", s.auth(s.putProfile))
 	mux.Handle("GET /api/connections", s.auth(s.listConnections))
 	mux.Handle("POST /api/connections", s.auth(s.requestConnection))
@@ -341,6 +342,21 @@ func (s *server) getProfile(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.BandProfile(r.Context(), member(r).Workspace.ID)
 	if err != nil {
 		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// getBandCard: another band's profile page (/overleg/band/{id}), with how the
+// two bands stand (none | sent | received | connected | blocked).
+func (s *server) getBandCard(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.st.BandCard(r.Context(), member(r), id)
+	if err != nil {
+		storeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)

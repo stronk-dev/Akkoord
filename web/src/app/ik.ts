@@ -18,7 +18,7 @@ import { openLogin } from './login.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda' };
-const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Agenda' };
+const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda' };
 let tab: IkTab = 'profiel';
 
 export function showIk(t: IkTab) {
@@ -40,7 +40,7 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
     { label: 'Mijn profiel', icon: 'user', hint: 'Naam, foto en wat je speelt', run: () => nav('/ik') },
     { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
-    { label: 'Agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat', run: () => nav('/ik/agenda') },
+    { label: 'Mijn agenda', icon: 'calendar', hint: 'Wat er in al je bands gepland staat, met botsingen', run: () => nav('/ik/agenda') },
     { label: 'Account', icon: 'key', hint: 'Apparaten, herstelcode, accounts koppelen', run: () => nav('/ik/account') },
     '-',
     { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },

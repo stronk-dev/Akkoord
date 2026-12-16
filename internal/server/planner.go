@@ -177,6 +177,7 @@ type eventReq struct {
 	Note    string `json:"note"`
 	Setlist int64  `json:"setlist"`
 	Rev     int64  `json:"rev"`
+	State   string `json:"state"` // on create: voorstel | optie | bevestigd (default)
 }
 
 func (q eventReq) event() (store.Event, string) {
@@ -201,7 +202,10 @@ func (q eventReq) event() (store.Event, string) {
 		}
 		return r
 	}, q.Note))
-	return store.Event{Day: q.Day, Part: q.Part, Kind: q.Kind, Start: q.Start, Place: cleanName(q.Place, 120), Note: note, Setlist: q.Setlist}, ""
+	if q.State != "" && q.State != "voorstel" && q.State != "optie" && q.State != "bevestigd" {
+		return store.Event{}, "state must be voorstel, optie or bevestigd"
+	}
+	return store.Event{Day: q.Day, Part: q.Part, Kind: q.Kind, Start: q.Start, Place: cleanName(q.Place, 120), Note: note, Setlist: q.Setlist, State: q.State}, ""
 }
 
 func eventErr(w http.ResponseWriter, err error) {
@@ -227,6 +231,7 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 		eventErr(w, err)
 		return
 	}
+	s.pingLinkedBands(r)
 	writeJSON(w, http.StatusCreated, e)
 }
 
@@ -257,7 +262,55 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		eventErr(w, err)
 	default:
+		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
+	}
+}
+
+// putEventState {state, rev}: voorstel → optie → bevestigd, vrijgeven
+// (optie → voorstel), schrappen (→ geschrapt) and terughalen (geschrapt →
+// voorstel). A stale rev gets 409 + current; a move that isn't allowed from
+// the current state gets 409 with "move".
+func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		State string `json:"state"`
+		Rev   int64  `json:"rev"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !store.ValidState(req.State) || req.Rev <= 0 {
+		writeErr(w, http.StatusBadRequest, "state (voorstel, optie, bevestigd, geschrapt) and rev required")
+		return
+	}
+	cur, err := s.st.SetEventState(r.Context(), member(r), id, req.Rev, req.State)
+	switch {
+	case errors.Is(err, store.ErrStale):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": cur})
+	case errors.Is(err, store.ErrConflict):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "move", "current": cur})
+	case err != nil:
+		eventErr(w, err)
+	default:
+		s.pingLinkedBands(r)
+		writeJSON(w, http.StatusOK, cur)
+	}
+}
+
+// pingLinkedBands: a booking changed, so the automatic answers of the
+// people this band shares with other bands changed there too. Those bands'
+// open planners reload; the ping names nothing (no path, no person).
+func (s *server) pingLinkedBands(r *http.Request) {
+	bands, err := s.st.LinkedBands(r.Context(), member(r).Workspace.ID)
+	if err != nil {
+		return
+	}
+	for _, ws := range bands {
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "planner"})
 	}
 }
 
@@ -270,6 +323,7 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		eventErr(w, err)
 		return
 	}
+	s.pingLinkedBands(r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -366,8 +420,8 @@ func ics(band, host string, evs []store.Event, now time.Time) string {
 	}
 	for _, e := range evs {
 		d, err := time.Parse("2006-01-02", e.Day)
-		if err != nil {
-			continue
+		if err != nil || e.State == "voorstel" {
+			continue // a candidate date is not in anyone's calendar yet
 		}
 		add("BEGIN:VEVENT")
 		add(fmt.Sprintf("UID:event-%d@%s", e.ID, icsText(host)))
@@ -383,6 +437,16 @@ func ics(band, host string, evs []store.Event, now time.Time) string {
 			add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
 			add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
 			add("TRANSP:TRANSPARENT")
+		}
+		switch e.State {
+		case "optie":
+			add("STATUS:TENTATIVE")
+			title += " (optie)"
+		case "geschrapt":
+			add("STATUS:CANCELLED")
+			title += " (geschrapt)"
+		default:
+			add("STATUS:CONFIRMED")
 		}
 		add("SUMMARY:" + icsText(title+" · "+band))
 		if e.Place != "" {
