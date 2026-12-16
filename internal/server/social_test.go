@@ -120,7 +120,7 @@ func TestSocialEventsAndJam(t *testing.T) {
 
 	// ---- the agenda and following ----
 	var ag struct {
-		Items   []store.AgendaItem `json:"items"`
+		Items   []store.AgendaItem  `json:"items"`
 		Regions []map[string]string `json:"regions"`
 	}
 	sanne.do("GET", "/api/scene/agenda", nil, &ag)

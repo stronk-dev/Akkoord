@@ -526,4 +526,3 @@ func TestPleinQuietHours(t *testing.T) {
 		t.Fatalf("after quiet hours: notices = %+v", ns)
 	}
 }
-
