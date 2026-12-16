@@ -241,7 +241,7 @@ async function loadArchive(more = false) {
 // ---------- drawing ----------
 function topHtml() {
   return `<div class="rl-top">
-      <h2 class="rl-h"><button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek verbergen" data-tip="De bibliotheek verbergen: de opname of de editor krijgt de hele breedte">${icon('sidebar')}</button>Opnames <span class="small" id="rlCount"></span></h2>
+      <h2 class="rl-h"><button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek verbergen" aria-expanded="true" aria-controls="rLib" data-tip="De bibliotheek verbergen: de opname of de editor krijgt de hele breedte">${icon('sidebar')}</button>Opnames <span class="small" id="rlCount"></span></h2>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoeken: liedje, titel, markering, opmerking" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
       <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm${m === 'bronnen' ? ' fullonly' : ''}" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
       <div class="seg rl-view" role="group" aria-label="Weergave">${viewBtns()}</div>

@@ -745,8 +745,13 @@ try {
     const e0 = await A.ev(`return document.getElementById('recEd').getBoundingClientRect().width`);
     await drag(-200);
     check(await A.until(`return document.getElementById('recEd').getBoundingClientRect().width>${e0 + 150}`), 'editor open: dragging the divider gives the editor room');
+    const hideAt = await A.ev(`const r=document.getElementById('rlHide').getBoundingClientRect();return {x:r.left,y:r.top}`);
     await A.click('#rlHide');
-    check(await A.until(`const e=document.getElementById('recEd').getBoundingClientRect();return getComputedStyle(document.getElementById('rLib')).display==='none'&&e.left<120&&document.getElementById('rLibShow').offsetParent`), 'editor open: the library hides, the editor gets the width');
+    // The show button sits where the hide button was: top left, in a rail (it used to float at the bottom; 16 Dec).
+    check(await A.until(`const b=document.getElementById('rLibShow');if(!b.offsetParent)return false;const r=b.getBoundingClientRect(),i=b.querySelector('svg').getBoundingClientRect();
+      const v=document.getElementById('vRec').getBoundingClientRect();return r.left-v.left<=2&&r.width<=60&&Math.abs(i.top-${hideAt.y})<=24&&b.getAttribute('aria-expanded')==='false'`, 6000), 'library hidden: a rail at the left, its button at the top where the hide button was', await A.ev(`const b=document.getElementById('rLibShow'),r=b.getBoundingClientRect(),v=document.getElementById('vRec').getBoundingClientRect();return {r:[r.left,r.top,r.width,r.height],v:[v.left,v.top],disp:getComputedStyle(b).display,hide:${JSON.stringify(0)}}`));
+    
+    check(await A.until(`const e=document.getElementById('recEd').getBoundingClientRect();const v=document.getElementById('vRec').getBoundingClientRect();return getComputedStyle(document.getElementById('rLib')).display==='none'&&e.left-v.left<130&&document.getElementById('rLibShow').offsetParent`), 'editor open: the library hides, the editor gets the width');
     await A.click('#rLibShow');
     check(await A.until(`return document.getElementById('rLib').offsetParent&&!document.getElementById('recEd').hidden`), '… and comes back');
     await A.click('[data-e=done]');
