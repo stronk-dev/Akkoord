@@ -210,6 +210,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State != store.BandActive {
 		out["band_status"] = bs // grace or read-only: the app shows a bar
 	}
+	if mv, ok := s.moved.band(m.Workspace.ID); ok { // moved to another server (fed.go): a notice
+		out["band_moved"] = map[string]any{"to": mv.To, "at": mv.At, "until": mv.Until}
+	}
 	if m.Avatar != 0 {
 		out["avatar"] = m.Avatar
 	}

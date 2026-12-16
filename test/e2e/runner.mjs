@@ -60,6 +60,9 @@ const JOBS = {
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // Two servers: A (this one) and B, a second server process (peer: its port
+  // is PORT+500+10*lane+slot, its own data dir; c.peer.newBand makes its invites).
+  fedmove:        { est: 20, peer: true, setup: c => [c.newBand('Verhuisband'), c.peer.base, c.peer.newBand('Beheer')] },
   // Stops this server (SERVER_PID) and starts its own on the same address and data.
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
 };
@@ -170,8 +173,14 @@ async function runOne(name, lane, slot, tag = '') {
     newBand: name => cli('-new-workspace', name),
     direct: w => cli('-direct', '-workspace-id', String(w)),
   };
+  // job.peer: a second server (its own port and data) for scripts that need two.
+  if (job.peer) {
+    const pport = PORT + 500 + 10 * lane + slot, pbase = `http://${host}:${pport}`, pdb = join(dir, 'peer.db');
+    const pcli = (...a) => execFileSync(BIN, ['invite', ...a, '-data', pdb, '-base-url', pbase], { encoding: 'utf8' }).trim();
+    c.peer = { base: pbase, addr: `127.0.0.1:${pport}`, db: pdb, newBand: name => pcli('-new-workspace', name), direct: w => pcli('-direct', '-workspace-id', String(w)) };
+  }
   const res = { name: id, lane, ok: 0, fail: 0, status: 'fail', secs: 0, note: '' };
-  let server, script;
+  let server, script, peer;
   try {
     const args = job.setup(c);
     const flags = typeof job.server === 'function' ? job.server(c) : job.server || [];
@@ -182,6 +191,15 @@ async function runOne(name, lane, slot, tag = '') {
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(`${base}/healthz`)).ok } catch { await sleep(100) } }
     if (!up) throw new Error(`server did not start on ${addr}`);
+    if (c.peer) {
+      const plog = createWriteStream(join(LOGS, `${id}.peer.log`));
+      peer = spawn(BIN, ['-addr', c.peer.addr, '-data', c.peer.db, ...flags], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      groups.add(peer.pid);
+      peer.stdout.pipe(plog); peer.stderr.pipe(plog);
+      let pup = false;
+      for (let i = 0; i < 100 && !pup; i++) { try { pup = (await fetch(`${c.peer.base}/healthz`)).ok } catch { await sleep(100) } }
+      if (!pup) throw new Error(`peer server did not start on ${c.peer.addr}`);
+    }
     const env = { ...process.env, CDP_PORT: String(cdp), TMPDIR: join(dir, 'tmp'), E2E_TMP: join(dir, 'tmp'), ...(job.env?.(c) || {}) };
     // --diagnostic-dir is harmless and puts our temp dir on the command line (for sweeps and e2e-clean).
     script = spawn(process.execPath, [`--diagnostic-dir=${join(dir, 'tmp')}`, `test/e2e/${name}.mjs`, base, ...args], { detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -202,7 +220,7 @@ async function runOne(name, lane, slot, tag = '') {
   } catch (e) {
     log.write(`\nFAIL runner: ${e.message}\n`); res.fail++; res.note = e.message.slice(0, 60);
   } finally {
-    for (const p of [script?.pid, server?.pid]) if (p) { killGroup(p); groups.delete(p) }
+    for (const p of [script?.pid, server?.pid, peer?.pid]) if (p) { killGroup(p); groups.delete(p) }
     sweep(dir); // the browser and anything else that names this job's dir
     await new Promise(r => log.end(r));
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });

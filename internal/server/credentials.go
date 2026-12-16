@@ -47,6 +47,7 @@ func WithPublicURL(u string) Option {
 			return
 		}
 		s.rp = &webauthn.RP{ID: p.Hostname(), Origin: p.Scheme + "://" + p.Host}
+		s.publicURL = p.Scheme + "://" + strings.ToLower(p.Host) // band handles, the move record (fed.go)
 	}
 }
 

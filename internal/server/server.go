@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/stronk-dev/akkoord/internal/fed"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/webauthn"
 	"github.com/stronk-dev/akkoord/web"
@@ -53,6 +54,11 @@ type server struct {
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
+	// federation (fed.go): this server in the federation, the public origin
+	// (-public-url; "" uses the request's), moved bands
+	node      *fed.Node
+	publicURL string
+	moved     *moves
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -219,9 +225,10 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.reclaimRoutes(mux, limits)
 	s.adminRoutes(mux, limits)
 	s.requestRoutes(mux, limits)
+	s.fedRoutes(mux)
 	go s.sweepReclaims()
 
-	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.hub, jobs: s.jobs}
+	return Handler{Handler: securityHeaders(s.redirectMoved(bandPrefix(csrf(mux)))), hub: s.hub, jobs: s.jobs}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -403,6 +410,10 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note})
 				return
 			}
+		}
+		// A band that moved to another server is read-only here (fed.go).
+		if s.movedGate(w, r, m) {
+			return
 		}
 		if r.Method == http.MethodGet {
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))

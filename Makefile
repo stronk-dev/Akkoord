@@ -3,6 +3,9 @@
 BIN := bin/akkoord
 DATA ?= akkoord.db
 ADDR ?= 127.0.0.1:8080
+# The version in /.well-known/akkoord (internal/fed.Version). Releases are tagged by hand.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDVER := -X github.com/stronk-dev/akkoord/internal/fed.Version=$(VERSION)
 
 # Bundle web/src -> web/dist (esbuild via Go, no npm). Commit the result.
 web:
@@ -12,10 +15,10 @@ run: web
 	go run ./cmd/akkoord -addr $(ADDR) -data $(DATA)
 
 build: web
-	CGO_ENABLED=0 go build -trimpath -o $(BIN) ./cmd/akkoord
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDVER)" -o $(BIN) ./cmd/akkoord
 
 build-linux: web
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o $(BIN)-linux-amd64 ./cmd/akkoord
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w $(LDVER)" -o $(BIN)-linux-amd64 ./cmd/akkoord
 
 test: test-go test-web
 

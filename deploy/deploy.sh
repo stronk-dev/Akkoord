@@ -35,7 +35,7 @@ trap 'rm -rf "$out"' EXIT
 
 echo "==> building linux/$GOARCH"
 CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" \
-  go build -trimpath -ldflags "-s -w" -o "$out/akkoord" ./cmd/akkoord
+  go build -trimpath -ldflags "-s -w -X github.com/stronk-dev/akkoord/internal/fed.Version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o "$out/akkoord" ./cmd/akkoord
 sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|g" -e "s|@ADDR@|$AKKOORD_ADDR|g" -e "s|@URL@|${AKKOORD_URL:-}|g" \
   deploy/akkoord.service.in > "$out/akkoord.service"
 

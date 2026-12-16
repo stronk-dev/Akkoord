@@ -9,6 +9,7 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
+import { drawFederation, drawMovedBar } from './verhuizen.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number }
@@ -20,7 +21,7 @@ interface ABand { id: number; name: string; slug: string; members: number; stora
 interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number }
 interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
 
-const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['bands', 'Bands'], ['beheerders', 'Beheerders'], ['logboek', 'Logboek']] as const;
+const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['bands', 'Bands'], ['beheerders', 'Beheerders'], ['federatie', 'Federatie'], ['logboek', 'Logboek']] as const;
 type Tab = typeof TABS[number][0];
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
@@ -33,6 +34,7 @@ const ACTION: Record<string, string> = {
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
+  federation: 'federatie-instellingen', key_rotate: 'serversleutel vernieuwd', band_import: 'band ontvangen (verhuizing)',
 };
 
 const CSS = `
@@ -112,6 +114,7 @@ async function drawTab() {
   if (tab === 'aanvragen') await drawRequests(body);
   if (tab === 'bands') await drawBands(body);
   if (tab === 'beheerders') await drawAdmins(body);
+  if (tab === 'federatie') await drawFederation(body, adm);
   if (tab === 'logboek') await drawLog(body);
 }
 
@@ -371,8 +374,8 @@ async function becameAdmin() {
 async function refreshMe() {
   const r = await api('GET', '/api/me', undefined, true);
   if (!r.ok || !app.me) return;
-  app.me.admin = r.j.admin; app.me.admin_offer = r.j.admin_offer; app.me.band_status = r.j.band_status;
-  drawPausedBar(); drawAdminBox();
+  app.me.admin = r.j.admin; app.me.admin_offer = r.j.admin_offer; app.me.band_status = r.j.band_status; app.me.band_moved = r.j.band_moved;
+  drawPausedBar(); drawAdminBox(); drawMovedBar();
 }
 
 // ---------- a band in grace or read-only ----------
@@ -389,7 +392,7 @@ function drawPausedBar() {
 
 export function initBeheer() {
   style();
-  on('me', () => { drawPausedBar(); drawAdminBox() });
+  on('me', () => { drawPausedBar(); drawAdminBox(); drawMovedBar() });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'admin' && $('vAdmin')?.classList.contains('active')) drawTab();

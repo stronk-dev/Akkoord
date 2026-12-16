@@ -81,12 +81,16 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin
 web/src/app/bands.ts            bands band signin availability admin
 web/src/app/badges.ts           bands admin social signin tiers
-web/src/app/band.ts             band bands tiers social played admin signin
+web/src/app/band.ts             band bands tiers social played admin signin fedmove
 web/src/app/ik.ts               band bands offline embed signin admin
 web/src/app/profile.ts          band bands social review
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline bands
-web/src/app/beheer.ts           admin
+web/src/app/beheer.ts           admin fedmove
+web/src/app/verhuizen.ts        fedmove admin band
+internal/fed/**                 fedmove
+internal/server/fed.go          fedmove admin band
+internal/store/fed.go           fedmove admin
 web/src/app/tiers.ts            tiers
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band
@@ -95,7 +99,7 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage
-internal/server/admin.go        admin
+internal/server/admin.go        admin fedmove
 internal/store/admin.go         admin
 internal/server/bandprofile.go  social bands admin band
 internal/store/bandprofile.go   social bands admin band
@@ -108,7 +112,7 @@ internal/store/links.go         band bands signin
 internal/store/invites.go       band bands signin admin
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage
+internal/server/tiers.go        tiers social band nightpage fedmove
 internal/store/tiers.go         tiers social band nightpage
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin

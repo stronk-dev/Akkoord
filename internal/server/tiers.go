@@ -96,9 +96,9 @@ var lidOnly = []string{
 var (
 	// Server admin routes (admin.go) are the account's, in any band and any
 	// tier; the handlers themselves answer 404 to non-admins.
-	wachtGate   = gateMux(personalRoutes, adminRoutes)
-	aanhangGate = gateMux(personalRoutes, adminRoutes, aanhangRoutes)
-	lidGate     = gateMux(lidOnly)
+	wachtGate   = gateMux(personalRoutes, adminRoutes, fedAdminRoutes, fedPersonal)
+	aanhangGate = gateMux(personalRoutes, adminRoutes, fedAdminRoutes, fedPersonal, aanhangRoutes)
+	lidGate     = gateMux(lidOnly, moveRoutes)
 )
 
 func gateHas(mux *http.ServeMux, r *http.Request) bool {

@@ -15,6 +15,7 @@ import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
 import { goStats } from './played.ts';
 import { directorySettings } from './talkview.ts';
+import { moveSettings } from './verhuizen.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
@@ -165,6 +166,7 @@ function confPane() {
     <h3>Actieve links</h3>
     <p class="small">Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
     <div id="activeLinks"></div>
+    <div class="bslot lidonly" data-slot="move" hidden></div><!-- Verhuizen (verhuizen.ts) -->
     ${enterCode}`;
 }
 
@@ -202,6 +204,8 @@ function draw() {
     // The band directory opt-in (Overleg → Bands zoeken) also lives in Bandinstellingen.
     const dir = $('bConf').querySelector<HTMLElement>('[data-slot="directory-settings"]');
     if (dir && dir.hidden && tab === 'instellingen') { dir.hidden = false; directorySettings(dir) }
+    const mv = $('bConf').querySelector<HTMLElement>('[data-slot="move"]');
+    if (mv && mv.hidden && tab === 'instellingen' && tier() === 'lid') { mv.hidden = false; moveSettings(mv) }
   }
 }
 
