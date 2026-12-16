@@ -45,11 +45,12 @@ import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './li
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
 export interface PShort { id: number; duration: number; cuts: Span[]; baked?: boolean }
 export interface PRec {
-  id: number; name: string; day: string; duration: number; chapters: (Chapter & { gain?: number })[]; skips: Span[]; short?: PShort | null;
+  id: number; name: string; day: string; duration: number; chapters: (Chapter & { gain?: number; id?: string; marks?: { t: number; label: string }[] })[]; skips: Span[]; short?: PShort | null;
   proxy?: boolean; // the server made a light, normalised listening copy
   gain?: number; // the whole recording's volume, dB
   recNorm?: boolean; // the recording is normalised (default on)
   normDb?: number; // the browser's normalising gain for the original file, dB
+  uploadedBy?: string;
   pills?: string; // the take's context pills (takepills.ts), drawn under the title in the mini player
   take?: boolean; // a published take (its own timeline)
   song?: number; part?: string; event?: number; // for Nu speelt's links (the song, the sessie)
@@ -147,7 +148,8 @@ export function playQueue(items: QItem[], start = 0) {
   queue = items; qi = -1;
   queueTo(Math.max(0, Math.min(start, items.length - 1)));
 }
-function queueTo(i: number) {
+export const queueItems = (): readonly QItem[] => queue;
+export function queueTo(i: number) {
   const r = queue[i];
   if (!r) return;
   qi = -1; loadRec(r); qi = i;

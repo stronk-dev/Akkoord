@@ -24,6 +24,7 @@ import { drawPeaks, onPeaks } from './recpeaks.ts';
 import { nightKey } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
+import { fullscreen, FULL_CSS } from './playerfull.ts';
 
 const clock = P.clock;
 const SPEEDS = [0.75, 1, 1.25];
@@ -38,12 +39,15 @@ export const NP_KEYS: [string, string][] = [
   ['[ / ]', 'Vorig / volgend hoofdstuk (of take in de rij)'],
   ['↑ / ↓', 'Volume 5 % harder / zachter (met de focus in de speler, niet op de tijdlijn)'],
   ['Esc', 'Nu speelt kleiner maken'],
+  ['F / V', 'Vergroten of terug / wissel beeld in de grote speler'],
   ['Dubbeltik', 'Op de golfvorm: links 10 s terug, rechts 10 s vooruit (vaker tikken telt op)'],
 ];
 
 let open = false, help = false;
+let full: ReturnType<typeof fullscreen> | null = null;
+let contextKey = '';
 let el: HTMLElement, wave: HTMLElement, cv: HTMLCanvasElement, bub: HTMLElement;
-let drag: { v: number; host: 'wave' | 'mini' } | null = null;
+let drag: { v: number; host: 'wave' | 'mini'; from?: number } | null = null;
 let bubT = 0;
 let abA: number | null = null; // A set (recording time), waiting for B
 let waveKey = '';
@@ -60,7 +64,7 @@ const recName = (r: P.PRec) => r.name || (r.day ? `Opname ${dayText(r.day)}` : '
 function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: string } {
   const kind = P.ctxKind(), v = toV(l, P.pos()), mk = l.marks[markAt(l, v)], here = mk ? chTitle(r, mk.ch) : '';
   const q = P.queueState(), inQ = q.at >= 0 && q.items.length > 1;
-  const recLink = r.id > 0 ? `<a href="/opnames/${r.id}" data-np="go">${esc(recName(r))}</a>` : esc(recName(r));
+  const recLink = !full && r.id > 0 ? `<a href="/opnames/${r.id}" data-np="go">${esc(recName(r))}</a>` : esc(recName(r));
   let ctx = '', title = recName(r);
   switch (kind) {
     case 'take': ctx = `Take${r.day ? ` · ${esc(dayText(r.day))}` : ''}`; break;
@@ -70,14 +74,14 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
       title = i >= 0 ? chTitle(r, i) : here || title;
       break;
     }
-    case 'session': ctx = `Hele sessie, zonder overgeslagen stukken · ${recLink}`; title = here || title; break;
+    case 'session': ctx = full ? `Sessie · ${recLink}` : `Hele sessie, zonder overgeslagen stukken · ${recLink}`; title = here || title; break;
     case 'short': ctx = `Ingekorte versie · ${recLink}`; title = here || title; break;
     default: ctx = `${r.skips.length ? 'Hele opname, ook de overgeslagen stukken' : 'Hele opname'}${r.chapters.length ? ` · ${recLink}` : ''}`; title = here && here !== title ? here : title;
   }
   if (inQ) ctx = `${q.at + 1} van ${q.items.length} in de rij · ` + ctx;
   const links: string[] = [];
   if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? 'Naar de take' : 'Naar de opname'}</a>`);
-  if (r.id > 0 && r.day && kind !== 'take') links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} Sessie</a>`);
+  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} Sessie</a>`);
   const song = kind === 'chapter' ? (r.chapters[P.boundChapter()] as { song?: number } | undefined)?.song : kind === 'take' ? r.song : undefined;
   if (song) links.push(`<a href="/liedjes/${song}" data-np="go">${icon('note')} Liedje</a>`);
   return { ctx, title, links: links.join('') };
@@ -89,10 +93,12 @@ const wanted = () => open && !!P.playing() && P.loaded() && !$('recMini').hidden
 function draw() {
   const r = P.playing();
   if (!el) return;
-  if (!r || !wanted()) { el.hidden = true; document.body.classList.remove('np-open'); syncMiniBtn(); return }
+  if (!r || !wanted()) { closeFull(); el.hidden = true; document.body.classList.remove('np-open'); syncMiniBtn(); return }
   el.hidden = false; document.body.classList.add('np-open');
   if (!drag) { clearTimeout(bubT); bub.hidden = true }
   const l = P.line(), kind = P.ctxKind(), d = describe(r, l), q = P.queueState(), inQ = q.at >= 0 && q.items.length > 1;
+  const key = `${r.id}:${l.lo}:${l.hi}:${q.at}`;
+  if (contextKey !== key) { abA = null; drag = null; contextKey = key }
   const ov = kind === 'chapter' && r.chapters.length > 1 && P.duration() > 0;
   const loop = P.currentLoop(), sp = P.playSpeed();
   const speeds = SPEEDS.includes(sp) ? SPEEDS : [...SPEEDS, sp].sort((a, b) => a - b);
@@ -103,6 +109,7 @@ function draw() {
   el.innerHTML = `<div class="np-grab" aria-hidden="true"></div>
     <header class="np-h">
       <div class="np-t"><span class="np-ctx">${d.ctx}</span><b class="np-title">${esc(d.title)}</b>${r.pills ? `<span class="np-pills">${r.pills}</span>` : ''}</div>
+      <button class="sm" data-n="full" aria-keyshortcuts="F" data-tip="Vergroten (F)">Vergroten</button>
       <button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>
       <button class="sm" data-n="collapse" aria-label="Nu speelt kleiner maken" data-tip="Kleiner (Esc)">${icon('down')}</button>
     </header>
@@ -113,7 +120,7 @@ function draw() {
     <div class="np-wave" role="slider" tabindex="0" aria-label="Positie${kind === 'chapter' ? ' in het hoofdstuk' : ''}" aria-valuemin="0">
       <canvas></canvas><i class="np-played"></i><i class="np-loop" hidden></i><div class="np-marks">${l.marks.map(m => `<span class="np-mk" style="left:${l.length ? (m.v / l.length) * 100 : 0}%" data-ch="${m.ch}"><b>${esc(chTitle(r, m.ch))}</b></span>`).join('')}</div><i class="np-head"></i>
     </div>
-    <div class="np-time"><span class="np-pos" data-tip=""></span><span class="np-len"></span><span class="np-rem"></span></div>
+    <div class="np-time"><span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? '<span class="pf-hint">Sleep om te herhalen</span>' : ''}<span class="np-rem"></span></div>
     <div class="np-ctl">
       <button data-n="prev" aria-label="${unit ? `Vorige ${unit}` : 'Naar het begin'}" data-tip="${unit ? `Vorige ${unit}` : 'Naar het begin'} ([)">${icon('prev')}</button>
       <button data-n="b15" aria-label="15 seconden terug" data-tip="15 seconden terug (Shift+←)">${icon('rew')}<small>15</small></button>
@@ -127,7 +134,7 @@ function draw() {
       <span class="np-speed" role="group" aria-label="Snelheid">${speeds.map(v => `<button class="sm" data-n="speed" data-v="${v}" aria-pressed="${v === sp}" data-tip="Snelheid ${String(v).replace('.', ',')}× (de toonhoogte blijft gelijk)">${String(v).replace('.', ',')}×</button>`).join('')}</span>
       <span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="Herhalen uitzetten">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} uit</button>`
         : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? 'Herhalen: zet A op deze plek, daarna B' : 'Zet B: herhaal van A tot hier'}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="A wissen">${icon('x')}</button>` : ''}`}</span>
-      ${volHtml({ id: 'npVol' })}
+      ${volHtml({ id: 'npVol', kind: full ? 'inline' : 'auto' })}
       ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
     </div>
     ${d.links ? `<nav class="np-links small" aria-label="Naar">${d.links}</nav>` : ''}
@@ -135,6 +142,9 @@ function draw() {
   wave = el.querySelector('.np-wave')!;
   if (fk) el.querySelector<HTMLElement>(fk)?.focus({ preventScroll: true });
   cv = wave.querySelector('canvas')!;
+  sizeWatch.disconnect();
+  sizeWatch.observe(wave);
+  full?.refresh(r, l, d.ctx, d.links);
   bindWave();
   waveKey = '';
   drawWave();
@@ -191,10 +201,16 @@ function tick() {
     mb.setAttribute('aria-valuetext', text);
   }
   if (!open || el.hidden || !wave?.isConnected) return;
+  full?.position(r, l, v);
   wave.style.setProperty('--f', String(f));
   wave.setAttribute('aria-valuemax', String(Math.round(L))); wave.setAttribute('aria-valuenow', String(Math.round(v))); wave.setAttribute('aria-valuetext', text);
   const loop = P.currentLoop(), lp = el.querySelector<HTMLElement>('.np-loop')!;
-  if (loop && L) { lp.hidden = false; lp.style.left = (toV(l, loop.start) / L) * 100 + '%'; lp.style.width = ((toV(l, loop.end) - toV(l, loop.start)) / L) * 100 + '%' }
+  if (drag?.from != null && L) {
+    lp.hidden = false;
+    lp.style.left = Math.min(drag.from, drag.v) / L * 100 + '%';
+    lp.style.width = Math.abs(drag.from - drag.v) / L * 100 + '%';
+  }
+  else if (loop && L) { lp.hidden = false; lp.style.left = (toV(l, loop.start) / L) * 100 + '%'; lp.style.width = ((toV(l, loop.end) - toV(l, loop.start)) / L) * 100 + '%' }
   else if (abA !== null && L) { lp.hidden = false; lp.style.left = (toV(l, abA) / L) * 100 + '%'; lp.style.width = '2px' }
   else lp.hidden = true;
   const pe = el.querySelector<HTMLElement>('.np-pos')!;
@@ -229,10 +245,12 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
     e.preventDefault();
     const box = host.getBoundingClientRect(), l = P.line(), x0 = e.clientX, touch = e.pointerType !== 'mouse';
     const vAt = (cx: number) => Math.max(0, Math.min(1, (cx - box.left) / box.width)) * l.length;
+    const select = full && kind === 'wave';
+    const start = vAt(x0);
     let moved = false;
     host.setPointerCapture?.(e.pointerId);
     const show = (cx: number) => {
-      drag = { v: vAt(cx), host: kind };
+      drag = { v: vAt(cx), host: kind, from: select && moved ? start : undefined };
       const mk = l.marks[markAt(l, drag.v)], r = P.playing();
       bubble(`${clock(drag.v)}${mk && r ? ` · ${chTitle(r, mk.ch)}` : ''}`, cx, box.top);
       tick();
@@ -245,10 +263,13 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
     host.onpointerup = host.onpointercancel = u => {
       host.onpointermove = host.onpointerup = host.onpointercancel = null;
       if (u.type === 'pointercancel') { drag = null; hideBubble(); tick(); return }
-      if (touch && !moved && kind === 'wave') { drag = null; tap(u.clientX, box, vAt(u.clientX)); return }
+      if (!select && touch && !moved && kind === 'wave') { drag = null; tap(u.clientX, box, vAt(u.clientX)); return }
       const v = drag?.v ?? vAt(u.clientX);
       drag = null; hideBubble(500);
-      P.seekLine(v); tick();
+      const range = select && moved && rangeIn(l, toR(l, start), toR(l, v));
+      if (range) { abA = null; P.setLoop(range); P.seekLine(Math.min(start, v)) }
+      else { if (select && P.currentLoop()) P.setLoop(null); P.seekLine(v) }
+      tick();
     };
   };
   // Double-tap (touch): left half −10 s, right half +10 s; more taps add up. A single tap seeks there
@@ -282,6 +303,25 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
   };
 }
 function bindWave() { if (wave) scrubber(wave, 'wave') }
+const sizeWatch = new ResizeObserver(() => drawWave());
+
+function closeFull() {
+  if (!full) return;
+  full.close();
+  full = null;
+  drag = null;
+}
+function toggleFull() {
+  if (!wanted()) return;
+  if (full) {
+    closeFull(); draw();
+    el.querySelector<HTMLElement>('[data-n=full]')?.focus({ preventScroll: true });
+  } else {
+    help = false;
+    full = fullscreen(el, bub, toggleFull);
+    draw();
+  }
+}
 
 // ---------- open / close ----------
 export function expand() {
@@ -299,6 +339,7 @@ function act(n: string, b: HTMLElement) {
   const l = P.line();
   switch (n) {
     case 'collapse': collapse(); return;
+    case 'full': toggleFull(); return;
     case 'keys': help = !help; draw(); return;
     case 'play': P.toggle(); break;
     case 'b5': P.skipBy(-5); break;
@@ -334,13 +375,16 @@ function rangeIn(l: Line, a: number, b: number) {
  */
 function globalKey(e: KeyboardEvent) {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !P.loaded()) return;
-  if (document.querySelector('dialog[open],.pop.ctx') || !$('stage').hidden || studioOpen() || P.viewingRec()) return;
+  if (document.querySelector('dialog[open]:not(#playerFull),.pop.ctx') || !$('stage').hidden || studioOpen() || (!full && P.viewingRec())) return;
   const t = e.target as HTMLElement;
   if (t?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=slider],[role=tab],[role=menu],[role=menuitem],[role=listbox],[role=option],[role=radiogroup],[role=separator],.vgrip')) return;
   if ((e.key === ' ' || e.key === 'Enter') && t?.closest?.('button,a,summary,label,[role=button]')) return;
   const k = e.key;
   const run = (f: () => void) => { e.preventDefault(); f(); tick() };
-  if (k === ' ') run(() => P.toggle());
+  if (k === 'Escape' && full) run(() => full?.back());
+  else if (!e.repeat && k.toLowerCase() === 'f' && wanted()) run(toggleFull);
+  else if (!e.repeat && k.toLowerCase() === 'v' && full) run(() => full?.cycle());
+  else if (k === ' ') run(() => P.toggle());
   else if (k === 'ArrowLeft' || k === 'ArrowRight') run(() => P.skipBy((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 15 : 5)));
   else if (k === 'j' || k === 'J') run(() => P.skipBy(-10));
   else if (k === 'l' || k === 'L') run(() => P.skipBy(10));
@@ -418,7 +462,7 @@ export function initNowPlaying() {
   bub = Object.assign(document.createElement('div'), { id: 'npBub', hidden: true });
   bub.setAttribute('aria-hidden', 'true');
   document.body.append(el, bub);
-  document.head.append(Object.assign(document.createElement('style'), { id: 'recNowCss', textContent: CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { id: 'recNowCss', textContent: CSS + FULL_CSS }));
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>('[data-n]');
     if (t.closest('[data-np=go]') && phone.matches) { open = false; queueMicrotask(draw) } // a link on the phone: the sheet steps aside
@@ -426,10 +470,10 @@ export function initNowPlaying() {
     act(b.dataset.n!, b);
   });
   el.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.n === 'all') { P.setAll(t.checked); draw() } });
-  el.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); collapse() } });
+  el.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); if (full) full.back(); else collapse() } });
   // Swipe down on the sheet's handle or header (phone) collapses it.
   el.addEventListener('pointerdown', e => {
-    if (!phone.matches || !(e.target as HTMLElement).closest('.np-grab,.np-h') || (e.target as HTMLElement).closest('button,a')) return;
+    if (full || !phone.matches || !(e.target as HTMLElement).closest('.np-grab,.np-h') || (e.target as HTMLElement).closest('button,a')) return;
     const y0 = e.clientY;
     const mv = (m: PointerEvent) => { const dy = Math.max(0, m.clientY - y0); el.style.transform = dy ? `translateY(${dy}px)` : '' };
     const up = (u: PointerEvent) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); el.style.transform = ''; if (u.type === 'pointerup' && u.clientY - y0 > 60) collapse() };

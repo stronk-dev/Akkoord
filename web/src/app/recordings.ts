@@ -196,7 +196,7 @@ const shortOf = (r: Rec) => r.short && r.short.state !== 'uploading' ? { id: r.s
 const toP = (r: Rec): P.PRec => ({ id: r.id, name: takeLine(nameOf(r)), pills: r.take || r.visibility === 'band' ? pillsOf(r, ['kept', 'faved', 'uploader']) : '',
   day: r.day, duration: r.duration, chapters: r.chapters.map((c, i) => ({ ...c, title: takeLine(chName(c, `Nummer ${i + 1}`)) })), skips: r.skips, short: editing && r === cur ? null : shortOf(r), proxy: !!r.proxy,
   gain: r.gain ?? 0, recNorm: r.norm !== false, normDb: recNormDb(r),
-  take: !!r.take, song: r.song, part: r.part, event: r.event, peaks: r.peaks });
+  uploadedBy: r.uploaded_by, take: !!r.take, song: r.song, part: r.part, event: r.event, peaks: r.peaks });
 const normCache = new Map<string, number>();
 /**
  * The browser's normalising gain (dB) for the original file: from the peaks
