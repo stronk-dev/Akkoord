@@ -41,7 +41,30 @@ type livePresence struct {
 	Client string `json:"client"`
 	Member int64  `json:"member"`
 	Name   string `json:"name"`
-	Where  string `json:"where,omitempty"` // e.g. "/liedjes/12"
+	Where  string `json:"where,omitempty"` // the page's app path, e.g. "/liedjes/12"; the viewer's client names it
+	Doing  string `json:"doing,omitempty"` // edit | play | record | listen (liveDoing)
+}
+
+// liveDoing: the activities a page may announce beside where it is. The
+// client words them ("bewerkt", "speelt mee", "neemt op", "luistert").
+var liveDoing = map[string]bool{"edit": true, "play": true, "record": true, "listen": true}
+
+// cleanWhere keeps an app path ("/…", at most 120 bytes) and drops anything
+// else. Only the path travels: titles are resolved by each viewer from what
+// they may open themselves, so the server never names anything.
+func cleanWhere(v string) string {
+	if !strings.HasPrefix(v, "/") || len(v) > 120 || strings.ContainsAny(v, "\x00\n\r") {
+		return ""
+	}
+	return v
+}
+
+// cleanDoing keeps a known activity, or "".
+func cleanDoing(v string) string {
+	if liveDoing[v] {
+		return v
+	}
+	return ""
 }
 
 type liveConn struct {
@@ -50,6 +73,7 @@ type liveConn struct {
 	acct    int64          // the person (docs/BANDS.md)
 	mine    map[int64]bool // all the person's members, for their notices in any band
 	pres    livePresence
+	hide    bool // the person switched off "Laat mijn band zien waar ik ben": where and doing stay empty
 	ch      chan []byte
 	revoked chan struct{}
 }
@@ -182,16 +206,59 @@ func (h *hub) disconnect(id int64) {
 	}
 }
 
+// presence sends band ws who has a page open. Full members (lid, invaller)
+// get where each page is and what it is doing; aanhang only who is there,
+// as before presence detail (liveFor keeps wacht out altogether).
 func (h *hub) presence(ws int64) {
 	h.mu.Lock()
-	here := []livePresence{}
+	defer h.mu.Unlock()
+	here, bare := []livePresence{}, []livePresence{}
 	for c := range h.conns {
 		if c.ws == ws {
-			here = append(here, c.pres)
+			p := c.pres
+			if c.hide {
+				p.Where, p.Doing = "", ""
+			}
+			here = append(here, p)
+			bare = append(bare, livePresence{Client: p.Client, Member: p.Member, Name: p.Name})
+		}
+	}
+	full, _ := json.Marshal(liveEvent{Type: "presence", Here: here})
+	thin, _ := json.Marshal(liveEvent{Type: "presence", Here: bare})
+	ev := liveEvent{Type: "presence"}
+	for c := range h.conns {
+		if c.ws != ws || !liveFor(c.tier, ev) {
+			continue
+		}
+		b := thin
+		if store.Full(c.tier) {
+			b = full
+		}
+		select {
+		case c.ch <- []byte("data: " + string(b) + "\n\n"):
+		default:
+		}
+	}
+}
+
+// setShowWhere applies the person's presence-detail switch to their open
+// pages at once and tells the bands concerned.
+func (h *hub) setShowWhere(acct int64, show bool) {
+	h.mu.Lock()
+	wss := map[int64]bool{}
+	for c := range h.conns {
+		if c.acct == acct && acct != 0 {
+			c.hide = !show
+			if !show {
+				c.pres.Where, c.pres.Doing = "", ""
+			}
+			wss[c.ws] = true
 		}
 	}
 	h.mu.Unlock()
-	h.publish(ws, liveEvent{Type: "presence", Here: here})
+	for ws := range wss {
+		h.presence(ws)
+	}
 }
 
 // topicOf names what a successful mutating API call changed, or "".
@@ -241,9 +308,10 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
-	where := r.URL.Query().Get("where")
-	if len(where) > 120 {
-		where = where[:120]
+	hide := !s.st.ShowWhere(r.Context(), m.Account)
+	where := cleanWhere(r.URL.Query().Get("where"))
+	if hide {
+		where = ""
 	}
 	mine := map[int64]bool{m.ID: true}
 	if ms, err := s.st.AccountMembers(r.Context(), m.Account); err == nil {
@@ -251,7 +319,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			mine[o.ID] = true
 		}
 	}
-	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, ch: make(chan []byte, 64), revoked: make(chan struct{}),
+	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.hub.mu.Lock()
 	if len(s.hub.conns) >= liveMaxConns {
@@ -310,31 +378,49 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 }
 
 // livePost relays an ephemeral event to the rest of the band: {data: any}.
-// The server only adds who sent it.
+// The server only adds who sent it. {where, doing} updates this page's
+// presence instead (both dropped when the person hides where they are).
 func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	var in struct {
 		Data  json.RawMessage `json:"data"`
 		Where *string         `json:"where"`
+		Doing *string         `json:"doing"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, liveMaxBody)
 	if !readJSON(w, r, &in) {
 		return
 	}
 	client := clientID(r)
-	if in.Where != nil { // presence update: where this page is now
-		where := *in.Where
-		if len(where) > 120 {
-			where = where[:120]
-		}
+	if in.Doing != nil && *in.Doing != "" && !liveDoing[*in.Doing] {
+		writeErr(w, http.StatusBadRequest, "unknown doing")
+		return
+	}
+	if in.Where != nil || in.Doing != nil { // presence update: where this page is now, what it does
+		changed := false
 		s.hub.mu.Lock()
 		for c := range s.hub.conns {
-			if c.ws == m.Workspace.ID && c.pres.Client == client && client != "" {
-				c.pres.Where = where
+			if c.ws != m.Workspace.ID || c.pres.Client != client || client == "" || c.pres.Member != m.ID {
+				continue
+			}
+			p := c.pres
+			if in.Where != nil {
+				p.Where = cleanWhere(*in.Where)
+			}
+			if in.Doing != nil {
+				p.Doing = cleanDoing(*in.Doing)
+			}
+			if c.hide {
+				p.Where, p.Doing = "", ""
+			}
+			if p != c.pres {
+				c.pres, changed = p, true
 			}
 		}
 		s.hub.mu.Unlock()
-		s.hub.presence(m.Workspace.ID)
+		if changed {
+			s.hub.presence(m.Workspace.ID)
+		}
 	}
 	if len(in.Data) > 0 && store.Full(m.Tier) { // relays (stage follow, ink) are band material
 		s.hub.publish(m.Workspace.ID, liveEvent{Type: "relay", By: m.DisplayName, Member: m.ID, Client: client, Data: in.Data})

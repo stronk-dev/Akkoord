@@ -489,6 +489,42 @@ try {
   check(typeof choOut === 'string' && choOut.startsWith('{title: Fietsbel}') && choOut.includes('{start_of_chorus: Refrein}'), 'chordpro: download as .cho', choOut);
   await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
   await A.until(`return (await (await fetch('/api/songs')).json()).length===1`);
+  // Presence detail (16 Dec): Bas sees which song Anna has open, that she
+  // edits it (and the editor says so), only "Opnames" for her private
+  // recording, and only "heeft Akkoord open" once she switches it off.
+  const annaTip = `return [...document.querySelectorAll('#here .hdot')].map(d=>d.dataset.tip).find(t=>t.startsWith('Anna'))||''`;
+  await B.go('/planner');
+  await A.go(`/liedjes/${id}`);
+  const title = (await doc(A, id)).title;
+  check(await B.until(`const t=(()=>{${annaTip}})();return t==='Anna · Liedjes: ${title}'&&t`, 8000), 'presence: Bas sees "Liedjes: <title>" for Anna', await B.ev(annaTip));
+  await setSrc(A, (await srcVal(A)) + '\n');
+  check(await B.until(`const t=(()=>{${annaTip}})();return t==='Anna bewerkt ${title}'&&t`, 8000), 'presence: typing shows "Anna bewerkt <title>"', await B.ev(annaTip));
+  await B.click('#here .hdot');
+  const row = await B.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('.ctxh,[data-ci],.ctxi')].map(r=>r.textContent).join('|')`);
+  check(row && row.startsWith('Nu in Akkoord|') && row.includes(`Anna bewerkt ${title}Ga erheen`), 'presence: the dot opens a list with Ga erheen', row);
+  check(await B.ev(`const d=document.querySelector('#here').getBoundingClientRect(),s=document.getElementById('srchBtn').getBoundingClientRect();return s.left-d.right<40`), 'presence: the dots sit next to search, at the right');
+  await B.shot('/private/tmp/claude-501/s/271738675158/scratchpad/shots/presence.png');
+  await B.ev(`[...document.querySelectorAll('.pop.ctx [data-ci]')].find(b=>b.textContent.includes('Ga erheen')).click()`);
+  check(await B.until(`return location.pathname.endsWith('/liedjes/${id}')`), 'presence: Ga erheen opens her song');
+  check(await B.until(`const n=document.getElementById('coEdit');return !n.hidden&&n.textContent.startsWith('Anna bewerkt dit liedje ook')`, 8000), 'presence: the editor says "Anna bewerkt dit liedje ook"', await B.ev(`return document.getElementById('coEdit').textContent`));
+  await B.go('/planner');
+  const recId = await A.ev(`const r=await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Geheime take',day:'2026-12-12',part:'avond',size:1000,type:'audio/mpeg'})});return (await r.json()).id`);
+  await A.go(`/opnames/${recId}`);
+  check(await B.until(`const t=(()=>{${annaTip}})();return t==='Anna · Opnames'&&t`, 8000), 'presence: a private recording shows only "Opnames"', await B.ev(annaTip));
+  check(await B.ev(`return (await fetch('/api/recordings/${recId}')).status`) === 404, 'presence: and Bas indeed may not open it');
+  await A.go('/ik/privacy');
+  check(await B.until(`return (()=>{${annaTip}})()==='Anna · eigen instellingen'`, 8000), 'presence: Ik pages show "eigen instellingen"', await B.ev(annaTip));
+  await A.until(`return !!document.getElementById('pvWhere')`);
+  check(await A.ev(`return document.getElementById('pvWhere').checked`), 'presence setting: on by default');
+  await A.click('#pvWhere');
+  check(await B.until(`return (()=>{${annaTip}})()==='Anna heeft Akkoord open'`, 8000), 'presence setting off: Bas sees only "heeft Akkoord open"', await B.ev(annaTip));
+  await A.go(`/liedjes/${id}`);
+  await setSrc(A, (await srcVal(A)) + '\n');
+  await sleep(1500);
+  check(await B.ev(annaTip) === 'Anna heeft Akkoord open', 'presence setting off: no page and no "bewerkt" either', await B.ev(annaTip));
+  check(await A.ev(`return (await (await fetch('/api/me/privacy')).json()).privacy.show_where`) === false, 'presence setting: stored off');
+  await A.ev(`await fetch('/api/me/privacy',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({show_where:true})})`);
+
   // Share without lyrics: a public scat link from the song, opened logged out.
   await A.go(`/liedjes/${id}`);
   await setSrc(A, 'Title: Geheimpje\nKey: Am\nNotes: fluistertoon\n\n[Couplet]\nAm          F\nZonnebloemen dansen traag\n> stilletjes\nC       G\nboven het kanaal\n');

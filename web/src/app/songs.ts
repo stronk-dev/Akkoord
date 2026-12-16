@@ -21,7 +21,7 @@ import { playedInto, staleChip, staleList } from './played.ts';
 import { rightsInto } from './rights.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
-import { onLive } from './live.ts';
+import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
@@ -1450,7 +1450,7 @@ async function stageOpen() {
 function stageClose() {
   stagePackClose();
   autoStop(); viewSemis = 0; queue = null; inkStop(); render();
-  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true;
+  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
   stageBackground.forEach(el => { el.inert = false }); stageBackground.clear();
@@ -1669,9 +1669,11 @@ function bind() {
     history: editorHistory,
   }).items;
   bindChordProPaste(src());
+  onPresence(drawCoEdit);
   src().addEventListener('input', () => {
     if (viewing) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }
+    if (cur.kind === 'band') typing();
     dirty = !!saving || src().value !== saved;
     status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen.');
     rerender(); queueSave();
@@ -1860,6 +1862,26 @@ function openFirst() {
 }
 
 /** Route entry: /liedjes or /liedjes/<id>. */
+// Presence: the band sees "Anna bewerkt Maybe in Time" while someone types
+// (and half a minute after, or as long as it isn't saved), and this editor
+// says so when a bandmate does it on the same song, before it conflicts.
+let typingT = 0;
+function typing() {
+  setDoing('edit', true);
+  clearTimeout(typingT);
+  const idle = () => { if (dirty || saving) typingT = window.setTimeout(idle, 5000); else setDoing('edit', false) };
+  typingT = window.setTimeout(idle, 30_000);
+}
+function drawCoEdit() {
+  // Not while on stage: the note changes the sheet's height, which lays the stage's pages out again.
+  if (!$('stage').hidden) return;
+  const el = $('coEdit');
+  const names = cur?.kind === 'band' && $('vSongs').classList.contains('active') ? editingHere(`/liedjes/${cur.id}`) : [];
+  const html = names.length ? `${icon('pencil')}<span><b>${esc(names.join(', ').replace(/, ([^,]*)$/, ' en $1'))}</b> ${names.length > 1 ? 'bewerken' : 'bewerkt'} dit liedje ook. Wie als tweede opslaat, krijgt de keuze welke versie blijft.</span>` : '';
+  if (el.dataset.html === html) return;
+  el.dataset.html = html; el.innerHTML = html; el.hidden = !html;
+}
+
 export async function showSongs(id: number | null) {
   await refreshList();
   drawList();
@@ -1868,6 +1890,7 @@ export async function showSongs(id: number | null) {
   else showSong(false);
   rerender();
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
+  drawCoEdit();
 }
 
 /** For other views ("toevoegen aan liedje"): band songs list. */
