@@ -25,19 +25,12 @@ type Night struct {
 	Event int64  `json:"event,omitempty"`
 }
 
-// Key is the night in a URL: 2026-12-12, 2026-12-12_avond, 2026-12-12_avond_e5.
-func (n Night) Key() string {
-	k := n.Day
-	if n.Part != "" {
-		k += "_" + n.Part
-	}
-	if n.Event != 0 {
-		k += "_e" + strconv.FormatInt(n.Event, 10)
-	}
-	return k
-}
+// Key is the night in a URL: the Opnames library's session key (NightKey,
+// "n2026-12-12_avond_5"; event 0 without one), so a session and its album
+// are one thing.
+func (n Night) Key() string { return NightKey(n.Day, n.Part, n.Event) }
 
-var nightRE = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})(?:_(middag|avond))?(?:_e(\d{1,15}))?$`)
+var nightRE = regexp.MustCompile(`^n(\d{4}-\d{2}-\d{2})_(middag|avond|)_(\d{1,15})$`)
 
 // ParseNight reads a Key (false: not one).
 func ParseNight(key string) (Night, bool) {
@@ -46,9 +39,7 @@ func ParseNight(key string) (Night, bool) {
 		return Night{}, false
 	}
 	n := Night{Day: m[1], Part: m[2]}
-	if m[3] != "" {
-		n.Event, _ = strconv.ParseInt(m[3], 10, 64)
-	}
+	n.Event, _ = strconv.ParseInt(m[3], 10, 64)
 	return n, true
 }
 

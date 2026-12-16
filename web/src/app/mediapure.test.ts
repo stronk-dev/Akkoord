@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nightKey, parseNight, exifTime, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose } from './mediapure.ts';
 
-test('night keys round-trip and match the server', () => {
-  assert.equal(nightKey('2026-12-12'), '2026-12-12');
-  assert.equal(nightKey('2026-12-12', 'avond', 5), '2026-12-12_avond_e5');
-  assert.equal(nightKey('2026-12-12', '', 5), '2026-12-12_e5');
-  assert.deepEqual(parseNight('2026-12-12_avond_e5'), { day: '2026-12-12', part: 'avond', event: 5 });
-  assert.equal(parseNight('2026-12-12_nacht'), null);
+test('night keys round-trip and match the server (store.NightKey)', () => {
+  assert.equal(nightKey('2026-12-12'), 'n2026-12-12__0');
+  assert.equal(nightKey('2026-12-12', 'avond', 5), 'n2026-12-12_avond_5');
+  assert.deepEqual(parseNight('n2026-12-12_avond_5'), { day: '2026-12-12', part: 'avond', event: 5 });
+  assert.deepEqual(parseNight('n2026-12-12__0'), { day: '2026-12-12', part: '', event: 0 });
+  assert.equal(parseNight('2026-12-12_avond'), null);
+  assert.equal(parseNight('n2026-12-12_nacht_0'), null);
 });
 
 test('EXIF time with and without an offset', () => {

@@ -3,13 +3,13 @@
 // browser before upload, since the server strips it) and the lightbox's
 // zoom and swipe math. No DOM; tested in mediapure.test.ts.
 
-/** A night in a URL: 2026-12-12, 2026-12-12_avond, 2026-12-12_avond_e5 (store.Night.Key). */
+/** A night: the Opnames library's session key (store.NightKey), n2026-12-12_avond_5 (event 0 without one). */
 export function nightKey(day: string, part?: string, event?: number): string {
-  return day + (part ? '_' + part : '') + (event ? '_e' + event : '');
+  return `n${day}_${part ?? ''}_${event ?? 0}`;
 }
 export function parseNight(key: string): { day: string; part: string; event: number } | null {
-  const m = /^(\d{4}-\d{2}-\d{2})(?:_(middag|avond))?(?:_e(\d{1,15}))?$/.exec(key);
-  return m ? { day: m[1], part: m[2] ?? '', event: m[3] ? +m[3] : 0 } : null;
+  const m = /^n(\d{4}-\d{2}-\d{2})_(middag|avond|)_(\d{1,15})$/.exec(key);
+  return m ? { day: m[1], part: m[2], event: +m[3] } : null;
 }
 
 /** "2026:12:12 21:40:00" (+ "+01:00") to unix ms; local time when there is no offset. */

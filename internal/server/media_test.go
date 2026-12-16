@@ -323,7 +323,7 @@ func TestMediaUploadResumeDedupe(t *testing.T) {
 	ts, st, dir := setupMedia(t, 64<<20, 0)
 	ws, _ := st.CreateWorkspace(context.Background(), "One")
 	a := joined(t, ts, st, ws, "Anna")
-	night := "2026-12-12_avond"
+	night := "n2026-12-12_avond_0"
 	data := photoJPEG(t, 320, 200, 1)
 
 	// Start, send half, "reload": the same client_key finds the row and its offset.
@@ -387,10 +387,10 @@ func TestMediaUploadResumeDedupe(t *testing.T) {
 		t.Fatal("refused upload kept")
 	}
 	// Bad night, unknown event.
-	if code := a.do("POST", "/api/media", map[string]any{"night": "gisteren", "size": 5}, nil); code != 400 {
+	if code := a.do("POST", "/api/media", map[string]any{"night": "2026-12-12", "size": 5}, nil); code != 400 {
 		t.Fatalf("bad night = %d", code)
 	}
-	if code := a.do("POST", "/api/media", map[string]any{"night": "2026-12-12_e999", "size": 5}, nil); code != 400 {
+	if code := a.do("POST", "/api/media", map[string]any{"night": "n2026-12-12__999", "size": 5}, nil); code != 400 {
 		t.Fatalf("unknown event = %d", code)
 	}
 }
@@ -399,27 +399,27 @@ func TestMediaLimitsAndQuota(t *testing.T) {
 	ts, st, _ := setupMedia(t, 50_000, 100_000)
 	ws, _ := st.CreateWorkspace(context.Background(), "One")
 	a := joined(t, ts, st, ws, "Anna")
-	if code := a.do("POST", "/api/media", map[string]any{"night": "2026-12-12", "size": 60_000, "client_key": "big"}, nil); code != 413 {
+	if code := a.do("POST", "/api/media", map[string]any{"night": "n2026-12-12__0", "size": 60_000, "client_key": "big"}, nil); code != 413 {
 		t.Fatalf("over the file limit = %d", code)
 	}
 	data := photoJPEG(t, 200, 150, 1)
-	up := upload(t, a, "2026-12-12", "p1", data, nil)
+	up := upload(t, a, "n2026-12-12__0", "p1", data, nil)
 	a.do("POST", "/api/media/share", map[string]any{"ids": []int64{up.ID}}, nil)
 	var l mList
-	l, _ = list(a, "2026-12-12")
+	l, _ = list(a, "n2026-12-12__0")
 	if l.Quota == nil || l.Quota.Used == 0 || l.Quota.Max != 100_000 {
 		t.Fatalf("quota = %+v", l.Quota)
 	}
 	// Fill the band towards its quota: the warning shows from 80%, then uploads are refused.
 	for i := 0; l.Quota.Used < 80_000 && i < 40; i++ {
-		upload(t, a, "2026-12-12", "f"+itoa(int64(i)), photoJPEG(t, 200+i, 150, 1), nil)
-		l, _ = list(a, "2026-12-12")
+		upload(t, a, "n2026-12-12__0", "f"+itoa(int64(i)), photoJPEG(t, 200+i, 150, 1), nil)
+		l, _ = list(a, "n2026-12-12__0")
 	}
 	if !l.Quota.Warn {
 		t.Fatalf("no warning at %d of %d", l.Quota.Used, l.Quota.Max)
 	}
 	var e struct{ Error string }
-	if code := a.do("POST", "/api/media", map[string]any{"night": "2026-12-12", "size": 40_000, "client_key": "over"}, &e); code != 507 || e.Error != "quota" {
+	if code := a.do("POST", "/api/media", map[string]any{"night": "n2026-12-12__0", "size": 40_000, "client_key": "over"}, &e); code != 507 || e.Error != "quota" {
 		t.Fatalf("over quota = %d %+v", code, e)
 	}
 }
@@ -436,7 +436,7 @@ func TestMediaPrivacy(t *testing.T) {
 	defer bclose()
 	next(t, bch, "presence")
 
-	night := "2026-12-12_avond"
+	night := "n2026-12-12_avond_0"
 	it := upload(t, a, night, "secret-dirk-sneeze", photoJPEG(t, 120, 80, 1), nil)
 	paths := []string{"/api/media/" + itoa(it.ID), "/api/media/" + itoa(it.ID) + "/file?v=t", "/api/media/" + itoa(it.ID) + "/file?v=d", "/api/media/" + itoa(it.ID) + "/file?v=o"}
 
@@ -551,7 +551,7 @@ func TestMediaNightAanhangAndCover(t *testing.T) {
 	ts, st, _ := setupMedia(t, 64<<20, 0)
 	ws, _ := st.CreateWorkspace(context.Background(), "One")
 	a := joined(t, ts, st, ws, "Anna")
-	night := "2026-12-12"
+	night := "n2026-12-12__0"
 	p1 := upload(t, a, night, "p1", photoJPEG(t, 60, 120, 1), nil) // portrait
 	p2 := upload(t, a, night, "p2", photoJPEG(t, 120, 60, 1), nil) // landscape: the default cover
 	a.do("POST", "/api/media/share", map[string]any{"ids": []int64{p1.ID, p2.ID}}, nil)
@@ -593,7 +593,7 @@ func TestMediaOnTheTimeline(t *testing.T) {
 	if code := a.do("PUT", "/api/media/clock?recording="+itoa(rec.ID), map[string]any{"start": start, "src": "start"}, nil); code != 200 {
 		t.Fatalf("clock = %d", code)
 	}
-	photo := upload(t, b, "2026-12-12", "solo", photoJPEG(t, 80, 60, 1), nil)
+	photo := upload(t, b, "n2026-12-12__0", "solo", photoJPEG(t, 80, 60, 1), nil)
 	// Its EXIF says 21:40 local; the device's own reading wins. Put it at 100 s.
 	st.DB.Exec(`UPDATE media SET taken_at = ?, shared_at = 1 WHERE id = ?`, start+100_000, photo.ID)
 	var marks struct {
@@ -701,7 +701,7 @@ func TestMediaVideoJob(t *testing.T) {
 	ws, _ := st.CreateWorkspace(context.Background(), "One")
 	a := joined(t, ts, st, ws, "Anna")
 	data, _ := os.ReadFile(src)
-	it := upload(t, a, "2026-12-12", "clip", data, nil)
+	it := upload(t, a, "n2026-12-12__0", "clip", data, nil)
 	if it.Kind != "video" || it.State != "processing" {
 		t.Fatalf("after upload = %+v", it)
 	}
@@ -745,9 +745,9 @@ func TestMediaOnATake(t *testing.T) {
 	if code := f.a.do("PUT", "/api/media/clock?recording="+itoa(f.src.ID), map[string]any{"start": start, "src": "start"}, nil); code != 200 {
 		t.Fatalf("clock = %d", code)
 	}
-	in := upload(t, f.b, "2026-12-12", "in", photoJPEG(t, 40, 30, 1), nil)
-	out := upload(t, f.b, "2026-12-12", "out", photoJPEG(t, 41, 30, 1), nil)
-	tray := upload(t, f.b, "2026-12-12", "tray", photoJPEG(t, 42, 30, 1), nil)
+	in := upload(t, f.b, "n2026-12-12__0", "in", photoJPEG(t, 40, 30, 1), nil)
+	out := upload(t, f.b, "n2026-12-12__0", "out", photoJPEG(t, 41, 30, 1), nil)
+	tray := upload(t, f.b, "n2026-12-12__0", "tray", photoJPEG(t, 42, 30, 1), nil)
 	f.st.DB.Exec(`UPDATE media SET taken_at = ? WHERE id = ?`, start+700, in.ID)   // 0.7 s: on the take at 0.5 s
 	f.st.DB.Exec(`UPDATE media SET taken_at = ? WHERE id = ?`, start+1500, out.ID) // 1.5 s: after the song
 	f.st.DB.Exec(`UPDATE media SET taken_at = ? WHERE id = ?`, start+800, tray.ID) // in the song, but still in Bas's tray
@@ -791,7 +791,7 @@ func TestAanhangMedia(t *testing.T) {
 	defer stop()
 	next(t, gch, "presence")
 
-	night, other := "2026-06-20_avond", "2026-06-18_avond"
+	night, other := "n2026-06-20_avond_0", "n2026-06-18_avond_0"
 	tray := upload(t, a, night, "tray-secret", photoJPEG(t, 50, 40, 1), nil)
 	shared := upload(t, a, night, "shared", photoJPEG(t, 51, 40, 1), nil)
 	elsewhere := upload(t, a, other, "elsewhere", photoJPEG(t, 52, 40, 1), nil)

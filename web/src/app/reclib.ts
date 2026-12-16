@@ -1,26 +1,36 @@
-// The Opnames library (/opnames, docs/UX.md §4d): a full-width table of the
-// recordings a member sees, built to hold thousands. The server pages,
-// filters, sorts and groups (GET /api/recordings/library); this module draws
-// the rows a page at a time as you scroll (rows the screen does not show are
-// skipped by content-visibility), and keeps the filters, search, grouping and
-// sort the member chose.
+// The Opnames library (/opnames, docs/UX.md §4d), v2: one entry per session.
+// A session is a night, (day, part, planner event): the sources the member
+// sees and every take published from that night, by anyone, together
+// (store.NightKey; docs/SESSION_PHOTOS.md hangs photo albums on the same
+// key). The server pages by session (GET /api/recordings/library); this module
+// draws a page at a time as you scroll and keeps the filters, search,
+// grouping, sort and view the member chose.
 //
-//   top       title and count, search (the global search's matcher on the
-//             server), Sessies / Per liedje / Mijn bronnen, Groeperen,
-//             Filters (a sheet on a phone), Opname toevoegen
-//   filters   Liedje, Periode, Afspraak of setlijst, Kenmerk, Door, Archief
-//   table     Naam (song title + subtitle), Context (pills), Datum, Lengte,
-//             Door, Kenmerken; a sessie or song heads its rows
+//   top       title and count, search, Sessies / Per liedje / Mijn bronnen,
+//             Rijen | Raster, Groeperen, Filters (a sheet on a phone),
+//             Opname toevoegen, and (next to an open recording) a button
+//             that hides the library
+//   rows      an accordion (the default): every session collapsed, one open
+//             at a time; open, its takes as compact lines, each publisher's
+//             line, and the sources (Bewerken for their uploader and helpers)
+//   grid      session cards with a cover slot (photos come later); a card
+//             opens the session next to the library (/opnames/sessie/{night})
+//   archive   by hand: any lid archives a session (Archiveren) when the
+//             band no longer needs it; archived sessions sit in a collapsed
+//             "Archief (n)" section at the end, saying so in words, and
+//             Terughalen brings one back. Their takes leave the song's lists
+//             except favourites, kept ones and references (the server's rule)
+//   notice    whatever a filter hides is counted, with "Alles tonen"
 //
-// Keys: ↑/↓ (or j/k) move between rows, Enter opens, Home/End, / searches.
-// Opening a row is the host's (recordings.ts): a take or band recording opens
-// on the right (a page of its own on narrow screens), a private source opens
-// in the editor for its uploader and helpers, a sessie heading opens the
-// sessie.
+// Per liedje is the same accordion by song; "niet" groups nothing (a table).
+// The open session is in the URL (?open=…), so back/forward and reload keep it.
+// Keys: ↑/↓ (j/k) move, → opens a session (again: into its takes), ← closes
+// it (from a take: back to its session), Enter or Space opens, Home/End,
+// PgUp/PgDn, / searches.
 
-import { esc, api, load, store, app } from './core.ts';
+import { esc, api, load, store, app, toast } from './core.ts';
 import { icon } from './icons.ts';
-import { nightChip, nightKey } from './media.ts';
+import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 
@@ -31,15 +41,30 @@ export interface LibRow {
   reference?: boolean; archived?: boolean; unread?: boolean; visibility: 'private' | 'band'; state: string; helpers: number[];
   chapters: number; size: number; received: number; group: string;
 }
-export interface LibGroup { key: string; count: number; duration: number; day?: string; part?: string; event_kind?: string; setlist_name?: string; uploaded_by?: string; text?: string; title?: string; unread?: number }
-interface Page { rows: LibRow[]; total: number; next?: number; groups?: Record<string, LibGroup>; hits?: Record<string, { hit: string; t?: number }> }
+/** A recording of a night that is not a take (a source, or one shared whole), and what the band has of it. */
+export interface LibRec { id: number; name: string; visibility: string; chapters: number; edit?: boolean; published?: number; unpublished?: number; changed?: number }
+export interface LibGroup {
+  key: string; count: number; takes: number; duration: number; day?: string; part?: string; event?: number; event_kind?: string; setlist_name?: string;
+  uploaded_by?: string; text?: string; title?: string; unread?: number; archived?: boolean; archived_by?: string; archived_at?: number;
+  batches?: { id: number; uploaded_by: string; text?: string }[]; recordings?: LibRec[];
+}
+interface Page { rows: LibRow[]; total: number; count: number; next?: number; archived?: number; groups?: Record<string, LibGroup>; hits?: Record<string, { hit: string; t?: number }> }
+/** One session: its description and its rows (takes in the order of the night, then the other recordings). */
+export interface Session { g: LibGroup; rows: LibRow[] }
 
 export interface LibHost {
-  /** A row was chosen (click, Enter). */
+  /** A take or recording was chosen (click, Enter). */
   open(row: LibRow): void;
-  openBatch(id: number): void;
-  /** The open recording and sessie (highlighted). */
-  current(): { id: number; batch: number };
+  /** Open a source in the editor. */
+  edit(id: number): void;
+  /** A night's detail next to the library (/opnames/sessie/{night}). */
+  openNight(key: string): void;
+  /** Play these recordings as a queue from start. */
+  play(ids: number[], start: number): void;
+  /** The open recording and night (highlighted). */
+  current(): { id: number; night: string };
+  /** A session was archived (on) or brought back: lists that hold its takes are stale. */
+  archived(night: string, on: boolean): void;
   /** Badges for a row (Nieuw, Eigen ronde, Concept, upload progress). */
   badge(row: LibRow): string;
   songs(): { id: number; title: string }[];
@@ -49,35 +74,47 @@ export interface LibHost {
 }
 
 type Mode = 'sessies' | 'liedjes' | 'bronnen';
+type Arch = 'bottom' | 'hide' | 'only';
 interface Opts {
   mode: Mode; group: 'sessie' | 'song' | 'flat'; sort: 'day' | 'name' | 'length' | 'who'; dir: 'asc' | 'desc' | '';
-  song: number; period: string; from: string; to: string; ctx: string; flag: string; who: number; archived: '' | 'only' | 'all';
+  song: number; period: string; from: string; to: string; ctx: string; flag: string; who: number; arch: Arch; view: 'rows' | 'grid';
 }
 const KEY = 'akkoord.rec.lib';
-const DEF: Opts = { mode: 'sessies', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, archived: '' };
-const PAGE = 100;
+const DEF: Opts = { mode: 'sessies', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows' };
+const PAGE = 40; // sessions (a flat list: rows, see FLAT)
+const FLAT = 100;
 const PARTS: Record<string, string> = { middag: 'middag', avond: 'avond' };
 const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
 const MODES: [Mode, string, string][] = [
-  ['sessies', 'Sessies', 'Alles van de band, per sessie: de takes die iemand van een avond publiceerde'],
+  ['sessies', 'Sessies', 'Alles van de band per avond: de opnames en de takes die iemand ervan publiceerde'],
   ['liedjes', 'Per liedje', 'De takes van de band per liedje, van A tot Z'],
   ['bronnen', 'Mijn bronnen', 'Je eigen opnames (en waar je bij meekijkt): alleen jullie zien ze. Ze openen in de editor.'],
 ];
+export const ARCH_TEXT = 'sessies die de band niet meer nodig heeft. Hun takes staan niet meer bij de liedjes, behalve favorieten en referenties. Terughalen kan altijd.';
 
 let host: LibHost;
 let root: HTMLElement;
-let o: Opts = { ...DEF, ...load<Partial<Opts>>(KEY, {}) };
+let o: Opts = (() => { const s = load<Partial<Opts> & { archived?: string }>(KEY, {}); delete s.archived; return { ...DEF, ...s } })();
 let q = '';
-let rows: LibRow[] = [];
-let groups: Record<string, LibGroup> = {};
-let hits: Page['hits'] = {};
-let total = 0, next = 0, seq = 0, loading = false, filtersOpen = false, loaded = false;
+let rows: LibRow[] = []; // flat
+let keys: string[] = []; // grouped: the sessions in order
+let archKeys: string[] = [];
+const groups: Record<string, LibGroup> = {};
+const rowsBy = new Map<string, LibRow[]>();
+let hits: NonNullable<Page['hits']> = {};
+let total = 0, next = 0, archN = 0, archNext = 0, hidden = 0, seq = 0, loading = false, filtersOpen = false, loaded = false;
+let archOpen = false, archLoaded = false, opened = false; // opened: the first load chose what is open
+let openKey = new URLSearchParams(location.search).get('open') ?? '';
 let observer: IntersectionObserver | null = null;
 let qT = 0;
 
 const fmtDay = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const fmtLong = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const isoDay = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const grouped = () => o.group !== 'flat';
+const gridOn = () => o.view === 'grid' && o.group === 'sessie';
+const sel = (k: string) => `[data-key="${CSS.escape(k)}"]`;
 
 /** A row's name: a take by its song with the chapter's title as subtitle (the server derived it), else its own name. */
 export function rowName(r: LibRow): TakeName {
@@ -85,23 +122,44 @@ export function rowName(r: LibRow): TakeName {
 }
 /** A private source (the uploader's own round): opens in the editor. */
 export const isSource = (r: { take?: boolean; visibility: string }) => !r.take && r.visibility === 'private';
+/** A night's heading: "do 10 dec 2026 · avond · Optreden · Melkweg". */
+export function nightTitle(g: Pick<LibGroup, 'day' | 'part' | 'event_kind' | 'setlist_name'>): string {
+  return [fmtLong(g.day ?? ''), PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ') || 'Sessie';
+}
+
+/** ?open=… for the app's URLs, so the open session survives navigation. */
+export function libQS(): string { return openKey ? `?open=${encodeURIComponent(openKey)}` : '' }
+function writeUrl() {
+  const u = new URL(location.href);
+  if (openKey) u.searchParams.set('open', openKey); else u.searchParams.delete('open');
+  history.replaceState(history.state, '', u.pathname.replace(/^\/b\/[^/]+/, '') + u.search + u.hash);
+}
+/** Back/forward: the URL decides which session is open. */
+export function syncLibraryUrl() {
+  const k = new URLSearchParams(location.search).get('open') ?? '';
+  if (k !== openKey) { const prev = openKey; openKey = k; if (prev) setOpen(prev, false, false); if (k) setOpen(k, true, false) }
+}
 
 /** The query for the server from the options. */
-function params(offset: number, limit = PAGE): string {
+function params(offset: number, limit: number, archive = false, plain = false): string {
   const p = new URLSearchParams();
-  p.set('kind', o.mode === 'bronnen' ? 'bronnen' : o.mode === 'liedjes' ? 'takes' : 'band');
+  p.set('kind', o.mode === 'bronnen' ? 'bronnen' : o.mode === 'liedjes' ? 'takes' : o.group === 'sessie' ? 'alles' : 'band');
   p.set('group', o.group); p.set('sort', o.sort);
   if (o.dir) p.set('dir', o.dir);
-  if (o.song) p.set('song', String(o.song));
-  const [from, to] = period();
-  if (from) p.set('from', from);
-  if (to) p.set('to', to);
-  if (o.ctx.startsWith('k:')) p.set('eventkind', o.ctx.slice(2));
-  if (o.ctx.startsWith('s:')) p.set('setlist', o.ctx.slice(2));
-  if (o.flag) p.set('flag', o.flag);
-  if (o.who) p.set('uploader', String(o.who));
-  if (o.archived) p.set('archived', o.archived);
-  if (q.trim().length >= 2) p.set('q', q.trim());
+  if (!plain) {
+    if (o.song) p.set('song', String(o.song));
+    const [from, to] = period();
+    if (from) p.set('from', from);
+    if (to) p.set('to', to);
+    if (o.ctx.startsWith('k:')) p.set('eventkind', o.ctx.slice(2));
+    if (o.ctx.startsWith('s:')) p.set('setlist', o.ctx.slice(2));
+    if (o.flag) p.set('flag', o.flag);
+    if (o.who) p.set('uploader', String(o.who));
+    if (q.trim().length >= 2) p.set('q', q.trim());
+  }
+  // Grouped: "" leaves archived sessions out (and counts them), "only" lists them. Flat: per row.
+  const arch = archive || (!plain && o.arch === 'only') ? 'only' : grouped() ? '' : plain || o.arch === 'bottom' ? 'all' : '';
+  if (arch) p.set('archived', arch);
   p.set('offset', String(offset)); p.set('limit', String(limit));
   return p.toString();
 }
@@ -116,62 +174,98 @@ function period(): [string, string] {
     default: return /^\d{4}$/.test(o.period) ? [`${o.period}-01-01`, `${o.period}-12-31`] : ['', ''];
   }
 }
-const filtered = () => !!(o.song || o.period || o.ctx || o.flag || o.who || o.archived || q.trim().length >= 2);
+const filtered = () => !!(o.song || o.period || o.ctx || o.flag || o.who || o.arch !== 'bottom' || q.trim().length >= 2);
 const saveOpts = () => store(KEY, o);
+const unit = () => o.group === 'flat' ? ['opname', 'opnames'] : o.group === 'song' ? ['liedje', 'liedjes'] : ['sessie', 'sessies'];
 
 // ---------- loading ----------
-/** (Re)load from the first page; keep: as many rows as are on screen now (a refresh after a change). */
+function take(p: Page, into: string[]) {
+  Object.assign(groups, p.groups ?? {}); Object.assign(hits, p.hits ?? {});
+  for (const r of p.rows) {
+    let l = rowsBy.get(r.group);
+    if (!l) { l = []; rowsBy.set(r.group, l); if (!into.includes(r.group)) into.push(r.group) }
+    if (!l.some(x => x.id === r.id)) l.push(r);
+  }
+}
+/** (Re)load from the first page; keep: as many as are on screen now (a refresh after a change). */
 export async function reloadLibrary(keep = false) {
   if (!root || !app.me) return;
-  const n = keep ? Math.min(500, Math.max(PAGE, rows.length)) : PAGE;
+  const per = grouped() ? PAGE : FLAT;
+  const n = keep ? Math.min(500, Math.max(per, grouped() ? keys.length : rows.length)) : per;
   const my = ++seq;
   loading = true;
-  const r = await api<Page>('GET', `/api/recordings/library?${params(0, n)}`, undefined, true);
+  const [r, u] = await Promise.all([
+    api<Page>('GET', `/api/recordings/library?${params(0, n)}`, undefined, true),
+    filtered() ? api<Page>('GET', `/api/recordings/library?${params(0, 1, false, true)}`, undefined, true) : Promise.resolve(null),
+  ]);
   loading = false;
   if (my !== seq || !r.ok) return;
   const list = root.querySelector<HTMLElement>('#rList');
   const top = list?.scrollTop ?? 0;
-  rows = r.j.rows; groups = r.j.groups ?? {}; hits = r.j.hits ?? {}; total = r.j.total; next = r.j.next ?? 0; loaded = true;
+  for (const k in groups) delete groups[k];
+  rowsBy.clear(); keys = []; hits = {}; archKeys = []; archLoaded = false; archNext = 0;
+  rows = r.j.rows; total = r.j.total; next = r.j.next ?? 0; archN = o.arch === 'bottom' ? r.j.archived ?? 0 : 0; loaded = true;
+  if (grouped()) take(r.j, keys); else hits = r.j.hits ?? {};
+  // What a filter hides, said in the list.
+  const shown = total + archN, all = u?.ok ? u.j.total + (grouped() ? u.j.archived ?? 0 : 0) : shown;
+  hidden = Math.max(0, all - shown);
+  // A search opens the first session it found; otherwise the open recording's session.
+  if (grouped() && q.trim().length >= 2 && keys.length && !keys.includes(openKey)) { openKey = keys[0]; writeUrl() }
+  else if (grouped() && !openKey && !opened) { const c = host.current(); const k = c.id ? keys.find(k => rowsBy.get(k)!.some(x => x.id === c.id)) : ''; if (k) { openKey = k; writeUrl() } }
+  opened = true;
   drawBody();
+  if (archOpen && archN) void loadArchive();
   if (keep && list) list.scrollTop = top; else if (list) list.scrollTop = 0;
 }
 async function more() {
   if (loading || !next || !root) return;
   const my = seq;
   loading = true;
-  const r = await api<Page>('GET', `/api/recordings/library?${params(next)}`, undefined, true);
+  const r = await api<Page>('GET', `/api/recordings/library?${params(next, grouped() ? PAGE : FLAT)}`, undefined, true);
   loading = false;
   if (my !== seq || !r.ok) return;
-  const from = rows.length;
-  rows = rows.concat(r.j.rows); Object.assign(groups, r.j.groups ?? {}); Object.assign(hits!, r.j.hits ?? {});
   total = r.j.total; next = r.j.next ?? 0;
-  appendRows(from);
+  if (grouped()) { const from = keys.length; take(r.j, keys); appendItems(from) }
+  else { const from = rows.length; rows = rows.concat(r.j.rows); Object.assign(hits, r.j.hits ?? {}); appendItems(from) }
+}
+async function loadArchive(more = false) {
+  const my = seq;
+  const r = await api<Page>('GET', `/api/recordings/library?${params(more ? archNext : 0, 100, true)}`, undefined, true);
+  if (my !== seq || !r.ok) return;
+  if (!more) archKeys = [];
+  take(r.j, archKeys); archNext = r.j.next ?? 0; archLoaded = true;
+  drawArchive();
 }
 
 // ---------- drawing ----------
 function topHtml() {
   return `<div class="rl-top">
-      <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
+      <h2 class="rl-h"><button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek verbergen" data-tip="De bibliotheek verbergen: de opname of de editor krijgt de hele breedte">${icon('sidebar')}</button>Opnames <span class="small" id="rlCount"></span></h2>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoeken: liedje, titel, markering, opmerking" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
       <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm${m === 'bronnen' ? ' fullonly' : ''}" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
+      <div class="seg rl-view" role="group" aria-label="Weergave">${viewBtns()}</div>
       <label class="small rl-grp">Groeperen <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>per sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>per liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>niet</option></select></label>
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')} Filters<b id="rlFiltN"></b></button>
       <button class="pri fullonly" id="rNew">${icon('upload')} Opname toevoegen</button>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="Filters">${filtersHtml()}</div>`;
 }
+function viewBtns() {
+  const dis = o.group !== 'sessie' ? ' disabled data-tip="Raster: alleen per sessie"' : '';
+  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')} Rijen</button><button class="sm" data-view="grid" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')} Raster</button>`;
+}
 function filtersHtml() {
   const songs = host.songs(), sets = host.sets(), ms = host.members();
   const y = new Date().getFullYear();
-  const sel = (v: unknown, x: unknown) => v === x ? ' selected' : '';
+  const s = (v: unknown, x: unknown) => v === x ? ' selected' : '';
   return `<div class="rl-sheet-h"><b>Filters</b><button class="sm" data-lf="close">Klaar</button></div>
-    <label>Liedje <select id="rlSong"><option value="0">Alle liedjes</option>${songs.map(s => `<option value="${s.id}"${sel(o.song, s.id)}>${esc(s.title || 'Naamloos')}</option>`).join('')}</select></label>
-    <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${sel(o.period, '30')}>Laatste 30 dagen</option><option value="90"${sel(o.period, '90')}>Laatste 3 maanden</option><option value="year"${sel(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${sel(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${sel(o.period, 'custom')}>Van … tot …</option></select></label>
+    <label>Liedje <select id="rlSong"><option value="0">Alle liedjes</option>${songs.map(x => `<option value="${x.id}"${s(o.song, x.id)}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
+    <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${s(o.period, '30')}>Laatste 30 dagen</option><option value="90"${s(o.period, '90')}>Laatste 3 maanden</option><option value="year"${s(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>Van … tot …</option></select></label>
     ${o.period === 'custom' ? `<label>Van <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>Tot <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
-    <label>Afspraak of setlijst <select id="rlCtx"><option value="">Alles</option><optgroup label="Afspraak"><option value="k:repetitie"${sel(o.ctx, 'k:repetitie')}>Repetities</option><option value="k:optreden"${sel(o.ctx, 'k:optreden')}>Optredens</option></optgroup>${sets.length ? `<optgroup label="Setlijst">${sets.map(s => `<option value="s:${s.id}"${sel(o.ctx, 's:' + s.id)}>${esc(s.name || 'Naamloos')}</option>`).join('')}</optgroup>` : ''}</select></label>
-    <label>Kenmerk <select id="rlFlag"><option value="">Alles</option><option value="ref"${sel(o.flag, 'ref')}>Referentie</option><option value="kept"${sel(o.flag, 'kept')}>Bewaard</option><option value="fav"${sel(o.flag, 'fav')}>Favoriet van iemand</option><option value="mine"${sel(o.flag, 'mine')}>Mijn favorieten</option></select></label>
-    <label>Door <select id="rlWho"><option value="0">Iedereen</option>${ms.map(m => `<option value="${m.id}"${sel(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
-    <label>Archief <select id="rlArch" data-tip="Opnames van meer dan een half jaar oud die niemand bewaarde, favoriet maakte of als referentie koos"><option value="">Zonder archief</option><option value="only"${sel(o.archived, 'only')}>Alleen het archief</option><option value="all"${sel(o.archived, 'all')}>Met archief</option></select></label>
+    <label>Afspraak of setlijst <select id="rlCtx"><option value="">Alles</option><optgroup label="Afspraak"><option value="k:repetitie"${s(o.ctx, 'k:repetitie')}>Repetities</option><option value="k:optreden"${s(o.ctx, 'k:optreden')}>Optredens</option></optgroup>${sets.length ? `<optgroup label="Setlijst">${sets.map(x => `<option value="s:${x.id}"${s(o.ctx, 's:' + x.id)}>${esc(x.name || 'Naamloos')}</option>`).join('')}</optgroup>` : ''}</select></label>
+    <label>Kenmerk <select id="rlFlag"><option value="">Alles</option><option value="ref"${s(o.flag, 'ref')}>Referentie</option><option value="kept"${s(o.flag, 'kept')}>Bewaard</option><option value="fav"${s(o.flag, 'fav')}>Favoriet van iemand</option><option value="mine"${s(o.flag, 'mine')}>Mijn favorieten</option></select></label>
+    <label>Door <select id="rlWho"><option value="0">Iedereen</option>${ms.map(m => `<option value="${m.id}"${s(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label>Archief <select id="rlArch" data-tip="Het archief: sessies die iemand van de band archiveerde omdat ze niet meer nodig zijn"><option value="bottom"${s(o.arch, 'bottom')}>Archief: onderaan tonen</option><option value="hide"${s(o.arch, 'hide')}>Archief: verbergen</option><option value="only"${s(o.arch, 'only')}>Alleen het archief</option></select></label>
     <button class="sm" data-lf="clear"${filtered() ? '' : ' hidden'}>${icon('x')} Wissen</button>`;
 }
 function headHtml() {
@@ -186,98 +280,249 @@ export function drawLibrary() {
   if (!root) return;
   if (!app.me) { root.innerHTML = '<p class="small pad">Opnames zijn van de band. Meld je aan met een uitnodiging (Band).</p>'; return }
   const focus = document.activeElement?.id;
-  root.innerHTML = `${topHtml()}<div class="rl-table"><div class="rl-body" id="rList" role="grid" aria-label="Opnames"></div></div>`;
+  root.innerHTML = `${topHtml()}<div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="Opnames"></div></div>`;
   root.classList.toggle('rl-fopen', filtersOpen);
   if (focus === 'rlQ') { const i = root.querySelector<HTMLInputElement>('#rlQ')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length) }
   drawBody();
 }
 function countText() {
   if (!loaded) return '';
-  return `${total} ${total === 1 ? 'opname' : 'opnames'}${filtered() ? ' gevonden' : ''}`;
+  const [one, many] = unit();
+  return `${plural(total, one, many)}${filtered() ? ' gevonden' : ''}`;
+}
+function noticeHtml() {
+  if (!hidden) return '';
+  const [one, many] = unit();
+  return `<div class="rl-notice small" role="status">${icon('sliders')} <span>${plural(hidden, one, many)} verborgen door filters</span> · <button class="sm" data-lf="clear">Alles tonen</button></div>`;
 }
 function drawBody() {
   const el = root?.querySelector<HTMLElement>('#rList');
   if (!el) return;
   const c = root.querySelector('#rlCount'); if (c) c.textContent = countText();
   const n = root.querySelector('#rlFiltN'); if (n) n.textContent = filtered() ? ' ·' : '';
+  const v = root.querySelector('.rl-view'); if (v) v.innerHTML = viewBtns();
   if (!loaded) { el.innerHTML = '<p class="small pad">Laden…</p>'; return }
-  el.setAttribute('aria-rowcount', String(total));
-  if (!rows.length) {
-    el.innerHTML = `${headHtml()}<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : 'Nog geen opnames van de band.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
-    return;
+  el.setAttribute('role', grouped() ? 'tree' : 'grid');
+  const head = grouped() ? '' : headHtml();
+  const empty = !(grouped() ? keys.length : rows.length);
+  el.innerHTML = `${noticeHtml()}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
+  if (empty) {
+    el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : archN ? 'Alles staat in het archief (hieronder).' : 'Nog geen opnames van de band.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
   }
-  el.innerHTML = headHtml();
-  appendRows(0);
+  appendItems(0);
 }
-/** Draw rows[from…] at the end of the body (with group headings) and watch the last one for more. */
-function appendRows(from: number) {
-  const el = root?.querySelector<HTMLElement>('#rList');
+/** Draw items[from…] at the end and watch the last one for more. */
+function appendItems(from: number) {
+  const el = root?.querySelector<HTMLElement>('#rlItems');
   if (!el) return;
-  el.querySelector('.rl-more')?.remove();
+  root.querySelector('.rl-more')?.remove();
   const cur = host.current(), out: string[] = [];
-  for (let i = from; i < rows.length; i++) {
-    const r = rows[i];
-    if (o.group !== 'flat' && (i === 0 || rows[i - 1].group !== r.group)) out.push(groupHtml(r));
-    out.push(rowHtml(r, i, cur.id));
-  }
-  if (next) out.push(`<div class="rl-more small" role="row"><button class="sm" data-lf="more">Meer laden (${rows.length} van ${total})</button></div>`);
+  if (grouped()) for (let i = from; i < keys.length; i++) out.push(gridOn() ? cardHtml(keys[i], cur) : sessHtml(keys[i], cur));
+  else for (let i = from; i < rows.length; i++) out.push(rowHtml(rows[i], i, cur.id));
   el.insertAdjacentHTML('beforeend', out.join(''));
-  if (!el.querySelector('.rl-row[tabindex="0"]')) el.querySelector<HTMLElement>(`.rl-row[data-id="${cur.id}"]`)?.setAttribute('tabindex', '0') ?? el.querySelector<HTMLElement>('.rl-item')?.setAttribute('tabindex', '0');
-  const m = el.querySelector('.rl-more');
-  if (m) { observer ??= new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) void more() }, { root: el, rootMargin: '600px' }); observer.disconnect(); observer.observe(m) }
+  if (next) el.insertAdjacentHTML('afterend', `<div class="rl-more small" role="none"><button class="sm" data-lf="more">Meer laden (${grouped() ? keys.length : rows.length} van ${total})</button></div>`);
+  if (!root.querySelector('#rList [tabindex="0"]')) {
+    const first = root.querySelector<HTMLElement>(`.rl-t[data-id="${cur.id}"], .rl-item[data-id="${cur.id}"]`) ?? root.querySelector<HTMLElement>('.rl-sh, .rl-card, .rl-item');
+    first?.setAttribute('tabindex', '0');
+  }
+  const m = root.querySelector('.rl-more');
+  if (m) { observer ??= new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) void more() }, { root: root.querySelector('#rList'), rootMargin: '600px' }); observer.disconnect(); observer.observe(m) }
+  drawArchive();
 }
-function groupHtml(r: LibRow) {
-  const g = groups[r.group];
-  if (r.group.startsWith('b') && g) {
-    const label = [fmtLong(g.day ?? r.day), PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ');
-    const cur = host.current().batch === r.batch;
-    return `<div class="rl-grouprow rbatch${cur ? ' cur' : ''}" role="row"><a href="/opnames/sessie/${r.batch}" data-batch="${r.batch}" class="rl-gl" data-tip="De sessie openen: alle takes van die avond, met Alles afspelen">
-      <b>${icon('list')} ${esc(label || 'Sessie')}</b>${g.unread ? '<span class="rbadge new">Nieuw</span>' : ''}
-      <span class="small">${g.count} ${g.count === 1 ? 'take' : 'takes'} · ${host.clock(g.duration)}${g.uploaded_by ? ` · ${esc(g.uploaded_by)}` : ''}</span>${g.text ? `<span class="small rl-gtext">“${esc(g.text)}”</span>` : ''}</a>${nightChip(nightKey(g.day ?? r.day, g.part ?? r.part, r.event))}</div>`;
-  }
-  if (r.group.startsWith('s')) {
-    const id = +r.group.slice(1);
-    return `<div class="rl-grouprow rsg" role="row"><span class="rl-gl"><b>${icon('note')} ${id ? `<a href="/liedjes/${id}">${esc(g?.title || r.song_title || 'Liedje')}</a>` : 'Zonder liedje'}</b>${g ? `<span class="small">${g.count} ${g.count === 1 ? 'opname' : 'opnames'} · ${host.clock(g.duration)}</span>` : ''}</span></div>`;
-  }
-  return '';
+/** The archive section at the end (grouped, archive shown at the bottom, everything else loaded). */
+function drawArchive() {
+  const el = root?.querySelector<HTMLElement>('#rlArchive');
+  if (!el) return;
+  if (!grouped() || o.arch !== 'bottom' || !archN || next) { el.innerHTML = ''; return }
+  const cur = host.current();
+  const items = archOpen ? (archLoaded ? archKeys.map(k => gridOn() ? cardHtml(k, cur) : sessHtml(k, cur)).join('') || '<p class="small pad">Niets in het archief.</p>' : '<p class="small pad">Laden…</p>') : '';
+  el.className = 'rl-archs' + (archOpen ? ' open' : '');
+  el.innerHTML = `<div class="rl-archh" role="button" tabindex="-1" aria-expanded="${archOpen}" data-arch>${icon('right')}<span><b>Archief (${archN})</b>: ${ARCH_TEXT}</span></div>
+    ${archOpen ? `<div class="${gridOn() ? 'rl-grid' : 'rl-acc'}">${items}</div>${archNext ? '<div class="small pad"><button class="sm" data-lf="archmore">Meer uit het archief</button></div>' : ''}` : ''}`;
+}
+
+// ---------- a session ----------
+const takesOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => r.take);
+const othersOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => !r.take);
+function sessTitle(g: LibGroup, k: string) {
+  if (k.startsWith('s')) return +k.slice(1) ? g.title || rowsBy.get(k)?.[0]?.song_title || 'Liedje' : 'Zonder liedje';
+  return nightTitle(g);
+}
+function sessMeta(g: LibGroup, k: string) {
+  const parts = [g.takes ? plural(g.takes, 'take', 'takes') : (g.recordings?.length ? plural(g.recordings.length, 'opname', 'opnames') + ', nog geen takes' : ''), g.duration ? host.clock(g.duration) : ''];
+  if (!k.startsWith('s')) parts.push(g.uploaded_by ?? '');
+  return parts.filter(Boolean).join(' · ');
+}
+/** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
+function sessBadges(g: LibGroup) {
+  const recs = g.recordings ?? [];
+  const unpub = recs.reduce((s, r) => s + (r.edit ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit ? r.changed ?? 0 : 0), 0);
+  return (g.unread ? '<span class="rbadge new">Nieuw</span>' : '')
+    + (g.archived ? `<span class="rbadge arch" data-tip="Gearchiveerd${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${g.archived_at ? ` op ${esc(new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}">Gearchiveerd</span>` : '')
+    + (recs.some(r => r.visibility === 'private') && !g.takes ? '<span class="rbadge own" data-tip="Nog niet gepubliceerd: alleen jij (en wie meekijkt) ziet deze opname">Eigen ronde</span>' : '')
+    + (unpub ? `<span class="rchip" data-tip="Nummers die de band nog niet heeft: kies ze in Bewerken">${unpub} niet gepubliceerd</span>` : '')
+    + (changed ? `<span class="rchip warn" data-tip="Gepubliceerde nummers die je daarna nog bewerkte: Bijwerken in de editor">${changed} gewijzigd</span>` : '');
+}
+/** Who archived a session and when (an archived one). */
+function soonHtml(g: LibGroup, k: string) {
+  if (!k.startsWith('n') || !g.archived) return '';
+  const when = g.archived_at ? new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return `<span class="rl-soon small">Gearchiveerd${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${when ? ` op ${esc(when)}` : ''}</span>`;
+}
+function sessActions(g: LibGroup, k: string) {
+  const ed = (g.recordings ?? []).find(r => r.edit);
+  return (k.startsWith('n') ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
+    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" aria-label="Bewerken" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : '')
+    + (k.startsWith('n') ? g.archived
+      ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="Terughalen" data-tip="Uit het archief halen: de takes staan weer bij hun liedjes">${icon('undo')}<span class="lbl"> Terughalen</span></button>`
+      : `<button class="sm rl-arch lidonly" data-sa="arch" data-key="${esc(k)}" aria-label="Archiveren" data-tip="Archiveren: de band heeft deze sessie niet meer nodig. Niets wordt verwijderd; favorieten en referenties blijven bij hun liedje.">${icon('archive')}<span class="lbl"> Archiveren</span></button>` : '');
+}
+function isCur(k: string, cur: { id: number; night: string }) {
+  return cur.night === k || (!!cur.id && (rowsBy.get(k) ?? []).some(r => r.id === cur.id));
+}
+function sessHtml(k: string, cur: { id: number; night: string }) {
+  const g = groups[k];
+  if (!g) return '';
+  const open = k === openKey;
+  return `<div class="rl-s${open ? ' open' : ''}${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" role="none">
+    <div class="rl-sh" role="treeitem" tabindex="-1" aria-expanded="${open}" data-key="${esc(k)}">
+      <span class="rl-chev">${icon('right')}</span>
+      <span class="rl-st"><span class="rl-stt"><b>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${soonHtml(g, k)}</span>
+      <span class="rl-sa">${sessActions(g, k)}</span>
+    </div>
+    <div class="rl-sb"${open ? '' : ' inert'}><div class="rl-sbi" role="group">${open ? bodyHtml(k, cur.id) : ''}</div></div>
+  </div>`;
+}
+/** A session's content: each publisher's line with their takes, the takes without one, then the night's other recordings. */
+export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k]): string {
+  const takes = rs.filter(r => r.take), others = rs.filter(r => !r.take), out: string[] = [];
+  const song = k.startsWith('s');
+  const bs = g?.batches ?? [];
+  if (!song && bs.length) {
+    for (const b of bs) {
+      const mine = takes.filter(r => r.batch === b.id);
+      if (!mine.length) continue;
+      out.push(`<p class="rl-bl small">${icon('share')} Gepubliceerd door ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}</p>`);
+      out.push(...mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
+    }
+    out.push(...takes.filter(r => !bs.some(b => b.id === r.batch)).map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
+  } else out.push(...takes.map((r, i) => lineHtml(r, i, k, cur, song)));
+  for (const r of others) out.push(recHtml(r, g?.recordings?.find(x => x.id === r.id), k, cur));
+  return out.join('') || '<p class="small pad">Niets dat je kunt zien.</p>';
+}
+function flagsHtml(r: LibRow) {
+  return `${r.reference ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
+}
+function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
+  const h = hits[String(r.id)], found = !!h || q.trim().length >= 2; // a search lists its matches only
+  // Per liedje the song is the heading: the line says when and where; in a night, its song.
+  const pills = takePills(r, song ? ['song', 'kept', 'faved', 'uploader'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
+  return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
+    <button class="sm rl-play" data-sa="one" aria-label="Afspelen vanaf hier" tabindex="-1">${icon('play')}</button>
+    <span class="rl-tn">${nameHtml(rowName(r))}${host.badge(r)}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
+    <span class="rl-tp">${pills}</span>
+    <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
+    <span class="rl-tf">${flagsHtml(r)}</span>
+  </div>`;
+}
+/** A recording of the night that is not a take: the source (Bewerken), or one shared whole (to listen). */
+function recHtml(r: LibRow, x: LibRec | undefined, k: string, cur: number) {
+  const n = r.chapters ? plural(r.chapters, 'nummer', 'nummers') : '';
+  const pub = x?.edit && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
+  const what = isSource(r) ? 'Bron' : 'Hele opname';
+  const found = !!hits[String(r.id)] || q.trim().length >= 2;
+  return `<div class="rl-t rl-rec${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-rec="1" aria-selected="${r.id === cur}">
+    <span class="rl-play rl-ic" aria-hidden="true">${icon(isSource(r) ? 'wave' : 'listen')}</span>
+    <span class="rl-tn"><span class="small rl-kind">${esc(what)}</span> <b class="tname">${esc(r.name || 'Opname')}</b>${host.badge(r)}<span class="small rl-nrs">${esc([n, pub, r.uploaded_by].filter(Boolean).join(' · '))}</span></span>
+    <span class="rl-tp">${x?.changed ? `<span class="rchip warn">${x.changed} gewijzigd</span>` : ''}</span>
+    <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
+    <span class="rl-tf">${x?.edit ? `<button class="sm" data-sa="edit" data-id="${r.id}" tabindex="-1">${icon('pencil')} Bewerken</button>` : ''}</span>
+  </div>`;
+}
+function cardHtml(k: string, cur: { id: number; night: string }) {
+  const g = groups[k];
+  if (!g) return '';
+  const ctx = [PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ');
+  return `<div class="rl-card${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" role="treeitem" tabindex="-1" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" data-card="1" aria-label="${esc(nightTitle(g))}">
+    <div class="rl-cover" data-cover aria-hidden="true">${coverHtml(k)}</div>
+    <div class="rl-cb"><span class="rl-stt"><b>${esc(fmtLong(g.day ?? ''))}</b>${sessBadges(g)}</span>${ctx ? `<span class="small">${esc(ctx)}</span>` : ''}<span class="small rl-sm">${esc(sessMeta(g, k))}</span>${soonHtml(g, k)}</div>
+    <div class="rl-ca">${sessActions(g, k)}</div>
+  </div>`;
 }
 function rowHtml(r: LibRow, i: number, cur: number) {
-  const inBatch = o.group === 'sessie' && r.group.startsWith('b');
-  // The name is the song already: its pill only when it is the band's reference. The heading and the columns say the rest.
-  const omit: PillKind[] = ['kept', 'faved', 'uploader', ...(inBatch ? ['sessie', 'event', 'setlist'] as PillKind[] : []), ...(o.group === 'song' || !r.reference ? ['song'] as PillKind[] : [])];
+  const omit: PillKind[] = ['kept', 'faved', 'uploader', ...(r.reference ? [] : ['song'] as PillKind[])];
   const pills = r.take || r.visibility === 'band' ? takePills(r, omit) : '';
-  const h = hits?.[String(r.id)];
-  const nrs = !r.take && r.chapters ? `<span class="small rl-nrs">${r.chapters} ${r.chapters === 1 ? 'nummer' : 'nummers'}</span>` : '';
-  const flags = `${r.reference ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
-  return `<div class="rl-row rl-item${r.id === cur ? ' cur' : ''}${inBatch ? ' in' : ''}" role="row" tabindex="-1" data-id="${r.id}" data-i="${i}" aria-selected="${r.id === cur}">
+  const h = hits[String(r.id)];
+  const nrs = !r.take && r.chapters ? `<span class="small rl-nrs">${plural(r.chapters, 'nummer', 'nummers')}</span>` : '';
+  return `<div class="rl-row rl-item${r.id === cur ? ' cur' : ''}" role="row" tabindex="-1" data-id="${r.id}" data-i="${i}" aria-selected="${r.id === cur}">
     <span class="c-name"><span class="rnm">${nameHtml(rowName(r))}${host.badge(r)}</span>${nrs}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
     <span class="c-ctx">${pills}</span>
     <span class="c-day small">${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}</span>
     <span class="c-len small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
     <span class="c-who small">${esc(r.uploaded_by)}</span>
-    <span class="c-flags">${flags}</span>
+    <span class="c-flags">${flagsHtml(r)}</span>
   </div>`;
 }
 
-/** The open recording or sessie changed: move the highlight (no reload). */
+/** Open (on) or close a session in place; anim: animate. */
+function setOpen(k: string, on: boolean, anim = true) {
+  const s = root?.querySelector<HTMLElement>(`.rl-s${sel(k)}`);
+  if (!s) return;
+  const b = s.querySelector<HTMLElement>('.rl-sb')!, inner = b.firstElementChild as HTMLElement;
+  s.querySelector('.rl-sh')!.setAttribute('aria-expanded', String(on));
+  b.inert = !on;
+  if (on) {
+    if (!inner.innerHTML.trim()) inner.innerHTML = bodyHtml(k, host.current().id);
+    if (anim) { s.classList.add('opening'); void s.offsetHeight }
+    s.classList.add('open'); s.classList.remove('opening');
+  } else s.classList.remove('open');
+}
+/** The accordion: open k (closing the one that was open), or close it. */
+function toggle(k: string, on = k !== openKey) {
+  const prev = openKey;
+  openKey = on ? k : '';
+  if (prev && prev !== openKey) setOpen(prev, false);
+  if (on) setOpen(k, true);
+  else setOpen(k, false);
+  writeUrl();
+}
+
+/** The open recording or night changed: move the highlight (no reload). */
+let lastMarked = 0;
 export function markLibrary() {
   if (!root) return;
   const cur = host.current();
-  for (const e of root.querySelectorAll<HTMLElement>('.rl-item')) {
+  // Opening a take (from anywhere) shows it in its session: that one opens.
+  if (cur.id && cur.id !== lastMarked && grouped()) {
+    const k = [...keys, ...archKeys].find(k => rowsBy.get(k)!.some(r => r.id === cur.id));
+    if (k && k !== openKey) toggle(k, true);
+  }
+  lastMarked = cur.id;
+  for (const e of root.querySelectorAll<HTMLElement>('.rl-item, .rl-t')) {
     const on = +e.dataset.id! === cur.id;
     e.classList.toggle('cur', on); e.setAttribute('aria-selected', String(on));
   }
-  for (const e of root.querySelectorAll<HTMLElement>('.rl-grouprow.rbatch')) e.classList.toggle('cur', +(e.querySelector<HTMLElement>('[data-batch]')?.dataset.batch ?? 0) === cur.batch);
+  for (const e of root.querySelectorAll<HTMLElement>('.rl-s, .rl-card')) e.classList.toggle('cur', isCur(e.dataset.key!, cur));
 }
 /** Change a row in place (Bewaard, Referentie, read …) without asking the server. */
 export function patchRow(id: number, f: Partial<LibRow>) {
   const i = rows.findIndex(r => r.id === id);
-  if (i < 0) return;
-  rows[i] = { ...rows[i], ...f };
-  const el = root?.querySelector<HTMLElement>(`.rl-item[data-id="${id}"]`);
-  if (el) { const t = document.createElement('div'); t.innerHTML = rowHtml(rows[i], i, host.current().id); const n = t.firstElementChild!; n.setAttribute('tabindex', el.getAttribute('tabindex') ?? '-1'); el.replaceWith(n) }
+  if (i >= 0) {
+    rows[i] = { ...rows[i], ...f };
+    const el = root?.querySelector<HTMLElement>(`.rl-item[data-id="${id}"]`);
+    if (el) { const t = document.createElement('div'); t.innerHTML = rowHtml(rows[i], i, host.current().id); const n = t.firstElementChild!; n.setAttribute('tabindex', el.getAttribute('tabindex') ?? '-1'); el.replaceWith(n) }
+  }
+  for (const [k, l] of rowsBy) {
+    const j = l.findIndex(r => r.id === id);
+    if (j < 0) continue;
+    l[j] = { ...l[j], ...f };
+    if (f.unread === false && groups[k]?.unread) groups[k].unread = Math.max(0, l.filter(r => r.unread).length);
+    const s = root?.querySelector<HTMLElement>(`.rl-s${sel(k)} .rl-sbi`);
+    if (s?.innerHTML.trim()) s.innerHTML = bodyHtml(k, host.current().id);
+  }
 }
-export const libraryRows = () => rows;
+/** Everything loaded (flat rows, or every session's rows). */
+export const libraryRows = () => grouped() ? [...rowsBy.values()].flat() : rows;
 
 // ---------- input ----------
 function setOpt<K extends keyof Opts>(k: K, v: Opts[K]) { o[k] = v; saveOpts(); void reloadLibrary() }
@@ -285,10 +530,50 @@ function refreshFilters() {
   const f = root.querySelector('#rlFilters'); if (f) f.innerHTML = filtersHtml();
   const n = root.querySelector('#rlFiltN'); if (n) n.textContent = filtered() ? ' ·' : '';
 }
-function focusRow(el: HTMLElement | null | undefined) {
+function focusItem(el: HTMLElement | null | undefined) {
   if (!el) return;
-  for (const r of root.querySelectorAll<HTMLElement>('.rl-item[tabindex="0"]')) r.setAttribute('tabindex', '-1');
+  for (const r of root.querySelectorAll<HTMLElement>('#rList [tabindex="0"]')) r.setAttribute('tabindex', '-1');
   el.setAttribute('tabindex', '0'); el.focus(); el.scrollIntoView({ block: 'nearest' });
+}
+/** The items the keys walk through, in order: session headings, the lines of the open one, cards, table rows. */
+const items = () => [...root.querySelectorAll<HTMLElement>('.rl-sh, .rl-t, .rl-card, .rl-item, .rl-archh')].filter(e => !e.closest('[inert]'));
+const rowOf = (el: HTMLElement) => (rowsBy.get(el.dataset.key!) ?? []).find(r => r.id === +el.dataset.id!);
+
+/** Archive a session (any lid) or bring it back: the server keeps it; nothing is deleted. */
+async function archiveSession(k: string, on: boolean) {
+  const r = await api('PUT', '/api/recordings/archive', { night: k, archived: on });
+  if (!r.ok) { toast(on ? 'Archiveren lukte niet.' : 'Terughalen lukte niet.'); return }
+  if (on && openKey === k) { openKey = ''; writeUrl() }
+  toast(on ? 'Gearchiveerd: de sessie staat onderaan in het Archief. Favorieten en referenties blijven bij hun liedje.' : 'Teruggehaald uit het archief.', 4000, 'nod');
+  archLoaded = false;
+  host.archived(k, on);
+  void reloadLibrary(true);
+}
+/** A session action ([data-sa]) or a line inside a session (also in the night detail). */
+export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] } = { rows: k => rowsBy.get(k) ?? [] }): boolean {
+  const t = e.target as HTMLElement;
+  const a = t.closest<HTMLElement>('[data-sa]');
+  if (a) {
+    e.preventDefault(); e.stopPropagation();
+    const k = a.dataset.key ?? a.closest<HTMLElement>('[data-key]')?.dataset.key ?? '';
+    const takes = scope.rows(k).filter(r => r.take);
+    switch (a.dataset.sa) {
+      case 'all': host.play(takes.map(r => r.id), 0); break;
+      case 'one': { const line = a.closest<HTMLElement>('.rl-t')!; const i = takes.findIndex(r => r.id === +line.dataset.id!); host.play(takes.map(r => r.id), Math.max(0, i)); break }
+      case 'edit': host.edit(+a.dataset.id!); break;
+      case 'arch': void archiveSession(k, true); break;
+      case 'unarch': void archiveSession(k, false); break;
+    }
+    return true;
+  }
+  if (t.closest('.tpill[data-href], a[href]')) return true; // pills and links navigate themselves
+  const line = t.closest<HTMLElement>('.rl-t');
+  if (line) {
+    const r = scope.rows(line.dataset.key!).find(x => x.id === +line.dataset.id!);
+    if (r) { if (root.contains(line)) focusItem(line); host.open(r) }
+    return true;
+  }
+  return false;
 }
 
 export function initLibrary(el: HTMLElement, h: LibHost) {
@@ -298,16 +583,19 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const md = t.closest<HTMLElement>('[data-mode]');
     if (md) {
       const m = md.dataset.mode as Mode;
-      o.mode = m; o.group = m === 'liedjes' ? 'song' : m === 'bronnen' ? 'flat' : 'sessie'; saveOpts();
+      o.mode = m; o.group = m === 'liedjes' ? 'song' : 'sessie'; saveOpts();
       for (const b of el.querySelectorAll<HTMLElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
       const g = el.querySelector<HTMLSelectElement>('#rlGroup'); if (g) g.value = o.group;
+      openKey = ''; writeUrl();
       void reloadLibrary(); return;
     }
+    const vw = t.closest<HTMLElement>('[data-view]');
+    if (vw) { o.view = vw.dataset.view as Opts['view']; saveOpts(); drawBody(); return }
     const s = t.closest<HTMLElement>('[data-sort]');
     if (s) {
       const k = s.dataset.sort as Opts['sort'], asc = o.dir ? o.dir === 'asc' : k === 'name' || k === 'who';
       if (o.sort === k) o.dir = asc ? 'desc' : 'asc'; else { o.sort = k; o.dir = '' }
-      // Sessies follow the calendar: another column sorts the whole list, so it ungroups.
+      // Sessions follow the calendar: another column sorts the whole list, so it ungroups.
       if (k !== 'day' && o.group === 'sessie') { o.group = 'flat'; const g = el.querySelector<HTMLSelectElement>('#rlGroup'); if (g) g.value = 'flat' }
       saveOpts(); const hd = el.querySelector('.rl-headrow'); if (hd) hd.outerHTML = headHtml();
       void reloadLibrary(); return;
@@ -315,21 +603,25 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const lf = t.closest<HTMLElement>('[data-lf]');
     if (lf) {
       if (lf.dataset.lf === 'more') void more();
+      if (lf.dataset.lf === 'archmore') void loadArchive(true);
       if (lf.dataset.lf === 'close') { filtersOpen = false; el.classList.remove('rl-fopen'); el.querySelector('#rlFiltBtn')?.setAttribute('aria-expanded', 'false') }
-      if (lf.dataset.lf === 'clear') { Object.assign(o, { song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, archived: '' }); q = ''; saveOpts(); const i = el.querySelector<HTMLInputElement>('#rlQ'); if (i) i.value = ''; refreshFilters(); void reloadLibrary() }
+      if (lf.dataset.lf === 'clear') { Object.assign(o, { song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom' }); q = ''; saveOpts(); const i = el.querySelector<HTMLInputElement>('#rlQ'); if (i) i.value = ''; refreshFilters(); void reloadLibrary() }
       return;
     }
     if (t.closest('#rlFiltBtn')) { filtersOpen = !filtersOpen; el.classList.toggle('rl-fopen', filtersOpen); t.closest('#rlFiltBtn')!.setAttribute('aria-expanded', String(filtersOpen)); return }
-    if (t.closest('.tpill[data-href], a[href]')) return; // pills and links navigate themselves
-    const b = t.closest<HTMLElement>('[data-batch]');
-    if (b) { e.preventDefault(); host.openBatch(+b.dataset.batch!); return }
+    if (t.closest('[data-arch]')) { archOpen = !archOpen; if (archOpen && !archLoaded) void loadArchive(); drawArchive(); return }
+    if (sessionClick(e)) return;
+    const card = t.closest<HTMLElement>('.rl-card');
+    if (card) { focusItem(card); host.openNight(card.dataset.key!); return }
+    const sh = t.closest<HTMLElement>('.rl-sh');
+    if (sh) { focusItem(sh); toggle(sh.dataset.key!); return }
     const row = t.closest<HTMLElement>('.rl-item');
-    if (row) { const r = rows[+row.dataset.i!]; if (r) { focusRow(row); host.open(r) } }
+    if (row) { const r = rows[+row.dataset.i!]; if (r) { focusItem(row); host.open(r) } }
   });
   el.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
     switch (t.id) {
-      case 'rlGroup': setOpt('group', t.value as Opts['group']); return;
+      case 'rlGroup': o.group = t.value as Opts['group']; openKey = ''; writeUrl(); saveOpts(); void reloadLibrary(); return;
       case 'rlSong': setOpt('song', +t.value); break;
       case 'rlPeriod': o.period = t.value; saveOpts(); refreshFilters(); void reloadLibrary(); return;
       case 'rlFrom': setOpt('from', t.value); break;
@@ -337,7 +629,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       case 'rlCtx': setOpt('ctx', t.value); break;
       case 'rlFlag': setOpt('flag', t.value); break;
       case 'rlWho': setOpt('who', +t.value); break;
-      case 'rlArch': setOpt('archived', t.value as Opts['archived']); break;
+      case 'rlArch': setOpt('arch', t.value as Arch); break;
       default: return;
     }
     const c = el.querySelector<HTMLElement>('[data-lf=clear]'); if (c) c.hidden = !filtered();
@@ -350,12 +642,13 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   });
   el.addEventListener('keydown', e => {
     const t = e.target as HTMLElement;
-    if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); focusRow(el.querySelector<HTMLElement>('.rl-item')); return }
+    if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); focusItem(items()[0]); return }
     if (t.id === 'rlQ' && e.key === 'Escape' && t instanceof HTMLInputElement && t.value) { e.preventDefault(); t.value = ''; q = ''; void reloadLibrary(); return }
-    const row = t.closest<HTMLElement>('.rl-item');
-    if (!row || e.metaKey || e.ctrlKey || e.altKey) return;
-    const all = [...el.querySelectorAll<HTMLElement>('.rl-item')], k = all.indexOf(row);
-    const go = (i: number) => { e.preventDefault(); focusRow(all[Math.max(0, Math.min(all.length - 1, i))]); if (i >= all.length - 3) void more() };
+    const it = t.closest<HTMLElement>('.rl-sh, .rl-t, .rl-card, .rl-item, .rl-archh');
+    if (!it || t.closest('button:not(.rl-sh):not(.rl-t)') || e.metaKey || e.ctrlKey || e.altKey) return;
+    const all = items(), k = all.indexOf(it);
+    const go = (i: number) => { e.preventDefault(); focusItem(all[Math.max(0, Math.min(all.length - 1, i))]); if (i >= all.length - 3) void more() };
+    const sh = it.classList.contains('rl-sh');
     switch (e.key) {
       case 'ArrowDown': case 'j': go(k + 1); break;
       case 'ArrowUp': case 'k': if (k === 0) { e.preventDefault(); el.querySelector<HTMLElement>('#rlQ')?.focus() } else go(k - 1); break;
@@ -363,30 +656,108 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       case 'End': go(all.length - 1); break;
       case 'PageDown': go(k + 10); break;
       case 'PageUp': go(k - 10); break;
-      case 'Enter': case ' ': { e.preventDefault(); const r = rows[+row.dataset.i!]; if (r) host.open(r); break }
+      case 'ArrowRight':
+        if (sh) { e.preventDefault(); if (it.dataset.key !== openKey) toggle(it.dataset.key!, true); else go(k + 1) }
+        else if (it.classList.contains('rl-card')) go(k + 1);
+        else if (it.classList.contains('rl-archh') && !archOpen) { e.preventDefault(); it.click() }
+        break;
+      case 'ArrowLeft':
+        if (sh) { e.preventDefault(); if (it.dataset.key === openKey) toggle(it.dataset.key!, false) }
+        else if (it.classList.contains('rl-t')) { e.preventDefault(); focusItem(root.querySelector<HTMLElement>(`.rl-sh${sel(it.dataset.key!)}`)) }
+        else if (it.classList.contains('rl-card')) go(k - 1);
+        else if (it.classList.contains('rl-archh') && archOpen) { e.preventDefault(); it.click() }
+        break;
+      case 'Enter': case ' ': {
+        e.preventDefault();
+        if (sh) toggle(it.dataset.key!);
+        else if (it.classList.contains('rl-archh')) it.click();
+        else if (it.classList.contains('rl-card')) host.openNight(it.dataset.key!);
+        else if (it.classList.contains('rl-t')) { const r = rowOf(it); if (r) host.open(r) }
+        else { const r = rows[+it.dataset.i!]; if (r) host.open(r) }
+        break;
+      }
     }
   });
 }
 /** "/" anywhere in Opnames (not typing): to the search field. */
 export function focusLibrarySearch() { root?.querySelector<HTMLInputElement>('#rlQ')?.focus() }
 /** The open row (for Esc back from the detail). */
-export function focusLibraryRow(id: number) { focusRow(root?.querySelector<HTMLElement>(`.rl-item[data-id="${id}"]`)) }
+export function focusLibraryRow(id: number) { focusItem(root?.querySelector<HTMLElement>(`.rl-t[data-id="${id}"], .rl-item[data-id="${id}"]`) ?? root?.querySelector<HTMLElement>(`.rl-sh${sel(openKey || '-')}`)) }
+
+// ---------- a night next to the library (/opnames/sessie/{night}) ----------
+export interface Night { key: string; g: LibGroup; rows: LibRow[] }
+export async function loadNight(key: string): Promise<Night | null> {
+  const r = await api<Page>('GET', `/api/recordings/library?kind=alles&archived=all&night=${encodeURIComponent(key)}&limit=1`, undefined, true);
+  const g = r.ok ? r.j.groups?.[key] : undefined;
+  return g ? { key, g, rows: r.j.rows } : null;
+}
+export function nightHtml(n: Night, cur: number): string {
+  const g = n.g;
+  return `<div class="rhead rl-night" data-key="${esc(n.key)}">
+      <div class="rl-cover big" data-cover aria-hidden="true">${coverHtml(n.key)}</div>
+      <h2>${esc(nightTitle(g))}</h2>
+      <p class="small">${esc(sessMeta(g, n.key))} ${sessBadges(g)}</p>${soonHtml(g, n.key)}
+      <div class="row rbar">${sessActions(g, n.key).replace(/<span class="lbl">/g, '<span>')}</div>
+    </div>
+    <div class="rl-acc rl-nbody" data-key="${esc(n.key)}">${bodyHtml(n.key, cur, n.rows, g)}</div>`;
+}
 
 export const LIB_CSS = `
-.rlib{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--line)}
+.rlib{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--line);position:relative}
 .rl-top{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 16px 8px}
 .rl-h{margin:0;font-size:20px;display:flex;gap:8px;align-items:baseline;margin-right:auto}.rl-h .small{font-weight:400;color:var(--mut)}
+.rl-hide{display:none;min-height:30px;padding:0 6px;align-self:center}
 .rl-q{display:flex;align-items:center;gap:6px;flex:1 1 260px;max-width:460px;border:1px solid var(--line);border-radius:9px;padding:0 0 0 10px;background:var(--bg)}
 .rl-q .ic{width:16px;height:16px;color:var(--mut);flex:none}.rl-q input{border:0;flex:1;min-width:0;background:none;padding-left:0}.rl-q:focus-within{outline:3px solid var(--sup);outline-offset:1px}.rl-q input:focus-visible{outline:0}
-.rlib .rmode{display:inline-flex;margin:0}.rlib .rmode button{flex:none}
+.rlib .rmode,.rlib .rl-view{display:inline-flex;margin:0}.rlib .rmode button,.rlib .rl-view button{flex:none}
+.rl-view .ic{width:14px;height:14px;vertical-align:-2px}
 .rl-grp{display:flex;align-items:center;gap:6px}.rl-grp select{min-height:32px}
 .rl-fb b{color:var(--acc)}
 .rl-filters{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}
-.rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:200px;color:var(--ink)}
+.rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:220px;color:var(--ink)}
 .rl-sheet-h{display:none}
 .rl-table{display:flex;flex-direction:column;min-height:0;flex:1}
-.rl-body{overflow:auto;min-height:0;flex:1;padding:0 8px 80px}
+.rl-body{overflow:auto;min-height:0;flex:1;padding:6px 8px 80px}
 body.has-recmini .rl-body{padding-bottom:110px}
+.rl-notice{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:4px 2px 8px;padding:6px 10px;border-radius:9px;background:color-mix(in srgb,#d9a400 14%,var(--card))}.rl-notice .ic{width:14px;height:14px}.rl-notice button{min-height:26px}
+/* the accordion */
+.rl-s{border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);content-visibility:auto;contain-intrinsic-size:auto 52px}
+.rl-sh{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 8px;border-radius:9px;cursor:pointer;min-height:48px}
+.rl-sh:hover{background:var(--card)}.rl-sh:focus-visible,.rl-t:focus-visible,.rl-card:focus-visible,.rl-archh:focus-visible{outline:2px solid var(--sup);outline-offset:-2px}
+.rl-s.cur>.rl-sh{box-shadow:inset 3px 0 0 var(--acc)}
+.rl-chev{display:inline-flex;color:var(--mut);transition:transform .16s ease}.rl-chev .ic{width:14px;height:14px}
+.rl-s.open .rl-chev,.rl-archs.open .rl-archh>.ic{transform:rotate(90deg)}
+.rl-st{display:grid;gap:1px;min-width:0}.rl-stt{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;overflow-wrap:anywhere}.rl-stt b{margin-right:2px}
+.rl-sm{color:var(--mut)}
+.rl-sa,.rl-ca{display:flex;gap:4px;align-items:center}.rl-sa .sm,.rl-ca .sm{min-height:30px;white-space:nowrap}
+.rl-sb{display:grid;grid-template-rows:0fr;transition:grid-template-rows .16s ease}.rl-s.open>.rl-sb{grid-template-rows:1fr}
+.rl-sbi{overflow:hidden;min-height:0;padding:0 0 0 26px}.rl-s.open .rl-sbi{padding-bottom:8px}
+@media (prefers-reduced-motion:reduce){.rl-sb,.rl-chev{transition:none}}
+.rl-bl{margin:6px 0 2px;color:var(--mut)}.rl-bl .ic{width:13px;height:13px;vertical-align:-2px}.rl-bl q{font-style:italic}
+.rl-t{display:grid;grid-template-columns:30px minmax(0,1.6fr) minmax(0,1fr) 46px auto;gap:8px;align-items:center;padding:3px 6px;border-radius:8px;min-height:36px;cursor:pointer}
+.rl-t:hover{background:var(--card)}.rl-t.cur{background:var(--card);box-shadow:inset 3px 0 0 var(--acc)}
+.rl-t.hit{background:color-mix(in srgb,var(--sup) 14%,transparent)}
+.rl-play{min-height:28px;min-width:28px;padding:0;display:inline-grid;place-items:center}.rl-play .ic{width:13px;height:13px}.rl-ic{color:var(--mut)}
+.rl-tn{min-width:0;overflow-wrap:anywhere}.rl-kind{color:var(--mut);text-transform:uppercase;font-size:10px;letter-spacing:.04em}.rl-tn .tname{font-weight:600}.rl-tn .rl-nrs{display:block}
+.rl-tp{min-width:0}.rl-tp .tpills{margin:0}.rl-t .rtime{text-align:right;color:var(--mut)}
+.rl-tf{display:flex;gap:2px;align-items:center;justify-content:flex-end;min-width:20px}.rl-tf .sm{min-height:28px}
+.rchip{display:inline-block;margin-left:6px;font-size:11px;border:1px solid var(--line);border-radius:20px;padding:0 7px;color:var(--mut);white-space:nowrap}.rchip.warn{border-color:#d9a400;color:var(--ink)}
+.rbadge.arch{background:color-mix(in srgb,var(--mut) 25%,var(--card))}
+.rl-soon{color:var(--mut);display:flex;flex-wrap:wrap;gap:4px;align-items:center}.rl-soon .sm{min-height:26px;padding:0 8px}.rl-soon .ic{width:13px;height:13px}
+/* the grid */
+.rl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:6px 2px}
+.rl-card{display:grid;grid-template-rows:auto 1fr auto;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;background:var(--bg);content-visibility:auto;contain-intrinsic-size:auto 230px}
+.rl-card:hover{border-color:var(--mut)}.rl-card.cur{box-shadow:0 0 0 2px var(--acc)}
+.rl-cover{aspect-ratio:16/9;display:grid;place-items:center;background:linear-gradient(135deg,var(--card),color-mix(in srgb,var(--acc) 12%,var(--card)));color:var(--mut)}.rl-cover .ic{width:28px;height:28px;opacity:.5}
+.rl-cover.big{aspect-ratio:auto;height:90px;border-radius:10px;max-width:420px}
+.rl-cb{display:grid;gap:2px;padding:8px 10px;min-width:0}.rl-cb .small{color:var(--mut)}
+.rl-ca{padding:0 8px 8px}.rl-ca:empty{display:none}
+.rl-card.arch,.rl-s.arch>.rl-sh{opacity:.85}
+/* the archive */
+.rl-archs{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+.rl-archh{display:flex;gap:8px;align-items:baseline;padding:8px;border-radius:9px;cursor:pointer;color:var(--mut)}.rl-archh b{color:var(--ink)}.rl-archh:hover{background:var(--card)}
+.rl-archh>.ic{width:14px;height:14px;flex:none;transition:transform .16s ease;align-self:center}
+/* a flat table */
 .rl-row{display:grid;grid-template-columns:minmax(200px,2.4fr) minmax(0,1.5fr) 128px 56px minmax(70px,110px) 64px;gap:10px;align-items:center;padding:5px 10px;min-height:40px}
 .rl-headrow{position:sticky;top:0;z-index:1;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);min-height:32px;background:var(--bg)}
 .rl-sort{border:0;background:none;min-height:28px;padding:0;text-align:left;color:inherit;font-weight:600;display:inline-flex;gap:3px;align-items:center;justify-content:flex-start}.rl-sort .ic{width:12px;height:12px}
@@ -395,24 +766,25 @@ body.has-recmini .rl-body{padding-bottom:110px}
 .rl-item{border-radius:8px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 44px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
 .rl-item:hover{background:var(--card)}.rl-item.cur{background:var(--card);box-shadow:inset 3px 0 0 var(--acc)}
 .rl-item:focus-visible{outline:2px solid var(--sup);outline-offset:-2px}
-.rl-item.in{padding-left:28px}
 .rl-item .c-name{min-width:0;display:grid}.rl-item .rnm{overflow-wrap:anywhere}.rl-item .tname{font-weight:650}
 .rl-item .c-ctx{min-width:0}.rl-item .c-ctx .tpills{margin:0}
 .rl-item .c-day,.rl-item .c-who{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rl-part{opacity:.8}
 .rl-nrs,.rl-hit{color:var(--mut)}.rl-hit .ic{width:12px;height:12px;vertical-align:-2px}
 .rl-f{display:inline-flex;line-height:0;margin-right:5px}.rl-f .ic{width:15px;height:15px}.rl-f.ref{color:#1c7ed6}.rl-f.keep{color:#c2255c}.rl-f.fav{color:var(--mut)}.rl-f.fav.mine{color:#d9a400}
-.rl-grouprow{display:block;padding:12px 10px 3px;border-bottom:1px solid var(--line)}
-.rl-gl{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;color:inherit;text-decoration:none;border-radius:8px;padding:3px 6px}
-a.rl-gl:hover b{text-decoration:underline}.rl-grouprow.cur .rl-gl{background:var(--card);box-shadow:inset 3px 0 0 var(--acc)}
-.rl-gl b .ic{width:14px;height:14px;vertical-align:-2px;color:var(--mut)}.rl-gl a{color:inherit}.rl-gl .small{color:var(--mut)}.rl-gtext{font-style:italic;flex-basis:100%}
 .rl-more{padding:12px;text-align:center}
 .rl-empty{padding:30px 16px;color:var(--mut)}
-/* a recording open next to the library (wide screens): the library keeps name, date and length */
+.rl-night{gap:8px}.rl-nbody{margin-top:12px;max-width:1100px}.rl-nbody .rl-t{grid-template-columns:30px minmax(0,1.6fr) minmax(0,1fr) 56px auto}
+/* next to an open recording or the editor: a sidebar (its width is the divider's) */
+#vRec.has-rec .rl-hide{display:inline-flex}
 #vRec.has-rec .rl-row{grid-template-columns:minmax(0,1fr) 88px 46px}
 #vRec.has-rec .rl-row .c-ctx,#vRec.has-rec .rl-row .c-who,#vRec.has-rec .rl-row .c-flags,#vRec.has-rec .rl-part{display:none}
 #vRec.has-rec .rl-filters,#vRec.has-rec .rl-grp{display:none}
 #vRec.has-rec .rlib.rl-fopen .rl-filters{display:flex}
 #vRec.has-rec .rl-q{flex-basis:100%;max-width:none;order:5}
+#vRec.has-rec .rl-sa .lbl{display:none}
+#vRec.has-rec .rl-t{grid-template-columns:30px minmax(0,1fr) 42px auto}#vRec.has-rec .rl-tp{display:none}
+#vRec.has-rec .rl-sbi{padding-left:10px}
+#vRec.has-rec .rl-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 @media (max-width:1100px){
   .rl-row{grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 92px 48px 52px}
   .rl-row .c-who,.rl-part{display:none}
@@ -422,6 +794,7 @@ a.rl-gl:hover b{text-decoration:underline}.rl-grouprow.cur .rl-gl{background:var
   .rl-top{padding:10px 10px 6px;gap:6px}.rl-h{font-size:18px;flex-basis:100%}
   .rl-q{flex:1 1 0;max-width:none;order:3}
   .rlib .rmode{order:5;flex:1 1 100%;display:flex}.rlib .rmode button{flex:1;padding-inline:4px}
+  .rlib .rl-view{order:6}
   .rl-grp{display:none}.rl-fb{order:4}
   .rl-row .c-flags,.rl-part{display:inline}
   #rNew{order:2;position:absolute;right:10px;top:6px;min-height:34px;padding:0 10px}
@@ -432,7 +805,10 @@ a.rl-gl:hover b{text-decoration:underline}.rl-grouprow.cur .rl-gl{background:var
   .rl-item .c-name{grid-column:1/-1}.rl-item .c-ctx{display:block;grid-column:1/-1}
   .rl-item .c-day{grid-column:1}.rl-item .c-len{grid-column:2}.rl-item .c-flags{grid-column:1/-1}.rl-item .c-flags:empty{display:none}
   .rl-item .c-who{display:none}
-  .rl-item.in{padding-left:14px}
+  .rl-sh{grid-template-columns:14px minmax(0,1fr);padding:8px 4px}.rl-sa{grid-column:2;flex-wrap:wrap}.rl-sa .lbl{display:inline}
+  .rl-sbi{padding-left:6px}
+  .rl-t{grid-template-columns:30px minmax(0,1fr) auto;row-gap:0}.rl-tp{grid-column:2/-1;grid-row:2}.rl-t .rtime{grid-column:3;grid-row:1}.rl-tf{grid-column:2/-1;justify-content:flex-start}.rl-tf:empty{display:none}
+  .rl-grid{grid-template-columns:1fr 1fr;gap:8px}.rl-cb{padding:6px 8px}
   .rlib .rl-filters{display:none;position:fixed;inset:auto 0 0 0;z-index:60;background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px #0006;max-height:80dvh;overflow:auto}
   .rlib.rl-fopen .rl-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .rl-filters select,.rl-filters input{max-width:100%;width:100%}

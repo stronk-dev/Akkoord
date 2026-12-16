@@ -229,28 +229,6 @@ func TestSongReference(t *testing.T) {
 		t.Fatalf("a withdrawn take stays the reference: %+v", refs)
 	}
 	a.do("POST", "/api/recordings/"+itoa(take)+"/share", map[string]any{"band": true}, nil)
-	// Q11: an old take stays out of the archive while it is the reference.
-	f.st.DB.Exec(`UPDATE recordings SET day = '2020-01-01' WHERE id = ?`, take)
-	if code, _ := put(b, f.song, take); code != 200 {
-		t.Fatalf("reference again = %d", code)
-	}
-	archivedNow := func() bool {
-		var l []struct {
-			ID       int64
-			Archived bool
-		}
-		b.do("GET", "/api/recordings", nil, &l)
-		for _, r := range l {
-			if r.ID == take {
-				return r.Archived
-			}
-		}
-		t.Fatal("take not listed")
-		return false
-	}
-	if archivedNow() {
-		t.Fatal("the reference went to the archive")
-	}
 	if code := b.do("DELETE", "/api/recordings/refs?song="+itoa(f.song), nil, nil); code != 204 {
 		t.Fatalf("clear = %d", code)
 	}
@@ -258,9 +236,6 @@ func TestSongReference(t *testing.T) {
 	b.do("GET", "/api/recordings/refs?song="+itoa(f.song), nil, &refs)
 	if len(refs) != 0 {
 		t.Fatalf("after clear %+v", refs)
-	}
-	if !archivedNow() {
-		t.Fatal("an old take nobody kept, favoured or picked is not archived")
 	}
 }
 

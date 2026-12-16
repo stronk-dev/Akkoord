@@ -193,6 +193,8 @@ func TestTierInvaller(t *testing.T) {
 	want(t, v.do("POST", "/api/convs", map[string]any{"kind": "add", "title": "Nieuw lied"}, nil), 403)
 	want(t, v.do("GET", "/api/songs/"+itoa(song), nil, nil), 200)
 	want(t, v.do("GET", "/api/practice", nil, nil), 200)
+	// Archiving a session is a lid's call: an invaller is refused before the handler runs.
+	want(t, v.do("PUT", "/api/recordings/archive", map[string]any{"night": "n2026-12-12_avond_0", "archived": true}, nil), 403)
 	want(t, v.do("GET", "/api/planner?from=2026-01-01&to=2026-01-31", nil, nil), 200)
 	want(t, v.do("PATCH", "/api/band", map[string]string{"name": "Overgenomen"}, nil), 403)
 }

@@ -125,17 +125,24 @@ function chipInner(key: string) {
   const n = nights?.find(x => x.key === key);
   const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="Foto's/video's toevoegen" data-tip="Foto's/video's toevoegen aan deze avond">${icon('camera')}<b>+</b></button>`;
   if (!n || !n.count) return add;
-  return `<a class="mchip-c" href="/opnames/album/${esc(key)}" data-tip="${n.count} ${n.count === 1 ? 'foto of video' : "foto's en video's"} van deze avond">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : ''}<span class="small">${icon('camera')} ${n.count}</span></a>${add}`;
+  return `<button class="sm mchip-c" data-m="go" data-href="/opnames/sessie/${esc(key)}" data-tip="${n.count} ${n.count === 1 ? 'foto of video' : "foto's en video's"} van deze avond">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
+}
+/** The night's cover for the library's grid card and night page (the slot library v2 left for it). */
+export function coverHtml(key: string) {
+  if (!nights) void loadNights();
+  const n = nights?.find(x => x.key === key);
+  return n?.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('image');
 }
 export function fillChips(root: ParentNode = document) {
   if (!nights) { void loadNights(); return }
   for (const el of root.querySelectorAll<HTMLElement>('.mchip[data-night]')) el.innerHTML = chipInner(el.dataset.night!);
+  for (const el of root.querySelectorAll<HTMLElement>('[data-cover]')) { const k = el.closest<HTMLElement>('[data-key]')?.dataset.key; if (k?.startsWith('n')) el.innerHTML = coverHtml(k) }
 }
 /** Up to 4 thumbnails on a sessie card in Overleg (what the server sent: only what the viewer may see). */
 export function cardMediaHtml(c: { media?: string[]; media_count?: number; night?: string }) {
   if (!c.media?.length || !c.night) return '';
   const more = (c.media_count ?? 0) - c.media.length;
-  return `<a class="cvmedia" href="/opnames/album/${esc(c.night)}" aria-label="${c.media_count} foto's en video's van deze avond">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
+  return `<a class="cvmedia" href="/opnames/sessie/${esc(c.night)}" aria-label="${c.media_count} foto's en video's van deze avond">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
 }
 
 // ---------- the album page (/opnames/album/{key}) ----------
@@ -491,6 +498,7 @@ function onClick(e: MouseEvent) {
   const m = b.dataset.m!, { key, a } = albumOf(b);
   switch (m) {
     case 'add': e.preventDefault(); e.stopPropagation(); pickFiles(b.dataset.night ?? key); break;
+    case 'go': e.preventDefault(); e.stopPropagation(); nav(b.dataset.href!); break;
     case 'open': {
       if (!a) break;
       const id = +b.dataset.id!, inTray = a.tray.some(x => x.id === id), list = inTray ? a.tray : a.items;
@@ -565,10 +573,9 @@ const MEDIA_CSS = `
 .mtray-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px}.mtray-h .sp{flex:1}.mtray-h .chk{margin:0}
 .mempty{color:var(--mut)}
 .mchip{display:inline-flex;gap:4px;align-items:center;vertical-align:middle}
-.mchip-c{display:inline-flex;gap:4px;align-items:center;color:inherit;text-decoration:none;border-radius:8px;padding:1px 6px 1px 1px;background:var(--card)}
-.mchip-c img{width:34px;height:26px;object-fit:cover;border-radius:6px;display:block}.mchip-c .ic{width:13px;height:13px;vertical-align:-2px}
+.mchip-c{gap:4px;padding-left:3px}.mchip-c .ic{width:14px;height:14px}.mchip-c img{width:30px;height:22px;object-fit:cover;border-radius:4px;display:block}
+.rl-cover img{width:100%;height:100%;object-fit:cover;display:block}.rl-cover:has(img){background:var(--card)}
 .mchip-add{min-height:26px;padding:0 6px;gap:1px}.mchip-add .ic{width:15px;height:15px}.mchip-add b{font-size:12px}
-.rl-grouprow{position:relative}.rl-grouprow.rbatch{padding-right:96px}.rl-grouprow>.mchip{position:absolute;right:10px;top:10px}
 .cvmedia{display:grid;grid-template-columns:repeat(4,minmax(0,64px));gap:4px;margin:6px 0 2px;position:relative;width:max-content;max-width:100%}
 .cvmedia img{width:64px;height:48px;object-fit:cover;border-radius:6px;display:block}
 .cvmedia span{position:absolute;right:4px;bottom:4px;background:#000a;color:#fff;font-size:11px;font-weight:700;border-radius:10px;padding:0 6px}

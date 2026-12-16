@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
-const DAY = '2026-12-12', NIGHT = '2026-12-12_avond';
+const DAY = '2026-12-12', NIGHT = 'n2026-12-12_avond_0';
 const START = Date.parse('2026-12-12T20:00:00Z'); // the rehearsal recording's start (device clock)
 const bare = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 
@@ -72,8 +72,8 @@ try {
   check(await A.ev(`return (await fetch('/api/media/clock?recording=${src.id}',{method:'PUT',headers:${H},body:JSON.stringify({start:${START},src:'start'})})).ok`), 'the recording\'s clock is set');
 
   // ----- the album on the sessie page: drop photos (and a video) -----
-  await A.go(`/opnames/sessie/${take.batch}`);
-  check(await A.until(`return document.querySelector('#rMain .malb[data-night="${NIGHT}"] [data-m=add]')`), 'sessie page: an album with "Foto\'s/video\'s toevoegen"');
+  await A.go(`/opnames/sessie/${NIGHT}`);
+  check(await A.until(`return document.querySelector('#rMain .malb[data-night="${NIGHT}"] [data-m=add]')`), 'the night\'s sessie page (library v2 key): an album with "Foto\'s/video\'s toevoegen"');
   check(await A.ev(`return document.querySelector('#rMain .malb [data-m=add]').textContent.includes("Foto's/video's toevoegen")`), 'the add button says so in Dutch');
   check(await A.ev(MAKE_FILES(clip)) === nFiles, 'photos (and a video) made in the page');
   await A.ev(DROP(`#rMain .malb[data-night="${NIGHT}"]`));
@@ -86,7 +86,7 @@ try {
   check(solo?.taken_src === 'file' && solo.taken_at === START + 4000, 'the capture time read before upload (file time without EXIF)', solo);
 
   // Bas: nothing, not even through the API.
-  await B.go(`/opnames/sessie/${take.batch}`);
+  await B.go(`/opnames/sessie/${NIGHT}`);
   check(await B.until(`return document.querySelector('#rMain .malb .mempty')`), 'Bas: the album is empty');
   const braw = await B.ev(`return JSON.stringify([await (await fetch('/api/media?night=${NIGHT}')).json(),await (await fetch('/api/media/nights')).json()])`);
   check(!braw.includes('geheim') && !braw.includes('"id":' + secret.id) && !braw.includes('solo'), 'Bas: the raw JSON holds none of Anna\'s tray', braw.slice(0, 300));
@@ -124,10 +124,12 @@ try {
 
   // ----- the cover in the library, the aanhang switch -----
   await B.go('/opnames');
-  await B.ev(`document.querySelector('#rLib [data-mode=sessies]')?.click()`);
-  check(await B.until(`const c=document.querySelector('#rList .rl-grouprow .mchip[data-night="${NIGHT}"] img');return c&&c.src.includes('/media/${solo.id}/file?v=t')`, 8000), 'library: the sessie shows its cover (the first landscape photo)',
-    await B.ev(`return document.querySelector('#rList .rl-grouprow')?.outerHTML.slice(0,400)`));
-  check(await B.ev(`return document.querySelector('#rList .mchip[data-night="${NIGHT}"] .mchip-c').textContent.trim()==='${nFiles - 1}'`), 'library: and its count');
+  check(await B.until(`const c=document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c img');return c&&c.src.includes('/media/${solo.id}/file?v=t')`, 8000), 'library row: the session shows its cover thumbnail (the first landscape photo)',
+    await B.ev(`return document.querySelector('#rList .rl-sh')?.outerHTML.slice(0,600)`));
+  check(await B.ev(`return document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c').textContent.trim()==='${nFiles - 1}'`), 'library row: and its count');
+  await B.click('#rLib [data-view=grid]');
+  check(await B.until(`const c=document.querySelector('#rList .rl-card[data-key="${NIGHT}"] [data-cover] img');return c&&c.src.includes('/media/${solo.id}/file?v=t')`, 8000), 'library grid: the card\'s cover slot shows the cover');
+  await B.click('#rLib [data-view=rows]');
   await A.go(`/opnames/album/${NIGHT}`);
   check(await A.until(`return ${bare}==='/opnames/album/${NIGHT}'&&document.querySelectorAll('#rMain .malb .mgrid .mtile').length>=${nFiles - 1}`), 'the album page of the night');
   await A.ev(`const i=document.querySelector('#rMain .maanh input');i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))`);
