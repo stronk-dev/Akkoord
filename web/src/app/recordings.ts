@@ -41,7 +41,8 @@ import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
 import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
-import { recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
+import { CHUNK, verifyPrefix } from './recupload.ts';
+import { withRecorderLock, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
 import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '../music/recedit.ts';
 import { onPeaks, drawPeaks, envelope, forgetPeaks } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
@@ -99,7 +100,6 @@ interface EvInfo { id: number; day: string; part: string; kind: string; start: s
 interface Up { who: string; id: number; file: File; url: string; sent: number; err: string; done: boolean; failed: boolean }
 interface An { frac: number; state: 'run' | 'done' | 'err'; msg: string; replace: boolean; result?: { chapters: Chapter[]; skips: Span[]; peaks: number[]; duration: number; regions: Region[]; ref: number | null } }
 
-const CHUNK = 16 << 20; // well under Cloudflare's request cap and the server's 32 MB
 const PEND = 'akkoord.rec.pending';
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.webm';
 const PARTS: Record<string, string> = { middag: 'Middag', avond: 'Avond' };
@@ -237,7 +237,7 @@ async function refresh() {
   // The library pages itself (reclib.ts); the whole list is only loaded for the planner and the song panel (listCached).
   const [s, l, k, c, m, x] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
     api<TakeVote[]>('GET', '/api/recordings/takes'), api<typeof caps>('GET', '/api/recordings/caps'), api<Member[]>('GET', '/api/members'),
-    api<SongRef[]>('GET', '/api/recordings/refs')]);
+    api<SongRef[]>('GET', '/api/recordings/refs'), loadRecorder()]);
   if (x.ok) refs = x.j;
   void refreshRecBadge();
   if (s.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
@@ -523,7 +523,7 @@ async function deleteRec(c: Rec) {
   if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.'); return }
   const u = ups.get(c.id); if (u) { u.failed = true; URL.revokeObjectURL(u.url); ups.delete(c.id) }
   analyses.delete(c.id);
-  recorderForget(c.id);
+  await recorderForget(c.id);
   setPend(pend().filter(p => p.id !== c.id));
   list = list.filter(x => x.id !== c.id); dirty = false;
   if (P.playing()?.id === c.id) P.closePlayer();
@@ -822,13 +822,14 @@ function formHtml() {
     ${otherArtists(k) ? `<p class="small rnote rights">${icon('lock')} ${esc(RIGHTS_NOTE)}</p>` : ''}`;
   return `<form class="rform" id="rForm">
     <h2>${f.song && songTitle(f.song) ? `Opname bij ${esc(songTitle(f.song))}` : 'Opname toevoegen'}</h2>
+    <div id="recRecoveries">${recoveryList()}</div>
     ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}" multiple><span>${icon('upload')} ${pick}</span></label>
     <b class="small">Wat is het?</b>
     ${kindPicker(k)}
     ${!k ? '<p class="small rnote">Kies wat je uploadt: een opname van een avond, of een losse opname bij een liedje.</p>' : k === 'session' ? session : looseHtml}
     <div class="row"><button class="pri" type="submit"${files.length && k ? '' : ' disabled'}>${icon('upload')} Uploaden${many ? ` (${files.length})` : ''}</button>
-      ${k === 'session' || k === 'home' || !k ? `<button type="button" data-a="record" data-tip="Neem nu op met de microfoon van dit apparaat; het gaat meteen naar de server, in stukjes, zodat er niets verloren gaat; alleen jij ziet het tot je het deelt">${icon('mic')} Opnemen in de browser</button>` : ''}
+      ${k === 'session' || k === 'home' || !k ? `<button type="button" data-a="record" data-tip="Neem nu op met de microfoon van dit apparaat; de opname blijft privé tot je hem deelt">${icon('mic')} Opnemen in de browser</button>` : ''}
       <button type="button" data-a="cancel">Annuleren</button></div>
   </form>`;
 }
@@ -1645,13 +1646,7 @@ async function resume(r: Rec, f: File) {
     const received = g.j.received;
     if (received) {
       toast('Bestand controleren voor het hervatten…');
-      const hashes: string[] = [];
-      for (let i = 0; i < received; i += CHUNK) {
-        if (who !== owner()) return;
-        const hash = await crypto.subtle.digest('SHA-256', await f.slice(i, Math.min(i + CHUNK, received)).arrayBuffer());
-        hashes.push([...new Uint8Array(hash)].map(n => n.toString(16).padStart(2, '0')).join(''));
-      }
-      const ok = await api('POST', `/api/recordings/${r.id}/verify`, { received, hashes });
+      const ok = await verifyPrefix(r.id, f, received);
       if (!ok.ok) {
         toast(ok.status === 422 ? 'De inhoud verschilt. Kies het oorspronkelijke bestand of start een nieuwe upload.' :
           'Controleren mislukt. Kies het bestand opnieuw.', 8000, 'shake');
@@ -1666,8 +1661,8 @@ async function resume(r: Rec, f: File) {
 
 async function action(b: HTMLElement, a: string, i: number) {
   if (a === 'cancel') { newForm = null; history.pushState(null, '', '/opnames' + libQS()); drawMain(); return }
-  if (a === 'record') { const meta = liveMeta(formMeta(), !!newForm?.manualEvent); newForm = null; await recorderAction('start', meta); return }
-  if (a?.startsWith('rec')) { await recorderAction(a, formMeta()); return }
+  if (a === 'record') { const meta = liveMeta(formMeta(), !!newForm?.manualEvent); newForm = null; await recorderAction('start', meta, b); return }
+  if (a?.startsWith('rec')) { await recorderAction(a, formMeta(), b); return }
   if (a === 'nrec') { recOpen = !recOpen; drawMain(); return }
   if (a === 'npick') { const id = +b.dataset.id!; if (nightCur) await openNight(nightCur.key, true, { rec: id }); else await openRec(id); return }
   if (!cur) return;
@@ -1764,7 +1759,7 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'helpers': helpersOpen = !helpersOpen; if (helpersOpen && !members.length) { const m = await api<Member[]>('GET', '/api/members'); if (m.ok) members = m.j } drawMain(); break;
     case 'norm': P.setNorm(b.dataset.v === '1'); drawMain(); break;
     case 'unpublish': c.state = 'draft'; queueSave(); drawMain(); break;
-    case 'del': arm(b, c.state === 'uploading' ? 'Echt weggooien?' : c.published?.length ? 'Bron wissen? De gepubliceerde nummers blijven.' : 'Echt verwijderen?', () => deleteRec(c)); break;
+    case 'del': arm(b, c.state === 'uploading' ? 'Echt weggooien?' : c.published?.length ? 'Bron wissen? De gepubliceerde nummers blijven.' : 'Echt verwijderen?', () => withRecorderLock(c.id, () => deleteRec(c))); break;
     case 'srcdel': arm(b, `Bron definitief wissen${c.disk ? ` (${fmtBytes(c.disk)})` : ''}? De gepubliceerde nummers blijven.`, () => deleteRec(c)); break;
     case 'edpub': await publishSelection(c); break;
     case 'pubupd': await publishSelection(c, false); break;
@@ -2317,7 +2312,7 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .rskips{list-style:none;padding:0;margin:4px 0;display:grid;gap:3px;max-width:700px}
 .rskips li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .rsens{max-width:1100px}.rsens summary{cursor:pointer;font-weight:600;font-size:13.5px}.rsens label{display:flex;gap:8px;align-items:center;margin:4px 0}.rsens input[type=range]{width:160px}
-.rform{display:grid;gap:10px;max-width:640px}.rform p{margin:0}
+#recRecoveries:empty{display:none}#recRecoveries{display:grid;gap:10px;min-width:0}.rform{display:grid;gap:10px;max-width:640px}.rform p{margin:0}
 .rpick{display:block;border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer;font-weight:600}
 .rpick:hover{border-color:var(--mut)}.rpick input{position:absolute;opacity:0;width:1px;height:1px}
 #vRec .rnote{background:color-mix(in srgb,#d9a400 16%,var(--card));border-radius:10px;padding:8px 10px}
@@ -2474,9 +2469,19 @@ export function initRecordings() {
     complete: async (id: number) => {
       if (cur?.id === id) { const g = await api<Rec>('GET', `/api/recordings/${id}`); if (g.ok) cur = g.j }
       await applyAnalysis(id); await refresh();
-      if (cur?.id === id) await openRec(id, true, undefined, true); else drawList(); // a finished browser recording opens in the editor
+      if (cur?.id === id) await openRec(id, true, undefined, true);
+      else {
+        const slot = document.getElementById('recRecoveries');
+        if (slot) slot.innerHTML = recoveryList();
+        drawList();
+      }
     },
-    redraw: () => { drawList(); drawMain() },
+    redraw: id => {
+      const slot = document.getElementById('recRecoveries');
+      if (slot) slot.innerHTML = recoveryList();
+      else if (cur?.id === id) drawMain();
+      drawList();
+    },
   });
   initStudio(studioHost);
   // The editor waits here, hidden; Bewerken mounts it in the night page's recording slot (a full window on a phone: recstudio.ts).
@@ -2545,6 +2550,7 @@ export function initRecordings() {
     if (identity && identity !== owner()) {
       clearTimeout(saveT); dirty = false; unresolved = null;
       for (const u of ups.values()) { u.failed = true; URL.revokeObjectURL(u.url) }
+      document.querySelectorAll('.rec-recovery,.rrec').forEach(el => el.remove());
       ups.clear(); list = []; cur = null; nightCur = null; nightUrl = false; groupHi = 0; libFor = ''; P.closePlayer(); closeStudio();
       document.querySelectorAll<HTMLDialogElement>('.rec-decision').forEach(d => d.close());
       checkReview();
