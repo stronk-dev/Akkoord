@@ -16,7 +16,7 @@
 
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, type Tier } from './core.ts';
-import { initAccess, enterCode, refreshAccess, openApprovals } from './links.ts';
+import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
 import { showPlot, hidePlot } from './plot.ts';
@@ -31,7 +31,7 @@ import { showPot } from './pot.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
-interface Band { id: number; name: string; bio: string; logo?: number }
+interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
 const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podium' };
 /** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
@@ -116,7 +116,7 @@ async function load() {
   const [ms, b] = await Promise.all([api<Member[]>('GET', '/api/members'), api<Band>('GET', '/api/band')]);
   if (app.me?.id !== me.id) return;
   if (ms.ok) { members = ms.j; rememberAvatars(members) }
-  if (b.ok) band = b.j;
+  if (b.ok) { band = b.j; setSecondLid(!!band.second_lid) }
   draw();
   if (tab === 'leden') refreshReclaims();
 }
@@ -228,9 +228,23 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     <div class="lidonly"><h3>Iemand uitnodigen</h3>
     <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
       `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
-    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij). In een band met één lid beslis je alleen.</p>
+    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
+      ? 'Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij). In een band met één lid beslis je alleen.'
+      : 'Dan is iedereen meteen binnen.'} <a href="/band/instellingen">Wie beslist</a></p>
     <div class="row"><button class="pri" data-b="inv">${icon('link')} Uitnodigingslink</button></div>
     <div id="bMsg" class="msgbox" role="status" hidden></div></div>`;
+}
+
+/** Bandinstellingen → Nieuwe leden en invallers: who decides (store/tiers.go). */
+function secondLidPane() {
+  const on = !!band?.second_lid;
+  const opt = (v: boolean, title: string, hint: string) => `<label><input type="radio" name="secondLid" value="${v ? 1 : 0}"${on === v ? ' checked' : ''}><b>${title}</b><span class="small">${hint}</span></label>`;
+  return `<h3 id="nieuweLeden">Nieuwe leden en invallers</h3>
+    <fieldset class="tiersel" id="secondLid"><legend class="small">Wie laat iemand toe als lid of invaller, of maakt iemand lid of invaller?</legend>
+    ${opt(false, 'Wie uitnodigt, beslist', 'Eén lid is genoeg: een uitnodiging laat iemand meteen binnen, een andere soort geldt meteen.')}
+    ${opt(true, 'Een tweede lid keurt goed', 'Beschermt tegen één overgenomen account dat zomaar iemand binnenlaat. Terugzetten vraagt ook een tweede lid.')}</fieldset>
+    <div id="oneLidReq" aria-live="polite" hidden></div>
+    <p class="small">Aanhang is altijd meteen binnen. De band houdt altijd minstens één lid.</p>`;
 }
 
 function confPane() {
@@ -239,6 +253,7 @@ function confPane() {
     <div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>
     <div class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
+    ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
     <p class="small">Nieuwe leden komen binnen met een uitnodigingslink en wachten tot een bandlid ze toelaat (onder <a href="/band/leden">Leden</a>). Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
     <h3>Actieve links</h3>
@@ -329,6 +344,16 @@ function removeMember(rm: HTMLElement) {
   });
 }
 
+async function saveSecondLid(on: boolean) {
+  const r = await api<Band>('PATCH', '/api/band', { second_lid: on });
+  if (!r.ok) { toast('Opslaan lukte niet. Ben je online?', 5000, 'shake'); draw(); return }
+  if (r.status === 202) toast('Gevraagd. Zodra een ander lid het goedkeurt, beslist weer wie uitnodigt.', 6000, 'nod');
+  else { band = r.j; setSecondLid(!!band.second_lid); toast(on ? 'Een tweede lid keurt voortaan nieuwe leden en invallers goed.' : 'Wie uitnodigt, beslist.', 4000, 'nod') }
+  draw();
+  for (const i of document.querySelectorAll<HTMLInputElement>('input[name="secondLid"]')) i.checked = i.value === (band?.second_lid ? '1' : '0');
+  refreshAccess();
+}
+
 async function saveBand(patch: { name?: string; bio?: string }) {
   const r = await api<Band>('PATCH', '/api/band', patch);
   if (!r.ok) { toast(r.status === 400 ? 'De band heeft een naam nodig.' : 'Opslaan lukte niet. Ben je online?', 5000, 'shake'); return false }
@@ -408,6 +433,7 @@ export function initBand() {
       if (m) { m.minor = t.checked; toast(t.checked ? `${m.name} staat nu als jonger dan 16: niet vindbaar en geen contact van buiten jullie bands.` : `${m.name} staat niet meer als jonger dan 16.`, 5000, 'nod') }
       return;
     }
+    if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
     if (t.id === 'bLogoFile' || t.id === 'bLogoCam') {
       const f = t.files?.[0]; t.value = '';
