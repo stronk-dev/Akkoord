@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-16-gelezen",
+    "date": "2026-12-16",
+    "title": "Gelezen is gelezen",
+    "items": [
+      "Klik je een melding aan of kies je Alles gelezen bij de bel, dan verdwijnt ook het oranje bolletje bij het gesprek in Overleg.",
+      "Overleg heeft zelf ook Alles gelezen (het vinkje naast Kanalen), voor berichten zonder melding."
+    ]
+  },
+  {
     "id": "2026-12-16-wiebetaaldwat",
     "date": "2026-12-16",
     "title": "Wie betaalde wat",
