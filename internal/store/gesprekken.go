@@ -1,0 +1,364 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+// Gesprekken (DESIGN §10.10): a 1-on-1 conversation across bands between
+// two accounts, opened after a mutual match or an accepted contact request
+// when the person who takes the step picks "Alleen wij tweeën". No band
+// member can read it; it shows in every band either person is in.
+//
+// Storage follows the plein (0035, 0055): a scope 'space' conversation in a
+// spaces row that no band is in, plus a direct_pairs row naming the two
+// accounts. convs reads it as ScopeDirect, and CanSeeConversation lets in
+// only those two accounts (and not one that blocked the other).
+//
+// Each person speaks as one member, their "hat" (the profile they met
+// with). Authorship, reads and notices hang on that member, so unread dots
+// and the bell are the same in every band: the server swaps the request's
+// member for the hat on every conversation and message endpoint (asHat).
+
+// ScopeDirect: a 1-on-1 between two people of different bands (gesprekken.go).
+const ScopeDirect = "direct"
+
+// Modes of a first contact (openPair): a 1-on-1, or a space between the bands.
+const (
+	PairOnly  = "pair"  // "Alleen wij tweeën"
+	PairBands = "bands" // "Met onze bands"
+)
+
+// ValidPairMode: "" (the default, pair), pair or bands.
+func ValidPairMode(m string) bool { return m == "" || m == PairOnly || m == PairBands }
+
+// Pair is where an accepted first contact went: a 1-on-1 (Conv) or a space
+// (Space, with its Algemeen in Conv).
+type Pair struct {
+	Space int64  `json:"space,omitempty"`
+	Conv  int64  `json:"conv,omitempty"`
+	Mode  string `json:"mode"`
+}
+
+// directRow is a direct_pairs row.
+type directRow struct {
+	space, conv      int64
+	aAcct, bAcct     int64
+	aMember, bMember int64
+	aLabel, bLabel   string
+	bandSpace        int64
+}
+
+func (s *Store) directByConv(ctx context.Context, conv int64) (directRow, bool) {
+	var d directRow
+	var am, bm, bs sql.NullInt64
+	err := s.DB.QueryRowContext(ctx, `SELECT space_id, conversation_id, a_account, b_account, a_member, b_member, a_label, b_label, band_space
+		FROM direct_pairs WHERE conversation_id = ?`, conv).Scan(&d.space, &d.conv, &d.aAcct, &d.bAcct, &am, &bm, &d.aLabel, &d.bLabel, &bs)
+	d.aMember, d.bMember, d.bandSpace = am.Int64, bm.Int64, bs.Int64
+	return d, err == nil
+}
+
+// side: acct's member and the other's account, member and label.
+func (d directRow) side(acct int64) (mine, other, otherMember int64, otherLabel string, ok bool) {
+	switch acct {
+	case d.aAcct:
+		return d.aMember, d.bAcct, d.bMember, d.bLabel, true
+	case d.bAcct:
+		return d.bMember, d.aAcct, d.aMember, d.aLabel, true
+	}
+	return 0, 0, 0, "", false
+}
+
+// liveMember loads member id with its band, if it is still in it.
+func (s *Store) liveMember(ctx context.Context, id int64) (Member, bool) {
+	var m Member
+	err := s.DB.QueryRowContext(ctx, `SELECT m.id, m.display_name, coalesce(m.account_id, 0), m.tier, w.id, w.name, coalesce(w.slug, '')
+		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id = ? AND m.removed_at IS NULL`, id).
+		Scan(&m.ID, &m.DisplayName, &m.Account, &m.Tier, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
+	return m, err == nil && m.Tier != TierWacht
+}
+
+// DirectHat is the member acct speaks as in direct conversation conv. When
+// that member left its band, the person moves to another of their bands'
+// members (their read mark comes along); the label the other sees stays.
+// ok false: conv is not a 1-on-1 of acct, or acct is in no band any more.
+func (s *Store) DirectHat(ctx context.Context, conv, acct int64) (Member, bool) {
+	d, ok := s.directByConv(ctx, conv)
+	if !ok {
+		return Member{}, false
+	}
+	mine, _, _, _, ok := d.side(acct)
+	if !ok {
+		return Member{}, false
+	}
+	if m, ok := s.liveMember(ctx, mine); ok && m.Account == acct {
+		return m, true
+	}
+	ms, err := s.AccountMembers(ctx, acct)
+	if err != nil {
+		return Member{}, false
+	}
+	for _, m := range ms {
+		if m.Tier == TierWacht {
+			continue
+		}
+		col := "a_member"
+		if acct == d.bAcct {
+			col = "b_member"
+		}
+		s.DB.ExecContext(ctx, `UPDATE direct_pairs SET `+col+` = ? WHERE conversation_id = ?`, m.ID, conv)
+		if mine != 0 {
+			s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO conversation_reads(member_id, conversation_id, seen_at)
+				SELECT ?, conversation_id, seen_at FROM conversation_reads WHERE member_id = ? AND conversation_id = ?`, m.ID, mine, conv)
+		}
+		return m, true
+	}
+	return Member{}, false
+}
+
+// MessageConv is the conversation of message id (0 when there is none).
+func (s *Store) MessageConv(ctx context.Context, id int64) int64 {
+	var c int64
+	s.DB.QueryRowContext(ctx, `SELECT conversation_id FROM messages WHERE id = ?`, id).Scan(&c)
+	return c
+}
+
+// DirectOther: the other account of a 1-on-1 as acct sees it (0 otherwise).
+func (c Conv) DirectOther(acct int64) int64 {
+	if c.Scope != ScopeDirect {
+		return 0
+	}
+	if acct == c.dA {
+		return c.dB
+	}
+	return c.dA
+}
+
+// DirectAccounts: both accounts of a 1-on-1.
+func (c Conv) DirectAccounts() [2]int64 { return [2]int64{c.dA, c.dB} }
+
+// fillDirect sets the viewer-relative fields of a 1-on-1 read by m.
+func (s *Store) fillDirect(ctx context.Context, c *Conv, m Member, d directRow) {
+	mine, other, otherMember, label, _ := d.side(m.Account)
+	c.Scope, c.dA, c.dB, c.dSpace = ScopeDirect, d.aAcct, d.bAcct, c.Space
+	c.Space, c.SpaceName = 0, ""
+	c.Self, c.Other, c.OtherMember, c.BandSpace = mine, label, otherMember, d.bandSpace
+	c.Title = label
+	if c.BandSpace != 0 {
+		// Only while the viewer's band is still in it.
+		if ok, _ := s.InSpace(ctx, m.Workspace.ID, c.BandSpace); !ok {
+			c.BandSpace = 0
+		}
+	}
+	if other != 0 {
+		var live bool
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, other).Scan(&live)
+		c.Gone = !live
+	}
+}
+
+// directPeople: the two hats (for mentions and live pings).
+func (s *Store) directPeople(ctx context.Context, c Conv) []Person {
+	d, ok := s.directByConv(ctx, c.ID)
+	if !ok {
+		return []Person{}
+	}
+	out := []Person{}
+	for _, id := range []int64{d.aMember, d.bMember} {
+		if m, ok := s.liveMember(ctx, id); ok {
+			out = append(out, Person{ID: m.ID, Name: m.DisplayName})
+		}
+	}
+	return out
+}
+
+// openDirect: the "Alleen wij tweeën" side of openPair. It opens the 1-on-1
+// between the two accounts (or uses the one they have), with body as a
+// message by from, and gives to a notice. Returns the conversation.
+func (s *Store) openDirect(ctx context.Context, from, to Member, body string) (int64, error) {
+	if from.Account == 0 || to.Account == 0 || from.Account == to.Account {
+		return 0, ErrBadChoice
+	}
+	a, b := order(from.Account, to.Account)
+	aM, bM := from, to
+	if a != from.Account {
+		aM, bM = to, from
+	}
+	var conv int64
+	s.DB.QueryRowContext(ctx, `SELECT conversation_id FROM direct_pairs WHERE a_account = ? AND b_account = ?`, a, b).Scan(&conv)
+	if conv == 0 {
+		at := nowMS()
+		err := s.tx(ctx, func(tx *sql.Tx) error {
+			title := cut(aM.DisplayName+" · "+aM.Workspace.Name+" & "+bM.DisplayName+" · "+bM.Workspace.Name, 120)
+			res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by, created_at) VALUES (?,?,?)`, title, from.ID, at)
+			if err != nil {
+				return err
+			}
+			sp, _ := res.LastInsertId()
+			res, err = tx.ExecContext(ctx, `INSERT INTO conversations(scope, space_id, kind, title, created_by, created_at, last_at) VALUES ('space', ?, 'channel', ?, ?, ?, ?)`,
+				sp, title, from.ID, at, at)
+			if err != nil {
+				return err
+			}
+			conv, _ = res.LastInsertId()
+			_, err = tx.ExecContext(ctx, `INSERT INTO direct_pairs(space_id, conversation_id, a_account, a_member, a_label, b_account, b_member, b_label, created_at)
+				VALUES (?,?,?,?,?,?,?,?,?)`, sp, conv, a, aM.ID, cut(aM.DisplayName+" · "+aM.Workspace.Name, 80), b, bM.ID, cut(bM.DisplayName+" · "+bM.Workspace.Name, 80), at)
+			return err
+		})
+		if err != nil {
+			return 0, err
+		}
+	}
+	hat, ok := s.DirectHat(ctx, conv, from.Account)
+	if !ok {
+		return 0, ErrNotFound
+	}
+	if c, err := s.Conv(ctx, hat, conv); err == nil && c.Archived != 0 {
+		// Closed when one of them deleted their account: open it again.
+		s.DB.ExecContext(ctx, `UPDATE conversations SET archived_at = NULL WHERE id = ?`, conv)
+	}
+	msg, err := s.AddMessage(ctx, hat, Message{Conv: conv, Body: body})
+	if err != nil {
+		return 0, err
+	}
+	// The opening reaches the other's bell (a message after it notifies by
+	// mention or reply, like every conversation).
+	if them, ok := s.DirectHat(ctx, conv, to.Account); ok {
+		s.addNotice(ctx, them.ID, "dm", hat.ID, map[string]int64{"conversation_id": conv, "message_id": msg.ID})
+	}
+	return conv, nil
+}
+
+// pairMembers loads the two people of a first contact (both still in their
+// band), refusing a band block between their bands (ErrBlocked).
+func (s *Store) pairMembers(ctx context.Context, fromMember, toMember int64) (Member, Member, error) {
+	from, ok1 := s.liveMember(ctx, fromMember)
+	to, ok2 := s.liveMember(ctx, toMember)
+	if !ok1 || !ok2 {
+		return Member{}, Member{}, ErrNotFound
+	}
+	if bl, err := s.blocked(ctx, from.Workspace.ID, to.Workspace.ID); err != nil || bl {
+		return Member{}, Member{}, errors.Join(err, ErrBlocked)
+	}
+	return from, to, nil
+}
+
+// Directs lists m's 1-on-1s (the account's, whatever band m is), newest
+// first, each as its hat reads it (unread, last message).
+func (s *Store) Directs(ctx context.Context, m Member) ([]Conv, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT conversation_id FROM direct_pairs WHERE a_account = ?1 OR b_account = ?1`, m.Account)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	out := []Conv{}
+	for _, id := range ids {
+		hat, ok := s.DirectHat(ctx, id, m.Account)
+		if !ok {
+			continue
+		}
+		c, err := s.Conv(ctx, hat, id)
+		if errors.Is(err, ErrNotFound) {
+			continue // a block hides it from the blocker
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	sortConvs(out)
+	return out, nil
+}
+
+func sortConvs(cs []Conv) {
+	for i := 1; i < len(cs); i++ {
+		for j := i; j > 0 && cs[j].LastAt > cs[j-1].LastAt; j-- {
+			cs[j], cs[j-1] = cs[j-1], cs[j]
+		}
+	}
+}
+
+// DirectToBands: "Met onze bands verder". Either person opens (or uses) a
+// space between the two hats' bands, with a short note there and in the
+// 1-on-1. hat is the caller's hat. ErrForbidden for someone who is not a
+// lid or invaller of that band (spaces are their business).
+func (s *Store) DirectToBands(ctx context.Context, hat Member, conv int64) (Pair, error) {
+	c, err := s.Conv(ctx, hat, conv)
+	if err != nil {
+		return Pair{}, err
+	}
+	if c.Scope != ScopeDirect {
+		return Pair{}, ErrNotFound
+	}
+	if c.Gone || c.Archived != 0 {
+		return Pair{}, ErrConflict
+	}
+	if !Full(hat.Tier) {
+		return Pair{}, ErrForbidden
+	}
+	them, ok := s.DirectHat(ctx, conv, c.DirectOther(hat.Account))
+	if !ok {
+		return Pair{}, ErrConflict
+	}
+	if c.BandSpace != 0 {
+		var algemeen int64
+		s.DB.QueryRowContext(ctx, `SELECT id FROM conversations WHERE space_id = ? AND kind = 'channel' AND archived_at IS NULL ORDER BY id LIMIT 1`, c.BandSpace).Scan(&algemeen)
+		return Pair{Space: c.BandSpace, Conv: algemeen, Mode: PairBands}, nil
+	}
+	p, err := s.openPair(ctx, hat.ID, them.ID, "Verder met onze bands, vanuit ons gesprek.", PairBands)
+	if err != nil {
+		return Pair{}, err
+	}
+	s.DB.ExecContext(ctx, `UPDATE direct_pairs SET band_space = ? WHERE conversation_id = ?`, p.Space, conv)
+	if _, err := s.AddMessage(ctx, hat, Message{Conv: conv, Body: "_Onze bands praten nu mee in een gedeelde ruimte._"}); err != nil {
+		return p, err
+	}
+	return p, nil
+}
+
+// directAccountGone: account deletion. The person's messages in their
+// 1-on-1s are removed (cleared, like a deleted message: there is no band
+// to keep them for), and each 1-on-1 is closed for the other.
+func directAccountGone(ctx context.Context, tx *sql.Tx, acct int64) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE messages SET body = '', card_json = '', deleted = 1, updated_at = ?2
+		WHERE author_id IN (SELECT id FROM members WHERE account_id = ?1)
+			AND conversation_id IN (SELECT conversation_id FROM direct_pairs WHERE a_account = ?1 OR b_account = ?1)`, acct, nowMS()); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE conversations SET archived_at = ?2
+		WHERE id IN (SELECT conversation_id FROM direct_pairs WHERE a_account = ?1 OR b_account = ?1) AND archived_at IS NULL`, acct, nowMS())
+	return err
+}
+
+// DirectAccountsOf: the two accounts of 1-on-1 conv (none for anything else).
+func (s *Store) DirectAccountsOf(ctx context.Context, conv int64) []int64 {
+	d, ok := s.directByConv(ctx, conv)
+	if !ok {
+		return nil
+	}
+	return []int64{d.aAcct, d.bAcct}
+}
+
+// directFor: conv when it is a 1-on-1 acct is in (and may read), else 0.
+// Lists that record where a contact went use it, so only the two people
+// in a 1-on-1 ever get its id.
+func (s *Store) directFor(ctx context.Context, conv, acct int64) int64 {
+	if conv == 0 {
+		return 0
+	}
+	d, ok := s.directByConv(ctx, conv)
+	if !ok {
+		return 0
+	}
+	if _, other, _, _, ok := d.side(acct); !ok || s.BlockedBy(ctx, acct, other) {
+		return 0
+	}
+	return conv
+}

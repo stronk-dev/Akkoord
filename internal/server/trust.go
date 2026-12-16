@@ -374,9 +374,10 @@ func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, c)
 }
 
-// decideContact {action}: the recipient accepts (a space between the two
-// bands opens, with the request as its first message), ignores (silent) or
-// blocks the sender.
+// decideContact {action, mode}: the recipient accepts (mode pair, the
+// default: a 1-on-1 between the two of them; bands: a space between the two
+// bands; either way with the request as its first message), ignores
+// (silent) or blocks the sender.
 func (s *server) decideContact(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -384,12 +385,13 @@ func (s *server) decideContact(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Action string `json:"action"`
+		Mode   string `json:"mode"`
 	}
-	if !readJSON(w, r, &req) {
+	if !readJSON(w, r, &req) || !pairMode(w, req.Mode) {
 		return
 	}
 	m := member(r)
-	space, err := s.st.DecideContact(r.Context(), m.Account, id, req.Action)
+	p, err := s.st.DecideContact(r.Context(), m.Account, id, req.Action, req.Mode)
 	switch {
 	case errors.Is(err, store.ErrBlocked):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "your bands blocked each other", "band_blocked": true})
@@ -399,15 +401,8 @@ func (s *server) decideContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "privacy", Client: clientID(r)})
-	if space != 0 {
-		bands, _ := s.st.SpaceBands(r.Context(), space)
-		ev := liveEvent{Type: "changed", Topic: "spaces", Path: "/api/spaces/" + strconv.FormatInt(space, 10)}
-		for _, b := range bands {
-			s.hub.publish(b, ev)
-			s.hub.publish(b, liveEvent{Type: "changed", Topic: "notices"})
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"space": space})
+	s.pingPair(r.Context(), p)
+	writeJSON(w, http.StatusOK, pairAnswer(p))
 }
 
 func (s *server) withdrawContact(w http.ResponseWriter, r *http.Request) {

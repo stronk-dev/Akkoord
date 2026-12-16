@@ -106,7 +106,7 @@ func TestContactRequests(t *testing.T) {
 	want(t, k.do("POST", "/api/contact/"+itoa(sent.ID), map[string]string{"action": "accept"}, nil), 404)
 	want(t, b.do("POST", "/api/contact/"+itoa(sent.ID), map[string]string{"action": "accept"}, nil), 404)
 	var acc struct{ Space int64 }
-	want(t, a.do("POST", "/api/contact/"+itoa(sent.ID), map[string]string{"action": "accept"}, &acc), 200)
+	want(t, a.do("POST", "/api/contact/"+itoa(sent.ID), map[string]string{"action": "accept", "mode": "bands"}, &acc), 200)
 	if acc.Space == 0 {
 		t.Fatal("accept opened no space")
 	}
@@ -190,7 +190,7 @@ func TestPersonBlocksBothWays(t *testing.T) {
 	var c store.Contact
 	want(t, k.do("POST", "/api/b/"+ks+"/contact", map[string]any{"to": joris, "text": "Samen spelen?"}, &c), 201)
 	var acc struct{ Space int64 }
-	want(t, j.do("POST", "/api/contact/"+itoa(c.ID), map[string]string{"action": "accept"}, &acc), 200)
+	want(t, j.do("POST", "/api/contact/"+itoa(c.ID), map[string]string{"action": "accept", "mode": "bands"}, &acc), 200)
 	var convs []store.Conv
 	want(t, j.do("GET", "/api/convs?space="+itoa(acc.Space), nil, &convs), 200)
 	code, msg := postIn(t, k, ks, convs[0].ID, map[string]any{"text": "Ik heb een vraag"})
@@ -475,7 +475,7 @@ func TestReportSnapshotPrivacy(t *testing.T) {
 	var c store.Contact
 	want(t, k.do("POST", "/api/contact", map[string]any{"to": meIn(t, j, "").ID, "text": "Hoi"}, &c), 201)
 	var acc struct{ Space int64 }
-	want(t, j.do("POST", "/api/contact/"+itoa(c.ID), map[string]string{"action": "accept"}, &acc), 200)
+	want(t, j.do("POST", "/api/contact/"+itoa(c.ID), map[string]string{"action": "accept", "mode": "bands"}, &acc), 200)
 	var convs []store.Conv
 	want(t, j.do("GET", "/api/convs?space="+itoa(acc.Space), nil, &convs), 200)
 	conv := convs[0].ID
