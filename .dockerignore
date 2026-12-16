@@ -1,0 +1,12 @@
+.git
+.github
+.claude
+bin
+local-tools
+deploy/deploy.env
+*.db
+*.db-shm
+*.db-wal
+recordings
+media
+docs/img
