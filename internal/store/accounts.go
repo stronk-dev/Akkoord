@@ -408,6 +408,10 @@ func (s *Store) copySongInto(ctx context.Context, src SongDoc, fromBand string, 
 	if _, err := tx.ExecContext(ctx, `UPDATE songs SET origin_band = ?, origin_at = unixepoch() WHERE id = ?`, fromBand, nid); err != nil {
 		return SongDoc{}, err
 	}
+	// Co-writing across bands: the credits and registration travel along.
+	if err := copyCredits(ctx, tx, src.ID, nid, toWS, fromBand, s.clock()); err != nil {
+		return SongDoc{}, err
+	}
 	if src.Sheet != nil {
 		t := now()
 		res, err := tx.ExecContext(ctx, `INSERT INTO voicing_sheets(workspace_id, song_id, name, body_json, created_at, updated_at) VALUES (?,?,'',?,?,?)`,

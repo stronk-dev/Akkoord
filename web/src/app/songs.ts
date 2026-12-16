@@ -18,6 +18,7 @@ import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { playedInto, staleChip, staleList } from './played.ts';
+import { rightsInto } from './rights.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, band as bandSlug, full, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
@@ -1089,7 +1090,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Meer');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div>' : ''}<h3>Blad</h3>
+  b.innerHTML = `${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button>${isBand ? '<button data-a="hist">Geschiedenis</button><div data-played></div><div data-rights></div>' : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="small">Grepen <select data-v="grips">${[['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']].map(([v, l]) => `<option value="${v}"${settings.grips === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -1103,7 +1104,7 @@ function infoPanel() {
     ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
-  if (cur?.kind === 'band') playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id);
+  if (cur?.kind === 'band') { playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id); rightsInto(b.querySelector<HTMLElement>('[data-rights]')!, cur.id) }
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
