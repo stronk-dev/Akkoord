@@ -145,8 +145,6 @@ textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--lin
 #inbox input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
 body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body:has(#inbox:not([hidden])) #insp{grid-row:3}
-body:has(#loginCard:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
-body:has(#loginCard:not([hidden])) nav.rail,body:has(#loginCard:not([hidden])) main,body:has(#loginCard:not([hidden])) #insp{grid-row:3}
 #toast{position:fixed;left:var(--safe-center);bottom:calc(22px + var(--safe-end));pointer-events:none;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,calc(var(--safe-w) - 24px));overflow-wrap:anywhere;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
 
 /* ---- liedjes ---- */
@@ -761,8 +759,6 @@ body:has(#stage:not([hidden])) #dock.dk-min{left:-10000px;opacity:0;pointer-even
   nav.rail a{flex:1;padding:6px 2px}
   body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
   body:has(#inbox:not([hidden])) nav.rail{grid-row:4}
-  body:has(#loginCard:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
-  body:has(#loginCard:not([hidden])) nav.rail{grid-row:4}
   #insp{top:auto;left:var(--safe-l);width:var(--safe-w);height:min(88dvh,calc(var(--safe-h) - 6px));border-radius:16px 16px 0 0;border-left:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   #sPrint{display:none}}
 /* Each collapsed column must relinquish its pointer target too. */
@@ -1068,6 +1064,8 @@ body:is([data-tier=aanhang],[data-tier=wacht]) .fullonly{display:none!important}
   <div class="view" id="vAgenda"><div class="agwrap" id="agWrap"></div></div>
   <div class="view" id="vWait"><div class="waitwrap" id="waitWrap"></div></div>
   <div class="view" id="vAdmin"><div class="admwrap" id="admWrap"></div></div>
+  <div class="view" id="vSkel" aria-hidden="true"></div>
+  <div class="view" id="vLanding"></div>
   <div class="view" id="vAanvraag"><div class="aqwrap" id="aqWrap"></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
   <div class="view" id="vIk"><div class="pagewrap">

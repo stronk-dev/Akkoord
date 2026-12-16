@@ -430,16 +430,9 @@ try {
   check(await A.until(`return document.getElementById('src').value.includes('e|--------2-|\\nB|------3---|\\nG|----2-----|\\nD|-11-------|')`), 'transpose +2 moves tab frets and re-pads the staff', await srcVal(A));
   await setSrc(A, capoSrc); await sleep(1500);
 
-  // Anonymous: device-only songs, grips kept locally.
+  // Signed out: the songs page is a skeleton under the Inloggen dialog (no device-only songs any more).
   await C.go('/liedjes');
-  check(!(await C.ev(`return document.getElementById('sAnon').hidden`)), 'anonymous: explains device-only');
-  await setSrc(C, 'Title: Lokaal\n[V]\nC\nla\n'); await sleep(300);
-  check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1')||'[]').length===1`), 'anonymous: song kept in localStorage');
-  await C.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
-  check(await C.until(`return !!document.querySelector('#strip [data-sym="C"]')`), 'anonymous: strip shows the chord', await C.ev(`return [innerWidth, document.getElementById('strip').innerHTML.slice(0,300), document.getElementById('src').value]`));
-  await C.click('#strip [data-sym="C"]'); await C.until(`return document.querySelector('#inspB .gb')`);
-  await C.click('#inspB .gb');
-  check(await C.until(`return JSON.parse(localStorage.getItem('akkoord.songs.v1'))[0].grips?.length===1`), 'anonymous: grip pick kept locally');
+  check(await C.until(`return document.getElementById('loginCard')?.open&&document.getElementById('vSkel').classList.contains('active')&&!document.getElementById('vSongs').classList.contains('active')`), 'anonymous: Liedjes is a skeleton under the Inloggen dialog');
   check(await C.ev(`return (await fetch('/api/songs')).status`) === 401, 'anonymous: no API access');
 
   // Setlists: make one, add the song with a gig transpose and a break, play it, member B sees it.

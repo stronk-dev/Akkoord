@@ -82,7 +82,9 @@ try {
   // ---- Band aanvragen: public, proof of work, approved, start code ----
   await P.send('Page.bringToFront');
   await P.go('/');
-  check(await P.until(`return document.querySelector('#loginCard #loginAanvraag')?.getAttribute('href')==='/aanvragen'`), 'signed out: the Inloggen card links to Band aanvragen');
+  check(await P.until(`return document.getElementById('lndAanvraag')?.getAttribute('href')==='/aanvragen'`), 'signed out: the landing page links to Band aanvragen');
+  await P.go('/liedjes');
+  check(await P.until(`return document.querySelector('#loginCard #loginAanvraag')?.getAttribute('href')==='/aanvragen'`), 'signed out: the Inloggen dialog links to Band aanvragen');
   await P.ev(`document.getElementById('loginAanvraag').click()`);
   check(await P.until(`return document.getElementById('vAanvraag').classList.contains('active')&&!!document.getElementById('aqForm')`), 'Band aanvragen: the form opens', await P.ev(path));
   check(await P.ev(`return location.pathname`) === '/aanvragen' && await P.ev(`return document.getElementById('loginCard')?.hidden!==false`), 'Band aanvragen: plain /aanvragen, no login card over it');
