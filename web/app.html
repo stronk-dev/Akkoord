@@ -11,9 +11,11 @@
 <meta name="theme-color" content="#2a1d16">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Akkoord">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" href="/assets/inter.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+/* Self-hosted (web/fonts, SIL OFL 1.1): no font request leaves this server. */
+@font-face{font-family:Inter;font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/inter.woff2") format("woff2")}
+@font-face{font-family:Archivo;font-style:normal;font-weight:500 800;font-display:swap;src:url("/assets/archivo.woff2") format("woff2")}
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--accent-text:light-dark(#ae301c,#ff8e78);--action:#c33620;--sup:light-dark(#1f45c7,#7f9cff);--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09)}
 /* Keep fixed controls inside the visible glass, including in standalone mode.
    --vv-* is zero unless a software keyboard shifts the visual viewport. */
