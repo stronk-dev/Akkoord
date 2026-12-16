@@ -42,7 +42,7 @@ try {
 
   // ---------- Sanne: the pizza, by weights ----------
   await S.size(1280, 1500);
-  await S.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene/${ev.id}`);
   check(await S.until(`return !document.getElementById('scCosts')?.hidden&&!!document.querySelector('#scCosts [data-w=new]')`, 10000), 'event page: a Kosten section for who was there');
   await S.click('#scCosts [data-w=new]');
   await S.until(`return !!document.querySelector('#scCosts .wbwform')`);
@@ -112,7 +112,7 @@ try {
 
   // ---------- Piet was not there ----------
   check((await call(P, 'GET', `/api/wbw/events/${ev.id}`)).status === 404, 'Piet (not at the jam): 404 on the event\'s costs');
-  await P.go(`/b/${K}/overleg/scene/${ev.id}`);
+  await P.go(`/b/${K}/scene/${ev.id}`);
   await P.until(`return !!document.getElementById('scEvent')`, 10000);
   await sleep(600);
   check(await P.ev(`return !document.getElementById('scCosts')||document.getElementById('scCosts').hidden`), 'Piet: no Kosten on the event page');

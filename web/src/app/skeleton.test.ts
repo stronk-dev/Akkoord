@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SHAPES, shapeFor, skeletonHtml } from './skeleton.ts';
 
-const BAND_PAGES = ['liedjes', 'setlijsten', 'planner', 'oefenen', 'opnames', 'repetitie', 'overleg', 'band', 'ik', 'agenda', 'beheer'];
+const BAND_PAGES = ['liedjes', 'setlijsten', 'planner', 'oefenen', 'opnames', 'repetitie', 'overleg', 'scene', 'band', 'ik', 'agenda', 'beheer'];
 
 test('every band page has a shape with a title and blocks', () => {
   for (const v of BAND_PAGES) {

@@ -308,7 +308,7 @@ function draw() {
   fitTabs($('bTabs'));
   if (open()) {
     refreshAccess();
-    // The band directory opt-in (Overleg → Bands zoeken) also lives in Bandinstellingen.
+    // The band directory opt-in (Scene → Bands) also lives in Bandinstellingen.
     const dir = $('bConf').querySelector<HTMLElement>('[data-slot="directory-settings"]');
     if (dir && dir.hidden && tab === 'instellingen') { dir.hidden = false; directorySettings(dir) }
   }

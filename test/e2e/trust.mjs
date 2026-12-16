@@ -19,7 +19,7 @@ const privacy = p => p.ev(`return (await fetch('/api/me/privacy')).json()`);
 
 /** Open the Wolven band card and send a contact request to `who` from the UI. */
 async function contact(p, band, who, text) {
-  await p.go(`/overleg/band/${band}`);
+  await p.go(`/scene/bands/${band}`);
   await p.until(`return [...document.querySelectorAll('#tCardPeople [data-person]')].some(li=>li.textContent.includes(${JSON.stringify(who)}))`);
   await p.ev(`[...document.querySelectorAll('#tCardPeople [data-person]')].find(li=>li.textContent.includes(${JSON.stringify(who)})).querySelector('[data-a=contact]').click()`);
   await p.until(`return !!document.querySelector('#tContact textarea')`);
@@ -102,7 +102,7 @@ try {
   check(await J.until(`return document.querySelector('#pvBlocks')?.textContent.includes('Uma')`), 'block: Uma is under Geblokkeerd');
   const uo2 = (await privacy(U)).outgoing;
   check(uo2.length === 2 && uo2.every(c => c.state === 'pending'), 'block: Uma cannot tell (both still "verstuurd")', uo2);
-  await U.go('/overleg/band/1');
+  await U.go('/scene/bands/1');
   check(await U.until(`return [...document.querySelectorAll('#tCardPeople [data-person]')].find(li=>li.textContent.includes('Joris'))?.textContent.includes('Verzoek verstuurd')`), 'block: Uma still sees Joris on the band card, "Verzoek verstuurd"');
   check((await privacy(J)).incoming.length === 0, 'block: nothing more reaches Joris');
 

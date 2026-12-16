@@ -102,9 +102,9 @@ func alertOf(n store.BandNotice) *Alert {
 			label += ", " + nlDay(n.Day)
 		}
 		if n.Event != 0 {
-			return label, "/overleg/scene/" + strconv.FormatInt(n.Event, 10)
+			return label, "/scene/" + strconv.FormatInt(n.Event, 10)
 		}
-		return label, "/overleg/scene"
+		return label, "/scene"
 	}
 	switch n.Kind {
 	case "mention":
@@ -162,7 +162,7 @@ func alertOf(n store.BandNotice) *Alert {
 		if body == "" {
 			return nil
 		}
-		a.Kind, a.Title, a.Body, a.Path = "requests", "Prikbord", body+" ("+n.Day+")", "/overleg/prikbord/"+strconv.FormatInt(n.Post, 10)
+		a.Kind, a.Title, a.Body, a.Path = "requests", "Prikbord", body+" ("+n.Day+")", "/scene/prikbord/"+strconv.FormatInt(n.Post, 10)
 	default:
 		return nil
 	}

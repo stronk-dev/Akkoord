@@ -744,7 +744,7 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 	if reason != "" {
 		text += " Toelichting: " + reason + "."
 	}
-	text += " Ben je het er niet mee eens? Stuur beheer een bericht via Overleg → Bands zoeken → Contact met beheer."
+	text += " Ben je het er niet mee eens? Stuur beheer een bericht via Scene → Bands → Contact met beheer."
 	if err := s.AddAlert(ctx, nil, r.TargetAccount, "mod_action", text, 0, ""); err != nil {
 		return 0, err
 	}
