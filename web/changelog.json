@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-16-opname-vanavond",
+    "date": "2026-12-16",
+    "title": "Opgelost: opname van vanavond",
+    "items": [
+      "Een opname die je vanavond in de browser start, komt nu bij de repetitie of het optreden van vanavond in de planner (optie of bevestigd), ook na middernacht. Staan er meer, dan die waarvan de begintijd het dichtst bij ligt. Foto's die je tijdens de opname maakt, gaan mee naar dat album."
+    ]
+  },
+  {
     "id": "2026-12-16-ik",
     "date": "2026-12-16",
     "title": "Ik in de zijbalk",
