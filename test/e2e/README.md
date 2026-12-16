@@ -33,4 +33,16 @@ Selected 8/27: band recordings recnoff recordingdates recformats recedit played 
 
 ## Other passes
 
-`run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `make screenshots` (`run-screenshots.sh`, `screenshots.mjs`) makes the README images in `docs/img/` from a demo band of original and public-domain songs; it isn't part of `make e2e` either (its own server on `PORT`, default 18727). `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.
+`run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.
+
+## The README gallery
+
+`make screenshots` runs separately from `make e2e`. It builds a disposable server from the embedded frontend, seeds a fresh SQLite database and writes 13 views in both themes for desktop and phone to `docs/img/`. The server and CDP ports default to 18727 and 19727. Use the SQLite CLI and install ImageMagick (`magick`) before committing the PNGs.
+
+For a quick preview, use a separate output directory and select the views you need.
+
+```sh
+SHOT_DEVICE=phone SHOT_THEME=dark SHOT_VIEWS=stage,player SHOTS_OUT=/tmp/akkoord-preview make screenshots
+```
+
+[demo-band.mjs](demo-band.mjs) exports `seedDemo(page, base, invite, bin, db)` for a fresh local server with FFmpeg and ffprobe disabled. Use a new workspace invitation for **De Demoband**. The first page stays signed in as Sanne and the return value contains IDs for the song, setlist, rehearsal, channel and latest session. The fixture ages only this disposable band for Prikbord. Songs come from original and public-domain test material. Generated WAVs cover published takes from two earlier dates and one shared recording with four reviewable chapters.

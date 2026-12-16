@@ -16,7 +16,7 @@ invite="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace
 for _ in $(seq 50); do curl -fs "$base/healthz" >/dev/null && break; sleep 0.1; done
 kill -0 "$pid"
 mkdir -p "$tmp/shots"
-E2E_TMP="$tmp" CDP_PORT="${CDP_PORT:-19727}" node test/e2e/screenshots.mjs "$base" "$invite" "$tmp/shots"
+E2E_TMP="$tmp" CDP_PORT="${CDP_PORT:-19727}" node test/e2e/screenshots.mjs "$base" "$invite" "$tmp/shots" "$tmp/akkoord" "$tmp/db"
 mkdir -p "$out"
 for f in "$tmp"/shots/*.png; do
   if command -v magick >/dev/null; then
