@@ -14,7 +14,7 @@ export interface MyBand { id: number; name: string; slug: string; logo?: number;
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }
+  admin?: boolean; admin_offer?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -35,11 +35,9 @@ export function bp(path: string): string {
   if (!bandSlug || !path.startsWith('/api/') || ACCOUNT_API.test(path)) return path;
   return '/api/b/' + bandSlug + path.slice(4);
 }
-/** Pages the server serves itself, outside any band (policies, licences): never prefixed. */
-const SERVER_PAGE = /^\/(privacy|huisregels|cookies|licenties)(\/|$|\?|#)/;
 /** An app path for this tab's band: /b/{slug}/… (public link pages stay as they are). */
 export function pagePath(path: string): string {
-  if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path) || SERVER_PAGE.test(path)) return path;
+  if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path)) return path;
   return '/b/' + bandSlug + (path === '/' ? '' : path);
 }
 for (const k of ['pushState', 'replaceState'] as const) {
@@ -394,9 +392,7 @@ let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
 function menuEl(items: CtxItem[], label: string) {
   const m = document.createElement('div');
   m.className = 'pop ctx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', label);
-  m.innerHTML = items.map((it, i) => it === '-' ? '<hr role="separator">' : !it.run && !it.sub ? (it.lead || it.icon
-    ? `<div class="ctxi" role="presentation"><span class="mi-i" aria-hidden="true">${it.lead ?? icon(it.icon!)}</span><span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span></div>` // a line to read, not to pick
-    : `<div class="ctxh" role="presentation">${esc(it.label)}</div>`)
+  m.innerHTML = items.map((it, i) => it === '-' ? '<hr role="separator">' : !it.run && !it.sub ? `<div class="ctxh" role="presentation">${esc(it.label)}</div>`
     : `<button type="button" role="menuitem" tabindex="-1" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.on ? ' aria-current="true"' : ''}${it.sub ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it.off ? ' disabled' : ''}>`
       + `<span class="mi-i" aria-hidden="true">${it.lead ?? (it.icon ? icon(it.icon) : '')}</span>`
       + `<span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span>`
@@ -555,30 +551,6 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
 export function nav(path: string) {
   if (here() !== path) history.pushState(null, '', path);
   dispatchEvent(new PopStateEvent('popstate'));
-}
-
-/** A .tabs bar that scrolls sideways when it does not fit: never cut off.
- *  It fades at the edge that has more (.fade-l / .fade-r) and keeps the
- *  current tab (a.on) in view. Call after each redraw of the bar. */
-export function fitTabs(bar: HTMLElement) {
-  const edges = () => {
-    const more = bar.scrollWidth - bar.clientWidth > 1;
-    bar.classList.toggle('fade-l', more && bar.scrollLeft > 1);
-    bar.classList.toggle('fade-r', more && bar.scrollLeft < bar.scrollWidth - bar.clientWidth - 1);
-  };
-  if (!bar.dataset.fit) {
-    bar.dataset.fit = '1';
-    bar.addEventListener('scroll', edges, { passive: true });
-    new ResizeObserver(() => { keep(); edges() }).observe(bar);
-  }
-  const keep = () => {
-    const on = bar.querySelector<HTMLElement>('a.on');
-    if (!on || bar.scrollWidth <= bar.clientWidth) return;
-    const l = on.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft, r = l + on.offsetWidth;
-    if (l < bar.scrollLeft + 24) bar.scrollLeft = l - 24;
-    else if (r > bar.scrollLeft + bar.clientWidth - 24) bar.scrollLeft = r - bar.clientWidth + 24;
-  };
-  keep(); edges();
 }
 
 /** Two-click confirm on a button (no modal dialogs). */

@@ -78,7 +78,6 @@ func (s *server) aboutRoutes(mux *http.ServeMux) {
 		w.Write(b)
 	})
 	mux.HandleFunc("GET /licenties", serveNotices)
-	mux.Handle("GET /b/{slug}/licenties", http.RedirectHandler("/licenties", http.StatusMovedPermanently))
 	for _, p := range []string{"/over", "/afspraken", "/nieuw"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}

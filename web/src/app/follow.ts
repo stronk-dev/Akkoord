@@ -16,7 +16,7 @@ import { $, app, esc, load, settings, store, toast, bp, full } from './core.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/timeline.ts';
-import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
+import { mediaOf, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
@@ -24,7 +24,6 @@ import { songReference } from './recordings.ts';
 import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
 import { loopJump, RATES, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
-import { setDoing } from './live.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
 export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number }
@@ -199,7 +198,6 @@ function tick() {
   const mi = tl.findIndex(x => !x.timed);
   $('dkMark').textContent = mi >= 0 ? tl[mi].name : '';
   const p = playing() || busy;
-  setDoing('play', playing()); // presence: "Anna speelt mee"
   const pb = $('dkPlay');
   if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : 'Afspelen') }
 }
@@ -230,8 +228,7 @@ function drawSources() {
     tracks.map(t => `<button class="sm" data-src="${esc(t.id)}" aria-pressed="${mediaId === t.id}" data-tip="${esc(TRACK_TIP[t.kind])}">${icon(t.kind === 'stems' ? 'list' : 'wave')} ${esc(t.label)}</button>`).join('') +
     (ref ? `<button class="sm" data-src="ref" aria-pressed="${mediaId === 'ref'}" data-tip="${ref.reference ? `De referentie van de band${ref.by ? `, gekozen door ${esc(ref.by)}` : ''}` : 'Er is nog geen referentie gekozen: dit is de nieuwste take'} (${esc(ref.rec.day)})">${icon('wave')} ${ref.reference ? 'Referentie-take' : 'Nieuwste take'}</button>` : '') +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
-    `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>` +
-    karaokeLink(song.title, song.artist);
+    `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>`;
 }
 const TRACK_TIP: Record<TrackSource['kind'], string> = {
   original: 'Het origineel, geüpload bij dit liedje (alleen voor de band). Tijden die je markeert horen bij deze opname.',
@@ -306,8 +303,6 @@ function sing() {
     time: () => Math.max(0, now()), playing: () => playing() || busy,
     toggle: () => (playing() || busy ? pause() : play()), seek: t => seek(t),
     source: () => sourceName(),
-    // Imported line times (LRCLIB) belong to the original's clock: its link (embedded or by hand) or the Origineel track.
-    original: () => mode === 'media' && (mediaId[0] === 'm' || tracks.find(t => t.id === mediaId)?.kind === 'original'),
   });
 }
 
@@ -502,19 +497,10 @@ export async function playLink(url: string) {
 }
 export function closeDock() {
   if (!dock) return;
-  stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
+  stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing();
   dock.remove(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
-
-/**
- * "Zoek karaoke op YouTube": a plain link to YouTube's search in a new tab, for
- * signed-in members (AGENTS rule 5: Akkoord fetches nothing). The member pastes
- * the video they pick as the song's link; it then plays embedded in Meespelen.
- */
-export const karaokeLink = (title: string, artist: string) => app.me && full() && title.trim()
-  ? `<a class="sm lnk kar" href="${esc(karaokeSearch(title, artist))}" target="_blank" rel="noopener noreferrer" data-karaoke data-tip="Zoekt een karaokeversie op YouTube, in een nieuw tabblad. Akkoord haalt zelf niets op. Kies een video en plak hem als link bij dit liedje: dan speelt hij hier mee.">${icon('search')} Zoek karaoke op YouTube ↗</a>`
-  : '';
 
 /** The "Meespelen" button next to the song's links. */
 export const playButton = () => `<button class="sm lnk" data-play data-tip="Meespelen met een opname of de metronoom; de secties lichten mee op">${icon('metro')} Meespelen</button>`;

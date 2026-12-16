@@ -39,6 +39,7 @@ const JOBS = {
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },
+  history:        { est: 12, setup: c => [c.newBand('Geschiedenisband')] },
   anchor:         { est: 10,  setup: c => [c.newBand('Ankerband')] },
   recformats:     { est: 36,  setup: c => [c.newBand('Formaatband')] },
   social:         { est: 33, setup: c => [c.newBand('Sociaalband'), c.direct(1), c.newBand('Buurband')] },
@@ -52,6 +53,7 @@ const JOBS = {
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
+  rights:         { est: 15,  setup: c => [c.newBand('Buma Band'), c.direct(1)] },
   availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   photos:         { est: 11,  setup: c => [c.newBand('Fotoband'), c.direct(1)] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
@@ -63,7 +65,6 @@ const JOBS = {
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
   tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
-  samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
   gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },

@@ -67,38 +67,20 @@ select,input{min-height:38px;border:1px solid var(--line);border-radius:9px;back
 akkoord-mascot{display:inline-block;width:64px}
 .emptyl{display:grid;justify-items:center;gap:6px;padding:24px 8px;text-align:center;color:var(--mut);font-size:14px}
 .emptyl akkoord-mascot,.empty akkoord-mascot{width:76px}
-.smp{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,var(--sup) 18%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap;line-height:1.6}
-.emptyl [data-smp]{margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600}
-#sLinks a.kar,#dkSrc a.kar{display:inline-flex;align-items:center;gap:4px;min-height:26px}#dkSrc a.kar{color:var(--acc);text-decoration:none;font-weight:600;font-size:13px;padding:0 6px}
-.smp-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 6px;margin:0;border-top:1px solid var(--line)}.smp-row .smp{margin:0}
 .empty p{margin:6px 0 0}
 .bout>akkoord-mascot{justify-self:start}
 #stageMascot{width:30px}
 #who{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-size:13px;color:#cbbdb0}
 #net:not([hidden])+#who{margin-left:0}
-#here{margin-left:auto;display:flex;gap:4px;margin-right:6px;height:28px;align-items:center;flex:none}
+#here{margin-left:auto;display:flex;gap:4px;margin-right:6px}
 #here[hidden]{display:none}
-#here:not([hidden])~:is(#who,#srchBtn,#admBtn,#noticeBtn),#net:not([hidden])~#here{margin-left:0}
-#here .hdot{display:inline-flex;border-radius:50%;border:2px solid transparent;background:none;padding:0;min-height:0;cursor:pointer}
-#here .hdot:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#here:not([hidden])~#who,#net:not([hidden])~#here{margin-left:0}
+#here .hdot{display:inline-flex;border-radius:50%;border:2px solid transparent}
 #here .hdot.same{border-color:var(--acc)}
 #logo{flex:none}#who{min-width:0}#whoBtn{min-width:0}.whot{min-width:0}.whot>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:520px){#here .hdot:nth-child(n+4){display:none}#here{gap:0}#here .hdot+.hdot{margin-left:-9px}.top{gap:8px}.top h1{display:none}}
 #who b{color:#f4ece4;font-weight:600}
 #logo+#bandBtn{margin-left:4px}
-@media(max-width:520px){
-  body>.top{gap:5px;padding-inline:8px}
-  .top :is(#admBtn,#srchBtn,#noticeBtn){flex:none;width:36px;min-height:36px;margin-right:0}
-  .top #bandBtn{min-width:0}
-  .top #whoBtn{padding-left:0;gap:5px}
-}
-@media(max-width:380px){
-  body>.top{gap:3px;padding-inline:6px}
-  .top #logo+#bandBtn{margin-left:0}
-  .top #here .hdot:nth-child(n+2),.top:has(#admBtn:not([hidden])) .whot{display:none}
-  .top #here{margin-right:0}
-  .top:has(#admBtn:not([hidden])) #who{flex:none}
-}
 #whoBtn{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;padding:2px 2px 2px 8px;min-height:0;border-radius:22px;font-weight:400;line-height:1.2}
 #whoBtn:hover,#whoBtn[aria-expanded=true]{background:#ffffff18}
 .top :focus-visible{outline-color:#a9b9ff}
@@ -153,6 +135,17 @@ summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:2px}
 .hist button{width:100%;display:flex;justify-content:space-between;border:0;background:none;text-align:left}
 .hist button:hover,.hist button.cur{background:var(--card)}
+.hist .hk{color:var(--accent-text)}.hist .hk.k-text{color:inherit}
+.hdiff{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:8px;overflow:auto;margin:6px 0}
+.hdiff .dl{white-space:pre;padding:0 8px;min-height:1.45em}
+.hdiff .d-eq{color:var(--mut)}.hdiff .d-gap{color:var(--mut);text-align:center}
+.hdiff .d-add{background:light-dark(#e3f5e6,#16301c)}.hdiff .d-del{background:light-dark(#fbe4e1,#3a1a16);text-decoration:line-through}
+.hdiff .d-chg{background:light-dark(#fff6dc,#302810)}.hdiff .d-chord{font-weight:700}
+.hdiff ins{text-decoration:none;background:light-dark(#bfe8c6,#245a31)}.hdiff del{background:light-dark(#f6c4bd,#6a2a22)}
+.dgrips{list-style:none;padding:0;margin:4px 0;display:grid;gap:2px;font-size:14px}
+.dgrips code{font-size:12.5px}.dgrips .g-add b{color:light-dark(#1d7a33,#7fd892)}.dgrips .g-del b{color:var(--accent-text);text-decoration:line-through}
+#histNote.trybar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:light-dark(#fff6dc,#302810)}
+#histNote.trybar .tryt{flex:1 1 200px}
 .chk{display:flex;gap:8px;align-items:center;margin:8px 0;min-height:24px}
 label.devonly{display:inline-flex;align-items:center;gap:6px;min-height:24px}
 @media(pointer:coarse),(max-width:900px){
@@ -306,8 +299,9 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 .dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
 .st-suggestie{background:#d9a400}.st-oefenen{background:var(--sup)}.st-klaar{background:#2f9e44}.st-uitzoeken{background:var(--mut)}
 .song{display:flex;flex-direction:column;min-height:0}
-.song-create{display:flex}
-.song-create #sAdd{flex:1;justify-content:center;gap:6px;font-size:15px}
+.song-create{display:flex;gap:5px;flex-wrap:wrap}
+.song-create button{flex:1;min-width:0;padding:4px;font-size:13px}
+.song-create #sLookup{flex-basis:100%;font-size:15px}
 .slist #sFind{flex:none}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .stitle{display:flex;flex-direction:column;flex:1;min-width:0}
@@ -434,7 +428,6 @@ body>.pop:is(.wide,.cvpop,.smenu,.linkpop,.ctx){max-width:min(var(--pop-max,100v
 .ctx .mi-r .ic{width:14px;height:14px}.ctx button.on .mi-r .ic{color:var(--accent-text)}
 .ctx kbd{font:inherit;font-size:11px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:5px;padding:0 5px;line-height:17px;background:var(--bg);color:var(--mut)}
 .ctx .mi-b{background:var(--acc);color:#fff;border-radius:9px;min-width:18px;padding:0 5px;line-height:17px;text-align:center;font-weight:600;font-size:11px}
-.ctx .ctxi{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;align-items:center;padding:6px 8px;min-height:32px;font-size:13px;font-weight:500;color:var(--ink)}
 .ctx hr{border:0;border-top:1px solid var(--line);margin:3px 2px}.ctx .ctxh{font-size:11px;color:var(--mut);padding:5px 8px 2px;font-weight:600}
 /* One small modal (core.ts modal): a bottom sheet on a phone. */
 dialog.dlg{position:fixed;inset:0;margin:auto;width:min(440px,calc(var(--safe-w) - 24px));max-width:none;max-height:calc(var(--safe-h) - 24px);overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
@@ -501,10 +494,6 @@ textarea#src:focus-visible{outline:none}
 .banner{background:var(--acc);color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .banner button{background:#fff;color:#141210;border-color:#fff}.banner button+button{background:transparent;color:#fff}
 .note{background:var(--card);padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
-/* The co-edit note floats over the top of the strip (absolute at its static place): it takes no space,
-   so showing or hiding it never changes the sheet's size (which would lay the stage's pages out again). */
-.note.coedit{position:absolute;z-index:6;margin:6px 12px 0;max-width:min(560px,calc(100vw - 24px));border:1px solid var(--acc);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
-.note.coedit:not([hidden]){display:flex;gap:8px;align-items:center}.note.coedit .ic{flex:none;width:16px;height:16px;color:var(--acc)}
 
 /* ---- planner ---- */
 #vPlan{overflow:auto;width:100%}
@@ -591,13 +580,8 @@ textarea#src:focus-visible{outline:none}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
 .plev.ev-optreden{border-left-color:var(--acc)}.plev a{color:var(--sup)}
 .plnote{white-space:pre-wrap}
-.plform{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;background:var(--card);border-radius:10px;padding:10px}
-.plform label{display:grid;gap:4px;min-width:0}
-.plform .field-pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.plform :is(select,input,textarea){min-width:0;width:100%}
-.plform .seg{display:flex;min-width:0}
-.plform .seg.plstate button{flex:1 1 auto;padding-inline:2px;font-size:13px}
-.plform .seg button{flex:1;min-width:0;padding-inline:4px;white-space:normal}
+.plform{display:grid;gap:6px;background:var(--card);border-radius:10px;padding:10px}
+.plform label{display:inline-flex;align-items:center;gap:6px}
 .plform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 @media (max-width:700px){.plwrap{padding:10px 6px 30px}.plgrid{gap:2px}.pday{min-height:72px;padding:2px;border-radius:7px}
   .pp .avs{grid-column:1/-1;grid-row:2;justify-self:start;min-height:11px}.pp .avs .av{width:11px;height:11px;font-size:0!important}.pp .avs .av+.av{margin-left:-3px}.pp .avs .av.more{font-size:7px!important;width:auto;padding:0 2px;border-radius:6px}
@@ -613,6 +597,7 @@ textarea#src:focus-visible{outline:none}
   .plmine [data-ans]:not([data-ans=""]) .ic{display:none}
   .plwho{grid-template-columns:auto minmax(0,1fr)}
   .plwho dd,.plwho dd>*{min-width:0;overflow-wrap:anywhere}
+  .plform .row:has([name=part]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .plform label{display:grid;gap:3px}
   .plform input,.plform select,.plform textarea{width:100%;max-width:100%;min-width:0;font-size:16px}
   .plform .seg button{flex:1;min-height:36px;padding:0 5px}
@@ -673,15 +658,6 @@ textarea#src:focus-visible{outline:none}
 .tabs a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:9px 12px;color:var(--mut);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--accent-text);border-bottom-color:var(--accent-text)}
 .tabs .ic{width:17px;height:17px}
-.tabs.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
-.tabs.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
-.tabs.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
-.tabs .tshort{display:none}
-/* Band: sections that were tabs once (Kroniek on Profiel, Afspraken and Leerlijst on Leden) */
-.bsec{border-top:1px solid var(--line);padding-top:10px;margin-top:6px;scroll-margin-top:12px}
-.bsec>h3{display:flex;align-items:center;gap:6px;margin:0}.bsec>h3 .ic{width:18px;height:18px;color:var(--accent-text)}
-.bsec[data-empty]{display:none}
-.bsec h4{margin:8px 0 2px;font-size:15px}
 .tabn{background:var(--acc);color:#fff;border-radius:20px;min-width:20px;line-height:20px;text-align:center;font-size:12px;margin-left:2px}
 #bBand{gap:12px}#bBand>div{display:grid;gap:8px;min-width:0}
 /* the band page (bandpage.ts), another band's card, the Muzikantkaart (muzikant.ts) */
@@ -697,7 +673,7 @@ textarea#src:focus-visible{outline:none}
 .bppicklist button:not(:disabled):hover{border-color:var(--ink)}
 .bppicklist button .grow{flex:1;min-width:0}.bppicklist button>.ic{flex:none;width:16px;height:16px;color:var(--mut)}
 .bppicklist button:disabled{opacity:.65;cursor:default}.bppicklist .bpon{display:inline-flex;gap:4px;align-items:center;flex:none;white-space:nowrap}.bppicklist .bpon .ic{width:14px;height:14px}
-.bpshow,.mkbands{min-width:0;border:0;padding:0;margin:0;display:grid;gap:6px}
+.bpshow,.mkbands{border:0;padding:0;margin:0;display:grid;gap:6px}
 #bPageBox .form,#ikCard .form{max-width:560px}
 .mkcard{display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1}.mkcard .grow{min-width:0}
 .bpane{display:grid;gap:8px;align-content:start}
@@ -744,22 +720,8 @@ a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:v
 .field{display:grid;gap:4px;margin-top:6px;min-width:0}.field>span,.field>label,.field>legend{font-size:13px;color:var(--mut)}
 /* Form primitives (Overleg, directory, band settings): labels above their control,
    one left edge, full-width fields up to the form's width, one button row. */
-.form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:560px;width:100%;min-width:0;align-content:start}
-/* Pair related controls only when both fit in their actual panel. */
-.field-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:end;min-width:0}
-.form .field,.field-pair .field{margin:0;grid-template-columns:minmax(0,1fr)}
-.field-pair.hours{grid-template-columns:repeat(2,minmax(0,1fr))}
-.field-pair .field>:is(select,input,textarea){min-width:0;width:100%}
-.form p{margin:0}
-.form .actions,.form .checks{min-width:0}
-.form .check{min-height:28px;overflow-wrap:anywhere}
-.form .check input{width:19px;height:19px}
-#pwForm .small a,#vBand .small :is(a[href="/band/leden"],a[href="/ik/account"]){display:inline-block;line-height:26px}
-.form .field select{white-space:nowrap;text-overflow:ellipsis}
-@media(max-width:700px){
-  .form :is(input,textarea,select):not([type=checkbox],[type=radio]),.field-pair :is(input,select){font-size:16px;min-height:42px}
-  .form .actions button{min-height:42px;white-space:normal}
-}
+.form{display:grid;gap:14px;max-width:560px;width:100%;min-width:0;align-content:start}
+.form .field{margin:0}
 .form .field>input,.form .field>textarea,.form .field>select,.form .field .inline>input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .form .field textarea{resize:vertical}
 fieldset.field{border:0;padding:0;margin:0}fieldset.field>legend{padding:0;margin-bottom:6px}
@@ -1071,7 +1033,6 @@ dialog.pdfsplit:not([open]){display:none}
   .tabs a{padding:8px 6px;font-size:14px;gap:3px;min-height:42px;justify-content:center}
   .tabs .ic,.tabs [data-ic]{display:none}
   #bTabs a{flex:1 0 auto}
-  #bTabs .tlong{display:none}#bTabs .tshort{display:inline}
   #ikTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
   #ikTabs a{min-width:0;padding:5px 2px;font-size:clamp(12px,3.55vw,14px);border:0;margin:0;min-height:36px;border-radius:7px;white-space:normal;overflow-wrap:anywhere}
   #ikTabs a.on{background:var(--card);box-shadow:inset 0 -2px var(--accent-text)}
@@ -1193,15 +1154,11 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 <main>
   <div class="view" id="vSongs" data-mode="read">
     <aside class="slist" aria-label="Liedjes">
-      <div class="song-create">
-      <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map"><span data-ic="plus"></span> Liedje</button>
-      <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->
-      <span hidden>
+      <div class="song-create" role="group" aria-label="Liedje toevoegen">
       <button class="pri" id="sLookup" hidden data-tip="Begin met artiest en titel. Bekijk het voorbeeld voordat je iets bewaart."><span data-ic="search"></span> Liedje zoeken</button>
       <button id="sNew" data-tip="Begin met een leeg liedblad">Zelf schrijven</button>
       <button id="sImport" data-tip="Plak tekst of kies een tekst- of audiobestand">Importeren</button>
       <button id="sBulk" hidden data-tip="Een map of zip met ChordPro, OnSong, tekst en PDF’s in één keer naar de band"><span data-ic="upload"></span> Verhuizen naar Akkoord</button>
-      </span>
       </div>
       <input id="sFind" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off">
       <div class="row" id="sFilter"></div>
@@ -1231,7 +1188,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
       </div>
       <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>
       <div class="note" id="histNote" hidden></div>
-      <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Klik er een om een andere te kiezen; onder Bewerken → Grepen zie je ook de afwijkingen per sectie."></div>
       <div class="sbody">
         <div class="left">
