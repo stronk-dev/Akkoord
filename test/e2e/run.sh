@@ -64,6 +64,9 @@ node test/e2e/bands.mjs "$base" "$b1" "$b2" "$("$tmp/akkoord" invite -direct -da
 played1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Gespeeldband)"
 pws="$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Gespeeldband'")"
 node test/e2e/played.mjs "$base" "$played1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$pws")"
+# A song's Opnames panel in Liedjes (its own band; ws id looked up, not counted).
+sr1="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace Liedopnameband)"
+node test/e2e/songrecs.mjs "$base" "$sr1" "$("$tmp/akkoord" invite -direct -data "$tmp/db" -base-url "$base" -workspace-id "$(sqlite3 "$tmp/db" "SELECT id FROM workspaces WHERE name='Liedopnameband'")")"
 # Availability across bands (docs/BANDS.md §13): Sanne in De Wolven and De Kraaien.
 aw="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Wolven")"
 ak="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Kraaien")"
