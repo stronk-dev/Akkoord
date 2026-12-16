@@ -5,12 +5,12 @@
 // clock nudge in the editor. Everything the server sends is already filtered
 // to what this member may see; nothing here hides anything.
 
-import { api, app, bp, esc, toast, on, load, store, owner, clientId, nav, full, arm } from './core.ts';
+import { api, app, bp, esc, toast, actToast, on, load, store, owner, clientId, nav, full, arm } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
-import { nightKey, parseNight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
+import { nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
 
-export { nightKey };
+export { nightKey, isTonight };
 
 export interface MItem {
   id: number; night: { day: string; part?: string; event?: number }; uploader: number; uploaded_by: string;
@@ -167,7 +167,7 @@ function drawPage() {
 export function mountAlbumPage(root: ParentNode) { mountAlbums(root); void loadNights().then(drawPage) }
 
 // ---------- uploads ----------
-interface Up { file: File; key: string; name: string; id: number; sent: number; size: number; state: 'wait' | 'send' | 'done' | 'dup' | 'fail'; err: string; who: string }
+interface Up { file: File; key: string; name: string; id: number; sent: number; size: number; state: 'wait' | 'send' | 'done' | 'dup' | 'fail'; err: string; who: string; quick?: boolean }
 const ups: Up[] = [];
 let running = 0, panelOpen = true;
 const LS_PEND = 'akkoord.mup';
@@ -176,15 +176,41 @@ const pend = () => load<Pend[]>(LS_PEND, []);
 const setPend = (p: Pend[]) => store(LS_PEND, p.slice(-200));
 const ACCEPT = 'image/*,video/*,.heic,.heif,.mov,.mp4';
 
+// ---------- the quick Foto/video during a session ----------
+// Where you are during a session (today's planner event, the recording screen,
+// the night page tonight): one tap opens the camera (on a phone or iPad it
+// offers photo or video), the shot goes up through the same resumable upload
+// into the night's album, in your own tray. Then *Bekijk album* or *Nog een*.
+const SHOT_ACCEPT = 'image/*,video/*';
+/** The quick button for a night ('' for aanhang, who never add). label: show the text (else the icon only). */
+export function shotButton(key: string, label = true, cls = '') {
+  if (!full() || !parseNight(key)) return '';
+  return `<button type="button" class="sm mshot${cls ? ' ' + cls : ''}" data-m="shot" data-night="${esc(key)}" aria-label="Foto/video maken voor het album van vanavond" data-tip="Foto of video maken; hij komt in het album van vanavond (eerst alleen voor jou)">${icon('camera')}${label ? ' Foto/video' : ''}</button>`;
+}
+/** Open the camera for a night (a file picker where there is no camera app). */
+export function quickShot(key: string) {
+  if (!full()) return;
+  let inp = document.getElementById('mShot') as HTMLInputElement | null;
+  if (!inp) {
+    inp = Object.assign(document.createElement('input'), { type: 'file', id: 'mShot', accept: SHOT_ACCEPT, hidden: true });
+    inp.setAttribute('capture', 'environment');
+    inp.onchange = () => { const i = inp!; if (i.files?.length) addFiles([...i.files], i.dataset.night!, true); i.value = '' };
+    document.body.append(inp);
+  }
+  inp.dataset.night = key;
+  inp.multiple = !matchMedia('(pointer:coarse)').matches; // the camera takes one at a time; a picker may take several
+  inp.click();
+}
+
 /** Open the file picker for a night. */
 export function pickFiles(key: string) {
   const inp = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: ACCEPT });
   inp.onchange = () => { if (inp.files?.length) addFiles([...inp.files], key) };
   inp.click();
 }
-export function addFiles(files: File[], key: string) {
+export function addFiles(files: File[], key: string, quick = false) {
   if (!app.me || !full()) return; // aanhang looks, members add
-  for (const f of files) ups.push({ file: f, key, name: f.name, id: 0, sent: 0, size: f.size, state: 'wait', err: '', who: owner() });
+  for (const f of files) ups.push({ file: f, key, name: f.name, id: 0, sent: 0, size: f.size, state: 'wait', err: '', who: owner(), quick });
   panelOpen = true; drawPanel(); pumpAll();
 }
 function pumpAll() {
@@ -307,7 +333,15 @@ function finished() {
   const done = ups.filter(u => u.state === 'done').length, dup = ups.filter(u => u.state === 'dup').length, bad = ups.filter(u => u.state === 'fail').length;
   const keys = [...new Set(ups.map(u => u.key))];
   for (const k of keys) changed(k);
-  if (done) toast(`${done} ${done === 1 ? 'bestand staat' : 'bestanden staan'} in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band.`, 7000, 'nod');
+  const quick = ups.filter(u => u.quick && u.state === 'done');
+  if (quick.length) {
+    const k = quick[quick.length - 1].key, one = quick.length === 1, what = one ? (quick[0].file.type.startsWith('video/') ? 'Video' : 'Foto') : `${quick.length} foto's/video's`;
+    actToast(`${what} in je uploads van ${isTonight(k, new Date()) ? 'vanavond' : nightLabel(k)}. Alleen jij ziet ${one ? 'hem' : 'ze'} tot je deelt.`, [
+      { label: 'Bekijk album', icon: 'image', run: () => nav(`/opnames/album/${k}`) },
+      { label: 'Nog een', icon: 'camera', run: () => quickShot(k), cls: 'mshot-again' },
+    ], 12000, 'nod');
+    if (!bad) { ups.length = 0; drawPanel() } // the toast says it; the panel would cover it on a phone
+  } else if (done) toast(`${done} ${done === 1 ? 'bestand staat' : 'bestanden staan'} in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band.`, 7000, 'nod');
   else if (dup && !bad) toast('Die stonden er al.', 4000);
   if (!bad) setTimeout(() => { if (!ups.some(u => u.state === 'wait' || u.state === 'send')) { ups.length = 0; drawPanel() } }, 4000);
 }
@@ -498,6 +532,7 @@ function onClick(e: MouseEvent) {
   const m = b.dataset.m!, { key, a } = albumOf(b);
   switch (m) {
     case 'add': e.preventDefault(); e.stopPropagation(); pickFiles(b.dataset.night ?? key); break;
+    case 'shot': e.preventDefault(); e.stopPropagation(); quickShot(b.dataset.night ?? key); break;
     case 'go': e.preventDefault(); e.stopPropagation(); nav(b.dataset.href!); break;
     case 'open': {
       if (!a) break;
@@ -575,6 +610,7 @@ const MEDIA_CSS = `
 .mchip{display:inline-flex;gap:4px;align-items:center;vertical-align:middle}
 .mchip-c{gap:4px;padding-left:3px}.mchip-c .ic{width:14px;height:14px}.mchip-c img{width:30px;height:22px;object-fit:cover;border-radius:4px;display:block}
 .rl-cover img{width:100%;height:100%;object-fit:cover;display:block}.rl-cover:has(img){background:var(--card)}
+.mshot .ic{width:16px;height:16px}
 .mchip-add{min-height:26px;padding:0 6px;gap:1px}.mchip-add .ic{width:15px;height:15px}.mchip-add b{font-size:12px}
 .cvmedia{display:grid;grid-template-columns:repeat(4,minmax(0,64px));gap:4px;margin:6px 0 2px;position:relative;width:max-content;max-width:100%}
 .cvmedia img{width:64px;height:48px;object-fit:cover;border-radius:6px;display:block}

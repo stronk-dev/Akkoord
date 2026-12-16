@@ -12,6 +12,17 @@ export function parseNight(key: string): { day: string; part: string; event: num
   return m ? { day: m[1], part: m[2], event: +m[3] } : null;
 }
 
+/** The day a session belongs to at this moment (local time): until 04:00 it is still the evening before. */
+export function sessionDay(now: Date): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getHours() < 4 ? 1 : 0), 12);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+/** A night that is happening now: its day is today's session day, or the calendar day after midnight (the quick *Foto/video* action shows there). */
+export function isTonight(key: string, now: Date) {
+  const d = parseNight(key)?.day;
+  return !!d && (d === sessionDay(now) || d === sessionDay(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12)));
+}
+
 /** "2026:12:12 21:40:00" (+ "+01:00") to unix ms; local time when there is no offset. */
 export function exifTime(dto: string, offset = ''): number {
   const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(dto);

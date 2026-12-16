@@ -25,6 +25,7 @@ import { directorySettings } from './talkview.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
+import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 import { showPot } from './pot.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
@@ -193,13 +194,19 @@ function header(me: NonNullable<typeof app.me>) {
     </nav>`;
 }
 
+/** The logo and its buttons in the edit form (redrawn alone after an upload: the bio being typed stays). */
+function logoRow(b: Band) {
+  return `<div class="row blogorow">${bandLogo(b, 64)}<span class="blogobtns"><button type="button" class="sm" data-b="logo">${icon('upload')} ${b.logo ? 'Ander logo of foto' : 'Logo of foto kiezen'}</button>
+        ${takeButton('data-b="takelogo" data-tip="Met de camera van dit apparaat, bijvoorbeeld een bandfoto"')}
+        ${b.logo ? '<button type="button" class="sm" data-b="rmlogo">Weghalen</button>' : ''}</span><input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bLogoCam', 'environment')}</div>`;
+}
+
 function profilePane(me: NonNullable<typeof app.me>) {
   const b = band;
   return `${editing && b ? `<form id="bEdit" class="accountBox">
       <b>Bandprofiel bewerken</b>
-      <div class="row">${bandLogo(b, 64)}<button type="button" class="sm" data-b="logo">${icon('upload')} ${b.logo ? 'Ander logo of foto' : 'Logo of foto kiezen'}</button>
-        ${b.logo ? '<button type="button" class="sm" data-b="rmlogo">Weghalen</button>' : ''}<input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden></div>
-      <p class="small">PNG, JPEG of WebP; wordt vierkant verkleind. Zonder logo tonen we de beginletters van de band.</p>
+      ${logoRow(b)}
+      <p class="small">PNG, JPEG of WebP, of een foto met de camera; wordt vierkant verkleind. Zonder logo tonen we de beginletters van de band.</p>
       <label class="small" for="bBio">Over de band</label>
       <textarea id="bBio" maxlength="600" rows="4" placeholder="Wie zijn jullie, wat spelen jullie, waar?">${esc(draftBio ?? b.bio)}</textarea>
       <!-- directory branch: Plaats, Stijl, "vindbaar in de bandgids" go here -->
@@ -377,6 +384,7 @@ export function initBand() {
     if (a === 'stats') { goStats(); return }
     if (a === 'edit' || a === 'noedit') { editing = a === 'edit'; draw(); if (editing) $('bBio')?.focus(); return }
     if (a === 'logo') { $<HTMLInputElement>('bLogoFile').click(); return }
+    if (a === 'takelogo') { takePhoto({ input: $<HTMLInputElement>('bLogoCam'), facing: 'environment', title: 'Bandfoto maken', done: saveLogo, pick: () => $<HTMLInputElement>('bLogoFile').click() }); return }
     if (a === 'rmlogo') {
       const r = await api('DELETE', '/api/band/logo');
       if (!r.ok) { toast('Weghalen lukte niet.', 5000, 'shake'); return }
@@ -401,16 +409,20 @@ export function initBand() {
       return;
     }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
-    if (t.id === 'bLogoFile') {
+    if (t.id === 'bLogoFile' || t.id === 'bLogoCam') {
       const f = t.files?.[0]; t.value = '';
-      if (!f) return;
-      const j = await uploadPicture(f, '/api/band/logo');
-      if (!j) return;
-      if (band) band = { ...band, logo: j.logo };
-      draw(); emit('band');
-      toast('Logo opgeslagen.', 3000, 'nod');
+      if (f) await saveLogo(f);
     }
   });
+  async function saveLogo(f: File) {
+    const j = await uploadPicture(f, '/api/band/logo');
+    if (!j) return;
+    if (band) band = { ...band, logo: j.logo };
+    draw(); emit('band');
+    const row = document.querySelector('#bEdit .blogorow');
+    if (row && band) row.outerHTML = logoRow(band);
+    toast('Logo opgeslagen.', 3000, 'nod');
+  }
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });
   on('band', () => { if (open()) lineupPane() });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });

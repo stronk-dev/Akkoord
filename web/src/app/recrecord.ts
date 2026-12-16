@@ -9,7 +9,7 @@
 
 import { esc, api, toast, clientId, here } from './core.ts';
 import { icon } from './icons.ts';
-import { setClock } from './media.ts';
+import { setClock, shotButton } from './media.ts';
 import { setDoing } from './live.ts';
 import { Analyzer, Resampler, type Analysis } from '../music/segment.ts';
 
@@ -209,15 +209,15 @@ function draw() {
   if (!el) host.redraw();
 }
 
-/** The panel for an unfinished recording made in the browser, or '' when it is not one. */
-export function recorderHtml(id: number): string {
+/** The panel for an unfinished recording made in the browser, or '' when it is not one. night: its night's key, for *Foto/video*. */
+export function recorderHtml(id: number, night = ''): string {
   if (live?.id === id) {
     return `<div class="rform rrec"><h2>${icon('rec')} Opnemen</h2>
       <b class="rrect rtime" id="rRecT">${clock((performance.now() - live.started) / 1000)}</b>
       <div class="rlvl" aria-hidden="true"><i id="rRecLvl"></i><span id="rRecPk"></span></div>
       <p class="small" id="rRecInfo">${esc(live.err || `${mb(live.bytes)} opgenomen · ${mb(live.sent)} op de server`)}</p>
       <p class="small">Laat deze pagina open; het scherm blijft aan. Gaat de verbinding weg, dan bewaart dit apparaat alles en gaat het later mee. Het formaat is ${esc(live.mime.split(';')[0] || 'het standaardformaat van de browser')}.</p>
-      <div class="row"><button class="pri" data-a="recstop"${live.stopping ? ' disabled' : ''}>${icon('stop')} ${live.stopping ? 'Afronden…' : 'Stoppen'}</button></div></div>`;
+      <div class="row"><button class="pri" data-a="recstop"${live.stopping ? ' disabled' : ''}>${icon('stop')} ${live.stopping ? 'Afronden…' : 'Stoppen'}</button>${night ? shotButton(night) : ''}</div></div>`;
   }
   if (leftovers.has(id)) {
     return `<div class="rform"><h2>${icon('rec')} Opname afmaken</h2>

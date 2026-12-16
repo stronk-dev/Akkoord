@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nightKey, parseNight, exifTime, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose } from './mediapure.ts';
+import { nightKey, parseNight, sessionDay, isTonight, exifTime, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose } from './mediapure.ts';
 
 test('night keys round-trip and match the server (store.NightKey)', () => {
   assert.equal(nightKey('2026-12-12'), 'n2026-12-12__0');
@@ -9,6 +9,18 @@ test('night keys round-trip and match the server (store.NightKey)', () => {
   assert.deepEqual(parseNight('n2026-12-12__0'), { day: '2026-12-12', part: '', event: 0 });
   assert.equal(parseNight('2026-12-12_avond'), null);
   assert.equal(parseNight('n2026-12-12_nacht_0'), null);
+});
+
+test('tonight: the session day runs until 04:00 the next morning', () => {
+  assert.equal(sessionDay(new Date(2026, 11, 16, 20, 15)), '2026-12-16');
+  assert.equal(sessionDay(new Date(2026, 11, 17, 1, 30)), '2026-12-16');
+  assert.equal(sessionDay(new Date(2026, 11, 17, 4, 0)), '2026-12-17');
+  assert.equal(sessionDay(new Date(2027, 0, 1, 2, 0)), '2026-12-31');
+  assert.equal(isTonight('n2026-12-16_avond_7', new Date(2026, 11, 17, 0, 10)), true);
+  assert.equal(isTonight('n2026-12-17__0', new Date(2026, 11, 17, 0, 10)), true); // a recording dated by the calendar after midnight
+  assert.equal(isTonight('n2026-12-16_avond_7', new Date(2026, 11, 17, 9, 0)), false);
+  assert.equal(isTonight('n2026-12-15_avond_7', new Date(2026, 11, 16, 20, 0)), false);
+  assert.equal(isTonight('', new Date()), false);
 });
 
 test('EXIF time with and without an offset', () => {

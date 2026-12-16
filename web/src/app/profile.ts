@@ -6,6 +6,7 @@ import { $, esc, api, app, emit, toast, clientId, mascot, nav } from './core.ts'
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
+import { takePhoto, captureInput, takeButton } from './camera.ts';
 
 export const SIDE = 256; // stored picture size (px, square)
 export const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -55,9 +56,10 @@ function fillRoles(me: MeT) {
 function head(me: MeT) {
   return `<div class="prhead">${avatar(me, 96, 'prav')}<div class="row">
       <button class="sm" data-p="pick">${icon('upload')} ${me.avatar ? 'Andere foto' : 'Foto kiezen'}</button>
+      ${takeButton('data-p="take" data-tip="Met de camera van dit apparaat"')}
       ${me.avatar ? `<button class="sm" data-p="rmav" data-tip="Terug naar je initialen">Foto weghalen</button>` : ''}
-      <input type="file" id="prFile" accept="${TYPES.join(',')}" hidden></div>
-      <p class="small">PNG, JPEG of WebP. Wordt vierkant verkleind tot ${SIDE}×${SIDE} voor het verstuurd wordt. Zonder foto tonen we je initialen.</p></div>`;
+      <input type="file" id="prFile" accept="${TYPES.join(',')}" hidden>${captureInput('prCam', 'user')}</div>
+      <p class="small">PNG, JPEG of WebP, of een foto met de camera. Wordt vierkant verkleind tot ${SIDE}×${SIDE} voor het verstuurd wordt. Zonder foto tonen we je initialen.</p></div>`;
 }
 
 async function saveRoles(next: string[]) {
@@ -116,6 +118,7 @@ async function click(e: MouseEvent) {
   if (role) { const mine = roles(); saveRoles(mine.includes(role) ? mine.filter(r => r !== role) : [...mine, role]); return }
   const a = t.closest<HTMLElement>('[data-p]')?.dataset.p;
   if (a === 'pick') $<HTMLInputElement>('prFile').click();
+  if (a === 'take') takePhoto({ input: $<HTMLInputElement>('prCam'), facing: 'user', title: 'Foto maken', done: upload, pick: () => $<HTMLInputElement>('prFile').click() });
   if (a === 'rmav' && app.me) {
     const r = await api('DELETE', `/api/members/${app.me.id}/avatar`);
     if (!r.ok) { toast('Weghalen lukte niet.', 5000, 'shake'); return }
@@ -127,7 +130,7 @@ async function click(e: MouseEvent) {
 
 async function change(e: Event) {
   const t = e.target as HTMLInputElement;
-  if (t.id === 'prFile') { const f = t.files?.[0]; t.value = ''; if (f) await upload(f); return }
+  if (t.id === 'prFile' || t.id === 'prCam') { const f = t.files?.[0]; t.value = ''; if (f) await upload(f); return }
   if (t.id === 'prName') {
     const r = await api('PATCH', '/api/me', { name: t.value });
     if (r.ok) { app.me = { ...app.me!, ...r.j }; emit('me'); toast('Naam opgeslagen.') } else toast('Naam opslaan lukte niet.');

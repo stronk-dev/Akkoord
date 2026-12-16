@@ -15,6 +15,7 @@ import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { markPlayed, goStats } from './played.ts';
 import { dayRecordings, markRecordingDays } from './recordings.ts';
+import { shotButton, nightKey, isTonight } from './media.ts';
 import { agendaSlot, fillAgendaSlots } from './repetitie.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
@@ -301,6 +302,7 @@ function drawDay() {
     <div class="row"><span class="small" data-tip="Zet middag en avond in één keer">Hele dag</span>
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
     ${PARTS.map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
+  b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
   dayRecordings($('plRecs'), d);
   fillAgendaSlots(b);
   fillCosts(b);
@@ -310,6 +312,14 @@ function drawDay() {
     if (matchMedia('(pointer:coarse)').matches) form?.scrollIntoView({ block: 'nearest' });
     else form?.querySelector<HTMLElement>('[name=place]')?.focus();
   }
+}
+/** Tonight's rehearsal or gig, on top of its day: the quick Foto/video into its night's album (lid and invaller). */
+function nowHtml(d: string) {
+  const evs = eventsOf(d).filter(e => e.state !== 'geschrapt' && isTonight(nightKey(e.day, e.part, e.id), new Date()));
+  return evs.map(e => {
+    const btn = shotButton(nightKey(e.day, e.part, e.id), true, 'pri');
+    return btn ? `<div class="plnow ev-${e.kind}" data-ev="${e.id}"><span class="grow"><b>${KIND_NL[e.kind]}${e.start ? ' ' + esc(e.start) : ''}</b> <span class="small">${e.part === 'middag' ? 'vanmiddag' : 'vanavond'}${e.place ? ' · ' + esc(e.place) : ''}</span></span>${btn}</div>` : '';
+  }).join('');
 }
 function openDayPanel(d: string) {
   const caption = matchMedia('(max-width:420px)').matches ? fmtDay(d,{ weekday:'short', day:'numeric', month:'short', year:'numeric' }) : fmtDay(d);

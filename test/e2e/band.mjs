@@ -3,6 +3,22 @@
 // CHROME=/path/to/chromium overrides the browser.
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1] = process.argv.slice(2);
+// SHOTS=dir: screenshots of the camera parts at phone, iPad portrait/landscape and desktop widths.
+const SHOTS = process.env.SHOTS;
+const SIZES = [[390, 844, 'phone'], [820, 1180, 'ipad'], [1180, 820, 'ipad-land'], [1400, 900, 'desktop']];
+async function shots(P, name, before = async () => {}) {
+  if (!SHOTS) return;
+  for (const [w, h, n] of SIZES) { await P.size(w, h); await before(); await sleep(250); await P.shot(`${SHOTS}/${name}-${n}.png`) }
+  await P.size(1400, 900);
+}
+// Foto maken: a webcam window on a laptop (Chromium's fake camera, cdp.mjs flags); the capture input on touch.
+const PICK_SPY = `window.__clicked=[];window.__click??=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){window.__clicked.push(this.id)}`;
+const PICK_REAL = `HTMLInputElement.prototype.click=window.__click`;
+const TOUCH = `window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(pointer:coarse)'?{matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q)`;
+const NO_TOUCH = `window.matchMedia=window.__mm`;
+const CAM_OPEN = `const d=document.getElementById('camDlg');return d?.open&&!d.querySelector('[data-c=snap]').disabled&&d.querySelector('video').videoWidth>0&&(window.__cam=d.querySelector('video').srcObject)&&true`;
+const CAM_SHOT = `const d=document.getElementById('camDlg');return !d.querySelector('canvas').hidden&&d.querySelector('video').hidden&&!d.querySelector('[data-c=again]').hidden&&!d.querySelector('[data-c=use]').hidden&&d.querySelector('[data-c=snap]').hidden`;
+const CAM_GONE = `return !document.getElementById('camDlg')&&window.__cam.getTracks().length>0&&window.__cam.getTracks().every(t=>t.readyState==='ended')`;
 const page = () => newPage(BASE);
 const selectSet = (p, re) => p.ev(`const o=[...document.querySelectorAll('#gSets option')].find(o=>${re}.test(o.textContent)&&!o.textContent.includes('alleen hier'));const s=document.getElementById('gSets');s.value=o.value;s.dispatchEvent(new Event('change'))`);
 
@@ -185,6 +201,51 @@ try {
     const i=document.getElementById('prFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`const i=document.querySelector('#whoBtn img.av');return i&&i.complete&&i.naturalWidth===256&&document.querySelector('#ikProfile img.prav')`), 'avatar: upload shows an <img> (256 px)',
     await A.ev(`return document.getElementById('who').innerHTML.slice(0,300)`));
+  // Foto maken next to Foto kiezen: the front camera for a member picture.
+  check(await A.ev(`const b=document.querySelector('#ikProfile [data-p=take]'),i=document.getElementById('prCam');return b?.textContent.trim()==='Foto maken'&&b.previousElementSibling?.dataset.p==='pick'&&i?.getAttribute('capture')==='user'&&i.accept==='image/*'&&i.hidden`),
+    'camera: Foto maken next to Foto kiezen, with a front-camera capture input', await A.ev(`return document.querySelector('#ikProfile .prhead')?.innerHTML.slice(0,600)`));
+  await A.send('Page.bringToFront');
+  const av0 = await A.ev(`return (await (await fetch('/api/me')).json()).avatar`);
+  await A.click('#ikProfile [data-p=take]');
+  check(await A.until(CAM_OPEN, 10000), 'camera (desktop): a webcam window with the live camera', await A.ev(`return document.getElementById('camDlg')?.textContent`));
+  check(await A.ev(`return document.querySelector('#camDlg .camv').classList.contains('mirror')&&document.querySelector('#camDlg h2').textContent.includes('Foto maken')`), 'camera: the front camera is shown mirrored');
+  await shots(A, 'camera-webcam');
+  await A.click('#camDlg [data-c=snap]');
+  check(await A.until(CAM_SHOT), 'camera: a frame taken, with Opnieuw and Gebruiken');
+  await shots(A, 'camera-taken');
+  await A.click('#camDlg [data-c=again]');
+  check(await A.until(`const d=document.getElementById('camDlg');return !d.querySelector('video').hidden&&d.querySelector('canvas').hidden&&!d.querySelector('[data-c=snap]').hidden&&d.querySelector('[data-c=use]').hidden`), 'camera: Opnieuw goes back to the camera');
+  await A.click('#camDlg [data-c=snap]');
+  await A.until(CAM_SHOT);
+  await A.click('#camDlg [data-c=use]');
+  check(await A.until(CAM_GONE), 'camera: Gebruiken closes the window and the camera stops');
+  check(await A.until(`const a=(await (await fetch('/api/me')).json()).avatar;return a>0&&a!==${av0}&&document.querySelector('#whoBtn img.av')?.naturalWidth===256`, 8000), 'camera: the frame becomes the picture (same square shrink and upload)');
+  // Cancel stops the camera too.
+  await A.click('#ikProfile [data-p=take]');
+  await A.until(CAM_OPEN, 10000);
+  await A.click('#camDlg [data-c=cancel]');
+  check(await A.until(CAM_GONE), 'camera: Annuleren closes and stops the camera');
+  // No permission: a short message, and Foto kiezen still works.
+  await A.ev(`window.__gum=navigator.mediaDevices.getUserMedia;navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('denied','NotAllowedError'))`);
+  await A.click('#ikProfile [data-p=take]');
+  check(await A.until(`const d=document.getElementById('camDlg');return d?.open&&d.querySelector('.camerr').textContent.includes('Geen toegang tot de camera')&&!d.querySelector('[data-c=pick]').hidden&&d.querySelector('[data-c=snap]').hidden&&d.querySelector('.camv').hidden`),
+    'camera denied: a short Dutch message and Foto kiezen', await A.ev(`return document.getElementById('camDlg')?.textContent`));
+  await shots(A, 'camera-denied');
+  await A.ev(PICK_SPY);
+  await A.click('#camDlg [data-c=pick]');
+  check(await A.until(`return !document.getElementById('camDlg')&&window.__clicked.includes('prFile')`), 'camera denied: Foto kiezen opens the ordinary file picker');
+  await A.ev(`navigator.mediaDevices.getUserMedia=window.__gum`);
+  // Phone or iPad: the camera app through the capture input, no webcam window.
+  await A.ev(TOUCH); await A.ev(PICK_SPY);
+  await A.click('#ikProfile [data-p=take]');
+  check(await A.until(`return window.__clicked.join()==='prCam'`) && !(await A.ev(`return !!document.getElementById('camDlg')`)), 'camera (touch): Foto maken opens the capture input, not the webcam window');
+  const av1 = await A.ev(`return (await (await fetch('/api/me')).json()).avatar`);
+  await A.ev(`const c=document.createElement('canvas');c.width=480;c.height=640;const g=c.getContext('2d');g.fillStyle='#2f9e44';g.fillRect(0,0,480,640);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));const dt=new DataTransfer();dt.items.add(new File([b],'image.jpg',{type:'image/jpeg'}));
+    const i=document.getElementById('prCam');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`const a=(await (await fetch('/api/me')).json()).avatar;return a>0&&a!==${av1}`, 8000), 'camera (touch): the photo from the camera app becomes the picture');
+  await A.ev(NO_TOUCH); await A.ev(PICK_REAL);
+  await shots(A, 'camera-profile');
   await A.go('/planner/' + day.slice(0, 7));
   check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
@@ -347,6 +408,17 @@ try {
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'logo.png',{type:'image/png'}));
     const i=document.getElementById('bLogoFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`const i=document.querySelector('.bhead img.blogo');return i&&i.complete&&i.naturalWidth===256`), 'band profile: logo uploaded (256 px)');
+  // Foto maken for the band logo: the back camera on a phone, the webcam window here.
+  check(await A.ev(`const b=document.querySelector('#bEdit [data-b=takelogo]'),i=document.getElementById('bLogoCam');return b?.textContent.trim()==='Foto maken'&&i?.getAttribute('capture')==='environment'&&i.accept==='image/*'`), 'camera: Foto maken for the band logo, with a back-camera capture input');
+  await shots(A, 'camera-bandlogo');
+  const logo0 = await A.ev(`return (await (await fetch('/api/band')).json()).logo`);
+  await A.click('#bEdit [data-b=takelogo]');
+  check(await A.until(CAM_OPEN, 10000) && await A.ev(`return document.querySelector('#camDlg h2').textContent.includes('Bandfoto maken')&&!document.querySelector('#camDlg .camv').classList.contains('mirror')`), 'camera: the band photo window (not mirrored)');
+  await A.click('#camDlg [data-c=snap]');
+  await A.until(CAM_SHOT);
+  await A.click('#camDlg [data-c=use]');
+  check(await A.until(CAM_GONE), 'camera: the band photo window closes and the camera stops');
+  check(await A.until(`const l=(await (await fetch('/api/band')).json()).logo;return l>0&&l!==${logo0}`, 8000), 'camera: the frame becomes the band logo');
   await A.ev(`document.getElementById('bEdit').requestSubmit()`);
   check(await A.until(`return document.querySelector('.bhead .bbio')?.textContent==='Wij spelen op vrijdag.\\nVooral eigen werk.'&&!document.getElementById('bEdit')`), 'band profile: bio saved',
     await A.ev(`return document.querySelector('.bhead')?.textContent`));
