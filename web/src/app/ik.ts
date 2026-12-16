@@ -30,6 +30,7 @@ import { showWbw } from './wbw.ts';
 import { reportProblem } from './datarights.ts';
 import { notifyHtml, wireNotify } from './notify.ts';
 import { hasNews } from './about.ts';
+import { registerPlaces } from './places.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
@@ -171,6 +172,10 @@ function offlineHtml() {
 }
 
 export function initIk() {
+  registerPlaces(SETTINGS.flatMap(([section, fields]) => fields.map(([k, label, opts, hint]) => ({
+    title: label, where: `Ik → Instellingen → ${section}`, href: '/ik/instellingen', at: `#ikSettings [data-field="${k}"]`,
+    words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
+  }))));
   initProfile();
   initAccount();
   initPrivacy(() => active() && tab === 'privacy');

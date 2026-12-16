@@ -7,13 +7,14 @@
 import { $, esc, api, app, on } from './core.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
+import { placeHits, land, type Place } from './places.ts';
 
-interface Hit { kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
+interface Hit { place?: Place; kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
 interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
 
 const HEAD: Record<string, [string, string]> = {
   song: ['Liedjes', 'note'], setlist: ['Setlijsten', 'list'], event: ['Afspraken', 'calendar'],
-  recording: ['Opnames', 'listen'], conv: ['Overleg', 'chat'], collectie: ['Collecties', 'chords'],
+  recording: ['Opnames', 'listen'], conv: ['Overleg', 'chat'], collectie: ['Collecties', 'chords'], place: ['Pagina\'s en instellingen', 'sliders'],
 };
 
 const CSS = `
@@ -27,6 +28,7 @@ const CSS = `
 #srch .srin .ic{width:20px;height:20px;color:var(--mut);flex:none}
 #srch .srin input{flex:1;min-width:0;border:0;background:none;font-size:17px;outline:none;padding:0}
 #srch .srin kbd{font:inherit;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.plflash{animation:plflash 2s ease-out}@keyframes plflash{0%,40%{box-shadow:0 0 0 3px var(--acc);border-radius:10px}100%{box-shadow:0 0 0 3px transparent}}
 #srch .srlist{overflow:auto;padding:6px}
 #srch h3{margin:10px 8px 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
 #srch .sropt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;background:none;border-radius:9px;padding:7px 8px;min-height:0;white-space:normal;font-weight:400;color:inherit;text-decoration:none}
@@ -55,23 +57,28 @@ export function closeSearch() {
   back?.focus?.();
 }
 
-function go(path: string) {
+function go(path: string, place?: Place) {
   closeSearch();
-  history.pushState(null, '', path);
+  const [route, hash] = path.split('#');
+  history.pushState(null, '', route + (hash ? '#' + hash : ''));
   dispatchEvent(new PopStateEvent('popstate'));
+  if (place) land(place);
 }
 
 async function run() {
   const q = inp.value.trim(), me = ++seq;
   if (q.length < 2) { draw(null); return }
+  const places = placeHits(q).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
+  if (places.length) draw({ q, groups: [{ kind: 'place', hits: places }] }); // at once, before the server answers
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
   if (me !== seq || el.hidden) return; // a newer query or closed meanwhile
-  draw(r.ok ? r.j : { q, groups: [] }, !r.ok);
+  const groups = [...(places.length ? [{ kind: 'place', hits: places }] : []), ...(r.ok ? r.j.groups : [])];
+  draw({ q, groups }, !r.ok && !places.length);
 }
 
 function draw(res: Res | null, failed = false) {
   hits = []; sel = 0;
-  if (!res) { list.innerHTML = '<p class="srnote small">Zoek in liedjes (ook de tekst), setlijsten, afspraken, opnames (markeringen en opmerkingen), Overleg en collecties.</p>'; return }
+  if (!res) { list.innerHTML = '<p class="srnote small">Zoek in liedjes (ook de tekst), setlijsten, afspraken, opnames (markeringen en opmerkingen), Overleg en collecties, en in pagina’s en instellingen (bv. <i>pedaal</i>).</p>'; return }
   if (failed) { list.innerHTML = '<p class="srnote small">Zoeken lukte niet. Probeer het opnieuw.</p>'; return }
   if (!res.groups.length) { list.innerHTML = `<p class="srnote small">Niets gevonden voor “${esc(res.q)}”.</p>`; return }
   list.innerHTML = res.groups.map(g => {
@@ -117,13 +124,13 @@ export function initSearch() {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSearch() }
     else if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
-    else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); go(hits[sel].href) }
+    else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); go(hits[sel].href, hits[sel].place) }
   });
   list.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-i]');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault(); e.stopPropagation();
-    go(hits[+a.dataset.i!].href);
+    go(hits[+a.dataset.i!].href, hits[+a.dataset.i!].place);
   });
   list.addEventListener('mousemove', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
@@ -139,3 +146,4 @@ export function initSearch() {
     }
   }, true);
 }
+
