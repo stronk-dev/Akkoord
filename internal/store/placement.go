@@ -148,6 +148,14 @@ func (s *Store) MissingLocal(ctx context.Context, id int64, key string) error {
 	return err
 }
 
+// MissingRemote invalidates only the dual copy that returned a confirmed
+// not-found. A late response cannot demote a replacement's fresh key, or
+// disable reads from a sole remote copy after an operator restores it.
+func (s *Store) MissingRemote(ctx context.Context, id int64, key string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE recording_copies SET s3_ok=0 WHERE recording_id=? AND object_key=? AND local_ok=1 AND s3_ok=1`, id, key)
+	return err
+}
+
 type Retired struct {
 	Key, Digest, Ext string
 	ID, Size         int64

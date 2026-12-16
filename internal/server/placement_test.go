@@ -25,7 +25,7 @@ func TestStoragePlacement(t *testing.T) {
 	ctx := t.Context()
 	var objects sync.Map
 	var corrupt, down atomic.Bool
-	var requests, ranges atomic.Int32
+	var requests, ranges, puts atomic.Int32
 	const prefix = "/private/akkoord/originals/"
 	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -55,6 +55,7 @@ func TestStoragePlacement(t *testing.T) {
 		}
 		switch r.Method {
 		case "PUT":
+			puts.Add(1)
 			data, _ := io.ReadAll(r.Body)
 			if fmt.Sprintf("%x", sha256.Sum256(data)) != r.Header.Get("X-Amz-Content-Sha256") {
 				t.Error("wrong payload hash")
@@ -155,16 +156,19 @@ func TestStoragePlacement(t *testing.T) {
 	corrupt.Store(true)
 	policy(ws, "")
 	// First attempt fails SHA verification, no retirement even for S3 only.
-	failed := false
-	for until := time.Now().Add(3 * time.Second); time.Now().Before(until); {
-		var n int
-		if conn.QueryRow("SELECT failures FROM jobs WHERE kind='storage'").Scan(&n) == nil && n > 0 {
-			failed = true
-			break
+	awaitFailure := func() {
+		t.Helper()
+		for until := time.Now().Add(3 * time.Second); time.Now().Before(until); {
+			var n int
+			if conn.QueryRow("SELECT failures FROM jobs WHERE kind='storage' AND recording_id=?", rec.ID).Scan(&n) == nil && n > 0 {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
-		time.Sleep(10 * time.Millisecond)
+		t.Fatal("expected a failed storage attempt")
 	}
-	if !failed || p().Remote || p().Key == "" {
+	awaitFailure()
+	if p().Remote || p().Key == "" {
 		t.Fatal("corrupt copy advertised")
 	}
 	read()
@@ -197,7 +201,48 @@ func TestStoragePlacement(t *testing.T) {
 	down.Store(true)
 	read()
 	down.Store(false)
+	if !p().Remote {
+		t.Fatal("outage marked the remote copy missing")
+	}
+
+	// A confirmed 404 must invalidate the remote report. Keep the requested
+	// range intact but damage the tail, so only a full digest catches it.
+	objects.Delete(old.Key)
+	bad := bytes.Clone(data)
+	bad[len(bad)-1] ^= 1
+	if err := os.WriteFile(file, bad, 0600); err != nil {
+		t.Fatal(err)
+	}
+	beforeRepair := puts.Load()
+	read()
+	var report store.PlacementReport
+	want(t, a.do("GET", admin, nil, &report), 200)
+	if p().Remote || len(report.Bands) != 1 || report.Bands[0].Remote != 0 {
+		t.Fatal("missing remote still advertised after local fallback")
+	}
+	awaitFailure()
+	if puts.Load() != beforeRepair {
+		t.Fatal("uploaded corrupt local bytes")
+	}
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	await("done")
+	if b, ok := objects.Load(old.Key); !ok || !bytes.Equal(b.([]byte), data) || !p().Remote || !p().Local {
+		t.Fatal("remote copy not repaired and verified on retry")
+	}
+	want(t, a.do("GET", admin, nil, &report), 200)
+	if len(report.Bands) != 1 || report.Bands[0].Remote != 1 {
+		t.Fatal("verified repair missing in admin report")
+	}
+
+	// A policy move can also be the first to observe a missing object.
+	objects.Delete(old.Key)
 	policy(ws, "s3")
+	awaitFailure()
+	if b, err := os.ReadFile(file); err != nil || !bytes.Equal(b, data) || p().Remote {
+		t.Fatal("missing backup not flagged before local retirement")
+	}
 	await("done")
 	if _, err := os.Stat(file); !os.IsNotExist(err) || p().Local || !p().Remote {
 		t.Fatal("local placement not retired")
@@ -207,6 +252,12 @@ func TestStoragePlacement(t *testing.T) {
 	if code != 404 || requests.Load() != before {
 		t.Fatal("private recording leaked")
 	}
+	// No fallback exists for this generation. An operator restore must
+	// make the same key readable again without a database edit.
+	objects.Delete(old.Key)
+	code, _, _ = a.raw("GET", path+"/audio", nil, nil)
+	want(t, code, 404)
+	objects.Store(old.Key, data)
 	read()
 	tmp, err := s.stage(ctx, p(), rec.Size)
 	if err != nil {
@@ -256,11 +307,16 @@ func TestStoragePlacement(t *testing.T) {
 	if _, ok := objects.Load(old.Key); ok {
 		t.Fatal("old policy kept object")
 	}
-	policy(ws, "")
+	policy(ws, "s3+local")
 	await("done")
 	if p().Key == old.Key {
 		t.Fatal("generation reused")
 	}
+	if err := st.MissingRemote(ctx, rec.ID, old.Key); err != nil || !p().Remote {
+		t.Fatal("late 404 invalidated the new remote generation")
+	}
+	policy(ws, "")
+	await("done")
 	want(t, a.do("DELETE", path, nil, nil), 204)
 	s.cleanRetired(ctx)
 	if keys, err := remote.List(ctx); err != nil || len(keys) != 0 {

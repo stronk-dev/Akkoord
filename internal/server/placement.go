@@ -137,7 +137,11 @@ func (s *server) original(ctx context.Context, id int64, ext string) (io.ReadSee
 	}
 	f, err := s.remote.Get(ctx, p.Key)
 	if err != nil && p.Local && !preferLocal {
-		return local()
+		fallback, localErr := local()
+		if localErr == nil && errors.Is(err, os.ErrNotExist) && s.st.MissingRemote(ctx, id, p.Key) == nil {
+			s.jobs.place(id)
+		}
+		return fallback, localErr
 	}
 	return f, err
 }
@@ -219,7 +223,14 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 		return nil
 	}
 	l, key := s.localStore(), localKey(rec.ID, rec.Ext)
-	sum, err := checksum(ctx, l, key, rec.Size)
+	// Hash and upload the same open file. A take replacement can atomically
+	// swap the path between verification and the PUT for this generation.
+	f, err := l.Get(ctx, key)
+	var sum string
+	if err == nil {
+		defer f.Close()
+		sum, err = digest(f, rec.Size)
+	}
 	if err != nil || p.Digest != "" && sum != p.Digest {
 		// Missing/corrupt local data can never overwrite the backup.
 		if !p.Remote {
@@ -252,17 +263,22 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 		}
 	}
 	if !p.Remote {
-		f, err := l.Get(ctx, key)
-		if err != nil {
+		if _, err = f.Seek(0, io.SeekStart); err != nil {
 			return err
 		}
-		defer f.Close()
 		if err = s.remote.Put(ctx, p.Key, f, rec.Size, p.Digest); err != nil {
 			return err
 		}
 	}
 	remoteSum, err := checksum(ctx, s.remote, p.Key, rec.Size)
 	if err != nil {
+		// A move from dual to S3-only can discover a lost backup before
+		// playback does. Keep the local file and let this job retry the PUT.
+		if p.Remote && errors.Is(err, os.ErrNotExist) {
+			if e := s.st.MissingRemote(ctx, rec.ID, p.Key); e != nil {
+				return e
+			}
+		}
 		return err
 	}
 	if remoteSum != p.Digest {
