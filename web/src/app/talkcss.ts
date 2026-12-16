@@ -63,7 +63,7 @@ const CSS = `
 .tkvote button{display:inline-flex;gap:6px;align-items:center;min-width:140px;justify-content:space-between}.tkvote button:disabled{opacity:1}
 .tkvote .cnt{font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:8px;padding:0 6px;color:var(--ink)}
 .tkwho{display:flex;flex-wrap:wrap;gap:4px 10px}.tkav{display:inline-flex;gap:4px;align-items:center;font-size:13px}
-.tkback{justify-self:start}.tkkind{display:flex;gap:4px;align-items:center}.tkh{display:flex;gap:6px;align-items:center;margin:0}
+.tkback{justify-self:start}.tknsb{color:inherit;text-decoration:none}.tknsb:hover{text-decoration:underline}.tkkind{display:flex;gap:4px;align-items:center}.tkh{display:flex;gap:6px;align-items:center;margin:0}
 .tkren input{flex:1;min-height:32px}
 .tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}
 .tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}

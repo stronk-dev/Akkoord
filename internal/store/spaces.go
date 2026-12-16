@@ -491,7 +491,20 @@ func (s *Store) sharesPerson(ctx context.Context, a, b int64) (bool, error) {
 func (s *Store) BandCard(ctx context.Context, m Member, other int64) (Profile, error) {
 	ws := m.Workspace.ID
 	if other == ws {
-		return Profile{}, ErrNotFound
+		// Your own band (clicked in the directory): the card as other bands
+		// see it, State "own" (no contact, no report). Unlisted, the fields
+		// others never see stay out, like for them.
+		p, err := s.BandProfile(ctx, ws)
+		if err != nil {
+			return Profile{}, err
+		}
+		p.Band, p.State = ws, "own"
+		if !p.Listed {
+			p.City, p.Style, p.About = "", "", ""
+		}
+		p.Contact = s.hasBadge(ctx, ws, "beheer")
+		p.Badges = s.BadgesOf(ctx, ws)[ws]
+		return p, nil
 	}
 	p, err := s.BandProfile(ctx, other)
 	if err != nil || p.Name == "" {
