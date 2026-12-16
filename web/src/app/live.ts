@@ -1,4 +1,5 @@
-// Live channel: one EventSource per page while it is visible. The server pings
+// Live channel: one EventSource per page while it is visible (and, with this
+// device's notifications on, while hidden too: notify.ts). The server pings
 // "changed" after every successful write by someone else in the band, so open
 // pages refresh at once instead of on their next poll; it also carries presence
 // and relayed ephemeral events (the ink pointer). Polling stays as the fallback.
@@ -41,11 +42,20 @@ async function loadMembers() {
   if (r.ok) { rememberAvatars(r.j); drawPresence() }
 }
 
+// A hidden page closes its stream, unless this device wants notifications
+// (notify.ts): then it stays connected as "bg", which the band does not see.
+let wantBackground: () => boolean = () => false;
+export const keepInBackground = (f: () => boolean) => { wantBackground = f };
+/** Reconnect now (notifications switched on or off while hidden). */
+export const reopenLive = () => { if (document.hidden) { if (wantBackground()) open(); else close() } };
+// A page being left (or put in the back/forward cache) opens nothing more:
+// the hidden-for-notifications rule must not start a stream while unloading.
+let leaving = false;
 function open() {
   close();
-  if (!app.me || document.hidden || typeof EventSource === 'undefined') return;
+  if (leaving || !app.me || typeof EventSource === 'undefined' || document.hidden && !wantBackground()) return;
   loadMembers();
-  es = new EventSource(bp(`/api/live?client=${clientId}${app.me.hide_where ? '' : `&where=${encodeURIComponent(path())}`}`));
+  es = new EventSource(bp(`/api/live?client=${clientId}${document.hidden ? '&bg=1' : app.me.hide_where ? '' : `&where=${encodeURIComponent(path())}`}`));
   sentKey = ''; if (doingNow()) sendWhere(); // a reconnect while recording or editing
   es.onopen = () => { for (const f of openSubs) f() };
   es.onmessage = m => {
@@ -179,7 +189,9 @@ export function initLive() {
     history[k] = (...a: Parameters<History['pushState']>) => { const p = path(); orig(...a); if (path() !== p) moved() };
   }
   addEventListener('popstate', moved);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) close(); else open() });
+  document.addEventListener('visibilitychange', () => { if (leaving) return; if (document.hidden && !wantBackground()) close(); else open() });
+  addEventListener('pagehide', () => { leaving = true; close() });
+  addEventListener('pageshow', e => { if (leaving || e.persisted) { leaving = false; open() } });
   addEventListener('online', open);
   $('here').hidden = true;
   $('here').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.hdot'); if (b) openHere(b) });

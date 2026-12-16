@@ -4,15 +4,19 @@
 // findable on your bands' cards in the band directory. Also says it when
 // your account is new (probation), frozen, or marked jonger dan 16. A third
 // switch is for the band: whether it sees which page you have open and what
-// you do there (presence detail, live.ts; on by default).
+// you do there (presence detail, live.ts; on by default). And the devices that
+// get browser notifications through a push service (notify.ts, push.go), each
+// removable.
 import { api, app, esc, toast, nav, arm } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, whereChanged } from './live.ts';
+import { KIND_LABEL, forgetDevice } from './notify.ts';
 
 interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; minor?: boolean; probation_until?: number; frozen_until?: number }
 interface Block { member: number; name: string; at: number }
 interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; at: number; incoming: boolean }
 interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[] }
+interface PushDevice { id: number; device: string; service: string; kinds: string[]; created_at: number; last_ok_at?: number; this?: boolean }
 
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -20,7 +24,8 @@ let root: HTMLElement | null = null;
 
 export async function showPrivacy(el: HTMLElement) {
   root = el;
-  const r = await api<Data>('GET', '/api/me/privacy');
+  const [r, pr] = await Promise.all([api<Data>('GET', '/api/me/privacy'), api<{ devices: PushDevice[]; push: boolean }>('GET', '/api/push/devices', undefined, true)]);
+  const devices = pr.ok ? pr.j.devices : [];
   if (!r.ok) { el.innerHTML = `<h2>Privacy</h2><p class="small">${r.status === 401 ? 'Meld je eerst aan.' : 'Laden lukte niet.'}</p>`; return }
   const { privacy: p, blocks, incoming, outgoing } = r.j;
   const notes = [
@@ -43,6 +48,10 @@ export async function showPrivacy(el: HTMLElement) {
     <h3>Door jou verstuurd</h3>
     <ul class="tkcards" id="pvOut">${outgoing.map(c => `<li data-contact="${c.id}" data-state="${c.state}"><div class="grow"><b>${esc(c.to)}</b> <span class="small">${day(c.at)} · ${c.state === 'accepted' ? 'geaccepteerd' : 'verstuurd'}</span><p class="pvtext">${esc(c.text)}</p></div>
       <span class="acts">${c.state === 'accepted' && c.space ? `<a class="btn sm" href="/overleg/ruimte/${c.space}">${icon('space')} Naar de ruimte</a>` : `<button class="sm" data-pv="withdraw" data-id="${c.id}">Intrekken</button>`}</span></li>`).join('') || '<li class="small">Nog niets verstuurd.</li>'}</ul>
+    <h3>Meldingen via een pushdienst (${devices.length})</h3>
+    <p class="small">Apparaten die een melding krijgen als Akkoord dicht is. Die gaat versleuteld via de pushdienst van de browsermaker: die ziet dat er iets binnenkomt, niet wat. Aanzetten doe je per apparaat onder Ik → Instellingen.</p>
+    <ul class="tkcards" id="pvPush">${devices.map(d => `<li data-push="${d.id}"><span class="grow">${icon('bell')} <b>${esc(d.device || 'Browser')}</b>${d.this ? ' <span class="small">(dit apparaat)</span>' : ''}<br><span class="small">via ${esc(d.service)} · sinds ${new Date(d.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })} · ${esc(d.kinds.map(k => KIND_LABEL[k] ?? k).join(', '))}</span></span>
+      <span class="acts"><button class="sm" data-pv="pushdel" data-id="${d.id}">Verwijderen</button></span></li>`).join('') || '<li class="small">Geen.</li>'}</ul>
     <h3>Geblokkeerd (${blocks.length})</h3>
     <ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>`;
 }
@@ -99,6 +108,13 @@ export function initPrivacy(visible: () => boolean) {
         redraw();
         return;
       }
+      case 'pushdel': {
+        const r = await api('DELETE', `/api/push/devices/${id}`);
+        toast(r.ok ? 'Verwijderd: dat apparaat krijgt geen meldingen meer als Akkoord dicht is.' : 'Lukte niet.', 4000);
+        if (r.ok && b.closest('li')?.textContent?.includes('(dit apparaat)')) await forgetDevice(); // this device: its switch goes off too
+        redraw();
+        return;
+      }
       case 'unblock': {
         const r = await api('DELETE', `/api/person-blocks/${id}`);
         toast(r.ok ? 'Gedeblokkeerd.' : 'Lukte niet.', 3000);
@@ -108,6 +124,7 @@ export function initPrivacy(visible: () => boolean) {
     }
   });
   onLive(e => {
+    if (e.type === 'changed' && e.topic === 'push') { if (visible() && root) showPrivacy(root); return }
     if (e.type !== 'changed' || e.topic !== 'privacy') return;
     // Another device of mine flipped the presence switch: this page follows.
     api<Data>('GET', '/api/me/privacy', undefined, true).then(r => { if (r.ok && app.me && !!app.me.hide_where === r.j.privacy.show_where) { app.me.hide_where = !r.j.privacy.show_where; whereChanged() } });

@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-16-meldingen",
+    "date": "2026-12-16",
+    "title": "Meldingen op je apparaat",
+    "items": [
+      "Wil je weten dat iemand je noemt, ook als Akkoord op de achtergrond staat? Zet onder Ik → Instellingen de meldingen aan. Standaard staan ze uit, en je kiest per apparaat.",
+      "Kies zelf waarover: vermeldingen en directe berichten, invalverzoeken en beschikbaarheidsvragen, een verplaatst of afgelast optreden of repetitie, en Wie betaalde wat. Nooit momentkaarten, weekoverzichten of reclame.",
+      "Is Akkoord dicht, dan gaat de melding versleuteld via de pushdienst van je browsermaker (Google, Mozilla of Apple). Die ziet dat er iets binnenkomt, maar niet wat. Er staan nooit songteksten of berichten in, alleen wie en waar.",
+      "Onder Ik → Privacy zie je welke apparaten meldingen krijgen, en haal je er een weg. Uitloggen stopt de meldingen op dat apparaat.",
+      "Nieuw in de bel: een direct bericht van één bandgenoot, en een optreden of repetitie die verplaatst of afgelast is."
+    ]
+  },
+  {
     "id": "2026-12-16-camera",
     "date": "2026-12-16",
     "title": "Foto maken",

@@ -29,7 +29,7 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-interface Notice { event?: number; what?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
+interface Notice { event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; request?: number }
 
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'bands' } | { kind: 'new'; space: number } | { kind: 'band'; id: number } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'home' }
   | { kind: 'pleinen' } | { kind: 'plein'; id: number };
@@ -505,6 +505,8 @@ let notices: Notice[] = [];
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   mention: n => `<b>${esc(n.by)}</b> noemde je in ${esc(n.conv_title || 'een gesprek')}`,
   reply: n => `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
+  dm: n => `<b>${esc(n.by)}</b> stuurde je een bericht${n.conv_title ? ` in ${esc(n.conv_title)}` : ''}`,
+  event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
@@ -522,7 +524,7 @@ NOTICE_TEXT['scene-request'] = n => `Iemand wil mee naar <b>${sceneWhat(n)}</b>:
 const WBW_NOTICE: Record<string, string> = { expense: 'zette een uitgave met jou erin', payment: 'noteerde een Betaling met jou', klopt: 'zegt dat je Betaling klopt', klopt_niet: 'zegt dat je Betaling niet klopt' };
 NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? 'Wie betaalde wat')}${n.day ? `: ${esc(n.day)}` : ''}`;
 NOTICE_TEXT['scene-digest'] = n => `<b>Deze week in de scene</b>: ${n.count ?? 0} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt`;
-const NOTICE_ICON: Record<string, string> = { 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', mention: 'chat', reply: 'reply', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
+const NOTICE_ICON: Record<string, string> = { 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', comment: 'chat', approval: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -541,7 +543,7 @@ async function openNotices() {
   notices = r.j;
   b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? '<button class="sm" data-a="allread">Alles gelezen</button>' : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n)}</span>
-      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button></li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, iets deelt, takes publiceert, op een take reageert die je volgt of contact vraagt.</li>'}</ul>`;
+      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button></li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, je een bericht stuurt, iets deelt, een optreden verzet, takes publiceert, op een take reageert die je volgt of contact vraagt.</li>'}</ul>`;
   b.onclick = async e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-a=allread]')) { await api('POST', '/api/notices/seen'); refreshTalk(); openNotices(); return }
@@ -552,11 +554,12 @@ async function openNotices() {
     closeInspector();
     // A notice from another band of mine opens in that band (a fresh page).
     if (n.home_slug && n.home_slug !== band()) {
-      switchTo(n.home_slug, n.kind === 'connect' ? '/overleg/banden' : n.kind === 'space' && n.space ? `/overleg/ruimte/${n.space}` : n.conv ? `/overleg/${n.conv}` : '/overleg');
+      switchTo(n.home_slug, n.kind === 'connect' ? '/overleg/banden' : n.kind === 'event' && n.day ? `/planner/${n.day.slice(0, 7)}` : n.kind === 'space' && n.space ? `/overleg/ruimte/${n.space}` : n.conv ? `/overleg/${n.conv}` : '/overleg');
       return;
     }
     if (n.kind === 'scene-wbw') { go('/ik/wiebetaaldwat'); return }
     if (n.kind.startsWith('scene-')) go(n.event ? `/overleg/scene/${n.event}` : '/overleg/scene');
+    if (n.kind === 'event') { go(n.day ? `/planner/${n.day.slice(0, 7)}` : '/planner'); return }
     if (n.kind === 'approval') go('/band/leden');
     else if (n.kind === 'connect') go('/overleg/banden');
     else if (n.kind === 'space' && n.space) go(`/overleg/ruimte/${n.space}`);

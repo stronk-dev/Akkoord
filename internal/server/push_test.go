@@ -1,0 +1,422 @@
+package server
+
+import (
+	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/webpush"
+)
+
+// fakePush is a push service: it checks the VAPID header, decrypts each
+// message with the device's key and keeps it; /gone/… answers 410 and
+// /flaky/… fails once with 503.
+type fakePush struct {
+	t    *testing.T
+	srv  *httptest.Server
+	key  string // the server's VAPID public key, once seen
+	mu   sync.Mutex
+	devs map[string]*fakeDevice
+	got  map[string][]Alert
+	hits map[string]int
+}
+
+type fakeDevice struct {
+	priv *ecdh.PrivateKey
+	auth []byte
+}
+
+func newFakePush(t *testing.T) *fakePush {
+	f := &fakePush{t: t, devs: map[string]*fakeDevice{}, got: map[string][]Alert{}, hits: map[string]int{}}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.hits[r.URL.Path]++
+		if strings.HasPrefix(r.URL.Path, "/gone/") {
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/flaky/") && f.hits[r.URL.Path] == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		claims, pub, err := webpush.Verify(r.Header.Get("Authorization"), time.Now())
+		if err != nil || claims.Aud != f.srv.URL || claims.Sub == "" {
+			t.Errorf("push: bad VAPID header: %v %+v", err, claims)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Header.Get("Content-Encoding") != "aes128gcm" || r.Header.Get("TTL") == "" {
+			t.Errorf("push: headers %v", r.Header)
+		}
+		f.key = webpush.B64.EncodeToString(pub)
+		d := f.devs[r.URL.Path]
+		body, _ := io.ReadAll(r.Body)
+		plain, err := webpush.Decrypt(body, d.priv, d.auth)
+		if err != nil {
+			t.Errorf("push: cannot decrypt: %v", err)
+			return
+		}
+		var a Alert
+		json.Unmarshal(plain, &a)
+		f.got[r.URL.Path] = append(f.got[r.URL.Path], a)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+// subscribe makes a device key for path and subscribes c's session with it.
+func (f *fakePush) subscribe(c *client, path string, kinds ...string) int {
+	priv, _ := ecdh.P256().GenerateKey(rand.Reader)
+	auth := make([]byte, 16)
+	rand.Read(auth)
+	f.mu.Lock()
+	f.devs[path] = &fakeDevice{priv, auth}
+	f.mu.Unlock()
+	return c.do("PUT", "/api/push", map[string]any{"endpoint": f.srv.URL + path, "kinds": kinds,
+		"keys": map[string]string{"p256dh": webpush.B64.EncodeToString(priv.PublicKey().Bytes()), "auth": webpush.B64.EncodeToString(auth)}}, nil)
+}
+
+func (f *fakePush) messages(path string) []Alert {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Alert(nil), f.got[path]...)
+}
+
+// waitFor waits until path got n messages (deliveries are asynchronous).
+func (f *fakePush) waitFor(t *testing.T, path string, n int) []Alert {
+	t.Helper()
+	end := time.Now().Add(3 * time.Second)
+	for time.Now().Before(end) {
+		if m := f.messages(path); len(m) >= n {
+			return m
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("%s: want %d push messages, got %+v", path, n, f.messages(path))
+	return nil
+}
+
+func setupPush(t *testing.T) (*httptest.Server, *store.Store, *pusher) {
+	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	h := New(conn, WithRecordings(filepath.Join(t.TempDir(), "rec"), 1<<20),
+		withPush(func(u *url.URL) bool { return u.Scheme == "http" && u.Hostname() == "127.0.0.1" }, time.Millisecond, time.Millisecond)).(Handler)
+	ts := httptest.NewServer(h)
+	t.Cleanup(func() { ts.Close(); h.Close() })
+	return ts, &store.Store{DB: conn}, h.push
+}
+
+func channelID(t *testing.T, c *client, title string) int64 {
+	t.Helper()
+	var cs []struct {
+		ID    int64
+		Title string
+	}
+	c.do("GET", "/api/convs", nil, &cs)
+	for _, x := range cs {
+		if x.Title == title {
+			return x.ID
+		}
+	}
+	t.Fatalf("no channel %q in %+v", title, cs)
+	return 0
+}
+
+func TestPushSubscriptionsAndDelivery(t *testing.T) {
+	ts, st, p := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	lars := joined(t, ts, st, ws, "Lars")
+	joris := joined(t, ts, st, ws, "Joris")
+	larsAcct := st.MemberAccount(ctx, meID(lars))
+
+	// Off by default: nothing subscribed, but the server offers push and its key.
+	var info struct {
+		Push       bool
+		Key        string
+		Subscribed bool
+		Kinds      []string
+	}
+	lars.do("GET", "/api/push", nil, &info)
+	if !info.Push || info.Key == "" || info.Subscribed {
+		t.Fatalf("GET /api/push = %+v", info)
+	}
+	if raw, _ := webpush.DecodeKey(info.Key); len(raw) != 65 {
+		t.Fatalf("applicationServerKey %q", info.Key)
+	}
+	// Only known push services, real keys and a known kind.
+	if code := lars.do("PUT", "/api/push", map[string]any{"endpoint": "https://evil.example/x", "kinds": []string{"talk"},
+		"keys": map[string]string{"p256dh": info.Key, "auth": "AAAAAAAAAAAAAAAAAAAAAA"}}, nil); code != 400 {
+		t.Fatalf("unknown push host = %d", code)
+	}
+	if code := fp.subscribe(lars, "/lars", "moments"); code != 400 {
+		t.Fatalf("no known kind = %d", code)
+	}
+	if code := fp.subscribe(lars, "/lars", "talk", "events", "nonsense"); code != 200 {
+		t.Fatalf("subscribe = %d", code)
+	}
+	lars.do("GET", "/api/push", nil, &info)
+	if !info.Subscribed || strings.Join(info.Kinds, ",") != "talk,events" {
+		t.Fatalf("after subscribing: %+v", info)
+	}
+	var devs struct {
+		Devices []store.PushSub
+	}
+	lars.do("GET", "/api/push/devices", nil, &devs)
+	if len(devs.Devices) != 1 || !devs.Devices[0].This || devs.Devices[0].Service != "127.0.0.1" {
+		t.Fatalf("devices = %+v", devs)
+	}
+	var other struct{ Devices []store.PushSub }
+	joris.do("GET", "/api/push/devices", nil, &other)
+	if len(other.Devices) != 0 {
+		t.Fatal("someone else's subscriptions are listed")
+	}
+
+	// A mention: one encrypted message, with who and where, never the text.
+	algemeen := channelID(t, joris, "Algemeen")
+	if code := joris.do("POST", "/api/convs/"+itoa(algemeen)+"/messages", map[string]any{"text": "@Lars het wachtwoord is ZWEMBAD"}, nil); code != 201 {
+		t.Fatalf("post = %d", code)
+	}
+	m := fp.waitFor(t, "/lars", 1)[0]
+	if m.Kind != "talk" || m.Title != "De Wolven" || m.Body != "Joris noemde je in Algemeen" || m.Path != "/b/de-wolven/overleg/"+itoa(algemeen) || !strings.HasPrefix(m.Tag, "akkoord-n") {
+		t.Fatalf("message = %+v", m)
+	}
+	if fp.key != info.Key {
+		t.Fatal("signed with another key than the one browsers subscribe with")
+	}
+	b, _ := json.Marshal(fp.messages("/lars"))
+	if strings.Contains(string(b), "ZWEMBAD") || strings.Contains(string(b), "wachtwoord") {
+		t.Fatalf("message text in a push: %s", b)
+	}
+	// The bell carries the same alert (for the open tab's own notification).
+	var ns []struct {
+		Kind  string
+		Alert *Alert
+	}
+	lars.do("GET", "/api/notices", nil, &ns)
+	if len(ns) != 1 || ns[0].Alert == nil || ns[0].Alert.Body != m.Body {
+		t.Fatalf("notices = %+v", ns)
+	}
+
+	// A device with Akkoord open gets no push: the tab shows it itself.
+	_, closeLive := stream(t, lars, "tab")
+	time.Sleep(50 * time.Millisecond)
+	joris.do("POST", "/api/convs/"+itoa(algemeen)+"/messages", map[string]any{"text": "@Lars nog een keer"}, nil)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(fp.messages("/lars")); n != 1 {
+		t.Fatalf("pushed to a device with an open tab: %d", n)
+	}
+	closeLive()
+	time.Sleep(50 * time.Millisecond)
+
+	// A kind the device did not choose (Wie betaalde wat) is not pushed; a
+	// moved gig is (events).
+	day := time.Now().AddDate(0, 0, 7).Format(time.DateOnly)
+	var ev store.Event
+	joris.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "start": "20:00", "place": "Paard"}, &ev)
+	joris.do("PUT", "/api/planner/events/"+itoa(ev.ID), map[string]any{"day": day, "part": "avond", "kind": "optreden", "start": "21:00", "place": "Paard", "rev": ev.Rev}, nil)
+	got := fp.waitFor(t, "/lars", 2)
+	if got[1].Kind != "events" || !strings.HasPrefix(got[1].Body, "Het optreden van ") || !strings.Contains(got[1].Body, "verplaatst") || got[1].Path != "/b/de-wolven/planner/"+day[:7] {
+		t.Fatalf("moved gig = %+v", got[1])
+	}
+
+	// A direct message (a private conversation of two) is a talk push too.
+	var dm struct{ ID int64 }
+	if code := joris.do("POST", "/api/convs", map[string]any{"kind": "channel", "title": "Lars en Joris", "people": []int64{meID(lars)}}, &dm); code != 201 {
+		t.Fatalf("private conversation = %d", code)
+	}
+	joris.do("POST", "/api/convs/"+itoa(dm.ID)+"/messages", map[string]any{"text": "geheim plan"}, nil)
+	got = fp.waitFor(t, "/lars", 3)
+	if got[2].Body != "Joris stuurde je een bericht" || strings.Contains(got[2].Body, "geheim") {
+		t.Fatalf("dm = %+v", got[2])
+	}
+	// One notice (and push) per unread chat, not one per message.
+	joris.do("POST", "/api/convs/"+itoa(dm.ID)+"/messages", map[string]any{"text": "nog iets"}, nil)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(fp.messages("/lars")); n != 3 {
+		t.Fatalf("second dm while the first is unread pushed again: %d", n)
+	}
+
+	// Export lists the device (never its keys); signing out removes it.
+	x, err := st.MyData(ctx, larsAcct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subs, _ := x.Docs["push_subscriptions"].([]map[string]any)
+	if len(subs) != 1 || subs[0]["p256dh"] != nil || subs[0]["auth"] != nil || subs[0]["kinds"] != "talk,events" {
+		t.Fatalf("export = %+v", x.Docs["push_subscriptions"])
+	}
+	lars.do("POST", "/api/logout", nil, nil)
+	if l, _ := st.PushSubs(ctx, larsAcct, ""); len(l) != 0 {
+		t.Fatalf("signing out left the subscription: %+v", l)
+	}
+	_ = p
+}
+
+func TestPushGoneRetryAndAdminOff(t *testing.T) {
+	ts, st, p := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	lars := joined(t, ts, st, ws, "Lars")
+	joris := joined(t, ts, st, ws, "Joris")
+	sanne := joined(t, ts, st, ws, "Sanne")
+	larsAcct, sanneAcct := st.MemberAccount(ctx, meID(lars)), st.MemberAccount(ctx, meID(sanne))
+	if fp.subscribe(lars, "/gone/lars", "talk") != 200 || fp.subscribe(sanne, "/flaky/sanne", "talk") != 200 {
+		t.Fatal("subscribe")
+	}
+	algemeen := channelID(t, joris, "Algemeen")
+	joris.do("POST", "/api/convs/"+itoa(algemeen)+"/messages", map[string]any{"text": "@Lars en @Sanne"}, nil)
+	// 503 once, then delivered (backoff); 410: the subscription is dropped.
+	fp.waitFor(t, "/flaky/sanne", 1)
+	end := time.Now().Add(2 * time.Second)
+	for time.Now().Before(end) {
+		if l, _ := st.PushSubs(ctx, larsAcct, ""); len(l) == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if l, _ := st.PushSubs(ctx, larsAcct, ""); len(l) != 0 {
+		t.Fatal("410 did not drop the subscription")
+	}
+	if l, _ := st.PushSubs(ctx, sanneAcct, ""); len(l) != 1 || l[0].LastOK == 0 {
+		t.Fatalf("delivered after a retry: %+v", l)
+	}
+
+	// Aanhang may subscribe (their own device) and gets mentions they can
+	// read, but never a band gig change (event notices are for players).
+	st.DB.Exec(`UPDATE members SET tier = 'aanhang' WHERE id = ?`, meID(sanne))
+	day := time.Now().AddDate(0, 0, 3).Format(time.DateOnly)
+	fp.subscribe(sanne, "/flaky/sanne", "talk", "events")
+	var ev store.Event
+	joris.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "repetitie"}, &ev)
+	joris.do("PUT", "/api/planner/events/"+itoa(ev.ID)+"/state", map[string]any{"state": "geschrapt", "rev": ev.Rev}, nil)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(fp.messages("/flaky/sanne")); n != 1 {
+		t.Fatalf("aanhang got a band event push: %+v", fp.messages("/flaky/sanne"))
+	}
+
+	// The admin switches push off: subscriptions go, new ones are refused,
+	// the setting says so.
+	if err := st.SetPush(ctx, store.CLI, false); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := st.PushSubs(ctx, sanneAcct, ""); len(l) != 0 {
+		t.Fatal("push off kept subscriptions")
+	}
+	var info struct{ Push bool }
+	sanne.do("GET", "/api/push", nil, &info)
+	if info.Push {
+		t.Fatal("GET /api/push still offers push")
+	}
+	if code := fp.subscribe(sanne, "/flaky/sanne", "talk"); code != 409 {
+		t.Fatalf("subscribe while off = %d", code)
+	}
+	if !strings.Contains(adminLog(t, st), "push") {
+		t.Fatal("not in the audit log")
+	}
+	_ = p
+}
+
+func adminLog(t *testing.T, st *store.Store) string {
+	var s string
+	st.DB.QueryRow(`SELECT group_concat(action, ',') FROM admin_log`).Scan(&s)
+	return s
+}
+
+// A notice the person may not see (a mention in the conversation of a
+// recording that is still private to its uploader) never becomes a push:
+// the dispatcher reads the same filtered list as the bell.
+func TestPushRespectsRecordingVisibility(t *testing.T) {
+	ts, st, p := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	anna := joined(t, ts, st, ws, "Anna")
+	bas := joined(t, ts, st, ws, "Bas")
+	basAcct := st.MemberAccount(ctx, meID(bas))
+	if fp.subscribe(bas, "/bas", "talk") != 200 {
+		t.Fatal("subscribe")
+	}
+
+	data := fakeMP3(1000)
+	var rec recDoc
+	anna.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-12", "size": len(data)}, &rec)
+	chunk(anna, rec.ID, 0, data)
+	anna.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, nil)
+	var cm struct{ ID int64 }
+	if code := anna.do("POST", "/api/recordings/"+itoa(rec.ID)+"/comments", map[string]any{"at": 4, "body": "intro te snel"}, &cm); code != 201 {
+		t.Fatalf("comment = %d", code)
+	}
+	var conv int64
+	st.DB.QueryRow(`SELECT conversation_id FROM messages WHERE id = ?`, cm.ID).Scan(&conv)
+	if conv == 0 {
+		t.Fatal("no conversation")
+	}
+	// A mention notice for Bas on it, as if made by a bug elsewhere.
+	forge := func() {
+		st.DB.Exec(`INSERT INTO notices(member_id, kind, conversation_id, message_id, by_member, created_at) VALUES (?, 'mention', ?, ?, ?, ?)`,
+			meID(bas), conv, cm.ID, meID(anna), time.Now().UnixMilli())
+		p.deliver(ctx, basAcct)
+		p.wg.Wait()
+	}
+	forge()
+	if n := len(fp.messages("/bas")); n != 0 {
+		t.Fatalf("pushed a notice about a private recording: %+v", fp.messages("/bas"))
+	}
+	// Shared with the band: now Bas may read it, and the next one is pushed.
+	share(t, anna, rec.ID)
+	forge()
+	if got := fp.messages("/bas"); len(got) != 1 || got[0].Body != "Anna noemde je in "+got[0].Body[len("Anna noemde je in "):] {
+		t.Fatalf("after sharing: %+v", got)
+	}
+	if strings.Contains(fp.messages("/bas")[0].Body, "intro te snel") {
+		t.Fatal("comment text in a push")
+	}
+}
+
+func TestAlertKinds(t *testing.T) {
+	for _, c := range []struct {
+		n    store.BandNotice
+		kind string
+		body string
+	}{
+		{store.BandNotice{Notice: store.Notice{ID: 1, Kind: "takes", By: "Anna"}}, "", ""},
+		{store.BandNotice{Notice: store.Notice{ID: 2, Kind: "share"}}, "", ""},
+		{store.BandNotice{Notice: store.Notice{ID: -3, Kind: "scene-digest", Count: 4}}, "", ""},
+		{store.BandNotice{Notice: store.Notice{ID: 4, Kind: "approval", Subject: "Kees", Tier: "invaller", Joining: true}}, "requests", "Kees wil erbij als invaller: keur je het goed?"},
+		{store.BandNotice{Notice: store.Notice{ID: -5, Kind: "scene-request", Band: "De Wolven", Day: "2026-03-12", Event: 9}}, "requests", "Iemand wil mee naar De Wolven, 12 maart: keur je het goed?"},
+		{store.BandNotice{Notice: store.Notice{ID: -6, Kind: "scene-event", Band: "De Wolven", Day: "2026-03-12", What: "cancelled"}}, "events", "De Wolven, 12 maart is afgelast"},
+		{store.BandNotice{Notice: store.Notice{ID: -7, Kind: "scene-wbw", Band: "Sanne · Koperkapel", Day: "Pizza", What: "expense"}}, "wbw", "Sanne · Koperkapel zette een uitgave met jou erin: Pizza"},
+		{store.BandNotice{Notice: store.Notice{ID: -8, Kind: "scene-wbw", Band: "Kees · Koperkapel", Day: "€ 20,00", What: "payment"}}, "wbw", "Kees · Koperkapel noteerde een Betaling met jou: klopt die?"},
+	} {
+		a := alertOf(c.n)
+		if c.kind == "" {
+			if a != nil {
+				t.Errorf("%s must never notify: %+v", c.n.Kind, a)
+			}
+			continue
+		}
+		if a == nil || a.Kind != c.kind || a.Body != c.body {
+			t.Errorf("%s: %+v", c.n.Kind, a)
+		}
+	}
+}

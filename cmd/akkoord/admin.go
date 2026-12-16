@@ -27,6 +27,8 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   unpause -what invites|join|bands|requests
   access -mode open|allowlist
   set [-bands-per-week N] [-pow-bits N]
+  set push on|off               browser notifications via the browsers' push services (Web Push);
+                                off: only notifications while Akkoord is open in a tab
 The bar on every page (deploy.sh sets one during a deploy):
   notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
   notice -clear                 take it away
@@ -96,6 +98,12 @@ func admin(args []string) error {
 	ref := fs.String("ref", "", "invite link ref")
 	rejectInv := fs.Bool("reject", false, "delete the held invite instead")
 	fs.Parse(args[1:])
+	// Words and flags may mix ("set push off -data x.db"): keep the words, parse the rest.
+	var words []string
+	for fs.NArg() > 0 {
+		words = append(words, fs.Arg(0))
+		fs.Parse(fs.Args()[1:])
+	}
 
 	ctx := context.Background()
 	conn, err := db.Open(ctx, *dataPath)
@@ -148,7 +156,7 @@ func admin(args []string) error {
 			x := c.Pauses[p]
 			fmt.Fprintf(tw, "pause %s\t%s\t%s\n", p, map[bool]string{true: "ON", false: "off"}[x.On], x.Message)
 		}
-		fmt.Fprintf(tw, "access\t%s\t\nbands per week\t%d\t\nproof of work\t%d bits\t\n", c.Access, c.BandsPerWeek, c.PowBits)
+		fmt.Fprintf(tw, "access\t%s\t\nbands per week\t%d\t\nproof of work\t%d bits\t\npush\t%s\t\n", c.Access, c.BandsPerWeek, c.PowBits, map[bool]string{true: "on", false: "off"}[c.Push])
 		if b := st.Broadcast(ctx); b != nil {
 			fmt.Fprintf(tw, "notice\t%s\t%s\n", b.Message, map[bool]string{true: "", false: "until " + time.Unix(b.Until, 0).Format(time.DateTime)}[b.Until == 0])
 		}
@@ -174,6 +182,16 @@ func admin(args []string) error {
 	case "access":
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
+		if rest := words; len(rest) > 0 {
+			if len(rest) != 2 || rest[0] != "push" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off")
+			}
+			if err := st.SetPush(ctx, a, rest[1] == "on"); err != nil {
+				return err
+			}
+			fmt.Println("push", rest[1])
+			return nil
+		}
 		if *perWeek >= 0 {
 			if err := st.SetNumber(ctx, a, "bands_per_week", *perWeek); err != nil {
 				return err

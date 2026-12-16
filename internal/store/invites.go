@@ -281,7 +281,11 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil); err != nil {
 			return "", 0, err
 		}
-		return "", id, tx.Commit()
+		if err := tx.Commit(); err != nil {
+			return "", 0, err
+		}
+		s.noticed(0, 0, ws) // a joining member waiting for approval
+		return "", id, nil
 	}
 	res, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
 	if err != nil {
@@ -300,7 +304,11 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	if err != nil {
 		return "", 0, err
 	}
-	return tok, id, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return "", 0, err
+	}
+	s.noticed(0, 0, ws) // a joining member waiting for approval
+	return tok, id, nil
 }
 
 func (s *Store) Cancel(ctx context.Context, ticket string) error {

@@ -66,6 +66,8 @@ var personalRoutes = []string{
 	// Ik → Privacy (trust.go): the person's own blocks, contact settings and requests.
 	"GET /api/me/privacy", "PUT /api/me/privacy", "GET /api/person-blocks", "POST /api/person-blocks", "DELETE /api/person-blocks/{member}",
 	"GET /api/contact", "DELETE /api/contact/{id}",
+	// Browser notifications (push.go): the person's own devices.
+	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
 }
@@ -200,7 +202,7 @@ func liveFor(tier string, ev liveEvent) bool {
 		return false
 	}
 	switch ev.Topic {
-	case "band", "members", "settings", "bands", "status":
+	case "band", "members", "settings", "bands", "status", "push":
 		return true
 	case "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
