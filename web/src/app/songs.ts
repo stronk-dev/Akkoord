@@ -2,7 +2,7 @@
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
-import { parseSong, arranged, type Song } from '../song/parse.ts';
+import { parseSong, arranged, sameHead, type Song } from '../song/parse.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
@@ -195,7 +195,7 @@ function shownSections(v: View) {
   return secs.map(s => {
     const lines = s.lines.filter(l => l.kind !== 'tab')
       .filter((l, i, a) => !(l.kind === 'blank' && (i === 0 || a[i - 1].kind === 'blank')));
-    return { ...s, lines };
+    return sameHead(s, { ...s, lines });
   }).filter(s => s.lines.some(l => l.kind !== 'blank') || s.name);
 }
 
@@ -1558,19 +1558,24 @@ function bind() {
   $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (c) chordPanel(c.sym, c.sec) });
   const chordOf = (t: HTMLElement) => chordFromEvent({ target: t } as any);
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
-  onCtx($('pages'), t => {
+  // Bars and section boundaries (sheetdrag.ts) add their own items; a long press on them opens the same menu.
+  let sheetItems: (t: HTMLElement, at: { x: number; y: number }) => CtxItem[] = () => [];
+  const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     if (document.body.classList.contains('inking')) return null; // drawing
+    const extra = sheetItems(t, at);
+    if (extra[0] && !('run' in extra[0])) return extra; // a bar: its own menu
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
       // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
       const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-      return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : [])];
+      return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : [])];
     }
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
     const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
     const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
     const fromColl: CtxItem = { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Een collectie waarvan de volgorde in deze sectie zit', run: () => sectionPanel({ title: song.title, song, section: s!, write: openSheetWrite() }) };
-    return s ? [{ label: s }, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
-  });
+    return s ? [{ label: s }, ...extra, ...(extra.length ? ['-' as const] : []), { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
+  };
+  onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
   $('sLinks').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('#sAddLink'); if (b) { linkPop(b); return }
@@ -1594,10 +1599,14 @@ function bind() {
   });
   bindImport(startImport);
   // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
-  bindSheetDrag($('pages'), {
+  // Bar lines and section headers move the same way (sheetdrag.ts, bars.ts).
+  sheetItems = bindSheetDrag($('pages'), {
     can: () => edHost.editable(),
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
-  });
+    text: () => src().value,
+    apply: next => applySource(next),
+    menu: (t, x, y) => { const items = pagesCtx(t, { x, y }); if (items) ctxMenu(x, y, items) },
+  }).items;
   bindChordProPaste(src());
   src().addEventListener('input', () => {
     if (viewing) return;

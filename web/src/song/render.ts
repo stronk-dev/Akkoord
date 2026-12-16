@@ -1,8 +1,8 @@
 // Fit -> HTML. Every block is absolutely positioned where layout.ts placed it,
 // so what prints is exactly what was measured.
 
-import { tokenize, bareToken } from './chord.ts';
-import { fmtClock, rowOf, type Song, type Section } from './parse.ts';
+import { tokenize, bareToken, isBarMark } from './chord.ts';
+import { fmtClock, rowOf, headRow, type Song, type Section } from './parse.ts';
 import { spread, fillRuns, retext, sourceCol } from './anchor.ts';
 import { ROWS, noteRows, type Fit, type FitOptions, type Block } from './layout.ts';
 import { stageHeader, stageNoteRows, type StageFrame, type Flow, type Slice } from './stage.ts';
@@ -10,16 +10,19 @@ import { showChord, PLAIN, type Notation } from './display.ts';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+/** A non-chord token on a chord line; a bar line ("|", "||", "|:") is marked so the sheet can move it. */
+const markHtml = (text: string, tok: number) => `<span class="ak-m${isBarMark(text) ? ' ak-bar' : ''}" data-t="${tok}">${esc(text)}</span>`;
+
 /** Chord line with chord symbols wrapped for styling; spacing kept verbatim. */
 export function chordLineHtml(line: string, n: Notation = PLAIN): string {
   let out = '', pos = 0;
-  for (const t of tokenize(line)) {
+  for (const [k, t] of tokenize(line).entries()) {
     out += esc(line.slice(pos, t.col));
     if (t.chord) {
       const bare = bareToken(t.text), i = t.text.indexOf(bare);
       const shown = t.text.slice(0, i) + showChord(bare, n) + t.text.slice(i + bare.length);
-      out += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}">${esc(shown)}</b>`;
-    } else out += `<span class="ak-m">${esc(t.text)}</span>`;
+      out += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}" data-t="${k}">${esc(shown)}</b>`;
+    } else out += markHtml(t.text, k);
     pos = t.col + t.text.length;
   }
   return out;
@@ -42,7 +45,7 @@ export function pairHtml(chords: string, lyric: string, n: Notation = PLAIN, sli
     if (x.chord) {
       const bare = bareToken(toks[x.tok].text);
       c += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}" data-t="${x.tok}">${esc(x.text)}</b>`;
-    } else c += `<span class="ak-m">${esc(x.text)}</span>`;
+    } else c += markHtml(x.text, x.tok);
   }
   const offset = slice?.start ? sourceCol(sp.lyric, slice.start) : 0;
   if (slice) sp.lyric = sp.lyric.slice(slice.start, slice.end);
@@ -59,14 +62,17 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   // A start time ("[Refrein @1:02]") shows as a small badge on screen, never in print.
   const badge = at !== undefined ? ` <span class="ak-at">${fmtClock(at)}</span>` : '';
-  let h = s.name ? `<div class="ak-sh" style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${badge}</div>` : '';
+  const hr = headRow.get(s);
+  let h = s.name ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${badge}</div>` : '';
   if (strip?.height) h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`;
   s.lines.forEach((l, i) => {
     const slices=flow?.get(l);
     for (const slice of slices??[undefined]) {
       const k = keys[i] && !slice?.start ? ` data-k="${esc(keys[i])}"` : '';
       const scale=slice && slice.scale<1?'font-size:'+(slice.scale*100).toFixed(3)+'%;':'';
-      const ln = (cls: string, html: string) => `<div class="${cls}"${k} style="${scale}height:${r(1)};line-height:${r(1)}">${html}</div>`;
+      // Every source line carries its row (data-r; a chord line over a lyric: data-ln) so the sheet can edit the text.
+      const sr = l.kind !== 'pair' && l.kind !== 'blank' ? rowOf.get(l) : undefined, r0 = sr !== undefined && !slice?.start ? ` data-r="${sr}"` : '';
+      const ln = (cls: string, html: string) => `<div class="${cls}"${k}${r0} style="${scale}height:${r(1)};line-height:${r(1)}">${html}</div>`;
       switch (l.kind) {
         // Ink anchors on the words: the lyric row carries the key, its chord row data-k2.
         case 'pair': {
@@ -79,7 +85,7 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
         case 'chords': h += ln('ak-cl', chordLineHtml(l.chords, n)); break;
         case 'lyric': h += ln('ak-ly', esc(l.lyric.slice(slice?.start,slice?.end))); break;
         case 'label': h += ln('ak-lb', esc(l.text)); break;
-        case 'note': h += `<div class="ak-nt"${k} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}">` + `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span></div>`; break;
+        case 'note': h += `<div class="ak-nt"${k}${r0} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}">` + `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span></div>`; break;
         case 'tab': h += ln('ak-tb', esc(l.text)); break;
         case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
       }

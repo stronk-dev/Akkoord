@@ -48,6 +48,9 @@ const BAR = /^(?:\|+:?|:?\|+|\/+|-+|%|\.{1,3}|\*+|N\.?C\.?|[x×]|\d{1,2}|[x×]\d
 // Parenthesised remarks like "(mute)" are allowed on a line with more chords than remarks.
 const REMARK = /^\([^()]{1,16}\)$/;
 
+/** A bar line on a chord line: "|", "||", "|:" or ":|" (a measure divider, never a chord). */
+export const isBarMark = (tok: string) => /^(?:\|+:?|:?\|+)$/.test(tok);
+
 /** Strip bar marks around a token and tab footnote stars ("Am*", "|G|"). */
 export function bareToken(tok: string): string {
   return tok.replace(/^\|+|\|+$/g, '').replace(/\*+$/, '');

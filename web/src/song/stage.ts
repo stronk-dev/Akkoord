@@ -4,7 +4,7 @@ import { blocks, fit, pack, ROWS, type Block, type Extra, type Fit, type FitOpti
 import { spread, retext, type Spread } from './anchor.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { tokenize, bareToken } from './chord.ts';
-import type { Line, Section } from './parse.ts';
+import { sameHead, type Line, type Section } from './parse.ts';
 
 export interface Slice {
   start: number;
@@ -245,11 +245,11 @@ export function stageFit(
         }
         if (!scroll && page && !placed.length) return null;
         if (y) y += ROWS.gap;
-        const section = {
+        const cut = {
           ...b.section,
           lines: lines.slice(from, to),
           name: part && b.name ? b.name + ' (vervolg)' : b.section.name,
-        };
+        }, section = part ? cut : sameHead(b.section, cut);
         placed.push({ block: bs.length, page, col: column, y });
         bs.push({ ...b, section, rows: h, keys: b.keys?.slice(from, to), part, inkOcc: b.occ, at: part ? undefined : b.at });
         y += h;

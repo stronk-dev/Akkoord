@@ -10,7 +10,7 @@
 //  3. then use the largest font that keeps that page count;
 //  4. ties go to fewer columns.
 
-import type { Section, Song } from './parse.ts';
+import { sameHead, type Section, type Song } from './parse.ts';
 import { spread, unfill } from './anchor.ts';
 
 export const ROWS = { header: 1.15, pair: 2, line: 1, blank: 0.5, gap: 0.7 };
@@ -73,7 +73,7 @@ function lineRows(l: Section['lines'][number]): number {
 function measure(section: Section, lines: Section['lines'], part: number, keys?: Map<Section['lines'][number], string>): Block {
   const header = section.name ? (part ? `${section.name} (vervolg)` : section.name) : '';
   return {
-    section: { ...section, name: header, lines },
+    section: part ? { ...section, name: header, lines } : sameHead(section, { ...section, name: header, lines }),
     part,
     occ: 0,
     name: section.name,

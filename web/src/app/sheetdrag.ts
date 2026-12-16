@@ -1,28 +1,66 @@
-// Drag a chord on the rendered sheet to another syllable (mouse and touch).
-// The sheet is never edited: the drop rewrites the song text (anchor.ts via the
-// editor), which re-renders the sheet and is saved as a normal revision.
-// While dragging, the chord snaps to syllable starts (hold Alt for single
-// letters) and the target syllable lights up in the lyric.
+// Direct manipulation on the rendered sheet (mouse, touch, keyboard). The
+// sheet is never edited: every change rewrites the song text (anchor.ts,
+// bars.ts via the editor), which re-renders the sheet and is saved as a
+// normal revision on its base (a stale base shows the conflict).
+//
+// - Chords: drag to another syllable; snaps to syllable starts (Alt: any
+//   letter) and lights up the target syllable.
+// - Bar lines ("|" on a chord line, the measure dividers): drag sideways;
+//   over a lyric they snap to the gap before a word or a syllable start (Alt:
+//   any letter), on a chord-only line to a free column (chords never move).
+// - Section headers (the section boundaries): drag up or down; snaps to the
+//   boundary between two sheet lines, the line joins the other section.
+// Touch: chords drag at once; bars and headers after a long press (a long
+// press without moving opens the menu). Esc cancels a drag. A click focuses a
+// bar or header: ←/→ (bar) or ↑/↓ (header) nudge it, Delete removes a bar.
+// Sheet edits have their own undo (Ctrl/Cmd+Z, Ctrl+Y, and a button).
 
 import { FILL, sourceCol, unfill } from '../song/anchor.ts';
 import { snapCol, syllables } from '../song/syllable.ts';
-import { toast, tipHide } from './core.ts';
+import { tokenize } from '../song/chord.ts';
+import { aroundHead, freeCol, insertBarAt, insertBarBefore, moveBarAt, moveBoundary, removeBarAt, snapBar, stepBarAt, isBarAt, type Unit } from '../song/bars.ts';
+import { toast, tipHide, type CtxItem } from './core.ts';
+import { icon } from './icons.ts';
 
 export interface SheetDragHooks {
-  /** Whether chords may be moved now (own text, not a transposed or old version, not drawing). */
+  /** Whether the text may be changed now (own text, not a transposed or old version, not drawing). */
   can(): boolean;
   /** Move token `tok` of the chord line at source row `row` to lyric column `to`. */
   move(row: number, tok: number, to: number): void;
+  /** The song text (source of truth). */
+  text(): string;
+  /** Replace the text: one edit, saved like typing. */
+  apply(next: string): void;
+  /** Open the sheet's context menu for an element (a long press on a bar or header). */
+  menu?(t: HTMLElement, x: number, y: number): void;
 }
 
 const CSS = `
-.ak-movable .ak-cl .ak-c[data-t]{cursor:grab;border-radius:.15em}
-.ak-movable .ak-cl .ak-c[data-t]:hover{background:var(--ak-now-bg,#e2462c1a);box-shadow:inset 0 -.1em 0 currentColor;text-decoration:none}
-.ak-movable .ak-cl .ak-c[data-t]:hover::before{content:"";position:absolute;margin:-.05em 0 0 -.32em;width:.2em;height:1.1em;background:radial-gradient(currentColor 30%,transparent 35%) 0 0/.1em .2em;opacity:.6}
+.ak-movable .ak-cl[data-ln] .ak-c[data-t]{cursor:grab;border-radius:.15em}
+.ak-movable .ak-cl[data-ln] .ak-c[data-t]:hover{background:var(--ak-now-bg,#e2462c1a);box-shadow:inset 0 -.1em 0 currentColor;text-decoration:none}
+.ak-movable .ak-cl[data-ln] .ak-c[data-t]:hover::before{content:"";position:absolute;margin:-.05em 0 0 -.32em;width:.2em;height:1.1em;background:radial-gradient(currentColor 30%,transparent 35%) 0 0/.1em .2em;opacity:.6}
 .ak-c.ak-drag{cursor:grabbing}
 .ak-tgt{position:absolute;pointer-events:none;border-radius:.15em;background:color-mix(in srgb,var(--ak-chord,#e2462c) 22%,transparent);box-shadow:inset 0 -.12em 0 var(--ak-chord,#e2462c)}
+.ak-bar{position:relative;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ak-movable .ak-bar{cursor:ew-resize}
+.ak-movable .ak-bar:hover,.ak-bar.ak-armed,.ak-bar.ak-drag{color:var(--ak-chord,#e2462c);background:var(--ak-now-bg,#e2462c1a);border-radius:.15em}
+.ak-movable .ak-bar:hover::after,.ak-bar.ak-armed::after,.ak-bar.ak-drag::after{content:"";position:absolute;left:50%;top:-.35em;width:.5em;height:.3em;margin-left:-.25em;border-radius:.15em;background:radial-gradient(currentColor 35%,transparent 40%) 0 0/.17em .15em}
+.ak-bar.ak-drag{z-index:2;cursor:grabbing}
+.ak-bar:focus,.ak-sh:focus{outline:.12em solid var(--ak-chord,#e2462c);outline-offset:.08em;border-radius:.15em}
+.ak-sh[data-hr]{position:relative;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#pages.ak-movable .ak-sh[data-hr],.ak-movable .ak-sh[data-hr]{cursor:ns-resize}
+.ak-movable .ak-sh[data-hr]:hover,.ak-sh.ak-armed,.ak-sh.ak-drag{color:var(--ak-chord,#e2462c);background:var(--ak-now-bg,#e2462c0d);border-radius:.2em}
+.ak-movable .ak-sh[data-hr]:hover::before,.ak-sh.ak-armed::before,.ak-sh.ak-drag::before{content:"";position:absolute;left:-.75em;top:50%;width:.45em;height:.8em;margin-top:-.4em;background:radial-gradient(currentColor 35%,transparent 40%) 0 0/.22em .2em;opacity:.8}
+.ak-sh.ak-drag{opacity:.45}
+.ak-tbar{position:absolute;pointer-events:none;width:.14em;border-radius:.07em;background:var(--ak-chord,#e2462c);opacity:.7}
+#akSecGo{position:fixed;z-index:59;pointer-events:none;height:0;border-top:.16em dashed var(--ak-chord,#e2462c)}
+#akSecGo span{position:absolute;left:0;bottom:.25em;font:700 12px/1.2 Archivo,Inter,system-ui,sans-serif;color:#fff;background:var(--ak-chord,#e2462c);border-radius:.6em;padding:.15em .55em;white-space:nowrap}
+#sheetUndo{position:fixed;left:var(--safe-center,50%);bottom:calc(76px + var(--safe-end,0px));transform:translateX(-50%);z-index:61;display:flex;gap:6px;align-items:center;background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:8px 14px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}
+#sheetUndo svg{width:16px;height:16px}
+@media print{.ak-bar::after,.ak-sh::before,#akSecGo,#sheetUndo{display:none}}
 `;
-const HINT = 'akkoord.hint.align';
+const HINT = 'akkoord.hint.align', HINT_BAR = 'akkoord.hint.bars';
+const LONG = 380; // ms before a held finger picks up a bar or header
 
 /** The displayed lyric with its spread-apart runs as FILL, so columns map back to the text. */
 function shownLyric(ly: HTMLElement): string {
@@ -42,73 +80,383 @@ function shownCol(shown: string, src: number): number {
   for (let i = 0; i < shown.length; i++) if (shown[i] !== FILL) { if (n === src) return i; n++ }
   return shown.length + (src - n);
 }
+const exp = (s: string) => s.replace(/\r$/, '').replace(/\t/g, '    ');
+const headName = (line: string) => (/\[([^\]@]+)/.exec(line)?.[1] ?? line).trim();
+const rowAttr = (row: HTMLElement) => row.dataset.ln ?? row.dataset.r;
+
+/** What a pointer is moving: a chord, a bar (over a lyric or on a chord-only line) or a section header. */
+type Drag = {
+  kind: 'chord' | 'bar' | 'sec'; el: HTMLElement; pid: number; x0: number; y0: number; on: boolean; touch: boolean; armed: boolean;
+  row: number; tok: number; col0: number; cell: number; local: number; to: number;
+  ly: HTMLElement | null; shown: string; lyric: string; line: string; tgt: HTMLElement | null; tip?: string;
+  units?: { k: number; els: HTMLElement[] }[]; k0?: number; lo?: number; hi?: number; name?: string;
+};
 
 export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   if (!document.getElementById('sheetDragCss')) { const s = document.createElement('style'); s.id = 'sheetDragCss'; s.textContent = CSS; document.head.append(s) }
-  let d: { el: HTMLElement; row: number; tok: number; col0: number; ly: HTMLElement; shown: string; lyric: string; x0: number; y0: number; cell: number; local: number; pid: number; on: boolean; to: number; tgt: HTMLElement | null; tip?: string } | null = null;
-  const reset = () => { if (d) { d.el.classList.remove('ak-drag'); d.el.style.left = ''; d.tgt?.remove(); if (d.tip) d.el.dataset.tip = d.tip } d = null };
+  let d: Drag | null = null, lp = 0, touchMenuUntil = 0;
+  const can = () => h.can() && !document.body.classList.contains('inking');
 
-  // Hover: movable chords look grabbable; the first time, say how.
+  // ---------- history: sheet edits undo on their own (the editor may be hidden) ----------
+  type Step = { before: string; after: string; focus?: string };
+  const undo: Step[] = [], redo: Step[] = [];
+  let undoBtn: HTMLButtonElement | null = null, undoT = 0;
+  const showUndo = () => {
+    if (!undoBtn) {
+      undoBtn = document.createElement('button');
+      undoBtn.id = 'sheetUndo'; undoBtn.type = 'button'; undoBtn.innerHTML = `${icon('undo')} Ongedaan maken`;
+      undoBtn.onclick = () => back();
+      document.body.append(undoBtn);
+    }
+    undoBtn.hidden = false;
+    clearTimeout(undoT); undoT = window.setTimeout(() => { if (undoBtn) undoBtn.hidden = true }, 8000);
+  };
+  /** One sheet edit: apply it, remember it, keep the focus on what moved. */
+  const edit = (next: string | null | undefined, focus?: string, quiet = false) => {
+    const before = h.text();
+    if (next == null || next === before) return false;
+    editing = true;
+    try { h.apply(next) } finally { editing = false }
+    const after = h.text();
+    if (after === before) return false;
+    undo.push({ before, after, focus }); redo.length = 0;
+    if (undo.length > 50) undo.shift();
+    if (focus) refocus(focus);
+    if (!quiet) showUndo();
+    return true;
+  };
+  const back = () => {
+    const s = undo.pop();
+    if (undoBtn) undoBtn.hidden = true;
+    if (!s) return;
+    if (h.text() !== s.after) { undo.length = redo.length = 0; toast('Het blad is intussen veranderd: niets ongedaan gemaakt.'); return }
+    h.apply(s.before); redo.push(s);
+    toast('Ongedaan gemaakt.', 2500);
+  };
+  const forward = () => {
+    const s = redo.pop();
+    if (!s || h.text() !== s.before) { redo.length = 0; return }
+    h.apply(s.after); undo.push(s); showUndo();
+    if (s.focus) refocus(s.focus);
+  };
+  // Keyboard focus on a bar or header survives re-renders (after an edit, a save, a resize): kf
+  // is what has it, as a selector; a re-render puts the focus on the new node.
+  let kf: string | null = null, editing = false; // editing: an edit focuses the editor's text for a moment
+  const focusEl = (el: HTMLElement) => { el.tabIndex = -1; el.focus({ preventScroll: true }) };
+  const keyOf = (el: HTMLElement): string | null => {
+    if (el.matches('.ak-sh[data-hr]')) return headSel(+el.dataset.hr!);
+    const row = el.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
+    return el.matches('.ak-bar[data-t]') && r != null ? barSel(+r, +el.dataset.t!) : null;
+  };
+  const grab = (el: HTMLElement) => { focusEl(el); kf = keyOf(el) };
+  // Focus that leaves for somewhere else (not a node going away in a re-render) ends it.
+  box.addEventListener('focusout', e => {
+    const t = e.target as HTMLElement;
+    if (editing) return;
+    // Decide after the fact: a node taken out by a re-render may blur on its way out.
+    setTimeout(() => { if (t.isConnected && !box.contains(document.activeElement)) kf = null }, 0);
+  });
+  new MutationObserver(() => {
+    if (!kf) return;
+    const a = document.activeElement as HTMLElement | null;
+    if (a && a !== document.body && a.id !== 'src' && (!box.contains(a) || a.matches(kf))) return;
+    const el = box.querySelector<HTMLElement>(kf);
+    if (el && el !== a) focusEl(el);
+  }).observe(box, { childList: true, subtree: true });
+  /** After the re-render, focus the element `sel` points at. */
+  const refocus = (sel: string) => {
+    const el = box.querySelector<HTMLElement>(sel);
+    if (el) focusEl(el); // the observer moves it to the new node once the sheet is drawn again
+    kf = sel;
+  };
+  const barSel = (row: number, tok: number) => `.ak-cl[data-ln="${row}"] .ak-bar[data-t="${tok}"],.ak-cl[data-r="${row}"] .ak-bar[data-t="${tok}"]`;
+  const headSel = (row: number) => `.ak-sh[data-hr="${row}"]`;
+
+  // ---------- hover: what can move looks grabbable; the first time, say how ----------
   box.addEventListener('pointerover', e => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('.ak-cl .ak-c[data-t]');
-    if (!el) return;
-    const can = h.can() && !document.body.classList.contains('inking');
-    box.classList.toggle('ak-movable', can);
-    if (!can) return;
-    if (e.pointerType === 'mouse') el.dataset.tip ||= 'Klik: grepen · Slepen: naar een andere lettergreep · Rechtsklik: meer';
-    if (!localStorage.getItem(HINT)) {
-      localStorage.setItem(HINT, '1');
-      toast(e.pointerType === 'mouse' ? 'Tip: sleep een akkoord naar een andere lettergreep. Rechtsklik voor meer, zoals Uitlijnen.' : 'Tip: sleep een akkoord opzij naar een andere lettergreep. Lang drukken voor meer, zoals Uitlijnen.', 7000);
+    const t = e.target as HTMLElement;
+    const chord = t.closest<HTMLElement>('.ak-cl[data-ln] .ak-c[data-t]'), bar = t.closest<HTMLElement>('.ak-bar[data-t]'), sec = t.closest<HTMLElement>('.ak-sh[data-hr]');
+    if (!chord && !bar && !sec) return;
+    const ok = can();
+    box.classList.toggle('ak-movable', ok);
+    if (!ok) return;
+    const mouse = e.pointerType === 'mouse';
+    if (chord) {
+      if (mouse) chord.dataset.tip ||= 'Klik: grepen · Slepen: naar een andere lettergreep · Rechtsklik: meer';
+      if (!localStorage.getItem(HINT)) {
+        localStorage.setItem(HINT, '1');
+        toast(mouse ? 'Tip: sleep een akkoord naar een andere lettergreep. Rechtsklik voor meer, zoals Uitlijnen.' : 'Tip: sleep een akkoord opzij naar een andere lettergreep. Lang drukken voor meer, zoals Uitlijnen.', 7000);
+      }
+      return;
+    }
+    const el = (bar ?? sec)!;
+    if (mouse) el.dataset.tip ||= bar ? 'Maatstreep · Slepen: verplaatsen · Klik en ←/→: per stap · Rechtsklik: invoegen of weghalen'
+      : 'Sectiegrens · Slepen omhoog of omlaag: de sectie begint een regel eerder of later · Klik en ↑/↓ · Rechtsklik: meer';
+    if (!localStorage.getItem(HINT_BAR)) {
+      localStorage.setItem(HINT_BAR, '1');
+      toast(mouse ? 'Tip: maatstrepen en sectiekoppen kun je slepen, net als akkoorden. Esc breekt af, Ctrl+Z maakt ongedaan.' : 'Tip: houd een maatstreep of sectiekop even vast en sleep hem. Lang drukken zonder slepen: meer.', 7000);
     }
   });
 
-  box.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || document.body.classList.contains('inking') || !h.can()) return;
-    const el = (e.target as HTMLElement).closest<HTMLElement>('.ak-c[data-t]');
-    const row = el?.closest<HTMLElement>('.ak-cl[data-ln]'), ly = row?.nextElementSibling as HTMLElement | null;
-    if (!el || !row || !ly?.classList.contains('ak-ly')) return;
-    if (e.pointerType === 'mouse') e.preventDefault(); // no text selection while dragging
-    const len = el.textContent!.length || 1, shown = shownLyric(ly), col0 = colOf(row, el);
-    d = { el, row: +row.dataset.ln!, tok: +el.dataset.t!, col0, ly, shown, lyric: unfill(shown), x0: e.clientX, y0: e.clientY,
-      cell: el.getBoundingClientRect().width / len, local: el.offsetWidth / len, pid: e.pointerId, on: false, to: sourceCol(shown, col0), tgt: null };
-  });
-  box.addEventListener('pointermove', e => {
-    if (!d || e.pointerId !== d.pid) return;
-    const dx = e.clientX - d.x0;
-    if (!d.on) {
-      if (Math.abs(dx) < Math.max(6, d.cell * 0.6)) return;
-      if (Math.abs(e.clientY - d.y0) > Math.abs(dx)) { d = null; return } // a vertical swipe scrolls
-      d.on = true;
-      try { d.el.setPointerCapture(d.pid) } catch { /* gone */ }
-      d.el.classList.add('ak-drag');
-      d.tip = d.el.dataset.tip; delete d.el.dataset.tip; tipHide(); // the bubble would cover the lyric
-      d.tgt = document.createElement('div'); d.tgt.className = 'ak-tgt';
-      d.ly.parentElement!.append(d.tgt);
+  // ---------- start ----------
+  const begin = (e: PointerEvent, el: HTMLElement): Drag | null => {
+    const base = { el, pid: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, touch: e.pointerType !== 'mouse', armed: e.pointerType === 'mouse', tgt: null,
+      ly: null, shown: '', lyric: '', line: '', col0: 0, cell: 1, local: 1, to: 0, row: 0, tok: 0 };
+    if (el.classList.contains('ak-sh')) {
+      const hr = +el.dataset.hr!, a = aroundHead(h.text(), hr);
+      if (!a) return null;
+      const all: Unit[] = [...a.prev, ...a.own];
+      // The element of each line nearest the header (a section can show more than once).
+      const hb = el.getBoundingClientRect();
+      const units = all.map((u, k) => {
+        const cands = [...box.querySelectorAll<HTMLElement>(`[data-ln="${u.start}"],[data-r="${u.start}"]`)];
+        let best: HTMLElement | null = null, bd = Infinity;
+        for (const c of cands) { const r = c.getBoundingClientRect(), dd = Math.hypot(r.left - hb.left, r.top - hb.top); if (dd < bd) { bd = dd; best = c } }
+        const els = best ? [best] : [];
+        if (best?.dataset.ln && best.nextElementSibling instanceof HTMLElement) els.push(best.nextElementSibling);
+        return { k, els };
+      });
+      const k0 = a.prev.length;
+      return { ...base, kind: 'sec', row: hr, units, k0, to: k0, lo: a.prevHead < 0 ? k0 : Math.min(k0, 1), hi: a.prevHead < 0 ? k0 : Math.max(k0, all.length - 1), name: headName(h.text().split('\n')[hr] ?? '') };
     }
-    e.preventDefault();
-    // Snap to the nearest syllable start in the text (Alt: any letter), then show it where it is drawn.
-    const raw = Math.max(0, sourceCol(d.shown, Math.max(0, d.col0 + Math.round(dx / d.cell))));
-    d.to = e.altKey ? raw : snapCol(d.lyric, raw);
-    const at = shownCol(d.shown, d.to);
-    d.el.style.left = `${(at - d.col0) * d.local}px`; // local units: the page itself may be scaled
-    const syl = syllables(d.lyric).find(s => s.col === d!.to);
-    const w = syl ? shownCol(d.shown, syl.end) - at : 1;
-    Object.assign(d.tgt!.style, { left: `${d.ly.offsetLeft + at * d.local}px`, top: `${d.ly.offsetTop}px`, width: `${Math.max(1, w) * d.local}px`, height: `${d.ly.offsetHeight}px` });
-  });
-  box.addEventListener('pointerup', e => {
-    if (!d || e.pointerId !== d.pid) return;
-    const x = d; reset();
-    if (!x.on) return;
-    // The click that follows a drag must not open the chord's grips.
+    const row = el.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
+    if (!row || r === undefined) return null;
+    const len = el.textContent!.length || 1, kind = el.classList.contains('ak-bar') ? 'bar' as const : 'chord' as const;
+    const cell = el.getBoundingClientRect().width / len, local = el.offsetWidth / len;
+    if (row.dataset.ln !== undefined) {
+      const ly = row.nextElementSibling as HTMLElement | null;
+      if (!ly?.classList.contains('ak-ly')) return null;
+      const shown = shownLyric(ly), col0 = colOf(row, el);
+      return { ...base, kind, row: +r, tok: +el.dataset.t!, col0, ly, shown, lyric: unfill(shown), cell, local, to: sourceCol(shown, col0) };
+    }
+    if (kind !== 'bar') return null; // a chord on a chord-only line: no syllable to go to
+    const line = exp(h.text().split('\n')[+r] ?? ''), t = tokenize(line)[+el.dataset.t!];
+    if (!t) return null;
+    return { ...base, kind, row: +r, tok: +el.dataset.t!, col0: t.col, line, cell, local, to: t.col };
+  };
+
+  const lift = (x: Drag) => {
+    x.on = true;
+    try { x.el.setPointerCapture(x.pid) } catch { /* gone */ }
+    x.el.classList.add('ak-drag'); x.el.classList.remove('ak-armed');
+    x.tip = x.el.dataset.tip; delete x.el.dataset.tip; tipHide(); // the bubble would cover the lyric
+    if (x.kind === 'sec') {
+      const g = document.createElement('div'); g.id = 'akSecGo'; g.innerHTML = '<span></span>'; g.querySelector('span')!.textContent = `${x.name} begint hier`;
+      document.getElementById('akSecGo')?.remove(); document.body.append(g); x.tgt = g;
+    } else {
+      x.tgt = document.createElement('div'); x.tgt.className = x.kind === 'bar' ? 'ak-tbar' : 'ak-tgt';
+      x.el.closest('.ak-b')!.append(x.tgt);
+    }
+  };
+  const reset = () => {
+    clearTimeout(lp);
+    if (d) {
+      d.el.classList.remove('ak-drag', 'ak-armed'); d.el.style.left = ''; d.tgt?.remove(); if (d.tip) d.el.dataset.tip = d.tip;
+      try { d.el.releasePointerCapture(d.pid) } catch { /* gone */ }
+    }
+    d = null;
+  };
+  // The click that follows a drag must not open grips or focus anything.
+  const eatClick = () => {
     const stop = (ev: Event) => { ev.stopImmediatePropagation(); ev.preventDefault() };
     box.addEventListener('click', stop, true);
     setTimeout(() => box.removeEventListener('click', stop, true), 400);
-    if (x.to === sourceCol(x.shown, x.col0)) return;
-    const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0); // a wrapped lyric row starts later in the line
-    h.move(x.row, x.tok, offset + x.to);
+  };
+
+  // Touch on a bar or header: a long press picks it up (the sheet's own long-press menu must not fire).
+  box.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || !can()) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.ak-bar[data-t],.ak-sh[data-hr]');
+    if (!el) return;
+    e.stopPropagation();
+    reset();
+    d = begin(e, el);
+    if (!d) return;
+    touchMenuUntil = Date.now() + 2000;
+    lp = window.setTimeout(() => { if (d && !d.on) { d.armed = true; d.el.classList.add('ak-armed'); navigator.vibrate?.(10); tipHide() } }, LONG);
+  }, true);
+  box.addEventListener('contextmenu', e => {
+    if (Date.now() < touchMenuUntil && (e.target as HTMLElement).closest('.ak-bar[data-t],.ak-sh[data-hr]')) { e.preventDefault(); e.stopPropagation() }
+  }, true);
+
+  box.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !can() || e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('.ak-c[data-t]')) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.ak-cl[data-ln] .ak-c[data-t],.ak-bar[data-t],.ak-sh[data-hr]');
+    if (!el) return;
+    if (e.pointerType === 'mouse') e.preventDefault(); // no text selection while dragging
+    reset();
+    d = begin(e, el);
+    if (d) d.armed = true; // a chord drags at once, by mouse or finger
   });
-  box.addEventListener('pointercancel', reset);
-  // Once a chord is being dragged the browser must not take the gesture over
-  // (it cancels the pointer as soon as it starts panning or zooming).
-  box.addEventListener('touchmove', e => { if (d?.on) e.preventDefault() }, { passive: false });
+
+  box.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.pid) return;
+    const x = d, dx = e.clientX - x.x0, dy = e.clientY - x.y0;
+    if (!x.on) {
+      if (!x.armed) { if (Math.hypot(dx, dy) > 8) reset(); return } // a finger that moves before the long press scrolls
+      if (x.kind === 'sec') { if (Math.abs(dy) < (x.touch ? 4 : 6)) return }
+      else {
+        if (Math.abs(dx) < (x.touch && x.kind === 'bar' ? 4 : Math.max(6, x.cell * 0.6))) return;
+        if (!(x.touch && x.kind === 'bar') && Math.abs(dy) > Math.abs(dx)) { reset(); return } // a vertical swipe scrolls
+      }
+      lift(x);
+    }
+    e.preventDefault();
+    if (x.kind === 'sec') return dragSec(x, e);
+    if (x.ly) {
+      // Snap to the nearest syllable start (a bar: the gap before a word too); Alt: any letter. Then show it where it is drawn.
+      const raw = Math.max(0, sourceCol(x.shown, Math.max(0, x.col0 + Math.round(dx / x.cell))));
+      x.to = e.altKey ? raw : x.kind === 'bar' ? snapBar(x.lyric, raw) : snapCol(x.lyric, raw);
+      const at = shownCol(x.shown, x.to);
+      x.el.style.left = `${(at - x.col0) * x.local}px`; // local units: the page itself may be scaled
+      if (x.kind === 'bar') {
+        Object.assign(x.tgt!.style, { left: `${x.ly.offsetLeft + (at + 0.45) * x.local}px`, top: `${x.ly.offsetTop - x.ly.offsetHeight}px`, height: `${x.ly.offsetHeight * 2}px` });
+        return;
+      }
+      const syl = syllables(x.lyric).find(s => s.col === x.to);
+      const w = syl ? shownCol(x.shown, syl.end) - at : 1;
+      Object.assign(x.tgt!.style, { left: `${x.ly.offsetLeft + at * x.local}px`, top: `${x.ly.offsetTop}px`, width: `${Math.max(1, w) * x.local}px`, height: `${x.ly.offsetHeight}px` });
+      return;
+    }
+    // A bar on a chord-only line: the free column nearest the pointer; chords keep their columns.
+    x.to = freeCol(x.line, x.tok, Math.max(0, x.col0 + Math.round(dx / x.cell)), x.el.textContent!.length);
+    x.el.style.left = `${(x.to - x.col0) * x.local}px`;
+    const row = x.el.parentElement!;
+    Object.assign(x.tgt!.style, { left: `${row.offsetLeft + (x.to + 0.45) * x.local}px`, top: `${row.offsetTop}px`, height: `${row.offsetHeight}px` });
+  });
+
+  /** Section header: the boundary between two sheet lines nearest the pointer. */
+  const dragSec = (x: Drag, e: PointerEvent) => {
+    const us = x.units!, rect = (k: number) => {
+      const rs = us[k].els.map(el => el.getBoundingClientRect());
+      if (!rs.length) return null;
+      return { left: Math.min(...rs.map(r => r.left)), right: Math.max(...rs.map(r => r.right)), top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) };
+    };
+    let best = x.to, bd = Infinity, at = { left: 0, width: 0, top: 0 };
+    for (let k = x.lo!; k <= x.hi!; k++) {
+      const r = k < us.length ? rect(k) : null, p = k > 0 ? rect(k - 1) : null;
+      const y = r ? r.top : p ? p.bottom : null;
+      if (y === null) continue;
+      const b = (r ?? p)!, ox = Math.max(0, b.left - e.clientX, e.clientX - b.right);
+      const dd = Math.abs(e.clientY - y) + ox * 2;
+      if (dd < bd) { bd = dd; best = k; at = { left: b.left, width: b.right - b.left, top: y } }
+    }
+    x.to = best;
+    Object.assign(x.tgt!.style, { left: `${at.left}px`, width: `${Math.max(40, at.width)}px`, top: `${at.top}px` });
+    x.tgt!.classList.toggle('same', best === x.k0);
+  };
+
+  box.addEventListener('pointerup', e => {
+    if (!d || e.pointerId !== d.pid) return;
+    const x = d; reset();
+    if (!x.on) {
+      if (x.touch && x.armed && x.kind !== 'chord') { eatClick(); h.menu?.(x.el, e.clientX, e.clientY); return } // a long press without moving
+      if (x.kind !== 'chord') grab(x.el); // a click: the keyboard can nudge it now
+      return;
+    }
+    eatClick();
+    if (x.kind === 'sec') {
+      if (x.to === x.k0) return;
+      const m = moveBoundary(h.text(), x.row, x.to - x.k0!);
+      if (m) edit(m.text, headSel(m.row));
+      return;
+    }
+    if (x.ly) {
+      if (x.to === sourceCol(x.shown, x.col0)) return;
+      const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0); // a wrapped lyric row starts later in the line
+      if (x.kind === 'chord') { const before = h.text(); h.move(x.row, x.tok, offset + x.to); const after = h.text(); if (after !== before) { undo.push({ before, after }); redo.length = 0; showUndo() } return }
+      const m = moveBarAt(h.text(), x.row, x.tok, offset + x.to);
+      if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.', 4000);
+      return;
+    }
+    if (x.to === x.col0) return;
+    const m = moveBarAt(h.text(), x.row, x.tok, x.to);
+    if (m) edit(m.text, barSel(m.row, m.tok));
+  });
+  box.addEventListener('pointercancel', e => { if (d && e.pointerId === d.pid) reset() });
+  // Once something is being dragged (or a finger has picked it up) the browser must not take the gesture over.
+  box.addEventListener('touchmove', e => { if (d?.on || (d?.touch && d.armed)) e.preventDefault() }, { passive: false });
+
+  // ---------- keyboard ----------
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && d) { const on = d.on; reset(); if (on) { eatClick(); e.preventDefault(); e.stopPropagation() } }
+  }, true);
+  box.addEventListener('keydown', e => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || !box.contains(el) || !can()) return;
+    if (el.matches('.ak-bar[data-t]')) {
+      const row = el.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
+      if (r === undefined || r === null) return;
+      const tok = +el.dataset.t!;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const m = stepBarAt(h.text(), +r, tok, e.key === 'ArrowLeft' ? -1 : 1, e.altKey ? 'char' : 'syl');
+        if (!m || !edit(m.text, barSel(m.row, m.tok), true)) toast(e.key === 'ArrowLeft' ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.', 2500);
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault(); edit(removeBarAt(h.text(), +r, tok)); toast('Maatstreep weggehaald.', 2500);
+      } else if (e.key === 'Escape') el.blur();
+      return;
+    }
+    if (el.matches('.ak-sh[data-hr]') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      const m = moveBoundary(h.text(), +el.dataset.hr!, e.key === 'ArrowUp' ? -1 : 1);
+      if (!m || !edit(m.text, headSel(m.row), true)) toast('Verder kan niet: een sectie houdt minstens één regel.', 2500);
+    } else if (el.matches('.ak-sh[data-hr]') && e.key === 'Escape') el.blur();
+  });
+  // Ctrl/Cmd+Z, Ctrl+Y, Ctrl+Shift+Z for sheet edits, when the typing focus is not in a field.
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !box.offsetParent || document.querySelector('dialog[open]')) return;
+    const t = e.target as HTMLElement;
+    if (t !== document.body && !box.contains(t) && t.id !== 'sheetUndo') return; // only with the sheet (or nothing) focused
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey && undo.length) { e.preventDefault(); back() }
+    else if ((k === 'y' || (k === 'z' && e.shiftKey)) && redo.length) { e.preventDefault(); forward() }
+  });
+
+  // ---------- context-menu items (songs.ts adds them to the sheet's menu) ----------
+  /** Bar and section-boundary actions for what was right-clicked (or long-pressed); [] when none apply. */
+  function items(t: HTMLElement, at: { x: number; y: number }): CtxItem[] {
+    if (!can()) return [];
+    const src = h.text();
+    const sec = t.closest<HTMLElement>('.ak-sh[data-hr]');
+    if (sec) {
+      const hr = +sec.dataset.hr!, a = aroundHead(src, hr);
+      if (!a || a.prevHead < 0) return [];
+      const lines = src.split('\n'), prev = headName(lines[a.prevHead]), me = headName(lines[hr]);
+      const up = moveBoundary(src, hr, -1), down = moveBoundary(src, hr, 1);
+      return [
+        { label: 'Sectie een regel eerder laten beginnen', icon: 'up', hint: `De laatste regel van ${prev} hoort dan bij ${me}`, off: !up, run: () => { if (up) edit(up.text, headSel(up.row)) } },
+        { label: 'Sectie een regel later laten beginnen', icon: 'down', hint: `De eerste regel van ${me} hoort dan bij ${prev}`, off: !down, run: () => { if (down) edit(down.text, headSel(down.row)) } },
+      ];
+    }
+    const row = t.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
+    if (!row || r === undefined) return [];
+    const tokEl = t.closest<HTMLElement>('[data-t]');
+    if (tokEl?.classList.contains('ak-bar') && isBarAt(src, +r, +tokEl.dataset.t!)) {
+      const tok = +tokEl.dataset.t!;
+      const go = (dir: 1 | -1) => () => { const m = stepBarAt(h.text(), +r, tok, dir); if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Hier is geen plek: de akkoorden schuiven niet opzij.', 2500) };
+      return [
+        { label: 'Maatstreep' },
+        { label: 'Naar links', icon: 'left', run: go(-1) },
+        { label: 'Naar rechts', icon: 'right', run: go(1) },
+        { label: 'Maatstreep verwijderen', icon: 'x', danger: true, run: () => edit(removeBarAt(h.text(), +r, tok)) },
+      ];
+    }
+    if (tokEl?.classList.contains('ak-c')) {
+      const tok = +tokEl.dataset.t!;
+      return [{ label: 'Maatstreep ervoor invoegen', icon: 'plus', hint: 'Een nieuwe maat begint bij dit akkoord', run: () => {
+        const m = insertBarBefore(h.text(), +r, tok);
+        if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Hier past geen maatstreep zonder het woord te splitsen.', 4000);
+      } }];
+    }
+    if (tokEl) return [];
+    // An empty spot on a chord line: a bar right there (the nearest free column).
+    const probe = row.querySelector<HTMLElement>('[data-t]'), cw = probe ? probe.getBoundingClientRect().width / (probe.textContent!.length || 1) : 0;
+    if (!cw) return [];
+    let col = Math.max(0, Math.round((at.x - row.getBoundingClientRect().left) / cw));
+    const ly = row.dataset.ln !== undefined ? row.nextElementSibling as HTMLElement | null : null;
+    if (ly?.classList.contains('ak-ly')) col = sourceCol(shownLyric(ly), col) + Number(row.dataset.offset || 0);
+    return [{ label: 'Maatstreep hier invoegen', icon: 'plus', run: () => { const m = insertBarAt(h.text(), +r, col); if (m) edit(m.text, barSel(m.row, m.tok)) } }];
+  }
+  return { items };
 }
