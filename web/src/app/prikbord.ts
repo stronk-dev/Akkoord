@@ -58,9 +58,9 @@ const DAY = 86400;
 const now = () => Math.floor(Date.now() / 1000);
 
 /** The Scene tabs (Agenda | Prikbord), under the header of both. */
-export const sceneTabs = (on: 'agenda' | 'prikbord') => `<nav class="sctabs" aria-label="Scene">
+export const sceneTabs = (on: 'agenda' | 'prikbord') => (css(), `<nav class="sctabs" aria-label="Scene">
   <a href="/overleg/scene"${on === 'agenda' ? ' aria-current="page"' : ''}>${icon('calendar')}Agenda</a>
-  <a href="/overleg/prikbord"${on === 'prikbord' ? ' aria-current="page"' : ''} id="tPrikTab">${icon('flag')}Prikbord</a></nav>`;
+  <a href="/overleg/prikbord"${on === 'prikbord' ? ' aria-current="page"' : ''} id="tPrikTab">${icon('flag')}Prikbord</a></nav>`);
 
 /** Parse an /overleg/prikbord… path (null: not the prikbord). */
 export function prikRoute(p: string): PrikRoute | null {
@@ -140,8 +140,14 @@ a.pkcard:hover{border-color:var(--mut);border-left-color:var(--k)}
 .pkempty{display:grid;justify-items:start;gap:8px;border:1px dashed var(--line);border-radius:12px;padding:16px}
 .pkempty p{margin:0}
 @media (max-width:700px){
-  .pkfrow .lbl{min-width:0;width:100%}
-  .pkfrow input{flex:1}
+  .pkfilters{padding:8px 10px;gap:6px}
+  .pkfrow .lbl{display:none}
+  .pkfrow[role=group]{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px}
+  .pkfrow[role=group]::-webkit-scrollbar{display:none}
+  .pkfrow[role=group] button{flex:none}
+  .pkfrow select,.pkfrow input{flex:1 1 40%;width:auto;min-width:0}
+  .pkfrow .sp{display:none}
+  .pkfrow #pkSave{flex:1 1 100%}
   .pkitems>li{grid-template-columns:minmax(0,1fr)}
   .pkitems>li .acts{justify-content:flex-start}
   .pkpost .pktitle{font-size:19px}
@@ -168,8 +174,8 @@ export function postTitle(p: Post): string {
   const what = (p.kind === 'gezocht' || p.kind === 'beschikbaar') ? p.instruments.join(', ') : (p.title || p.instruments.join(', '));
   return what ? `${KIND[p.kind]}: ${what}` : KIND[p.kind];
 }
-function byLine(p: Post): string {
-  if (p.band) return p.mine ? `${icon('users')} ${esc(p.band_name)} (jullie band)` : `${icon('users')} <a href="/overleg/band/${p.band}">${esc(p.band_name)}</a>`;
+function byLine(p: Post, link: boolean): string {
+  if (p.band) return p.mine ? `${icon('users')} ${esc(p.band_name)} (jullie band)` : link ? `${icon('users')} <a href="/overleg/band/${p.band}">${esc(p.band_name)}</a>` : `${icon('users')} ${esc(p.band_name)}`;
   return p.mine ? `${icon('user')} Jouw bericht (zonder naam)` : `${icon('user')} Een muzikant <span class="small">· naam volgt als jullie allebei interesse hebben</span>`;
 }
 function pills(p: Post): string {
@@ -194,7 +200,7 @@ function status(p: Post): string {
 function card(p: Post, link = true): string {
   const tag = link ? 'a' : 'article';
   return `<${tag} class="pkcard${p.closed_at || daysLeft(p) <= 0 ? ' closed' : ''}"${link ? ` href="/overleg/prikbord/${p.id}"` : ''} data-post="${p.id}" style="--k:${COLOR[p.kind] ?? 'var(--acc)'}">
-    <div class="pktop"><span class="pkkind">${esc(KIND_SHORT[p.kind] ?? p.kind)}</span><span class="pkby">${byLine(p)}</span></div>
+    <div class="pktop"><span class="pkkind">${esc(KIND_SHORT[p.kind] ?? p.kind)}</span><span class="pkby">${byLine(p, !link)}</span></div>
     <div class="pktitle">${esc(postTitle(p).replace(/^[^:]+: /, ''))}</div>
     ${pills(p)}${expect(p)}${p.text ? `<p class="pktext">${esc(p.text)}</p>` : ''}
     <div class="pkfoot">${status(p)}<span>${stateLine(p)}</span><span>geplaatst ${esc(posted(p))}</span></div></${tag}>`;
@@ -296,7 +302,6 @@ async function showMine(main: HTMLElement) {
   main.innerHTML = `<header>${back('/overleg/prikbord', 'Terug naar het prikbord')}${icon('list')}<h2>Van mij</h2></header>
     ${sceneTabs('prikbord')}
     <div class="pkwrap" id="pkMineList">
-      <p><a href="/overleg/prikbord">${icon('left')} Prikbord</a></p>
       <h3>${esc(app.me?.workspace.name ?? 'De band')}</h3>
       ${band.length ? list(band) : `<p class="small">Jullie band heeft nog niets geplaatst.${tier() === 'lid' ? ' <a href="/overleg/prikbord/nieuw?soort=gezocht">Gezocht plaatsen</a>' : ''}</p>`}
       <h3>Jij</h3>
@@ -318,7 +323,6 @@ async function showSearches(main: HTMLElement) {
   main.innerHTML = `<header>${back('/overleg/prikbord', 'Terug naar het prikbord')}${icon('bell')}<h2>Zoekopdrachten</h2></header>
     ${sceneTabs('prikbord')}
     <div class="pkwrap" id="pkSearches">
-      <p><a href="/overleg/prikbord">${icon('left')} Prikbord</a></p>
       <p class="small">Een bewaarde zoekopdracht wacht op een nieuw bericht dat past, en laat het je rustig weten: een melding in de bel en een regel in het weekoverzicht, geen pushmelding. Hij kijkt alleen naar berichten die later geplaatst worden, nooit naar mensen. Niemand anders ziet je zoekopdrachten. Hoogstens ${max}.</p>
       ${xs.length ? `<ul class="pkitems">${xs.map(x => `<li data-search="${x.id}"><div><b>${esc(describeSearch(x))}</b>${x.paused ? ' <span class="small">(gepauzeerd)</span>' : ''}<br><span class="small">Sinds ${esc(new Date(x.created_at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))}</span></div>
         <span class="acts"><button class="sm" data-pause="${x.id}" data-on="${x.paused ? 0 : 1}">${icon(x.paused ? 'play' : 'pause')} ${x.paused ? 'Hervatten' : 'Pauzeren'}</button>
@@ -350,7 +354,6 @@ async function showPost(main: HTMLElement, id: number) {
       <span class="tkacts">${p.mine ? '' : `<button class="sm" id="pkMore" aria-label="Meer" aria-haspopup="menu">${icon('dots')}</button>`}</span></header>
     ${sceneTabs('prikbord')}
     <div class="pkwrap pkpost" id="pkPost">
-      <p><a href="/overleg/prikbord">${icon('left')} Prikbord</a></p>
       ${card(p, false)}
       ${p.mine ? ownerHtml(cur) : viewerHtml(cur)}
     </div>`;

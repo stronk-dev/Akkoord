@@ -80,6 +80,7 @@ const JOBS = {
   // Grants its admin and sets the broadcast with the CLI (as deploy.sh does).
   about:          { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   trust:          { est: 40,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.direct(1), c.bin, c.db] } },
+  prikbord:       { est: 35,  setup: c => { const w = c.newBand('Wolven'), v = c.newBand('Vlaam'); return [w, v, c.bin, c.db] } },
   pleinen:        { est: 30,  setup: c => { const w = c.newBand('De Wolven'), s = c.direct(1), k = c.newBand('Koperkapel'); return [w, s, k, c.bin, c.db] } },
   // A backup stamp file (the script ages it) for the Server panel; Bas becomes admin by the CLI.
   datarights:     { est: 30,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.db + '.stamp', c.bin, c.db] },
