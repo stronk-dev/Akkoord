@@ -108,7 +108,7 @@ try {
   const lines = `return [...document.querySelectorAll('#gigSheet .gs-time dt')].map((d,i)=>d.textContent+' '+document.querySelectorAll('#gigSheet .gs-time dd b')[i].textContent).join('|')`;
   check(await A.until(`return (${lines.replace('return ', '')})==='17:30 Laden|18:15 Soundcheck|20:00 Deuren open|20:30 Set 1|20:37 Pauze|20:52 Set 2|20:57 Einde|23:00 Uiterlijk klaar'`, 8000), 'set times computed from the setlist (durations, the break)', await A.ev(lines));
   check(await A.ev(`return [...document.querySelectorAll('#gigSheet .gs-songs li')].map(l=>l.querySelector('.t').textContent).join(' ')==='20:30 20:34 20:37 20:52'`), 'each song has its planned time');
-  check(await A.ev(`return !!document.querySelector('#gigSheet a[href^="tel:"]')&&!!document.querySelector('#gigSheet a[href="/band/podiumplan"]')`), 'contact phone and the stage plot link on the sheet');
+  check(await A.ev(`return !!document.querySelector('#gigSheet a[href^="tel:"]')&&!!document.querySelector('#gigSheet a[href="/band/podium"]')`), 'contact phone and the stage plot link on the sheet');
   await A.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
   await A.click('#gigSheet [data-g=print]');
   check(await A.ev(`return window.__printed===1&&/Draaiboek · Gigband/.test(document.getElementById('print').textContent)&&/20:52/.test(document.getElementById('print').textContent)`), 'Afdrukken prints the day sheet');
@@ -179,8 +179,8 @@ try {
   await A.ev(`document.getElementById('tunerDlg').close()`);
 
   // ---------- stage plot + the read-only link, signed out ----------
-  await A.go('/band/podiumplan');
-  check(await A.until(`return document.getElementById('bPlot')&&!document.getElementById('bPlot').hidden&&document.querySelector('[data-add=zang]')`), 'the Podiumplan page');
+  await A.go("/band/podium");
+  check(await A.until(`return document.getElementById('bPlot')&&!document.getElementById('bPlot').hidden&&document.querySelector('[data-add=zang]')`), 'the Podium tab: stage plot and input list');
   await A.click('[data-add=zang]'); await sleep(100);
   await A.ev(`const i=document.getElementById('ppLabel');i.value='Anna';i.dispatchEvent(new Event('input',{bubbles:true}))`);
   await A.click('[data-add=drums]'); await sleep(100);

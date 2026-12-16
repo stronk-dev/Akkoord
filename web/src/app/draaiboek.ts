@@ -90,7 +90,7 @@ export async function openDaySheet(ev: Ev) {
       ${d.contact || d.phone ? `<dt>Contact</dt><dd>${esc(d.contact ?? '')}${d.phone ? ` <a href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}">${esc(d.phone)}</a>` : ''}</dd>` : ''}
       ${d.notes ? `<dt>Notities</dt><dd>${esc(d.notes)}</dd>` : ''}</dl>
     ${songs ? `<h3>Set${start ? ` vanaf ${esc(start)}` : ''}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : '<p class="small">Geen setlijst gekoppeld: dan rekent het draaiboek geen settijden uit.</p>'}
-    <p class="small">${icon('layout')} <a href="/band/podiumplan">Podiumplan en inputlijst</a> voor de techniek.</p>`;
+    <p class="small">${icon('layout')} <a href="/band/podium">Podiumplan en inputlijst</a> voor de techniek.</p>`;
   const dlg = document.createElement('dialog');
   dlg.id = 'gigSheet'; dlg.className = 'gigsheet';
   dlg.setAttribute('aria-labelledby', 'gsT');
