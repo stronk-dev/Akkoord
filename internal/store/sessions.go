@@ -26,6 +26,8 @@ type Batch struct {
 	CreatedAt  int64   `json:"created_at"` // unix ms
 	Takes      []int64 `json:"takes"`      // visible takes, in chapter order of the source
 	Unread     int     `json:"unread,omitempty"`
+	// Night is the night page the batch belongs to (NightKey of its takes): /opnames/sessie/{batch} redirects there.
+	Night string `json:"night"`
 }
 
 // EnsureBatch returns the batch of source (made on first publish) and saves
@@ -96,7 +98,7 @@ func (s *Store) BatchOf(ctx context.Context, ws, viewer, id int64) (Batch, error
 }
 
 func (s *Store) batches(ctx context.Context, ws, viewer, only int64) ([]Batch, error) {
-	q := `SELECT b.id, coalesce(b.uploader_id, 0), coalesce(m.display_name, ''), b.text, b.created_at, r.id, ` + unreadSQL + `
+	q := `SELECT b.id, coalesce(b.uploader_id, 0), coalesce(m.display_name, ''), b.text, b.created_at, r.id, ` + unreadSQL + `, ` + NightSQL + `
 		FROM publish_batches b JOIN recordings r ON r.batch_id = b.id AND r.workspace_id = b.workspace_id
 		LEFT JOIN members m ON m.id = b.uploader_id
 		WHERE b.workspace_id = ?1 AND r.parent_id IS NULL AND r.state != 'uploading' AND ` + visibleSQL("?2")
@@ -116,7 +118,7 @@ func (s *Store) batches(ctx context.Context, ws, viewer, only int64) ([]Batch, e
 		var b Batch
 		var take int64
 		var unread bool
-		if err := rows.Scan(&b.ID, &b.Uploader, &b.UploadedBy, &b.Text, &b.CreatedAt, &take, &unread); err != nil {
+		if err := rows.Scan(&b.ID, &b.Uploader, &b.UploadedBy, &b.Text, &b.CreatedAt, &take, &unread, &b.Night); err != nil {
 			return nil, err
 		}
 		if n := len(out); n > 0 && out[n-1].ID == b.ID {

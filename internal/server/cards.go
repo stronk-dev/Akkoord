@@ -254,6 +254,14 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 	return gone(sc.Kind)
 }
 
+// sessieHref: a batch's place, its night's page with its group highlighted (UX §4d).
+func sessieHref(b store.Batch) string {
+	if b.Night == "" {
+		return "/opnames/sessie/" + strconv.FormatInt(b.ID, 10)
+	}
+	return "/opnames/sessie/" + b.Night + "?groep=" + strconv.FormatInt(b.ID, 10)
+}
+
 // batchCard: a publish batch ("sessie") as the viewer sees it: its visible
 // takes in order with their length and comment count, and what the night was
 // (day, event, setlist) from those takes. Nothing about the source.
@@ -263,7 +271,7 @@ func (s *server) batchCard(r *http.Request, id int64) map[string]any {
 	if err != nil {
 		return gone("sessie")
 	}
-	out := map[string]any{"kind": "sessie", "id": b.ID, "by": b.UploadedBy, "href": "/opnames/sessie/" + strconv.FormatInt(b.ID, 10)}
+	out := map[string]any{"kind": "sessie", "id": b.ID, "by": b.UploadedBy, "href": sessieHref(b)}
 	var takes []map[string]any
 	for i, t := range b.Takes {
 		rec, err := s.st.Recording(ctx, m.Workspace.ID, t)

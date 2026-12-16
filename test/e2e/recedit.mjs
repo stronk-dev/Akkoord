@@ -278,8 +278,8 @@ try {
   await A.until(`return document.querySelector('#rList .rl-s .rl-sh [data-sa=edit][data-id="${id}"]')`);
   check(await A.ev(`return document.querySelectorAll('#rList .rl-s').length===1&&!document.querySelector('#rList .rl-s.open')`), 'Mijn bronnen: the source is one session row, collapsed');
   await A.click(`#rList .rl-sh [data-sa=edit][data-id="${id}"]`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${id}/bewerken'&&!document.getElementById('recEd').hidden&&document.querySelector('#rePub')&&document.querySelector('#reSide .re-segs .re-chip.none')`),
-    'Mijn bronnen: the session opens in the editor, with "Selectie publiceren" and a chip per song');
+  check(await A.until(`const p=location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'');return /^\\/opnames\\/sessie\\/n[0-9-]+_[a-z]*_\\d+\\/bewerken$/.test(p)&&!document.getElementById('recEd').hidden&&document.getElementById('recEd').parentElement.id==='rnRec'&&document.querySelector('#rePub')&&document.querySelector('#reSide .re-segs .re-chip.none')`),
+    'Mijn bronnen: Bewerken opens the night page in edit mode, with "Selectie publiceren" and a chip per song');
   // The editor opens beside the library (desktop and tablet): the library stays usable, its divider works, it hides.
   check(await A.until(`const e=document.getElementById('recEd'),l=document.getElementById('rLib');return e.closest('#vRec')&&l.offsetParent&&!l.inert&&e.getAttribute('aria-modal')==='false'&&e.getBoundingClientRect().left>=l.getBoundingClientRect().right-1`), 'editor beside the library: not modal, the library not inert');
   await A.ev(`document.querySelector('#rList .rl-sh').focus()`);

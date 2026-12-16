@@ -144,8 +144,13 @@ func TestTakeSessions(t *testing.T) {
 	}
 
 	// The source itself (Anna's private round) is no sessie and no card for anyone.
-	if code := c.do("GET", "/api/sessies/"+itoa(batch), nil, nil); code != 200 {
+	var sb struct{ Night string }
+	if code := c.do("GET", "/api/sessies/"+itoa(batch), nil, &sb); code != 200 {
 		t.Fatalf("helper reads the sessie = %d", code)
+	}
+	// The batch names its night: old /opnames/sessie/{batch} links redirect to the night page.
+	if sb.Night != "n2026-12-12__0" {
+		t.Fatalf("batch night = %q", sb.Night)
 	}
 	if code, _ := post(t, b, alg.ID, map[string]any{"card": map[string]any{"kind": "sessie", "id": batch + 99}}); code != 400 {
 		t.Fatalf("card of an unknown sessie = %d", code)
