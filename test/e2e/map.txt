@@ -66,6 +66,7 @@ test/*.ts                       NONE
 # if it is stale).
 web/dist/**                     NONE
 internal/catalog/build.py       NONE
+tools/stems/**                  NONE
 test/e2e/map_test.go            NONE
 test/e2e/README.md              NONE
 Makefile                        band
