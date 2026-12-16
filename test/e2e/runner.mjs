@@ -48,6 +48,7 @@ const JOBS = {
   recformats:     { est: 36,  setup: c => [c.newBand('Formaatband')] },
   social:         { est: 33, setup: c => [c.newBand('Sociaalband'), c.direct(1), c.newBand('Buurband')] },
   align:          { est: 60, setup: c => [c.newBand('Uitlijnband')] },
+  followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband')] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },
   search:         { est: 12,  setup: c => [c.newBand('Zoekband')] },

@@ -15,7 +15,7 @@ import { avatar, rememberAvatars } from './avatar.ts';
 import { spotOf, presenceLine, goTarget, DOING_ORDER, type Spot } from './presencepure.ts';
 
 export interface LiveEvent {
-  type: 'changed' | 'presence' | 'relay' | 'job';
+  type: 'changed' | 'presence' | 'relay' | 'job' | 'stage';
   topic?: string; path?: string; by?: string; member?: number; client?: string;
   data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string }[];
 }
@@ -34,6 +34,7 @@ const openSubs: Array<() => void> = [];
 export const onLiveOpen = (f: () => void) => { openSubs.push(f) };
 /** Who else has the app open, per page. */
 export const presence = () => here;
+export const liveConnected = () => es?.readyState === 1;
 
 // Presence knows ids and names; the band list adds the avatar versions.
 async function loadMembers() {

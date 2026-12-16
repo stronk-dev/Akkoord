@@ -47,23 +47,25 @@ export function timesLine(d: Details) {
   return TIMES.filter(([k]) => d[k]).map(([k, l]) => `${l} ${d[k]}`).join(' · ') + (d.address ? `${TIMES.some(([k]) => d[k]) ? ' · ' : ''}${d.address}` : '');
 }
 
-interface Loaded { entries: SetEntry[]; ins: PlanIn[] }
+interface Loaded { entries: SetEntry[]; ins: PlanIn[]; source?: { id:number; rev:number } }
 async function loadSet(id: number): Promise<Loaded | null> {
-  const r = await api<{ items: { song?: number; break?: boolean; transpose?: number; capo?: number; note?: string }[] }>('GET', `/api/setlists/${id}`);
+  const r = await api<{ rev:number; items: { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }[] }>('GET', `/api/setlists/${id}`);
   if (!r.ok) return null;
-  const who = owner(), ids = [...new Set(r.j.items.flatMap(i => i.song ? [i.song] : []))];
+  const who = owner(), ids = [...new Set(r.j.items.flatMap(i => i.song ? [i.version || i.song] : []))];
+  const my = await api<{ song:number; semis:number; capo:number|null }[]>('GET','/api/myviews',undefined,true);
+  const views = new Map((my.ok ? my.j : []).map(v=>[v.song,v]));
   const docs = new Map<number, { title: string; body: string; sheet?: { chords: any[] } }>();
   await batch(ids, async id => { const d = await api<any>('GET', `/api/songs/${id}`); if (d.ok) docs.set(id, d.j) }, () => owner() === who);
   const entries: SetEntry[] = [], ins: PlanIn[] = [];
   for (const it of r.j.items) {
     if (it.break) { entries.push({ kind: 'break', note: it.note ?? '' }); ins.push({ song: false, note: it.note }); continue }
-    const d = docs.get(it.song!);
+    const d = docs.get(it.version || it.song!);
     if (!d) continue;
     const s = parseSong(d.body);
-    entries.push({ kind: 'song', id: it.song, title: s.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' });
+    entries.push({ kind: 'song', id: it.song, title: s.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], mine: views.get(it.song!), transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' });
     ins.push({ song: true, title: s.title || 'Naamloos', seconds: Math.round(parseClock(s.meta.duration || '') ?? 0) });
   }
-  return { entries, ins };
+  return { entries, ins, source: entries.length===r.j.items.length ? {id,rev:r.j.rev} : undefined };
 }
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
@@ -113,7 +115,7 @@ export async function openDaySheet(ev: Ev) {
         const [h, m] = start.split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0);
         if (t.getTime() <= Date.now()) anchor = t.getTime();
       }
-      playSet(set.entries, 0, anchor);
+      playSet(set.entries, 0, anchor, set.source);
     }
   });
   dlg.addEventListener('close', () => dlg.remove());
