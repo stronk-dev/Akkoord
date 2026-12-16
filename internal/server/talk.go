@@ -166,6 +166,7 @@ func (s *server) listThreads(w http.ResponseWriter, r *http.Request) {
 // talkCounts: the unread dots — per song, channel, space, recording,
 // setlist, band-wide, and the unread notices.
 func (s *server) talkCounts(w http.ResponseWriter, r *http.Request) {
+	s.sceneDigest(r) // the weekly "Deze week in de scene" (social.go)
 	c, err := s.st.TalkCounts(r.Context(), member(r))
 	if err != nil {
 		serverErr(w, err)

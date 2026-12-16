@@ -1,0 +1,723 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/scat"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Social events and open jams (docs/DESIGN.md §7.0.2; store/social.go holds
+// the rules). Everything is signed-in only. A request acts as the member of
+// the band in the URL ("Naam · Band"); host actions need a lid or invaller
+// of the host band, acting in that band.
+//
+//	GET    /api/scene/agenda?from=YYYY-MM-DD        the hub agenda (followed bands first)
+//	PUT    /api/scene/follow/{band}       {on}      Volgen (private; no counts anywhere)
+//	GET    /api/scene/events/{id}                   the event page, trimmed to the viewer
+//	PUT    /api/scene/events/{id}         {…}       host: visibility, kind, region, address, caps, rules…
+//	PUT    /api/scene/events/{id}/rsvp    {category, instrument, show_name, note, rules}
+//	DELETE /api/scene/events/{id}/rsvp
+//	POST   /api/scene/events/{id}/rsvps/{rid} {approve}   host: approve or remove
+//	POST   /api/scene/events/{id}/pool    {song | title}  host: a band song; participant: a suggestion
+//	PUT    /api/scene/events/{id}/pool/{pid} {added, original, remove}   host
+//	GET    /api/scene/events/{id}/pool/{pid}        chords + scat (participants and host)
+//	POST   /api/scene/events/{id}/votes   {pool, on}      participants: 3 votes
+//	PUT    /api/scene/events/{id}/takes   {recording, on} host: the night's takes
+//	GET    /api/scene/events/{id}/takes/{rid}/audio       participants and host
+
+func (s *server) sceneRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/scene/agenda", s.auth(s.sceneAgenda))
+	mux.Handle("PUT /api/scene/follow/{id}", s.auth(s.sceneFollow))
+	mux.Handle("GET /api/scene/events/{id}", s.auth(s.getScene))
+	mux.Handle("PUT /api/scene/events/{id}", s.auth(s.putScene))
+	mux.Handle("PUT /api/scene/events/{id}/rsvp", s.auth(s.putRSVP))
+	mux.Handle("DELETE /api/scene/events/{id}/rsvp", s.auth(s.deleteRSVP))
+	mux.Handle("POST /api/scene/events/{id}/rsvps/{rid}", s.auth(s.decideRSVP))
+	mux.Handle("POST /api/scene/events/{id}/pool", s.auth(s.addPool))
+	mux.Handle("PUT /api/scene/events/{id}/pool/{pid}", s.auth(s.putPool))
+	mux.Handle("GET /api/scene/events/{id}/pool/{pid}", s.auth(s.getPoolSong))
+	mux.Handle("POST /api/scene/events/{id}/votes", s.auth(s.jamVote))
+	mux.Handle("PUT /api/scene/events/{id}/takes", s.auth(s.putEventTake))
+	mux.Handle("GET /api/scene/events/{id}/takes/{rid}/audio", s.auth(s.eventTakeAudio))
+}
+
+// sceneView: an event as one viewer sees it.
+type sceneView struct {
+	e      store.SceneEvent
+	tier   string // the viewer's tier in the host band ("" = none)
+	host   bool   // a lid or invaller of the host band (any of their profiles)
+	acting bool   // and acting as that band now (host actions)
+	rsvp   store.RSVP
+	has    bool // has an answer (any status)
+}
+
+// participant: an accepted player (meespelen, going).
+func (v sceneView) participant() bool {
+	return v.has && v.rsvp.Category == store.CatPlay && v.rsvp.Status == "going"
+}
+
+// insider: may see the jam's pool, line-up, songs and takes.
+func (v sceneView) insider() bool { return v.host || v.participant() }
+
+// scene loads event {id} for the viewer; 404 when they may not see it.
+func (s *server) scene(w http.ResponseWriter, r *http.Request) (sceneView, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return sceneView{}, false
+	}
+	ctx := r.Context()
+	m := member(r)
+	e, err := s.st.SceneEvent(ctx, id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return sceneView{}, false
+	}
+	tiers, err := s.st.AccountTiers(ctx, m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return sceneView{}, false
+	}
+	v := sceneView{e: e, tier: tiers[e.Band]}
+	v.host = store.Full(v.tier)
+	v.acting = m.Workspace.ID == e.Band && store.Full(m.Tier)
+	v.rsvp, v.has = s.st.MyRSVP(ctx, e.ID, m.Account)
+	if !store.SceneVisible(e.Visibility, e.State, v.tier, v.has && v.rsvp.Status != "removed") {
+		writeErr(w, http.StatusNotFound, "not found")
+		return v, false
+	}
+	return v, true
+}
+
+// hostScene: the event, for a host action (a lid or invaller of the host band, in that band).
+func (s *server) hostScene(w http.ResponseWriter, r *http.Request) (sceneView, bool) {
+	v, ok := s.scene(w, r)
+	if !ok {
+		return v, false
+	}
+	if !v.acting {
+		writeErr(w, http.StatusForbidden, "only the host band")
+		return v, false
+	}
+	return v, true
+}
+
+func sceneErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, store.ErrHubState):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "hub_state": true})
+	case errors.Is(err, store.ErrCategory):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "meespelen needs a lid or invaller profile, at a jam or open rehearsal, on an offered instrument", "category": true})
+	case errors.Is(err, store.ErrRemoved):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "removed": true})
+	case errors.Is(err, store.ErrRules):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "rules": true})
+	case errors.Is(err, store.ErrLimit):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "limit": true})
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusConflict, "already there")
+	case errors.Is(err, store.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "closed")
+	case errors.Is(err, errBlocked), errors.Is(err, errMinor):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Dat kan niet bij dit evenement.", "blocked": true})
+	default:
+		serverErr(w, err)
+	}
+}
+
+// pingScene: the event's page changed for the host band and everyone with an answer.
+func (s *server) pingScene(r *http.Request, e store.SceneEvent) {
+	ev := liveEvent{Type: "changed", Topic: "scene", Path: "/api/scene/events/" + strconv.FormatInt(e.ID, 10), Client: clientID(r)}
+	s.hub.publish(e.Band, ev)
+	for _, a := range s.st.RSVPAccounts(r.Context(), e.ID) {
+		s.hub.publishAccount(a, ev)
+	}
+}
+
+// sceneNotify: immediate notices (an answer that moved by someone else's
+// action, an event that moved or was cancelled, a request for the host).
+func (s *server) sceneNotify(r *http.Request, e store.SceneEvent, kind string, accts []int64, what string) {
+	for _, a := range accts {
+		s.st.AddSceneNotice(r.Context(), a, kind, e, what, 0)
+		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+	}
+}
+
+func (s *server) notifyMoved(r *http.Request, e store.SceneEvent, moved []store.Moved) {
+	for _, mv := range moved {
+		s.sceneNotify(r, e, "rsvp", []int64{mv.Account}, mv.Status)
+	}
+}
+
+// ---------- the agenda and following ----------
+
+func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
+	from := r.URL.Query().Get("from")
+	if from == "" {
+		from = time.Now().Format("2006-01-02")
+	}
+	if !validDay(from) {
+		writeErr(w, http.StatusBadRequest, "from must be YYYY-MM-DD")
+		return
+	}
+	m := member(r)
+	items, err := s.st.SceneAgenda(r.Context(), m.Account, from)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	regions := map[string]bool{}
+	for _, it := range items {
+		if it.Region != "" {
+			regions[it.Region] = true
+		}
+	}
+	rl := []string{}
+	for k := range regions {
+		rl = append(rl, k)
+	}
+	sort.Strings(rl)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl})
+}
+
+func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		On bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.st.Follow(r.Context(), member(r).Account, id, req.On); err != nil {
+		sceneErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"on": req.On})
+}
+
+// ---------- the event page ----------
+
+type scenePerson struct {
+	Name       string `json:"name"`
+	Band       string `json:"band"`
+	Category   string `json:"category"`
+	Instrument string `json:"instrument,omitempty"`
+	Aanhang    bool   `json:"aanhang,omitempty"`
+}
+
+func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	m := member(r)
+	e := v.e
+	if !store.ShowAddress(v.host, v.rsvp.Status) {
+		e.Address = ""
+	}
+	tier, _ := s.st.MemberTier(ctx, m)
+	follows, _ := s.st.Follows(ctx, m.Account)
+	out := map[string]any{
+		"event": e, "host": v.host, "acting": v.acting, "followed": follows[e.Band],
+		"profile":  map[string]any{"name": m.DisplayName, "band": m.Workspace.Name, "tier": tier},
+		"can_play": (e.Kind == "jam" || e.Kind == "open") && store.Full(tier),
+	}
+	if v.host {
+		var slug string
+		s.st.DB.QueryRowContext(ctx, `SELECT coalesce(slug, '') FROM workspaces WHERE id = ?`, e.Band).Scan(&slug)
+		out["host_slug"] = slug
+	}
+	if v.has {
+		out["mine"] = v.rsvp
+	}
+	rs, err := s.st.RSVPs(ctx, e.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	// Wie komt er: a count for everyone; names of those who chose to show
+	// theirs, to the host and to fellow attendees who show their own (the
+	// host sees everyone: they approve).
+	going := map[string]int{store.CatPlay: 0, store.CatPublic: 0}
+	waiting := 0
+	people := []scenePerson{}
+	seeNames := v.host || v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
+	for _, x := range rs {
+		switch x.Status {
+		case "going":
+			going[x.Category]++
+			if seeNames && x.ShowName {
+				people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, Aanhang: x.Aanhang})
+			}
+		case "waitlist":
+			waiting++
+		}
+	}
+	out["going"], out["waitlist"], out["people"] = going, waiting, people
+	if v.host {
+		out["rsvps"] = rs // the host's list: everyone, with status (and who hides their name)
+	}
+	if e.Kind == "jam" {
+		js, err := s.st.JamInstruments(ctx, e.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		out["instruments"] = js
+	}
+	if v.insider() {
+		pool, err := s.st.Pool(ctx, e, m.Account)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if !v.host { // suggestions waiting for the host stay with their suggester's view only as "voorgesteld"
+			kept := pool[:0]
+			for _, p := range pool {
+				if p.Added || p.By == m.ID {
+					kept = append(kept, p)
+				}
+			}
+			pool = kept
+		}
+		out["pool"] = pool
+		if lu, err := s.st.Lineup(ctx, e); err == nil {
+			out["lineup"] = lu
+		}
+		takes, err := s.st.EventTakes(ctx, e)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		out["takes"] = takes
+		out["lyrics_now"] = e.ShareLyrics && store.JamWindow(e.Day, time.Now())
+	}
+	if v.acting {
+		// The night's published takes of the band, to attach.
+		rows, err := s.st.DB.QueryContext(ctx, `SELECT id, name, day, duration FROM recordings WHERE workspace_id = ? AND day = ? AND visibility = 'band'
+			AND source_rev > 0 AND parent_id IS NULL ORDER BY id`, e.Band, e.Day)
+		if err == nil {
+			cand := []store.EventTake{}
+			for rows.Next() {
+				var t store.EventTake
+				rows.Scan(&t.ID, &t.Name, &t.Day, &t.Duration)
+				cand = append(cand, t)
+			}
+			rows.Close()
+			out["candidate_takes"] = cand
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// putScene: the host sets who sees the event and how it runs.
+func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.hostScene(w, r)
+	if !ok {
+		return
+	}
+	var in store.SceneSettings
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Kind == "" {
+		in.Kind = v.e.Kind
+	}
+	in.Region = cleanName(in.Region, 60)
+	in.Address = cleanName(in.Address, 200)
+	var okText bool
+	if in.Blurb, okText = cleanText(in.Blurb, 1000); !okText && in.Blurb != "" {
+		writeErr(w, http.StatusBadRequest, "text too long")
+		return
+	}
+	if in.Rules, okText = cleanText(in.Rules, 2000); !okText && in.Rules != "" {
+		writeErr(w, http.StatusBadRequest, "rules too long")
+		return
+	}
+	if in.GuestCap < 0 || in.GuestCap > 10000 || in.PlayCap < 0 || in.PlayCap > 1000 {
+		writeErr(w, http.StatusBadRequest, "bad cap")
+		return
+	}
+	if in.Instruments != nil {
+		clean := map[string]int{}
+		for k, n := range in.Instruments {
+			k = strings.ToLower(cleanName(k, 30))
+			if k == "" || n < 0 || n > 100 {
+				continue
+			}
+			clean[k] = n
+		}
+		if len(clean) > 20 {
+			writeErr(w, http.StatusBadRequest, "too many instruments")
+			return
+		}
+		in.Instruments = clean
+	}
+	e, err := s.st.SetScene(r.Context(), v.e.Band, v.e.ID, in)
+	if err != nil {
+		sceneErr(w, err)
+		return
+	}
+	s.pingScene(r, e)
+	writeJSON(w, http.StatusOK, e)
+}
+
+// ---------- RSVPs ----------
+
+func (s *server) putRSVP(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok {
+		return
+	}
+	var in store.RSVPIn
+	if !readJSON(w, r, &in) {
+		return
+	}
+	in.Note = cleanName(in.Note, 200)
+	if v.e.State == "geschrapt" || v.e.Day < time.Now().AddDate(0, 0, -1).Format("2006-01-02") {
+		writeErr(w, http.StatusConflict, "this event is over or cancelled")
+		return
+	}
+	m := member(r)
+	action := "rsvp"
+	if in.Category == store.CatPlay && v.e.Kind == "jam" {
+		action = "jam-signup"
+	}
+	e := v.e
+	if err := s.mayReach(r.Context(), m.Account, e.HostAccount, action); err != nil {
+		if !errors.Is(err, errProbation) {
+			sceneErr(w, err)
+			return
+		}
+		e.Approval = true // a new account (probation) may sign up; the host approves (SOCIAL §4)
+	}
+	if v.host && !v.acting {
+		v.host = false // signing up from another band: like anyone else
+	}
+	rv, moved, err := s.st.SetRSVP(r.Context(), e, m, in, v.acting)
+	if err != nil {
+		sceneErr(w, err)
+		return
+	}
+	s.notifyMoved(r, e, moved)
+	if rv.Status == "pending" && (!v.has || v.rsvp.Status != "pending") {
+		s.sceneNotify(r, e, "request", s.st.HostAccounts(r.Context(), e.Band), "")
+	}
+	s.pingScene(r, e)
+	writeJSON(w, http.StatusOK, rv)
+}
+
+func (s *server) deleteRSVP(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok {
+		return
+	}
+	moved, err := s.st.CancelRSVP(r.Context(), v.e, member(r).Account)
+	if err != nil {
+		sceneErr(w, err)
+		return
+	}
+	s.notifyMoved(r, v.e, moved)
+	s.pingScene(r, v.e)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// decideRSVP {approve}: the host approves a pending answer or removes someone.
+func (s *server) decideRSVP(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.hostScene(w, r)
+	if !ok {
+		return
+	}
+	rid, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var req struct {
+		Approve *bool `json:"approve"`
+	}
+	if !readJSON(w, r, &req) || req.Approve == nil {
+		if req.Approve == nil {
+			writeErr(w, http.StatusBadRequest, "missing decision")
+		}
+		return
+	}
+	moved, err := s.st.DecideRSVP(r.Context(), v.e, rid, *req.Approve)
+	if err != nil {
+		sceneErr(w, err)
+		return
+	}
+	s.notifyMoved(r, v.e, moved)
+	s.pingScene(r, v.e)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------- the open jam ----------
+
+func jamOnly(w http.ResponseWriter, v sceneView) bool {
+	if v.e.Kind != "jam" {
+		writeErr(w, http.StatusNotFound, "not a jam")
+		return false
+	}
+	return true
+}
+
+// addPool {song} or {title}: the host adds a song of the band (in the pool at
+// once); a participant suggests a song of their own band (it crosses as
+// scat) or a title; the host takes suggestions in.
+func (s *server) addPool(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok || !jamOnly(w, v) {
+		return
+	}
+	if !v.acting && !v.participant() {
+		writeErr(w, http.StatusForbidden, "participants and the host")
+		return
+	}
+	var req struct {
+		Song  int64  `json:"song"`
+		Title string `json:"title"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	title := cleanName(req.Title, 120)
+	if req.Song == 0 && title == "" {
+		writeErr(w, http.StatusBadRequest, "song or title")
+		return
+	}
+	if !v.acting {
+		if err := s.mayReach(r.Context(), m.Account, v.e.HostAccount, "jam-signup"); err != nil && !errors.Is(err, errProbation) {
+			sceneErr(w, err)
+			return
+		}
+		if t, _ := s.st.MemberTier(r.Context(), m); req.Song != 0 && !store.Full(t) {
+			writeErr(w, http.StatusForbidden, "a song of your own band")
+			return
+		}
+	}
+	ws := int64(0)
+	if req.Song != 0 {
+		ws = m.Workspace.ID
+	}
+	id, err := s.st.AddPool(r.Context(), v.e, ws, req.Song, title, m, v.acting)
+	if err != nil {
+		sceneErr(w, err)
+		return
+	}
+	s.pingScene(r, v.e)
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+func (s *server) putPool(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.hostScene(w, r)
+	if !ok || !jamOnly(w, v) {
+		return
+	}
+	pid, err := strconv.ParseInt(r.PathValue("pid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var req struct {
+		Added    *bool `json:"added"`
+		Original *bool `json:"original"`
+		Remove   bool  `json:"remove"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.st.SetPool(r.Context(), v.e, pid, req.Added, req.Original, req.Remove); err != nil {
+		sceneErr(w, err)
+		return
+	}
+	s.pingScene(r, v.e)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// getPoolSong: a pool song for participants and the host: title, key,
+// chords and scat (seeded per pool entry; the seed never leaves the server).
+// The real words only for the host's own original when the host shares them
+// ("tekst delen met deelnemers"), to accepted participants, during the jam
+// window (AGENTS rule 1: covers and other bands' songs never).
+func (s *server) getPoolSong(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok || !jamOnly(w, v) {
+		return
+	}
+	if !v.insider() {
+		writeErr(w, http.StatusForbidden, "participants and the host")
+		return
+	}
+	pid, err := strconv.ParseInt(r.PathValue("pid"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	p, err := s.st.PoolEntry(r.Context(), v.e, pid)
+	if err != nil || p.Song == 0 || !p.Item.Added && !v.host {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	d, err := s.st.Song(r.Context(), p.Band, p.Song)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	chords := []Grip{}
+	if d.Sheet != nil {
+		if c, ok := sheetOut(*d.Sheet)["chords"].([]Grip); ok {
+			chords = c
+		}
+	}
+	lyrics := p.Item.Original && p.Band == v.e.Band && v.e.ShareLyrics && v.participant() && store.JamWindow(v.e.Day, time.Now())
+	body := scat.Render(d.Body, scatSeed("jam\x00"+p.Seed))
+	kind := "scat"
+	if lyrics {
+		body, kind = d.Body, "lyrics"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo,
+		"body": body, "chords": chords, "band": p.Item.Band})
+}
+
+func (s *server) jamVote(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok || !jamOnly(w, v) {
+		return
+	}
+	if !v.participant() {
+		writeErr(w, http.StatusForbidden, "participants vote")
+		return
+	}
+	var req struct {
+		Pool int64 `json:"pool"`
+		On   bool  `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.st.JamVote(r.Context(), v.e, member(r).Account, req.Pool, req.On); err != nil {
+		sceneErr(w, err)
+		return
+	}
+	s.pingScene(r, v.e)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// putEventTake {recording, on}: the host attaches a published take of the band (of that night).
+func (s *server) putEventTake(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.hostScene(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Recording int64 `json:"recording"`
+		On        bool  `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.On {
+		rec, err := s.st.Recording(r.Context(), v.e.Band, req.Recording)
+		if err != nil || !rec.Take || rec.Visibility != "band" || rec.Parent != 0 {
+			writeErr(w, http.StatusBadRequest, "only a published take of the band")
+			return
+		}
+	}
+	if err := s.st.AttachTake(r.Context(), v.e.ID, req.Recording, req.On); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.pingScene(r, v.e)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// eventTakeAudio streams an attached take to participants and the host,
+// while it is attached and still a published take of the host band.
+func (s *server) eventTakeAudio(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok {
+		return
+	}
+	rid, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	if err != nil || !v.insider() || s.recDir == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	takes, err := s.st.EventTakes(r.Context(), v.e)
+	found := false
+	for _, t := range takes {
+		found = found || t.ID == rid
+	}
+	if err != nil || !found {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	rec, err := s.st.Recording(r.Context(), v.e.Band, rid)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "file missing")
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", rec.Mime)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, "", time.Unix(rec.CreatedAt, 0), f)
+}
+
+// ---------- planner changes reach the people with an answer ----------
+
+// sceneBefore: the event's scene side before a planner change (ok=false: not shared).
+func (s *server) sceneBefore(r *http.Request, id int64) (store.SceneEvent, bool) {
+	e, err := s.st.SceneEvent(r.Context(), id)
+	if err != nil || e.Band != member(r).Workspace.ID {
+		return e, false
+	}
+	return e, len(s.st.RSVPAccounts(r.Context(), id)) > 0
+}
+
+// sceneChanged: after a planner change, tell everyone with an answer at once
+// when the event moved (day, part or time) or was cancelled.
+func (s *server) sceneChanged(r *http.Request, before store.SceneEvent, deleted bool) {
+	accts := s.st.RSVPAccounts(r.Context(), before.ID)
+	if deleted {
+		s.sceneNotify(r, before, "event", accts, "cancelled")
+		return
+	}
+	after, err := s.st.SceneEvent(r.Context(), before.ID)
+	if err != nil {
+		return
+	}
+	switch {
+	case after.State == "geschrapt" && before.State != "geschrapt":
+		s.sceneNotify(r, after, "event", accts, "cancelled")
+	case after.Day != before.Day || after.Part != before.Part || after.Start != before.Start:
+		s.sceneNotify(r, after, "event", accts, "moved")
+	default:
+		return
+	}
+	s.pingScene(r, after)
+}
+
+// sceneDigest: the weekly digest, made when the person's notices are counted.
+func (s *server) sceneDigest(r *http.Request) {
+	s.st.MaybeDigest(r.Context(), member(r).Account, time.Now())
+}
