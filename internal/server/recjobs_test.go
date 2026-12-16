@@ -424,3 +424,23 @@ func TestAnchor(t *testing.T) {
 		t.Fatalf("song to the end: %+v", m.Chapters)
 	}
 }
+
+// Wait for both the persistent queue and final live events.
+func (j *jobRunner) waitIdle() {
+	if len(j.kinds) == 0 {
+		return
+	}
+	for end := time.Now().Add(25 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		var n int
+		if err := j.s.st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE state IN ('queued','leased')`).Scan(&n); err != nil {
+			panic(err)
+		}
+		j.mu.Lock()
+		active := j.cur != nil
+		j.mu.Unlock()
+		if n == 0 && !active {
+			return
+		}
+	}
+	panic("jobs not idle")
+}

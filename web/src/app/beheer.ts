@@ -46,6 +46,7 @@ const PAUSES: [string, string, string][] = [
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
 const ACTION: Record<string, string> = {
+  job_retry: 'verwerking opnieuw gestart',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
@@ -110,6 +111,18 @@ const CSS = `
 .admplanfoot .admswitch{font-weight:500;font-size:14px}
 .admsearch,.admbandplan,.admmessage{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
 .admbandplan .admswitch{min-height:38px;font-size:14px}
+#admJobs{display:grid;gap:12px}
+#admJobs h3{margin-right:auto}
+.admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.admjob .admpill{justify-self:start}
+.admjob button{justify-self:end}
+.admjob b,.admjob .small{display:block}
+.admjob b{line-height:1.35}
+@container admin (max-width:740px){
+ .admjob{grid-template-columns:minmax(0,1fr) auto}
+ .admjob .admpill{grid-row:1;grid-column:2;justify-self:end}
+ .admjob button{min-height:40px}
+}
 .admcard .admreason{margin-block:4px}
 #admPlein .checks,#admAbout .checks{gap:4px}
 #admPlein .check,#admAbout .check{align-items:center;min-height:36px}
@@ -266,10 +279,10 @@ function drawTab() {
     case 'beleid': return drawPolicies(body);
     case 'server': {
       // The broadcast and Over deze server (about.ts), then the server's health (data rights).
-      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><div id="admHealthBox"></div>';
+      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><section class="admcard" id="admJobs"></section><div id="admHealthBox"></div>';
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
-      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox'))]);
+      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox')), drawJobs($('admJobs'))]);
     }
     case 'logboek': return drawLog(body);
   }
@@ -664,6 +677,36 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 
 // ---------- server health ----------
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
+
+interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean }
+const jobLabels:Record<string,string> = {
+  probe: 'Bestand uitlezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
+  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
+};
+const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
+
+async function drawJobs(body: HTMLElement) {
+  const r = await adm<Job[]>('GET', '/api/admin/jobs');
+  const rows = r.ok ? r.j.map(j => `<div class="admjob" data-job="${j.id}">
+    <div><b>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${esc(j.band)}</span></div>
+    <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}</span>` : ''}</div>
+    <span class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}</span>
+    ${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">Opnieuw proberen</button>` : ''}
+  </div>`).join('') : '';
+  body.innerHTML = `<div class="admrow"><h3>${icon('list')} Verwerking</h3><button class="sm" data-refresh>Vernieuwen</button></div>
+    <div aria-live="polite">${rows || `<p class="small">${r.ok ? 'Nog geen taken.' : 'Laden lukte niet.'}</p>`}</div>
+    ${r.ok && r.j.length === 50 ? '<p class="small">Maximaal 50 taken. Mislukte taken staan bovenaan.</p>' : ''}`;
+  body.querySelectorAll<HTMLButtonElement>('button').forEach(btn => {
+    btn.onclick = async () => {
+      body.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.disabled = true);
+      if (btn.dataset.retry) {
+        const res = await adm('POST', '/api/admin/jobs/'+btn.dataset.retry+'/retry', {});
+        toast(res.ok ? 'Taak opnieuw ingepland.' : 'Opnieuw starten lukte niet. Controleer of de taak nog actueel is.');
+      }
+      await drawJobs(body);
+    };
+  });
+}
 
 async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');

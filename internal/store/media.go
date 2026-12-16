@@ -204,7 +204,20 @@ func (s *Store) SetMediaType(ctx context.Context, id int64, kind, ext, mime stri
 
 // SaveMedia writes what processing found and made (not the night, uploader or sharing).
 func (s *Store) SaveMedia(ctx context.Context, m Media) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE media SET kind = ?, state = ?, ext = ?, mime = ?, size = ?, received = ?, sha256 = ?,
+	return saveMedia(ctx, s.DB, m)
+}
+
+func (s *Store) SaveProcessedMedia(ctx context.Context, m Media, install func(*Media) error) error {
+	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		if err := install(&m); err != nil {
+			return err
+		}
+		return saveMedia(ctx, tx, m)
+	})
+}
+
+func saveMedia(ctx context.Context, q queryer, m Media) error {
+	res, err := q.ExecContext(ctx, `UPDATE media SET kind = ?, state = ?, ext = ?, mime = ?, size = ?, received = ?, sha256 = ?,
 		taken_at = ?, taken_src = ?, width = ?, height = ?, duration = ?, thumb = ?, display = ?, poster = ?, stream = ?, bytes = ?,
 		warn = ?, error = ?, updated_at = ? WHERE id = ?`,
 		m.Kind, m.State, m.Ext, m.Mime, m.Size, m.Received, m.SHA, m.TakenAt, m.TakenSrc, m.Width, m.Height, m.Duration,

@@ -57,6 +57,9 @@ func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Rec
 		return 0, err
 	}
 	defer tx.Rollback()
+	if err := checkLease(ctx, tx); err != nil {
+		return 0, err
+	}
 	if err := sourceAt(ctx, tx, ws, source, rev); err != nil {
 		return 0, err
 	}
@@ -96,6 +99,9 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 		return err
 	}
 	defer tx.Rollback()
+	if err := checkLease(ctx, tx); err != nil {
+		return err
+	}
 	rev := t.SourceRev
 	if !checkRev {
 		rev = 0
@@ -114,6 +120,9 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 	}
 	if k, _ := res.RowsAffected(); k != 1 {
 		return ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE recording_id=?`, take); err != nil {
+		return err
 	}
 	if err := shiftMessages(ctx, tx, take, shift, t.Duration); err != nil {
 		return err
