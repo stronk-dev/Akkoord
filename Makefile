@@ -1,4 +1,4 @@
-.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots release corpus deploy invite admin clean
+.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots release corpus deploy stems invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -49,6 +49,12 @@ vet:
 #   make deploy DEPLOY_HOST=user@host
 deploy:
 	deploy/deploy.sh
+
+# Partijen on the deployment host. Defaults to status. See deploy/stems/README.md.
+#   make stems ACTION=plan STEMS_WORKSPACE=42
+#   make stems ACTION=install STEMS_DEVICES=0,2
+stems:
+	deploy/stems.sh
 
 # Browser test of login/sync/share (needs node + a Chromium-based browser).
 # Browser tests (test/e2e/README.md): all scripts in parallel lanes (E2E_JOBS=1
