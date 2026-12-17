@@ -96,11 +96,10 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 func (s *server) putRoles(required bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Roles       []string `json:"roles"`
-			Usual       []string `json:"usual"`
-			BaseRoles   []string `json:"base_roles"`
-			BaseUsual   []string `json:"base_usual"`
-			BasePending *bool    `json:"base_pending"`
+			Roles     []string `json:"roles"`
+			Usual     []string `json:"usual"`
+			BaseRoles []string `json:"base_roles"`
+			BaseUsual []string `json:"base_usual"`
 		}
 		if !readJSON(w, r, &req) {
 			return
@@ -132,7 +131,7 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 			}
 		}
 		var base *store.RoleBase
-		if req.BaseRoles != nil || req.BaseUsual != nil || req.BasePending != nil {
+		if req.BaseRoles != nil || req.BaseUsual != nil {
 			if req.BaseRoles == nil || req.BaseUsual == nil {
 				writeErr(w, http.StatusBadRequest, "invalid role base")
 				return
@@ -141,7 +140,7 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 			// more than the twelve roles allowed on a new save.
 			slices.Sort(req.BaseRoles)
 			slices.Sort(req.BaseUsual)
-			base = &store.RoleBase{Roles: req.BaseRoles, Usual: req.BaseUsual, Pending: req.BasePending}
+			base = &store.RoleBase{Roles: req.BaseRoles, Usual: req.BaseUsual}
 		}
 		out, err := s.st.SetMemberRoles(r.Context(), m.ID, roles, usual, base)
 		if errors.Is(err, store.ErrStale) {

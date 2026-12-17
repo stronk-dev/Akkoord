@@ -23,8 +23,8 @@ func TestUsualRolesMigration(t *testing.T) {
 	if err := Migrate(t.Context(), conn); err != nil {
 		t.Fatal(err)
 	}
-	var pending, single int
-	if err := conn.QueryRow(`SELECT sum(member_id = 1 AND usual IS NULL), sum(member_id = 2 AND usual = 1) FROM member_roles`).Scan(&pending, &single); err != nil || pending != 2 || single != 1 {
-		t.Fatalf("pending=%d single=%d err=%v", pending, single, err)
+	var multi, single int
+	if err := conn.QueryRow(`SELECT sum(member_id = 1 AND usual = 1), sum(member_id = 2 AND usual = 1) FROM member_roles`).Scan(&multi, &single); err != nil || multi != 2 || single != 1 {
+		t.Fatalf("multi=%d single=%d err=%v", multi, single, err)
 	}
 }

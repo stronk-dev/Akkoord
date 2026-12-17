@@ -1,3 +1,4 @@
+import { roleIcon } from './roleicon.ts';
 // Ik → Mijn profiel (/ik): name, picture and roles. A page of its own, opened
 // from the menu behind your picture in the header. Only your own profile can
 // be changed. The picture pipeline (shrink + upload) is shared with the band logo.
@@ -10,6 +11,7 @@ import { takePhoto, captureInput, takeButton } from './camera.ts';
 
 export const SIDE = 256; // stored picture size (px, square)
 export const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+let writingRoles=false, profileRequest=0;
 let bandRoles: string[] = []; // roles others in the band use, offered as chips
 
 /** Open Mijn profiel (kept for callers such as the planner's "aanpassen in profiel"). */
@@ -17,12 +19,15 @@ export function openProfile() { nav('/ik') }
 
 /** Called by ik.ts when /ik is shown. */
 export async function showProfile() {
+  const request=++profileRequest, member=app.me?.id;
   draw();
   if (!app.me) return;
   const [me, ms] = await Promise.all([api('GET', '/api/me'), api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members')]);
+  if(request!==profileRequest||member!==app.me?.id||writingRoles)return;
   if (me.ok && app.me && me.j.id === app.me.id) app.me = { ...app.me, ...me.j };
   if (ms.ok) { rememberAvatars(ms.j as any); bandRoles = [...new Set(ms.j.flatMap(m => m.roles ?? []))] }
   draw();
+  if(location.hash==='#prRoles'&&$('vIk').classList.contains('active'))$('prRoles')?.scrollIntoView({block:'center'});
 }
 
 const roles = () => app.me?.roles ?? [];
@@ -43,15 +48,22 @@ function draw() {
     ${head(me)}
     <label class="small" for="prName">Naam</label><input id="prName" maxlength="40" value="${esc(me.name)}">
     <div class="fullonly"><h3>Mijn rollen</h3>
-    <p class="small">Wat speel jij? Daarmee ziet de band in de planner of elke vereiste rol gedekt is.</p>
-    <span class="chips" id="prRoles"></span>
-    <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen"><button class="sm" aria-label="Rol toevoegen" data-tip="Rol toevoegen aan jouw rollen">${icon('plus')}</button></form></div>
+    <p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Planner. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
+    <div id="prRoles"></div>
+    <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form></div>
   </div>`;
   fillRoles(me);
 }
 function fillRoles(me: MeT) {
-  const all = [...new Set([...SUGGESTED_ROLES, ...bandRoles, ...(me.roles ?? [])])];
-  $('prRoles').innerHTML = all.map(r => `<button class="sm ${roles().includes(r) ? 'on' : ''}" data-prole="${esc(r)}" aria-pressed="${roles().includes(r)}">${esc(r)}</button>`).join('');
+  const all = [...new Set([...SUGGESTED_ROLES,...(me.roles??[]),...bandRoles])];
+  const main=me.usual??roles();
+  const options=[['off','Niet'],['sometimes','Soms'],['usual','Vast']];
+  $('prRoles').innerHTML =
+    all.map((r,i)=>{
+      const state=main.includes(r)?'usual':roles().includes(r)?'sometimes':'off';
+      return `<div class="prRole" data-role-state="${state}"><span id="prLabel${i}">${roleIcon(r)}${esc(r)}</span>
+        <div class="seg" role="group" aria-labelledby="prLabel${i}">${options.map(([value,text])=>`<button type="button" class="sm ${value===state?'on':''}" data-choice="${value}" data-instrument="${esc(r)}" ${value==='usual'?`data-prole="${esc(r)}"`:''} aria-pressed="${value===state}">${text}</button>`).join('')}</div></div>`;
+    }).join('');
 }
 function head(me: MeT) {
   return `<div class="prhead">${avatar(me, 96, 'prav')}<div class="row">
@@ -62,11 +74,41 @@ function head(me: MeT) {
       <p class="small">PNG, JPEG of WebP, of een foto met de camera. Wordt vierkant verkleind tot ${SIDE}×${SIDE} voor het verstuurd wordt. Zonder foto tonen we je initialen.</p></div>`;
 }
 
-async function saveRoles(next: string[]) {
-  const r = await api<{ roles: string[] }>('PUT', '/api/planner/roles', { roles: next });
-  if (!r.ok || !app.me) { toast('Opslaan lukte niet.', 5000, 'shake'); return }
-  app.me = { ...app.me, roles: r.j.roles };
-  draw(); emit('profile');
+interface RoleSettings { roles:string[]; usual:string[] }
+async function saveRoles(role:string, choice:string) {
+  const me=app.me;
+  if (!me || writingRoles) return;
+  const before=roles(), usual=me.usual??before;
+  const next=before.filter(x=>x!==role), fixed=usual.filter(x=>x!==role);
+  if(role&&choice!=='off')next.push(role);
+  if(role&&choice==='usual')fixed.push(role);
+  if(next.length>12){toast('Je kunt maximaal 12 rollen kiezen.');return}
+  writingRoles=true;
+  ++profileRequest;
+  const box=$('prRoles');
+  box.setAttribute('aria-busy','true');
+  const controls=document.querySelectorAll<HTMLButtonElement>('#prRoles button,#prRoleAdd button');
+  controls.forEach(b=>b.disabled=true);
+  const r=await api<RoleSettings & {current?:RoleSettings}>('PUT','/api/planner/roles',{
+    roles:next,usual:fixed,base_roles:before,base_usual:usual
+  });
+  writingRoles=false;
+  box.removeAttribute('aria-busy');
+  controls.forEach(b=>b.disabled=false);
+  if(!app.me||app.me.id!==me.id)return;
+  const saved=r.ok?r.j:r.status===409?r.j?.current:undefined;
+  if(!saved){
+    toast('Je rollen zijn niet opgeslagen. Probeer het opnieuw.',5000,'shake');return;
+  }
+  app.me={...app.me,roles:saved.roles,usual:saved.usual};
+  if(!r.ok)toast('Je rollen zijn elders gewijzigd. Bekijk ze opnieuw en kies nog eens.',6000,'shake');
+  else if($<HTMLInputElement>('prRoleNew')?.value.trim().toLowerCase()===role)$<HTMLInputElement>('prRoleNew').value='';
+  if(box.isConnected&&$('vIk').classList.contains('active')){
+    fillRoles(app.me);
+    const group=[...box.querySelectorAll<HTMLButtonElement>('[data-instrument]')].find(el=>el.dataset.instrument===role&&el.getAttribute('aria-pressed')==='true');
+    group?.focus({preventScroll:true});
+  }
+  emit('profile');
 }
 
 /** Center-crop and downscale to SIDE×SIDE; WebP where the browser can, else JPEG. */
@@ -114,8 +156,11 @@ async function upload(f: File) {
 
 async function click(e: MouseEvent) {
   const t = e.target as HTMLElement;
-  const role = t.closest<HTMLElement>('[data-prole]')?.dataset.prole;
-  if (role) { const mine = roles(); saveRoles(mine.includes(role) ? mine.filter(r => r !== role) : [...mine, role]); return }
+  const choice=t.closest<HTMLElement>('[data-choice]');
+  if (choice) {
+    if(choice.getAttribute('aria-pressed')!=='true')void saveRoles(choice.dataset.instrument!,choice.dataset.choice!);
+    return;
+  }
   const a = t.closest<HTMLElement>('[data-p]')?.dataset.p;
   if (a === 'pick') $<HTMLInputElement>('prFile').click();
   if (a === 'take') takePhoto({ input: $<HTMLInputElement>('prCam'), facing: 'user', title: 'Foto maken', done: upload, pick: () => $<HTMLInputElement>('prFile').click() });
@@ -142,7 +187,7 @@ function submit(e: SubmitEvent) {
   if (f.id !== 'prRoleAdd') return;
   e.preventDefault();
   const v = $<HTMLInputElement>('prRoleNew').value.trim().toLowerCase();
-  if (v && !roles().includes(v)) saveRoles([...roles(), v]);
+  if(v) void saveRoles(v,(e.submitter as HTMLButtonElement)?.value||'sometimes');
 }
 
 export function initProfile() {

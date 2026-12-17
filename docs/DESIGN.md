@@ -596,7 +596,16 @@ resolve a fresh snapshot and discard stale loads. See [the route inventory](UX.m
 
 ### Song roles and personal practice
 
-Migration 0068 stores complete exception snapshots in `song_role_revisions`. Start with band roles, then resolve the song, arrangement, set and event in order. A set item may follow the current arrangement or pin a version. Removing an item or changing the linked set retires the corresponding overrides. Attendance flags missing players without changing assignments.
+Migration 0079 adds `member_roles.usual`. Existing roles remain usual until
+the member opts out per instrument. The profile returns `roles` for the full
+list and `usual` for its automatic subset. An empty subset is valid. Role
+saves compare both base lists in the write transaction. Clients omitting
+`usual` retain prior choices for existing roles. Planner coverage, missing
+player checks and inherited lineup defaults use only usual roles. An explicit
+song, arrangement, set or event assignment survives the change. Instrument
+icons are decorative and never determine coverage.
+
+Migration 0068 stores complete exception snapshots in `song_role_revisions`. Start with usual band roles, then resolve the song, arrangement, set and event in order. A set item may follow the current arrangement or pin a version. Removing an item or changing the linked set retires the corresponding overrides. Attendance flags missing players without changing assignments.
 
 The band-scoped `/api/songroles` read returns a summary for the current songs, set or rehearsal. A detail read at `/api/songroles/{id}` supplies the exact target and base for a PUT. A changed base gives 409 with the current plan. Invallers may offer themselves on existing parts for a set or evening. Changing the lineup or displacing another musician requires a lid. A pending offline edit waits for explicit review and retry. The text library warms current songs, sets and upcoming events. History and uncached arrangements require a connection.
 

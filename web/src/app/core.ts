@@ -11,7 +11,7 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 /** Membership tier in a band (docs/DESIGN.md §10 Tiers): wacht = joined, waiting for a second lid's OK; oud-lid = left (§10.2b). */
 export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid';
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
-export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[];
+export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
   admin?: boolean; admin_offer?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }

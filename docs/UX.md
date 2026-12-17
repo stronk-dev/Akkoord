@@ -1,5 +1,15 @@
 # Akkoord app shell and journeys
 
+[Interface inventory and design directions](SURFACES.md)
+
+**Usual roles.** Open *Mijn vaste rollen* from Bezetting or use *Ik → Mijn
+profiel*. Choose *Vast* for default assignments and automatic planner coverage,
+*Soms* for skills available on request, and *Niet* to remove a profile role.
+These choices are per band. Explicit assignments survive a profile change.
+Existing instruments all stay on *Vast* until changed. An instrument symbol
+identifies the part beside the member portrait or initials. The names, offer
+and availability remain readable without the symbol.
+
 ## Song jobs and playback modes · 17 December 2026
 
 **Spelen** groups Meespelen, listening links and Podium. **Voorbereiden**
@@ -446,7 +456,7 @@ link to the shared space.
 - **Roles and quorum.** Members set the roles they play (zang, gitaar, bas,
   drums, toetsen or their own) in *Mijn profiel*; the planner shows them
   read-only with "aanpassen in profiel". The band marks roles as *vereist*. A part is
-  green when every required role is covered by someone who can; otherwise it is
+  green when each required role is a usual role of someone who can; otherwise it is
   shaded by how many can ("3/5 + 1?", misschien counts half). Without required
   roles: green when everyone can. Logic lives in `web/src/app/quorum.ts`.
 - **Day inspector** (tap the date, also straight from another open day): whole-day

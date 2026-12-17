@@ -24,6 +24,11 @@ try{
   await a.join(one,'Anna');await b.join(two,'Pim');
   await call(a,'PUT','/api/planner/roles',{roles:['bas','zang']});
   await call(b,'PUT','/api/planner/roles',{roles:['gitaar']});
+  check(await a.ev(`const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+    const g=canvas.getContext('2d');g.fillStyle='#13514a';g.fillRect(0,0,96,96);
+    g.fillStyle='#f9d882';g.font='62px sans-serif';g.fillText('♫',18,68);
+    const id=(await (await fetch('/api/me')).json()).id;
+    return (await fetch('/api/members/'+id+'/avatar',{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:await new Promise(r=>canvas.toBlob(r))})).ok`),'synthetic band portrait');
   const song=(await call(a,'POST','/api/songs',{body:'Title: Zomerregen\n\n[Refrein]\nAm\n'})).j.id;
   const roles='/api/songroles/'+song;
   const set=(await call(a,'POST','/api/setlists',{name:'Vrijdagavond',items:[{song}]})).j.id;
@@ -48,6 +53,7 @@ try{
   await a.size(1440,900);
   await a.click('#sTogether #sRoles');
   check(await text(a,path+'[data-part="0"]','Anna')&&await text(a,path+'[data-part="1"]','Pim'),'usual players visible on song without extra setup');
+  check(await a.until(`return !!document.querySelector('.songRoles .srFace img.av')?.naturalWidth&&!!document.querySelector('.songRoles .srFace span.av')`),'role portrait and initials fallback');
   const before=(await call(b,'GET',roles)).j;
   check(!before.history?.length&&before.parts.length===3,'opening a song writes no exceptions');
   const add=async label=>{
@@ -62,11 +68,22 @@ try{
   await add('Tweede stem laag');
   check(await text(a,'#sMineParts','2 open'),'the song updates its coverage after adding open parts');
   check(await a.ev(`return [...document.querySelectorAll('.songRoles section')].every(el=>el.querySelectorAll('button').length<=2)&&!!document.querySelector('.songRoles [data-part="0"] [data-role=practice]')`),'my worklist is visible and secondary actions are collapsed');
+  check(await a.ev(`return document.querySelectorAll('.songRoles .srFace .av').length===3 &&
+    document.querySelectorAll('.songRoles .srFace i svg').length===3 &&
+    document.querySelectorAll('.songRoles .srEmpty svg').length===2 &&
+    document.querySelector('.songRoles [data-part="0"] .srFace i').innerHTML!==document.querySelector('.songRoles [data-part="1"] .srFace i').innerHTML`),
+    'player portraits, distinct instrument marks and vacancies');
   await shots(a,'song');
   await a.click(path+'[data-part="4"] [data-role=more]');
   await a.click(path+'[data-part="4"] [data-role="edit"]');
   await a.type(path+'[name=label]','Lage stem');
+  await a.click('.srChoice input[value=yes]');
+  check(await a.ev("return document.querySelector('[data-empty]').hidden && document.querySelector('.srChoice input[value=yes]').checked"),'choose a player');
+  await a.click('.srChoice input[value=offer]');
+  check(await a.ev("return document.querySelector('.srChoice input[value=offer]').checked && !document.querySelector('.srChoice input[value=yes]').checked"),'switch player to offer');
   await shots(a,'edit');
+  await a.click('.srChoice input[value=\"\"]');
+  check(await a.ev("return !document.querySelector('[data-empty]').hidden"),'return to vacancy without committing intermediate choices');
   await a.click(path+'[type=submit]');
   check(await text(a,path+'[data-part="4"]','Lage stem'),'rename one part');
   await a.click(path+'[data-part="4"] [data-role=more]');
@@ -111,5 +128,34 @@ try{
   const night=async id=>(await call(b,'GET',roles+'?set='+set+'&event='+id)).j;
   check((await night(first)).parts[0].players.length===2&&(await night(second)).parts[0].players.length===1,'same set on another night is untouched');
   check((await call(a,'GET',roles)).j.parts[1].players.length===1,'song lineup unaffected by the set exception');
+  await b.click(path+'[data-close]');
+  await a.go('/liedjes/'+song);
+  await seen(a,'#sTogether #sRoles:not([hidden])');
+  await a.click('#sRoles');
+  await seen(a,'.songRoles[open] .srIntro a');
+  await a.click('.songRoles[open] .srIntro a');
+  check(await a.until(`return vIk.classList.contains('active')&&!!document.querySelector('#prRoles [data-prole="bas"].on')`),'jump from Bezetting to usual parts');
+  for(const name of ['bas','drums']){
+    const selector=`#prRoles [data-choice=sometimes][data-instrument="${name}"]`;
+    await a.click(selector);
+    check(await a.until(`return document.querySelector('${selector}')?.getAttribute('aria-pressed')==='true'`),name+' can be occasional');
+  }
+  await a.type('#prRoleNew','solo');
+  await a.click('#prRoleAdd [value=usual]');
+  check(await a.until(`return !!document.querySelector('[data-prole="solo"].on')`),'custom usual role');
+  await a.go('/ik#prRoles');
+  check(await a.until(`return !!document.querySelector('#prRoles [data-choice=sometimes][data-instrument=bas].on')`),'occasional role survives reload');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await a.size(w,h);
+    await a.ev("prRoles.scrollIntoView({block:'center'})");
+    await sleep(180);
+    check(await a.ev(`return prRoles.scrollWidth<=prRoles.clientWidth+1&&prRoles.getBoundingClientRect().right<=innerWidth+1`),'role choices fit '+w);
+    if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/roles-profile-'+w+'.png');
+  }
+  const now=(await call(a,'GET',roles)).j;
+  check(!now.parts.some(p=>['bas','drums'].includes(p.label)&&p.source==='lineup')&&now.parts.some(p=>p.label==='solo')&&now.parts.some(p=>p.label==='zang'),'only usual parts filled automatically');
+  check((await night(first)).parts.some(p=>p.label==='bas'&&p.players.length===2),'changing profile preserves explicit evening choices');
+  await a.go('/planner/2030-07');
+  check(await a.until(`return !!document.querySelector('.plmyroles')?.textContent.includes('solo')&&!document.querySelector('.plmyroles')?.textContent.includes('drums')`),'planner counts only usual roles');
 }catch(e){finish(e)}
 finish();
