@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Send a clean commit, never a working directory or a .git folder.
+set -euo pipefail
+
+run_job() {
+  test "$(id -u)" != 0
+  test "$PWD" = /work/src
+  test "$(stat -f -c %T /work)" = tmpfs
+  umask 077
+  export HOME=/work/home TMPDIR=/work/tmp GOMAXPROCS=2 GOFLAGS=-p=2
+  mkdir "$HOME" "$TMPDIR"
+  for tool in go node make curl unzip sqlite3 ffmpeg ffprobe ip unshare; do
+    command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
+  done
+  # Only fetch dependencies before isolating the test process and its children.
+  export GOTELEMETRY=off GOPROXY=https://proxy.golang.org
+  go version
+  go mod download
+  go mod verify
+  local chrome=159.0.8154.107
+  curl -fsSL --retry 2 --max-time 120 \
+    "https://storage.googleapis.com/chrome-for-testing-public/$chrome/linux64/chrome-linux64.zip" -o /work/chrome.zip
+  echo '76051ef38b0273029d6593f9a6667e626dc7b7ae1651d036c62986782777bc6c  /work/chrome.zip' | sha256sum -c -
+  unzip -q /work/chrome.zip -d /work
+  export CHROME=/work/chrome-linux64/chrome
+  "$CHROME" --version
+  export E2E_JOBS=1 PORT=54600 CDP_PORT=44700 GOPROXY=off
+  if [[ "$2" == 1 ]]; then
+    mkdir /work/shots
+    export E2E_SHOTS=/work/shots REVIEW_SHOTS=/work/shots REHEARSE_SHOTS=/work/shots CATCHUP_SHOTS=/work/shots
+  fi
+  local result=0
+  unshare --user --map-current-user --net --keep-caps bash -ec '
+    ip link set lo up
+    exec make e2e VERSION=dev ARGS="${1:+--only $1}"
+  ' bash "$1" || result=$?
+  if ((result)); then
+    grep -hE '^(FAIL|Error:|TypeError:|ReferenceError:|panic:)' bin/e2e/last/*.log 2>/dev/null | cut -c1-240 | head -40 || :
+  fi
+  df -h /work
+  return "$result"
+}
+
+if [[ ${1-} == --job ]]; then
+  run_job "$2" "$3" >&2
+  if [[ "$3" == 1 ]]; then
+    tar -C /work/shots -czf - .
+  fi
+  exit
+fi
+
+cd "$(dirname "$0")/../.."
+host=${REMOTE:?Set REMOTE to a trusted SSH host}
+only=${ONLY-}
+shots=${REMOTE_SHOTS:-0}
+[[ "$host" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ && "$only" =~ ^[a-zA-Z0-9_,]*$ && "$shots" =~ ^[01]$ ]] ||
+  { echo 'Invalid REMOTE, ONLY or REMOTE_SHOTS' >&2; exit 2; }
+git diff --quiet HEAD -- || { echo 'Commit tracked changes before testing HEAD remotely.' >&2; exit 2; }
+commit=$(git rev-parse --verify HEAD)
+echo "Testing $commit on $host" >&2
+
+# The privileged side only starts a bounded transient unit. Extraction and
+# the whole repository run under a temporary uid. One unit per host.
+remote() {
+  ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$host" \
+    "systemd-run --quiet --collect --wait --pipe --unit=akkoord-e2e \
+    -p DynamicUser=yes -p TemporaryFileSystem=/work:size=4G,mode=1777 \
+    -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs \
+    -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0 \
+    -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private' \
+    -p MemoryMax=6G -p MemorySwapMax=0 -p CPUQuota=300% -p Nice=12 \
+    -p TasksMax=600 -p RuntimeMaxSec=5400 -p KillMode=control-group \
+    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots'"
+}
+if [[ "$shots" == 1 ]]; then
+  mkdir -p bin
+  dest=$(mktemp bin/remote-shots.XXXXXXXX)
+  git archive --format=tar.gz "$commit" | remote >"$dest"
+  echo "Screenshots in $dest (tar.gz)"
+else
+  git archive --format=tar.gz "$commit" | remote
+fi
