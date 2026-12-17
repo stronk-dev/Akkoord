@@ -35,7 +35,6 @@ type vaultReport struct {
 	Healthy    bool   `json:"healthy"`
 	Ready      bool   `json:"ready"`
 	Encrypted  bool   `json:"encrypted"`
-	Private    bool   `json:"private"`
 	RemoteOnly bool   `json:"remote_only"`
 	Free       int64  `json:"free"`
 	Used       int64  `json:"used"`
@@ -52,7 +51,7 @@ func (s *server) vaultReport() *vaultReport {
 	if v == nil {
 		return nil
 	}
-	r := &vaultReport{Enabled: v.cfg.Enabled, Private: v.cfg.AllowPrivate, RemoteOnly: v.cfg.AllowRemoteOnly, Encrypted: v.cfg.ActiveKey != "", Limit: v.cfg.CacheMiB << 20}
+	r := &vaultReport{Enabled: v.cfg.Enabled, RemoteOnly: v.cfg.AllowRemoteOnly, Encrypted: v.cfg.ActiveKey != "", Limit: v.cfg.CacheMiB << 20}
 	r.Revoked = v.revoked.Load()
 	if v.link == nil {
 		return r
@@ -73,7 +72,7 @@ func WithStorageWorker(dir string) Option {
 	return func(s *server) {
 		v := &vaultService{dir: dir}
 		s.vault = v
-		s.st.LocalPrivate, s.st.MirrorOnly = true, true
+		s.st.MirrorOnly = true
 		s.remote, s.target = nil, ""
 		if err := s.configureVault(v); err != nil {
 			slog.Error("private recording worker disabled; check storage configuration, target and listener")
@@ -113,7 +112,7 @@ func (s *server) configureVault(v *vaultService) error {
 		link.Close()
 		return err
 	}
-	s.st.LocalPrivate, s.st.MirrorOnly = !cfg.AllowPrivate, !cfg.AllowRemoteOnly
+	s.st.MirrorOnly = !cfg.AllowRemoteOnly
 	v.link, v.storage = link, codec
 	v.session = rand.Text()
 	s.remote, s.target = codec, target

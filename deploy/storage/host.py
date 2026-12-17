@@ -188,9 +188,23 @@ class Host:
                               '-noout', check=False).returncode != 0)
         if self.app:
             enabled = self.config.get('enabled', False)
+            # Only the app chooses its encoding. Pin the mode and key ID on
+            # first pairing, including across interrupted setup and rotation.
+            self.encrypted = bool(self.config.get('active_key'))
+            if action in ('plan', 'setup'):
+                if self.config:
+                    require(self.config.get('allow_private') is True,
+                            'review legacy app storage scope in deploy/storage/README.md')
+                else:
+                    policy = CONF.parent / 'akkoord/storage-encryption'
+                    try:
+                        mode = policy.read_text().strip()
+                    except FileNotFoundError:
+                        mode = 'on'
+                    require(mode in ('on', 'off'), 'invalid app storage encryption mode')
+                    self.encrypted = mode == 'on'
             result.update(enabled=enabled, revoked=(RUNTIME.parent / 'revoked').exists(), status=pulse(identity) if enabled else {},
-                          private=self.config.get('allow_private', False),
-                          encrypted=bool(self.config.get('active_key')), remote_only=self.config.get('allow_remote_only', False))
+                          encrypted=self.encrypted, remote_only=self.config.get('allow_remote_only', False))
         else:
             result.update(paused=not self.was_enabled,
                           version=(BIN / 'version').read_text() if (BIN / 'version').exists() else '')
@@ -209,7 +223,7 @@ class Host:
     def private(self, path, data):
         self.change(path, data, 0o400, account(self.unit))
 
-    def configure(self, config, encrypted=False):
+    def configure(self, config):
         user = account(self.unit)
         folder(CONF, 0o750, (0, user[1]))
         if self.app and not LISTENER.parent.exists():
@@ -218,8 +232,10 @@ class Host:
         if self.app:
             folder(RUNTIME.parent, 0o700, user)
             folder(CONF / 'keys', 0o750, (0, user[1]))
-            config['active_key'] = self.config.get('active_key', secrets.token_hex(12) if encrypted else '')
-            require(bool(config['active_key']) == encrypted, 'reinstall must preserve encryption mode')
+            # The previous app binary reads this compatibility marker on rollback.
+            config['allow_private'] = True
+            config['allow_remote_only'] = self.config.get('allow_remote_only', False)
+            config['active_key'] = self.config.get('active_key', secrets.token_hex(12) if self.encrypted else '')
         if self.config:
             previous = dict(self.config, enabled=True) if self.app else self.config
             require(previous == config,

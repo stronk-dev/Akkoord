@@ -103,27 +103,18 @@ func TestPrivateStorageWorker(t *testing.T) {
 	set("local+s3", 200)
 	data := partFixture()
 	path, id := partUpload(t, owner, data)
-	p := awaitPart(t, s, ws, id, "local")
-	if p.WantedPolicy != "local" {
-		t.Fatal("private round eligible")
-	}
-	keys, err := disk.List(ctx)
-	check(err)
-	if len(keys) != 0 {
-		t.Fatal("private objects on disk")
-	}
-	share(t, owner, id)
-	p = awaitPart(t, s, ws, id, "local+s3")
-	keys, err = disk.List(ctx)
-	check(err)
-	if len(keys) != 2 {
-		t.Fatalf("expected original and bundle, got %v", keys)
-	}
+	// The initial upload is private. Both files already follow band policy.
+	awaitPart(t, s, ws, id, "local+s3")
+	until("private original and bundle", func() bool {
+		cp, err := s.st.Placement(ctx, id)
+		keys, listErr := disk.List(ctx)
+		return err == nil && cp.Remote && listErr == nil && len(keys) == 2
+	})
 	if err = s.st.CheckTarget(ctx, "worker-other"); !errors.Is(err, store.ErrConflict) {
 		t.Fatal("target switch bypassed restore")
 	}
 	set("s3+local", 200)
-	p = awaitPart(t, s, ws, id, "s3+local")
+	p := awaitPart(t, s, ws, id, "s3+local")
 	read := func(c *client, tail string, status int) {
 		t.Helper()
 		code, b, _ := c.raw("GET", path+tail, nil, map[string]string{"Range": "bytes=8-11"})
@@ -131,6 +122,12 @@ func TestPrivateStorageWorker(t *testing.T) {
 			t.Fatalf("range %s %d", tail, code)
 		}
 	}
+	for _, tail := range []string{"/audio", "/audio?v=part:bass"} {
+		read(owner, tail, 206)
+		read(peer, tail, 404)
+		read(outsider, tail, 404)
+	}
+	share(t, owner, id)
 	for _, tail := range []string{"/audio", "/audio?v=part:bass"} {
 		read(peer, tail, 206)
 		read(outsider, tail, 404)
@@ -144,7 +141,7 @@ func TestPrivateStorageWorker(t *testing.T) {
 	check(err)
 	check(disk.Delete(cp.Key))
 	check(disk.Delete(p.Key))
-	keys, err = disk.List(ctx)
+	keys, err := disk.List(ctx)
 	check(err)
 	n, _, err := s.st.ReconcileInventory(ctx, s.target, keys, s.remote.Stat)
 	check(err)
@@ -157,9 +154,25 @@ func TestPrivateStorageWorker(t *testing.T) {
 		parts, pe := s.st.Parts(ctx, ws, id, 0)
 		return e == nil && pe == nil && fresh.Remote && parts.Policy == "s3+local"
 	})
+	before, err := s.st.Placement(ctx, id)
+	check(err)
+	bundle := awaitPart(t, s, ws, id, "s3+local")
 	want(t, owner.do("POST", path+"/share", map[string]any{"band": false}, nil), 200)
-	read(peer, "/audio", 404)
-	read(peer, "/audio?v=part:bass", 404)
+	for _, tail := range []string{"/audio", "/audio?v=part:bass"} {
+		read(peer, tail, 404)
+		read(owner, tail, 206)
+	}
+	after, err := s.st.Placement(ctx, id)
+	check(err)
+	parts := awaitPart(t, s, ws, id, "s3+local")
+	if !after.Remote || after.Key != before.Key || parts.Key != bundle.Key || parts.WantedPolicy != "s3+local" {
+		t.Fatal("changing the audience moved a stored object")
+	}
+	set("local", 200)
+	until("original restored locally", func() bool {
+		cp, err := s.st.Placement(ctx, id)
+		return err == nil && !cp.Remote && cp.Local
+	})
 	awaitPart(t, s, ws, id, "local")
 	read(owner, "/audio", 206)
 	// The next deletion sweep only handles explicitly retired keys.
@@ -168,7 +181,7 @@ func TestPrivateStorageWorker(t *testing.T) {
 	keys, err = disk.List(ctx)
 	check(err)
 	if len(keys) != 0 {
-		t.Fatalf("worker retained private copies: %d", len(keys))
+		t.Fatalf("worker retained copies after return to local: %d", len(keys))
 	}
 
 	const revoke = "/api/admin/storage/revoke"
