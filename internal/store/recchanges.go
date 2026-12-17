@@ -6,15 +6,17 @@ import (
 	"encoding/json"
 )
 
+// The third parameter is the author, with 0 for an inherited attribution.
+const recordingSnapshot = `INSERT INTO recording_revisions(recording_id,rev,author_id,created_at,band,edit_json)
+ SELECT id,rev,CASE WHEN ?3<0 THEN NULL ELSE coalesce(nullif(?3,0),uploaded_by) END,updated_at,visibility='band',
+ json_object('chapters',json(chapters_json),'skips',json(skips_json),'cuts',json(cuts_json),
+ 'gain',gain,'norm',json(CASE WHEN norm THEN 'true' ELSE 'false' END),'duration',duration)`
+
 // Preserve a preexisting edit the first time a legacy recording is changed.
 // Publishing the same revision upgrades that snapshot only. Earlier private
 // drafts are never silently released to the band.
 func snapshotEdit(ctx context.Context, tx *sql.Tx, ws, id, author int64, baseline bool) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO recording_revisions(recording_id,rev,author_id,created_at,band,edit_json)
- SELECT id,rev,CASE WHEN ?3<0 THEN NULL ELSE coalesce(nullif(?3,0),uploaded_by) END,updated_at,visibility='band',
- json_object('chapters',json(chapters_json),'skips',json(skips_json),'cuts',json(cuts_json),
- 'gain',gain,'norm',json(CASE WHEN norm THEN 'true' ELSE 'false' END),'duration',duration)
- FROM recordings WHERE workspace_id=?1 AND id=?2 AND state!='uploading' AND parent_id IS NULL
+	_, err := tx.ExecContext(ctx, recordingSnapshot+` FROM recordings WHERE workspace_id=?1 AND id=?2 AND state!='uploading' AND parent_id IS NULL
  AND (NOT ?4 OR rev>2 OR visibility='band' OR duration>0 AND (chapters_json!='[]' OR skips_json!='[]'))
  ON CONFLICT(recording_id,rev) DO UPDATE SET band=1,edit_json=excluded.edit_json
  WHERE excluded.band=1 AND recording_revisions.band=0`, ws, id, author, baseline)

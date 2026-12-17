@@ -492,24 +492,33 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
 		return Event{}, err
 	}
+	id, err := insertEvent(ctx, s.DB, m, e)
+	if err != nil {
+		return Event{}, err
+	}
+	return s.Event(ctx, m.Workspace.ID, id)
+}
+
+// insertEvent also participates in the atomic conversion of a loose session.
+func insertEvent(ctx context.Context, db execer, m Member, e Event) (int64, error) {
 	if e.State == "" {
 		e.State = "bevestigd"
 	}
 	if !ValidState(e.State) || e.State == "geschrapt" {
-		return Event{}, ErrConflict
+		return 0, ErrConflict
 	}
 	t := now()
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at, state, state_at, details)
+	res, err := db.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at, state, state_at, details)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t, e.State, nowMS(), detailsJSON(e.Details))
 	if err != nil {
-		return Event{}, err
+		return 0, err
 	}
-	id, _ := res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
 	what := map[string]string{"voorstel": "voorgesteld", "optie": "optie", "bevestigd": "gepland"}[e.State]
-	if err := logChange(ctx, s.DB, m, e.Day, e.Part, what, e.Kind); err != nil {
-		return Event{}, err
-	}
-	return s.Event(ctx, m.Workspace.ID, id)
+	return id, logChange(ctx, db, m, e.Day, e.Part, what, e.Kind)
 }
 
 // UpdateEvent saves only on the current rev; otherwise ErrStale with the current event.
