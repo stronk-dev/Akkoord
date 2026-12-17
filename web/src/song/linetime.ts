@@ -73,7 +73,14 @@ export function lineTimeline(song: Song, o: LineOpts = {}): LineTime[] {
   });
   const stamped = tl.some(sp => sp.timed);
   const times = o.cues === 'fallback' && stamped ? undefined : lineTimes(song, count);
-  if (times) vocalIdx.forEach((i, k) => { if (i >= 0) { out[i].start = times[k]; out[i].timed = true } });
+  if (times) vocalIdx.forEach((i, k) => {
+    if (i < 0) return;
+    const l = out[i];
+    // A late imported cue can start beyond its estimated end. Keep its
+    // estimated span in that case, especially for the last line of the song.
+    if (times[k] >= l.end) l.end = times[k] + (l.end - l.start);
+    l.start = times[k]; l.timed = true;
+  });
   // Ends: a line lasts until the next one starts (or its own interpolated end, whichever is first).
   out.sort((a, b) => a.start - b.start);
   for (let i = 0; i < out.length; i++) {
@@ -83,7 +90,7 @@ export function lineTimeline(song: Song, o: LineOpts = {}): LineTime[] {
   return out;
 }
 
-/** Index of the line being sung at t: the last that has started (-1 before the first). */
+/** The last line that has started (-1 before the first), even during a rest. */
 export function lineAt(lines: LineTime[], t: number): number {
   let lo = 0, hi = lines.length - 1, best = -1;
   while (lo <= hi) {
@@ -91,6 +98,44 @@ export function lineAt(lines: LineTime[], t: number): number {
     if (lines[m].start <= t + 1e-6) { best = m; lo = m + 1 } else hi = m - 1;
   }
   return best;
+}
+
+/** Leave the active slot empty during an intro, break or outro. */
+export function sungAt(lines: LineTime[], t: number) {
+  const i = lineAt(lines, t);
+  return { active: i >= 0 && t < lines[i].end ? i : -1, next: i + 1 };
+}
+
+/** One occurrence in play order, on the take's clock. rest is the start of
+ * an optional instrumental break ending at this entrance. */
+export interface TakePoint { line: number; at: number; rest?: number }
+
+/** A temporary map for one performance. Interpolate between tapped lines,
+ * translate outside them, and keep a marked solo out of the elapsed singing
+ * time. Always work from the unmodified sheet, including after a backward seek.
+ * Reject crossing points rather than silently moving a previous correction. */
+export function takeTimeline(lines: LineTime[], points: TakePoint[]): LineTime[] | null {
+  if (!points.length) return lines;
+  const anchors = [...points].sort((a, b) => a.line - b.line);
+  // An explicit break replaces the sheet's rest instead of stretching it twice.
+  const boundary = (p: TakePoint) => p.rest !== undefined && p.line > 0 ? lines[p.line - 1].end : lines[p.line].start;
+  for (const [k, p] of anchors.entries()) {
+    const prev = anchors[k - 1], before = p.rest ?? p.at;
+    if (!lines[p.line] || !Number.isFinite(p.at) || !Number.isFinite(before) || before < 0 || before > p.at ||
+        (prev && (before <= prev.at || boundary(p) <= lines[prev.line].start))) return null;
+  }
+  let k = 0;
+  return lines.map((l, i) => {
+    if (anchors[k]?.line === i) k++;
+    const a = anchors[k - 1], b = anchors[k];
+    const map = (t: number) => {
+      if (!a) return (b.rest ?? b.at) + (t - boundary(b));
+      const dt = t - lines[a.line].start;
+      if (!b) return a.at + dt;
+      return a.at + dt * ((b.rest ?? b.at) - a.at) / (boundary(b) - lines[a.line].start);
+    };
+    return { ...l, start: map(l.start), end: map(l.end), timed: a?.line === i };
+  });
 }
 
 /** How far into line i we are at t (0..1), for a progress wipe. */

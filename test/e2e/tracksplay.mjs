@@ -95,6 +95,15 @@ try {
     await T(ids.bas, 'stem', { stem_group: 'mixgroup1', stem_label: 'Bas' }), await T(ids.drums, 'stem', { stem_group: 'mixgroup1', stem_label: 'Drums' }), await T(ids.zang, 'stem', { stem_group: 'mixgroup1', stem_label: 'Zang' })];
   check(set.every(r => r.status === 200), 'setup: the six uploads are the song\'s tracks', set.map(r => r.status));
 
+  // A real reference chapter alongside a karaoke track, with one second of pre-roll.
+  const ref = await up('Repetitie', 220), path = `/api/recordings/${ref}`;
+  const draft = (await call(A, 'PUT', path, {
+    name: 'Repetitie', day: '2026-12-16', rev: (await call(A, 'GET', path)).j.rev, state: 'draft', duration: 16,
+    chapters: [{ start: 1, end: 15, song }], skips: [],
+  })).j;
+  await call(A, 'POST', path + '/share', { band: true, rev: draft.rev });
+  check((await call(A, 'PUT', '/api/recordings/refs', { song, recording: ref })).status === 200, 'setup: reference chapter');
+
   // ---- Meespelen: the Origineel is the default, the Instrumentaal plays and the sheet follows ----
   await A.go(`/liedjes/${song}`);
   await A.until(`return !!document.querySelector('#sLinks [data-play]')&&document.querySelectorAll('#pages .ak-sh').length>=4`);
@@ -215,6 +224,8 @@ try {
   check(await A.until(`return document.querySelector('#sing .sg-l.on')?.dataset.i==='3'`), 'tapping a line sings from there');
   await A.ev(`document.querySelector('#sing [data-sg=play]').click()`);
   check(await A.until(`return !document.getElementById('plAudio').paused`), 'Meezingen: play from the big screen');
+  // The final line only lasts 0.75 s. Measure a sustained line before the instrumental bridge.
+  await onAt(8, WORDS[2]);
   await sleep(900); // the smooth scroll
   const sizes = await A.ev(`const o=document.querySelector('#sing .sg-l.on'),r=o.getBoundingClientRect(),b=document.querySelector('#sing .sg-lines').getBoundingClientRect();return {font:parseFloat(getComputedStyle(o).fontSize),mid:(r.top+r.bottom)/2-b.top,h:b.height}`);
   check(sizes.font >= 40 && sizes.mid > sizes.h * 0.15 && sizes.mid < sizes.h * 0.75, 'big text, the current line near the middle', sizes);
@@ -227,6 +238,35 @@ try {
   await A.size(1440, 900); await sleep(200);
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   check(await A.until(`return !document.getElementById('sing')`), 'Esc closes Meezingen');
+
+  // A chosen take wins over karaoke. Corrections use chapter time and never change the song.
+  const sheet = await A.ev(`return document.getElementById('src').value`);
+  const time = async t => A.ev(`const a=document.getElementById('plAudio');a.pause();a.currentTime=${t}`);
+  await tap('#dkSrc [data-src=ref]');
+  await A.until(`return document.getElementById('plAudio').duration>15`);
+  await time(4);
+  await tap('#dkSing');
+  check(await A.until(`const a=document.getElementById('plAudio');return a.src.includes('/recordings/${ref}/audio')&&a.paused&&a.currentTime===4&&document.querySelector('#sing .sg-status')?.textContent.includes('geschat')`),
+    'Meezingen keeps the paused reference and flags estimated timings');
+  await tap('[data-sg=align]');
+  await tap('#sing [data-i="0"]');
+  check(await A.ev(`return document.getElementById('plAudio').currentTime===4&&!document.querySelector('[data-sg=reset]').hidden`), 'align moves the lyric, not the audio');
+  await time(8);
+  await tap('[data-sg=rest]');
+  await time(12);
+  await tap('#sing [data-i="2"]');
+  await time(10);
+  check(await A.until(`return !document.querySelector('#sing .sg-l.on')&&document.querySelector('#sing .sg-l.nx')?.dataset.i==='2'`), 'extended solo: no active lyric and the chorus comes next');
+  await shot('sing-take-1440');
+  await tap('#sing [data-i="1"]');
+  check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-6)<0.05`), 'line seeks interpolate in take time before the solo');
+  await A.size(390, 844);
+  await shot('sing-take-390');
+  await tap('[data-sg=reset]');
+  await tap('#sing [data-i="1"]');
+  check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-5)<0.05&&document.getElementById('src').value===${JSON.stringify(sheet)}`), 'reset restores original line targets and the sheet is untouched');
+  await tap('[data-sg=close]');
+  await A.size(1440, 900);
 
   // ---- stems: mute/solo changes the gains, in sync, rate on all ----
   await tap('#dkSrc [data-src=gmixgroup1]');
