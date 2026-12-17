@@ -163,12 +163,17 @@ db = sqlite3.connect('file:'+sys.argv[1]+'?mode=ro', uri=True)
 scope = int(sys.argv[2])
 if scope and not db.execute('SELECT 1 FROM workspaces WHERE id=?',(scope,)).fetchone():
     sys.exit('Unknown workspace')
-print(json.dumps(db.execute('''
+# Older servers have no policy and process all completed originals.
+if db.execute("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='part_sources'").fetchone():
+    sources = 'SELECT * FROM part_sources WHERE eligible'
+else:
+    sources = '''SELECT * FROM recordings WHERE state!='uploading' AND parent_id IS NULL
+                 AND (source_rev=0 OR state='published')'''
+print(json.dumps(db.execute(f'''
  SELECT count(*), coalesce(sum(r.duration),0), coalesce(max(r.duration),0),
  coalesce(max(r.size),0), count(*) FILTER(WHERE coalesce(r.duration,0)<=0)
- FROM recordings r
- WHERE (?=0 OR r.workspace_id=?) AND r.state!='uploading' AND r.parent_id IS NULL
- AND (r.source_rev=0 OR r.state='published')
+ FROM ({sources}) r
+ WHERE (?=0 OR r.workspace_id=?)
  AND NOT EXISTS (SELECT 1 FROM recording_parts p WHERE p.recording_id=r.id
                  AND p.audio_rev=r.audio_rev AND p.gen>=2)
 ''',(scope,scope)).fetchone()))

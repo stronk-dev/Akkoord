@@ -116,7 +116,7 @@ func (s *server) visibleParts(w http.ResponseWriter, r *http.Request, rec store.
 	}
 	// A test instance restarted normally must not offer mock outputs.
 	if p.Model == fakeModel && !s.fakeParts {
-		p = store.PartSet{State: "queued"}
+		p = store.PartSet{State: p.State, AudioRev: p.AudioRev}
 	}
 	return p, true
 }

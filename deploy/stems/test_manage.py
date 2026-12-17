@@ -196,10 +196,28 @@ class Manager(unittest.TestCase):
               INSERT INTO recording_parts VALUES(4,1,2),(1,1,2);
             """)
         db.close()
-        for scope, expected in [(0, '[2, 1800, 1800, 10, 1]'), (1, '[1, 1800, 1800, 8, 0]')]:
+
+        def inventory(scope):
             r = sp.run([sys.executable, '-I', '-c', m.INVENTORY, path, str(scope)],
                        capture_output=True, text=True, check=True)
-            self.assertEqual(r.stdout.strip(), expected)
+            return r.stdout.strip()
+
+        self.assertEqual(inventory(0), '[2, 1800, 1800, 10, 1]')
+        self.assertEqual(inventory(1), '[1, 1800, 1800, 8, 0]')
+        migration = Path(__file__).resolve().parents[2]/'internal/db/migrations/0067_parts_policy.sql'
+        with sqlite3.connect(path) as db:
+            db.execute("ALTER TABLE recordings ADD COLUMN created_at INTEGER DEFAULT 1")
+            db.execute("ALTER TABLE recordings ADD COLUMN kind TEXT DEFAULT 'session'")
+            db.executescript(migration.read_text())
+            self.assertEqual(inventory(0), '[2, 1800, 1800, 10, 1]')
+            db.execute("INSERT INTO part_policies VALUES(1,'takes')")
+            db.commit()
+            self.assertEqual(inventory(0), '[1, 0, 0, 10, 1]')
+            self.assertEqual(inventory(1), '[0, 0, 0, 0, 0]')
+            db.execute('INSERT INTO part_requests VALUES(1,2)')
+            db.commit()
+            self.assertEqual(inventory(1), '[1, 1800, 1800, 8, 0]')
+        db.close()
 
 
 if __name__ == '__main__':

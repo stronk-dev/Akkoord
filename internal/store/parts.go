@@ -59,7 +59,7 @@ func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err
 	var manifest string
 	err = s.DB.QueryRowContext(ctx, `SELECT r.workspace_id,r.id,r.audio_rev,`+ruleSQL+`,
  coalesce(j.id,0),coalesce(j.attempt,0),
- CASE WHEN NOT src.eligible AND coalesce(j.state,'')!='leased' THEN 'deferred' ELSE coalesce(j.state,'queued') END,
+ CASE WHEN NOT src.eligible AND coalesce(j.state,'queued')='queued' THEN 'deferred' ELSE coalesce(j.state,'queued') END,
  coalesce(t.gen,0),coalesce(t.bytes,0),coalesce(t.made_at,0),
  coalesce(t.model_set,''),coalesce(t.weights_sha,''),coalesce(t.worker_version,''),coalesce(t.runner_id,''),
  coalesce(t.object_key,''),coalesce(t.digest,''),coalesce(t.policy,''),coalesce(t.target,''),coalesce(t.manifest,'{}')
@@ -75,7 +75,7 @@ func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err
 	return
 }
 
-// RequestParts is idempotent for a given recording and audio revision.
+// RequestParts accepts a deferred recording only once per audio revision.
 // Only the current uploader/helpers can request a deferred source or retry
 // failure. Recheck access after taking the writer lock, before scheduling.
 func (s *Store) RequestParts(ctx context.Context, ws, id, member, audioRev, gen int64) error {
