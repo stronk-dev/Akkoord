@@ -1,0 +1,128 @@
+// Package vaultlink provides the private, worker-initiated object transport.
+// Neither endpoint accepts application cookies or routes browser traffic.
+package vaultlink
+
+import (
+	"bytes"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"time"
+)
+
+var validID = regexp.MustCompile("^[0-9a-f]{32}$")
+var validKey = regexp.MustCompile("^[a-zA-Z0-9_-]{16,96}$")
+var validSum = regexp.MustCompile("^[a-f0-9]{64}$")
+var errConfig = errors.New("invalid private storage configuration")
+var errPeer = errors.New("storage worker not enrolled")
+
+type Config struct {
+	ID              string `json:"id"`
+	Listen          string `json:"listen"`
+	PeerIP          string `json:"peer_ip"`
+	CacheMiB        int64  `json:"cache_mib"`
+	ActiveKey       string `json:"active_key"`
+	AllowPrivate    bool   `json:"allow_private"`
+	AllowRemoteOnly bool   `json:"allow_remote_only"`
+	Enabled         bool   `json:"enabled"`
+}
+
+type WorkerConfig struct {
+	ID        string   `json:"id"`
+	Server    string   `json:"server"`
+	Root      string   `json:"root"`
+	Mount     string   `json:"mount"`
+	Backing   []string `json:"backing"`
+	BudgetMiB int64    `json:"budget_mib"`
+}
+
+func load(dir string, c any) error {
+	b, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if err != nil {
+		return err
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if !json.Valid(b) || d.Decode(c) != nil {
+		return errConfig
+	}
+	return nil
+}
+func private(a netip.Addr) bool {
+	return a.IsValid() && a.Zone() == "" && (a.IsLoopback() || a.IsPrivate())
+}
+func address(s string) bool {
+	a, err := netip.ParseAddrPort(s)
+	return err == nil && a.Port() != 0 && private(a.Addr())
+}
+
+func ReadConfig(dir string) (Config, error) {
+	var c Config
+	if err := load(dir, &c); err != nil {
+		return c, err
+	}
+	peer, err := netip.ParseAddr(c.PeerIP)
+	if err != nil || !private(peer) || !address(c.Listen) || !validID.MatchString(c.ID) || c.CacheMiB < 0 || c.CacheMiB > 1<<40 {
+		return c, errConfig
+	}
+	return c, nil
+}
+func ReadWorker(dir string) (WorkerConfig, error) {
+	var w WorkerConfig
+	if err := load(dir, &w); err != nil {
+		return w, err
+	}
+	if !address(w.Server) || !validID.MatchString(w.ID) || !filepath.IsAbs(w.Root) || w.BudgetMiB <= 0 || w.BudgetMiB > 1<<40 {
+		return w, errConfig
+	}
+	// The no-mount mode is for an isolated pair on the loopback interface.
+	addr, _ := netip.ParseAddrPort(w.Server)
+	if !addr.Addr().IsLoopback() && (w.Mount == "" || len(w.Backing) == 0) {
+		return w, errConfig
+	}
+	return w, nil
+}
+func credentials(dir string, server bool) (*tls.Config, time.Time, error) {
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"))
+	if err != nil {
+		return nil, time.Time{}, errConfig
+	}
+	roots := x509.NewCertPool()
+	ca, err := os.ReadFile(filepath.Join(dir, "ca.pem"))
+	if err != nil || !roots.AppendCertsFromPEM(ca) {
+		return nil, time.Time{}, errConfig
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, SessionTicketsDisabled: true}
+	if !server {
+		cfg.RootCAs = roots
+		return cfg, cert.Leaf.NotAfter, nil
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "peer.pem"))
+	block, _ := pem.Decode(b)
+	if err != nil || block == nil {
+		return nil, time.Time{}, errPeer
+	}
+	peer, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, time.Time{}, errPeer
+	}
+	cfg.ClientCAs = roots
+	cfg.ClientAuth = tls.RequireAndVerifyClientCert
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) == 0 || !peer.Equal(cs.PeerCertificates[0]) {
+			return errPeer
+		}
+		return nil
+	}
+	deadline := peer.NotAfter
+	if cert.Leaf.NotAfter.Before(deadline) {
+		deadline = cert.Leaf.NotAfter
+	}
+	return cfg, deadline, nil
+}
