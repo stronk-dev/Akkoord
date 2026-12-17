@@ -99,6 +99,7 @@ async function setDone(id: number, done: boolean) {
   const it = await work('PATCH', `/${id}`, { done });
   if (it && it !== true) upsert(it);
   if (done && it) mascot('sing');
+  return !!it;
 }
 
 const songTitle = (id: number) => songs.find(s => s.id === id)?.title ?? 'Liedje';
@@ -116,7 +117,7 @@ const includeGig=(id:number)=>matches(parts.get(id)??[],filter,app.me?.id??0);
 const linked=(w:WorkItem)=>!!(w.song||w.sheet);
 const workTitle=(w:WorkItem)=>w.song?songTitle(w.song):w.sheet?w.collection||'Collectie':'Collectie niet beschikbaar';
 const targetText=(w:WorkItem)=>[w.part_label,w.change?.replace('>',' → ')].filter(Boolean).join(' · ');
-const workHref=(w:WorkItem)=>!w.song||w.change?`/oefenen?item=${w.id}`:songHref(w.song,w.section)+(w.part?'&partij='+encodeURIComponent(w.part):'');
+const workHref=(w:WorkItem)=>!w.song||w.change?`/oefenen?item=${w.id}`:songHref(w.song,w.section)+'&partij='+encodeURIComponent(w.part||'');
 function readSession():Session|null {
   try {
     const s=JSON.parse(sessionStorage.getItem(sessionKey())||'null');
@@ -183,11 +184,13 @@ function sessionClick(t:HTMLElement) {
 function progressHtml() {
   if(!inSession||!session)return '';
   const current=session.pos+1,total=session.entries.length;
-  return `<div class="prSession" aria-live="polite">
-    <span><b>${current} van ${total}</b> · ${gigItem?'Optreden':'Werklijst'}${focusWork?.part_label?' · '+esc(focusWork.part_label):''}</span>
+  const title=focusWork?workTitle(focusWork):songTitle(gigItem?.song??0);
+  const target=[title,focusWork?.section,focusWork?.part_label].filter(Boolean).join(' · ');
+  return `<div class="prSession prProgress" aria-live="polite">
+    <span><b>${current} van ${total}</b> · ${esc(target)}</span>
     <div class="row"><button id="prBack" class="sm" aria-label="Vorige" ${current===1?'disabled':''}>${icon('left')}</button>
       <button id="prPause" class="sm">Pauzeren</button>
-      <button id="prSkip" class="sm pri">${current===total?'Afronden':'Volgende'} ${icon('right')}</button></div>
+      <button id="prSkip" class="sm">${current===total?'Afronden':'Volgende'} ${icon('right')}</button></div>
     <progress max="${total}" value="${current}"></progress></div>`;
 }
 
@@ -260,7 +263,6 @@ function setTab(t: Tab) {
 }
 
 export async function showPractice() {
-  if(!app.me) return;
   document.title = 'Oefenen · Akkoord';
   const q = new URLSearchParams(location.search);
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
@@ -310,14 +312,19 @@ function itemHtml(w: WorkItem, i: number, n: number): string {
       ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}
       <span class="small prnote">${esc(w.note)}</span></span></a>
     <span class="prbtns"><button class="sm" data-note="${w.id}" aria-label="Notitie" data-tip="Notitie bewerken">${icon('pencil')}</button>
-      <button class="sm" data-move="-1" aria-label="Omhoog"${i === 0 ? ' disabled' : ''}>${icon('up')}</button><button class="sm" data-move="1" aria-label="Omlaag"${i === n - 1 ? ' disabled' : ''}>${icon('down')}</button>
-      <button class="sm" data-wissel="${w.song}"${linked(w)?'':' disabled'} data-sec="${esc(w.section)}" aria-label="Oefenen: ${esc(title)}" data-tip="Trainer: de wissels en reeksen van ${w.section ? 'dit stuk' : 'dit liedje'}">${icon('repeat')}</button>
-      <button class="sm" data-del="${w.id}" aria-label="Verwijderen" data-tip="Van de lijst halen">${icon('x')}</button></span></li>`;
+      ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="Oefenen: ${esc(title)}" data-tip="Trainer: de wissels en reeksen van ${w.section ? 'dit stuk' : 'dit liedje'}">${icon('repeat')}</button>`:''}
+      <button class="sm" data-more aria-controls="prExtra${w.id}" aria-expanded="false" aria-label="Meer voor ${esc(title)}">${icon('dots')}</button></span>
+    <div class="prExtra" id="prExtra${w.id}" hidden>
+      <button class="sm" data-move="-1"${i === 0 ? ' disabled' : ''}>${icon('up')} Omhoog</button>
+      <button class="sm" data-move="1"${i === n - 1 ? ' disabled' : ''}>${icon('down')} Omlaag</button>
+      <button class="sm" data-del="${w.id}">Weghalen</button></div></li>`;
 }
 function drawList() {
   if (!app.me) return;
+  const available=[...parts.values()].flat().concat(data.work.flatMap(partOf));
+  if(!available.length || (filter!=='mine'&&!matches(available,filter,0)))filter='';
   const { open, done } = splitWork(data.work.filter(visible));
-  const options=filterHtml([...parts.values()].flat().concat(data.work.flatMap(partOf)),'prFilter',filter);
+  const options=filterHtml(available,'prFilter',filter);
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
   const prevSong = $<HTMLSelectElement>('prAddSong')?.value;
   const sync=workState();
@@ -331,7 +338,7 @@ function drawList() {
       <select id="prAddPart" hidden aria-label="Partij"></select>
       <select id="prAddSec" aria-label="Welk stuk"><option value="">het hele liedje</option></select>
       <input id="prAddNote" maxlength="200" placeholder="Notitie, bv. bridge: wissel naar F#m" aria-label="Notitie">
-      <button class="pri" id="prAddGo"${songs.length||sheets.length ? '' : ' disabled'}>${icon('plus')} Op werklijst</button></form>
+      <button id="prAddGo"${songs.length||sheets.length ? '' : ' disabled'}>${icon('plus')} Op werklijst</button></form>
     ${options?`<div class="jhead"><span class="small">${open.length} te oefenen</span>${options}</div>`:''}
     ${open.length ? `<ol class="prq" id="prWork">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>`
     : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of rechtsklik op een sectie. En vanuit de Wisseltrainer.</p></div>`}
@@ -372,9 +379,18 @@ async function submitAdd() {
   $('prWork')?.querySelector(`[data-id="${it.id}"]`)?.classList.add('fresh');
 }
 
+function expandRow(li:HTMLElement, open:boolean) {
+  li.querySelector('[data-more]')?.setAttribute('aria-expanded',String(open));
+  li.querySelector<HTMLElement>('.prExtra')!.hidden=!open;
+}
 async function listClick(t: HTMLElement) {
   const li = t.closest<HTMLElement>('li[data-id]'), id = li ? +li.dataset.id! : 0;
   if (!id) return;
+  const more=t.closest('[data-more]');
+  if (more) {
+    expandRow(li!,more.getAttribute('aria-expanded')!=='true');
+    return;
+  }
   if (t.closest('[data-done]')) { li!.classList.add('ticking'); await setDone(id, true); drawList(); return }
   if (t.closest('[data-reopen]')) { await setDone(id, false); drawList(); return }
   const mv = t.closest<HTMLElement>('[data-move]')?.dataset.move;
@@ -384,13 +400,17 @@ async function listClick(t: HTMLElement) {
     if(!await work('PUT','/order',{ids}))return;
     ids.forEach((x, i) => { const w = data.work.find(y => y.id === x); if (w) w.pos = i + 1 });
     drawList();
-    $('prWork')?.querySelector<HTMLElement>(`[data-id="${id}"] [data-move="${mv}"]:not(:disabled)`)?.focus();
+    const row=$('prWork')?.querySelector<HTMLElement>(`[data-id="${id}"]`);
+    if(row){
+      expandRow(row,true);
+      (row.querySelector<HTMLElement>(`[data-move="${mv}"]:not(:disabled)`)??row.querySelector<HTMLElement>('[data-more]'))?.focus();
+    }
 
     return;
   }
   const del = t.closest<HTMLButtonElement>('[data-del]');
   if (del) {
-    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.innerHTML = 'Weghalen?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('armed'); del.innerHTML = icon('x') } }, 4000); return }
+    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.innerHTML = 'Weghalen?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('armed'); del.textContent = 'Weghalen' } }, 4000); return }
     if (await work('DELETE', `/${id}`)) { data.work = data.work.filter(w => w.id !== id); drawList() }
     return;
   }
@@ -430,14 +450,16 @@ type Mode = 'wissels' | 'reeks' | 'mix';
 let bronSel = '', bronSec: string | undefined, mode: Mode = 'wissels';
 let bron: Bron<Grip> | null = null;
 /** What a drill from this bron is stored against: one song, or a synced collectie. */
-let bronRef: { song: number; sheet: number; snap?: { kind: string; id: number } } = { song: 0, sheet: 0 };
+type SourceRef = { song: number; sheet: number; snap?: { kind: string; id: number } };
+let bronRef:SourceRef = { song: 0, sheet: 0 };
 let setlists:SetSource[]=[];
 
 const docs = new Map<number, { song: Song; sheet: Grip[]; body: string }>();
 async function songDoc(id: number) {
+  const who=owner();
   if (docs.has(id)) return docs.get(id)!;
   const r = await api<any>('GET', `/api/songs/${id}`);
-  if (!r.ok) return null;
+  if (!r.ok || who!==owner()) return null;
   const d = { song: parseSong(r.j.body), sheet: (r.j.sheet?.chords ?? []) as Grip[], body: r.j.body as string };
   docs.set(id, d);
   return d;
@@ -490,9 +512,10 @@ async function fromWork(w:WorkItem) {
   const pair=source.wissels.find(x=>pairMatches(x,w));
   return pair?{title:source.title,grips:[pair.a,pair.b],wissels:[pair],reeksen:[]}:null;
 }
-async function loadBron(): Promise<string> {
+async function loadBron() {
+  let bron: Bron<Grip> | null;
   const [kind, idS] = bronSel.split(':'), id = +idS;
-  bronRef = { song: 0, sheet: 0 };
+  let bronRef:SourceRef = { song: 0, sheet: 0 };
   let note = '';
   if (kind === 'song') {
     bron = await songPart(id, bronSec,gigItem?.transpose??0,gigItem?.capo??null);
@@ -525,7 +548,7 @@ async function loadBron(): Promise<string> {
     if (c && mine.length < c.chords.length) note = `${c.chords.length - mine.length} grepen voor een ander instrument doen niet mee.`;
   } else bron = null;
   await rekey();
-  return note;
+  return {note,bron,bronRef};
 }
 
 const small = (g: Grip | null, n: string) => g ? dia({ ...g, n }, { ...look(), title: false }) : `<span class="prq-unk">${esc(n)}</span>`;
@@ -536,7 +559,7 @@ const whereText = (w: Wissel<Grip>) => {
 
 let generation=0;
 async function drawWissel() {
-  const render=++generation;
+  const render=++generation, who=owner();
   stopDrill(false);
   const el = $('prWissel');
   if (!app.me) return;
@@ -558,8 +581,10 @@ async function drawWissel() {
     <div id="prDrillBox"></div><div id="prList"></div>`;
   if (!bronSel) { $('prBronNote').textContent = 'Nog geen liedjes of collecties.'; return }
   const want = bronSel + '|' + bronSec;
-  const note = await loadBron();
-  if (render!==generation||tab!=='wissels'||want !== bronSel + '|' + bronSec || !$('prBronNote')) return;
+  const source = await loadBron();
+  if (who!==owner()||render!==generation||tab!=='wissels'||want !== bronSel + '|' + bronSec || !$('prBronNote')) return;
+  const {note}=source;
+  bron=source.bron;bronRef=source.bronRef;
   const b = bron;
   $('prSnap').hidden = !b || bronSel.startsWith('coll:') || !b.grips.some(g => g.grip);
   $('prAddColl').hidden=!bronRef.sheet||data.work.some(w=>w.sheet===bronRef.sheet&&!w.change&&!w.done);
@@ -639,7 +664,7 @@ function openDrill(spec: DrillSpec, bpm = defaultBpm(spec)) {
       <label class="chk"><input type="checkbox" id="prClick"${pref.click ? ' checked' : ''}> tik</label>
       <select id="prSecs" aria-label="Duur">${[30, 60, 120, 300].map(s => `<option value="${s}"${s === pref.seconds ? ' selected' : ''}>${s === 30 ? '30 seconden' : s === 60 ? '1 minuut' : s / 60 + ' minuten'}</option>`).join('')}</select>
     </div>
-    <div class="row prgo"><button class="pri" id="prGo">${icon('play')} Start</button><button id="prStop" hidden>Stoppen</button><span class="sp"></span><button id="prClose" aria-label="Sluiten">${icon('x')}</button></div>
+    <div class="row prgo"><button class="pri" id="prGo">${icon('play')} Start</button><button id="prStop" hidden>Stoppen</button><span class="sp"></span><button id="prClose" aria-label="${inSession?'Andere oefeningen':'Sluiten'}">${inSession?'Andere oefeningen':icon('x')}</button></div>
     <p id="prLeft" class="small prleft">Wissel op de tik naar de greep die aan de beurt is.</p>
     <p id="prRes" class="prres" hidden></p></div>`;
   showStep(0);
@@ -656,7 +681,8 @@ function openDrill(spec: DrillSpec, bpm = defaultBpm(spec)) {
   $<HTMLInputElement>('prClick').onchange = e => { pref.click = (e.target as HTMLInputElement).checked; savePref() };
   $<HTMLSelectElement>('prSecs').onchange = e => { pref.seconds = +(e.target as HTMLSelectElement).value; savePref(); if (drill) drill.secs = pref.seconds };
   $<HTMLSelectElement>('prBeats').onchange = e => { pref.beats = +(e.target as HTMLSelectElement).value; savePref() };
-  box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  if(inSession)$('vPrac').scrollTop=0;
+  else box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 /** Show step i of the sequence (and the next one, smaller). */
@@ -720,7 +746,7 @@ async function stopDrill(keep: boolean) {
   mascot('nod');
 }
 
-const onList = (spec: DrillSpec) => data.work.some(w => !w.done && w.song === spec.song && w.section === spec.section && (w.sheet||0)===bronRef.sheet && (spec.shapes?w.shapes===spec.shapes:w.change===spec.label));
+const onList = (spec: DrillSpec) => data.work.some(w => !w.done && (w.part||'')===(focusWork?.part||'') && w.song === spec.song && w.section === spec.section && (w.sheet||0)===bronRef.sheet && (spec.shapes?w.shapes===spec.shapes:w.change===spec.label));
 const addChangeBtn = (spec: DrillSpec) => onList(spec) ? `<span class="small">op je werklijst</span>`
   : `<button class="sm" data-addchange data-tip="Zet deze wissel op je werklijst">${icon('list')} Op werklijst</button>`;
 /** A wissel from the trainer onto the work list, independent of the source note. */
@@ -887,7 +913,7 @@ async function openBar(section: string) {
   bar.hidden = false;
   const id=barSong;
   await fetchAll();
-  if(!id||barSong!==id||bar.hidden)return;
+  if(!app.me||!id||barSong!==id||bar.hidden)return;
   partSelect($('prBarPart'),parts.get(id)??[],app.me!.id,new URLSearchParams(location.search).get('partij')??undefined);
   barState(true);
 }
@@ -911,7 +937,7 @@ async function barDone() {
   if (!barSong) return;
   const it = openItem(barSong, $<HTMLSelectElement>('prBarSec').value);
   if (!it) return;
-  await setDone(it.id, true);
+  if(!await setDone(it.id, true))return;
   barState();
   $('prBarMsg').innerHTML = `<b>Afgevinkt.</b> <a href="/oefenen" class="prnext">Naar werklijst ${icon('right')}</a>`;
 }
@@ -944,7 +970,7 @@ const CSS = `
 .prgig{display:flex;gap:8px;align-items:center;margin:0;background:color-mix(in srgb,var(--acc) 10%,var(--card));border-radius:10px;padding:8px 10px}
 .prgig .ic{color:var(--acc);flex:none}
 .prq{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.prq li{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 6px}
+.prq li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 6px}
 .prq li:hover{border-color:var(--mut)}
 .prq-a{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:4px 2px;color:inherit;text-decoration:none}
 .prq-a:hover b{text-decoration:underline}
@@ -954,7 +980,19 @@ const CSS = `
 .prtick{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;padding:0}
 .prtick .ic{opacity:.25}.prtick:hover .ic,.prtick:focus-visible .ic{opacity:1;color:#2f9e44}
 .prbtns{display:inline-flex;gap:2px;flex:none}.prbtns button{background:transparent;border-color:transparent}.prbtns button:hover:not(:disabled){border-color:var(--line);background:var(--bg)}
-@media(max-width:700px){.prq li{flex-wrap:wrap;row-gap:2px}.prq-a{flex:1 1 0}.prbtns{flex:1 0 100%;width:auto;box-sizing:border-box;justify-content:flex-end;border-top:1px solid var(--line);padding-top:4px}}
+.prExtra{display:flex;gap:6px;flex:1 0 100%;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:6px}
+.prExtra [data-del]{margin-left:auto}
+.prbtns [aria-expanded=true]{background:var(--bg);border-color:var(--line)}
+#prWissel:has(>.prProgress):has(#prDrill) :is(.prbron,#prBronNote,.prmodes,#prList){display:none}
+@media(max-width:700px){
+ .prq li{gap:4px}
+ .prq-a{flex:1 1 0}
+ .prbtns button,.prtick,.prExtra button{min-width:44px;min-height:44px}
+ #prAdd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #prAdd select,#prAdd input,#prAdd button{width:100%;min-width:0}
+ #prAdd:has(#prAddPart:not([hidden])) #prAddSong,#prAdd:has(#prAddSec[hidden]) #prAddSong{grid-column:1/-1}
+ #prWissel:has(>.prProgress) .prbig .prnow{width:min(185px,36vw)}
+}
 #prLijst,.prq,.prq li{min-width:0}.prwrap{box-sizing:border-box}.prbtns .armed,.prlog .armed{color:var(--acc);border-color:var(--acc)}
 .prnote:empty{display:none}.prnote-in{flex:1;min-width:0}
 .prcue{font-size:12px;color:var(--acc);display:inline-flex;align-items:center;gap:3px}.prcue .ic{width:13px;height:13px}

@@ -25,7 +25,7 @@ async function flush(current:string, q:PendingWork[]) {
   let last:WorkItem|true|null=null;
   while(q.length&&permitted()&&current===queueKey()){
     const op=q[0];
-    const r=await api<{item:WorkItem|null}>('POST','/api/practice/work/sync',op.edit,true);
+    const r=await api<{item:WorkItem|null;band?:boolean}>('POST','/api/practice/work/sync',op.edit,true);
     if(!permitted()||current!==queueKey())return null;
     if(!r.ok){
       if(r.status===0||r.status>=500)break;
@@ -73,6 +73,7 @@ export function changeWork(items:WorkItem[],method:string,path:string,body?:unkn
       void api('GET','/api/practice',undefined,true);
       return result;
     }
+    if(!workState().count)return null;
     if(workState().conflict){toast('Controleer de wijziging op je werklijst.');return null}
     toast('Bewaard op dit apparaat. Je werklijst wordt straks bijgewerkt.');
     if(edit.action==='order'||edit.action==='remove')return true;

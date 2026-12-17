@@ -4,6 +4,7 @@
 // member sees nothing; the Wisseltrainer ranks the hardest change first and a
 // weak drill goes onto the list in one click.
 // usage: node test/e2e/practice.mjs <baseURL> <invite> <invite for a second member>
+import { mkdir } from 'node:fs/promises';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, INV2] = process.argv.slice(2);
 
@@ -60,6 +61,7 @@ try {
   check(await A.until(`return /Volgende optreden/.test(document.querySelector('#prLijst .prgig')?.textContent)`), 'next gig line');
 
   // Move the Couplet up; the order is kept.
+  await A.click('#prWork li:nth-child(2) [data-more]');
   await A.click('#prWork li:nth-child(2) [data-move="-1"]');
   await sleep(300);
   await A.go('/oefenen');
@@ -89,6 +91,7 @@ try {
   check(l && l[2].startsWith('Wissel|Couplet'), 'reopened: back at the end', l);
 
   // Delete needs two clicks.
+  await A.click('#prWork li:nth-child(2) [data-more]');
   await A.click('#prWork li:nth-child(2) [data-del]');
   check(await A.ev(`return document.querySelectorAll('#prWork li').length===3`), 'first click only arms delete');
   await A.click('#prWork li:nth-child(2) [data-del]');
@@ -245,6 +248,83 @@ try {
   await A.click('#gSongs');
   check(await A.until(`return /Speelbaar \\(\\d+\\)/.test(document.getElementById('inspB').textContent) && /Bijna/.test(document.getElementById('inspB').textContent) && 1`), 'coverage panel: Speelbaar and Bijna',
     await A.ev(`return document.getElementById('inspB').textContent.slice(0,300)`));
+  // Distinct goals on one passage. Practice does not alter a band's assignments.
+  await A.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({roles:['bas','zang']})})`);
+  await A.ev(`await fetch('/api/leerlijsten',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({member:(await(await fetch('/api/me')).json()).id,song:${song.id}})})`);
+  await A.go('/oefenen?lijst=1');
+  const workItems=()=>A.ev(`return (await(await fetch('/api/practice')).json()).work`);
+  const transition=(await workItems()).find(w=>w.change);
+  check(transition?.shapes===key,'stored change independent of existing notes',transition);
+  await A.click(`#prWork [data-id="${transition.id}"] .prq-a`);
+  check(await A.until(`return document.querySelector('#prDrill .prdtitle')?.textContent.includes('${transition.change}')`),'single change returns to the saved grips');
+  await A.click('#vPrac [data-tab="lijst"]');
+  const add=async part=>{
+    await A.type('#prAddSong',String(song.id));
+    await A.until(`return [...document.querySelectorAll('#prAddSec option')].some(o=>o.value==='Refrein')`);
+    await A.type('#prAddSec','Refrein');
+    await A.type('#prAddPart','role:'+part);
+    await A.click('#prAddGo');
+    check(await A.until(`return document.querySelector('#prWork .fresh')?.textContent.includes('${part}')`),'added '+part);
+  };
+  await add('bas');await add('zang');await add('bas');
+  const roles=(await workItems()).filter(i=>i.part);
+  check(roles.length===2&&roles.every(i=>i.section==='Refrein'),'two distinct goals after adding bass twice',roles);
+  await A.type('#prFilter','i:bas');
+  check(await A.ev(`return !document.querySelector('#prWork [data-id="${roles[1].id}"]')`),'instrument filter on worklist');
+  await A.type('#prFilter','');
+  await A.click(`#prWork [data-id="${roles[0].id}"] [data-done]`);
+  check(await A.until(`return !!document.querySelector('#prDone [data-id="${roles[0].id}"]')&&!!document.querySelector('#prWork [data-id="${roles[1].id}"]')`),'ticking bass leaves vocals open');
+  await A.type('#prAddSong','c'+snap.id);
+  await A.click('#prAddGo');
+  check(await A.until(`return document.querySelector('#prWork .fresh')?.textContent.includes('Grepen uit Hoog')`),'personal collection on worklist');
+  const dir=process.env.STUDY_SHOTS||process.env.SHOT_DIR;
+  if(dir)await mkdir(dir,{recursive:true});
+  const inspect=async name=>{
+    for(const [w,h] of [[1440,900],[390,844]]){
+      await A.size(w,h); await sleep(120);
+      check(await A.ev(`return [...document.querySelectorAll('#vPrac .prSession,#prAdd,#prWork li,#prDrill')].filter(e=>e.offsetWidth).every(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth+1)`),name+' fits '+w);
+      if(name==='quick-practice')check(await A.ev(`const r=document.getElementById('prPause').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`),'session controls stay visible at '+w);
+      if(dir)await A.shot(dir+'/'+name+'-'+w+'.png');
+    }
+  };
+  await inspect('work-goals');
+  await A.click('#prStart');
+  check(await A.until(`return !!document.querySelector('#prDrill')&&!!document.querySelector('#prSkip')`),'session opens the first goal');
+  await inspect('quick-practice');
+  await A.click('#prSkip');await A.click('#prPause');
+  await A.go('/oefenen?lijst=1');
+  await A.click('#prResume');
+  check(await A.until(`return document.querySelector('.prSession progress')?.value===2`),'session resumes at same exercise after navigation');
+  await A.click('#prPause');await A.click('#prEnd');
+  await A.type('#prSource','gig');await A.click('#prStart');
+  check(await A.until(`return document.querySelector('#prBron')?.value==='song:${song.id}'&&!!document.querySelector('#prDrill')`),'gig-only session');
+  await A.click('#prSkip');
+  check(await A.until(`return !document.getElementById('prResume')&&!!document.getElementById('prStart')`),'completing session leaves work unchanged');
+
+  // Drop only the work endpoint, then replay an add with a dependent edit.
+  await A.ev(`window.workFetch=window.fetch;window.fetch=(url,...args)=>String(url).endsWith('/practice/work/sync')?Promise.reject(new TypeError('offline')):window.workFetch(url,...args)`);
+  await A.type('#prAddSong',String(other.id));
+  await A.type('#prAddNote','Offline oefenen');
+  await A.click('#prAddGo');
+  check(await A.until(`return document.querySelector('#prWork [data-id^="-"]')?.textContent.includes('Offline oefenen')`),'offline addition appears locally');
+  await A.click('#prWork [data-id^="-"] [data-done]');
+  check(await A.until(`return !!document.querySelector('#prDone [data-id^="-"]')`),'offline completion retained');
+  await A.ev(`window.fetch=window.workFetch;window.dispatchEvent(new Event('online'))`);
+  check(await A.until(`const items=(await(await fetch('/api/practice')).json()).work.filter(w=>w.note==='Offline oefenen');return items.length===1&&items[0].done>0`),'dependent edits replay in order');
+  await A.go('/band/leerlijst');
+  check(await A.until(`return !!document.querySelector('#learnFilter')`),'learning list exposes part filter');
+  await A.type('#learnFilter','mine');
+  check(await A.ev(`return !document.querySelector('#learnMine [data-song="${song.id}"]').hidden&&!document.querySelector('#learnMine [data-tick="${song.id}"]').checked`),'part practice does not complete the learning assignment');
+  await A.go('/liedjes/'+song.id);
+  await A.click('#sInfo');await A.click('#inspB [data-a=roles]');
+  await A.until(`return !!document.querySelector('.songRoles[open] [data-role="practice"],.songRoles[open] [data-role="more"]')`);
+  if(!await A.ev(`return !!document.querySelector('.songRoles[open] [data-role="practice"]')`))
+    await A.click('.songRoles[open] [data-role="more"]');
+  check(await A.until(`return !!document.querySelector('.songRoles[open] [data-role="practice"]')`),'song part has practice action');
+  await A.click('.songRoles[open] [data-role="practice"]');
+  check(await A.until(`return !!document.querySelector('#toast.act button')`),'Bezetting offers a route to private practice');
+  await A.click('#toast.act button');
+  check(await A.until(`return !!document.querySelector('#prWork .prq-a')&&(await(await fetch('/api/practice')).json()).work.some(w=>w.part&&!w.section&&!w.done)`),'Bezetting to Werklijst retains the selected part');
   finish();
 } catch (e) {
   finish(e);
