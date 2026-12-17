@@ -53,7 +53,7 @@ export function list(options: Options) {
     return value !== null && Object.hasOwn(labels,value) ? value : fallback;
   };
   const page = positive(params.get('page')) ?? 1;
-  const q = params.get('q')?.trim().slice(0,120) || '';
+  const q = params.get('q')?.trim().slice(0,100) || '';
   const category = choice('category',categories, options.category || '');
   const sort = choice('sort', sorts, Object.keys(sorts)[0]);
   const plan = options.plans?.find(p=>p.key === params.get('plan'))?.key;
@@ -76,7 +76,7 @@ export function list(options: Options) {
     const filters = Object.entries(categories).map(([v,label])=>`<button type="button" class="sm" data-category="${esc(v)}" aria-pressed="${v===category}">${esc(label)}</button>`).join('');
     return `<div class="admfilters"><h3>${esc(options.title)} <span class="admpill" role="status">${result.total}</span></h3>
       <form class="admfind" data-search id="${options.form ?? 'admFind'}">
-        <label class="field"><span>Zoeken</span><input type="search" name="q" maxlength="120" value="${esc(q)}" placeholder="${esc(options.placeholder || options.title)}"></label>
+        <label class="field"><span>Zoeken</span><input type="search" name="q" maxlength="100" value="${esc(q)}" placeholder="${esc(options.placeholder || options.title)}"></label>
         ${options.plans ? `<label class="field"><span>Plan</span><select name="plan">${choices({'':'Alle plannen',...Object.fromEntries(options.plans.map(p=>[p.key,p.label]))},plan || '')}</select></label>` : ''}
         ${options.band ? extra('band','Bandnummer',band) : ''}${options.account ? extra('account','Accountnummer',account) : ''}
         <label class="field"><span>Sorteren</span><select name="sort">${choices(sorts,sort)}</select></label>
