@@ -54,6 +54,12 @@ try {
   const sheet='/api/songs/'+song, timing=sheet+'/alignments';
   const original=(await call(A,'GET',sheet)).j;
   const read=async p=>(await call(p,'GET',timing)).j.items.find(x=>x.source==='take:'+rec+':'+chapter);
+  if(ff){
+    const proposal=await A.until(`const r=await (await fetch('${timing}')).json();
+      return r.items.find(x=>x.source==='take:${rec}:${chapter}')?.proposal`,20000);
+    check(proposal?.blocks.length===4 && proposal.blocks[1].lines?.length===2 && !proposal.vocal,
+      'linked chapter receives a mix proposal without any confirmation',proposal);
+  }
   const before=await read(A);
   check(before?.writable && !before.rev && !before.blocks.length,'no borrowed timing on a fresh chapter',before);
   const open='/liedjes/'+song+'?uitlijnen='+rec+':'+chapter;
@@ -66,6 +72,11 @@ try {
   const start=n=>change('#timingEditor [data-start]',n);
   const at=t=>A.ev(`plAudio.pause();plAudio.currentTime=${t}`);
   const shot=async n=>{if(SHOTS){await sleep(250);await A.shot(SHOTS+'/'+n+'.png')}};
+  if(ff){
+    await te('proposal');
+    check(await A.ev(`return !document.querySelector('[data-te=undo]').disabled`),'proposal enters the draft only');
+    await te('undo');
+  }
   await at(8);await te('tap');
   check(await A.ev(`return document.querySelector('.te-block.selected').dataset.pass==='1'`),'tap advances to the next entrance');
   await start(24);

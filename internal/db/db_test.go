@@ -725,3 +725,52 @@ func TestSecondLidMigration(t *testing.T) {
 		t.Fatal("a new band starts with a second lid")
 	}
 }
+
+// A job and a revision save can run on separate pooled connections. The
+// writer must wait before reading its base while a reader may proceed.
+func TestWriterReservesBeforeReading(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "jobs.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	other, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err := other.ExecContext(ctx, "PRAGMA busy_timeout=1"); err != nil {
+		t.Fatal(err)
+	}
+	save, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer save.Rollback()
+	read, err := other.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := read.QueryRowContext(ctx, "SELECT count(*) FROM songs").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if err := read.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := other.BeginTx(ctx, nil); err == nil {
+		job.Rollback()
+		t.Fatal("second writer started before the first finished")
+	} else if !strings.Contains(err.Error(), "SQLITE_BUSY") {
+		t.Fatal(err)
+	}
+	if err := save.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	job, err := other.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Rollback()
+}

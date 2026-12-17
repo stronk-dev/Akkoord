@@ -25,7 +25,11 @@ var migrationFS embed.FS
 // Open opens (creating if needed) the database at path and migrates it to the
 // latest schema. WAL mode is required for Litestream backups.
 func Open(ctx context.Context, dbPath string) (*sql.DB, error) {
-	dsn := "file:" + dbPath + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)" +
+	// Acquire the WAL writer before taking a read snapshot. Otherwise a
+	// concurrent job claim between an edit's revision check and its UPDATE
+	// can make SQLite reject the upgrade immediately, bypassing busy_timeout.
+	// Explicit ReadOnly transactions still use a deferred BEGIN.
+	dsn := "file:" + dbPath + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)" +
 		"&_pragma=foreign_keys(1)" +
 		"&_pragma=synchronous(NORMAL)"
 	conn, err := sql.Open("sqlite", dsn)

@@ -15,17 +15,45 @@ type performanceProposal struct {
 	Vocal  bool             `json:"vocal"`
 }
 
-// Only called on clocks already authorized by Alignments. Both the exact
-// sheet revision and the edit/cut signature must still match.
-func (s *Store) attachProposal(ctx context.Context, m Member, a *Alignment) {
-	var raw []byte
-	var p performanceProposal
-	err := s.DB.QueryRowContext(ctx, `SELECT vocal,blocks_json FROM song_alignment_proposals
- WHERE workspace_id=? AND recording_id=? AND song_id=? AND source=? AND song_rev=? AND signature=?`,
-		m.Workspace.ID, a.Recording, a.Song, a.Source, a.SongRev, a.Signature).Scan(&p.Vocal, &raw)
-	if err == nil && json.Unmarshal(raw, &p.Blocks) == nil {
-		a.Proposal = p
+// Read all current suggestions in the same snapshot as the member's
+// permissions. Only look up concrete sources that need a proposal.
+func (d alignmentSheet) attachProposals(ctx context.Context, tx *sql.Tx, items []Alignment) error {
+	eligible := make(map[string]*Alignment)
+	var ids []int64
+	for i := range items {
+		a := &items[i]
+		if a.Recording != 0 && (a.Stale || len(a.Blocks) == 0) {
+			eligible[a.Source] = a
+			ids = append(ids, a.Recording)
+		}
 	}
+	if len(ids) == 0 {
+		return nil
+	}
+	keys, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT recording_id,source,signature,vocal,blocks_json FROM song_alignment_proposals
+ WHERE workspace_id=? AND recording_id IN (SELECT value FROM json_each(?)) AND song_id=? AND song_rev=?`,
+		d.ws, string(keys), d.song, d.rev)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var recording int64
+		var source, signature, raw string
+		var p performanceProposal
+		if err := rows.Scan(&recording, &source, &signature, &p.Vocal, &raw); err != nil {
+			return err
+		}
+		a := eligible[source]
+		if a != nil && a.Recording == recording && a.Signature == signature && json.Unmarshal([]byte(raw), &p.Blocks) == nil {
+			a.Proposal = p
+		}
+	}
+	return rows.Err()
 }
 
 // Estimate a path through onset candidates. An ordered row for each sung
@@ -108,6 +136,26 @@ func suggestPerformance(weights [][]int, amps []float64, step, duration float64,
 			at = max(at, targets[i-1]+1)
 		}
 		targets[i] = min(at, last-(len(path)-1-i))
+	}
+	// A cumulative target can fall in the middle of a long vocal rest.
+	// Move it to the next voiced frame before partitioning the search
+	// windows, without consuming the next line's entrance.
+	if vocal {
+		for i, at := range targets {
+			if path[i].line < 0 || amps[at] >= threshold {
+				continue
+			}
+			limit := last + 1
+			if i+1 < len(targets) {
+				limit = targets[i+1]
+			}
+			for at < limit && amps[at] < threshold {
+				at++
+			}
+			if at < limit {
+				targets[i] = at
+			}
+		}
 	}
 	var blocks []AlignmentBlock
 	previous := -1

@@ -43,7 +43,7 @@ type PartsPreview struct {
 
 func (s *Store) PartsPolicy(ctx context.Context, gen int64) (PartsPolicyReport, error) {
 	report := PartsPolicyReport{Workspace: s.PartsWorkspace, Bands: []PartsBand{}}
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.snapshot(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT id,policy FROM part_policy_revisions ORDER BY id DESC LIMIT 1").Scan(&report.Rev, &report.Default); err != nil {
 			return err
 		}

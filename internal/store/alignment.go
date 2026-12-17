@@ -330,7 +330,7 @@ func (s *Store) AlignmentForJob(ctx context.Context, ws, song, recording int64, 
 	if ws <= 0 || song <= 0 || recording <= 0 {
 		return item, ErrNotFound
 	}
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.snapshot(ctx, func(tx *sql.Tx) error {
 		d := alignmentSheet{ws: ws, song: song}
 		records, err := d.recordings(ctx, tx, 0, recording)
 		if err != nil {
@@ -426,7 +426,7 @@ func (d alignmentSheet) list(ctx context.Context, tx *sql.Tx, viewer int64, writ
 }
 
 func (s *Store) Alignments(ctx context.Context, m Member, song, version int64) (list AlignmentList, err error) {
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.snapshot(ctx, func(tx *sql.Tx) error {
 		_, writable, err := alignmentMember(ctx, tx, m)
 		if err != nil {
 			return err
@@ -436,15 +436,11 @@ func (s *Store) Alignments(ctx context.Context, m Member, song, version int64) (
 			return err
 		}
 		list, _, err = d.list(ctx, tx, m.ID, writable)
-		return err
-	})
-	if err == nil {
-		for i, a := range list.Items {
-			if a.Recording != 0 && (a.Stale || len(a.Blocks) == 0) {
-				s.attachProposal(ctx, m, &list.Items[i])
-			}
+		if err != nil {
+			return err
 		}
-	}
+		return d.attachProposals(ctx, tx, list.Items)
+	})
 	return list, err
 }
 
@@ -513,7 +509,7 @@ func (s *Store) SaveAlignment(ctx context.Context, m Member, song, version int64
 // snapshot carries its own clock tokens, not the current edit base.
 func (s *Store) AlignmentHistory(ctx context.Context, m Member, song, version int64, source string, before int64) ([]Alignment, error) {
 	var out []Alignment
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.snapshot(ctx, func(tx *sql.Tx) error {
 		_, writable, err := alignmentMember(ctx, tx, m)
 		if err != nil {
 			return err
