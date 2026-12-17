@@ -1,3 +1,4 @@
+import { listenShots, MAKE_WAV } from './listenshots.mjs';
 // Browser test of band transitions (docs/DESIGN.md §10.2b, UX §4q): Bandafspraken
 // accepted by the lids; a member
 // leaves through the Overdracht (keeps one part as a band layer, takes one
@@ -32,6 +33,14 @@ try {
   await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id });
   for (const [i, song] of songs.slice(0, 2).entries()) await call(S, 'PUT', `/api/ink/${song}/${sid}`, { base: 0, strokes: [stroke('s' + i)] });
 
+  // The departing member should only be able to listen to their own upload.
+  const source = await S.ev(`${MAKE_WAV}
+    const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+    const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Thuisopname',day:'2026-03-10',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers})).json()`);
+  check(!!source.id, 'a private upload for the farewell folder');
+
   // ---- Bandafspraken: Anna proposes, Bas and Nina accept (3 of 4 lids) ----
   await A.size(1280, 860);
   await A.go('/band/leden#afspraken');
@@ -59,6 +68,9 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.disabled)&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
   check(await A.ev(`return document.querySelector('#depPanel .lnagree')?.textContent.includes('Een maand van tevoren')`), 'afspraken: shown when someone leaves');
 
+  await A.click('#depAfscheid');
+  check(await A.until(`return (await (await fetch('/api/departures')).json()).some(d=>d.afscheid)`), 'lid leaves the folder open');
+
   // Sanne sees it in Leden and chooses: keep Havenlicht (default), take Nachtbus.
   await S.size(1280, 860);
   await S.go('/band/leden');
@@ -81,6 +93,10 @@ try {
     const r = await call(S, 'GET', p);
     check(r.status === 403, `oud-lid: ${p} refused`, r.status);
   }
+  await S.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await S.click('#byeMap [data-listen]');
+  check(await S.until(`const a=document.querySelector('#recAudio');return a.currentTime>0 && a.src.includes('/recordings/${source.id}/audio') && document.querySelector('#recMini .rmvia')?.textContent.includes('Afscheidsmap')`), 'oud-lid: own recording plays through the shared controls');
+  await listenShots(S, 'farewell', '#byeMap ak-preview');
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: Liedjes leads to the farewell page');
   // The kept part is a labelled band layer; the taken one left.

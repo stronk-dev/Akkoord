@@ -1,4 +1,4 @@
-import { listenShots } from './listenshots.mjs';
+import { listenShots, MAKE_WAV } from './listenshots.mjs';
 // Browser test of the band page and the public band page (DESIGN §6.5, docs/SOCIAL.md §6; band leader, 16 Dec
 // 2026: "a walled garden for SIGNED IN. but some public features like a public profile, with specific
 // recordings, or links to spotify"): a lid edits the profile in Band → Profiel (bio, region, genres, links),
@@ -18,15 +18,6 @@ const LYRIC = 'Zing de geheime regel van de nacht';
 const SHOTS = process.env.SHOTS; // optional folder for screenshots
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
-
-// 12 s of tones as a WAV.
-const MAKE_WAV = `
-  const rate=22050, n=rate*12, data=new Int16Array(n);
-  for(let i=0;i<n;i++){const t=i/rate;data[i]=Math.round(8000*Math.sin(2*Math.PI*220*t))}
-  const b=new Uint8Array(44+data.byteLength),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
-  tag(0,'RIFF');v.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
-  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);
-  b.set(new Uint8Array(data.buffer),44);`;
 
 // A visitor's page: no app, so no "ready" flag; CSP bypassed only so the test may fetch() from it.
 async function visit(V, path) {
@@ -153,7 +144,11 @@ try {
   await X.size(1280, 900);
   await X.go('/scene/bands/1');
   check(await X.until(`return /Utrecht e\\.o\\./.test(document.getElementById('tCardFacts')?.textContent)&&document.querySelector('#tCardLinks a[href^="https://open.spotify.com"]')&&document.querySelector('#tCardTakes ak-preview')`, 8000), 'another band sees region, links and the pinned take');
+  check(await X.text('#tCardFacts') === 'Utrecht e.o. · folk, americana', 'one summary for matching directory and band facts');
+  // In a multi-window run Chromium defers media loading for hidden listeners.
   await X.send('Page.bringToFront');
+  await X.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  check(await X.until("return document.visibilityState === 'visible'"), 'listener tab visible for playback');
   await X.send('Runtime.evaluate',{expression:"document.querySelector('#tCardTakes [data-listen]').click()",userGesture:true});
   check(await X.until(`return document.querySelector('#recAudio').currentTime>0 && document.querySelector('#recMini .rmvia')?.textContent.includes('Profielband')`),'pinned take uses the shared transport and band context', await X.ev(`const a=document.querySelector('#recAudio');return [document.visibilityState,document.hasFocus(),a.currentTime,a.paused,a.readyState,a.networkState,a.error?.message,document.querySelector('#recMini .rmvia')?.textContent]`));
   check(await X.ev(`return (await fetch(document.querySelector('#tCardTakes ak-preview').dataset.url,{headers:{Range:'bytes=0-15'}})).status`) === 206, 'and may play it');

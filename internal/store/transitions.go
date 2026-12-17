@@ -275,9 +275,15 @@ type TakeawayInk struct {
 
 // TakeawayWork is one werklijst note.
 type TakeawayWork struct {
-	Title   string `json:"title"`
-	Section string `json:"section,omitempty"`
-	Note    string `json:"note,omitempty"`
+	Collection string `json:"collection,omitempty"`
+	PartLabel  string `json:"part_label,omitempty"`
+	Instrument string `json:"instrument,omitempty"`
+	Change     string `json:"change,omitempty"`
+	Shapes     string `json:"shapes,omitempty"`
+	Done       int64  `json:"done,omitempty"`
+	Title      string `json:"title"`
+	Section    string `json:"section,omitempty"`
+	Note       string `json:"note,omitempty"`
 }
 
 // DepartureTakeaway: for an open departure, what "take" would take now; for
@@ -324,7 +330,9 @@ func (s *Store) takeaway(ctx context.Context, q queryer, ws, id int64) (Takeaway
 		t.Ink = append(t.Ink, it)
 	}
 	rows.Close()
-	rows, err = q.QueryContext(ctx, `SELECT s.title, w.section, w.note FROM work_items w JOIN songs s ON s.id = w.song_id
+	rows, err = q.QueryContext(ctx, `SELECT coalesce(s.title,''), w.section, w.note, coalesce(v.name,''),
+        w.part_label, w.instrument, w.change, w.shapes, coalesce(w.done_at, 0)
+        `+workFrom+` LEFT JOIN songs s ON s.id = w.song_id AND s.workspace_id = w.workspace_id
 		WHERE w.workspace_id = ? AND w.member_id = ? ORDER BY w.done_at IS NOT NULL, w.pos, w.id`, ws, member)
 	if err != nil {
 		return t, err
@@ -332,7 +340,7 @@ func (s *Store) takeaway(ctx context.Context, q queryer, ws, id int64) (Takeaway
 	defer rows.Close()
 	for rows.Next() {
 		var it TakeawayWork
-		if err := rows.Scan(&it.Title, &it.Section, &it.Note); err != nil {
+		if err := rows.Scan(&it.Title, &it.Section, &it.Note, &it.Collection, &it.PartLabel, &it.Instrument, &it.Change, &it.Shapes, &it.Done); err != nil {
 			return t, err
 		}
 		t.Werklijst = append(t.Werklijst, it)

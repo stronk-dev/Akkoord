@@ -49,6 +49,7 @@ const JOBS = {
   walkthrough:    { est: 21, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   practice:       { est: 31,  setup: c => [c.newBand('Oefenband'), c.direct(1)] },
   widescreen:     { est: 30,  setup: c => [c.newBand('Breedband')] },
+  songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },

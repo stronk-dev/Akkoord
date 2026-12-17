@@ -88,6 +88,11 @@ func TestOverdrachtAndOudLid(t *testing.T) {
 	want(t, sa.do("PUT", "/api/departures/"+itoa(d.ID)+"/items/"+itoa(give), map[string]string{"choice": "give"}, nil), 200)
 	want(t, sa.do("PUT", "/api/departures/"+itoa(d.ID)+"/items/"+itoa(take), map[string]string{"choice": "take"}, nil), 200)
 	want(t, sa.do("PUT", "/api/departures/"+itoa(d.ID)+"/items/"+itoa(take), map[string]string{"choice": "steal"}, nil), 400)
+	// A personal collection has no song. Retain the exercise and the musician's part.
+	var sheet struct{ ID int64 }
+	want(t, sa.do("POST", "/api/sheets", map[string]any{"name": "My changes", "personal": true, "chords": []any{}}, &sheet), 201)
+	want(t, sa.do("POST", "/api/practice/work", store.WorkSource{Sheet: sheet.ID}, nil), 201)
+	want(t, sa.do("POST", "/api/practice/work", store.WorkSource{Song: take, Part: "role:bass", PartLabel: "Bas", Instrument: "Bass"}, nil), 201)
 	// The takeaway: the "take" song's ink, no song text.
 	code, body, hdr := sa.raw("GET", "/api/departures/"+itoa(d.ID)+"/takeaway", nil, nil)
 	if code != 200 || !strings.Contains(hdr.Get("Content-Disposition"), "attachment") {
@@ -95,6 +100,9 @@ func TestOverdrachtAndOudLid(t *testing.T) {
 	}
 	var tk store.Takeaway
 	json.Unmarshal(body, &tk)
+	if len(tk.Werklijst) != 2 || tk.Werklijst[0].Collection != "My changes" || tk.Werklijst[1].PartLabel != "Bas" {
+		t.Fatalf("takeaway work = %+v", tk.Werklijst)
+	}
 	if len(tk.Ink) != 1 || tk.Ink[0].Title != "Meenemen" || bytes.Contains(body, []byte("na na")) || bytes.Contains(body, []byte(lyric)) {
 		t.Fatalf("takeaway = %s", body)
 	}

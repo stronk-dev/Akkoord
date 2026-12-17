@@ -1,3 +1,4 @@
+import { listenShots } from './listenshots.mjs';
 // Browser test of session photos and videos (docs/SESSION_PHOTOS.md): a
 // sessie (a take published from a rehearsal), photos and a generated video
 // dropped on its album, the uploader's private tray (the other member sees
@@ -131,6 +132,7 @@ try {
     await B.ev(`document.querySelector('dialog.mlb').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
     check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');return v&&${mre(video.id, '[so]')}.test(v.src)`), 'the video plays in the lightbox');
     check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');return v&&v.readyState>=1&&v.duration>1`, 15000), 'the video loads (Range requests)');
+    await listenShots(B, 'video', '.mlb video.mlb-v');
   }
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await B.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
