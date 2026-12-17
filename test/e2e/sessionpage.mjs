@@ -1,0 +1,95 @@
+// A rehearsal without a recording, then an uploader's private recording
+// without an appointment. Neither journey requires the audio toolchain.
+import { execFileSync } from 'node:child_process';
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base, one, two, db] = process.argv.slice(2);
+const past = days => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+const api = (p, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{
+  method:'${body ? 'POST' : 'GET'}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+  body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});
+  if(!r.ok)throw Error(r.status+' '+await r.text());return r.json()`);
+
+async function shot(p, width, name, selector) {
+  await p.ev(`document.querySelector('${selector}').scrollIntoView({block:'start',behavior:'instant'})`);
+  await sleep(220);
+  check(await p.ev(`const el=document.querySelector('${selector}'), box=el.getBoundingClientRect();
+    return box.height>0&&box.top<innerHeight&&box.bottom>0&&box.left>=-1&&box.right<=innerWidth+1&&
+      el.scrollWidth<=el.clientWidth+1&&[...el.querySelectorAll('button,input,select,a')].every(c=>{
+        const r=c.getBoundingClientRect();return !r.width||r.left>=-1&&r.right<=innerWidth+1
+      })`), name+' fits '+width);
+  if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/sessions-${name}-${width}.png`);
+}
+
+try {
+  const a = await page(base), b = await page(base);
+  await a.join(one, 'Anna'); await b.join(two, 'Pim');
+  const song = (await api(a, '/api/songs', {body:'Title: Zomerregen\n\n[Refrein]\nAm G\n'})).id;
+  const setlist = (await api(a, '/api/setlists', {name:'Nieuwe nummers', items:[{song}]})).id;
+  for (const [width, height, days] of [[1440,900,2],[390,844,4]]) {
+    await a.size(width, height);
+    const day = past(days), place = 'Studio Noord';
+    const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd',
+      start:'19:30', place, setlist, note:'Begin met het nieuwe refrein.'});
+    const path = '/opnames/sessie/n'+day+'_avond_'+id;
+    await a.go(path+'?deel=plan');
+    check(await a.until(`return !!document.querySelector('#rnSession #vReh .rAgendaHead')&&
+      !!document.querySelector('#rnSession [data-discuss]')&&
+      !!document.querySelector('#rnSession a[href="/setlijsten/${setlist}?event=${id}"]')&&
+      rnSession.textContent.includes('Studio Noord')`), 'same session has plan, set, agenda and discussion at '+width);
+    await shot(a, width, 'plan', '#rNight');
+
+    await a.click('#rnSession a[href$="?deel=gespeeld"]');
+    check(await a.until(`return !!document.querySelector('#rnSession [data-wbw="${id}"] [data-w=new]')&&
+      !!document.querySelector('#rnSession [data-a=played][data-id="${id}"]')`), 'Afronden opens costs and log together');
+    await a.click('#rnSession [data-w=new]');
+    await a.type('#rnSession [name=description]', 'Zaalhuur');
+    await a.type('#rnSession [name=amount]', '36');
+    check(await a.ev("return document.querySelectorAll('#rnSession [data-per]').length===2&&wbwSum.textContent.includes('€ 36,00')"), 'split between both bandmates');
+    await shot(a, width, 'costs', '#rnSession .wbwcosts');
+    await a.click('#rnSession .wbwform button.pri');
+    check(await a.until("return document.querySelector('#rnSession .wbwx')?.textContent.includes('Pim € 18,00')"), 'saved the expense on this session');
+
+    await a.click('#rnSession [data-a=played]');
+    const add = `#pfForm [data-song="${song}"] [data-a=addplan]`;
+    check(await a.until(`return !!document.querySelector('${add}')&&document.querySelector('.pfev').textContent.includes('Studio Noord')`), 'played inspector uses this appointment and set');
+    await a.click(add);
+    check(await a.until(`return document.querySelector('#rnPlayed a[href="/liedjes/${song}"]')?.textContent==='Zomerregen'`), 'saved song updates the session in place');
+    await a.click('#pfForm [data-a=cancel]');
+    await a.go(path+'?deel=kosten');
+    check(await a.until(`return document.querySelector('#rnPlayed a')?.textContent==='Zomerregen'&&
+      document.querySelector('#rnSession .wbwx')?.textContent.includes('Zaalhuur')&&
+      document.querySelectorAll('#rnSession .wbwx').length===1`), 'both edits survive a direct link to costs');
+    await shot(a, width, 'played', '#rnSession .rnLog');
+  }
+
+  // Seed recording metadata only. Opening either bookmark must not start playback.
+  const day = past(6), key = 'n'+day+'_avond_0', bookmark = '/opnames/sessie/'+key;
+  const me = await api(a, '/api/me');
+  const rec = Number(execFileSync('sqlite3', [db, '.timeout 3000', `
+    INSERT INTO recordings(workspace_id,day,part,uploaded_by,name,size,received,state,visibility,chapters_json)
+    SELECT workspace_id,'${day}','avond',id,'Privéronde',64,64,'draft','private','[]' FROM members WHERE id=${me.id}
+    RETURNING id;`], {encoding:'utf8'}));
+  check(rec>0, 'seeded a private loose recording');
+  const hidden = () => b.ev(`return (await fetch('/api/recordings/${rec}')).status===404`);
+  check(await hidden(), 'private before conversion');
+  await a.go(bookmark);
+  check(await a.until("return !!document.querySelector('#rnSession [data-link-night]')&&rnRec.textContent.includes('Privéronde')"), 'loose recording offers Afspraak maken');
+  await a.click('#rnSession [data-link-night]');
+  check(await a.ev("return sessionForm.elements.day.disabled&&sessionForm.elements.part.disabled"), 'original day and part are fixed');
+  await a.type('#sessionForm [name=place]', 'De Kade');
+  await a.type('#sessionForm [name=time]', '20:15');
+  await a.click('#sessionForm button[type=submit]');
+  const event = await a.until(`return location.search.includes('deel=plan')&&document.querySelector('#rnSession .sessionInfo')?.textContent.includes('De Kade')&&
+    Number(location.pathname.match(/n${day}_avond_(\\d+)$/)?.[1])`);
+  check(event, 'converted recording opens the new appointment');
+  const linked = await api(a, '/api/recordings/'+rec);
+  check(linked.event===event&&linked.visibility==='private', 'same recording with a planner event, still private');
+  await a.go(bookmark);
+  check(await a.until(`return location.pathname.endsWith('/n${day}_avond_${event}')&&rnRec.textContent.includes('Privéronde')&&
+    !document.querySelector('[data-link-night]')&&document.querySelector('#recAudio')?.paused!==false`), 'old bookmark follows the recording without autoplay');
+  const other = await api(b, '/api/sessions/resolve?key='+key);
+  check(other.key===key&&other.event===0&&await hidden(), 'bookmark and recording reveal no private round to bandmate');
+  await b.go('/opnames/sessie/n'+day+'_avond_'+event+'?deel=opnames');
+  check(await b.until("return !!document.querySelector('#rnSession .sessionLinks')&&rnRec.hidden&&!vRec.textContent.includes('Privéronde')"), 'bandmate sees the new appointment without the private recording');
+  finish();
+} catch (e) { finish(e) }
