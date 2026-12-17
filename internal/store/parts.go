@@ -93,10 +93,33 @@ func (s *Store) BandPartBytes(ctx context.Context, ws int64) int64 {
 	return n
 }
 
-// A staging key is owned by a single attempt. The six-hour worker deadline
-// always expires before a crashed writer's reservation can be swept.
-func (s *Store) ReserveParts(ctx context.Context, p PartSet) error {
+// Keep a migration's staging key across interrupted attempts for the same
+// immutable source, target and storage job. A policy change replaces the job.
+// Never reuse an expired reservation that a sweep could already be deleting.
+// Model output always has its own fresh key.
+func (s *Store) ReserveParts(ctx context.Context, p *PartSet, previous string) error {
+	j, ok := ctx.Value(leaseKey{}).(Job)
+	if !ok || j.Workspace != p.Workspace || j.Recording != p.Recording {
+		return ErrLease
+	}
 	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		if j.Kind == "storage" {
+			var key string
+			err := tx.QueryRowContext(ctx, `UPDATE part_retirements SET sweep_at=unixepoch()+7*3600
+ WHERE workspace_id=? AND target=? AND sweep_at>unixepoch()
+ AND object_key=(SELECT json_extract(spec_json,'$.staging') FROM jobs WHERE id=? AND json_extract(spec_json,'$.source')=?)
+ RETURNING object_key`, p.Workspace, p.Target, j.ID, previous).Scan(&key)
+			if err == nil {
+				p.Key = key
+				return nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE jobs SET spec_json=json_object('staging',?,'source',?) WHERE id=?`, p.Key, previous, j.ID); err != nil {
+				return err
+			}
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO part_retirements(object_key,workspace_id,target,sweep_at) VALUES(?,?,?,unixepoch()+7*3600)`, p.Key, p.Workspace, p.Target)
 		return err
 	})
@@ -111,6 +134,9 @@ func (s *Store) InstallParts(ctx context.Context, p PartSet, previous string) er
 		!(j.Kind == "storage" || j.Kind == "parts" && j.Input.Gen == p.Gen && s.PartsAllowed(j.Workspace)) {
 		return ErrLease
 	}
+	if p.Policy != p.WantedPolicy && !(j.Kind == "parts" && p.Policy == "local" && (p.WantedPolicy == "local+s3" || p.WantedPolicy == "s3+local")) {
+		return ErrStale
+	}
 	manifest, err := json.Marshal(p.Files)
 	if err != nil {
 		return err
@@ -121,7 +147,7 @@ func (s *Store) InstallParts(ctx context.Context, p PartSet, previous string) er
 		err := tx.QueryRowContext(ctx, `SELECT coalesce(t.object_key,''),coalesce(t.gen,0) FROM recordings r
  LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
  LEFT JOIN recording_parts t ON t.recording_id=r.id
- WHERE r.workspace_id=? AND r.id=? AND r.audio_rev=? AND `+ruleSQL+`=?`, p.Workspace, p.Recording, p.AudioRev, p.Policy).Scan(&key, &gen)
+ WHERE r.workspace_id=? AND r.id=? AND r.audio_rev=? AND `+ruleSQL+`=?`, p.Workspace, p.Recording, p.AudioRev, p.WantedPolicy).Scan(&key, &gen)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrStale
 		}
@@ -144,6 +170,31 @@ func (s *Store) InstallParts(ctx context.Context, p PartSet, previous string) er
 		_, err = tx.ExecContext(ctx, `INSERT INTO recording_parts(recording_id,workspace_id,audio_rev,gen,model_set,weights_sha,worker_version,runner_id,made_at,bytes,manifest,object_key,digest,policy,target)
  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, p.Recording, p.Workspace, p.AudioRev, p.Gen, p.Model, p.WeightsSHA, p.Version, p.Runner, p.MadeAt, p.Bytes, string(manifest), p.Key, p.Digest, p.Policy, p.Target)
 		return err
+	})
+}
+
+// Only the lease that verified the same locally published generation may
+// advertise a second copy. No replacement or retirement of the key is needed.
+func (s *Store) ConfirmPartMirror(ctx context.Context, p PartSet) error {
+	j, ok := ctx.Value(leaseKey{}).(Job)
+	if !ok || j.Kind != "storage" || j.Workspace != p.Workspace || j.Recording != p.Recording {
+		return ErrLease
+	}
+	if p.Target == "" || (p.WantedPolicy != "local+s3" && p.WantedPolicy != "s3+local") {
+		return ErrStale
+	}
+	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE recording_parts SET policy=?1
+ WHERE workspace_id=?2 AND recording_id=?3 AND audio_rev=?4 AND gen=?5 AND object_key=?6 AND digest=?7 AND target=?8 AND policy='local'
+ AND EXISTS(SELECT 1 FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
+ WHERE r.workspace_id=?2 AND r.id=?3 AND r.audio_rev=?4 AND `+ruleSQL+`=?1)`, p.WantedPolicy, p.Workspace, p.Recording, p.AudioRev, p.Gen, p.Key, p.Digest, p.Target)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrStale
+		}
+		return nil
 	})
 }
 

@@ -61,7 +61,7 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (j *jobRunner) place(id int64) {
-	if j.s.remote == nil {
+	if j.s.transfers == nil {
 		return
 	}
 	if err := j.s.st.ScheduleStorage(j.ctx, id); err != nil {
@@ -70,7 +70,7 @@ func (j *jobRunner) place(id int64) {
 		}
 		return
 	}
-	j.signal()
+	j.s.transfers.signal()
 }
 
 // After a user deletion, replacement or return to local, delete only the
@@ -146,6 +146,7 @@ func (s *server) original(ctx context.Context, id int64, ext string) (io.ReadSee
 	return f, err
 }
 
+var errTarget = errors.New("S3 target changed")
 var errChecksum = errors.New("recording checksum mismatch")
 
 func digest(f io.Reader, size int64) (string, error) {
@@ -217,7 +218,12 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 		return err
 	}
 	if p.Key != "" && p.Target != s.target {
-		return errors.New("S3 target changed")
+		return errTarget
+	}
+	// A transfer for a newly generated part set should not re-download an
+	// already verified original on every attempt.
+	if p.Local && p.Remote && dualPolicy(p.Policy) || p.Remote && !p.Local && p.Policy == "s3" {
+		return nil
 	}
 	if p.Policy == "local" && p.Key == "" {
 		return nil
@@ -238,7 +244,10 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 		}
 		if p.Policy == "s3" {
 			verified, e := checksum(ctx, s.remote, p.Key, rec.Size)
-			if e != nil || verified != p.Digest {
+			if e != nil {
+				return e
+			}
+			if verified != p.Digest {
 				return errChecksum
 			}
 			p.Local = false
@@ -256,33 +265,31 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 	if p.Policy == "local" {
 		return s.st.UpdateCopy(ctx, rec.ID, p, nil)
 	}
-	if p.Key == "" {
+	newKey := p.Key == ""
+	if newKey {
 		p.Key, p.Digest, p.Target = rand.Text(), sum, s.target
 		if err := s.st.ReserveCopy(ctx, q.ws, rec.ID, p); err != nil {
 			return err
 		}
 	}
 	if !p.Remote {
-		if _, err = f.Seek(0, io.SeekStart); err != nil {
+		if err = s.mirror(ctx, p.Key, f, rec.Size, p.Digest, !newKey); err != nil {
 			return err
 		}
-		if err = s.remote.Put(ctx, p.Key, f, rec.Size, p.Digest); err != nil {
-			return err
-		}
-	}
-	remoteSum, err := checksum(ctx, s.remote, p.Key, rec.Size)
-	if err != nil {
-		// A move from dual to S3-only can discover a lost backup before
-		// playback does. Keep the local file and let this job retry the PUT.
-		if p.Remote && errors.Is(err, os.ErrNotExist) {
-			if e := s.st.MissingRemote(ctx, rec.ID, p.Key); e != nil {
-				return e
+	} else {
+		remoteSum, err := checksum(ctx, s.remote, p.Key, rec.Size)
+		if err != nil {
+			// Moving to S3-only can discover a lost backup before playback.
+			if errors.Is(err, os.ErrNotExist) {
+				if e := s.st.MissingRemote(ctx, rec.ID, p.Key); e != nil {
+					return e
+				}
 			}
+			return err
 		}
-		return err
-	}
-	if remoteSum != p.Digest {
-		return errChecksum
+		if remoteSum != p.Digest {
+			return errChecksum
+		}
 	}
 	p.Remote = true
 	// Commit proof first. Even a crash while retiring the local original
@@ -295,4 +302,32 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 	}
 	p.Local = false
 	return s.st.UpdateCopy(ctx, rec.ID, p, func() error { return l.Delete(ctx, key) })
+}
+
+// mirror writes only if the immutable key has no verified copy yet. A retry
+// after a lost response must not overwrite a successful upload.
+func (s *server) mirror(ctx context.Context, key string, f io.ReadSeeker, size int64, want string, checkExisting bool) error {
+	if checkExisting {
+		sum, err := checksum(ctx, s.remote, key, size)
+		if err == nil && sum == want {
+			return nil
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errChecksum) {
+			return err
+		}
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if err := s.remote.Put(ctx, key, f, size, want); err != nil {
+		return err
+	}
+	sum, err := checksum(ctx, s.remote, key, size)
+	if err != nil {
+		return err
+	}
+	if sum != want {
+		return errChecksum
+	}
+	return nil
 }

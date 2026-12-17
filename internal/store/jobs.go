@@ -126,6 +126,12 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	// Leave other bands' old parts attempts intact, even when the ordinary
 	// encoder sweeps expired leases. They can resume if scope changes.
 	scope := r.Store.PartsWorkspace
+	// A restart during an idempotent transfer is not a damaged recording.
+	// Reclaim with a new attempt number, even after several interruptions.
+	if _, err = tx.ExecContext(ctx, `UPDATE jobs SET state='queued',runner_id='',lease_until=0,not_before=0,updated_at=?
+        WHERE kind='storage' AND state='leased' AND lease_until<=?1`, now); err != nil {
+		return Job{}, err
+	}
 	_, err = tx.ExecContext(ctx, `UPDATE jobs SET `+failJob+` WHERE state='leased' AND lease_until<=?1
  AND (?5=0 OR kind!='parts' OR workspace_id=?5)`, now, "lease expired", true, MaxJobAttempts, scope)
 	if err != nil {

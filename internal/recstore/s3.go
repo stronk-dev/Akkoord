@@ -18,6 +18,13 @@ import (
 	"time"
 )
 
+// Only transport interruptions and temporary service responses are safe to
+// retry indefinitely. Never include request URLs or provider bodies in errors.
+var (
+	ErrUnavailable = errors.New("S3 temporarily unavailable")
+	ErrAccess      = errors.New("S3 refused access")
+)
+
 // Path-style SigV4, one operator-controlled target. No SDK, redirects,
 // browser credentials or configuration fetched from the network.
 type Config struct{ Endpoint, Bucket, Region, Access, Secret string }
@@ -90,12 +97,20 @@ func (s *S3) request(ctx context.Context, method, key string, q url.Values, r io
 	sign(req, s.cfg, time.Now(), digest)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, errors.New("S3 unavailable")
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, ErrUnavailable
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || span != "" && resp.StatusCode != 206 {
 		resp.Body.Close()
-		if resp.StatusCode == 404 {
+		switch resp.StatusCode {
+		case 404:
 			return nil, os.ErrNotExist
+		case 401, 403:
+			return nil, ErrAccess
+		case 408, 429, 500, 502, 503, 504:
+			return nil, ErrUnavailable
 		}
 		return nil, fmt.Errorf("S3 %s failed (%d)", method, resp.StatusCode)
 	}
@@ -228,5 +243,8 @@ func (o *object) Read(p []byte) (int, error) {
 	}
 	n, err := o.body.Read(p)
 	o.pos += int64(n)
+	if err != nil && (err != io.EOF || o.pos < o.size) && o.ctx.Err() == nil {
+		err = ErrUnavailable
+	}
 	return n, err
 }
