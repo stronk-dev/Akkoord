@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+## v2026.12.17.7 (2026-12-17)
+
 - Beheer distinguishes media storage, video processing and worker availability.
   Basis keeps its full set of permissions by default. Existing exceptions and
   automatic processing rules stay in place. No migration is needed.
