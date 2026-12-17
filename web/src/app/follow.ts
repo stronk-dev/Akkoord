@@ -1,5 +1,5 @@
 // Play along: a mode in Nu speelt with shared transport, count-in,
-// tempo, metronome) over a local file, the band's reference take, the song's
+// tempo and metronome over a local file, a permitted take or chapter, the song's
 // YouTube/Spotify link (embedded player, or a new tab with a manual clock when
 // embeds are off, signed out or failing) or the metronome alone. While it runs,
 // the section being played is highlighted on the sheet and on stage, and the
@@ -12,7 +12,7 @@
 // Media elements can loop a section and slow down with the pitch kept; stems
 // get a mixer (mute/solo/volume); Meezingen (sing.ts) scrolls the lyrics.
 
-import { $, app, api, on, owner, esc, load, settings, store, toast, bp, full } from './core.ts';
+import { $, app, on, owner, esc, load, settings, store, toast, bp, full } from './core.ts';
 import * as P from './recplayer.ts';
 import { mountAlong, expand, collapse } from './nowplaying.ts';
 import { icon } from './icons.ts';
@@ -21,12 +21,12 @@ import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/ti
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, urlSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
-import { songReference } from './recordings.ts';
+import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
+import { aliases, practiceKey, specific, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
 import { loopJump, RATES, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
-import { PARTS } from '../music/parts.ts';
+import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
 import { onLive, onLiveOpen, setDoing } from './live.ts';
 import { volHtml } from './listen.ts';
 
@@ -54,8 +54,10 @@ let countOn = load('akkoord.play.countin', true);
 let bpm = 100, bpmSet = false, meter: Meter = { beats: 4, unit: 4 }, taps: number[] = [];
 let key = '', body = '', song: Song = parseSong(''), tl: Span[] = [];
 let cur = -1, staged = -1, timer = 0, busy = false;
-// The band's reference take of the shown song (else its newest take), as a play-along source.
-let ref: Awaited<ReturnType<typeof songReference>> = null, refFor = 0;
+// A shortcut follows the latest selection on the next open. An active
+// source stays pinned to its precise chapter until the user switches it.
+let takes: PracticeTake[] = [], activeTake: PracticeTake | undefined;
+let refFor = 0, takePart: PartPreset = 'all';
 // The song's tracks as sources (Origineel, Instrumentaal, Karaoke, stems, home takes), and when they are known.
 let tracks: TrackSource[] = [], tracksReady: Promise<unknown> = Promise.resolve();
 let loop: Loop | null = null, rate = 1;
@@ -63,14 +65,29 @@ let loop: Loop | null = null, rate = 1;
 const stageOpen = () => !$('stage').hidden;
 /** Embedded YouTube/Spotify players: only for signed-in members, unless switched off in Instellingen. */
 export const embedsAllowed = () => !!app.me && settings.embeds !== false;
-// The chosen source per song on this device: a link's URL or 'ref'.
-const LS_PICK = 'akkoord.play.src';
-const picked = (k: string): string => load<Record<string, string>>(LS_PICK, {})[k] ?? '';
+// Store a selector only, never titles, permissions, votes or URLs to
+// private audio. A setlist appearance and its sheet share the same key.
+const LS_PICK = 'akkoord.play.src', LS_PART = 'akkoord.play.takepart';
+const pickKey = (k: string, id = refFor) => practiceKey(owner(), id, k);
+function picked(k: string) {
+  const values = load<Record<string, string>>(LS_PICK, {});
+  // Legacy choices had no member identity. Do not let an old shared
+  // device select another member's recording, embed or saved link.
+  return values[pickKey(k)] ?? '';
+}
 function remember(v: string) {
   if (!key) return;
   const m = load<Record<string, string>>(LS_PICK, {});
-  if (v) m[key] = v; else delete m[key];
+  if (v) m[pickKey(key)] = v;
+  else delete m[pickKey(key)];
   store(LS_PICK, m);
+}
+function storedPart(): PartPreset {
+  const value = load<Record<string, PartPreset>>(LS_PART, {})[pickKey(key)];
+  return Object.hasOwn(PRESETS, value) ? value : 'all';
+}
+function rememberPart(value: PartPreset) {
+  store(LS_PART, { ...load<Record<string, PartPreset>>(LS_PART, {}), [pickKey(key)]:value });
 }
 let gen = 0; // bumps when the source changes: a late embed load is dropped
 let wantPlay = false; // play as soon as the chosen source is ready (the stage's play button)
@@ -125,41 +142,59 @@ function stopAll() {
   cancelCount();
   loop = null;
   if (metro) { metro.stop(); metro = null }
-  gen++;
+  gen++; activeTake = undefined; takePart = 'all';
   media?.destroy(); media = null; mediaId = ''; metroPos = 0; mode = 'none';
   if (dock) { $('dkMedia').replaceChildren(); note('') }
 }
 
 // ---------- the song ----------
-let trackRequest = 0;
-async function loadTracks(want: number, fresh = false) {
+let trackRequest = 0, sourcesLoaded = false;
+function unavailable(message = 'Deze opname is niet meer beschikbaar. Kies een andere geluidsbron.') {
+  wantPlay = false;
+  stopAll(); closeSing(); remember('');
+  if (!dock) return;
+  note(icon('warn') + esc(message));
+  draw();
+  expand(); showSources(true);
+}
+async function loadTracks(want: number) {
   const request = ++trackRequest;
-  const ts = await songTracks(want, fresh);
-  if (refFor !== want || request !== trackRequest) return;
+  const data = await songTracks(want);
+  if (refFor !== want || request !== trackRequest || !data) return;
+  sourcesLoaded = true;
   const old = tracks.find(t => t.id === mediaId);
-  tracks = trackSources(ts);
+  tracks = trackSources(data.tracks);
+  takes = data.takes;
+  if (activeTake) {
+    const current = takeFor(takes, specific(activeTake));
+    if (!current || !sameTake(activeTake, current)) { unavailable(); return }
+    activeTake = current;
+    // A changed vote or a newer take must never replace audio mid-song.
+    // Keep this chapter selected, and follow the shortcut next time.
+    if (!sameTake(current, takeFor(takes, mediaId))) {
+      mediaId = specific(current);
+      if (media) media.label = takeLabel(mediaId, current);
+    }
+    if (takePart !== 'all' && !activeTake.parts_ready) {
+      unavailable('Deze partijen zijn niet meer beschikbaar. Kies de volledige take of een andere geluidsbron.');
+      rememberPart('all');
+      return;
+    }
+  }
   // A stem group can survive the withdrawal of an individual track.
   if (old && !tracks.some(t => t.id === mediaId && old.tracks.every(a => t.tracks.some(b => a.id === b.id)))) {
-    stopAll();
-    if (singOpen()) closeSing();
+    unavailable(); return;
   }
   if (dock) draw();
 }
 function sync(s = hooks.shown()): boolean {
   if (!s) return false;
-  if (s.key !== key) { // another song: start over
+  if (key && refFor && refFor === s.song) key = s.key; // same song on stage
+  if (s.key !== key || refFor !== (s.song ?? 0)) { // another song: start over
     stopAll(); key = s.key; cur = -1; staged = -1; bpmSet = false;
-    ref = null; refFor = s.song ?? 0; tracks = []; loop = null;
+    takes = []; refFor = s.song ?? 0; tracks = []; loop = null; sourcesLoaded = false;
     tracksReady = refFor ? loadTracks(refFor) : Promise.resolve();
-    if (refFor) {
-      const want = refFor;
-      songReference(want).then(r => {
-        if (refFor !== want) return;
-        ref = r;
-        if (dock) { drawSources(); if (r && mode === 'none' && picked(key) === 'ref') choose('ref') }
-      }).catch(() => {});
-    }
-    if (dock) drawSources();
+    if (dock) { drawSources(); drawPractice() }
   }
   if (s.body !== body) {
     body = s.body; song = parseSong(body); meter = parseMeter(song.meta.time);
@@ -183,7 +218,7 @@ export const mediaLabel = (m: Media, url: string) => m.kind === 'spotify' ? 'Spo
 /** This device's pick for the song, else its first link. */
 function pickId(): string {
   const p = picked(key), links = mediaLinks();
-  if (p === 'ref') return ref ? 'ref' : '';
+  if (isTakePick(p)) return takeFor(takes, p) ? p : '';
   if (p.startsWith('track:')) { const id = p.slice(6); if (tracks.some(t => t.id === id)) return id }
   const i = links.findIndex(l => l.m.url.trim() === p);
   if (i >= 0) return 'm' + i;
@@ -201,7 +236,8 @@ function sourceName(): string {
   if (mode === 'metro') return 'Metronoom';
   if (mode === 'media' && media) return media.label;
   const id = pickId(), l = id[0] === 'm' ? mediaLinks()[+id.slice(1)] : null;
-  return l ? l.label : id === 'ref' && ref ? (ref.reference ? 'Referentie-take' : 'Nieuwste take') : tracks.find(t => t.id === id)?.label ?? '';
+  const take = takeFor(takes, id);
+  return l ? l.label : take ? takeLabel(id, take) : tracks.find(t => t.id === id)?.label ?? '';
 }
 
 // ---------- highlight + stage ----------
@@ -247,7 +283,7 @@ function updateTransport() {
   lastActive = playing() || busy;
   const title = song.title || sourceName() || 'Meespelen';
   dock.querySelector<HTMLElement>('.np-title')!.textContent = title;
-  dock.querySelector<HTMLElement>('.np-ctx')!.textContent = mode === 'none' ? 'Kies geluidsbron' : 'Meespelen · ' + sourceName();
+  dock.querySelector<HTMLElement>('.np-ctx')!.textContent = mode === 'none' ? 'Kies geluidsbron' : activeTake ? sourceName() : 'Meespelen · ' + sourceName();
   const choice = mode === 'none' ? '' : mediaId || mode;
   if (dock.dataset.choice !== choice) {
     dock.dataset.choice = choice;
@@ -279,12 +315,33 @@ function showSources(show: boolean) {
   $('dkSrc').hidden = !show;
   $('dkSources').setAttribute('aria-expanded', String(show));
 }
+const takeDate = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const takeDay = (t: PracticeTake) => takeDate.format(new Date(t.day + 'T12:00'));
+const takeLabel = (id: string, t: PracticeTake) => aliases[id as keyof typeof aliases] || 'Take · ' + takeDay(t);
+function takeDescription(t: PracticeTake) {
+  const kind = t.kind === 'take' ? 'Gepubliceerde take' : t.kind === 'home' ? 'Thuisopname' : 'Hoofdstuk';
+  return [t.helping ? 'Meekijken' : t.private ? 'Eigen ronde' : kind, takeDay(t), t.title || t.name,
+    fmtClock(t.start) + '–' + fmtClock(t.end)].filter(Boolean).join(' · ');
+}
+function takePicker() {
+  if (!takes.length) return '';
+  const choices = Object.entries(aliases).map(([id,label]) => {
+    const t = takeFor(takes, id);
+    if (!t) return '';
+    const hint = id === 'favourite' ? 'Nieuwste take die je Goed vond. ' : '';
+    return `<button class="sm" data-src="${id}" aria-pressed="${mediaId === id && !!activeTake && sameTake(activeTake, t)}" data-tip="${esc(hint + takeDescription(t))}">${esc(label)}</button>`;
+  }).join('');
+  return `<div class="dk-picks">${choices}
+    <select id="dkTake" aria-label="Een specifieke take kiezen"><option value="">Kies een take (${takes.length})…</option>${takes.map(t =>
+      `<option value="${esc(specific(t))}"${specific(t)===mediaId ? ' selected' : ''}>${esc(takeDescription(t))}${t.parts_ready ? ' · Partijen' : ''}</option>`).join('')}</select>
+  </div>`;
+}
 function drawSources() {
   const links = mediaLinks(), emb = embedsAllowed();
   $('dkSrc').innerHTML = links.map(({ label }, i) =>
     `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="${emb ? `${label} speelt hier, ingesloten. Het blad volgt de speler.` : `Open ${label} in een nieuw tabblad. Start de klok zelf.${app.me ? ' (Insluiten staat uit in Instellingen.)' : ''}`}">${icon(emb ? 'play' : 'listen')} ${esc(label)}${emb ? '' : ' ↗'}</button>`).join('') +
     tracks.map(t => `<button class="sm" data-src="${esc(t.id)}" aria-pressed="${mediaId === t.id}" data-tip="${esc(TRACK_TIP[t.kind])}">${icon(t.kind === 'parts' ? 'sliders' : t.kind === 'stems' ? 'list' : 'wave')} ${esc(t.label)}</button>`).join('') +
-    (ref ? `<button class="sm" data-src="ref" aria-pressed="${mediaId === 'ref'}" data-tip="${ref.reference ? `De referentie van de band${ref.by ? `, gekozen door ${esc(ref.by)}` : ''}` : 'Er is nog geen referentie gekozen: dit is de nieuwste take'} (${esc(ref.rec.day)})">${icon('wave')} ${ref.reference ? 'Referentie-take' : 'Nieuwste take'}</button>` : '') +
+    takePicker() +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>` +
     karaokeLink(song.title, song.artist);
@@ -333,6 +390,10 @@ function drawPractice() {
   if (!dock) return;
   const live = mode === 'media' && !!media && media.synced;
   $('dkPrac').hidden = !live;
+  $('dkTakeInfo').hidden = !activeTake;
+  $('dkTakeInfo').textContent = activeTake ? takeDescription(activeTake) : '';
+  $('dkPartLabel').hidden = !activeTake?.parts_ready;
+  $<HTMLSelectElement>('dkTakePart').value = takePart;
   const lb = $('dkLoop');
   lb.setAttribute('aria-pressed', String(!!loop));
   lb.innerHTML = `${icon('repeat')} ${loop ? `Herhaalt ${fmtClock(loop.a)}–${fmtClock(loop.b)}` : 'Herhaal sectie'}`;
@@ -370,13 +431,13 @@ function sing() {
   // Prefer a band's own karaoke or instrumental track, then a vocal-free original.
   const k = tracks.find(t => t.kind === 'karaoke') ?? tracks.find(t => t.kind === 'backing') ?? tracks.find(t => t.kind === 'no-vocals');
   const on = tracks.find(t => t.id === mediaId);
-  if (mediaId !== 'ref' && k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
+  if (!activeTake && k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
   openSing({
     song: () => song, bpm: () => (mode === 'metro' ? bpm : parseTempo(song.meta.tempo)), beats: () => meter.beats,
     time: () => Math.max(0, now()), playing: () => playing() || busy,
     toggle: P.toggle, seek: P.seek,
     source: () => sourceName(),
-    takeSession: () => mediaId === 'ref' ? gen : null,
+    takeSession: () => activeTake ? gen : null,
     volume: () => volKind(),
     volHtml: () => volFor(volKind(), undefined),
     // Imported line times (LRCLIB) belong to the original's clock: its link (embedded or by hand) or the Origineel track.
@@ -403,18 +464,44 @@ function external(l: { m: Media; label: string }, why: string, open: boolean) {
   if (dock?.classList.contains('dk-min')) expand();
 }
 
+function useTake(id: string, t: PracticeTake, part: PartPreset) {
+  const same = !!activeTake && sameTake(activeTake, t);
+  const position = same ? now() : 0, resume = same && playing(), previousLoop = same ? loop : null;
+  stopAll();
+  activeTake = t; mediaId = id; mode = 'media'; loop = previousLoop;
+  const base = bp(`/api/recordings/${t.recording}/audio`), label = takeLabel(id, t);
+  takePart = t.parts_ready ? part : 'all';
+  const raw = takePart === 'mix'
+    ? stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), label, rack)
+    : urlSource(base + (takePart === 'all' ? '' : '?v=part:' + takePart), label, rack);
+  const clock = $<HTMLAudioElement>('plAudio');
+  media = chapterSource(raw, clock, t, () => loop);
+  media.setRate?.(rate);
+  clock.addEventListener('seeked', tick);
+  const session = gen;
+  for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
+    if (gen !== session) return;
+    if (takePart !== 'all') {
+      rememberPart('all');
+      unavailable('Deze partijen laden niet. Kies de volledige take of een andere geluidsbron.');
+    } else unavailable();
+    if (refFor) tracksReady = loadTracks(refFor);
+  }, { once: true });
+  if (position) media.seek(position);
+  if (resume) media.play();
+  draw();
+  if (takePart !== part) note(icon('warn') + ' Deze take heeft nog geen partijen. Je hoort de volledige take.');
+  startWanted();
+}
+
 async function choose(id: string, pick = false) {
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
-  if (id === 'ref') {
-    if (!ref || mediaId === 'ref') return;
-    if (pick) remember('ref');
-    stopAll(); mediaId = 'ref';
-    const r = ref, c = r.chapter;
-    media = r.rec.take ? urlSource(bp(`/api/recordings/${r.rec.id}/audio`), r.reference ? 'Referentie-take' : 'Nieuwste take', rack)
-      : urlSource(bp(`/api/recordings/${r.rec.id}/audio`), 'Opname', rack, c.start, c.end);
-    mode = 'media'; media.setRate?.(rate);
-    $('plAudio').addEventListener('seeked', tick);
-    draw(); startWanted(); return;
+  if (isTakePick(id)) {
+    const t = takeFor(takes, id);
+    if (!t) { unavailable(); return }
+    if (pick) remember(id);
+    if (mediaId !== id || !activeTake || !sameTake(activeTake, t)) useTake(id, t, storedPart());
+    return;
   }
   if (id[0] === 't' || id[0] === 'g') {
     const tr = tracks.find(t => t.id === id);
@@ -522,6 +609,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     </header>
     <div id="dkSrc" class="dk-src" role="group" aria-label="Geluidsbron"></div>
     <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
+    <div id="dkTakeInfo" class="small" hidden></div>
     <div id="dkMedia" class="dk-media"></div>
     <div id="dkNote" class="dk-note small" role="status" hidden></div>
     <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door: druk hier en in de speler tegelijk op afspelen.</div>
@@ -540,6 +628,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     <div class="dk-row dk-prac" id="dkPrac" hidden>
       <button class="sm" id="dkLoop" data-a="loop"></button>
       <select id="dkRate" aria-label="Snelheid van de opname" data-tip="Langzamer oefenen; de toonhoogte blijft gelijk">${RATES.map(r => `<option value="${r}">${r === 1 ? 'Normaal tempo' : Math.round(r * 100) + '%'}</option>`).join('')}</select>
+      <label id="dkPartLabel" hidden>Partijen <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
       <button class="sm" id="dkOrig" data-a="orig" data-tip="Speel het Origineel: tijden die je markeert horen bij die opname" hidden>${icon('flag')} Origineel als klok</button>
     </div>
     <div class="dk-row dk-mix" id="dkMix" hidden></div>`;
@@ -548,6 +637,18 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   $('dkVol').oninput = e => setVolume(+(e.target as HTMLInputElement).value);
   $('dkFile').onchange = e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) useFile(f) };
   $('dkRate').onchange = e => { rate = +(e.target as HTMLSelectElement).value || 1; media?.setRate?.(rate); draw() };
+  $('dkSrc').onchange = e => {
+    const el = e.target as HTMLSelectElement;
+    if (el.id !== 'dkTake' || !el.value) return;
+    showSources(false); $('dkSources').focus({ preventScroll: true });
+    void choose(el.value, true);
+  };
+  $('dkTakePart').onchange = e => {
+    const part = (e.target as HTMLSelectElement).value as PartPreset;
+    if (!activeTake?.parts_ready || !Object.hasOwn(PRESETS, part)) return;
+    rememberPart(part);
+    useTake(mediaId, activeTake, part);
+  };
   $('dkMix').addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-vol]');
     if (r && media?.mix) { media.mix.set(+r.dataset.vol!, { vol: +r.value }); drawMix() }
@@ -597,18 +698,32 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
   // The song's tracks decide the default (the Origineel first): wait for them, briefly.
-  const g = gen;
-  void Promise.race([tracksReady, new Promise(r => setTimeout(r, 1500))]).then(() => {
+  const g = gen, selected = picked(key);
+  // A saved take must resolve against this member's fresh permissions;
+  // never race it against the default track or a third-party embed.
+  const loaded = isTakePick(selected) ? tracksReady : Promise.race([tracksReady, new Promise(r => setTimeout(r, 1500))]);
+  void loaded.then(() => {
     if (!dock || g !== gen || mode !== 'none') return;
     const first = o.play ? pickId() : preferred(); // the stage's play button asks for it: a new tab is fine then
     if (first) void choose(first);
+    else if (isTakePick(selected)) {
+      if (!sourcesLoaded) {
+        note(icon('warn') + ' Je bewaarde take kon niet worden opgehaald. Controleer je verbinding of kies een andere geluidsbron.');
+        wantPlay = false; expand();
+      }
+      else unavailable('Je bewaarde take is niet meer beschikbaar. Kies een andere geluidsbron.');
+    }
     else if (wantPlay) { wantPlay = false; expand(); draw() }
   });
 }
 /** Plays one of the song's links in the dock right away (opens the dock if needed). */
 export async function playLink(url: string) {
   const s = hooks.shown();
-  if (s) { key = s.key; remember(url.trim()) } // the pick is what openDock starts
+  if (s) {
+    if (dock) sync(s);
+    else { key = s.key; refFor = s.song ?? 0 }
+    remember(url.trim()); // the pick is what openDock starts
+  }
   if (!dock) openDock(); else expand();
   const i = (song.meta.link || '').split('\n').map(l => l.trim()).filter(l => mediaOf(l)).indexOf(url.trim());
   if (i < 0) return false;
@@ -642,27 +757,21 @@ export function initFollow(h: FollowHooks) {
   on('me', () => {
     if (owner() !== identity || !full()) {
       identity = owner(); trackRequest++;
-      tracks = []; ref = null;
+      tracks = []; takes = [];
       if (dock) closeDock();
     }
   });
-  const recheck = async (id?: number) => {
-    if (!dock || !refFor) return;
-    if (tracks.some(t => t.tracks.some(track => !id || track.id === id))) tracksReady = loadTracks(refFor, true);
-    const current = ref;
-    if (!current || (id && current.rec.id !== id)) return;
-    const r = await api('GET', bp('/api/recordings/' + current.rec.id), undefined, true);
-    if (!dock || current !== ref || ![403, 404].includes(r.status)) return;
-    ref = null;
-    if (mediaId === 'ref') { stopAll(); closeSing() }
-    draw();
+  const recheck = () => {
+    if (refFor && (dock || stageOpen())) tracksReady = loadTracks(refFor);
   };
   onLiveOpen(recheck);
+  window.addEventListener('judgechange', recheck);
   onLive(e => {
-    if (!dock || !refFor || e.topic !== 'recordings') return;
-    const id = e.type === 'job' && e.data?.kind === 'parts' && e.data.state === 'done' ? e.data.recording
-      : Number(/^\/api\/recordings\/(\d+)(?:\/(?:share|helpers))?$/.exec(e.path ?? '')?.[1]);
-    if (id) void recheck(id);
+    if (!refFor || e.topic !== 'recordings') return;
+    if (e.type === 'job') {
+      if (e.data?.kind === 'parts' && e.data.state === 'done' &&
+        (takes.some(t => t.recording === e.data.recording) || tracks.some(t => t.tracks.some(x => x.id === e.data.recording)))) recheck();
+    } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
   });
   $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) openDock() });
   // Tapping a section title while playing along jumps there.

@@ -954,6 +954,12 @@ body>#recNow #dock #dkSources{display:flex;align-items:center;justify-content:st
 #dock .dk-row,#dock .dk-src{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #dock .dk-row button,#dock .dk-src :is(button,a),#dock #dkRate{min-height:36px}
 #dock .dk-src [aria-pressed=true],#dock .dk-row button[aria-pressed=true]:not([data-lvb]){background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#dock .dk-picks{display:flex;flex-wrap:wrap;gap:6px;min-width:0;width:100%;padding:8px;background:var(--card);border-radius:10px}
+#dock .dk-picks button{flex:1;white-space:nowrap}
+#dock #dkTake,#dock #dkTakePart{min-width:0;max-width:100%;min-height:40px;padding:4px 8px;text-overflow:ellipsis}
+#dock #dkTake{width:100%}
+#dock #dkTakeInfo{overflow-wrap:anywhere;line-height:1.35}
+#dock #dkPartLabel{display:flex;gap:6px;align-items:center;min-width:0;max-width:100%}
 #dock .dk-media:empty{display:none}
 #dock .dk-media iframe{display:block;margin:auto;border:0;border-radius:10px}
 #dock .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}

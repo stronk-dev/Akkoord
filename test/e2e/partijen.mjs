@@ -163,6 +163,71 @@ try {
   await audience(false);
   check(await B.until(`return !document.querySelector('#parts[open], audio.rp-stem')`), 'withdrawal closes the mixer');
   await denied(B,path,'a listener after withdrawal');
+  // Same recording, two performances. A shared listener must receive only
+  // the selected chapter's own clock, also on the separated variants.
+  await A.size(1440,900);
+  await A.go('/liedjes/'+song.id);
+  const draft = (await request(A,'PUT',path,{
+    name:'Twee rondes',day:'2026-12-11',state:'draft',duration:36,rev:(await get(A,path)).json.rev,
+    chapters:[{start:2,end:18,song:song.id,title:'Eerste ronde'}, {start:20,end:34,song:song.id,title:'Tweede ronde'}],
+    skips:[{start:6,end:8}],
+  })).json;
+  check(draft.chapters?.length===2,'linked two performances with pre-roll, skip and post-roll');
+  const select = (p,id,value) => p.ev(`const el=document.getElementById('${id}');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}))`);
+  const first = 'take:'+id+':'+draft.chapters[0].id;
+  await click(A,'#sLinks [data-play]');
+  check(await A.until(`return document.querySelector('#dkTake')?.textContent.includes('Eigen ronde')&&!document.querySelector('[data-src=newest]')`),'private owner has explicit choices outside shared shortcuts');
+  await click(A,'#dock [data-a=close]');
+  await request(A,'PUT',path+'/helpers',{members:[helper]});
+  await B.go('/liedjes/'+song.id);
+  await click(B,'#sLinks [data-play]');
+  check(await B.until(`return document.querySelector('#dkTake')?.textContent.includes('Meekijken')`),'helper sees invited chapters only');
+  await select(B,'dkTake',first);
+  check(await B.until(`return plAudio.readyState>0&&plAudio.currentTime===2&&!dkPartLabel.hidden`),'invited chapter starts at 2s and offers its ready parts');
+  await request(A,'PUT',path+'/helpers',{members:[]});
+  check(await B.until(`return !document.querySelector('#plAudio,#dkTake')&&!dkNote.hidden&&!dkSrc.hidden`),'revoking a helper drops its source, opens the picker and explains why');
+  await click(B,'#dock [data-a=close]');
+  await audience(true);
+  await request(A,'PUT','/api/recordings/refs',{song:song.id,recording:+id,chapter:draft.chapters[0].id});
+  const votes = (await get(B,'/api/recordings/judge')).json.takes;
+  const secondRun = votes.find(t=>t.chapter===draft.chapters[1].id);
+  check((await request(B,'PUT','/api/recordings/judge',{key:secondRun.key,rating:1,rev:0})).ok,'the listener rated the second take Goed');
+  await B.size(1440,900);
+  await click(B,'#sLinks [data-play]');
+  check(await B.until(`return ['ref','newest','favourite'].every(k=>document.querySelector('#dkSrc [data-src="'+k+'"]')?.offsetWidth>0)`),'one picker offers the reference, newest and personal Goed shortcut');
+  await shot(B,'takes-1440');
+  await B.size(390,844);
+  await shot(B,'takes-390');
+  check(await B.ev(`return dkSrc.scrollWidth<=dkSrc.clientWidth+1&&dkTake.offsetWidth<=dkSrc.clientWidth`),'take choices fit at 390');
+  await click(B,'#dkSrc [data-src=favourite]');
+  check(await B.until(`return plAudio.readyState>0&&plAudio.currentTime===20`),'Mijn favoriet resolves this member’s vote');
+  await click(B,'#dkSources'); await click(B,'#dkSrc [data-src=ref]');
+  check(await B.until(`return plAudio.readyState>0&&plAudio.currentTime===2&&dkTime.textContent.endsWith('/ 0:14')`),'reference uses the earlier chapter minus its skip');
+  await B.ev(`if(dkCount.getAttribute('aria-pressed')==='true')dkCount.click()`);
+  await select(B,'dkRate','0.75');
+  await click(B,'#dkLoop');
+  await click(B,'#dkPlay');
+  await B.ev('plAudio.currentTime=5.8');
+  check(await B.until('return !plAudio.paused&&plAudio.currentTime>=8&&plAudio.currentTime<10'),'playing jumps the skip');
+  await select(B,'dkTakePart','no-bass');
+  check(await B.until(`return decodeURIComponent(plAudio.src).includes('part:no-bass')&&!plAudio.paused&&plAudio.currentTime>=8&&plAudio.playbackRate===0.75&&dkLoop.getAttribute('aria-pressed')==='true'`),'minus bass keeps chapter, speed and loop');
+  await B.ev('plAudio.currentTime=15.8');
+  check(await B.until('return !plAudio.paused&&plAudio.currentTime>=2&&plAudio.currentTime<4'),'section loop wraps in chapter time');
+  await click(B,'#dkLoop');
+  await B.ev('plAudio.currentTime=17.8');
+  check(await B.until('return plAudio.paused&&Math.abs(plAudio.currentTime-18)<.05'),'chapter stops before the next performance');
+  await click(B,'#dock [data-a=close]');
+  if (!await B.ev(`return document.querySelector('#sLinks [data-play]')?.offsetWidth`)) await click(B,'#sActions');
+  await click(B,'#sLinks [data-play]');
+  check(await B.until(`return decodeURIComponent(plAudio.src).includes('part:no-bass')&&plAudio.currentTime===2&&dkTakePart.value==='no-bass'`),'the saved reference and part reopen at the chapter start');
+  await select(B,'dkTakePart','mix');
+  check(await B.until(`const a=[...document.querySelectorAll('#followTracks audio')];return a.length===4&&a.every(el=>el.readyState>0&&el.currentTime===2)`),'the take mixer seeks every part to the chapter');
+  await shot(B,'take-mix-390');
+  await click(B,'#dkPlay');
+  await audience(false);
+  check(await B.until(`return !document.querySelector('#followTracks audio,#dkTake')&&!dkNote.hidden&&!dkSrc.hidden&&dkNote.textContent.includes('niet meer beschikbaar')`),'withdrawal stops all four parts with an explicit choice of fallback');
+  await denied(B,path,'former shared listener after practice');
+  await click(B,'#dock [data-a=close]');
   // Reclassify the uncut source as a private original. The same set is
   // available alongside the sheet without another job or a public URL.
   const converted = await request(A,'PUT',path+'/track',{kind:'original',song:song.id,own_work:false});

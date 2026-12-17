@@ -6,6 +6,8 @@
 
 import { youtubeEmbed, spotifyUri, type Media } from '../song/media.ts';
 import { correct, stemGains, type StemState } from '../music/stems.ts';
+import { takeLine, type PracticeTake } from '../music/practicetake.ts';
+import { toR, toV } from '../music/playline.ts';
 import { youtubeVol } from '../music/volume.ts';
 import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
 
@@ -63,35 +65,74 @@ export function audioSource(file: File | Blob, name: string, box: HTMLElement): 
   };
 }
 
-// ---------- a band recording (the song's reference take) ----------
-/** A recording streamed from the server; start/end: only that span of it (a song inside a longer recording), with time counted from start. */
-export function urlSource(url: string, name: string, box: HTMLElement, start = 0, end: number | null = null): Source {
+// ---------- a band recording ----------
+export function urlSource(url: string, name: string, box: HTMLElement): Source {
   const el = document.createElement('audio');
   el.src = url; el.preload = 'auto'; el.id = 'plAudio';
   box.replaceChildren(el);
   manage(el);
-  let pending = start;
-  el.addEventListener('loadedmetadata', () => { if (pending) el.currentTime = pending });
-  el.addEventListener('timeupdate', () => { if (end !== null && el.currentTime >= end) el.pause() });
-  const dur = () => Number.isFinite(el.duration) ? (end ?? el.duration) - start : null;
   return {
     kind: 'audio', label: name, synced: true,
-    time: () => Math.max(0, Math.min(end ?? Infinity, el.currentTime) - start),
-    duration: dur,
+    time: () => el.currentTime,
+    duration: () => Number.isFinite(el.duration) ? el.duration : null,
     playing: () => !el.paused && !el.ended,
-    play() {
-      listenResume();
-      if (el.ended || (end !== null && el.currentTime >= end)) el.currentTime = start;
-      el.play().catch(() => {});
-    },
+    play() { listenResume(); el.play().catch(() => {}) },
     pause() { el.pause() },
-    seek(t) {
-      const d = dur();
-      pending = start + Math.max(0, Math.min(t, d ?? (end === null ? t : end - start)));
-      if (el.readyState >= 1) el.currentTime = pending;
-    },
+    seek(t) { el.currentTime = Math.max(0, Math.min(t, Number.isFinite(el.duration) ? el.duration : t)) },
     destroy() { el.pause(); el.removeAttribute('src'); el.load(); el.remove() },
     setRate: r => rateOf(el, r),
+  };
+}
+
+/** The original and all its generated files share one timeline. Only this
+ * adapter sees file time. The transport, mixer, lyrics, section loops and
+ * lock screen all see chapter time with the band's skips removed. */
+export function chapterSource(raw: Source, clock: HTMLAudioElement, take: PracticeTake,
+  repeat: () => { a: number; b: number } | null): Source {
+  const l = takeLine(take);
+  let alive = true, timer = 0;
+  const time = () => toV(l, raw.time());
+  const seek = (t: number) => raw.seek(toR(l, t));
+  // Schedule the next cut on the media clock. timeupdate alone is coarse,
+  // and a background tab may throttle UI timers. Re-arm on seeks and rate
+  // changes, and use media events as a second way to enforce the bounds.
+  const check = () => {
+    clearTimeout(timer);
+    if (!alive || clock.seeking || !clock.readyState) return;
+    const at = raw.time(), loop = repeat();
+    if (at < l.lo - 0.001) { seek(0); return }
+    if (loop && (raw.playing() || clock.ended) && time() >= loop.b - 0.001) {
+      const ended = clock.ended;
+      seek(loop.a);
+      if (ended) raw.play();
+      return;
+    }
+    if (at >= l.hi - 0.001) {
+      raw.pause();
+      if (at > l.hi + 0.001) seek(l.length);
+      return;
+    }
+    const gap = l.gaps.find(g => g.end > at + 0.001);
+    if (gap && at >= gap.start) { raw.seek(gap.end); return }
+    if (raw.playing()) {
+      const edge = Math.min(gap?.start ?? l.hi, loop ? toR(l, loop.b) : l.hi);
+      timer = window.setTimeout(check, Math.max(8, (edge - at) * 1000 / clock.playbackRate));
+    }
+  };
+  const events = ['loadedmetadata','playing','timeupdate','seeked','ratechange','ended'];
+  for (const e of events) clock.addEventListener(e, check);
+  seek(0);
+  return {
+    ...raw, time, seek, duration: () => l.length,
+    play() {
+      if (time() >= l.length - 0.001 || clock.ended) seek(repeat()?.a ?? 0);
+      raw.play();
+    },
+    destroy() {
+      alive = false; clearTimeout(timer);
+      for (const e of events) clock.removeEventListener(e, check);
+      raw.destroy();
+    },
   };
 }
 
