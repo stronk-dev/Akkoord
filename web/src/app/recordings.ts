@@ -2113,7 +2113,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       refs = [...refs.filter(y => y.song !== songId), ...(ref ? [ref] : [])];
       for (const y of list) y.reference = refs.some(z => z.recording === y.id);
       libChanged(); await loadJudge(true);
-      toast(ref ? 'De referentie van de band voor dit liedje.' : 'Geen referentie meer: Meespelen neemt de nieuwste take.', 3500, ref ? 'nod' : undefined);
+      toast(ref ? 'De referentie van de band voor dit liedje.' : 'Geen referentie meer. Kies in Meespelen zelf een take.', 3500, ref ? 'nod' : undefined);
       draw(); return;
     }
     if (b.dataset.rf) {
@@ -2145,7 +2145,7 @@ export async function recSong(id: number | null) {
   const live = await livePublished(mine, l);
   if (barSong !== id) return;
   const n = mine.filter(r => r.take || r.chapters.some(c => c.song === id && !live.get(r.id)?.has(c.id))).length;
-  b.dataset.audio = String(mine.some(r=>r.take && r.visibility==='band'));
+  b.dataset.audio = String(mine.length > 0); // Meespelen also accepts permitted session chapters
   b.innerHTML = `${icon('wave')}<span class="tkl"> Opnames</span>${n ? ` <span class="tkn">${n}</span>` : ''}`;
 }
 /** The song's takes on a timeline with the reference and A/B (the song bar's Opnames, a take's A/B vergelijken). */

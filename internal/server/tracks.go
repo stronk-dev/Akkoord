@@ -205,6 +205,20 @@ func (s *server) songTracks(w http.ResponseWriter, r *http.Request) {
 		v.PartsReady = store.Full(m.Tier) && s.hasParts(rec)
 		out[rec.Kind] = append(out[rec.Kind], v)
 	}
+	// Meespelen requests both kinds of source in one round trip. Keep the
+	// ordinary Sporen response (and all existing clients) unchanged.
+	if r.URL.Query().Get("practice") == "1" && store.Full(m.Tier) {
+		takes, err := s.st.PracticeTakes(r.Context(), m, id)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for i, t := range takes {
+			takes[i].PartsReady = s.hasParts(store.Recording{PartsModel: t.PartsModel})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tracks": out, "takes": takes})
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
