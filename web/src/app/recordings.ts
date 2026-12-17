@@ -420,8 +420,8 @@ function reviewSource(c: Rec, other?: Rec): Promise<string> {
   });
 }
 let unresolved: Rec | null = null, replaced = 0;
-async function saveRec(r: Rec, withPeaks: boolean): Promise<boolean> {
-  const res = await api<any>('PUT', `/api/recordings/${r.id}`, bodyOf(r, withPeaks));
+async function saveRec(r: Rec, withPeaks: boolean, token?:string): Promise<boolean> {
+  const res = await api<any>('PUT', `/api/recordings/${r.id}`, bodyOf(r, withPeaks),false,token);
   if (res.ok) {
     // An edit made while this snapshot was in flight is waiting for its own
     // save. Advance its base revision without replacing the new input.
@@ -753,14 +753,14 @@ function anProgress(id: number) {
 }
 function anText(id: number): string { const a = analyses.get(id); return a?.state === 'run' ? `Analyseren: ${Math.floor(a.frac * 100)}%` : '' }
 /** Put the analysis into the recording, once both it and the upload are done. */
-async function applyAnalysis(id: number) {
+async function applyAnalysis(id: number, capture?: Rec) {
   const a = analyses.get(id);
   if (!a || a.state === 'run' || !a.result) return;
   // The completion callback owns the handoff while this tab is uploading.
   // Never start a second, detached save while /complete is in flight.
   const upload = ups.get(id);
   if (upload && !upload.done) return;
-  let r = cur?.id === id ? cur : null;
+  let r = capture ?? (cur?.id === id ? cur : null);
   if (!r) {
     const g = await api<Rec>('GET', `/api/recordings/${id}`);
     if (!g.ok || analyses.get(id) !== a) return;
@@ -801,7 +801,7 @@ async function applyAnalysis(id: number) {
   else if (fresh) toast((n ? `${n} ${n === 1 ? 'nummer' : 'nummers'} gevonden. Controleer de segmenten en deel de opname.` : 'Geen nummers gevonden. Zet de liedjes met de hand.') + (a.msg ? ' ' + a.msg : ''), 7000, n ? 'nod' : undefined);
   else toast(`Voorstel klaar: ${n} ${n === 1 ? 'nummer' : 'nummers'}. Bekijk het onder Voorstel.`, 5000, 'nod');
   if (cur === r) { peaksDirty = true; if (fresh) commit(); await save(); studioHint(''); studioChanged() }
-  else await saveRec(r, true);
+  else return saveRec(r, true, capture && captureToken(id));
 }
 /**
  * A new proposal with the current sensitivity: at once from this session's
@@ -1722,7 +1722,11 @@ function drawWave() {
 function bind() {
   $('vRec').addEventListener('click', async e => {
     if (!(e.target as HTMLElement).closest('#rNew,#rDraftStatus')) return;
-    if(liveId()>0){await openRec(liveId());return}
+    if(liveId()>0 && navigator.onLine){
+      const id=liveId();
+      await openRec(id);
+      if(cur || !active() || liveId()!==id)return;
+    }
     if (!await flushRecording()) return;
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: sessionDay(new Date()), file: null, kind: 'session', song: 0 }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
@@ -2377,7 +2381,7 @@ function shareToSpace(anchor: HTMLElement, r: Rec) {
 // ---------- view ----------
 let albumKey = '';
 export function recordingBusy(){
-  return !!(dirty || saving || unresolved || (active() && (newForm || editing || markFor)));
+  return !!(dirty || saving || unresolved || recorderBusy() || (active() && (newForm || editing || markFor)));
 }
 export async function showRecordings(id: number | null, edit = false, batch = 0, night = '', album = '', following?:()=>boolean, event?:Appointment) {
   // A share or withdrawal can arrive while a different page is open.
@@ -2810,11 +2814,21 @@ export function initRecordings() {
         drawMain();
       }
     },
-    analysed: (id,a,duration,marks) => {
+    analysed: async (r,a,marks) => {
+      const {id,duration}=r;
+      if(marks.length){
+        // A replay after a lost PUT can already contain every marker.
+        // Never overwrite an editor's changes to reconstruct a capture.
+        if(r.chapters.length||r.skips.length)
+          return marks.every((t,i)=>r.chapters.some(c=>c.marks?.some(m=>
+            m.label==='Markering '+(i+1) && Math.abs(m.t-Math.min(t,duration))<.001)));
+        if(!duration)return false;
+      }
       if(a)lastAn = { id, a, real: duration };
       const result=a?.duration?{...proposal(a, duration),peaks:toPeaks(a,4000),ref:refOf(a)}:
         {chapters:[],skips:[],duration,regions:[],peaks:[],ref:null};
       analyses.set(id,{frac:1,state:'done',msg:'',replace:false,result,marks});
+      return !marks.length || !!await applyAnalysis(id,r);
     },
     complete: async (id,ended) => {
       const who=owner();

@@ -87,7 +87,7 @@ try {
       await otherTab.closeTab();
       await A.send('Page.bringToFront');
       await A.click('[data-a=recstop]');
-    await A.click('[data-a=recstop]');
+      await A.click('[data-a=recstop]');
     }
     return id;
   };
@@ -177,6 +177,7 @@ try {
     media.getUserMedia=async o=>{
       if(denied)throw new DOMException('Denied','NotAllowedError');
       const id=o.audio.deviceId?.exact||inputs[0]; delete o.audio.deviceId;
+      if(!inputs.includes(id))throw new DOMException('Unavailable','NotFoundError');
       const stream=await get(o),track=stream.getAudioTracks()[0], settings=track.getSettings();
       testTracks.push(track);
       track.getSettings=()=>({...settings,deviceId:id,channelCount:2,sampleRate:48000});
@@ -227,6 +228,8 @@ try {
   check(await A.ev("return micPreview.hidden&&!micPreview.hasAttribute('src')"),'discard revokes the sample');
   await A.click('#micClose');
   check(await A.until("return !document.querySelector('#micCheck')&&testTracks.every(t=>t.readyState==='ended')"),'close releases all inputs');
+  const network=offline=>A.send('Network.emulateNetworkConditions',{offline,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  await network(true);
   await A.ev(`Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});
     document.querySelector('#rForm [name=name]').value='Zonder netwerk'`);
   await tap('[data-a=record]');
@@ -249,6 +252,24 @@ try {
   check(await A.ev("return !!document.querySelector('[data-a=recstop][data-armed]')&&testTracks.at(-1).readyState==='live'"),'a single accidental tap cannot stop a take');
   await A.click('[data-a=recstop]');
   check(await A.until("return document.querySelectorAll('.rec-recovery [data-a=recresume]:enabled').length===2 && !posts.length"),'two sealed local segments, neither registered');
+  // Leave the durable prefix of a third capture as if its tab crashed
+  // before the final data event. It must remain available, never uploaded.
+  await A.ev(`return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('akkoord-rec');
+    open.onsuccess=()=>{
+      const tx=open.result.transaction(['drafts','pieces'],'readwrite');
+      const ds=tx.objectStore('drafts'), ps=tx.objectStore('pieces');
+      const q=ds.getAll();
+      q.onsuccess=()=>{
+        const d=q.result[0],id=-8,name='Onvolledige proef';
+        ds.add({...d,id,name,request:{...d.request,name,client_id:crypto.randomUUID()},saved:4,sealed:false,ended:false});
+        ps.add({who:d.who,id,off:0,blob:new Blob(['test'])});
+      };
+      tx.oncomplete=()=>{open.result.close();resolve(true)};
+      tx.onabort=()=>reject(tx.error);
+    }
+  })`);
+  await network(false);
   await A.ev("delete navigator.onLine;window.dispatchEvent(new Event('online'))");
   check(await A.until("return !!window.lost && posts.length>=2"),'simulate loss of first server response');
   const match=await A.ev('return {first:posts[0].client_id,id:lost}');
@@ -261,6 +282,11 @@ try {
     return r.chapters.some(c=>c.marks?.some(m=>m.label==='Markering 1' && m.t>0 && m.t<=r.duration))`),'live marker survives offline delivery');
   check(await A.ev(`const a=new Audio('/api/recordings/${match.id}/audio');
     return await new Promise(resolve=>{a.oncanplay=()=>resolve(true);a.onerror=()=>resolve(false)})`),'WebM plays with ffmpeg disabled');
-  check(await A.until("return document.querySelector('#rDraftStatus')?.hidden"),'local queue empty after confirmation');
+  await A.click('#rDraftStatus');
+  check(await A.until(`const d=document.querySelector('.rec-recovery');
+    return d?.textContent.includes('Onvolledige proef')&&!d.querySelector('[data-a=recresume]')&&
+      !(await (await fetch('/api/recordings')).json()).some(r=>r.name==='Onvolledige proef')`),'crash before registration leaves only the incomplete local copy');
+  await A.click('[data-a=recdiscard]');await A.click('[data-a=recdiscard]');
+  check(await A.until("return document.querySelector('#rDraftStatus')?.hidden&&!document.querySelector('.rec-recovery')"),'local queue empty after confirmation and deliberate discard');
   finish();
 } catch(e) { finish(e) }
