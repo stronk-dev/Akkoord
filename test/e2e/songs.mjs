@@ -122,7 +122,18 @@ try {
     const worst=Math.min(...[...bar.querySelectorAll('button:not(.sw),summary')].map(el=>{const a=lum(getComputedStyle(el).color),b=lum(bgOf(el));return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)}));
     if(t0)de.dataset.theme=t0;else delete de.dataset.theme;return {barL,worst}`);
   check(inkTheme.barL < 0.2 && inkTheme.worst >= 3, 'ink: pen bar follows the dark theme, icons readable', inkTheme);
-  const ly = await A.ev(`const e=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim().length>8);e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,100));const r=e.getBoundingClientRect();return {x:r.left+4,y:r.top+r.height/2,k:e.dataset.k,text:e.textContent.trim()}`);
+  // Reserving the ink toolbar fits the page again. Measure the live
+  // replacement line, never a detached node left over from the previous fit.
+  const inkLine = () => A.until(`
+    const e=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim().length>8);
+    if(!e)return null;
+    e.scrollIntoView({block:'center'});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const r=e.getBoundingClientRect(),x=r.left+4,y=r.top+r.height/2;
+    if(!e.isConnected||!r.height||!document.elementFromPoint(x,y)?.closest('#pages'))return null;
+    return {x,y,k:e.dataset.k,text:e.textContent.trim()}
+  `);
+  const ly = await inkLine();
   const mouse = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', ly.x, ly.y);
   for (let i = 1; i <= 8; i++) await mouse('mouseMoved', ly.x + i * 12, ly.y + (i % 2 ? 3 : -3));
@@ -139,7 +150,7 @@ try {
   check(inkY0 != null && inkY1 != null && Math.abs(inkY1 - inkY0) < 4, "ink: stays on its line after an edit above", [inkY0, inkY1]);
   // Pointer: not saved, shown to Bas and fading.
   await A.click('#pInk'); await A.click('#inkBar [data-tool=ptr]');
-  const ly2 = await A.ev(`const e=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim().length>8);e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,100));const r=e.getBoundingClientRect();return {x:r.left+4,y:r.top+r.height/2}`);
+  const ly2 = await inkLine();
   await mouse('mousePressed', ly2.x, ly2.y);
   for (let i = 1; i <= 6; i++) await mouse('mouseMoved', ly2.x + i * 10, ly2.y + i * 2);
   await mouse('mouseReleased', ly2.x + 60, ly2.y + 12);
