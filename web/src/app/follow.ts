@@ -326,12 +326,13 @@ function sing() {
   // Prefer a band's own karaoke or instrumental track, then a vocal-free original.
   const k = tracks.find(t => t.kind === 'karaoke') ?? tracks.find(t => t.kind === 'backing') ?? tracks.find(t => t.kind === 'no-vocals');
   const on = tracks.find(t => t.id === mediaId);
-  if (k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
+  if (mediaId !== 'ref' && k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
   openSing({
     song: () => song, bpm: () => (mode === 'metro' ? bpm : parseTempo(song.meta.tempo)), beats: () => meter.beats,
     time: () => Math.max(0, now()), playing: () => playing() || busy,
     toggle: () => (playing() || busy ? pause() : play()), seek: t => seek(t),
     source: () => sourceName(),
+    takeSession: () => mediaId === 'ref' ? gen : null,
     volume: () => volKind(),
     volHtml: () => volFor(volKind(), undefined),
     // Imported line times (LRCLIB) belong to the original's clock: its link (embedded or by hand) or the Origineel track.

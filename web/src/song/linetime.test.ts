@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSong } from './parse.ts';
-import { lineTimeline, lineAt, lineProgress } from './linetime.ts';
+import { lineTimeline, lineAt, lineProgress, sungAt, takeTimeline } from './linetime.ts';
 import { readImport, planImport, savedVocals, lineTimes } from './import.ts';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
@@ -60,6 +60,41 @@ test('lineAt and lineProgress', () => {
   assert.equal(lineAt(l, 99), 2);
   assert.ok(near(lineProgress(l, 0, 2.5), 0.5));
   assert.equal(lineProgress(l, 0, 99), 1);
+});
+
+test('singing pauses in an intro, a solo and an outro, including after seeking back', () => {
+  const l = lineTimeline(parseSong('[A @0:05]\nC\neen\n\n[Solo @0:08]\nG\n\n[B @0:20]\nC\ntwee\n\n[Slot @0:25]\nG'));
+  assert.deepEqual(sungAt(l, 4), { active: -1, next: 0 });
+  assert.deepEqual(sungAt(l, 5), { active: 0, next: 1 });
+  assert.deepEqual(sungAt(l, 8), { active: -1, next: 1 });
+  assert.deepEqual(sungAt(l, 20), { active: 1, next: 2 });
+  assert.deepEqual(sungAt(l, 25), { active: -1, next: 2 });
+  assert.deepEqual(sungAt(l, 14), { active: -1, next: 1 });
+  const longer = takeTimeline(l, [{ line: 1, rest: 8, at: 35 }])!;
+  assert.equal(longer[0].start, 5);
+  assert.deepEqual(sungAt(longer, 21), { active: -1, next: 1 });
+  assert.equal(longer[1].start, 35);
+});
+
+test('a late imported final line still gets a finite turn', () => {
+  const l = lineTimeline(parseSong('Line times: 15 19\n\n[Zang 1]\nC\neen\nG\ntwee'));
+  assert.equal(sungAt(l, 19.5).active, 1);
+  assert.equal(sungAt(l, 30).active, -1);
+});
+
+test('take taps shift, interpolate and resume after an unplanned solo without changing the sheet', () => {
+  const l = lineTimeline(parseSong('Order: A, B, A, B\n\n[A @0:02 @0:22]\nC\neen\n\n[B @0:12 @0:32]\nG\ntwee'));
+  const first = { line: 0, at: 5 }, repeat = { line: 2, at: 29 };
+  assert.deepEqual(takeTimeline(l, [first])!.map(x => x.start), [5, 15, 25, 35]);
+  assert.deepEqual(takeTimeline(l, [repeat, first])!.map(x => x.start), [5, 17, 29, 39]);
+  const adjusted = takeTimeline(l, [first, { ...repeat, rest: 23 }])!;
+  assert.deepEqual(adjusted.map(x => x.start), [5, 14, 29, 39]);
+  assert.deepEqual(sungAt(adjusted, 25), { active: -1, next: 2 });
+  assert.equal(sungAt(adjusted, 29).active, 2);
+  assert.equal(sungAt(adjusted, 15).active, 1);
+  assert.equal(takeTimeline(l, [first, { line: 2, at: 4 }]), null);
+  assert.equal(takeTimeline(l, [{ line: 3, at: 15, rest: 18 }]), null);
+  assert.deepEqual(l.map(x => x.start), [2, 12, 22, 32]);
 });
 
 // LRCLIB timings (docs/DESIGN.md §4): the cues of syncedLyrics are kept as the

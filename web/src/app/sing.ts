@@ -13,7 +13,7 @@
 import { esc, app, full } from './core.ts';
 import { icon } from './icons.ts';
 import { fmtClock, type Song } from '../song/parse.ts';
-import { lineTimeline, lineAt, lineProgress, type LineTime } from '../song/linetime.ts';
+import { lineTimeline, sungAt, lineProgress, takeTimeline, type TakePoint, type LineTime } from '../song/linetime.ts';
 import { keyStep } from './listen.ts';
 
 export interface SingHost {
@@ -25,6 +25,8 @@ export interface SingHost {
   toggle(): void;
   seek(t: number): void;
   source(): string;
+  /** Source generation, only for the band's reference or newest take. */
+  takeSession(): number | null;
   /** The original recording plays (its YouTube/Spotify link or the Origineel track): imported line times then always apply. */
   original(): boolean;
   /** What the listening volume can do for the source (player.ts Source.volume), and its control (listen.ts). */
@@ -34,6 +36,8 @@ export interface SingHost {
 
 let el: HTMLElement | null = null, host: SingHost | null = null, timer = 0;
 let lines: LineTime[] = [], forSong: Song | null = null, forOrig = false, cur = -2, back: HTMLElement | null = null;
+let sheet: LineTime[] = [], session: number | null = null, upcoming = -1;
+let points: TakePoint[] = [], picking = false, rest: number | undefined;
 
 /** How many lines there are to sing (0: nothing to offer). */
 export const sungLines = (song: Song) => song.sections.reduce((n, s) => n + s.lines.filter(l => (l.kind === 'pair' || l.kind === 'lyric') && l.lyric.trim()).length, 0);
@@ -42,33 +46,59 @@ export const singOpen = () => !!el;
 function build() {
   const h = host!, song = h.song();
   forSong = song; forOrig = h.original();
-  lines = lineTimeline(song, { bpm: h.bpm(), beats: h.beats(), cues: forOrig ? 'always' : 'fallback' });
+  session = h.takeSession(); points = []; picking = false; rest = undefined;
+  sheet = lines = lineTimeline(song, { bpm: h.bpm(), beats: h.beats(), cues: forOrig ? 'always' : 'fallback' });
   cur = -2;
   const body = el!.querySelector<HTMLElement>('.sg-lines')!;
   body.innerHTML = lines.length
-    ? lines.map((l, i) => `${i === 0 || lines[i - 1].seq !== l.seq ? `<h3 class="sg-sec">${esc(l.sec)}</h3>` : ''}<p class="sg-l${l.timed ? '' : ' est'}" data-i="${i}" data-t="${l.start.toFixed(2)}">${esc(l.text.trim())}</p>`).join('')
+    ? lines.map((l, i) => `${i === 0 || lines[i - 1].seq !== l.seq ? `<h3 class="sg-sec">${esc(l.sec)}</h3>` : ''}<p class="sg-l${l.timed ? '' : ' est'}" role="button" tabindex="0" data-i="${i}">${esc(l.text.trim())}</p>`).join('')
     : `<p class="sg-empty">Dit liedje heeft geen tekst om mee te zingen.</p>`;
   el!.querySelector('.sg-title')!.textContent = song.title || 'Meezingen';
-  const estimated = lines.length && !lines.some(l => l.timed);
-  el!.querySelector<HTMLElement>('.sg-hint')!.hidden = !estimated;
+  el!.querySelector<HTMLElement>('.sg-hint')!.hidden = session !== null || !lines.length || lines.some(l => l.timed);
+  el!.querySelector<HTMLElement>('.sg-sync')!.hidden = session === null;
+  showSync();
+}
+
+function showSync(error?: string) {
+  const box = el!;
+  box.classList.toggle('sg-picking', picking);
+  box.querySelector('.sg-status')!.textContent = error ?? (picking
+    ? rest === undefined ? 'Tik op de regel die nu begint.' : 'Tussenspel · tik op de eerste regel zodra de zang begint.'
+    : points.length ? `Geschat · ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} voor deze sessie` : 'Timing geschat voor deze take');
+  box.querySelector('[data-sg=align]')!.textContent = picking ? 'Annuleren' : 'Gelijkzetten';
+  box.querySelector<HTMLElement>('[data-sg=rest]')!.hidden = picking;
+  box.querySelector<HTMLElement>('[data-sg=reset]')!.hidden = picking || !points.length;
+  cur = -2;
+}
+
+function align(i: number) {
+  if (!host || session === null || host.takeSession() !== session || host.song() !== forSong) return;
+  const gap = rest ?? points.find(p => p.line === i)?.rest;
+  const next = [...points.filter(p => p.line !== i), { line: i, at: host.time(), rest: gap }];
+  const mapped = takeTimeline(sheet, next);
+  if (!mapped) { showSync('Dit past niet bij de eerdere tijden. Kies een andere regel of annuleer.'); return }
+  points = next; lines = mapped; picking = false; rest = undefined;
+  showSync();
 }
 
 function tick() {
   if (!el || !host) return;
-  if (host.song() !== forSong || host.original() !== forOrig) build();
-  const t = host.time(), i = lineAt(lines, t);
+  if (host.song() !== forSong || host.original() !== forOrig || host.takeSession() !== session) build();
+  const t = host.time();
   el.querySelector('.sg-time')!.textContent = fmtClock(t);
   el.querySelector('.sg-src')!.textContent = host.source();
   const vb = el.querySelector<HTMLElement>('.sg-vol')!, vk = host.volume() + host.source();
   if (vb.dataset.k !== vk) { vb.dataset.k = vk; vb.innerHTML = host.volHtml() }
   const pb = el.querySelector<HTMLElement>('[data-sg=play]')!, p = host.playing();
   if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : 'Afspelen') }
-  if (i !== cur) {
-    cur = i;
+  if (picking) return; // Hold the scroll position while the singer chooses an entrance.
+  const { active: i, next } = sungAt(lines, t);
+  if (i !== cur || next !== upcoming) {
+    cur = i; upcoming = next;
     for (const x of el.querySelectorAll('.sg-l.on,.sg-l.nx,.sg-l.past')) x.classList.remove('on', 'nx', 'past');
     const ps = el.querySelectorAll<HTMLElement>('.sg-l');
-    ps.forEach((x, k) => { if (k < i) x.classList.add('past') });
-    const on = ps[i], nx = ps[i + 1] ?? (i < 0 ? ps[0] : undefined);
+    ps.forEach((x, k) => { if (k < next && k !== i) x.classList.add('past') });
+    const on = ps[i], nx = ps[next];
     on?.classList.add('on'); nx?.classList.add('nx');
     const focus = on ?? nx;
     if (focus) {
@@ -83,7 +113,9 @@ function tick() {
 
 const keys = (e: KeyboardEvent) => {
   if (!el || !host) return;
-  if (e.key === 'Escape') { e.preventDefault(); closeSing() }
+  const line = (e.target as HTMLElement).closest?.('.sg-l') as HTMLElement | null;
+  if (line && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) line.click() }
+  else if (e.key === 'Escape') { e.preventDefault(); closeSing() }
   else if (e.key === ' ' && !(e.target as HTMLElement).closest('button,input,select,textarea')) { e.preventDefault(); host.toggle(); tick() }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); host.seek(host.time() - 5); tick() }
   else if (e.key === 'ArrowRight') { e.preventDefault(); host.seek(host.time() + 5); tick() }
@@ -103,6 +135,10 @@ export function openSing(h: SingHost) {
         <span class="sg-time"></span><span class="sg-vol"></span>
         <button class="sm" data-sg="close" aria-label="Meezingen sluiten" data-tip="Sluiten (Esc); de muziek speelt door">${icon('x')}</button></div>
       <p class="sg-hint small" hidden>De regels zijn geschat uit de akkoorden. Zet tijden met Markeer in Meespelen of [Sectie @m:ss] voor een betere timing.</p>
+      <div class="sg-sync" hidden><span class="sg-status" role="status"></span>
+        <button class="sm" data-sg="align">Gelijkzetten</button>
+        <button class="sm" data-sg="rest">Tussenspel</button>
+        <button class="sm" data-sg="reset" hidden>Herstel</button></div>
       <div class="sg-lines"></div>`;
     el.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sg]'), l = (e.target as HTMLElement).closest<HTMLElement>('.sg-l');
@@ -111,7 +147,17 @@ export function openSing(h: SingHost) {
         else if (b.dataset.sg === 'play') host?.toggle();
         else if (b.dataset.sg === 'back') host?.seek((host?.time() ?? 0) - 5);
         else if (b.dataset.sg === 'fwd') host?.seek((host?.time() ?? 0) + 5);
-      } else if (l) host?.seek(+l.dataset.t!); // tap a line: sing from there
+        else if (b.dataset.sg === 'align' || b.dataset.sg === 'rest') {
+          picking = !picking; rest = b.dataset.sg === 'rest' ? host?.time() : undefined;
+          showSync();
+        } else if (b.dataset.sg === 'reset') {
+          points = []; lines = sheet; showSync();
+        }
+      } else if (l) {
+        const i = Number(l.dataset.i);
+        if (picking) align(i);
+        else host?.seek(lines[i].start);
+      }
       tick();
     });
     document.body.append(el);
@@ -125,6 +171,6 @@ export function openSing(h: SingHost) {
 export function closeSing() {
   if (!el) return;
   clearInterval(timer); removeEventListener('keydown', keys, true);
-  el.remove(); el = null; host = null; lines = []; forSong = null;
+  el.remove(); el = null; host = null; sheet = lines = []; points = []; forSong = null; session = null;
   back?.focus?.(); back = null;
 }
