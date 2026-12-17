@@ -55,6 +55,36 @@ func TestBandSession(t *testing.T) {
 		beat.Target = &d
 		want(t, a.do("POST", path, beat, nil), 404)
 	}
+	var song struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs", map[string]any{"body": "Title: Havenlicht\n\n[Intro]\nG D\n"}, &song), 201)
+	for _, d := range []destination{
+		{View: "song", ID: song.ID, Panel: "editor"},
+		{View: "song", ID: song.ID, Panel: "sources", Podium: true},
+		{View: "song", ID: song.ID, Library: "#sList"},
+		{View: "song", ID: song.ID, Library: "closed", Side: 1},
+		{View: "song", ID: song.ID, PanelScroll: 50},
+		{View: "song", ID: song.ID, Panel: "actions", PanelScroll: 10001},
+		{View: "liedjes", Side: -1}, {View: "sessies", Scroll: 10001},
+		{View: "planner", Part: "agenda"}, {View: "band", Panel: "actions"},
+	} {
+		beat.Target = &d
+		want(t, a.do("POST", path, beat, nil), 404)
+	}
+	for _, d := range []destination{
+		{View: "sessies", Scroll: 10000},
+		{View: "song", ID: song.ID, Section: 0, Scroll: 234, Library: "open", Side: 4000, Panel: "actions", PanelScroll: 10000},
+		{View: "song", ID: song.ID, Panel: "sources", Library: "closed"},
+	} {
+		beat.Target = &d
+		list = nil
+		want(t, a.do("POST", path, beat, &list), 200)
+		beat.Base = list[0].Seq
+		list = nil
+		want(t, v.do("GET", read, nil, &list), 200)
+		if list[0].Target == nil || *list[0].Target != d {
+			t.Fatalf("read cue changed: got %+v, want %+v", list[0].Target, d)
+		}
+	}
 	data := fakeMP3(5000)
 	var rec recDoc
 	want(t, a.do("POST", "/api/recordings", map[string]any{"name": "Private", "day": "2026-12-12", "part": "avond", "size": len(data), "type": "audio/mpeg"}, &rec), 201)

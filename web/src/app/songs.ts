@@ -1119,15 +1119,27 @@ function scrollToSection(name: string) {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
 }
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
+// Samen can temporarily expand the library and show the sheet. Never
+// save a leader's layout to this member's preferences or open an editor.
+let followedPane:'open'|'closed'|'only'|'auto'|undefined;
+export function followPanes(pane?:typeof followedPane){
+  if (pane===followedPane) return;
+  followedPane=pane;
+  drawPanes();
+  if ($('vSongs').classList.contains('active') && $('stage').hidden) rerender();
+}
 function drawPanes() {
   const v = $('vSongs');
   // Narrow screens show one of editor and sheet at a time: only for display, so a
   // window that is narrow for a moment (or the stage resizing it) keeps your panes.
   if (!view.edit && !view.prev) view.prev = true;
-  const showPrev = view.prev && !(narrow() && view.edit);
-  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = view.list ? '1' : '0'; v.dataset.edit = view.edit ? '1' : '0'; v.dataset.prev = showPrev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
+  const showEdit = view.edit && !followedPane;
+  const showPrev = !!followedPane || (view.prev && !(narrow() && showEdit));
+  const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
+  v.toggleAttribute('data-library-only',followedPane==='only');
+  v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = showList ? '1' : '0'; v.dataset.edit = showEdit ? '1' : '0'; v.dataset.prev = showPrev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
-  for (const [id, on] of [['pStrip', view.strip], ['pList', view.list], ['pEdit', view.edit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
+  for (const [id, on] of [['pStrip', view.strip], ['pList', showList], ['pEdit', showEdit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
@@ -1151,7 +1163,11 @@ function setMode(m: 'edit' | 'grips' | 'read') {
 }
 function bindPanes() {
   $('pStrip').onclick = () => setPanes({ strip: !view.strip });
-  $('pList').onclick = () => setPanes({ list: !view.list });
+  $('pList').onclick = () => {
+    const list=$('vSongs').dataset.list!=='1';
+    stageMoved();
+    setPanes({list});
+  };
   // Sheet controls live on the sheet.
   $('pLayout').onchange = () => {
     prevPage = 0;
@@ -1365,7 +1381,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1600,23 +1616,30 @@ export function sheetSelection(){
   if (!$('vSongs').classList.contains('has-song') || cur?.kind!=='band' || viewing || trying) return;
   return {id:cur.id,version:cur.v};
 }
+// Page numbers differ per layout. Within long sections keep a fraction
+// of the section, so scrolling a single verse is also a meaningful cue.
+function sectionScroll(box:HTMLElement,anchor?:HTMLElement){
+  if(!anchor||!box.scrollTop)return;
+  const r=anchor.getBoundingClientRect();
+  if(r.height>0)return Math.round(10000*Math.max(0,Math.min(1,(box.getBoundingClientRect().top+12-r.top)/r.height)))||undefined;
+}
 export function sheetPoint(){
-  const box=$('pages'), top=box.getBoundingClientRect().top+box.clientHeight*.12;
+  const box=$('pages'), top=box.getBoundingClientRect().top+12;
   const first=[...box.querySelectorAll<HTMLElement>('.pw:not([hidden]) [data-seq]')]
     .find(el=>el.getBoundingClientRect().bottom>top);
-  return {page:prevPage,section:Number(first?.dataset.seq??-1)};
+  return {page:prevPage,section:Number(first?.dataset.seq??-1),scroll:sectionScroll(box,first)};
 }
-export function positionSheet(p:{page:number;section:number}){
+export function positionSheet(p:{page:number;section:number;scroll?:number}){
   const box=$('pages');
   const el=box.querySelector<HTMLElement>(`[data-seq="${p.section}"]`);
   if(box.querySelector('.pnav')){
     const i=el?[...box.children].indexOf(el.closest('.pw')!):p.page;
     if(i>=0 && prevPage!==i){prevPage=i;render()}
-  }else if(p.page===0 && p.section<=0){
+  }else if(!p.scroll && p.page===0 && p.section<=0){
     box.scrollTop=box.scrollLeft=0;
   }else if(el){
     const r=el.getBoundingClientRect(), parent=box.getBoundingClientRect();
-    box.scrollTop+=r.top-parent.top-12;
+    box.scrollTop+=r.top-parent.top-12+(p.scroll||0)*r.height/10000;
     if(r.left<parent.left||r.left>=parent.right)box.scrollLeft+=r.left-parent.left-12;
   }
 }
@@ -1624,18 +1647,18 @@ function stagePosition() {
   const st=$('stage');
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
   const sections=[...(page?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
-  const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.getBoundingClientRect().top+st.clientHeight*.16) : sections[0];
-  return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1)};
+  const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.getBoundingClientRect().top+12) : sections[0];
+  return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1),scroll:scrolling?sectionScroll(st,anchor):undefined};
 }
-function jumpToCue(p:{index:number;page:number;section:number}) {
+function jumpToCue(p:{index:number;page:number;section:number;scroll?:number}) {
   if ((queue && !queue[p.index]) || $('stage').hidden) return;
   remoteTurn=true;
   try {
     autoStop();
     if (queue && qi!==p.index) stageSong(p.index-qi);
     if (queue?.[qi].kind==='break') return;
-    if (scrolling && p.page===0 && p.section<=0) $('stage').scrollTop=0;
-    else if (p.section>=0 && $('stage').querySelector(`[data-seq="${p.section}"]`)) stageFollow(p.section);
+    if (scrolling && !p.scroll && p.page===0 && p.section<=0) $('stage').scrollTop=0;
+    else if (p.section>=0 && $('stage').querySelector(`[data-seq="${p.section}"]`)) stageFollow(p.section,p.scroll);
     else if (!scrolling) turnTo(p.page);
   } finally {remoteTurn=false}
 }
@@ -1800,11 +1823,11 @@ function shownSong() {
   return { key: songKeyOpen(), body: text(), editable: !viewing, version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: (sheetGig()?.transpose??0) + st || undefined };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
-function stageFollow(seq: number) {
+function stageFollow(seq: number, progress=0) {
   const st = $('stage'), el = st.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
   if (st.hidden || !el) return;
   if (auto) autoStop();
-  if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - (remoteTurn ? 12 : innerHeight * 0.15)), behavior: remoteTurn || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
+  if (scrolling) { st.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop - (remoteTurn ? 12 - el.getBoundingClientRect().height*progress/10000 : innerHeight * 0.15)), behavior: remoteTurn || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
   const pg = +(el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1;
   if (pg !== stagePage) { autoP = 0; turnTo(pg); drawAuto() }
 }
@@ -2415,8 +2438,14 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
   if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v, following); else showSong(true) }
   else if (!cur && !following) await openFirst();
-  else showSong(false);
-  rerender();
+  // On desktop the existing sheet stays visible next to the library.
+  // Keep the selection in sync with what a leader is actually reading.
+  else showSong(!!cur && !following && innerWidth>900);
+  if(following){
+    if(!following())return;
+    // The first cue can include a panel. Bind its song before opening it.
+    renderNow();
+  }else rerender();
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
   drawCoEdit();
   const route=new URL(location.href), align=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('uitlijnen')??'');

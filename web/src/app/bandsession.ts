@@ -2,6 +2,7 @@
 // position and rendering callbacks while this device is reading there.
 import { $, api, app, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
 import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
+import { withPanes, followLayout, followPositions, resetPanes, watchPanes } from './sessionpanes.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, liveSong, setBusy, setPoint, showSetPoint } from './setlists.ts';
 import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, type SetEntry } from './songs.ts';
@@ -15,12 +16,12 @@ import { localSources, sessionPlayback } from './follow.ts';
 import { recorderBusy } from './recrecord.ts';
 
 interface Session {session:number; leader:number; seq:number; followers?:number[]; target?:Destination; return?:Destination; review?:number}
-interface Point {index:number; page:number; section:number}
+interface Point {index:number; page:number; section:number;scroll?:number}
 interface Stage {id?:number; rev?:number; next:()=>string|undefined; song?:{id:number;version?:number}; position:()=>Point; jump:(p:Point)=>void}
 type Mode='watch'|'lead'|'follow'|'paused';
 const url='/api/live/sessions', bookmark='akkoord.samen';
 let sessions:Session[]=[], selected=0, mode:Mode='watch', privateLook=false, unavailable=false;
-let identity='', epoch=0, generation=0, applied=0, navigating=false, joining=false;
+let identity='', epoch=0, generation=0, applied=0, applying=0, navigating=false, joining=false;
 // Follow the presenter's reader until this device explicitly picks one.
 let presentation:'auto'|'podium'|'sheet'='auto';
 let reading:Stage|undefined, route:(current:()=>boolean)=>Promise<void>;
@@ -43,20 +44,22 @@ function choose(s?:Session, role:Mode='watch'){
     ready=undefined;nextSlot=undefined;
     document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   }
-  if(mode==='follow' && role!=='follow'){clearRecordingPoint();showSetPoint()}
+  if(mode==='follow' && role!=='follow'){clearRecordingPoint();showSetPoint();resetPanes(role==='paused')}
   mode=role;sessionPlayback(role); selected=s?.session||0; privateLook=false; unavailable=false;
-  applied=0; cache=undefined; joining=returning=false; anchor=undefined;
+  applied=applying=0; cache=undefined; joining=returning=false; anchor=undefined;
   try {
     if(role==='follow'||role==='paused') sessionStorage.setItem(bookmark,JSON.stringify({owner:identity,session:selected}));
     else sessionStorage.removeItem(bookmark);
   }catch{ /* storage disabled */ }
   paint();
 }
-function local():Destination|undefined {
+function local(){return withPanes(localView())}
+function localView():Destination|undefined {
   const d=destination(here(),location.search);
   if(!reading){
     if(d?.view==='song'||d?.view==='liedjes'){
       const song=sheetSelection();
+      if(songBusy())return;
       if(song && (!d.id||song.id===d.id))return {view:'song',...song,...sheetPoint()};
     }
     if(d?.view==='set')return {...d,...setPoint(d.id)};
@@ -71,9 +74,9 @@ function local():Destination|undefined {
     }
     return d;
   }
-  const {index,page,section}=reading.position();
-  if(reading.id) return {view:'slot',id:reading.id,rev:reading.rev,index,page,section};
-  if(reading.song)return {view:'song',...reading.song,podium:true,page,section};
+  const {index,page,section,scroll}=reading.position();
+  if(reading.id) return {view:'slot',id:reading.id,rev:reading.rev,index,page,section,scroll};
+  if(reading.song)return {view:'song',...reading.song,podium:true,page,section,scroll};
 }
 function blocked(d?:Destination){
   return plannerBusy() || rehearsalBusy() || recorderBusy() || recordingBusy() || songBusy(d?.view==='song'?d.version||d.id:undefined) ||
@@ -222,7 +225,7 @@ async function resumeSet(s:Session,next=false){
     }
     privateLook=false;
     playSet(entries,i,anchor,{id:d.id!,rev:d.rev!});
-    if(!next)reading?.jump({index:i,page:d.page??0,section:d.section??-1});
+    if(!next)reading?.jump({index:i,page:d.page??0,section:d.section??0,scroll:d.scroll});
     schedule();
   }finally{if(generation===token)returning=false}
 }
@@ -297,17 +300,22 @@ async function send(action:'start'|'beat'|'take'|'stop',previous=current()){
 // A stale load cannot jump after another cue, local navigation or a change
 // of account. Recheck the authorized position after prefetching a set.
 async function apply(s:Session){
+  // Presence updates can repeat a cue while the first sheet is still
+  // opening. Keep that load alive. A different sequence supersedes it.
+  if(joining && applying===s.seq && s.target)return;
+  applying=s.seq;
   const d=s.target;
   const token=++generation;
   const valid=()=>token===generation&&active()&&online()&&mode==='follow'&&current()?.session===s.session&&current()?.seq===s.seq;
-  if(!d){followGig();showSetPoint();clearRecordingPoint();unavailable=true;applied=0;joining=false;paint();return}
+  if(!d){resetPanes();followGig();showSetPoint();clearRecordingPoint();unavailable=true;applied=0;joining=false;paint();return}
   if(blocked(d)){pause();return}
   if(d.view!=='recording')clearRecordingPoint();
   joining=true;
   try{
     let dest=d;
-    const point={index:d.index??0,page:d.page??0,section:d.section??-1};
+    const point={index:d.index??0,page:d.page??0,section:d.section??0,scroll:d.scroll};
     const podium=presentation==='auto'?d.view==='slot'||!!d.podium:presentation==='podium';
+    if(podium && (d.view==='song'||d.view==='slot'))resetPanes();
     if(d.view==='song'&&podium){
       if(reading?.song?.id!==d.id||reading?.song?.version!==d.version){
         const entry=await liveSong(d.id!,d.version);
@@ -347,14 +355,22 @@ async function apply(s:Session){
     if(blocked(dest)){pause();return}
     // Keep the open recording, scroll position and player while the
     // leader cues another instant in that same take.
+    const currentPage=destination(here(),location.search);
     const same=here()+location.search+location.hash===path ||
+      (dest.view==='repetitie' && currentPage?.view==='repetitie' && currentPage.id===dest.id && (!dest.part || dest.part===currentPage.part)) ||
       (dest.view==='recording' && !!applied && here()==='/opnames/'+dest.id);
     navigating=true;
     try{
       if(reading)closeStage();
+      followLayout(dest);
       if(!same)history.replaceState(null,'',path);
     }finally{navigating=false}
-    if(!same||!applied){
+    const mounted=()=>{
+      if(dest.view!=='song')return true;
+      const selection=sheetSelection();
+      return $('vSongs').classList.contains('active') && selection?.id===dest.id && selection?.version===dest.version;
+    };
+    if(!same||!applied||!mounted()){
       // A URL is visible before the async reader has loaded. If another
       // cue supersedes this one, it must finish opening the destination
       // even when it targets the exact same URL.
@@ -362,12 +378,14 @@ async function apply(s:Session){
       await route(valid);
     }
     if(!valid())return;
+    if(!mounted()){unavailable=true;applied=0;return}
     followGig(d.view==='slot'?cache?.entries[point.index]:undefined, point.index);
+    followPositions(dest);
     if(dest.view==='set')showSetPoint(dest.rev?{id:dest.id!,rev:dest.rev,index:point.index}:undefined);
     if(dest.view==='song')positionSheet(point);
     if(dest.view==='recording')showRecordingPoint(dest.id!,dest.offset??0);
     applied=s.seq;unavailable=false;
-  }finally{if(token===generation){joining=false;paint()}}
+  }finally{if(token===generation){applying=0;joining=false;paint()}}
 }
 async function refresh(renew=false){
   if(!active()||!online()||document.hidden){paint();return}
@@ -414,7 +432,7 @@ export function sheetRendered(){
   if(mode==='lead'){schedule();return}
   const d=current()?.target;
   if(mode==='follow'&&d&&applied===current()?.seq&&(d.view==='song'||d.view==='slot')){
-    positionSheet({page:d.page??0,section:d.section??-1});
+    positionSheet({page:d.page??0,section:d.section??0,scroll:d.scroll});
   }
 }
 export function stageMoved(manual=true){
@@ -424,7 +442,7 @@ export function stageMoved(manual=true){
 export function stageReflow(){
   if(navigating)return;
   const d=current()?.target;
-  if(mode==='follow'&&reading&&d&&applied)reading.jump({index:reading.id?d.index||0:0,page:d.page||0,section:d.section??-1});
+  if(mode==='follow'&&reading&&d&&applied)reading.jump({index:reading.id?d.index||0:0,page:d.page||0,section:d.section??0,scroll:d.scroll});
   else schedule();
 }
 function moved(){
@@ -437,7 +455,7 @@ function reset(){
   const key=app.me&&full()?owner():'';
   if(key===identity){paint();return}
   ++epoch;++refreshing;++generation;
-  followGig();clearRecordingPoint();identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
+  resetPanes();followGig();clearRecordingPoint();identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
   ready=undefined;nextSlot=undefined;sessionPlayback('watch');
   document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   anchor=undefined;writing=again=stopRequested=privateLook=joining=returning=unavailable=false;
@@ -458,6 +476,7 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
     paint();
   };
   new MutationObserver(place).observe($('stage'),{attributes:true,attributeFilter:['hidden']});
+  watchPanes(schedule,pause);
   on('me',reset);
   onLive(e=>{
     if(e.type==='session'||(selected&&e.type==='changed'&&['members','setlists','recordings','songs','planner'].includes(e.topic||'')))void refresh();

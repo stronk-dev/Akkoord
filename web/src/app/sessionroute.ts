@@ -1,24 +1,27 @@
 // Only reconstruct read routes from these fields. Never forward a URL,
 // a fragment, a free-text filter or a query that performs an action.
 const pages: Record<string,string> = {
-  vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
+  sessies:'Sessies', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
   band:'Band', 'band/statistiek':'Statistiek', 'band/podium':'Podium', 'band/podiumplan':'Podiumplan',
   'band/leden':'Leden', 'band/leerlijst':'Leerlijst', 'band/afspraken':'Bandafspraken',
   'band/kroniek':'Kroniek', 'band/pot':'Bandpot',
   scene:'Scene', 'scene/prikbord':'Prikbord', 'scene/muzikanten':'Muzikanten', 'scene/bands':'Bands',
   over:'Over Akkoord', afspraken:'Afspraken', nieuw:'Wat is er nieuw?',
 };
+const sessionPart = (s?:string|null) => s && ['agenda','plan','notities','kosten','gespeeld','opnames'].includes(s) ? s : undefined;
 const details:Record<string,string> = { planner:'Planner', repetitie:'Repetitie', song:'Liedje',
   set:'Setlijst', slot:'Setlijst', grepen:'Grepen', recording:'Opname', night:'Sessie',
   album:'Album', post:'Prikbord', card:'Band', gig:'Scene' };
 export interface Destination {
   view:string; id?:number; version?:number; month?:string; day?:string; night?:string; offset?:number;
   podium?:boolean; rev?:number; index?:number; page?:number; section?:number;
+  part?:string; panel?:'actions'|'sources'; library?:'open'|'closed';
+  scroll?:number; side?:number; panelScroll?:number;
 }
 export const describe = (d?:Destination) => (d?.view==='slot'||(d?.view==='set'&&d.rev)) ? 'Set · '+((d.index??0)+1) : d?.podium ? 'Podium' : d ? pages[d.view] || details[d.view] : 'Niet beschikbaar';
 export function destination(path:string, search:string): Destination | undefined {
   const view=path.replace(/^\/|\/$/g,'');
-  const q=new URLSearchParams(search);
+  const q=new URLSearchParams(search), part=sessionPart(q.get('deel'));
   const number=(key:string)=>{const n=Number(q.get(key));return Number.isSafeInteger(n)&&n>0?n:undefined};
   // Editors, input prompts, personal lookups and invite consumers stay local.
   if (['nieuw','microfoon','bewerken','bronnen','uitlijnen','inval','delen','beoordelen','oefen','zoek','q'].some(k=>q.has(k))) return;
@@ -30,8 +33,8 @@ export function destination(path:string, search:string): Destination | undefined
   if ((m=/^opnames\/(sessie|album)\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)$/.exec(view))) {
     if (m[1]==='album') return {view:'album',night:m[2]};
     const event=Number(m[2].split('_')[2]);
-    if (event && ['agenda','plan','notities'].includes(q.get('deel')||'')) return {view:'repetitie',id:event};
-    if (!number('rec')) return {view:'night',night:m[2]};
+    if (event && part) return {view:'repetitie',id:event,part};
+    if (!number('rec')) return {view:'night',night:m[2],part};
     return recording(number('rec')!, q);
   }
   if (!(m=/^(liedjes|songs|setlijsten|repetitie|opnames|scene|scene\/bands|scene\/prikbord)\/([1-9]\d*)$/.exec(view))) return;
@@ -40,7 +43,7 @@ export function destination(path:string, search:string): Destination | undefined
     case 'liedjes': case 'songs':return {view:'song',id,version:number('versie')};
     case 'opnames':return recording(id,q);
     case 'setlijsten':return {view:'set',id};
-    case 'repetitie':return {view:'repetitie',id};
+    case 'repetitie':return {view:'repetitie',id,part};
     case 'scene':return {view:'gig',id};
     case 'scene/bands':return {view:'card',id};
     case 'scene/prikbord':return {view:'post',id};
@@ -53,14 +56,15 @@ function recording(id:number,q:URLSearchParams):Destination{
 export function readPath(d:Destination): string|undefined {
   const {view,id,month,day,version,night,offset}=d;
   if (Object.hasOwn(pages,view)) return '/'+view;
+  const section=sessionPart(d.part)?'?deel='+d.part:'';
   switch(view){
     case 'planner':return '/planner'+(month?'/'+month:'')+(id?'?event='+id:day?'?dag='+day:'');
-    case 'repetitie':return '/repetitie/'+id;
+    case 'repetitie':return '/repetitie/'+id+section;
     case 'grepen':return '/grepen'+(id?'?collectie='+id:'');
     case 'set':return '/setlijsten/'+id;
     case 'song':return '/liedjes/'+id+(version?'?versie='+version:'');
     case 'recording':return '/opnames/'+id+(offset?'?t='+offset:'');
-    case 'night':return '/opnames/sessie/'+night;
+    case 'night':return '/opnames/sessie/'+night+section;
     case 'album':return '/opnames/album/'+night;
     case 'post':return '/scene/prikbord/'+id;
     case 'gig':return '/scene/'+id;

@@ -264,6 +264,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .lempty{display:grid;place-items:center;gap:10px;padding:60px 0;color:var(--mut)}.lempty akkoord-mascot{width:90px}
 #vSongs{display:none}
 #vSongs.active{display:grid;grid-template-columns:var(--lw,270px) minmax(0,1fr);width:100%}
+#vSongs.active[data-library-only]{grid-template-columns:minmax(0,1fr)}#vSongs[data-library-only] .song,#vSongs[data-library-only] .vgrip{display:none}
 #vSongs.active[data-list="0"]{grid-template-columns:minmax(0,1fr)}#vSongs[data-list="0"] .slist{display:none}
 .slist{border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px;padding:12px;overflow:auto}
 #sInstall{display:flex;align-items:center;flex:none;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:2px}
@@ -1575,7 +1576,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst."></button>
         <div class="seg panes" role="group" aria-label="Panelen">
           <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)"><span data-ic="chords"></span></button>
-          <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen (alleen op dit apparaat)"><span data-ic="sidebar"></span></button>
+          <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen"><span data-ic="sidebar"></span></button>
           <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)"><span data-ic="page"></span></button>
         </div>
         <div class="song-tools">
