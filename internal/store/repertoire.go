@@ -14,7 +14,7 @@ import (
 )
 
 // Repertoire answers (DESIGN §10.12, UX §4y, docs/DISCOVERY.md §2 item 4,
-// Decision 2, docs/discovery/06 §2.4): a band sees what fraction of a song
+// Decision 2): a band sees what fraction of a song
 // list a candidate knows ("kent 9 van de 14"), never which songs.
 //
 //   - Opt-in per band (Bandinstellingen, a lid): "Overlap tonen bij

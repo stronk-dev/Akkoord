@@ -1,5 +1,5 @@
-// Browser test of Nu speelt, the expanded mini player (AUDIT "Player (16 Dec):
-// when playing back a song…"): a 60 s session with three songs and skips
+// Browser test of Nu speelt, the expanded mini player (16 Dec):
+// a 60 s session with three songs and skips
 // (talk between them, a cough inside the second). One chapter played from the
 // song's Opnames panel: Nu speelt's scrubber spans only that chapter, ±5/±15
 // clamp to it, the overview strip jumps to another chapter. The whole session:
@@ -8,7 +8,7 @@
 // own timeline. The player keys work anywhere but not while typing in the song
 // editor. On a phone: a bottom sheet, double-tap ±10 s. Collapsing and
 // expanding keeps playing across a navigation. The listening volume in Nu
-// speelt (AUDIT "Player volume (16 Dec)"): its control, ↑/↓ with the focus in
+// speelt (Player volume, 16 Dec): its control, ↑/↓ with the focus in
 // the panel (on the scrubber they still seek), the phone's pop-out button.
 // usage: node test/e2e/player.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';

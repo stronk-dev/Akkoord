@@ -9,7 +9,7 @@
 // cut, J/K/L; the rest in recedit.mjs), grab-to-pan when listening, the server's ffmpeg jobs (measured duration,
 // peaks, proxy, renders) when the server has ffmpeg, and resuming an upload
 // that was broken off. The listening volume on the recording's page, a take's
-// and the mini player (AUDIT "Player volume (16 Dec)").
+// and the mini player (Player volume, 16 Dec).
 // usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2> [screenshot dir] (or E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);

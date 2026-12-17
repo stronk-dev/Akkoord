@@ -1,5 +1,5 @@
-// Browser test of song versions (DESIGN §4b, AUDIT "Versions (16 Dec)" and
-// "Fork (16 Dec)"): two copies of Maybe in Time in the list get a merge
+// Browser test of song versions (DESIGN §4b, versions and forks,
+// 16 Dec): two copies of Maybe in Time in the list get a merge
 // suggestion; the preview counts what moves; the merge moves a take and a
 // thread and tags them; the switcher shows two versions; an old link opens its
 // version; Maak dit de bandversie changes what a setlist puts on stage (Podium,

@@ -4,7 +4,7 @@
 // legacy timing on the original, Meezingen (lines scroll with the karaoke
 // track; nothing of it for aanhang), and a stem group's mixer (mute/solo set
 // the gains, stems stay in sync, rate applies to all). The listening volume
-// (AUDIT "Player volume (16 Dec)", listen.ts): Muziek and Klik in the dock,
+// (Player volume, 16 Dec, listen.ts): Muziek and Klik in the dock,
 // 0–200 % through Web Audio (the master gain and what reaches the output),
 // mute, ↑/↓, double-click to 100 %, remembered after a reload, the stems
 // through their own GainNodes, the control in Meezingen.

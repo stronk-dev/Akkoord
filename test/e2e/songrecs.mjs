@@ -1,6 +1,5 @@
 // Browser test of a song's Opnames panel (the song bar's Opnames in Liedjes,
-// AUDIT "Liedjes (16 Dec): the sidebar that opens when you click on the
-// opnames…"): one song played at three sessions (two takes, a session shared
+// 16 Dec): one song played at three sessions (two takes, a session shared
 // whole, the uploader's own round), opened next to the song's sheet. Each line
 // has the date and part of the day (to the sessie) and its pills, newest first
 // with the reference and favourites on top; the buttons are aligned and inside

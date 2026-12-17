@@ -1,4 +1,4 @@
--- The trust layer for the social features (docs/SOCIAL.md, docs/social/04,
+-- The trust layer for the social features (docs/SOCIAL.md,
 -- DESIGN §10.5): contact requests, person blocks, reports (Melden) with a
 -- moderation queue and log, the invite chain, probation for new accounts and
 -- the "jonger dan 16" mark. The server decides every rule in one place

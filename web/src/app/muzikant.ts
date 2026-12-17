@@ -1,5 +1,5 @@
 import { viewSwitch } from './regionmap.ts';
-// The Muzikantkaart (DESIGN §6.6, docs/social/01 §2.4): one per account, off
+// The Muzikantkaart (DESIGN §6.6): one per account, off
 // by default, edited in Ik → Muzikantkaart (/ik/muzikantkaart). Others who
 // are signed in see it in social places (Scene → Muzikanten, and any
 // place that calls musicianCard). Initials of the chosen name, or with

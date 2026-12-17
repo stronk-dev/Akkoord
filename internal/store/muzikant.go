@@ -7,7 +7,7 @@ import (
 	"errors"
 )
 
-// The Muzikantkaart (docs/social/01 §2.4, DESIGN §6.6): one per account,
+// The Muzikantkaart (DESIGN §6.6): one per account,
 // off by default. Shown only to signed-in musicians. It shows initials of the
 // chosen name, or, when the person ticks "Foto tonen", the member picture of
 // the first band shown on the card (never an account-level picture), and

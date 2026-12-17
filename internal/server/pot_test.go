@@ -24,7 +24,7 @@ func balances(p store.Pot) map[int64]int64 {
 	return out
 }
 
-// The café gig of docs/social/06 Q1: €300 cash (Sanne has it), split
+// The café gig scenario: €300 cash (Sanne has it), split
 // equally among the four who played, minus a €40 room cost (Jan paid) and
 // Sanne's 80 km at €0.21. Then a verrekend, the CSV and the stale guard.
 func TestPotGigSplitAndExport(t *testing.T) {

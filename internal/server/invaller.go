@@ -13,7 +13,7 @@ import (
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11, UX
 // §4x, docs/DISCOVERY.md §2 items 3 and 7). The data rules (who is asked,
 // the limits, what is kept) are store/invaller.go; this file holds the
-// trust levels (docs/discovery/06 §3) and the routes. Lid and invaller only
+// trust levels (docs/DISCOVERY.md) and the routes. Lid and invaller only
 // (not on aanhangRoutes).
 //
 //	GET  /api/me/invaller                         my opt-in {optin, instruments, regions, hats, can}

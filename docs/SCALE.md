@@ -1,0 +1,222 @@
+# Akkoord at scale: storage, federation and plans
+
+How Akkoord behaves as the number of bands and the amount of media grow, where the bytes
+go, how servers could talk to each other, and how plans limit what a band may do. Read with
+DESIGN §6 (accounts, admin tooling), §9 (recordings), §9b (media), BANDS.md and
+SESSION_PHOTOS.md §8. Decisions are in §7.
+
+---
+
+## 0. Summary
+
+1. **Storage is the only thing that really grows.** Text (songs, revisions, messages,
+   planner) stays in megabytes per band. Recordings and video can add roughly 20 GB a year
+   (phone recordings) to a few hundred GB a year (recorder WAVs plus filmed nights) per
+   active band.
+2. **SQLite is not the bottleneck.** The limits that bite first are disk, media restore time,
+   ffmpeg CPU for video and CDN terms for video traffic.
+3. **Storage:** recording originals go through one storage interface with local, S3 and
+   private storage worker placement (DESIGN §9). Photos and videos are stored locally.
+4. **Federation is not needed to scale.** Data is already per band; a single server plus
+   object storage carries many bands. Server-to-server links are a social choice, and only
+   the F0 node identity is built (FEDERATION.md).
+5. **Plans are limits, not payments.** The admin assigns each band a plan with limits and
+   capabilities. Akkoord has no billing code.
+6. **The band export** is the piece every path needs: data portability, leaving a server,
+   and (once import exists) moving a band.
+
+---
+
+## 1. Growth stages: when is one server not enough?
+
+### 1.2 The limits, one by one
+
+**SQLite (database, not media).**
+- `internal/db/db.go` runs SQLite in WAL mode (`synchronous=NORMAL`, `busy_timeout=5000`):
+  readers and the single writer do not block each other. WAL does not work over a network
+  filesystem, so **the database stays on local disk**, even when media lives elsewhere.
+- The database holds text, metadata and small blobs (avatars, logos); audio and video never
+  go into it, so its size is not a concern.
+- A band app writes little: saves, chat, debounced settings, upload chunks and job state.
+  Keep transactions short and avoid paths that turn reads into writes.
+- What would force a change is not size but several processes needing to write. The answer
+  is sharding by band (TOPOLOGY §6), not Postgres, which would break the single-binary,
+  pure-Go, no-external-service shape.
+
+**Backup and restore.**
+- Litestream covers the database; restore takes minutes.
+- Media is backed up separately (rsync, or the configured storage placement). Nightly
+  incremental copies stay cheap, but a full restore of many terabytes takes hours to days.
+  Rule of thumb: **one disk plus rsync for a few TB; replicated storage above that.**
+
+**ffmpeg CPU.**
+- Audio work (probe, peaks, Opus proxy) runs far faster than real time.
+- Video encodes are expensive (about real time on a small server) and bunch up after
+  weekends. The persisted job queue runs audio before video with per-band fairness
+  (TOPOLOGY §4.2), so one band's long video does not delay everyone's audio.
+
+**Bandwidth and the CDN.**
+- Cloudflare's terms allow it to limit non-Enterprise zones that serve mostly video or other
+  large files through the proxy. Request bodies are capped at 100 MB on Free/Pro, which the
+  chunked upload handles.
+- A server that hosts many filming bands should serve media from the separate media origin
+  (`-media-url`, signed short-lived links, DESIGN §9b) that bypasses the CDN.
+
+### 1.3 Stages
+
+| Stage | Bands | What holds | What breaks first |
+|---|---|---|---|
+| **S0: one band and friends** | up to ~20 | One server, local disk or NAS, Litestream + rsync | Nothing; the disk fills slowly |
+| **S1: a small hosted service** | ~20–200 | One app server, SQLite | Single-disk media and restore time; video CDN terms; weekend encode backlog |
+| **S2: many bands** | ~200+ | One app server per shard of bands | Operator time and blast radius more than any machine |
+| **S3: other operators** | any | Each server is S0 or S1 | Cross-server features: spaces, directory, people in bands on two servers |
+
+Sharding one operator's bands (S2) and connecting independent servers (S3) both need
+cross-band features that work across nodes; TOPOLOGY §6 prepares the first.
+
+---
+
+## 2. Storage at scale
+
+### 2.1 One interface, three backends
+
+Recording originals and Partijen go through `internal/recstore`. A server default
+(`server_settings.recording_storage`) and per-band overrides (`recording_policies`: `local`,
+`local+s3`, `s3`, `s3+local`) decide placement; `recording_copies` tracks each object, its
+digest and verification. Targets:
+
+| Backend | Use | Notes |
+|---|---|---|
+| `local` | Default, self-hosters, a NAS mount | The database stays on local disk regardless. |
+| S3 | One operator-configured private bucket (`-s3-endpoint`, `-s3-bucket`, `-s3-region`) | Garage, Hetzner, B2, R2 and similar. Media is always served **through Akkoord** after the visibility check. |
+| Private storage worker | An operator-owned disk host (deploy/storage/README.md) | Worker initiates mutual TLS to a private listener; optional encryption at rest (TOPOLOGY §11, decision 7). |
+
+Derived files (proxies, peaks, renders) stay on local disk as a cache and are rebuilt when
+missing. Players stream the proxy, so remote storage is touched mainly on upload, original
+download, re-render and export. Photos and videos (`media/`) use local storage only.
+
+Rule 5: the code must keep working with `local` only. Any third-party storage is the
+operator's choice and must be named to the bands.
+
+### 2.4 Cold storage for archived nights
+
+Not built (decision in §7: no cold tier for now). The manual archive exists (migration 0027,
+`archived_nights`): archiving a night hides its takes from song timelines except reference
+and favourite takes, *Terughalen* undoes it, and nothing is deleted. If a cold tier is ever
+added, it is driven by that archive state with an app-level copy-verify-delete job (not
+bucket lifecycle rules), keeps the listening copy hot so the night still plays, and keeps
+the cold copy in the backup.
+
+---
+
+## 3. Federation
+
+Only the F0 core is built: an Ed25519 node key, RFC 9421 signatures and
+`/.well-known/akkoord` (`internal/fed`). Federation is off. FEDERATION.md and
+docs/federation/CONTRACT.md hold the plan and the implemented contract; TOPOLOGY §7 explains
+how the same primitives serve runners and cells.
+
+What may cross servers follows the hard rules: lyrics never (a remote server only receives
+scat rendered by the owning server), only published takes, streamed with a membership check
+on every request and never mirrored, and *Kopie nemen* of a song text only as an explicit
+transfer the owning band allowed.
+
+### 3.3 Protocol
+
+A small signed Akkoord-to-Akkoord protocol, not ActivityPub or Matrix: both copy private
+content onto every participating server.
+- **Server identity:** a domain plus an Ed25519 key published at `/.well-known/akkoord`,
+  with key rotation.
+- **Requests:** JSON over HTTPS, signed with RFC 9421 HTTP Message Signatures (stdlib
+  `crypto/ed25519`). Each carries the acting person as `{server, account-handle}`.
+- **A space lives on one server.** Other servers do not replicate it; they call it on behalf
+  of their members. The host checks that the calling server's band is in the space and
+  trusts a server only about its own users.
+- **Live:** the host pushes a content-free "changed" ping (`{space, path}`); member servers
+  fan it out to their tabs, which then fetch, as the live channel does today.
+
+### 3.4 Identity across servers
+
+- Passkeys are bound to one domain (RP ID), so the model is **one account per server**, with
+  a home server per person. For spaces, the home server acts for its members; no
+  cross-server login is needed.
+- A remote server's assertion never creates a member in a local band by itself; the band
+  still approves joins, so a malicious server can vouch only for its own accounts.
+- **Bands, not accounts, move:** export on server A, import on server B, a signed
+  "verhuisd naar B" tombstone on A that redirects old links. Recovery-phrase and password
+  hashes move with the accounts; passkeys must be enrolled again. Share codes (rule 6) are
+  self-contained and unaffected. Import is not built.
+
+---
+
+## 4. Charging money
+
+Akkoord does not charge money. There is no billing, payment provider or price in the code;
+plans are limits the server admin sets.
+
+### 4.3 What a plan needs in the data model
+
+Built (migrations 0031 and 0075, `internal/store/admin.go`, `capabilities.go`):
+- `plans(key, label, max_members, storage_mb, media_mb, may_invite, may_public, max_file_mb,
+  parts, video, alignment, live, rev)`. 0 means no limit; `parts` is `auto`, `request` or
+  `off`. `basis` is the default plan and cannot be deleted; a plan in use cannot be deleted.
+- Each band has one `workspaces.plan`, an allowlist flag (`allowed`) and per-band capability
+  overrides (`cap_overrides`). The `band_features` view resolves the effective capabilities
+  (Partijen, video, alignment, live) used by the server, the local runner and the capacity
+  planner.
+- Every plan or override change is an append-only `capability_revisions` row with a base
+  revision; a stale base is rejected.
+- **Effective limits come from one place** (`BandLimits`, `UploadQuota`, `MaxFile`) and are
+  checked at upload start (413 over quota), at the real size, at invite creation and at job
+  time. Plan limits and operator flags (`-media-band-quota`, `-media-max-file`) combine as
+  the smaller positive value. A failed read is an error, never an exemption.
+- **Band status** is one state with a reason: `active`, `grace` (works, the band is told) or
+  `readonly` (the whole band is read-only), with reason `admin` or `plan`. Only the admin
+  sets it. Nothing is deleted by any limit or status; reading, playing and export keep
+  working in a read-only band.
+
+### 4.4 Exports (needed whatever is chosen)
+
+Built: **Band → Exporteren** (`GET /api/band/export`, lid only) and **Mijn gegevens
+downloaden** (`GET /api/account/export`), both streamed as zip files without a temp file
+(`internal/server/export.go`). The band zip holds `index.json` (`format:
+"akkoord-band-export"`, `version: 1`), every song as plain text with all revisions, setlists,
+the planner and played log, the members list, recording originals shared with the band
+(never a private round), shared photo and video originals and the accepted Bandafspraken.
+DESIGN §6 lists the contents. Both are reads, so they work in a read-only band. The same
+format is meant as the **import** for moving a band (§3.4); import is not built.
+
+### 4.6 Rule 5 and payment
+
+Payment is not part of the product, and AGENTS.md rule 5 has no billing exception: the server
+calls no payment provider. Any future payment flow would need its own rule 5 decision and,
+as designed here, would be off unless the admin configures it, reached only by an explicit
+redirect, would send a provider only a random reference, plan, period and amount (never names,
+ids or band content), load no provider scripts on Akkoord pages, store no email or card data,
+and never limit a band because a provider is unreachable.
+
+Third-party object storage is covered by the operator-storage part of rule 5 (TOPOLOGY §11).
+
+---
+
+## 5. Path
+
+| Stage | Trigger | Built or to build |
+|---|---|---|
+| **Now** | — | Built: plans and capabilities as limits, per-band upload quotas, band and personal export, the recording storage interface with local, S3 and storage-worker placement, the persisted job queue with per-band fairness, F0 node identity, local cells (TOPOLOGY §6.3). |
+| **Next** | media beyond a few TB, a busy filming band, a weekend encode backlog | Media origin on (`-media-url`); band import and the *verhuisd* tombstone; remote runners (TOPOLOGY §4.3) after the rule 5 decision. |
+| **Later** | a scene wants its own server connected to ours, or one server becomes too heavy to operate | Server-to-server spaces and directory (§3.3) with a peer allowlist; cells (TOPOLOGY §6). |
+| **Not planned** | | ActivityPub or Matrix for private band data; Postgres. |
+
+---
+
+## 7. Decisions
+
+- **Audience:** our circle plus the bands it invites. Bands without a contact apply through
+  the admin-approved *Band aanvragen* (DESIGN §6.4).
+- **Plans:** limits and capabilities assigned by the admin; no payment flow is built.
+- **A band whose plan has run out** (status reason `plan`, set by the admin): after a grace
+  period the whole band becomes read-only until the admin lifts it. Nothing is deleted, and
+  export keeps working.
+- **Cold storage:** none for now. Everything stays on the main storage; add disk when needed.
+- **Still open:** connecting servers, to decide when a real case asks for it.

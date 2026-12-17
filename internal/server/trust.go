@@ -12,7 +12,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// The trust layer (DESIGN §10.5, docs/social/04): every social write asks
+// The trust layer (DESIGN §10.5): every social write asks
 // mayReach first. Person blocks hit the blocked person's whole account and
 // stay invisible to them; contact requests are the only way to reach a
 // stranger; reports (Melden) carry a snapshot the reporter chose and go to

@@ -104,7 +104,7 @@ func TestSplitKeysAndRest(t *testing.T) {
 	}
 }
 
-// The scenario of docs/social/06 Q1: after a café gig €300 comes in cash
+// The scenario: after a café gig €300 comes in cash
 // (Sanne has it), a room cost of €40 (Jan paid), Sanne drove 80 km at
 // €0.21; four played. Then Sanne pays Jan out.
 func TestLedgerGig(t *testing.T) {

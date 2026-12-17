@@ -1,4 +1,4 @@
-// Browser test of the trust layer (docs/DESIGN.md §10.5, docs/social/04):
+// Browser test of the trust layer (docs/DESIGN.md §10.5):
 // contact requests (a new account is refused; beheer lifts the probation in
 // /beheer; a request is accepted ("Met onze bands" in the chooser) into a shared space, another ignored, a third
 // blocked, none of which the sender can tell apart); a new account cannot post

@@ -1,5 +1,5 @@
 -- Repertoire answers: "kent 9 van de 14" (DESIGN §10.12, docs/DISCOVERY.md
--- §2 item 4, Decision 2, docs/discovery/06 §2.4).
+-- §2 item 4, Decision 2).
 --
 -- workspaces.repertoire: Bandinstellingen → "Repertoire-overlap tonen bij
 -- invallers en het prikbord", off by default, a lid switches it. On: the

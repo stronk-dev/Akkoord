@@ -15,7 +15,7 @@ import (
 
 // The prikbord (DESIGN §10.9, UX §4v, docs/DISCOVERY.md §2.1–2.2): Overleg →
 // Scene → Prikbord. The data rules are store/prikbord.go; this file holds the
-// trust levels (docs/discovery/06 §3) and the routes. Lid and invaller only
+// trust levels (docs/DISCOVERY.md) and the routes. Lid and invaller only
 // (not on aanhangRoutes: the tier gate refuses aanhang and wacht).
 //
 //	GET    /api/prikbord?kind=&commitment=&instrument=&region=&genre=   {posts, can, lists}

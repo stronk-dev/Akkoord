@@ -1,4 +1,4 @@
-// Browser test of the gig-band gaps (AUDIT "Gig-band gaps (16 Dec)"):
+// Browser test of the gig-band gaps (Gig-band gaps, 16 Dec):
 // Verhuizen naar Akkoord (a zip with three songs and a duplicate, a PDF typed
 // over), the draaiboek with computed set times and print, the stage pack (set
 // clock, volgende card, Podiumlicht, a pedal key mapped to next song, the
