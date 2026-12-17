@@ -5,7 +5,8 @@
 // Tracks of other artists stay inside the band, like lyrics: the server only
 // lists what the viewer may hear.
 
-import { api, app, full, owner } from './core.ts';
+import type { PracticeTake } from '../music/practicetake.ts';
+import { api, app, full } from './core.ts';
 
 export type TrackKind = 'home' | 'original' | 'backing' | 'karaoke' | 'stem';
 export interface Track {
@@ -32,16 +33,13 @@ export function flatten(j: any): Track[] {
   return rows.map(toTrack).filter((t): t is Track => !!t);
 }
 
-const cache = new Map<string, { at: number; p: Promise<Track[]> }>();
-/** The song's tracks this member may hear ([] signed out, or before the server knows tracks). */
-export function songTracks(song: number, fresh = false): Promise<Track[]> {
-  if (!app.me || !song) return Promise.resolve([]);
-  const key = owner() + '.' + song;
-  const c = cache.get(key);
-  if (c && !fresh && Date.now() - c.at < 30000) return c.p;
-  const p = api('GET', `/api/songs/${song}/tracks`, undefined, true).then(r => (r.ok ? flatten(r.j) : [])).catch(() => []);
-  cache.set(key, { at: Date.now(), p });
-  return p;
+/** Always re-check the member's current access before opening a private
+ * source. A connection error is not proof of withdrawal. */
+export async function songTracks(song: number) {
+  if (!app.me || !full() || !song) return null;
+  const r = await api<{ tracks: unknown; takes: PracticeTake[] }>('GET', `/api/songs/${song}/tracks?practice=1`, undefined, true);
+  if (!r.ok && ![401, 403, 404].includes(r.status)) return null;
+  return { tracks: flatten(r.ok ? r.j.tracks ?? r.j : null), takes: r.ok ? r.j.takes ?? [] : [] };
 }
 
 /** A play-along source: a single track, or a stem group (several tracks played together). */
