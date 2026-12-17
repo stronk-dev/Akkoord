@@ -47,6 +47,14 @@ export const NP_KEYS: [string, string][] = [
 let open = false, help = false;
 let full: ReturnType<typeof fullscreen> | null = null;
 let contextKey = '';
+// The waveform node is replaced on a player state event (including pause).
+// Keep touch gestures for the lifetime of the displayed chapter instead.
+let taps: { at: number; side: number; acc: number; from: number; item: ReturnType<typeof P.playing> } | null = null;
+let single = 0;
+function resetTaps() {
+  clearTimeout(single);
+  taps = null;
+}
 let el: HTMLElement, wave: HTMLElement, cv: HTMLCanvasElement, bub: HTMLElement;
 let drag: { v: number; host: 'wave' | 'mini'; from?: number } | null = null;
 let bubT = 0;
@@ -122,7 +130,7 @@ export function mountAlong(panel: HTMLElement, folded: boolean) {
   sizeWatch.disconnect(); sizeWatch.observe(wave);
   bindWave();
   el.scrollTop = 0;
-  contextKey = ''; waveKey = '';
+  resetTaps(); contextKey = ''; waveKey = '';
 }
 
 function drawAlong(r: P.PRec) {
@@ -160,13 +168,13 @@ function draw() {
   if (r && P.following() && el.classList.contains('np-along')) { drawAlong(r); return }
   el.inert = false;
   el.classList.remove('np-along', 'np-folded');
-  if (!r || !wanted()) { closeFull(); el.hidden = true; document.body.classList.remove('np-open'); syncMiniBtn(); return }
+  if (!r || !wanted()) { resetTaps(); closeFull(); el.hidden = true; document.body.classList.remove('np-open'); syncMiniBtn(); return }
   el.classList.toggle('np-preview', !!P.currentPreview());
   el.hidden = false; document.body.classList.add('np-open');
   if (!drag) { clearTimeout(bubT); bub.hidden = true }
   const l = P.line(), kind = P.ctxKind(), d = describe(r, l), q = P.queueState(), inQ = q.at >= 0 && q.items.length > 1;
   const key = `${r.id}:${l.lo}:${l.hi}:${q.at}`;
-  if (contextKey !== key) { abA = null; drag = null; contextKey = key }
+  if (contextKey !== key) { resetTaps(); abA = null; drag = null; contextKey = key }
   const ov = kind === 'chapter' && r.chapters.length > 1 && P.duration() > 0;
   const loop = P.currentLoop(), sp = P.playSpeed();
   const speeds = SPEEDS.includes(sp) ? SPEEDS : [...SPEEDS, sp].sort((a, b) => a - b);
@@ -320,13 +328,13 @@ const hideBubble = (ms = 0) => { clearTimeout(bubT); bubT = window.setTimeout(()
 
 /** Drag to scrub on a bar (the waveform or the mini player's bar): a time bubble while dragging, the audio follows on release. */
 function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
-  let taps: { at: number; side: number; acc: number; from: number } | null = null, single = 0;
   host.onpointerdown = e => {
     if (e.button > 0) return;
     e.preventDefault();
     const box = host.getBoundingClientRect(), l = P.line(), x0 = e.clientX, touch = e.pointerType !== 'mouse';
     const vAt = (cx: number) => Math.max(0, Math.min(1, (cx - box.left) / box.width)) * l.length;
     const select = full && kind === 'wave';
+    if (!touch || select || kind === 'mini') resetTaps();
     const start = vAt(x0);
     let moved = false;
     host.setPointerCapture?.(e.pointerId);
@@ -339,12 +347,13 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
     if (!touch) show(e.clientX);
     host.onpointermove = m => {
       if (Math.abs(m.clientX - x0) > 6) moved = true;
+      if (moved) resetTaps();
       if (moved || !touch) show(m.clientX);
     };
     host.onpointerup = host.onpointercancel = u => {
       host.onpointermove = host.onpointerup = host.onpointercancel = null;
       if (u.type === 'pointercancel') { drag = null; hideBubble(); tick(); return }
-      if (!select && touch && !moved && kind === 'wave') { drag = null; tap(u.clientX, box, vAt(u.clientX)); return }
+      if (!select && touch && !moved && kind === 'wave') { drag = null; tap(u.clientX, box, vAt(u.clientX), u.timeStamp); return }
       const v = drag?.v ?? vAt(u.clientX);
       drag = null; hideBubble(500);
       const range = select && moved && rangeIn(l, toR(l, start), toR(l, v));
@@ -355,9 +364,9 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
   };
   // Double-tap (touch): left half −10 s, right half +10 s; more taps add up. A single tap seeks there
   // (after a moment; a second tap counts from where the first one found the player).
-  function tap(cx: number, box: DOMRect, v: number) {
-    const now = performance.now(), side = cx < box.left + box.width / 2 ? -1 : 1;
-    if (taps && now - taps.at < 500 && taps.side === side) {
+  function tap(cx: number, box: DOMRect, v: number, now: number) {
+    const item = P.playing(), side = cx < box.left + box.width / 2 ? -1 : 1;
+    if (taps && taps.item === item && now - taps.at < 500 && taps.side === side) {
       clearTimeout(single);
       taps = { ...taps, at: now, acc: taps.acc + 10 };
       const l = P.line();
@@ -366,11 +375,10 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
       hideBubble(800); tick();
       return;
     }
-    taps = { at: now, side, acc: 0, from: P.pos() };
+    taps = { at: now, side, acc: 0, from: P.pos(), item };
     clearTimeout(single);
-    const item = P.playing();
     single = window.setTimeout(() => {
-      if (item === P.playing() && host.isConnected) { P.seekLine(v); tick() }
+      if (item === P.playing() && open && wave?.isConnected && !full) { P.seekLine(v); tick() }
     }, 300);
   }
   host.onkeydown = e => {
@@ -415,7 +423,7 @@ export function expand() {
 }
 export function collapse() {
   const had = el.contains(document.activeElement);
-  open = false; help = false; abA = null; draw();
+  resetTaps(); open = false; help = false; abA = null; draw();
   if (had) document.querySelector<HTMLElement>('#recMini [data-m=expand]')?.focus({ preventScroll: true });
 }
 
