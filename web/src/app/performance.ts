@@ -9,7 +9,7 @@ import { performanceSpans, performanceLines, validBlocks, moveBlock, ms, type Bl
 interface Host {
   current:Alignment; path:string; title:string; song:Song; duration:number;
   available:{name:string;blocks:Block[]}[]; initial:Block[]; copy:boolean; changed:boolean;
-  recording?:number; toRaw(t:number):number;
+  recording?:number; automaticReason?:'plan'|'server'; toRaw(t:number):number;
   time():number; playing():boolean; toggle():void; seek(t:number):void;
   saved(a:Alignment):void; valid():boolean;
 }
@@ -98,6 +98,7 @@ export function editTiming(h:Host){
     <div class="te-notice small" hidden></div>
     <div class="te-row">${btn('undo','Ongedaan')}${btn('preview','Bekijk met blad')}</div>
     <div class="te-options">
+    ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">Automatisch uitlijnen staat uit ${h.automaticReason==='plan'?'voor deze band':'op deze server'}. Je kunt zelf de tijden instellen.</p>`:''}
     ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal','Voorstel bekijken')}<span class="small">${h.current.proposal.vocal?'Zang':'Mix'} · nog nalopen</span></p>`:''}
     ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>Begin vanaf…</summary><p class="small">Neem de indeling over. Verschuif alle tijden evenveel, in seconden.</p><div class="te-row">
       <select aria-label="Bron om te kopiëren">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
