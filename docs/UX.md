@@ -239,14 +239,18 @@ and also browsable on its own.
 - **Liedje zoeken** opens the importer for a new song. *Zelf schrijven*
   starts a blank chart. *Importeren* accepts pasted text or a file. The
   separate filter below these buttons searches the existing repertoire.
-  From an open chart,
-  *Meer → Liedtekst zoeken* fills the search fields with its title and artist.
-  Signed-in members explicitly submit the LRCLIB search, choose a recording by
-  duration and album, and check the editable preview before saving. A chord-only
+  From an open chart, *Voorbereiden → Aanvullen* fills in title and artist.
+  Opening the panel makes no provider request. *Opnames zoeken* combines
+  recording metadata and, when artist and title are present, browser-side
+  LRCLIB results. Compare album, timing and duration, expand other versions
+  or paste a Spotify track or YouTube link. A chosen recording can provide
+  a cover preview. Tick only the links you want to keep. The links-only
+  option leaves the existing text intact. Meespelen uses the same lookup
+  without lyrics and lets you confirm the link before playback. A chord-only
   chart can receive the words as a new revision. If it already contains words,
   the preview defaults to a separate song. Choose *Zangtekst opnieuw indelen*
   to replace the vocals in the selected sections. Instrumentals have no text to fetch.
-  *Alleen akkoorden* searches the local catalog. Other artists appear separately
+  *Alleen lokaal* searches the server’s enabled indexes and bundled charts. Other artists appear separately
   and require a deliberate choice. Check the source, duration and destination
   band before saving. *Andere bron* returns to the choices. If the catalog is
   missing, the title is unknown or the request fails, *Zelf schema invullen*
@@ -985,7 +989,10 @@ match. A− and A+ select the stage size here and the print size in Papier.
 The stage measures one to three columns and reserves space for the controls.
 A row may wrap at word boundaries with its chord anchors. A tab staff has a
 single scale across all strings. Tall sections continue between complete
-rows, with the original occurrence and ink keys. The first screen can place
+rows, with the original occurrence and ink keys. The column balancer may
+also divide a repeating verse at its musical midpoint or central stanza
+break within one screen, when this avoids a large gap. Only the first
+part carries the timestamp and section grips. The first screen can place
 a row of grips beside the title. Scrollen uses one continuous sheet.
 
 **Papier** previews the same A4 or Letter sheets used for printing. Pagina

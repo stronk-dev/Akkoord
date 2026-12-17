@@ -21,19 +21,20 @@ A checked item has a passing test or a recorded manual check. The goal is a play
 - [x] Flag misplaced and estimated chord positions with jump-to-edit controls.
 - [x] Identify repeated progressions, offer playback at each occurrence and preserve all changes in audio-only drafts.
 
-No paid services, keys, automatic lookups or third-party audio processing. Only the signed-in LRCLIB workflow uses an external service. Evaluate extra providers only if the local workflow leaves a specific gap.
+File import, paste and local audio analysis work without an external service. Signed-in members can explicitly request [recording discovery](CATALOGUE.md). LRCLIB search uses the browser. The optional server catalogue remains reachable only while connected to Akkoord. No audio goes to an external provider.
 
 ## Where the suggestions come from
 
 | Entry point | Source | Draft |
 | --- | --- | --- |
-| Liedje zoeken → Tekst + akkoorden zoeken | Local chord index and explicit LRCLIB search | An editable draft with matching chords and lyrics, with the original text still selectable |
-| Alleen akkoorden | Local catalog by title and artist | One selected instrumental chord chart, including selectable covers |
+| Liedje zoeken → Opnames zoeken | Recording metadata, local chord index and explicit LRCLIB search | An editable draft with matching chords and lyrics, with the original text still selectable |
+| Alleen lokaal | Server indexes and bundled charts | A recording, chord chart or separately credited untimed progression |
+| Aanvullen | Missing recording links, timing and chart suggestions | Preview a new revision or start a separate song. Tick the links to include. |
 | Zelf een akkoordschema herhalen | One progression and an optional chorus | One, two or four changes per lyric line |
-| Blad zonder tekst maken | Typed title and optional artist, no request | An editable instrumental sheet |
+| Zelf een schema maken | Typed title and optional artist, no request | An editable instrumental sheet |
 | Audio → akkoorden or a recording attached in the preview | Local audio analysis in the browser | Chord changes, repeated patterns, tempo and key estimates |
 | Tekst | Local file or pasted text | Akkoord, ChordPro, LRC, LRCLIB JSON or plain text |
-| Meespelen | Local audio or a link to YouTube or Spotify | Local playback follows the file. External playback uses a manual clock. |
+| Meespelen | Local audio or a link to YouTube or Spotify | Local playback follows the file. External playback uses the embedded player when available, with a manual clock as fallback. |
 
 An instrumental search hit opens a draft using the metadata already returned. No lyric request is made. Select a local recording to make a separate chord proposal. Without vocals, the audio duration takes precedence over catalog timing. For a matching existing chart without duration, the user can apply only the duration as a revision. The audio proposal always starts a new sheet.
 

@@ -2,6 +2,14 @@
 
 The catalogue is disabled on a fresh install. A signed-in musician can search an enabled index without making a provider request. The index lives on the Akkoord host, so the browser still needs a connection to that host. Searches never enqueue a refresh. The local index contains neither lyrics nor audio.
 
+## Finding a recording
+
+**Liedjes → Liedje zoeken** starts a sheet. **Voorbereiden → Aanvullen** works from the open song. **Meespelen → YouTube of Spotify…** searches for a playable link without a lyrics search. Opening these views does not contact a provider. **Alleen lokaal** queries Akkoord alone. File import, manual editing and on-device analysis remain independent.
+
+**Opnames zoeken** asks the server for recording candidates. It uses exact local matches first, then iTunes and MusicBrainz when needed. The browser independently searches LRCLIB by artist and title for lyrics. Selecting a result can request further metadata, links and a small Cover Art Archive preview. An accepted cover is stored as a URL. An untimed chord sequence becomes an editable Schema section with source credit. Inspect it alongside a timed proposal when available. It does not infer a vocal alignment. No implicit downloads or automatic song changes follow a search.
+
+The admin can configure a Spotify client ID and secret, enable Deezer or configure a YouTube Data API key. Spotify and Deezer require the non-commercial declaration. A pasted YouTube video can use oEmbed without a key. The server returns only the presence of credentials. Keys are stored in the application database, so protect that file and its backups. The YouTube search counter is a local limit of 100 attempts per Pacific day. Other clients on the same project can reduce actual availability. Logs and audit entries exclude keys and query text.
+
 ## Operator controls
 
 Open **Beheer → Server → Lokale muziekcatalogus**. Select the datasets, the MusicBrainz scope and the cadence. Saving enables the scheduler and can start the first download immediately. Clearing a dataset removes it from search and stops its refresh. The settings use a revision check and are audited. **Nu bijwerken** requests an early check. **Status vernieuwen** reads progress and the last installed row count, download bytes and index size. Before the first download, the displayed transfer size is an estimate.
