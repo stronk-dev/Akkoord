@@ -6,6 +6,14 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Beheer distinguishes media storage, video processing and worker availability.
+  Basis keeps its full set of permissions by default. Existing exceptions and
+  automatic processing rules stay in place. No migration is needed.
+- Admin log filters accept `bandName` and `accountName` alongside exact IDs.
+  Member links filter accounts by ID. The overview groups disk warnings by filesystem.
+- Catch-up omits members' own actions while retaining other members' updates
+  to the same recording. Stored pitch steps and revision history are unchanged.
+
 - Live song destinations accept `podium` and carry reader position across sheet and stage. Reload participating tabs together for consistent reader behavior.
 - `POST /api/songs` accepts optional `if_new` for explicit live imports. A matching band chart returns 409 with `existing`. No migration.
 

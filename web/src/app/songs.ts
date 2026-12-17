@@ -29,6 +29,7 @@ import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, add
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
+import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
 import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
@@ -441,7 +442,6 @@ export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq =
 
 function drawHead() {
   const t = song.title || 'Naamloos';
-  $('vSongs').dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v : '');
   $('sTitle').textContent = t;
   const gig=sheetGig();
   $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(song).sub].filter(Boolean).join(' · ');
@@ -466,7 +466,7 @@ function drawHead() {
   talkSong(info?.id ?? null);
   void recSong(info?.id ?? null, info ? {
     version: cur?.kind === 'band' ? cur.v : undefined,
-    key: song.meta.key, semis: mine.semis, links,
+    key: song.meta.key, semis: trying ? 0 : (gig?.transpose ?? 0) + mine.semis, links,
   } : undefined);
   drawPanes();
   drawVersions();
@@ -702,7 +702,13 @@ async function flush() {
   return true;
 }
 function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
-function showSong(on: boolean) { $('vSongs').classList.toggle('has-song', on) }
+function showSong(on: boolean) {
+  const view = $('vSongs');
+  if (on) view.dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v ?? 0 : '');
+  if (!on && view.matches('.active.has-song')) leaveSheet();
+  view.classList.toggle('has-song', on);
+  if (on) restoreSheet();
+}
 
 export async function openBand(id: number, push = true, v?: number, following?:()=>boolean) {
   const seq = ++opening, who = owner();

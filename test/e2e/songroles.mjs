@@ -15,7 +15,8 @@ const shots=async (p,name)=>{
       if(!d)return false;
       const r=d.getBoundingClientRect(),close=d.querySelector('[data-close]')?.getBoundingClientRect();
       return r.left>=-1&&r.right<=innerWidth+1&&d.scrollWidth<=d.clientWidth+1&&(!close||close.top>=0&&close.bottom<innerHeight)`),name+' fits '+w);
-    if(process.env.ROLE_SHOTS)await p.shot(process.env.ROLE_SHOTS+'/'+name+'-'+w+'.png');
+    const dir=process.env.ROLE_SHOTS||process.env.E2E_SHOTS;
+    if(dir)await p.shot(dir+'/roles-'+name+'-'+w+'.png');
   }
 };
 try{
@@ -32,6 +33,17 @@ try{
   await call(b,'PUT','/api/planner/availability',{day:'2030-07-12',part:'avond',answer:'kan'});
   await a.go('/liedjes/'+song);
   check(await text(a,'#sMineParts','Jij speelt'),'sheet names my own parts');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await a.size(w,h);
+    await sleep(180);
+    if(w===390)await a.click('#sActions');
+    check(await a.ev(`const bar=document.querySelector('.sbar'), sub=document.querySelector('.ssub');
+      return bar.scrollWidth<=bar.clientWidth+1&&sRoles.offsetWidth&&sTogether.contains(sPractice)&&sPrepare.contains(sRecBtn)&&sPrepare.contains(pEdit)
+        && (innerWidth>700||sub.scrollWidth<=sub.clientWidth+1)`),'song toolbar fits and groups shortcuts at '+w);
+    if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/song-tools-'+w+'.png');
+    if(w===390)await a.click('#sActions');
+  }
+  await a.size(1440,900);
   await a.click('#sTogether #sRoles');
   check(await text(a,path+'[data-part="0"]','Anna')&&await text(a,path+'[data-part="1"]','Pim'),'usual players visible on song without extra setup');
   const before=(await call(b,'GET',roles)).j;
