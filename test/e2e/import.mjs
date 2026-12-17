@@ -302,6 +302,9 @@ try {
       await a.ev(`document.getElementById('songImport').scrollTop=0;await new Promise(r=>setTimeout(r,140))`);
       check(await a.ev(`const d=document.querySelector('#songImport'),x=document.getElementById('imClose').getBoundingClientRect();
         return d.scrollWidth<=d.clientWidth+1&&x.top>=0&&x.bottom<=innerHeight`),name+' fits '+w);
+      if(name==='find-preview')check(await a.ev(`const b=document.getElementById('imSave').getBoundingClientRect();
+        return b.height>0 && b.bottom<=innerHeight && document.querySelector('#imBody').hidden &&
+          document.querySelector('#imExtra').hidden`),'source-only confirmation stays in view at '+w);
       if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
     }
   };

@@ -169,6 +169,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const sheetHost=textareaHost(output,()=>guessed);
   const refreshReview=()=>{
     clearTimeout(reviewTimer);
+    const linksOnly=mode.value==='supplement';
+    el('Changes').hidden=linksOnly;
+    if(linksOnly){el('Sheet').hidden=true;return}
     drawImportSheet(el('Sheet'),sheetHost);
     const next = parseSong(output.value);
     const order = arranged(next).map(s => s.name || 'Zonder naam');
@@ -419,7 +422,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         if (timingOnly && current?.meta['word times'] && !hasWords)
           el('Hint').textContent+=' Bij de nieuwe regeltijden vervallen de oude woordtijden.';
         times.hidden=!timingOnly;
-        output.hidden=el('BodyLabel').hidden=timingOnly;
+        output.hidden=el('BodyLabel').hidden=timingOnly || mode.value==='supplement';
         output.readOnly=timingOnly || durationOnly;
         el('Tools').hidden=timingOnly || durationOnly;
         if (data.metadataOnly) el('Hint').textContent=durationOnly
@@ -441,6 +444,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         } else if (mode.value==='loop') el('Hint').textContent='Eigen schema · controleer de wissels en pas het blad hieronder aan.';
         else if (mode.value==='new' && proposals.size) el('Hint').textContent+=' Kies bij Opslaan als een voorstel met akkoorden.';
         if(mode.value==='supplement'){
+          el('Stats').textContent='Links voor '+current!.title;
           el('Hint').textContent='Kies hierboven de links die je wilt bewaren. Je blad blijft verder gelijk.';
           save.disabled=!el('Choices').querySelector(':checked');
           output.readOnly=true;el('Tools').hidden=true;
@@ -451,10 +455,10 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) stopPreview(player);
         if (estimated) el('Hint').textContent='Akkoorden, toonsoort en tempo zijn schattingen. Zet de cursor in een sectie en luister mee.';
-        el('Extra').hidden=merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
+        el('Extra').hidden=mode.value==='supplement' || merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
           (!data.metadataOnly && !data.cues.length) || data.cues.some(c=>c.at===undefined);
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
-        save.textContent = updates() ? 'Nieuwe versie bewaren' : opts.saveLabel??'Nieuw liedje bewaren';
+        save.textContent = mode.value==='supplement' ? 'Gekozen links bewaren' : updates() ? 'Nieuwe versie bewaren' : opts.saveLabel??'Nieuw liedje bewaren';
         output.scrollTop = 0;
         refreshReview();
       };
