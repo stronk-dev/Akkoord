@@ -45,7 +45,7 @@ Bands and plans:
             [-video true|false] [-alignment true|false] [-live true|false] [-rev N]
   band -id N [-parts auto|request|off|inherit] [-video true|false|inherit]
              [-alignment true|false|inherit] [-live true|false|inherit] [-rev N]
-  plan-delete -key KEY
+  plan-delete -key KEY [-rev N]
 Band aanvragen:
   requests                      the queue
   approve -id N
@@ -369,6 +369,9 @@ func admin(args []string) error {
 		}
 		return st.SavePlanAt(ctx, a, p, rev)
 	case "plan-delete":
+		if provided["rev"] {
+			return st.DeletePlanAt(ctx, a, *key, rev)
+		}
 		return st.DeletePlan(ctx, a, *key)
 	case "requests":
 		rs, err := st.RequestQueue(ctx)

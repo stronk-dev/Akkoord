@@ -539,17 +539,34 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 
 // DeletePlan removes a plan no band uses (basis stays).
 func (s *Store) DeletePlan(ctx context.Context, a Actor, key string) error {
+	return s.DeletePlanAt(ctx, a, key, nil)
+}
+
+func (s *Store) DeletePlanAt(ctx context.Context, a Actor, key string, base *int64) error {
 	if key == "basis" {
 		return ErrPlanInUse
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var n int
-		tx.QueryRowContext(ctx, `SELECT count(*) FROM workspaces WHERE plan = ?`, key).Scan(&n)
-		if n > 0 {
-			return ErrPlanInUse
-		}
-		if err := affected(tx.ExecContext(ctx, `DELETE FROM plans WHERE key = ?`, key)); err != nil {
+		var rev int64
+		err := tx.QueryRowContext(ctx, `DELETE FROM plans WHERE key=?1 AND NOT EXISTS(SELECT 1 FROM workspaces WHERE plan=?1) RETURNING rev`, key).Scan(&rev)
+		if errors.Is(err, sql.ErrNoRows) {
+			var inUse bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspaces WHERE plan=?)", key).Scan(&inUse); err != nil {
+				return err
+			}
+			if inUse {
+				return ErrPlanInUse
+			}
 			return ErrPlan
+		}
+		if err != nil {
+			return err
+		}
+		if base != nil && rev != *base {
+			return ErrStale
+		}
+		if _, err := capabilityRevision(ctx, tx, key, 0, rev, map[string]bool{"deleted": true}); err != nil {
+			return err
 		}
 		return s.logTx(ctx, tx, a, "plan_delete", key, "")
 	})

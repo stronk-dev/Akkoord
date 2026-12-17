@@ -372,7 +372,16 @@ func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminPlanDelete(w http.ResponseWriter, r *http.Request) {
-	s.done(w, s.st.DeletePlan(r.Context(), s.actor(r), r.PathValue("key")))
+	var base *int64
+	if r.URL.Query().Has("rev") {
+		n, err := strconv.ParseInt(r.URL.Query().Get("rev"), 10, 64)
+		if err != nil || n < 1 {
+			writeErr(w, 400, "bad base")
+			return
+		}
+		base = &n
+	}
+	s.done(w, s.st.DeletePlanAt(r.Context(), s.actor(r), r.PathValue("key"), base))
 }
 
 func (s *server) adminAccounts(w http.ResponseWriter, r *http.Request) {
