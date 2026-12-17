@@ -374,8 +374,10 @@ function bind() {
       case 'fillall': if (fillSugg) { for (const f of fillSugg) c.items.push({ song: f.id }); fillSugg = null; await loadDocs(c.items.flatMap(x => x.song ? [x.song] : [])); queueSave(); drawMain() } break;
       case 'fillx': fillSugg = null; drawMain(); break;
       case 'listen': {
-        const ids = c.items.map(it => it.song).filter((x): x is number => !!x);
-        const r = await listenSongs(ids);
+        // One entry per performance, including repeated songs in different keys.
+        // Capo changes the fingering only.
+        const entries = c.items.filter(it => !!it.song);
+        const r = await listenSongs(entries.map(it => it.song!), entries.map(it => it.transpose ?? 0));
         toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.fallback ? ` (${r.fallback} zonder referentie: de nieuwste take)` : ''}${r.missing ? `; ${r.missing} ${r.missing === 1 ? 'liedje heeft' : 'liedjes hebben'} nog geen opname (een YouTube- of Spotify-link speel je in het liedje zelf, met Meespelen)` : ''}.` : 'Nog geen opnames van deze liedjes. Een YouTube- of Spotify-link speel je in het liedje zelf, met Meespelen.', 7000, r.n ? 'nod' : undefined);
         break;
       }

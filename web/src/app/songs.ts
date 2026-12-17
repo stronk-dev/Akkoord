@@ -1736,7 +1736,7 @@ const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'l
 function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
-  const st = !$('stage').hidden ? viewSemis : 0; // the stage's own transpose: the audio is not shifted (Meespelen says so)
+  const st = !$('stage').hidden ? viewSemis : 0; // stage shift, separate from personal chord shapes and capo
   if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.transpose + st };
   return { key: songKeyOpen(), body: text(), editable: !viewing, version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: st };
 }

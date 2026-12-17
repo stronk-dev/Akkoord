@@ -575,3 +575,15 @@ internal/store/songroles.go              catchup
 internal/store/recordings.go             catchup
 web/src/app/songroles.ts                 catchup
 internal/store/planner.go                catchup
+
+# Shared tuning and personal key. The same sine on the normal and no-ffmpeg server.
+test/e2e/pitch.mjs              pitch pitchnofx
+web/src/app/pitch*.ts           pitch pitchnofx
+web/src/music/pitch*.ts         pitch pitchnofx
+web/src/app/speed.ts            embed tracksplay
+web/src/app/listen.ts           pitch pitchnofx
+web/src/app/recplayer.ts        pitch pitchnofx
+web/src/app/setlists.ts         pitch pitchnofx
+web/src/app/recordings.ts       pitch pitchnofx
+internal/server/tuning*.go      pitch pitchnofx
+internal/store/tuning.go        pitch pitchnofx

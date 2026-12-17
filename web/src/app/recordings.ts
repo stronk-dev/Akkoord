@@ -1930,16 +1930,18 @@ export async function songReference(songId: number): Promise<{ rec: Rec; chapter
 export const playerRec = (r: Rec) => toP(r);
 
 /** "Luisteren" on a setlist: each song's reference take (else its newest) in order, in the mini player. Returns how many play. */
-export async function listenSongs(songIds: number[]): Promise<{ n: number; missing: number; fallback: number }> {
+export async function listenSongs(songIds: number[], transpositions: number[] = []): Promise<{ n: number; missing: number; fallback: number }> {
   listAt = 0;
   const found = await Promise.all(songIds.map(songReference));
   const items: P.QItem[] = [];
-  for (const f of found) {
+  for (const [i, f] of found.entries()) {
     if (!f) continue;
     const g = await api<Rec>('GET', `/api/recordings/${f.rec.id}`, undefined, true);
     const r = g.ok ? g.j : f.rec;
-    const via = f.reference ? 'Referentie-take van de band' : 'Nieuwste take van de band';
-    items.push(r.take ? { ...toP(r), via } : { ...toP(r), qs: f.chapter.start, qe: f.chapter.end, via });
+    const gig = transpositions[i] ?? 0;
+    const via = (f.reference ? 'Referentie-take van de band' : 'Nieuwste take van de band') +
+      (gig ? ` · Optreden ${gig > 0 ? '+' : ''}${gig}` : '');
+    items.push(r.take ? { ...toP(r), via, gig } : { ...toP(r), qs: f.chapter.start, qe: f.chapter.end, via, gig });
   }
   if (items.length) P.playQueue(items);
   return { n: items.length, missing: found.filter(f => !f).length, fallback: found.filter(f => f && !f.reference).length };
