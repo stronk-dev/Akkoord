@@ -184,6 +184,10 @@ try {
   await B.send('Page.bringToFront');
   await B.go('/band/leden');
   await B.until(`return !!document.querySelector('#approvals [data-tapprove]')`);
+  // Only test restricted traffic up to the approval. From that moment on,
+  // Groupie is allowed to warm the song cache, even on an idle tab.
+  lk = await leak(G);
+  check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang awaiting approval: no lyric in markup, responses or storage', lk);
   await B.click('#approvals [data-tapprove]');
   let gt; for (let i = 0; i < 30 && gt !== 'invaller'; i++) { gt = await tierOf(G); if (gt !== 'invaller') await sleep(200) }
   check(gt === 'invaller', 'change tier: approved, Groupie is invaller', gt);
@@ -244,6 +248,9 @@ try {
   await B.size(1280, 860);
 
   // ---- phone ----
+  // Vera is the restricted account now. Start a fresh trace after the
+  // downgrade so it cannot include her earlier, authorised song response.
+  await V.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
   await V.size(390, 844);
   await V.go('/agenda');
   const phone = await V.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none');const rail=document.querySelector('nav.rail').getBoundingClientRect();
@@ -253,7 +260,9 @@ try {
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);
   check(leden && leden.fit && leden.wide && leden.radios === 3, 'phone: Leden tier controls fit', leden);
-  lk = await leak(G);
-  check(!lk.dom && !lk.net.length, 'aanhang session: no lyric anywhere it went', lk);
+  check(await tierOf(V)==='aanhang' && await V.ev('return window.__net?.length>0'), 'phone: trace captured the downgraded session');
+  check((await call(V, 'GET', `/api/songs/${song.id}`)).status===403, 'phone: demotion revokes API access to the previously opened song');
+  lk = await leak(V);
+  check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang session: no lyric anywhere it went', lk);
   finish();
 } catch (e) { finish(e) }

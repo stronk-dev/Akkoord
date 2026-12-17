@@ -135,9 +135,14 @@ try {
     check(await ln(6) === '| Em  | C   | D |' && await ln(4) === DRAGGED, 'one history: Ctrl/Cmd+Z in the editor undoes the sheet bar edit', [await ln(6), await ln(4)]);
     // Leave the textarea first. Linux Chromium otherwise performs another
     // native undo before the sheet has a chance to handle the shortcut.
-    await A.ev("document.getElementById('src').blur()");
+    const sheetFocus = await A.ev(`const bar=document.querySelector('#pages .ak-cl[data-r="6"] .ak-bar[data-t="2"]');
+      bar.tabIndex=-1;bar.focus();
+      window.addEventListener('keydown',e=>{window.undoTarget=[e.key,e.target.className,e.defaultPrevented]}, {once:true});
+      return document.activeElement===bar`);
+    check(sheetFocus, 'the sheet owns the next undo shortcut');
     await keyE('z', 90, mods);
-    check(await ln(4) === DRAGGED && await ln(6) === '| Em  | C   | D |', 'a second undo on the sheet cannot replay the stale edit');
+    check(await ln(4) === DRAGGED && await ln(6) === '| Em  | C   | D |', 'a second undo on the sheet cannot replay the stale edit',
+      [await A.ev('return window.undoTarget'), await ln(4), await ln(6)]);
     await A.ev(`document.querySelector('.ctx')?.remove()`);
 
     // Keyboard: the caret on a bar, Alt+←/→ moves it to the next bar place; Alt+Shift a letter.
