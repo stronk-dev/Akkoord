@@ -104,6 +104,13 @@ try {
     await A.ev(`return document.getElementById('dkSrc')?.textContent`));
   check(await A.until(`const b=document.querySelector('#dkSrc [aria-pressed=true]');return b&&b.dataset.src==='t${ids.orig}'&&document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')`),
     'anchor: with no pick, the Origineel is the default source (its clock times the stamps)');
+  // The dock stays beside an open inspector instead of hiding (band leader, 17 Dec: one player that never hides).
+  await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
+  await A.click('#sRecBtn');
+  await A.until(`return !document.getElementById('insp').hidden`, 8000); await sleep(250);
+  { const g = await A.ev(`const d=document.getElementById('dock'),r=d.getBoundingClientRect(),q=document.getElementById('insp').getBoundingClientRect();return {disp:getComputedStyle(d).display,l:r.left,r:r.right,w:r.width,il:q.left}`);
+    check(g.disp !== 'none' && g.w > 200 && g.r <= g.il + 1 && g.l >= 88, 'Meespelen stays beside the inspector', g); }
+  await A.click('#inspX'); await A.until(`return document.getElementById('insp').hidden`);
   await A.ev(`const b=document.getElementById('dkCount');b.getAttribute('aria-pressed')==='true'&&b.click()`);
   await tap(`#dkSrc [data-src=t${ids.backing}]`);
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${ids.backing}/audio')&&document.getElementById('plAudio').duration>15`, 8000),

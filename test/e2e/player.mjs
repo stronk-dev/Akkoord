@@ -193,6 +193,25 @@ try {
   await A.until(`return !${au}.paused`);
   await A.click('nav.rail a[href="/liedjes"]');
   await A.until(`return ${strip}.startsWith('/liedjes')&&!document.getElementById('recMini').hidden`);
+  // The mini player never hides: not on its own recording, not beside an open inspector (band leader, 17 Dec).
+  {
+    const vis = `const m=document.getElementById('recMini');return !m.hidden&&m.getBoundingClientRect().width>0&&getComputedStyle(m).display!=='none'`;
+    const nav = href => A.ev(`const a=document.createElement('a');a.href=${JSON.stringify(href)};document.body.append(a);a.click();a.remove()`);
+    await A.click('#recMini .rmt');
+    await A.until(`return ${strip}==='/opnames/${id}'`);
+    check(await A.until(vis), 'the mini player stays on the recording that is playing');
+    await nav(`/liedjes/${s2}`);
+    await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
+    await A.click('#sRecBtn');
+    await A.until(`return !document.getElementById('insp').hidden`, 8000);
+    for (const [w, h] of [[1440, 900], [1366, 768], [1024, 768]]) {
+      await A.size(w, h); await sleep(250);
+      const g = await A.ev(`const m=document.getElementById('recMini'),i=document.getElementById('insp');if(m.hidden||!m.getBoundingClientRect().width)return null;const r=m.getBoundingClientRect(),q=i.getBoundingClientRect();return {mr:r.right,ml:r.left,il:q.left,iw:q.width,w:innerWidth}`);
+      check(!!g && g.mr <= g.il + 1 && g.ml >= 88, `${w}: the mini player stays, beside the inspector`, g);
+    }
+    await shot(A, 'mini-beside-inspector');
+    await A.size(1440, 900); await A.click('#inspX'); await A.until(`return document.getElementById('insp').hidden`);
+  }
   await A.click('#recMini [data-m=expand]');
   await A.until(`return !document.getElementById('recNow').hidden`);
   // With classic (always visible) scrollbars, as on Windows or macOS with "always show": a short window
@@ -261,6 +280,9 @@ try {
   await B.until(`return document.querySelector('#sRecs [data-rp]')`, 8000);
   await B.click('#sRecs [data-rp]');
   await B.until(`return !${au}.paused`, 8000);
+  check(await B.until(`const m=document.getElementById('recMini');return !m.hidden&&m.getBoundingClientRect().width>0&&getComputedStyle(m).display!=='none'&&!document.getElementById('insp').hidden`), 'phone: the mini player stays over the song sheet');
+  check(await B.ev(`return parseFloat(getComputedStyle(document.getElementById('inspB')).paddingBottom)>=150`), 'phone: the sheet leaves room to scroll past the mini player');
+  await shot(B, 'phone-mini-over-sheet');
   await B.click('#inspX');
   await B.until(`return !document.getElementById('recMini').hidden&&document.getElementById('insp').hidden`);
   await shot(B, 'phone-mini');
