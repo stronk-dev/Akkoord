@@ -108,7 +108,7 @@ try {
   await A.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await art('meter');
   await A.send('Emulation.setEmulatedMedia',{features:[]});
-  await A.click('#recNow [data-v="0.75"]');
+  await A.ev("npRate.value='0.75';npRate.dispatchEvent(new Event('change',{bubbles:true}))");
   await A.type('#npVol .vc-r', '65');
   await A.click('#npVol .vc-b');
   const B = await A.newTab();

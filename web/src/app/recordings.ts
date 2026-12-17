@@ -1057,9 +1057,9 @@ function playerHtml(r: Rec) {
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
       <span id="rNow" class="small"></span>
       <span class="sp"></span>
-      ${speedPicker('rSpeed',P.playSpeed())} ${pitchSlot(r.id)}
+      ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)}
       ${volHtml({ id: 'rVol' })}
-      <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
+      <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${repeatLabel(loop)}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>
       <button class="sm" data-a="cmnew" aria-label="Opmerking bij de afspeelpositie" data-tip="Opmerking bij de afspeelpositie (C)">${icon('chat')}</button>
       ${r.skips.length || sh ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
@@ -1400,6 +1400,9 @@ export function leaveEditor(push = true) {
 }
 
 // ---------- playback UI ----------
+function repeatLabel(loop: ReturnType<typeof P.currentLoop>) {
+  return icon('repeat') + ' ' + (loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen');
+}
 function stepCh(dir: 1 | -1) {
   if (!cur || !ensure()) return;
   if (!P.step(dir) && dir > 0) toast('Dit is het laatste hoofdstuk.');
@@ -2609,7 +2612,23 @@ export function initRecordings() {
     clock,
   });
   P.initPlayer();
-  P.onPlayer(e => { if (active() && mine()) tickUI(); if (e === 'state' && active() && nightCur) drawNightParts() });
+  P.onPlayer(e => {
+    if (!active()) return;
+    if (mine()) tickUI();
+    if (e !== 'state') return;
+    if (nightCur) drawNightParts();
+    // Changing playback from Nu speelt must update the workspace too.
+    const rate = document.getElementById('rSpeed') as HTMLSelectElement | null;
+    if (rate) rate.value = String(P.recordingSpeed());
+    const all = document.getElementById('rAll') as HTMLInputElement | null;
+    if (all) all.checked = P.playAll();
+    const repeat = document.querySelector<HTMLElement>('.rtrans [data-a=loop]');
+    if (repeat) {
+      const loop = mine() ? P.currentLoop() : null;
+      repeat.setAttribute('aria-pressed', String(!!loop));
+      repeat.innerHTML = repeatLabel(loop);
+    }
+  });
   initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
   onMarks(() => { laneKey = ''; if (cur && active()) drawWave() });
   initRecorder({

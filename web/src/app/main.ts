@@ -20,7 +20,7 @@ import { initPlanner, showPlanner } from './planner.ts';
 import { fillMoment } from './moments.ts';
 import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings, leaveEditor } from './recordings.ts';
-import { initNowPlaying } from './nowplaying.ts';
+import { enteringView, initNowPlaying } from './nowplaying.ts';
 import { initLeadBar } from './leadbar.ts';
 import { initBottom } from './bottom.ts';
 import { initListen } from './listen.ts';
@@ -98,6 +98,7 @@ async function route() {
   }
   hideLanding();
   const skel = gated();
+  if (!skel && !$(VIEWS[v]).classList.contains('active')) enteringView();
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', !skel && k === v);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
