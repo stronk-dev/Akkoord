@@ -61,6 +61,18 @@ try {
   await A.click('#sRecs [data-rp]');
   check(await A.until(`return !${au}.paused&&${au}.currentTime>=21.9&&!document.getElementById('recMini').hidden`, 8000), 'the chapter plays in the mini player', await A.ev(`return [${au}.currentTime,${au}.paused]`));
   await A.click('#inspX');
+  // The shared session takes exclusive ownership, including pending starts.
+  await A.click('#sLinks [data-play]');
+  check(await A.until(`return recAudio.paused&&!recAudio.hasAttribute('src')&&!!recNow.querySelector('#dock')&&!recNow.hidden`),'Meespelen retires the playing chapter in Nu speelt');
+  await A.click('#dkSrc [data-src=metro]');
+  await A.click('#dkPlay');
+  check(await A.until(`return dkPlay.dataset.on==='true'&&(!navigator.mediaSession||navigator.mediaSession.metadata?.title==='Tweede lied')`),'the chosen song owns media controls during count-in');
+  await A.click('#dkMin');
+  await A.click('#sRecBtn');
+  await A.until(`return document.querySelector('#sRecs [data-rp]')`);
+  await A.click('#sRecs [data-rp]');
+  check(await A.until(`return !recAudio.paused&&!document.querySelector('#dock')&&!recMini.hidden&&!document.querySelector('.ak-now')`),'playing a recording closes Meespelen, the click and its sheet highlight');
+  await A.click('#inspX');
   const miniT = await A.until(`const t=document.getElementById('recMiniT')?.textContent||'';return /\\/ 0:14/.test(t)&&t`);
   check(!!miniT, 'mini player: the time runs over the chapter (16 s minus its 2 s cough)', await A.ev(`return document.getElementById('recMiniT')?.textContent`));
   const bar = await A.ev(`const b=document.querySelector('#recMini .rmbar');const r=b.getBoundingClientRect();return {role:b.getAttribute('role'),max:+b.getAttribute('aria-valuemax'),h:r.height,x:r.left,w:r.width,y:r.top+r.height/2}`);

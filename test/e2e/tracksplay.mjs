@@ -113,6 +113,13 @@ try {
     await A.ev(`return document.getElementById('dkSrc')?.textContent`));
   check(await A.until(`const b=document.querySelector('#dkSrc [aria-pressed=true]');return b&&b.dataset.src==='t${ids.orig}'&&document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')`),
     'anchor: with no pick, the Origineel is the default source (its clock times the stamps)');
+  check(await A.until(`return !recNow.hidden && !!recNow.querySelector('#dock .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
+  for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
+    await A.size(w,h); await sleep(220);
+    check(await A.ev(`return [recNow,dock,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
+    await shot('along-'+w);
+  }
+  await A.size(1440,900);
   // The dock stays beside an open inspector instead of hiding (band leader, 17 Dec: one player that never hides).
   await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
   await A.click('#sRecBtn');
@@ -121,12 +128,28 @@ try {
     check(g.disp !== 'none' && g.w > 200 && g.r <= g.il + 1 && g.l >= 88, 'Meespelen stays beside the inspector', g); }
   await A.click('#inspX'); await A.until(`return document.getElementById('insp').hidden`);
   await A.ev(`const b=document.getElementById('dkCount');b.getAttribute('aria-pressed')==='true'&&b.click()`);
+  check(await A.ev(`return dkSrc.hidden&&dkSources.getAttribute('aria-expanded')==='false'`),'selected source leaves the controls clear');
+  await tap('#dkSources');
+  check(await A.ev(`return !dkSrc.hidden&&dkSources.getAttribute('aria-expanded')==='true'`),'source header offers all alternatives');
   await tap(`#dkSrc [data-src=t${ids.backing}]`);
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${ids.backing}/audio')&&document.getElementById('plAudio').duration>15`, 8000),
     'Meespelen picks the uploaded Instrumentaal as its player');
   check(await A.ev(`return JSON.parse(localStorage.getItem('akkoord.play.src')||'{}')`).then(m => Object.values(m).includes(`track:t${ids.backing}`)), 'the pick is remembered per song');
   await tap('#dock [data-a=play]');
   check(await A.until(`const a=document.getElementById('plAudio');return !a.paused&&a.currentTime>0.3`), 'the Instrumentaal plays');
+  await A.ev('window.testSource = plAudio');
+  await A.click('#dkMin');
+  check(await A.until(`return recNow.hidden&&!recMini.hidden&&!plAudio.paused&&plAudio===testSource&&recMini.textContent.includes('Instrumentaal')`),'folding Meespelen preserves the source and shows the shared mini');
+  await A.click('#recMini [data-m=play]');
+  check(await A.until('return plAudio.paused'),'mini pauses the practice track');
+  await A.click('#recMini [data-m=fwd]');
+  check(await A.until('return plAudio.currentTime>=5'),'mini seeks the same clock');
+  await A.click('#recMini [data-m=expand]');
+  await A.click('#recNow [data-n=full]');
+  check(await A.until('return !!document.querySelector("#playerFull[open] #dkPlay")&&testSource===plAudio&&plAudio.currentTime>=5'),'practice expands full-screen without reloading the source');
+  await A.click('#playerFull [data-exit]');
+  await A.click('#dkPlay');
+  check(await A.until('return !plAudio.paused && plAudio===testSource'),'practice resumes the same clock after full-screen');
   check(await A.ev(`return !document.getElementById('dkPitch')&&!/toonsoort|toonhoogte/.test(document.getElementById('dock')?.textContent??'')`), 'no note about the audio\'s pitch: transposing is for the sheets only');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='0'`), 'chords follow: Couplet lit at the start');
   await tap('#pages [data-seq="1"] .ak-sh');
@@ -237,13 +260,17 @@ try {
   await A.ev(`document.querySelector('#sing .sg-vol [data-lvb]').click()`);
   await A.size(1440, 900); await sleep(200);
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  check(await A.until(`return !document.getElementById('sing')`), 'Esc closes Meezingen');
+  check(await A.until(`return !document.getElementById('sing')&&!recNow.hidden`), 'Esc closes only Meezingen');
 
   // A chosen take wins over karaoke. Corrections use chapter time and never change the song.
   const sheet = await A.ev(`return document.getElementById('src').value`);
   const time = async t => A.ev(`const a=document.getElementById('plAudio');a.pause();a.currentTime=${t}`);
+  await tap('#dkSources');
   await tap('#dkSrc [data-src=ref]');
   await A.until(`return document.getElementById('plAudio').duration>15`);
+  await time(15);
+  await tap('#dkPlay');
+  check(await A.until(`return !plAudio.paused && plAudio.currentTime>=1 && plAudio.currentTime<3`), 'replay starts at the chapter, skipping the pre-roll');
   await time(4);
   await tap('#dkSing');
   check(await A.until(`const a=document.getElementById('plAudio');return a.src.includes('/recordings/${ref}/audio')&&a.paused&&a.currentTime===4&&document.querySelector('#sing .sg-status')?.textContent.includes('geschat')`),
@@ -274,12 +301,13 @@ try {
   await A.size(1440, 900);
 
   // ---- stems: mute/solo changes the gains, in sync, rate on all ----
+  await tap('#dkSources');
   await tap('#dkSrc [data-src=gmixgroup1]');
-  check(await A.until(`return document.querySelectorAll('#dkMedia audio.pl-stem').length===3&&[...document.querySelectorAll('#dkMedia audio.pl-stem')].every(a=>a.duration>15)`, 8000), 'stems: one player per part');
+  check(await A.until(`return document.querySelectorAll('#followTracks audio.pl-stem').length===3&&[...document.querySelectorAll('#followTracks audio.pl-stem')].every(a=>a.duration>15)`, 8000), 'stems: one player per part');
   // A stem's gain: its own GainNode (listen.ts probe), which iOS honours; the element stays at full volume.
-  const gainsJs = `return JSON.stringify(Object.fromEntries([...document.querySelectorAll('#dkMedia audio.pl-stem')].map(a=>{const p=akListen.probe(a);return [a.dataset.stem,Math.round((p.own??(a.muted?0:a.volume))*100)/100]})))`;
+  const gainsJs = `return JSON.stringify(Object.fromEntries([...document.querySelectorAll('#followTracks audio.pl-stem')].map(a=>{const p=akListen.probe(a);return [a.dataset.stem,Math.round((p.own??(a.muted?0:a.volume))*100)/100]})))`;
   const gains = async want => (await A.until(`${gainsJs.replace('return ', 'const v=')};return v===${JSON.stringify(want)}&&v`, 2000)) || A.ev(gainsJs);
-  const route = await A.ev(`return [...document.querySelectorAll('#dkMedia audio.pl-stem')].map(a=>akListen.probe(a))`);
+  const route = await A.ev(`return [...document.querySelectorAll('#followTracks audio.pl-stem')].map(a=>akListen.probe(a))`);
   check(route.length === 3 && route.every(p => p.routed && p.own === 1 && p.volume === 1 && !p.muted), 'stems: every part plays through its own GainNode into the listening volume', route);
   const ui = () => A.ev(`return Object.fromEntries([...document.querySelectorAll('#dkMix .dk-stem')].map(s=>[s.querySelector('b').textContent,+s.dataset.gain]))`);
   check(JSON.stringify(await ui()) === '{"Bas":1,"Drums":1,"Zang":1}', 'mixer: Bas, Drums, Zang at full', await ui());
@@ -297,7 +325,7 @@ try {
   await A.ev(`const s=document.getElementById('dkRate');s.value='0.75';s.dispatchEvent(new Event('change'))`);
   await tap('#dock [data-a=play]');
   await sleep(1800);
-  const sync = await A.ev(`const a=[...document.querySelectorAll('#dkMedia audio.pl-stem')];return {t:a.map(x=>x.currentTime),r:a.map(x=>x.playbackRate),p:a.map(x=>x.paused),pp:a.map(x=>x.preservesPitch)}`);
+  const sync = await A.ev(`const a=[...document.querySelectorAll('#followTracks audio.pl-stem')];return {t:a.map(x=>x.currentTime),r:a.map(x=>x.playbackRate),p:a.map(x=>x.paused),pp:a.map(x=>x.preservesPitch)}`);
   check(sync.p.every(p => !p) && Math.max(...sync.t) - Math.min(...sync.t) < 0.25 && sync.t[0] > 0.5, 'stems play together, in sync', sync);
   check(sync.r.every(r => Math.abs(r - 0.75) < 0.03) && sync.pp.every(Boolean), 'slow-down applies to every stem (pitch kept)', sync);
   await shot('vol-dock-stems-1440');
@@ -313,7 +341,7 @@ try {
   await A.size(1440, 900); await sleep(200);
   await tap(`#pages [data-seq="1"] .ak-sh`);
   await sleep(500);
-  const seek = await A.ev(`return [...document.querySelectorAll('#dkMedia audio.pl-stem')].map(x=>x.currentTime)`);
+  const seek = await A.ev(`return [...document.querySelectorAll('#followTracks audio.pl-stem')].map(x=>x.currentTime)`);
   check(seek.every(t => t >= 7 && t < 8.5), 'a seek moves every stem', seek);
   await tap('#dock [data-a=close]');
 

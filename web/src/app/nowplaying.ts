@@ -90,12 +90,76 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
   return { ctx, title, links: links.join('') };
 }
 
+function transport(unit: string, along = false) {
+  return `<div class="np-ctl">
+      <button data-n="prev" aria-label="${unit ? `Vorige ${unit}` : 'Naar het begin'}" data-tip="${unit ? `Vorige ${unit}` : 'Naar het begin'} ([)">${icon('prev')}</button>
+      <button data-n="b15" aria-label="15 seconden terug" data-tip="15 seconden terug (Shift+←)">${icon('rew')}<small>15</small></button>
+      <button data-n="b5" ${along ? 'data-a="back"' : ''} aria-label="5 seconden terug" data-tip="5 seconden terug (←)">${icon('rew')}<small>5</small></button>
+      <button class="pri np-play" data-n="play" ${along ? 'id="dkPlay" data-a="play"' : ''} aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauzeren (spatie)">${icon(P.isPlaying() ? 'pause' : 'play')}</button>
+      <button data-n="f5" ${along ? 'data-a="fwd"' : ''} aria-label="5 seconden vooruit" data-tip="5 seconden vooruit (→)">${icon('ffw')}<small>5</small></button>
+      <button data-n="f15" aria-label="15 seconden vooruit" data-tip="15 seconden vooruit (Shift+→)">${icon('ffw')}<small>15</small></button>
+      <button data-n="next" aria-label="${unit ? `Volgende ${unit}` : 'Volgende'}" data-tip="${unit ? `Volgende ${unit}` : 'Volgende'} (])"${unit ? '' : ' disabled'}>${icon('next')}</button>
+    </div>`;
+}
+
+function timelineBar(chapter: boolean, r?: P.PRec, l?: Line) {
+  return `<div class="np-wave" role="slider" tabindex="0" aria-label="Positie${chapter ? ' in het hoofdstuk' : ''}" aria-valuemin="0">
+      <canvas></canvas><i class="np-played"></i><i class="np-loop" hidden></i><div class="np-marks">${l?.marks.map(m => `<span class="np-mk" style="left:${l!.length ? (m.v / l!.length) * 100 : 0}%" data-ch="${m.ch}"><b>${esc(chTitle(r!, m.ch))}</b></span>`).join('') || ''}</div><i class="np-head"></i>
+    </div>`;
+}
+
+/** Keep the iframe, pickers and mixer mounted while redrawing the shared
+ * player. Detaching an iframe to redraw the panel throws away playback. */
+export function mountAlong(panel: HTMLElement, folded: boolean) {
+  panel.querySelector('[data-timeline]')!.outerHTML = timelineBar(false);
+  panel.querySelector('[data-transport]')!.outerHTML = transport('sectie', true);
+  el.replaceChildren(panel);
+  el.classList.add('np-along');
+  el.classList.remove('np-preview');
+  open = !folded;
+  wave = panel.querySelector('.np-wave')!;
+  cv = wave.querySelector('canvas')!;
+  sizeWatch.disconnect(); sizeWatch.observe(wave);
+  bindWave();
+  el.scrollTop = 0;
+  contextKey = ''; waveKey = '';
+}
+
+function drawAlong(r: P.PRec) {
+  const panel = $('dock');
+  const collapsed = !open;
+  panel.classList.toggle('dk-min', collapsed);
+  el.inert = collapsed;
+  el.hidden = collapsed && !panel.querySelector('iframe');
+  el.classList.toggle('np-folded', collapsed);
+  document.body.classList.toggle('np-open', open);
+  syncMiniBtn();
+  const finite = P.duration() > 0;
+  wave.hidden = !finite;
+  const audio = !!document.getElementById('plAudio');
+  el.querySelector<HTMLButtonElement>('[data-n=full]')!.hidden = !audio;
+  if (!audio || !open) closeFull();
+  if (!open) return;
+  const l = P.line(), marks = wave.querySelector('.np-marks')!;
+  // Estimated section spans may change with a tap-tempo or text edit.
+  marks.innerHTML = l.marks.map((m, i) => {
+    const end = l.marks[i+1]?.v ?? l.length;
+    return `<span class="np-mk" style="left:${m.v / l.length * 100}%;width:${(end-m.v)/l.length*100}%" data-ch="${m.ch}"><b>${esc(m.title)}</b></span>`;
+  }).join('');
+  waveKey = '';
+  full?.refresh(r, l, 'Meespelen · ' + esc(P.following()!.source()), '');
+  drawWave(); tick();
+}
+
 // ---------- drawing ----------
 /** Shown: expanded, and the mini player would show (not on the recording's own page, something played). */
 const wanted = () => open && !!P.playing() && P.loaded() && !$('recMini').hidden;
 function draw() {
   const r = P.playing();
   if (!el) return;
+  if (r && P.following() && el.classList.contains('np-along')) { drawAlong(r); return }
+  el.inert = false;
+  el.classList.remove('np-along', 'np-folded');
   if (!r || !wanted()) { closeFull(); el.hidden = true; document.body.classList.remove('np-open'); syncMiniBtn(); return }
   el.classList.toggle('np-preview', !!P.currentPreview());
   el.hidden = false; document.body.classList.add('np-open');
@@ -121,19 +185,9 @@ function draw() {
       const D = P.duration(), a = (c.start / D) * 100, w = Math.max(0.8, ((c.end - c.start) / D) * 100), cur = i === P.boundChapter();
       return `<button class="np-ovc${cur ? ' on' : ''}" data-n="ch" data-i="${i}" style="left:${a}%;width:${w}%" aria-label="Hoofdstuk ${i + 1}: ${esc(chTitle(r, i))}"${cur ? ' aria-current="true"' : ''} data-tip="${i + 1}. ${esc(chTitle(r, i))}"></button>`;
     }).join('')}<i class="np-ovh"></i></div>` : ''}
-    <div class="np-wave" role="slider" tabindex="0" aria-label="Positie${kind === 'chapter' ? ' in het hoofdstuk' : ''}" aria-valuemin="0">
-      <canvas></canvas><i class="np-played"></i><i class="np-loop" hidden></i><div class="np-marks">${l.marks.map(m => `<span class="np-mk" style="left:${l.length ? (m.v / l.length) * 100 : 0}%" data-ch="${m.ch}"><b>${esc(chTitle(r, m.ch))}</b></span>`).join('')}</div><i class="np-head"></i>
-    </div>
+    ${timelineBar(kind === 'chapter', r, l)}
     <div class="np-time"><span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? '<span class="pf-hint">Sleep om te herhalen</span>' : ''}<span class="np-rem"></span></div>
-    <div class="np-ctl">
-      <button data-n="prev" aria-label="${unit ? `Vorige ${unit}` : 'Naar het begin'}" data-tip="${unit ? `Vorige ${unit}` : 'Naar het begin'} ([)">${icon('prev')}</button>
-      <button data-n="b15" aria-label="15 seconden terug" data-tip="15 seconden terug (Shift+←)">${icon('rew')}<small>15</small></button>
-      <button data-n="b5" aria-label="5 seconden terug" data-tip="5 seconden terug (←)">${icon('rew')}<small>5</small></button>
-      <button class="pri np-play" data-n="play" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauzeren (spatie)">${icon(P.isPlaying() ? 'pause' : 'play')}</button>
-      <button data-n="f5" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit (→)">${icon('ffw')}<small>5</small></button>
-      <button data-n="f15" aria-label="15 seconden vooruit" data-tip="15 seconden vooruit (Shift+→)">${icon('ffw')}<small>15</small></button>
-      <button data-n="next" aria-label="${unit ? `Volgende ${unit}` : 'Volgende'}" data-tip="${unit ? `Volgende ${unit}` : 'Volgende'} (])"${unit ? '' : ' disabled'}>${icon('next')}</button>
-    </div>
+    ${transport(unit)}
     <div class="np-opts">
       <span class="np-speed" role="group" aria-label="Snelheid">${speeds.map(v => `<button class="sm" data-n="speed" data-v="${v}" aria-pressed="${v === sp}" data-tip="Snelheid ${String(v).replace('.', ',')}× (de toonhoogte blijft gelijk)">${String(v).replace('.', ',')}×</button>`).join('')}</span>
       <span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="Herhalen uitzetten">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} uit</button>`
@@ -217,6 +271,7 @@ function tick() {
   // the mini player's bar
   const mb = document.querySelector<HTMLElement>('#recMini .rmbar');
   if (mb) {
+    mb.hidden = !L;
     mb.style.setProperty('--f', String(f));
     mb.setAttribute('aria-valuemin', '0'); mb.setAttribute('aria-valuemax', String(Math.round(L))); mb.setAttribute('aria-valuenow', String(Math.round(v)));
     mb.setAttribute('aria-valuetext', text);
@@ -234,6 +289,11 @@ function tick() {
   else if (loop && L) { lp.hidden = false; lp.style.left = (toV(l, loop.start) / L) * 100 + '%'; lp.style.width = ((toV(l, loop.end) - toV(l, loop.start)) / L) * 100 + '%' }
   else if (abA !== null && L) { lp.hidden = false; lp.style.left = (toV(l, abA) / L) * 100 + '%'; lp.style.width = '2px' }
   else lp.hidden = true;
+  if (P.following()) {
+    if (drag) $('dkTime').textContent = `${clock(v)} / ${clock(L)}`;
+    el.querySelectorAll<HTMLElement>('.np-mk').forEach(m => m.classList.toggle('on', !!mk && +m.dataset.ch! === mk.ch));
+    return;
+  }
   const pe = el.querySelector<HTMLElement>('.np-pos')!;
   pe.textContent = clock(v);
   const tip = `In de opname: ${clock(real)} van ${clock(P.duration())}`;
@@ -336,7 +396,7 @@ function closeFull() {
   drag = null;
 }
 function toggleFull() {
-  if (!wanted()) return;
+  if (!wanted() || P.following() && !document.getElementById('plAudio')) return;
   if (full) {
     closeFull(); draw();
     el.querySelector<HTMLElement>('[data-n=full]')?.focus({ preventScroll: true });
@@ -416,7 +476,7 @@ function globalKey(e: KeyboardEvent) {
   else if (k === ',' || k === '.') run(() => P.skipBy(k === ',' ? -1 : 1));
   else if (k === '[' || k === ']') run(() => { P.stepCtx(k === '[' ? -1 : 1) });
   else if (k === 'Escape' && open && !inspectorOpen()) run(() => collapse()); // one Esc closes one thing: the side panel first
-  else if (k === '?' && open) run(() => { help = !help; draw() });
+  else if (k === '?' && open && !P.following()) run(() => { help = !help; draw() });
 }
 
 const CSS = `
@@ -424,7 +484,19 @@ const CSS = `
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;gap:10px;animation:npIn .16s ease-out}
 @keyframes npIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 body.np-open #recMini{display:none!important}
-body:has(#dock) #recNow{bottom:auto;top:calc(64px + var(--safe-y))}
+/* Keep the selected iframe mounted when Meespelen is folded. */
+body>#recNow.np-folded{left:-10000px;right:auto;pointer-events:none;opacity:0;animation:none}
+body>#recNow.np-along .np-wave{height:28px}
+body>#recNow.np-along .np-h{align-items:center}
+#dock .np-mk{container-type:inline-size}
+@container (max-width:32px){#dock .np-mk b{display:none}}
+#playerFull #dock{display:contents}
+#playerFull #dock :is(#dkSrc,.dk-tools){display:none}
+#playerFull #dock :is(.dk-prac,.dk-tr){order:9;justify-content:center}
+#playerFull #dock #dkMix{order:10}
+body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65;bottom:calc(var(--safe-end) + 64px);max-height:calc(var(--safe-h) - 80px)}
+
+
 #recNow .np-grab{display:none}
 #recNow .np-h{display:flex;align-items:flex-start;gap:6px}
 #recNow .np-t{flex:1;display:grid;gap:1px;min-width:0}
@@ -469,11 +541,25 @@ body:has(#dock) #recNow{bottom:auto;top:calc(64px + var(--safe-y))}
 #npBub{position:fixed;z-index:70;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;padding:4px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 @media (max-width:700px){
   #recNow{left:var(--safe-l);right:var(--safe-r);bottom:0;width:auto;max-height:calc(var(--safe-h) - 24px);border-radius:18px 18px 0 0;border-bottom:0;padding:4px calc(14px + var(--safe-r)) calc(16px + var(--safe-end)) calc(14px + var(--safe-l));z-index:62;animation-name:npUp}
-  body:has(#dock) #recNow{top:auto;bottom:0}
+
   #recNow .np-grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 2px;touch-action:none}
   #recNow .np-h{touch-action:none}
   #recNow .np-wave{height:120px}
   #recNow .np-ctl{gap:4px}#recNow .np-ctl button{min-width:42px;padding:0 6px}
+}
+#recNow .np-ctl button{justify-content:center}
+body>#recNow .np-ctl{container-type:inline-size;container-name:transport}
+@container transport (max-width:350px){
+  #recNow .np-ctl :is([data-n=b15],[data-n=f15]){display:none}
+}
+@container transport (max-width:240px){
+  #recNow .np-ctl :is([data-n=prev],[data-n=next]){display:none}
+}
+@media(min-width:701px){
+  body:has(#insp:not([hidden]):not(.dock))>#recNow{
+    right:calc(var(--safe-r) + min(var(--iw,400px),var(--safe-w) - 300px) + 12px);
+    width:min(580px,calc(var(--safe-w) - min(var(--iw,400px),var(--safe-w) - 300px) - 112px))
+  }
 }
 @keyframes npUp{from{transform:translateY(40%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){#recNow{animation:none}}
@@ -514,7 +600,7 @@ export function initNowPlaying() {
     const bar = mini.querySelector<HTMLElement>('.rmbar');
     if (bar && !bar.onpointerdown) scrubber(bar, 'mini');
     if (!P.playing()) { open = false; help = false; abA = null }
-    if ((open && shown) === el.hidden) draw(); else tick();
+    if (!P.following() && (open && shown) === el.hidden) draw(); else tick();
   });
   P.onPlayer(ev => { if (ev === 'state') { if (open) draw(); else tick() } else { tick(); if (open) drawWave() } });
   onPeaks(() => { waveKey = ''; drawWave() });

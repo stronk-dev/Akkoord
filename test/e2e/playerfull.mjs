@@ -82,7 +82,7 @@ try {
   await advancing('an ended capture is renewed without replacing the native player', true);
   check(await A.until(`return document.querySelectorAll('.pf-points button').length===2 && document.querySelector('#pfPanel').textContent.includes('Gitaar valt in') && document.querySelector('#pfPanel').textContent.includes('Mooie overgang')`), 'permitted timed comments and markers appear in the lane and sidebar');
   check(!(await api('recordings/judge')).takes.length && !await A.ev(`return !!document.querySelector('#pfPanel [data-judge-key]')`), 'a private source with song links has no rating controls even for its uploader');
-  for (const [w,h] of [[1440,900],[1366,768],[1920,1080],[820,1180],[390,844]]) {
+  for (const [w,h] of [[1440,900],[1024,768],[1366,768],[1920,1080],[820,1180],[390,844]]) {
     await A.size(w,h); await sleep(100);
     const fit = await A.ev(`const visible=e=>e.top>=0&&e.left>=0&&e.right<=innerWidth+1&&e.bottom<=innerHeight+1;
       return [...document.querySelectorAll('#playerFull [data-exit],#recNow .np-ctl button,#npVol,#playerFull .pf-art')].every(e=>visible(e.getBoundingClientRect())&&e.offsetWidth>0)

@@ -73,7 +73,6 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   }
   window.addEventListener('judgechange', syncRatings);
   document.addEventListener('visibilitychange', reload);
-  reload();
   function show(visible: boolean, focus = false) {
     side.hidden = !visible;
     toggle.setAttribute('aria-expanded', String(visible));
@@ -113,6 +112,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
       art = visualizer(audio, box, P.mixBus());
     }
     if (current !== r.id) {
+      if (!loaded && r.band) reload();
       get('.pf-parts').innerHTML = partsSlot(r.id, 'pfParts');
       current = r.id;
       notes = [];
