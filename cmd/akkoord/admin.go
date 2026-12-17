@@ -35,6 +35,10 @@ Switches (never sign-in, passkeys, passwords or reclaim):
 The bar on every page (deploy.sh sets one during a deploy):
   notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
   notice -clear                 take it away
+Optional local music catalogue:
+  refresh-index [-musicbrainz=true|false] [-scope links|all]
+                [-chordonomicon=true|false] [-noncommercial=true|false]
+                [-choco=true|false] [-cadence weekly|monthly] [-configure-only]
 Bands and plans:
   bands                         members, storage, plan, allowlist, pause, badges
   band -id N [-plan KEY] [-allow | -disallow] [-status active|grace|readonly [-reason admin|plan] [-note TEXT]] [-badges beheer,officieel,…]
@@ -68,6 +72,9 @@ func admin(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	if cmd == "refresh-index" {
+		return refreshIndex(args[1:])
+	}
 	fs := flag.NewFlagSet("admin "+cmd, flag.ExitOnError)
 	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
 	acct := fs.Int64("account", 0, "account id")

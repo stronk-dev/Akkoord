@@ -1,0 +1,184 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"time"
+)
+
+// Private server settings. Never return credentials, even to administrators,
+// and never include a credential, upstream error or query in the audit log.
+type songLookupKeys struct {
+	Rev                                  int64
+	SpotifyID, SpotifySecret, YouTubeKey string
+	Deezer                               bool
+}
+
+type songLookupStatus struct {
+	Rev              int64 `json:"rev"`
+	Spotify          bool  `json:"spotify"`
+	YouTube          bool  `json:"youtube"`
+	YouTubeRemaining int   `json:"youtube_remaining"`
+	YouTubeLimit     int   `json:"youtube_limit"`
+	Deezer           bool  `json:"deezer"`
+	NonCommercial    bool  `json:"noncommercial"`
+}
+
+const youtubeSearchLimit = 100
+
+var pacific, _ = time.LoadLocation("America/Los_Angeles")
+
+func youtubeDay(now time.Time) string {
+	// Minimal hosts without the time zone database fail closed for searches.
+	if pacific == nil {
+		return ""
+	}
+	return now.In(pacific).Format("2006-01-02")
+}
+
+// Count attempts, not successes. A single atomic upsert persists the local
+// daily budget across restarts, including concurrent requests at midnight.
+func (s *server) spendYouTube(ctx context.Context) bool {
+	day := youtubeDay(time.Now())
+	if day == "" {
+		return false
+	}
+	res, err := s.st.DB.ExecContext(ctx, `INSERT INTO server_settings(key,value) VALUES('song_lookup_youtube',json_object('day',?,'used',1))
+ ON CONFLICT(key) DO UPDATE SET value=json_object('day',?,
+ 'used',CASE WHEN json_extract(value,'$.day')=? THEN json_extract(value,'$.used')+1 ELSE 1 END)
+ WHERE json_extract(value,'$.day')<>? OR json_extract(value,'$.used')<?`, day, day, day, day, youtubeSearchLimit)
+	if err != nil {
+		return false
+	}
+	n, err := res.RowsAffected()
+	return err == nil && n == 1
+}
+
+func (s *server) lookupKeys(ctx context.Context) (songLookupKeys, string, error) {
+	var raw string
+	var keys songLookupKeys
+	err := s.st.DB.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key='song_lookup'").Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return keys, "", nil
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &keys)
+	}
+	return keys, raw, err
+}
+
+func (s *server) lookupStatus(ctx context.Context, k songLookupKeys) songLookupStatus {
+	v := songLookupStatus{Rev: k.Rev, Spotify: k.SpotifyID != "" && k.SpotifySecret != "", YouTube: k.YouTubeKey != "",
+		YouTubeLimit: youtubeSearchLimit, Deezer: k.Deezer, NonCommercial: s.st.CatalogueNonCommercial(ctx)}
+	var d struct {
+		Day  string
+		Used int
+	}
+	if raw := s.st.Setting(ctx, "song_lookup_youtube"); raw != "" && json.Unmarshal([]byte(raw), &d) != nil {
+		return v
+	}
+	if today := youtubeDay(time.Now()); today != "" {
+		if d.Day != today {
+			d.Used = 0
+		}
+		v.YouTubeRemaining = max(0, youtubeSearchLimit-d.Used)
+	}
+	return v
+}
+
+// Strict, single, small JSON object. Generic decoder errors can echo secrets.
+func decodeLookup(w http.ResponseWriter, r *http.Request, target any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	d.DisallowUnknownFields()
+	if d.Decode(target) != nil || d.Decode(new(any)) != io.EOF {
+		writeErr(w, 400, "invalid request")
+		return false
+	}
+	return true
+}
+
+var providerKey = regexp.MustCompile(`^[a-zA-Z0-9._~-]{8,256}$`)
+
+func (s *server) adminSongLookup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	keys, raw, err := s.lookupKeys(ctx)
+	if err != nil {
+		writeErr(w, 500, "lookup configuration unavailable")
+		return
+	}
+	if r.Method == http.MethodGet {
+		writeJSON(w, 200, s.lookupStatus(ctx, keys))
+		return
+	}
+	var p struct {
+		Rev           *int64  `json:"rev"`
+		SpotifyID     *string `json:"spotify_id"`
+		SpotifySecret *string `json:"spotify_secret"`
+		YouTubeKey    *string `json:"youtube_key"`
+		Deezer        *bool   `json:"deezer"`
+	}
+	if !decodeLookup(w, r, &p) {
+		return
+	}
+	if p.Rev == nil || p.Deezer == nil && p.SpotifyID == nil && p.YouTubeKey == nil || (p.SpotifyID == nil) != (p.SpotifySecret == nil) {
+		writeErr(w, 400, "missing settings or incomplete pair")
+		return
+	}
+	if *p.Rev != keys.Rev {
+		writeErr(w, 409, "configuration changed")
+		return
+	}
+	if p.Deezer != nil {
+		keys.Deezer = *p.Deezer
+	}
+	if p.SpotifyID != nil {
+		keys.SpotifyID, keys.SpotifySecret = *p.SpotifyID, *p.SpotifySecret
+	}
+	if p.YouTubeKey != nil {
+		keys.YouTubeKey = *p.YouTubeKey
+	}
+	if (keys.SpotifyID == "") != (keys.SpotifySecret == "") {
+		writeErr(w, 400, "incomplete pair")
+		return
+	}
+	for _, v := range []string{keys.SpotifyID, keys.SpotifySecret, keys.YouTubeKey} {
+		if v != "" && !providerKey.MatchString(v) {
+			writeErr(w, 400, "invalid key")
+			return
+		}
+	}
+	keys.Rev++
+	next, _ := json.Marshal(keys)
+	tx, err := s.st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO server_settings(key,value) VALUES('song_lookup',?)
+ ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value=?`, string(next), raw)
+	if err != nil {
+		writeErr(w, 500, "configuration not saved")
+		return
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		writeErr(w, 409, "configuration changed")
+		return
+	}
+	a := s.actor(r)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO admin_log(at,actor,actor_name,action) VALUES(?,?,?,'song_lookup')`, time.Now().Unix(), a.Account, a.Name); err != nil {
+		serverErr(w, err)
+		return
+	}
+	if err = tx.Commit(); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.adminChanged()
+	writeJSON(w, 200, s.lookupStatus(ctx, keys))
+}

@@ -37,9 +37,9 @@ try {
   await A.until(`return document.getElementById('sTitle').textContent.includes('Kortjakje')`);
   const want = 'https://www.youtube.com/results?search_query=Altijd+is+Kortjakje+ziek+Traditioneel+karaoke';
   await tap('#sAddLink');
-  const kar = await A.until(`const a=document.querySelector('.linkpop a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);
+  const kar = await A.until(`document.querySelector('.linkpop details').open=true;const a=document.querySelector('.linkpop a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);
   check(kar && kar.href === want && kar.target === '_blank' && /noopener/.test(kar.rel), 'Zoek karaoke op YouTube: the search URL, in a new tab', kar);
-  await tap('.linkpop .popDismiss button');
+  await tap('#imClose');
   await tap('#sLinks [data-play]');
   const trackBtn = await A.until(`const b=[...document.querySelectorAll('#dkSrc [data-src]')].find(b=>b.textContent.includes('Instrumentaal'));return b&&b.dataset.src`, 8000);
   check(!!trackBtn, 'Meespelen offers the generated Instrumentaal');

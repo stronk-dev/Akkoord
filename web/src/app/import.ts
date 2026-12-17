@@ -5,6 +5,8 @@ import { collecties } from './grepen.ts';
 import { instOf, instrument } from '../music/instrument.ts';
 import { parseChord } from '../song/chord.ts';
 import { renamedPicks, sectionChords, resolve, type Grip } from '../song/resolve.ts';
+import {choices,linkFields,progressionBody} from './songfind.ts';
+import {addSources,type Selection} from '../song/discovery.ts';
 import { bindLookup, type ChartChoice } from './lookup.ts';
 import { decodeInto, fileBytes } from './recdecode.ts';
 import { ChordEstimator, type Hints } from '../music/estimate.ts';
@@ -27,6 +29,9 @@ interface Target {
 interface Options {
   title?:string;
   saveLabel?:string;
+  attach?:(url:string)=>void;
+  linksOnly?:boolean;
+  karaoke?:string;
   current?: Target;
   search?: boolean;
   destination: string;
@@ -41,6 +46,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   dialog.setAttribute('aria-labelledby', 'imTitle');
   const who = app.me;
   const current = opts.current && parseSong(opts.current.body);
+  const ctx={current,attach:opts.attach,linksOnly:opts.linksOnly,karaoke:opts.karaoke};
+  const findTitle=opts.linksOnly?'Afspeellink zoeken':current?'Liedje aanvullen':'Liedje zoeken';
   dialog.innerHTML = `<div class="imWrap">
     <div class="row"><h2 id="imTitle">Liedje importeren</h2><span class="sp"></span><button id="imClose" aria-label="Sluiten">×</button></div>
     <div id="imStart">
@@ -50,19 +57,25 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <button data-tab="Text">Tekst</button>
         <button data-tab="Audio">Audio → akkoorden</button>
       </div>
-      <form id="imLookup" hidden><fieldset>
+      <section id="imFindView" hidden>
+      <form id="imLookup"><fieldset>
         <div class="row">
-          <label>Artiest<input name="artist" value="${esc(current?.meta.artist)}" required maxlength="160" autocomplete="off"></label>
+          <label>Artiest<input name="artist" value="${esc(current?.meta.artist)}" maxlength="160" autocomplete="off"></label>
           <label>Titel<input name="title" value="${esc(current?.meta.title??opts.title)}" required maxlength="160" autocomplete="off"></label>
         </div>
-        <span class="small">Tekst zoeken deelt artiest en titel met LRCLIB. De lokale catalogus bevat MIDI-schattingen van akkoorden.</span>
-        <div class="imActions"><button class="pri" id="imFind">Tekst + akkoorden zoeken</button>
-          <button type="button" id="imChordFind">Alleen akkoorden</button></div>
-        <div id="imChordHits" aria-live="polite"></div>
-        <button type="button" id="imNoLyrics" class="sm">Blad zonder tekst maken</button>
+        <div class="imActions"><button class="pri" id="imFind">${opts.linksOnly?'Links zoeken':'Opnames zoeken'}</button>
+          <button type="button" id="imChordFind" data-tip="Zoek zonder externe diensten">Alleen lokaal</button></div>
+        <span class="small">${navigator.onLine?
+          (opts.linksOnly?'':'LRCLIB zoekt tekst. ')+'De server zoekt muziek bij externe catalogi met artiest en titel. Alleen lokaal deelt niets.':
+          'Offline · plak tekst of kies een eigen bestand.'}</span>
+        <div id="imNotice" class="small"></div>
         <span role="status" class="small"></span>
         <div id="imHits"></div>
+        <div id="imChordHits" aria-live="polite"></div>
       </fieldset></form>
+      ${who||ctx.attach?linkFields(ctx):''}
+      <button type="button" id="imNoLyrics" class="sm">Zelf een schema maken</button>
+      </section>
       <div id="imAudio" hidden>
         <b>Akkoorden uit een opname</b>
         <span class="small">Kies een lokaal audiobestand van maximaal 15 minuten en 100 MB. De audio blijft op je apparaat. Je krijgt een nieuw blad met geschatte akkoorden en waar mogelijk tempo en toonsoort.</span>
@@ -81,7 +94,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     </div>
     <div id="imReview" hidden>
       <div class="row"><b id="imStats"></b><span class="sp"></span><button class="sm" id="imBack">Andere bron</button></div>
-      <label for="imMode">Opslaan als</label>
+      <section id="imChoices" hidden></section>
+      <label for="imMode">Wat wil je overnemen?</label>
       <select id="imMode">${current ? `<option value="merge">Toevoegen aan ${esc(current.title)}</option>` : ''}
         <option value="new">Nieuw liedje</option></select>
       <span class="small" id="imHint"></span>
@@ -165,7 +179,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       'Volgorde · ' + (order.join(' → ') || 'Geen secties'),
       [timed+(timed===1?' sectie':' secties')+' met tijd', next.meta['line times'] && 'regeltijden', next.meta['word times'] && 'woordtijden'].filter(Boolean).join(' · ')
     ];
-    const updating = ['merge','timing','duration'].includes(mode.value);
+    const updating = updates();
     let loose: string[] = [];
     if (updating && current && opts.current) {
       const was = opts.current.picks;
@@ -231,7 +245,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const cancel = () => { if (!mode.disabled) dialog.close() };
   dialog.oncancel = e => { if (mode.disabled) e.preventDefault() };
   const lookup = el<HTMLFormElement>('Lookup');
-  const stop = who ? bindLookup(lookup,who,(source,charts,chosen)=>preview(source,'',false,false,charts,chosen),current?.meta.duration) : undefined;
+  const stop = who||ctx.attach ? bindLookup(lookup,who,(source,charts,chosen,selection)=>preview(source,'',false,false,charts,chosen,selection),current?.meta.duration,ctx) : undefined;
+  let extras=():{links:string[];cover:string}=>({links:[],cover:''});
+  const updates=()=>['merge','timing','duration','supplement','extend'].includes(mode.value);
   const savedParts=current?vocalNames(current):[];
   if (current && arranged(current).some(s=>savedParts.includes(s.name) && s.lines.some(l=>l.kind==='pair'||l.kind==='lyric'))) {
     el('Reflow').hidden=false;
@@ -256,9 +272,16 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const tab = (id: string) => {
     stop?.();
     el('Error').textContent='';
-    for (const section of ['Text','Audio','Lookup']) el(section).hidden=id!==section;
+    for (const section of ['Text','Audio']) el(section).hidden=id!==section;
+    el('FindView').hidden=id!=='Lookup';
+    lookup.hidden=!who||id!=='Lookup';
+    el('Title').textContent=id==='Lookup'?findTitle:'Liedje importeren';
+    el('Tabs').hidden=!!opts.linksOnly;
+    el('NoLyrics').hidden=!!opts.linksOnly;
+    if(opts.linksOnly)el('Reflow').hidden=true;
     el('Tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===id)));
-    if (id==='Lookup') lookup.querySelector<HTMLInputElement>(current?.meta.artist?'[name=title]':'[name=artist]')!.focus();
+    if(opts.linksOnly&&!who)document.getElementById('lpUrl')?.focus();
+    else if (id==='Lookup') lookup.querySelector<HTMLInputElement>(current?.meta.artist?'[name=title]':'[name=artist]')!.focus();
     if (id==='Text') input.focus();
   };
   el('Tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.tab!));
@@ -267,14 +290,15 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   el('Back').onclick = () => {
     release();
     el('Start').hidden = false; el('Review').hidden = true; el('Error').textContent = '';
-    returnTo?.focus();
+    dialog.scrollTop=0; returnTo?.focus();
     el('Where').textContent = 'Het voorbeeld blijft op dit apparaat. Gebruik alleen tekst die je mag delen.';
   };
-  function preview(source: string, name = '', audio = false, local = false, charts:Chart[]=[], chosen?:ChartChoice) {
+  function preview(source: string, name = '', audio = false, local = false, charts:Chart[]=[], chosen?:ChartChoice, selection?:Selection) {
     el('Error').textContent = '';
     try {
       returnTo=document.activeElement instanceof HTMLElement ? document.activeElement : null;
       stop?.();
+      extras=choices(el('Choices'),selection,current);
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
       guessed=data.format==='Akkoord' ? respace(source).doubt : [];
@@ -298,6 +322,23 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         const option=new Option(name,key);
         option.dataset.scheme='1';mode.add(option);
       };
+      const supplement=!!opts.current && !!selection && !!el('Choices').querySelector('input');
+      if(supplement){
+        drafts.supplement=opts.current!.body;
+        schemeOption('Alleen de gekozen links toevoegen','supplement');
+      }
+      const progression=selection?.progressions.find(p=>progressionBody(p));
+      if(progression){
+        const body=progressionBody(progression);
+        const first=body.indexOf('\n');
+        const append=(original:string)=>body.slice(0,first+1)+original.trimEnd()+body.slice(first);
+        drafts.catalogue=append(data.metadataOnly?data.body.replace(/\[Spel\]\s*$/,''):data.body);
+        schemeOption('Nieuw met schema · '+progression.source,'catalogue');
+        if(opts.current && current && !current.chords.length && !current.order.length){
+          drafts.extend=append(opts.current.body);
+          schemeOption('Schema toevoegen · '+progression.source,'extend');
+        }
+      }
       const proposals=new Map<string,{chart:Chart; mismatch:boolean; timed:boolean; shift:number; clean:boolean}>();
       const best=chosen?charts[0]:closestChart(charts,data.duration);
       for (const [i,chart] of charts.entries()) {
@@ -359,15 +400,18 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       if (chosen || (!opts.current && mode.value==='new')) {
         for (const [key,p] of proposals) if (p.chart===best && !p.mismatch) mode.value=key;
       }
+      if(supplement&&mode.value==='new')mode.value=timing&&!current?.meta['line times']?'timing':'supplement';
+      if(progression&&!opts.current&&mode.value==='new')mode.value='catalogue';
       let previous = mode.value as keyof typeof drafts;
       const paint = () => {
         clearUndo();
+        output.readOnly=false;el('Tools').hidden=false;
         const merge = mode.value === 'merge';
         el('Layout').hidden=!merge;
         save.disabled=merge && !planner?.valid();
         const timingOnly=mode.value==='timing';
         const durationOnly=mode.value==='duration';
-        const destination = merge || timingOnly || durationOnly ? opts.current!.destination : opts.destination;
+        const destination = updates() ? opts.current!.destination : opts.destination;
         output.value = drafts[mode.value as keyof typeof drafts];
         el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
         el('Hint').textContent = merge ? (planner?.existing?'De gekozen zangregels worden vervangen. De vorige versie blijft in de bandgeschiedenis. ':'')+'Controleer de geschatte indeling en akkoordposities.' : why;
@@ -397,6 +441,13 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
               data.cues.length?'Geen tijdcodes. De wissels zijn over de regels verdeeld.':'Controleer de geschatte akkoorden en herhalingen.');
         } else if (mode.value==='loop') el('Hint').textContent='Eigen schema · controleer de wissels en pas het blad hieronder aan.';
         else if (mode.value==='new' && proposals.size) el('Hint').textContent+=' Kies bij Opslaan als een voorstel met akkoorden.';
+        if(mode.value==='supplement'){
+          el('Hint').textContent='Kies hierboven de links die je wilt bewaren. Je blad blijft verder gelijk.';
+          save.disabled=!el('Choices').querySelector(':checked');
+          output.readOnly=true;el('Tools').hidden=true;
+        }
+        if(['catalogue','extend'].includes(mode.value))
+          el('Hint').textContent='Los schema zonder tijdcodes · '+progression!.source+' · '+progression!.license+'. Controleer volgorde en wissels.';
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) stopPreview(player);
@@ -404,9 +455,12 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         el('Extra').hidden=merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
           (!data.metadataOnly && !data.cues.length) || data.cues.some(c=>c.at===undefined);
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
-        save.textContent = merge || timingOnly || durationOnly ? 'Nieuwe versie bewaren' : opts.saveLabel??'Nieuw liedje bewaren';
+        save.textContent = updates() ? 'Nieuwe versie bewaren' : opts.saveLabel??'Nieuw liedje bewaren';
         output.scrollTop = 0;
         refreshReview();
+      };
+      el('Choices').onchange=()=>{
+        if(mode.value==='supplement')save.disabled=!el('Choices').querySelector(':checked');
       };
       mode.onchange = () => {
         drafts[previous] = output.value;
@@ -451,7 +505,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         mode.add(new Option('Nieuw liedje met geschatte akkoorden','audio'));
         previous='audio'; mode.value='audio'; paint();
       });
-      el('Start').hidden = true; el('Review').hidden = false; paint();
+      el('Start').hidden = true; el('Review').hidden = false; dialog.scrollTop=0; paint();
       mode.focus({preventScroll:true});
       dialog.scrollTop=0;
     } catch (e) { message(e) }
@@ -496,7 +550,10 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     try {
       checkSize(output.value);
       save.disabled = true; mode.disabled = true; el<HTMLButtonElement>('Back').disabled = true;
-      await opts.apply(output.value,mode.value==='merge' || mode.value==='timing' || mode.value==='duration');
+      const {links,cover}=extras();
+      const body=addSources(output.value,links,cover);
+      checkSize(body);
+      await opts.apply(body,updates());
       dialog.close();
     } catch (e) { message(e) }
     finally { save.disabled = false; mode.disabled = false; el<HTMLButtonElement>('Back').disabled = false }
@@ -520,7 +577,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   };
   el('Show').onclick = () => preview(input.value);
   dialog.showModal();
-  tab(opts.search && who ? 'Lookup' : 'Text');
+  tab(opts.linksOnly||opts.search && who ? 'Lookup' : 'Text');
   if (dropped) choose(dropped);
   if (pasted) { input.value = pasted; preview(pasted) }
 }

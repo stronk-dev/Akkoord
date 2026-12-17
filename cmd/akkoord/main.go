@@ -173,6 +173,7 @@ func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) e
 	if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
 		opts = append(opts, server.WithStorageWorker(dir))
 	}
+	opts = append(opts, server.WithCatalogue(dataPath))
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           server.New(conn, opts...),

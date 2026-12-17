@@ -120,7 +120,7 @@ function drawOver(body: HTMLElement, a: About) {
         <li>Go, SQLite (via modernc.org) en esbuild, en de andere software op de <a href="/licenties" target="_blank" rel="noopener">licentielijst</a>.</li>
         <li>De lettertypes Archivo en Inter (SIL Open Font License).</li>
         ${a.catalog ? '<li>De akkoordencatalogus: lmd_chords van Oliver Holloway (CC BY-SA 4.0), op basis van de Lakh MIDI Dataset van Colin Raffel.</li>' : ''}
-        <li>LRCLIB, voor het opzoeken van teksten als je daarom vraagt.</li>
+        <li>LRCLIB voor songteksten. MusicBrainz, iTunes en optionele zoekdiensten voor opnames en links. Alleen als je zelf zoekt.</li>
         <li>En iedereen die meedenkt, test, fouten meldt en meespeelt.</li>
       </ul>
       <div class="ovlinks"><a href="/nieuw">${icon('star')} Wat is nieuw</a></div>

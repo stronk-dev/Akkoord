@@ -476,7 +476,7 @@ function takePicker() {
 let awaitLink = -1;
 function addLinkButton(links: number) {
   if (links || !app.me || !shownSource()?.editable) return '';
-  return `<button class="sm" data-src="addlink" data-tip="Nog geen YouTube- of Spotify-link bij dit liedje. Zoek het nummer (opent een nieuw tabblad; Akkoord haalt zelf niets op), plak de link, en het speelt hier mee.">${icon('plus')} YouTube of Spotify…</button>`;
+  return `<button class="sm" data-src="addlink" data-tip="Nog geen YouTube- of Spotify-link bij dit liedje. Zoek een afspeellink of plak er zelf een. Kies Bewaar en speel om mee te spelen.">${icon('plus')} YouTube of Spotify…</button>`;
 }
 function drawSources() {
   const links = mediaLinks(), emb = embedsAllowed();

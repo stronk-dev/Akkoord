@@ -144,6 +144,18 @@ try {
   await A.click('#dkSrc [data-src=addlink]');
   check(await A.until(`return !!document.querySelector('.linkpop #lpUrl')&&!!document.querySelector('.linkpop a[href*="open.spotify.com/search/"]')`), 'it opens Link toevoegen with search on YouTube Music and Spotify (new tab, nothing fetched)');
   check(hits.length === 0, 'still nothing sent to YouTube or Spotify', hits);
+  await A.ev(`window.linkCalls=[];const get=window.fetch;
+    window.fetch=(url,opt)=>{
+      if(url==='/api/song-lookup'){
+        linkCalls.push(JSON.parse(opt.body));
+        return Promise.resolve(Response.json({results:[{source:'MusicBrainz',title:'Voorbeeld',artist:'Test',youtube:'https://www.youtube.com/watch?v=${YT_ID}'}]}))
+      }
+      return get(url,opt)
+    }`);
+  await A.click('#imFind');
+  check(await A.until(`return linkCalls.length===1 && !!document.querySelector('#imHits button')`),'Meespelen finds recording links in the dialog');
+  await A.click('#imHits button');
+  check(await A.until(`return document.querySelector('#lpUrl').value.endsWith('${YT_ID}')`)&&!hits.length,'link preview does not load an embed before permission');
   await A.type('#lpUrl', `https://www.youtube.com/watch?v=${YT_ID}`);
   await A.ev(`document.querySelector('.linkpop form').requestSubmit()`);
   check(await A.until(`return !!document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')`, 8000), 'the pasted link plays at once in Meespelen', await A.ev(`return document.getElementById('dkMedia')?.innerHTML.slice(0,200)`));

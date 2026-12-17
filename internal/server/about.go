@@ -143,6 +143,7 @@ func serveNotices(w http.ResponseWriter, r *http.Request) {
 	if idx, _ := catalog.Load(); idx != nil {
 		w.Write([]byte(catalogNotice))
 	}
+	w.Write([]byte(indexLicences))
 }
 
 func (s *server) adminAbout(w http.ResponseWriter, r *http.Request) {

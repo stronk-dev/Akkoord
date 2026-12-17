@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Signed-in song discovery can query MusicBrainz and iTunes on explicit
+  request. Optional keys and local indexes are managed in Beheer. No
+  dataset downloads by default. See [Catalogue](CATALOGUE.md) for storage,
+  refresh, non-commercial use and the catalogue CLI. Treat database backups
+  as secrets when configuring provider credentials.
+
 ## v2026.12.17.9 (2026-12-17)
 
 - Migration 0080 adds a member-scoped registration receipt for browser

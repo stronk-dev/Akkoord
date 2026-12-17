@@ -30,14 +30,16 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
-	leads      stageLeads
-	presenting bandSessions
-	st         *store.Store
-	app        []byte
-	build      string // the bundle's identity (about.go buildID), in the page and /api/status
-	assets     *assets
-	hub        liveFanout
-	streams    *hub // local SSE connections and shutdown signal
+	catalogueDir  string
+	catalogueWake chan bool
+	leads         stageLeads
+	presenting    bandSessions
+	st            *store.Store
+	app           []byte
+	build         string // the bundle's identity (about.go buildID), in the page and /api/status
+	assets        *assets
+	hub           liveFanout
+	streams       *hub // local SSE connections and shutdown signal
 	// recordings (recordings.go): "" disables them
 	recDir   string
 	remote   recstore.Storage
@@ -291,6 +293,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/offline", s.auth(s.offlineIndex))
 	mux.Handle("GET /api/songs", s.auth(s.listSongs))
 	mux.Handle("POST /api/chord-search", s.auth(searchChords))
+	s.catalogueRoutes(mux)
+	s.songLookupRoutes(mux)
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
 	mux.Handle("POST /api/songs/samples", s.auth(s.addSamples))      // samples.go
 	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go
