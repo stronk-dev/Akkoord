@@ -106,7 +106,8 @@ try {
     }
   };
   await net(true);
-  const cachedTiming=(await A.ev(req('GET',timingPath))).j?.items;
+  const cachedTiming=await A.ev(`const r=await fetch('/api${home}${timingPath.slice(4)}',{headers:{'X-Akkoord-Owner':'${me.workspace.id}.${me.id}'}});
+    return r.headers.has('X-Akkoord-Offline')&&(await r.json()).items`);
   check(cachedTiming?.length===1 && cachedTiming[0].blocks[0]?.start===4 && cachedTiming[0].writable===false && !cachedTiming[0].proposal,'offline: confirmed read-only timing without proposals',cachedTiming);
   check(!(await A.ev(`try{await fetch('/healthz',{cache:'no-store'});return true}catch{return false}`)), 'offline: the network is off');
   await A.go(`/setlijsten/${set.id}`);

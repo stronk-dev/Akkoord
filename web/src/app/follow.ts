@@ -203,6 +203,7 @@ function bindMap(opts:TimelineOpts,duration:number){
   inherited=!use&&validBlocks(old,plain.length,sourceLength);
   passes=use??(inherited?old:k?estimated(song,opts,duration):[]);
   tl=passes.length?performanceSpans(song,passes,sourceLength,!!use||inherited):plain;
+  if(!dock)return; // Stage also resolves a source before the panel is mounted.
   const show=!!k&&!!refFor&&!!plain.length;
   $('dkTiming').hidden=!show;
   $('dkTiming').textContent=activeMap&&!compatible?'Sla het liedje op en open het opnieuw':timingStatus();
@@ -840,6 +841,7 @@ function unmount() {
   if (!dock) return;
   rack.remove();
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
+  mappingEpoch++;mappings=[];activeMap=undefined;mappingPath='';mapChange++;
   unmountAlong(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
