@@ -923,7 +923,11 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 #sLinks .lnk{min-height:26px;padding:0 8px;font-size:12.5px;vertical-align:middle}#sLinks .lnk .ic{width:15px;height:15px}
 #dock{position:fixed;left:var(--safe-center);transform:translateX(-50%);bottom:calc(12px + var(--safe-end));z-index:53;width:min(820px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 80px);overflow:hidden auto;overscroll-behavior:contain;grid-auto-rows:max-content;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:8px 10px;display:grid;gap:6px;font-size:13.5px}
 body:has(#stage:not([hidden])) #dock{top:calc(8px + var(--safe-y));bottom:auto}
-body:has(#insp:not([hidden]),#recEd:not([hidden]),#scatView) :is(#dock,#recMini,#inkBar){display:none}
+body:has(#recEd:not([hidden]),#scatView) :is(#dock,#recMini,#inkBar){display:none}body:has(#insp:not([hidden])) #inkBar{display:none}
+/* Players stay while the inspector is open: beside it on a wide screen, over the bottom of its sheet on a phone (with room to scroll past them). */
+@media(min-width:701px){body:has(#insp:not([hidden]):not(.dock)) #recMini{right:calc(var(--safe-r) + min(var(--iw,400px),var(--safe-w) - 300px) + 12px);width:min(460px,calc(var(--safe-w) - min(var(--iw,400px),var(--safe-w) - 300px) - 112px))}
+body:has(#insp:not([hidden]):not(.dock)) #dock{left:calc(var(--safe-l) + 88px + (var(--safe-w) - 88px - min(var(--iw,400px),var(--safe-w) - 300px)) / 2);width:min(820px,calc(var(--safe-w) - 88px - min(var(--iw,400px),var(--safe-w) - 300px) - 16px))}}
+body:is(.has-recmini,:has(#dock:not([hidden]))) #inspB{padding-bottom:160px}
 body:has(#stage:not([hidden])) #recMini{display:none}
 @media(max-width:700px){
   #dock{bottom:calc(66px + var(--safe-end))}

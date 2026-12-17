@@ -77,7 +77,7 @@ let src: Source = 'orig';
 let edit: 'all' | 'band' | null = null; // the editor: plays everything, or as the band hears it
 let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: AnalyserNode | null = null, meterBuf: Float32Array<ArrayBuffer> | null = null;
 let started = false; // the mini player shows once something played
-let viewing = 0; // the recording the Opnames view shows (no mini player for it there)
+let viewing = 0; // the recording the Opnames view shows
 // A listening queue (a setlist's reference takes, a sessie): played in turn, each from the start.
 export type QItem = PRec & { qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
 let queue: QItem[] = [], qi = -1;
@@ -564,7 +564,8 @@ function clock(s: number): string {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 }
-const miniShown = () => !!rec && started && !(viewing === rec.id && $('vRec').classList.contains('active'));
+// Shown wherever you are, also on the open recording itself (band leader, 17 Dec: one widget that never hides).
+const miniShown = () => !!rec && started;
 function drawMini() {
   const el = document.getElementById('recMini');
   if (!el) return;
@@ -636,8 +637,6 @@ export function initPlayer() {
   });
   bindAudio(au);
   mediaActions();
-  // Views change by class: show or hide the mini player when the Opnames view comes and goes.
-  new MutationObserver(() => drawMini()).observe($('vRec'), { attributes: true, attributeFilter: ['class'] });
 }
 
 /** Ignore delayed events from the previous clock after changing sources. */
