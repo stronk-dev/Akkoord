@@ -3,9 +3,10 @@ import { $, api, app, bp, clientId, esc, full, owner, toast } from './core.ts';
 import { onLive, onLiveOpen, liveConnected } from './live.ts';
 
 interface Point { index:number; page:number; section:number }
-interface Cue extends Point { set:number; rev:number; seq:number; leader:number }
+export interface Lead { set:number; rev:number; seq:number; leader:number; session:number }
+export interface Cue extends Point, Lead {}
 interface Stage {
-  id:number; rev:number;
+  id:number; rev:number; join?:Cue;
   position:()=>Point;
   jump:(p:Point)=>void;
 }
@@ -15,9 +16,25 @@ interface Session extends Stage {
   busy:boolean; queued:boolean; stopping?:boolean; last:number; names:Map<number,string>;
 }
 let active:Session | undefined;
-// Volgen from the lead bar (leadbar.ts): follow this set as soon as its leader is known.
-let autoFollow=0;
-export function followSoon(set:number) { autoFollow=set }
+// A tab remembers only the presentation the musician explicitly chose.
+// Snapshot positions and song text never go into this bookmark.
+const bookmark = 'akkoord.podium.volgen';
+interface Choice { who:string; set:number; session:number }
+let choice:Choice | null = null;
+try { choice = JSON.parse(sessionStorage.getItem(bookmark) || 'null') } catch { /* ephemeral tab */ }
+export function selected(l:Lead) {
+  return !!choice && choice.who===owner() && choice.set===l.set && choice.session===l.session;
+}
+export function remember(l?:Lead) {
+  choice=l?.session ? {who:owner(), set:l.set, session:l.session} : null;
+  try {
+    if (choice) sessionStorage.setItem(bookmark, JSON.stringify(choice));
+    else sessionStorage.removeItem(bookmark);
+  } catch { /* sessionStorage can be disabled */ }
+}
+export function reconcileChoice(leads:Lead[]) {
+  if (choice && !leads.some(selected)) remember();
+}
 /** The set this screen has open on stage, 0 when none. */
 export const stageSet = () => active && current(active) ? active.id : 0;
 let timer=0, moved=0;
@@ -32,8 +49,8 @@ function paint(s:Session) {
     : s.mode==='lead' ? btn('stop','Leiden stoppen')
     : !leader ? btn('lead','Leiden')
     : `<span>${s.mode==='follow'?'Volgt '+esc(name):esc(name)+' leidt'}</span>`
-      + (s.mode==='follow'?btn('leave','Loslaten'):btn('follow',s.mode==='paused'?'Weer volgen':'Volgen'))
-      + btn('take','Overnemen');
+      + (s.mode==='follow'?btn('pause','Pauzeren'):btn('follow',s.mode==='paused'?'Weer volgen':'Volgen'))
+      + (s.mode==='paused'?btn('leave','Loslaten'):btn('take','Overnemen'));
   if (row.innerHTML!==html) row.innerHTML=html;
   row.hidden=false;
 }
@@ -41,8 +58,11 @@ function accept(s:Session,c:Cue,reset=false) {
   if (!current(s) || c.set!==s.id || (!reset && s.cue && c.seq<s.cue.seq)) return;
   const prev=s.cue;
   s.cue=c;
-  if (!c.leader || (prev?.leader && c.leader!==prev.leader) || (c.rev && c.rev!==s.rev)) s.mode='watch';
-  if (autoFollow===s.id && c.leader && c.leader!==app.me?.id && (!c.rev || c.rev===s.rev)) { autoFollow=0; s.mode='follow'; s.jump(c) }
+  if (!c.leader || (prev?.leader && c.session!==prev.session) || (c.rev && c.rev!==s.rev)) {
+    if (prev && selected(prev)) remember();
+    s.mode='watch';
+  }
+  if (!prev && s.mode==='watch' && c.leader && c.rev===s.rev && selected(c)) s.mode='paused';
   if (s.mode==='follow' && (reset || c.seq!==prev?.seq)) s.jump(c);
   paint(s);
 }
@@ -72,7 +92,7 @@ async function request(s:Session, action='', reset=false) {
     // A newer SSE update may have arrived while fetching the reconnect snapshot.
     accept(s,c,reset && before===s.cue);
     if (r.ok && (action==='lead'||action==='take') && s.cue?.seq===c.seq) {
-      s.mode='lead';
+      remember(); s.mode='lead';
       s.queued=JSON.stringify(s.position())!==JSON.stringify({index:c.index,page:c.page,section:c.section});
     }
     s.last=Date.now();
@@ -100,11 +120,18 @@ export function startSetLead(h:Stage) {
   if (!h.id || !h.rev || !full()) return;
   const s:Session={...h,who:owner(),url:'/api/live/set/'+h.id,mode:'watch',connected:false,busy:false,queued:false,last:0,names:new Map()};
   active=s;
+  if (h.join && h.join.set===s.id && h.join.rev===s.rev && h.join.leader) {
+    s.mode='follow'; s.connected=liveConnected();
+    remember(h.join); accept(s,h.join);
+  }
   $('setLead').onclick=e=>{
     const action=(e.target as HTMLElement).closest<HTMLElement>('[data-set-action]')?.dataset.setAction;
     if (!current(s)||!action) return;
-    if (action==='leave') s.mode='watch';
-    else if (action==='follow' && s.cue?.leader) { s.mode='follow'; s.jump(s.cue) }
+    if (action==='leave') { remember(); s.mode='watch' }
+    else if (action==='pause') s.mode='paused';
+    else if (action==='follow' && s.cue?.leader) {
+      remember(s.cue); s.mode='follow'; s.jump(s.cue); void request(s);
+    }
     else void request(s,action);
     paint(s);
   };

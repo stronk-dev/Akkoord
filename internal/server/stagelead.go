@@ -18,10 +18,11 @@ type stagePoint struct {
 }
 type stageCue struct {
 	stagePoint
-	Set    int64 `json:"set"`
-	Rev    int64 `json:"rev"`
-	Seq    int64 `json:"seq"`
-	Leader int64 `json:"leader"`
+	Set     int64 `json:"set"`
+	Rev     int64 `json:"rev"`
+	Seq     int64 `json:"seq"`
+	Session int64 `json:"session"`
+	Leader  int64 `json:"leader"`
 }
 type stageKey struct{ band, set int64 }
 type stageLease struct {
@@ -95,6 +96,12 @@ func (s *server) lead(k stageKey, rev, member int64, client string, a stageActio
 	if a.Action == "stop" {
 		delete(l.leases, k)
 	} else {
+		// A fresh claim or takeover starts a distinct presentation, even
+		// when the same musician restarts the same set after a disconnect.
+		cue.Session = cue.Seq
+		if a.Action == "beat" {
+			cue.Session = old.cue.Session
+		}
 		cue.Leader = member
 		cue.stagePoint = a.stagePoint
 		l.leases[k] = stageLease{cue, client, now.Add(time.Minute)}
@@ -152,7 +159,7 @@ func (s *server) leading(band int64, now time.Time) []stageCue {
 	out := []stageCue{}
 	for k, v := range l.leases {
 		if k.band == band && now.Before(v.until) && v.cue.Leader != 0 {
-			out = append(out, stageCue{Set: v.cue.Set, Rev: v.cue.Rev, Seq: v.cue.Seq, Leader: v.cue.Leader})
+			out = append(out, stageCue{Set: v.cue.Set, Rev: v.cue.Rev, Seq: v.cue.Seq, Session: v.cue.Session, Leader: v.cue.Leader})
 		}
 	}
 	return out

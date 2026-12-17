@@ -24,7 +24,7 @@ interface Item { song?: number; version?: number; break?: boolean; transpose?: n
 interface SetDoc { id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
 interface SongInfo { id: number; title: string; artist: string; key: string; status: string; versions?: number }
 type VerName = { id: number; name: string; band: boolean; old?: number }
-interface SongDoc { id: number; rev:number; body: string; sheet: { chords: Grip[] } | null }
+interface SongDoc { title?: string; id: number; rev:number; body: string; sheet: { chords: Grip[] } | null }
 
 let sets: SetDoc[] = [];
 let cur: SetDoc | null = null;
@@ -255,12 +255,32 @@ async function entries(from = 0): Promise<SetEntry[]> {
   const c = cur!;
   // Gig plus personal: each member's own view of a song (Bekijken) adds to the gig transpose on stage.
   const [, my] = await Promise.all([loadDocs(itemDocs(c.items)), app.me ? api<{ song: number; semis: number; capo: number | null }[]>('GET', '/api/myviews', undefined, true) : null]);
-  const mine = new Map((my?.ok ? my.j : []).map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
+  return stageEntries(c, from, docs, my?.ok ? my.j : [], id => songOf(id)?.title);
+}
+
+interface MyView { song: number; semis: number; capo: number | null }
+function stageEntries(c: SetDoc, from: number, docs: Map<number, SongDoc>, views: MyView[], title: (id:number) => string | undefined) {
+  const mine = new Map(views.map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
   return c.items.slice(from).flatMap((it): SetEntry[] => {
     if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
-    const d = (it.version && docs.get(it.version)) || docs.get(it.song!), s = songOf(it.song);
-    return d ? [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
+    const d = (it.version && docs.get(it.version)) || docs.get(it.song!);
+    return d ? [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, title: title(it.song!) || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
   });
+}
+
+// Read the saved band version without opening the editor or touching its
+// local drafts. All documents must resolve, including pinned arrangements.
+export async function liveEntries(id: number, rev: number, current: () => boolean) {
+  const r = await api<SetDoc>('GET', '/api/setlists/'+id, undefined, true);
+  if (!current() || !r.ok || r.j.id !== id || r.j.rev !== rev) return;
+  const ids = [...new Set(itemDocs(r.j.items))];
+  const [results, my] = await Promise.all([
+    batch(ids, key => api<SongDoc>('GET', '/api/songs/'+key, undefined, true), current),
+    api<MyView[]>('GET', '/api/myviews', undefined, true)
+  ]);
+  if (!results || !current() || !my.ok || results.some(x => !x.ok)) return;
+  const sheets = new Map(results.map((x, i) => [ids[i], x.j] as const));
+  return stageEntries(r.j, 0, sheets, my.j ?? [], key => sheets.get(key)?.title);
 }
 
 export async function openSet(id: number | null, push = true) {
@@ -455,11 +475,6 @@ export async function showSets(id: number | null) {
   await refresh();
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else { drawList(); drawMain() }
-  // Volgen from the lead bar: open the set on stage; setlead.ts follows the leader once the cue arrives.
-  if (id && cur?.id === id && new URLSearchParams(location.search).get('volg')==='1') {
-    history.replaceState(null,'','/setlijsten/'+id);
-    document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click();
-  }
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/setlijsten/'+id);
     if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();

@@ -516,6 +516,7 @@ internal/server/live.go         followset
 internal/server/tiers.go        followset
 web/src/app/live.ts             followset
 web/src/app/setlead.ts          followset
+web/src/app/leadbar.ts          followset
 web/src/app/songs.ts            followset
 web/src/app/stagepack.ts        followset
 web/src/app/setlists.ts         followset

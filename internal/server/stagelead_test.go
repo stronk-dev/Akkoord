@@ -20,6 +20,11 @@ func TestSetLeadership(t *testing.T) {
 		return c
 	}
 	first := step(1, "a", "lead", 0, true)
+	advanced, ok := s.lead(k, 3, 1, "a", stageAction{Action: "beat", Base: first.Seq, Rev: 3, stagePoint: stagePoint{Page: 1}}, now)
+	if !ok || first.Session == 0 || advanced.Session != first.Session || advanced.Seq <= first.Seq || s.leading(k.band, now)[0].Session != first.Session {
+		t.Fatal("cue changed the live session", first, advanced)
+	}
+	first = advanced
 	step(1, "second-device", "beat", first.Seq, false)
 	step(2, "b", "lead", 0, false)
 	other, ok := s.lead(stageKey{8, k.set}, 3, 5, "other", stageAction{Action: "lead", Rev: 3}, now)
@@ -31,6 +36,9 @@ func TestSetLeadership(t *testing.T) {
 	}
 	step(2, "b", "take", 0, false)
 	next := step(2, "b", "take", first.Seq, true)
+	if next.Session == first.Session {
+		t.Fatal("takeover reused the session")
+	}
 	step(1, "a", "stop", first.Seq, false)
 	now = now.Add(50 * time.Second)
 	step(2, "b", "beat", next.Seq, true)
@@ -81,7 +89,7 @@ func TestStageAudience(t *testing.T) {
 		t.Fatal("wrong audience or payload", ev)
 	}
 	var fields map[string]int64
-	if json.Unmarshal(ev.Data, &fields) != nil || len(fields) != 7 || fields["set"] != list.ID || fields["seq"] != cue.Seq {
+	if json.Unmarshal(ev.Data, &fields) != nil || len(fields) != 8 || fields["session"] == 0 || fields["set"] != list.ID || fields["seq"] != cue.Seq {
 		t.Fatalf("expected numeric positions only: %s", ev.Data)
 	}
 	want(t, a.do("GET", route, nil, &cue), 200)
