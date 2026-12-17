@@ -110,6 +110,12 @@ try {
   check(await A.until(ready),'session correction opens a review before saving',await A.ev('return document.getElementById("toast")?.textContent'));
   await te('save');
   check(await A.until(`return !document.querySelector('#timingEditor')`),'correction confirmed');
+  await A.click('#dkAlign');
+  await A.click('.te-history summary');
+  check(await A.until(`return !!document.querySelector('[data-te=restore]')`),'earlier confirmed version can be reviewed');
+  await te('restore');await select(3);
+  check(await A.ev(`return document.querySelector('[data-line-time]').value==='65'`),'restoring the earlier timing changes only the draft');
+  await te('cancel');await te('discard');
   const B=await newPage(BASE);await B.join(INV2,'Bob');
   const shared=await read(B);
   check(shared.rev>saved.rev && shared.blocks[3]?.lines?.[0]===66,'another member receives the correction',shared);
