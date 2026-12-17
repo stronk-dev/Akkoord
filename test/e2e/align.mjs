@@ -14,7 +14,7 @@
 // usage: node test/e2e/align.mjs <baseURL> <invite>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
-const SHOTS = process.env.SHOTS; // optional folder for screenshots
+const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS; // optional folder for screenshots
 
 const SONG = `Title: Lantaarn
 Key: G
@@ -613,6 +613,45 @@ try {
   await A.click('#alignDlg [data-a=close]');
   await A.click('#imSave');
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/liedjes/') && document.getElementById('src').value.includes('Am                F\\nTegen de wind')`), 'import: the corrected draft is saved as the new song');
+
+  // One line longer than a phone can show, with three neighbouring
+  // anchors and a deliberately long unbreakable word in the next preview.
+  const words = 'Bij elke paal langs de weg tel ik de fietsen en bij de laatste stap ik op mijn eigen fiets naar huis';
+  const wide = 'Title: De lange weg\n\n[Couplet]\nC D G\n'+words+'\nEm      A7\nIk zoek de achterwielreflectorenverpakkingsmachine naast het raam\n';
+  const fixture = await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(wide)}})})).json()`);
+  await A.go('/liedjes/'+fixture.id);
+  await A.until(`return document.getElementById('src').value.includes('Bij elke paal')`);
+  await A.ev('document.getElementById("src").setSelectionRange(0,0)');
+  await A.click('#edAlign');
+  await A.until(`return document.querySelectorAll('#alignDlg .alChip').length===3`);
+  const fonts=[];
+  for(const [w,h] of [[1920,1080],[1440,900],[1024,768],[820,1180],[390,844]]){
+    await A.size(w,h);
+    await sleep(180);
+    const g=await A.ev(`const dlg=document.getElementById('alignDlg'),stage=dlg.querySelector('.alStage');
+      const chips=[...dlg.querySelectorAll('.alChip')].map(e=>e.getBoundingClientRect());
+      const rows=[...dlg.querySelectorAll('.alLine')];
+      const preview=[...dlg.querySelectorAll('[data-li="0"] .alPreview span')].map(e=>e.textContent).join('');
+      return {width:dlg.offsetWidth,rows:rows.length,font:parseFloat(getComputedStyle(rows[0]).fontSize),
+        lanes:new Set(chips.map(r=>r.top)).size,preview,
+        fits:[dlg,stage,...dlg.querySelectorAll('.alLine,.alLines,.alLines button,.alPreview')].every(e=>e.scrollWidth<=e.clientWidth+1),
+        clear:chips.every((a,i)=>a.width>=40&&a.height>=40&&chips.slice(i+1).every(b=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top))}`);
+    check(g.width>=w*.9&&g.fits&&g.clear&&g.preview===words,'Uitlijnen fits with full preview and separated targets at '+w,g);
+    if(w===390)check(g.rows>1&&g.lanes>1,'phone wraps words and stacks neighbouring chords',g);
+    fonts.push(g.font);
+    await shot('uitlijnen-wrap-'+w);
+  }
+  check(fonts[0]>fonts.at(-1)&&fonts.at(-1)>=14,'type scales with available width',fonts);
+  const target=await A.ev(`const t=document.querySelectorAll('#alignDlg .alLine')[1].querySelector('.alSyl');
+    const r=t.getBoundingClientRect();return {x:r.left+3,y:r.top+r.height/2,col:+t.dataset.c}`);
+  const startG=await chip(2);
+  await mouse('mousePressed',startG);
+  await mouse('mouseMoved',{x:target.x,y:target.y});
+  await mouse('mouseReleased',{x:target.x,y:target.y},0);
+  check((await row(3)).indexOf('G')===target.col,'drag to the next visual row keeps the original text column',await row(3));
+  await A.click('#alignDlg [data-a=undo]');
+  check((await row(3))==='C D G','one undo restores the entire wrapped line');
+  await A.click('#alignDlg [data-a=close]');
 
   finish();
 } catch (e) {
