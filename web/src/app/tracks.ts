@@ -75,12 +75,12 @@ export function stemGroups(ts: Track[]): Track[][] {
  * The song's Sporen (its Opnames panel): Origineel, Instrumentaal and Karaoke, each with play (or an
  * upload button when there is none), then each stem group. playing: the track that plays now.
  */
-export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: number): string {
+export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: number, along?: (id: number) => string): string {
   const line = (r: Track, label: string) => `<li class="sr-t sp-t" data-tk="${r.id}">
       <button class="sm rl-play" data-tp="${r.id}" aria-label="Afspelen" data-tip="Dit spoor afspelen">${icon(playing === r.id ? 'pause' : 'play')}</button>
       <span class="rl-when"><b class="sp-k">${esc(label)}</b></span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="Openen">${esc(r.name || label)}${r.parts_ready ? ` <span data-tip="Partijen beschikbaar">${icon('sliders')}</span>` : ''}</a>${r.version_name ? ` <span class="vertag" title="Hoort bij de versie ${esc(r.version_name)}">${icon('branch')}${esc(r.version_name)}</span>` : ''}${r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${r.state === 'uploading' ? '<span class="rbadge">Onderbroken</span>' : ''}</span>
-      <span class="small rtime">${r.duration ? clock(r.duration) : ''}</span><span class="sr-a"></span></li>`;
+      <span class="small rtime">${r.duration ? clock(r.duration) : ''}</span><span class="sr-a"></span>${r.state !== 'uploading' && along ? along(r.id) : ''}</li>`;
   const add = (k: Kind, label: string) => `<li class="sr-t sp-t sp-miss"><span class="rl-play rl-ic" aria-hidden="true">${icon(KIND_IC[k])}</span>
       <span class="rl-when"><b class="sp-k">${esc(KIND_SHORT[k])}</b></span>
       <span class="sr-i small">Nog geen ${esc(label)}.</span><span></span>

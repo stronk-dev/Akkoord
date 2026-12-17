@@ -387,6 +387,8 @@ try {
   await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // Link toevoegen: paste a YouTube Music link; it lands as a Link: line and shows in the header.
+  await A.click('#sRecBtn');
+  await A.until(`return document.querySelector('#sRecs #sAddLink')`);
   await A.click('#sAddLink'); await sleep(200);
   await A.type('#lpUrl', 'https://music.youtube.com/watch?v=dQw4w9WgXcQ');
   await A.click('.linkpop .pri');

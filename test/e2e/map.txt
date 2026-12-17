@@ -181,7 +181,9 @@ web/src/app/grepen.ts           chords reeks practice band songs widescreen
 web/src/app/picker.ts           chords reeks songs
 web/src/app/follow.ts           play embed practice songs tracksplay samples partijen
 web/src/app/sing.ts             tracksplay samples
-web/src/app/trackplay.ts        tracksplay partijen
+web/src/app/trackplay.ts        tracksplay partijen songrecs
+web/src/app/sources.ts          songrecs tracksplay embed recordings
+web/src/app/sourcepanel.ts      songrecs samples songs recordings
 web/src/music/stems.ts          tracksplay play embed
 web/src/music/volume.ts         tracksplay player recordings embed
 web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played partijen

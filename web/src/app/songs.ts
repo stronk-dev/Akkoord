@@ -431,8 +431,7 @@ function drawHead() {
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
-    (viewing ? '' : `<button class="sm lnk" id="sAddLink" data-tip="YouTube (Music)-, Spotify- of andere link toevoegen, of zoeken">${icon('plus')} ${links.length ? 'Link' : 'Link toevoegen'}</button>`) + playButton() +
-    (cur?.kind === 'band' ? karaokeLink(song.title, song.artist) : '');
+    (viewing || cur?.kind === 'band' ? '' : `<button class="sm lnk" id="sAddLink">${icon('plus')} Link toevoegen</button>`) + playButton();
   if ($('vSongs').classList.contains('active')) document.title = `${t} · Akkoord`;
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
@@ -443,7 +442,12 @@ function drawHead() {
     st.querySelector('.ic')!.classList.add('st');
   }
   talkSong(info?.id ?? null);
-  void recSong(info?.id ?? null);
+  void recSong(info?.id ?? null, info ? {
+    version: cur?.kind === 'band' ? cur.v : undefined,
+    key: song.meta.key, semis: mine.semis, links,
+    search: karaokeLink(song.title, song.artist),
+    add: viewing ? undefined : () => linkPop($('sRecBtn')),
+  } : undefined);
   drawPanes();
   drawVersions();
 }
@@ -1973,7 +1977,7 @@ function bind() {
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); drawPanes();
   bindMatrix();
-  initFollow({ shown: shownSong, stageFollow });
+  initFollow({ shown: shownSong, stageFollow, addLink: linkPop });
   initEditor({
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
@@ -2328,6 +2332,10 @@ export async function showSongs(id: number | null) {
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
   drawCoEdit();
   const route=new URL(location.href), align=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('uitlijnen')??'');
+  if (route.searchParams.get('bronnen') === '1' && id && cur?.kind === 'band' && cur.id === id) {
+    route.searchParams.delete('bronnen'); history.replaceState(null, '', route);
+    $('sRecBtn').click();
+  }
   if(align && id && cur?.kind==='band' && cur.id===id){
     route.searchParams.delete('uitlijnen');history.replaceState(null,'',route);
     alignTake(+align[1],align[2]);

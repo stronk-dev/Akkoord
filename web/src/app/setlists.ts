@@ -11,6 +11,7 @@ import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
+import { linkSources } from './sources.ts';
 import { listenSongs } from './recordings.ts';
 import { transposeKey, fmtSteps } from '../song/chord.ts';
 import { parseSong } from '../song/parse.ts';
@@ -33,6 +34,20 @@ const docs = new Map<number, SongDoc>();
 const vers = new Map<number, VerName[]>();
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
 let optionsOpen = false;
+let listenRequest = 0;
+let listening = new Map<Item, string>();
+
+function listenLine(it: Item) {
+  if (!it.song || !listening.has(it)) return '';
+  const d = docs.get(it.version || it.song);
+  const links = linkSources(d && parseSong(d.body).meta.link);
+  const via = listening.get(it);
+  const path = '/liedjes/' + it.song + '?bronnen=1' + (it.version ? '&amp;versie=' + it.version : '');
+  const labels = [...new Set(links.map(l => l.label))].join(' / ');
+  return `<div class="listen-via small"><strong>${via ? 'In de rij · ' + via : 'Buiten de rij · geen bandtake beschikbaar'}</strong>
+    ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · ${via ? 'controleer Toonhoogte in de speler' : 'links veranderen niet van toonhoogte'}</span>` : ''}
+    <a href="${path}">${labels ? labels + ' apart afspelen' : 'Bronnen'}</a></div>`;
+}
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
@@ -147,7 +162,7 @@ function rowHtml(it: Item, i: number, n: number) {
     <span class="key" data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>
     <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
     ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
-    ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}</li>`;
+    ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}${listenLine(it)}</li>`;
 }
 function drawMain() {
   const m = $('lMain');
@@ -170,7 +185,7 @@ function drawMain() {
         <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
         <div class="lplay">
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
-        ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Geen YouTube of Spotify: die spelen in het liedje of op het podium (Meespelen).">${icon('listen')} <span><span class="listen-label">Luisteren: </span>band-takes</span></button>` : ''}
+        ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Per liedje zie je wat speelt en welke links je apart kunt openen.">${icon('listen')} <span><span class="listen-label">Luisteren: </span>band-takes</span></button>` : ''}
         ${logNow ? logButton : ''}
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
         </div>
@@ -249,6 +264,7 @@ async function entries(from = 0): Promise<SetEntry[]> {
 }
 
 export async function openSet(id: number | null, push = true) {
+  listening.clear(); ++listenRequest;
   const seq = ++opening;
   if (saving) await saving;
   if (seq !== opening) return;
@@ -377,8 +393,13 @@ function bind() {
         // One entry per performance, including repeated songs in different keys.
         // Capo changes the fingering only.
         const entries = c.items.filter(it => !!it.song);
-        const r = await listenSongs(entries.map(it => it.song!), entries.map(it => it.transpose ?? 0));
-        toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.fallback ? ` (${r.fallback} zonder referentie: de nieuwste take)` : ''}${r.missing ? `; ${r.missing} ${r.missing === 1 ? 'liedje heeft' : 'liedjes hebben'} nog geen opname (een YouTube- of Spotify-link speel je in het liedje zelf, met Meespelen)` : ''}.` : 'Nog geen opnames van deze liedjes. Een YouTube- of Spotify-link speel je in het liedje zelf, met Meespelen.', 7000, r.n ? 'nod' : undefined);
+        const request = ++listenRequest, rev = serial;
+        const current = () => request === listenRequest && c === cur && rev === serial && $('vSets').classList.contains('active');
+        const r = await listenSongs(entries.map(it => it.song!), entries.map(it => it.transpose ?? 0), current);
+        if (!r || !current()) break;
+        listening = new Map(entries.map((it,i) => [it, r.via[i]]));
+        drawMain();
+        toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.missing ? ' · ' + r.missing + ' nog geen opname' : ''}. Zie de bron per liedje.` : 'Geen bandtakes in de rij. Kies per liedje een bron.', 5500, r.n ? 'nod' : undefined);
         break;
       }
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;
