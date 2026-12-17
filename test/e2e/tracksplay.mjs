@@ -208,13 +208,13 @@ try {
   await A.ev(`const s=document.getElementById('dkRate');s.value='0.5';s.dispatchEvent(new Event('change'))`);
   const sp = await A.ev(`const a=document.getElementById('plAudio');const t0=a.currentTime,w0=performance.now();await new Promise(r=>setTimeout(r,1500));return {rate:a.playbackRate,pitch:a.preservesPitch,adv:(a.currentTime-t0)/((performance.now()-w0)/1000)}`);
   check(sp.rate === 0.5 && sp.pitch === true && sp.adv > 0.3 && sp.adv < 0.7, 'slow-down: 50 %, pitch kept, the clock runs at half speed', sp);
-  await tap('#pages [data-seq="1"] .ak-sh'); // 0:07
+  await tap('#pages [data-seq="1"] .ak-sh'); // unstamped backing, four of eleven bars into 16 s
   await tap('#recNow.np-along [data-a=loop]');
-  check(await A.until(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='true'&&/0:07/.test(document.getElementById('dkLoop').textContent)`), 'loop: Herhaal sectie loops the Refrein', await A.text('#dkLoop'));
+  check(await A.until(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='true'&&dkLoop.textContent.includes('0:05.8–0:11.6')`), 'loop: Herhaal sectie loops the Refrein', await A.text('#dkLoop'));
   await A.ev(`const s=document.getElementById('dkRate');s.value='1';s.dispatchEvent(new Event('change'))`);
   const loopEnd = await A.ev(`return +document.getElementById('dkLoop').textContent.match(/–(\\d+):(\\d+)/).slice(1).reduce((m,s)=>m*60+ +s,0)`);
   await A.ev(`document.getElementById('plAudio').currentTime=${loopEnd - 0.4}`);
-  check(await A.until(`const a=document.getElementById('plAudio');return !a.paused&&a.currentTime>=7&&a.currentTime<8.5`, 4000), 'loop: at its end the track jumps back to the Refrein',
+  check(await A.until(`const a=document.getElementById('plAudio');return !a.paused&&a.currentTime>=5.8&&a.currentTime<6.9`, 4000), 'loop: at its end the track jumps back to the Refrein',
     await A.ev(`return document.getElementById('plAudio').currentTime`));
   await tap('#recNow.np-along [data-a=loop]');
   check(await A.ev(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='false'`), 'loop off');
@@ -269,7 +269,7 @@ try {
   check(await A.until(`return document.getElementById('sing')&&plAudio.src.includes('/recordings/${ids.orig}/audio')`),'an explicitly selected original stays selected in Meezingen');
   await tap('[data-sg=close]');
   await tap('#dkSources'); await tap(`#dkSrc [data-src="t${ids.karaoke}"]`);
-  check(await A.until(`return dkTiming.textContent==='Secties geschat'`),'karaoke does not inherit the original clock');
+  check(await A.until(`return dkTiming.textContent.startsWith('Secties geschat')&&plAudio.src.includes('/recordings/${ids.karaoke}/audio')`),'karaoke does not inherit the original clock',await A.text('#dkTiming'));
 
   // ---- Meezingen: the karaoke track plays, lines scroll ----
   check(await A.ev(`return !document.getElementById('dkSing').hidden`), 'Meezingen offered to a member');
@@ -346,7 +346,7 @@ try {
     'phone: close stays in the top right above the transport, with room for lyrics');
   await tap('[data-sg=reset]');
   await tap('#sing [data-i="1"]');
-  check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-5)<0.05&&document.getElementById('src').value===${JSON.stringify(sheet)}`), 'reset restores original line targets and the sheet is untouched');
+  check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-(1+14*2/11))<0.05&&document.getElementById('src').value===${JSON.stringify(sheet)}`), 'reset restores original line targets and the sheet is untouched');
   await tap('[data-sg=close]');
   await A.size(1440, 900);
 
@@ -392,7 +392,7 @@ try {
   await tap(`#pages [data-seq="1"] .ak-sh`);
   await sleep(500);
   const seek = await A.ev(`return [...document.querySelectorAll('#followTracks audio.pl-stem')].map(x=>x.currentTime)`);
-  check(seek.every(t => t >= 7 && t < 8.5), 'a seek moves every stem', seek);
+  check(seek.every(t => t >= 5.8 && t < 7) && Math.max(...seek)-Math.min(...seek)<0.12, 'a seek moves every stem', seek);
   // Leave the playing sheet, retain the same source, and keep status above the mini.
   await A.ev('window.testPart=document.querySelector("#followTracks audio.pl-stem")');
   for(const [w,h] of [[1440,900],[390,844]]){

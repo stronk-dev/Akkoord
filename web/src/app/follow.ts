@@ -152,7 +152,7 @@ function stopAll() {
 
 let mappings:Alignment[]=[], mappingPath='', mappingEpoch=0, mapChange=0;
 let activeMap:Alignment|undefined, passes:Block[]=[], sourceLength=0, inherited=false;
-let requestedTake='', manualSelection=false;
+let requestedTake='', manualSelection=false, mappedRev:number|undefined;
 
 function concrete(){
   if(activeTake)return specific(activeTake);
@@ -181,15 +181,15 @@ async function refreshMappings(){
 function timingStatus(){
   const m=activeMap;
   return m?.stale?'Gewijzigd · nalopen':m?.blocks?.length?'Uitgelijnd door '+m.author:
-    inherited?'Overgenomen uit de tekst · nalopen':m?.proposal?.blocks.length?'Voorstel · nog nalopen':'Secties geschat';
+    inherited?'Overgenomen uit de tekst · nalopen':m?.proposal?.blocks.length?'Secties geschat · voorstel nalopen':'Secties geschat';
 }
 function copies(){
-  return mappings.filter(m=>m!==activeMap&&!m.stale&&(!m.private||activeMap?.private)).flatMap(m=>{
+  return mappings.filter(m=>(m!==activeMap?!m.stale:!!m.stale)&&(!m.private||activeMap?.private)).flatMap(m=>{
     const old=m.blocks.length?m.blocks:m.source===originalKey()?legacy(song,{}):[];
     if(!old.length)return [];
     const t=takes.find(t=>specific(t)===m.source);
     const link=mediaLinks().find(l=>l.m.kind+':'+l.m.id===m.source);
-    return [{name:t?takeLabel(m.source,t):tracks.find(x=>x.id===m.source)?.label??(link?link.label+' · '+link.m.id:m.source),blocks:old}];
+    return [{name:m.stale?'Vorige indeling · controleer de secties':t?takeLabel(m.source,t):tracks.find(x=>x.id===m.source)?.label??(link?link.label+' · '+link.m.id:m.source),blocks:old}];
   });
 }
 function bindMap(opts:TimelineOpts,duration:number){
@@ -224,7 +224,7 @@ function alignSource(copy=false,fromSing?:Block[]){
   const line=take?takeLine(take):null;
   const valid=()=>!!dock&&session===gen&&sourceBody===body&&current.source===activeMap?.source&&!!activeMap?.writable;
   editTiming({current,path:mappingPath,title:song.title+' · '+sourceName(),song,duration:sourceLength,
-    available:copies(),initial:fromSing??passes,copy,recording,toRaw:t=>line?toR(line,t):t,
+    available:copies(),initial:fromSing??passes,changed:!!fromSing,copy,recording,toRaw:t=>line?toR(line,t):t,
     time:now,playing,toggle:P.toggle,seek,saved:saveTiming,valid});
 }
 
@@ -289,7 +289,8 @@ function sync(s = hooks.shown()): boolean {
     if (dock) { drawSources(); drawPractice() }
   }
   const path = s.song ? '/api/songs/'+(s.version||s.song)+'/alignments' : '';
-  if (path !== mappingPath || s.body !== body) {
+  if (path !== mappingPath || s.rev !== mappedRev || (!s.dirty && s.body !== body)) {
+    mappedRev=s.rev;
     mappingPath=path; mappings=[]; mapChange++;
     void refreshMappings();
   }
@@ -537,7 +538,7 @@ function sing() {
     toggle: P.toggle, seek: P.seek,
     source: () => sourceName(),
     takeSession: () => activeTake || activeMap?.writable ? gen : null,
-    timing: () => timelineKey,
+    timing: () => [activeMap?.source,activeMap?.signature,activeMap?.rev,sourceLength,inherited].join('|'),
     lines: () => passes.length ? performanceLines(song,passes,sourceLength) : undefined,
     status: () => timingStatus(),
     canSave: () => !!activeMap?.writable && !$('dkAlign').hidden,
