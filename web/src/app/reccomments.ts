@@ -67,7 +67,7 @@ export function watchTimedComments(id: number, ready: (rows: { t: number; label:
 /** Load the discussion of a recording (again). */
 export async function loadComments(id: number) {
   const ticket = ++request;
-  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0 }
+  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0; timedOnly = false }
   forRec = id;
   if (!conv) {
     const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
@@ -130,12 +130,14 @@ function itemHtml(c: Cm, reply = false): string {
 
 /** The comments section under the chapters. */
 export function listHtml(): string {
+  // The filter only means something with both kinds; otherwise it switches itself off.
+  const general = list.some(c => !c.parent && c.at == null), timed = list.some(c => !c.parent && c.at != null);
+  if (!general || !timed) timedOnly = false;
   const t = top();
-  const general = list.some(c => !c.parent && c.at == null);
   return `<h3>${icon('chat')} Opmerkingen <span class="small">${t.length || ''}</span></h3>
     ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="Een opmerking bij de afspeelpositie (toets C). Of klik in de strook onder de golfvorm.">${icon('chat')} Opmerking hier</button>
       <button class="sm" data-a="cmgeneral" data-tip="Een opmerking over de hele opname, zonder tijd">Algemene opmerking</button>
-      ${general || timedOnly ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">Alleen op tijd</button>` : ''}</span>`}
+      ${general && timed ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">Alleen op tijd</button>` : ''}</span>`}
     <ul class="rcms">${t.map(c => itemHtml(c)).join('') || '<li class="small pad">Nog geen opmerkingen. Klik in de strook onder de golfvorm of druk op C.</li>'}</ul>`;
 }
 
