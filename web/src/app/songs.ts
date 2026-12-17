@@ -2334,6 +2334,9 @@ export async function showSongs(id: number | null) {
   const route=new URL(location.href), align=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('uitlijnen')??'');
   if (route.searchParams.get('bronnen') === '1' && id && cur?.kind === 'band' && cur.id === id) {
     route.searchParams.delete('bronnen'); history.replaceState(null, '', route);
+    // The usual render runs next frame. Bind Bronnen to this version
+    // before opening, even when arriving directly from a different song.
+    renderNow();
     $('sRecBtn').click();
   }
   if(align && id && cur?.kind==='band' && cur.id===id){
