@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-17-partijen-aanvragen",
+    "date": "2026-12-17",
+    "title": "Partijen voor één opname aanvragen",
+    "items": [
+      "Worden er voor jullie repetitie geen partijen meer automatisch gemaakt? Open de opname en kies Partijen maken.",
+      "De uploader en helpers kunnen dit aanvragen als de verwerker voor jullie band aanstaat. De opname blijft privé zolang je hem niet deelt."
+    ]
+  },
+  {
     "id": "2026-12-17-meezingen",
     "date": "2026-12-17",
     "title": "Zing mee met jullie eigen take",

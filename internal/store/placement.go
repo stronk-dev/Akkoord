@@ -32,7 +32,18 @@ type PlacementBand struct {
 	Override                     string `json:"override"`
 	Total, Local, Remote, Failed int64
 }
+type TransferCounts struct {
+	Queued     int64 `json:"queued"`
+	Waiting    int64 `json:"waiting"`
+	Running    int64 `json:"running"`
+	Access     int64 `json:"access"`
+	Checksum   int64 `json:"checksum"`
+	Target     int64 `json:"target"`
+	Generation int64 `json:"generation"`
+	Other      int64 `json:"other"`
+}
 type PlacementReport struct {
+	Transfers     TransferCounts  `json:"transfers"`
 	Default       string          `json:"default"`
 	S3            bool            `json:"s3"`
 	Bands         []PlacementBand `json:"bands"`
@@ -43,8 +54,24 @@ type PlacementReport struct {
 func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementReport, error) {
 	report := PlacementReport{Bands: []PlacementBand{}, S3: target != ""}
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'local'),
- (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL) + (SELECT count(*) FROM part_retirements),
+ (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL) + (SELECT count(*) FROM part_retirements WHERE sweep_at<=unixepoch()),
  (SELECT count(*) FROM recording_copies WHERE target!=?2) + (SELECT count(*) FROM recording_parts WHERE target!='' AND target!=?2) + (SELECT count(*) FROM part_retirements WHERE target!='' AND target!=?2)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
+	if err != nil {
+		return report, err
+	}
+	// Only fixed categories leave the store. A job may refer to a private
+	// recording, and diagnostics can contain internal object names.
+	c := &report.Transfers
+	err = s.DB.QueryRowContext(ctx, `SELECT
+ count(*) FILTER(WHERE state='queued' AND not_before<=?1),
+ count(*) FILTER(WHERE state='queued' AND not_before>?1),
+ count(*) FILTER(WHERE state='leased'),
+ count(*) FILTER(WHERE state='failed' AND error='storage access'),
+ count(*) FILTER(WHERE state='failed' AND error='storage checksum'),
+ count(*) FILTER(WHERE state='failed' AND error='storage target'),
+ count(*) FILTER(WHERE state='failed' AND error='storage generation'),
+ count(*) FILTER(WHERE state='failed' AND error NOT IN ('storage access','storage checksum','storage target','storage generation'))
+ FROM jobs WHERE kind='storage'`, nowMS()).Scan(&c.Queued, &c.Waiting, &c.Running, &c.Access, &c.Checksum, &c.Target, &c.Generation, &c.Other)
 	if err != nil {
 		return report, err
 	}

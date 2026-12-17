@@ -281,7 +281,11 @@ internal/server/parts.go        partijen
 internal/server/partstorage.go  partijen jobs
 internal/server/fakeparts.go    partijen
 internal/store/parts.go         partijen jobs
-web/src/app/recparts.ts         partijen
+web/src/app/recparts.ts         partijen jobs
+web/src/app/partpolicy.ts       jobs
+internal/server/parts_policy.go jobs partijen
+internal/store/parts_policy.go  jobs partijen
+internal/server/recording_space.go jobs recordings partijen
 web/src/music/parts.ts          partijen
 web/src/app/playerfull.ts       playerfull partijen
 web/src/app/recvisual.ts        playerfull partijen
