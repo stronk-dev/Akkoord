@@ -22,6 +22,11 @@ import (
 func WithS3(t *recstore.S3) Option {
 	return func(s *server) {
 		if t != nil {
+			if err := s.st.CheckTarget(context.Background(), t.ID); err != nil {
+				slog.Error("existing storage worker must be restored locally before switching targets")
+				s.st.LocalPrivate, s.st.MirrorOnly = true, true
+				return
+			}
 			s.remote = t
 			s.target = t.ID
 		}
@@ -62,10 +67,14 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if s.vault != nil {
+		report.S3 = false
+	}
 	writeJSON(w, 200, struct {
 		store.PlacementReport
-		Space recordingSpace `json:"space"`
-	}{report, space})
+		Space  recordingSpace `json:"space"`
+		Worker *vaultReport   `json:"worker,omitempty"`
+	}{report, space, s.vaultReport()})
 }
 
 func (j *jobRunner) place(id int64) {
@@ -133,6 +142,9 @@ func (s *server) original(ctx context.Context, id int64, ext string) (io.ReadSee
 		if p.Local {
 			return local()
 		}
+		if isVaultTarget(p.Target) {
+			return nil, recstore.ErrUnavailable
+		}
 		return nil, os.ErrNotExist
 	}
 	preferLocal := p.Local && strings.HasPrefix(p.Policy, "local")
@@ -169,7 +181,15 @@ func digest(f io.Reader, size int64) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 func checksum(ctx context.Context, t recstore.Storage, key string, size int64) (string, error) {
-	f, err := t.Get(ctx, key)
+	var f io.ReadSeekCloser
+	var err error
+	if direct, ok := t.(interface {
+		GetUncached(context.Context, string) (io.ReadSeekCloser, error)
+	}); ok {
+		f, err = direct.GetUncached(ctx, key)
+	} else {
+		f, err = t.Get(ctx, key)
+	}
 	if err != nil {
 		return "", err
 	}

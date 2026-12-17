@@ -17,10 +17,11 @@ import (
 // Each lane owns its own outbound connections. In particular a multi-GB
 // upload or a long verification must never delay heartbeats or a seek.
 type worker struct {
-	cfg    WorkerConfig
-	boot   string
-	disk   *vaultdisk.Disk
-	online atomic.Bool
+	cfg     WorkerConfig
+	boot    string
+	disk    *vaultdisk.Disk
+	online  atomic.Bool
+	changed atomic.Bool
 }
 
 func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk) error {
@@ -43,11 +44,20 @@ func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk) 
 			defer wg.Done()
 			defer client.CloseIdleConnections()
 			delay := time.Second
+			var free, used int64
+			var next time.Time
 			for ctx.Err() == nil {
 				var wait time.Duration
 				switch {
 				case lane == "status":
-					free, used, e := disk.Status()
+					e := disk.CheapStatus()
+					if e == nil && (next.IsZero() || time.Now().After(next) || w.changed.Swap(false)) {
+						free, used, e = disk.Status()
+						next = time.Now().Add(5 * time.Minute)
+					}
+					if e != nil {
+						next = time.Time{}
+					}
 					f := frame{Free: max(free, 0), Used: max(used, 0)}
 					if e != nil {
 						f.Code = "unavailable"
@@ -144,12 +154,14 @@ func (w *worker) apply(ctx context.Context, lane string, f frame) frame {
 		out.Offset = f.Offset + int64(len(f.Data))
 	case lane == bulk && f.Op == "commit":
 		err = d.Commit(f.Key, f.Size, f.Digest)
+		w.changed.Store(true)
 		if err == nil {
 			out.Key = f.Key
 			out.Size, out.Digest, err = d.Stat(f.Key)
 		}
 	case lane == bulk && f.Op == "delete":
 		err = d.Delete(f.Key)
+		w.changed.Store(true)
 	default:
 		return frame{Code: "conflict"}
 	}

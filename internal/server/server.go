@@ -39,6 +39,7 @@ type server struct {
 	// recordings (recordings.go): "" disables them
 	recDir   string
 	remote   recstore.Storage
+	vault    *vaultService
 	target   string
 	recMax   int64
 	recLocks recLocks
@@ -91,7 +92,13 @@ type Handler struct {
 	push *pusher
 }
 
-func (h Handler) Close() { h.hub.close(); h.jobs.close() }
+func (h Handler) Close() {
+	h.hub.close()
+	if v := h.jobs.s.vault; v != nil && v.link != nil {
+		v.link.Close()
+	}
+	h.jobs.close()
+}
 
 // New returns the root handler.
 func New(db *sql.DB, opts ...Option) http.Handler {
@@ -112,6 +119,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.transfers = newJobRunner(s)
 		s.transfers.kinds = []string{"storage"}
 		s.transfers.runner = store.LocalRunner{Store: s.st, ID: "storage", Limit: 1, Kinds: s.transfers.kinds}
+	}
+	if s.vault != nil && s.vault.link != nil {
+		s.startVault()
 	}
 	if s.recDir != "" {
 		s.startParts()

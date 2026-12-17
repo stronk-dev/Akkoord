@@ -105,6 +105,10 @@ func main() {
 			slog.Info("akkoord", "version", version.Version)
 			var remote *recstore.S3
 			if *endpoint != "" {
+				if os.Getenv("AKKOORD_STORAGE_DIR") != "" {
+					slog.Error("choose one private storage destination")
+					os.Exit(1)
+				}
 				remote, err = recstore.NewS3(recstore.Config{Endpoint: *endpoint, Bucket: *bucket, Region: *region, Access: os.Getenv("AKKOORD_S3_ACCESS_KEY"), Secret: os.Getenv("AKKOORD_S3_SECRET_KEY")})
 				if err != nil {
 					slog.Error("invalid S3 configuration")
@@ -165,6 +169,9 @@ func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) e
 		if !exists {
 			return errors.New("Partijen workspace does not exist")
 		}
+	}
+	if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
+		opts = append(opts, server.WithStorageWorker(dir))
 	}
 	srv := &http.Server{
 		Addr:              addr,

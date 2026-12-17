@@ -20,7 +20,7 @@ type Placement struct {
 }
 
 func (s *Store) Placement(ctx context.Context, id int64) (p Placement, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT `+ruleSQL+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),coalesce(c.local_ok,1),coalesce(c.s3_ok,0)
+	err = s.DB.QueryRowContext(ctx, `SELECT `+s.placementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),coalesce(c.local_ok,1),coalesce(c.s3_ok,0)
  FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id LEFT JOIN recording_copies c ON c.recording_id=r.id
  WHERE r.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Local, &p.Remote)
 	return
@@ -97,7 +97,7 @@ func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementRe
 	return report, rows.Err()
 }
 func (s *Store) SetPlacement(ctx context.Context, a Actor, ws int64, policy string) error {
-	if ws < 0 || policy != "local" && policy != "s3" && policy != "local+s3" && policy != "s3+local" && !(ws > 0 && policy == "") {
+	if s.MirrorOnly && policy == "s3" || ws < 0 || policy != "local" && policy != "s3" && policy != "local+s3" && policy != "s3+local" && !(ws > 0 && policy == "") {
 		return ErrConflict
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
@@ -130,10 +130,10 @@ func (s *Store) ScheduleStorage(ctx context.Context, id int64) error {
  LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
  LEFT JOIN recording_copies c ON c.recording_id=r.id
  WHERE (?2=0 OR r.id=?2) AND `+originalsSQL+` AND
- (CASE `+ruleSQL+` WHEN 'local' THEN c.object_key IS NOT NULL
+ (CASE `+s.placementSQL()+` WHEN 'local' THEN c.object_key IS NOT NULL
  WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
  ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END
- OR EXISTS (SELECT 1 FROM recording_parts rp WHERE rp.recording_id=r.id AND (rp.policy!=`+ruleSQL+` OR (rp.policy='local' AND rp.target!=''))))
+ OR EXISTS (SELECT 1 FROM recording_parts rp WHERE rp.recording_id=r.id AND (rp.policy!=`+s.placementSQL()+` OR (rp.policy='local' AND rp.target!=''))))
  ON CONFLICT(recording_id,kind,chapter) DO UPDATE SET state='queued',failures=0,error='',not_before=0,updated_at=?1 WHERE jobs.state='done'`, nowMS(), id)
 	return err
 }
@@ -149,7 +149,7 @@ func (s *Store) ReserveCopy(ctx context.Context, ws, id int64, p Placement) erro
 func (s *Store) UpdateCopy(ctx context.Context, id int64, p Placement, install func() error) error {
 	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
 		var policy string
-		err := tx.QueryRowContext(ctx, `SELECT `+ruleSQL+` FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
+		err := tx.QueryRowContext(ctx, `SELECT `+s.placementSQL()+` FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
    JOIN recording_copies c ON c.recording_id=r.id WHERE r.id=? AND c.object_key=? AND c.digest=?`, id, p.Key, p.Digest).Scan(&policy)
 		if err != nil {
 			return err
