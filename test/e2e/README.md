@@ -54,7 +54,16 @@ Selected 8/27: band recordings recnoff recordingdates recformats recedit played 
 
 `make screenshots` runs separately from `make e2e`. It builds a disposable server from the embedded frontend, seeds a fresh SQLite database and writes 13 views in both themes for desktop and phone to `docs/img/`. The server and CDP ports default to 18727 and 19727. Use the SQLite CLI and install ImageMagick (`magick`) before committing the PNGs.
 
-For a quick preview, use a separate output directory and select the views you need.
+To offload the build, temporary server and browser to the [disposable runner](#disposable-remote-run), use a clean checkout and a trusted SSH host. Both commands below return files to your local checkout. The first captures the gallery, the second writes two phone previews to an ignored directory.
+
+```sh
+make screenshots-remote REMOTE=my-runner
+make screenshots-remote REMOTE=my-runner SHOT_VIEWS=song,stage SHOT_DEVICE=phone SHOT_THEME=light SHOTS_OUT=bin/preview
+```
+
+The remote command shares the exclusive runner slot with browser tests. It captures the selected views only and never starts a test suite. It validates the selection before SSH, checks the returned file set and PNG dimensions in a temporary directory, and uses local ImageMagick when available to reduce the palette one image at a time. Review `git diff --stat -- docs/img` and the images before committing. A failed capture leaves the tracked gallery untouched. No release, automatic freshness check or Git commit is involved.
+
+For a quick local preview, use a separate output directory and select the views you need.
 
 ```sh
 SHOT_DEVICE=phone SHOT_THEME=dark SHOT_VIEWS=stage,player SHOTS_OUT=/tmp/akkoord-preview make screenshots

@@ -34,7 +34,7 @@ Music logic (voicings, fingering, embellishments, parsing, transposing, scat) is
 
 If you change `web/src`, run `make web` and commit `web/dist` (a Go test fails when the bundle is stale).
 
-`make screenshots` regenerates the README images in `docs/img/` from a demo band.
+`make screenshots` regenerates the README images in `docs/img/` from a demo band. Use [`make screenshots-remote REMOTE=my-runner`](test/e2e/README.md#the-readme-gallery) to run the browser off your machine. Refresh and review the images explicitly after visual changes.
 
 ## Conventions
 
