@@ -2,7 +2,7 @@ import { dayRecordings } from './recordings.ts';
 import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
 import { assignSong, practiceLater } from './prepare.ts';
-import { tier } from './core.ts';
+import { suggestAgenda, orderAgenda, refreshTools, closeTools } from './agendatools.ts';
 import { eventPath } from './destinations.ts';
 // Rehearsal agenda ("Repetitie"): an ordered list of songs (optionally one
 // section) and topics with a time box, on a planner rehearsal. Everyone edits
@@ -11,13 +11,13 @@ import { eventPath } from './destinations.ts';
 // (a normal song save, so a revision). Afterwards: a summary, and the open
 // items move to the next rehearsal. Pure logic lives in agenda.ts.
 
-import { $, esc, api, app, toast, arm, store, mascot } from './core.ts';
+import { $, esc, api, app, toast, arm, store, mascot, tier, owner, on, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
 import { overlegCss } from './talkcss.ts';
 import {
-  type AgendaDoc, type Item, type Op, newId, addItem, removeItem, patchItem, moveItem, setCurrent, setDone, carryOver, summary,
+  type AgendaDoc, type Item, type Op, newId, addItem, removeItem, patchItem, moveBeside, setCurrent, setDone, carryOver, summary,
   timeLeft, clock, isOpen, insertNote, sectionNames,
 } from './agenda.ts';
 
@@ -30,6 +30,7 @@ interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; notes: Note[];
 interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
 
 let ag: Agenda | null = null;
+let requested=0;
 let songs: SongInfo[] = [];
 const bodies = new Map<number, string>(); // song id -> text, for section names
 let base: Agenda | null = null; // the agenda as the server last had it
@@ -59,8 +60,9 @@ async function loadBodies(ids: number[]) {
 }
 async function loadAgenda(id: number) {
   const r = await api<Agenda>('GET', `/api/agenda/${id}`);
+  if (id!==requested) return -1;
   if (!r.ok) return r.status;
-  base = r.j; ag = shown();
+  if(!base||base.rev<=r.j.rev){base = r.j; ag = shown()}
   return 200;
 }
 const shown = (): Agenda | null => base && queue.reduce((a, op) => ({ ...a, ...(op(a) ?? a) }), base);
@@ -68,7 +70,9 @@ const shown = (): Agenda | null => base && queue.reduce((a, op) => ({ ...a, ...(
 /** Apply an edit now and save it (edits are saved one at a time, each on the
  *  rev it saw). On 409 the edit is re-applied on top of the current agenda. */
 function apply(op: Op) {
-  if (!ag || !op(ag)) return;
+  const next=ag&&op(ag);
+  if (!next) return;
+  if(next.items.length>100){toast('Er passen maximaal 100 punten op de agenda.');return}
   queue.push(op);
   ag = shown(); draw();
   if (queue.length === 1) flush();
@@ -80,16 +84,19 @@ async function flush() {
     let next = op(base);
     for (let i = 0; next && i < 4 && base?.event.id === id; i++) {
       const r = await api<any>('PUT', `/api/agenda/${id}`, { rev: base.rev, current: next.current, started: next.started, items: next.items });
-      if (base?.event.id !== id) return;
-      if (r.ok) { base = r.j; break }
+      if (base?.event.id !== id||queue[0]!==op) return;
+      if (r.ok) { if(base.rev<=r.j.rev)base = r.j; break }
       if (r.status !== 409) {
         toast(r.status ? 'Opslaan van de agenda lukte niet.' : 'Geen verbinding: de agenda is niet opgeslagen.', 6000, 'shake');
         queue = [];
-        await loadAgenda(id);
-        break;
+        ag=base;
+        draw(false);
+        void refresh();
+        return;
       }
-      base = r.j.current; // someone else saved first: my edit again, on top
+      if(base.rev<=r.j.current.rev)base = r.j.current;
       next = op(base);
+      if(next&&i===3)toast('De agenda verandert te snel. Controleer je laatste wijziging.',6000,'shake');
     }
     queue.shift();
     ag = shown();
@@ -102,7 +109,9 @@ async function refresh() {
   if (queue.length) { stale = true; return }
   const id = ag.event.id;
   const st = await loadAgenda(id);
-  if (st === 404) { ag = base = null; if (visible()) $('vReh').innerHTML = gone(); return }
+  if(id!==requested)return;
+  if (st === 404 || st === 403 || st === 401) { closeTools();ag = base = null; if (visible()) $('vReh').innerHTML = gone(); return }
+  if(!ag)return;
   await loadBodies(ag!.items.flatMap(i => i.song ? [i.song] : []));
   draw(false);
 }
@@ -191,7 +200,8 @@ function summaryHtml() {
 function draw(force = true) {
   if (!visible()) return;
   const v = $('vReh');
-  if (!ag) { v.innerHTML = gone(); return }
+  if (!ag) { closeTools(); v.innerHTML = gone(); return }
+  refreshTools();
   const f = document.activeElement as HTMLInputElement | null;
   const busy = f && v.contains(f) && f.matches('input,select,textarea');
   if (!force && busy && (f.value || f.tagName === 'SELECT')) { pendingDraw = true; return }
@@ -199,6 +209,12 @@ function draw(force = true) {
   // An empty field keeps its focus over the redraw.
   const refocus = busy ? f.id ? `#${f.id}` : f.closest<HTMLElement>('.rnote') ? `.rnote[data-id="${CSS.escape(f.closest<HTMLElement>('.rnote')!.dataset.id!)}"] input` : '' : '';
   const a = ag, n = a.items.length;
+  const notes=[...v.querySelectorAll<HTMLInputElement>('.rnote input,.rnedit input')].filter(el=>el.value&&!el.disabled)
+    .map(el=>[el.form?.className==='rnote'?`.rnote[data-id="${CSS.escape(el.form!.dataset.id!)}"] input`:`.rnedit[data-note="${el.form!.dataset.note}"] input`,el.value] as const);
+  const expanded=v.querySelector<HTMLDetailsElement>('#rSum')?.open;
+  const focused=f?.closest<HTMLElement>('.ritem');
+  const action=f?.dataset.a;
+  const activeId=focused?.dataset.id;
   const keep = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
   const keepAdd = keep('rAdd'), keepTopic = keep('rTopic');
   v.innerHTML = `<div class="rwrap">
@@ -208,8 +224,11 @@ function draw(force = true) {
       <button class="sm" data-a="discuss">Overleg</button>
       ${a.event.setlist ? `<a class="btn sm" href="/oefenen?bron=setlist:${a.event.setlist}">Setlijst oefenen</a>` : ''}
     </div>
-    <div id="rRoles"></div>
+    <div id="rPrep"></div><div id="rRoles"></div>
     ${a.event.note ? `<p class="small plnote">${esc(a.event.note)}</p>` : ''}
+    <div class="rAgendaHead"><h3>Agenda</h3>
+      <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="Voorstellen uit het volgende optreden en mijn werklijst">${icon('bulb')} Voorstellen</button>
+      ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} Volgorde</button>`:''}</div>
     ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
     <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || '<li class="small pad">Nog niets op de agenda. Voeg hieronder liedjes of onderwerpen toe.</li>'}</ol>
@@ -223,7 +242,18 @@ function draw(force = true) {
   </div>`;
   if(a.event.setlist||a.items.some(i=>i.song))roleSummary($('rRoles'),0,a.event.id);
   void dayRecordings($('rehRecs'), a.event.day, a.event.id);
-  if (refocus) v.querySelector<HTMLElement>(refocus)?.focus();
+  if(expanded!==undefined)$<HTMLDetailsElement>('rSum').open=expanded;
+  for(const [selector,value] of notes){
+    const input=v.querySelector<HTMLInputElement>(selector);
+    if(input)input.value=value;
+  }
+  if (refocus) v.querySelector<HTMLElement>(refocus)?.focus({preventScroll:true});
+  if(action&&activeId){
+    const row=v.querySelector<HTMLElement>(`.ritem[data-id="${CSS.escape(activeId)}"]`);
+    const focus=row?.querySelector<HTMLElement>(`[data-a="${CSS.escape(action)}"]:enabled`)??row?.querySelector<HTMLElement>('[data-a=now]');
+    focus?.focus({preventScroll:true});
+    if(force&&(action==='up'||action==='down'))focus?.scrollIntoView({block:'nearest'});
+  }
 }
 function drawResults() {
   const inp = document.getElementById('rAdd') as HTMLInputElement | null, box = document.getElementById('rAddRes');
@@ -298,12 +328,16 @@ export async function fillAgendaSlots(root: HTMLElement) {
 // ---------- view ----------
 export async function showRehearsal(id: number) {
   overlegCss();
+  requested=id;
+  closeTools();
   document.title = 'Repetitie · Akkoord';
   const v = $('vReh');
   if (!app.me) { v.innerHTML = '<div class="rwrap"><p>Log in bij je band om de repetitie te zien.</p></div>'; return }
   if (ag?.event.id !== id) { ag = base = null; queue = []; editingNote = 0; promoting = 0; v.innerHTML = '<div class="rwrap"><p class="small">Laden…</p></div>' }
   await loadSongs();
+  if(requested!==id)return;
   const st = await loadAgenda(id);
+  if(requested!==id)return;
   if (st !== 200) { ag = base = null; v.innerHTML = gone(); return }
   document.title = `Repetitie ${shortDay(ag!.event.day)} · Akkoord`;
   draw();
@@ -314,6 +348,14 @@ export function initRehearsal() {
   const v = document.createElement('div');
   v.className = 'view'; v.id = 'vReh';
   $('vPlan').after(v);
+  let who=owner();
+  on('me',()=>{
+    if(owner()===who&&full())return;
+    closeTools();
+    who=owner();requested=0;
+    ag=base=null;queue=[];bodies.clear();songs=[];editingNote=promoting=0;
+    v.replaceChildren();
+  });
   v.addEventListener('click', onClick);
   v.addEventListener('change', onChange);
   v.addEventListener('submit', onSubmit);
@@ -353,6 +395,10 @@ export function initRehearsal() {
   addEventListener('visibilitychange', () => { if (!document.hidden && visible()) refresh() });
 }
 
+const tools={
+  current:()=>ag?.current??'',items:()=>ag?.items??[],title,hasSong:(id:number)=>!!songOf(id),apply,
+  load:async(ids:number[])=>{if(await loadBodies(ids))draw(false)},
+};
 function onClick(e: MouseEvent) {
   const t = e.target as HTMLElement;
   const add = t.closest<HTMLElement>('[data-add]');
@@ -372,8 +418,10 @@ function onClick(e: MouseEvent) {
     case 'now': if (it) apply(setCurrent(ag.current === id ? '' : id, now)); break;
     case 'next': apply(setDone(b.dataset.id!, true, now)); mascot('nod'); break;
     case 'stop': apply(setCurrent('', now)); break;
-    case 'up': apply(moveItem(id, i - 1)); break;
-    case 'down': apply(moveItem(id, i + 1)); break;
+    case 'suggest': void suggestAgenda(tools); break;
+    case 'order': orderAgenda(tools); break;
+    case 'up': if(i>0)apply(moveBeside(id,ag.items[i-1].id,false)); break;
+    case 'down': if(it&&i+1<ag.items.length)apply(moveBeside(id,ag.items[i+1].id,true)); break;
     case 'del': arm(b, 'Echt?', () => apply(removeItem(id))); break;
     case 'nedit': if (note) { editingNote = note.id; draw(); document.querySelector<HTMLInputElement>('.rnedit input')?.focus() } break;
     case 'ncancel': editingNote = 0; draw(); break;
@@ -398,19 +446,21 @@ async function carry(b: HTMLElement) {
   const from = ag.event.id, to = ag.next.id, open = ag.items.filter(isOpen);
   const c = carryOver(from, to);
   // First the next agenda (rev + 409 retry), then mark them here.
-  let target: (AgendaDoc & { rev: number }) | null = null;
   const r = await api<Agenda>('GET', `/api/agenda/${to}`);
-  if (r.ok) target = r.j;
-  for (let i = 0; i < 4 && target; i++) {
-    const next = c.to(open)(target);
-    if (!next) break;
-    const s = await api<any>('PUT', `/api/agenda/${to}`, { rev: target.rev, current: next.current, started: next.started, items: next.items });
-    if (s.ok) { target = null; break }
-    if (s.status !== 409) { toast('Doorschuiven lukte niet.', 5000, 'shake'); b.removeAttribute('disabled'); return }
-    target = s.j.current;
+  let target=r.ok?r.j:null, copied=false;
+  for(let i=0;i<4&&target&&ag?.event.id===from;i++){
+    const next=c.to(open)(target);
+    if(!next){copied=true;break}
+    if(next.items.length>100)break;
+    const s=await api<any>('PUT', `/api/agenda/${to}`, {rev:target.rev,current:next.current,started:next.started,items:next.items});
+    if(s.ok){copied=true;break}
+    if(s.status!==409)break;
+    target=s.j.current;
   }
-  apply(c.from);
-  toast(`${open.length} punt${open.length === 1 ? '' : 'en'} doorgeschoven naar ${shortDay(ag.next.day)}.`, 5000, 'nod');
+  if(ag?.event.id!==from)return;
+  if(!copied){toast('Doorschuiven lukte niet. Controleer de volgende agenda.',5000,'shake');b.removeAttribute('disabled');return}
+  apply(a=>c.from(a,open));
+  toast(`${open.length} punt${open.length === 1 ? '' : 'en'} op de volgende agenda.`,5000,'nod');
 }
 
 function onChange(e: Event) {

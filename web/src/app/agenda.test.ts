@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   type AgendaDoc, addItem, removeItem, patchItem, moveItem, setCurrent, setDone, nextOpen, carryOver, summary, timeLeft, clock,
-  insertNote, sectionNames,
+  insertNote, sectionNames, suggestions, insertSuggestions, moveBeside,
 } from './agenda.ts';
 import { parseSong } from '../song/parse.ts';
 
@@ -96,4 +96,50 @@ test('a note goes in as "> note" after the section header', () => {
   assert.equal(insertNote('Title: Leeg\n', '', 'eerst tekst'), 'Title: Leeg\n\n> eerst tekst\n');
   assert.equal(insertNote(SONG, 'Brug', '   '), SONG);
   assert.deepEqual(sectionNames(SONG), ['Couplet 1', 'Refrein', 'Brug']);
+});
+
+test('suggestions count gig repeats once each and never copy private fields',()=>{
+  const existing=[{id:'one',song:1}];
+  const work=[
+    {song:1,section:'',note:'secret',id:71},
+    {song:1,section:'Brug',part:'bas',note:'tell nobody',id:72},
+    {song:1,section:'Brug',part:'stem',id:73},
+    {song:3,done:7},{song:0,sheet:4},
+  ];
+  const rows=suggestions(existing,[1,2,1],work);
+  assert.deepEqual(rows,[{song:1,gig:1,present:true,practice:true},{song:2,gig:2},{song:1,gig:3},{song:1,section:'Brug',practice:true}]);
+  let n=0;
+  const op=insertSuggestions(existing,[rows[2],rows[3]],()=>String(++n));
+  const result=op({...doc(),items:existing})!;
+  assert.deepEqual(result.items,[...existing,{id:'1',song:1},{id:'2',song:1,section:'Brug'}]);
+  assert.equal(op(result),null);
+  const peer={id:'peer',song:1};
+  const merged=op({...doc(),items:[...existing,peer]})!;
+  assert.deepEqual(merged.items,[...existing,peer,{id:'2',song:1,section:'Brug'}]);
+  assert.equal(op(merged),null);
+  assert.equal(suggestions([],[],work).length,2);
+  assert.deepEqual(suggestions([],[],[]),[]);
+});
+
+test('reordering follows item identities through a stale save and preserves live focus',()=>{
+  const other=setCurrent('c',120)(doc())!;
+  other.items.unshift({id:'another',song:1});
+  const move=moveBeside('c','a',false);
+  const merged=move(other)!;
+  assert.deepEqual(merged.items.map(it=>it.id),['another','c','a','b']);
+  assert.deepEqual([merged.current,merged.started],['c',120]);
+  assert.equal(move(merged),null);
+  assert.equal(move(removeItem('a')(other)!),null);
+  assert.equal(move(removeItem('c')(other)!),null);
+  assert.deepEqual(moveBeside('another','a',true)(merged)!.items.map(it=>it.id),['c','a','another','b']);
+});
+
+test('carry matches repeats one for one, marks only the copied snapshot',()=>{
+  const open=[{id:'x',song:1},{id:'y',song:1}];
+  const c=carryOver(1,2,()=>'fresh');
+  const next=c.to(open)(doc())!;
+  assert.deepEqual(next.items.at(-1),{id:'fresh',song:1,from:1});
+  assert.equal(c.to(open)(next),null);
+  const changed=c.from({...doc(),items:[open[0],{...open[1],section:'Brug'},{id:'new',song:1}]},open)!;
+  assert.deepEqual(changed.items.map(i=>i.moved),[2,undefined,undefined]);
 });
