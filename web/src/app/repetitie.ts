@@ -1,8 +1,6 @@
 import { reviewRehearsal } from './rehearsallog.ts';
-import { dayRecordings } from './recordings.ts';
 import { prepChecks } from './moments.ts';
 import { roleSummary } from './songroles.ts';
-import { discuss } from './overleg.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { suggestAgenda, orderAgenda, refreshTools, closeTools } from './agendatools.ts';
 import { eventPath } from './destinations.ts';
@@ -46,7 +44,7 @@ const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', da
 const shortDay = (d: string) => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
 const songOf = (id?: number) => songs.find(s => s.id === id);
 const title = (it: Item) => it.song ? songOf(it.song)?.title || 'Liedje' : it.topic || '';
-const visible = () => $('vReh')?.classList.contains('active');
+const visible = () => panel?.classList.contains('active') && !!panel.closest('#vRec.active');
 /** Navigate inside the app (main.ts routes on popstate). */
 export function goTo(url: string) { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')) }
 
@@ -120,10 +118,6 @@ async function refresh() {
 
 // ---------- rendering ----------
 const gone = () => `<div class="rwrap"><p>Deze repetitie bestaat niet (meer).</p><button data-a="back">${icon('back')} Naar de planner</button></div>`;
-
-function eventLine(e: Ev) {
-  return `${esc(fmtDay(e.day))}${e.start ? ` · ${esc(e.start)}` : ` · ${e.part}`}${e.place ? ` · ${esc(e.place)}` : ''}`;
-}
 
 function notesHtml(it: Item, compact = false) {
   const ns = ag!.notes.filter(n => n.item === it.id);
@@ -225,14 +219,7 @@ function draw(force = true) {
   const keep = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
   const keepAdd = keep('rAdd'), keepTopic = keep('rTopic');
   v.innerHTML = `<div class="rwrap">
-    <div class="rhead"><button class="sm" data-a="back" aria-label="Terug naar de planner">${icon('back')}</button>
-      <div><h2>Repetitie</h2><div class="small">${eventLine(a.event)}${a.event.setlist ? ` · setlijst <a href="/setlijsten/${a.event.setlist}?event=${a.event.id}">${esc(a.event.setlist_name || 'setlijst')}</a>` : ''}</div></div></div>
-    <div class="jlinks"><a class="btn sm" href="/opnames?dag=${a.event.day}&event=${a.event.id}">${icon('upload')} Opname toevoegen</a>
-      <button class="sm" data-a="discuss">Overleg</button>
-      ${a.event.setlist ? `<a class="btn sm" href="/oefenen?bron=setlist:${a.event.setlist}">Setlijst oefenen</a>` : ''}
-    </div>
     <div id="rRoles"></div><div id="rPrep"></div>
-    ${a.event.note ? `<p class="small plnote">${esc(a.event.note)}</p>` : ''}
     <div class="rAgendaHead"><h3>Agenda</h3>
       <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="Voorstellen uit het volgende optreden en mijn werklijst">${icon('bulb')} Voorstellen</button>
       ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} Volgorde</button>`:''}</div>
@@ -246,11 +233,9 @@ function draw(force = true) {
       <form id="rTopicF" class="row"><input id="rTopic" maxlength="200" placeholder="Onderwerp…" aria-label="Onderwerp" value="${esc(keepTopic)}"><button>${icon('plus')} Onderwerp</button></form>
     </div>
     ${summaryHtml()}
-    <section id="rehRecs"></section>
   </div>`;
   if(a.event.setlist||a.items.some(i=>i.song))roleSummary($('rRoles'),0,a.event.id);
   void prepChecks($('rPrep'),a.event.id);
-  void dayRecordings($('rehRecs'), a.event.day, a.event.id);
   for (const row of v.querySelectorAll<HTMLElement>('.ritem')) {
     if (editing.has(row.dataset.id)) setConfig(row, true);
   }
@@ -340,21 +325,9 @@ export async function promote(n: Note, section: string): Promise<boolean> {
 }
 
 // ---------- planner hook: the agenda inside the day inspector ----------
-/** A placeholder in a rehearsal's card in the planner; filled by fillAgendaSlots. */
-export const agendaSlot = (eventId: number) =>
-  `<div class="ragslot" data-agenda="${eventId}"><a class="rbtn" href="/repetitie/${eventId}" data-tip="De agenda van deze repetitie: liedjes, onderwerpen, tijden, notities">${icon('flag')} Agenda openen</a></div>`;
-export async function fillAgendaSlots(root: HTMLElement) {
-  if (!songs.length) await loadSongs();
-  for (const el of root.querySelectorAll<HTMLElement>('[data-agenda]')) {
-    const id = +el.dataset.agenda!;
-    const r = await api<Agenda>('GET', `/api/agenda/${id}`);
-    if (!r.ok || !el.isConnected) continue;
-    const items = r.j.items, done = items.filter(i => i.done).length, mins = items.reduce((t, i) => t + (i.minutes ?? 0), 0);
-    const t = (it: Item) => it.song ? songs.find(s => s.id === it.song)?.title || 'Liedje' : it.topic || '';
-    el.insertAdjacentHTML('afterbegin', items.length ? `<ol class="ragmini">${items.slice(0, 8).map(it => `<li class="${it.done ? 'done' : ''}${r.j.current === it.id ? ' cur' : ''}">${esc(t(it))}${it.section ? ` <span class="small">${esc(it.section)}</span>` : ''}${it.minutes ? ` <span class="small">${it.minutes}′</span>` : ''}</li>`).join('')}${items.length > 8 ? `<li class="small">en nog ${items.length - 8}</li>` : ''}</ol>
-      <p class="small">${done}/${items.length} gedaan${mins ? ` · ${mins} min` : ''}${r.j.notes.length ? ` · ${r.j.notes.length} notities` : ''}</p>` : '<p class="small">Nog geen agenda.</p>');
-  }
-}
+// The same agenda stays attached while the recording player redraws.
+let panel:HTMLElement;
+export const rehearsalPanel=()=>panel;
 
 // ---------- view ----------
 export const rehearsalBusy=()=>!!(queue.length||editingNote||promoting);
@@ -362,7 +335,6 @@ export async function showRehearsal(id: number) {
   overlegCss();
   requested=id;
   closeTools();
-  document.title = 'Repetitie · Akkoord';
   const v = $('vReh');
   if (!app.me) { v.innerHTML = '<div class="rwrap"><p>Log in bij je band om de repetitie te zien.</p></div>'; return }
   if (ag?.event.id !== id) { ag = base = null; queue = []; editingNote = 0; promoting = 0; v.innerHTML = '<div class="rwrap"><p class="small">Laden…</p></div>' }
@@ -371,15 +343,13 @@ export async function showRehearsal(id: number) {
   const st = await loadAgenda(id);
   if(requested!==id)return;
   if (st !== 200) { ag = base = null; v.innerHTML = gone(); return }
-  document.title = `Repetitie ${shortDay(ag!.event.day)} · Akkoord`;
   draw();
   if (await loadBodies(ag!.items.flatMap(i => i.song ? [i.song] : []))) draw(false);
 }
 
 export function initRehearsal() {
   const v = document.createElement('div');
-  v.className = 'view'; v.id = 'vReh';
-  $('vPlan').after(v);
+  v.id = 'vReh'; panel=v;
   let who=owner();
   on('me',()=>{
     if(owner()===who&&full())return;
@@ -453,7 +423,6 @@ function onClick(e: MouseEvent) {
       if (queue.length) toast('Even wachten tot de agenda is opgeslagen.');
       else void reviewRehearsal({ ...ag.event, kind: 'repetitie' });
       break;
-    case 'discuss': void discuss('event', ag.event.id, 'Repetitie · ' + ag.event.day); break;
     case 'work': document.getElementById('rAdd')?.blur(); if (it?.song) void practiceLater(it.song,it.section); break;
     case 'assign': if (it?.song) void assignSong(it.song,title(it)); break;
     case 'done': if (it) { apply(setDone(id, !it.done, now)); if (!it.done) mascot('nod') } break;

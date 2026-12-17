@@ -22,7 +22,7 @@ export function durationOf(body: string): number {
   return Math.round(parseClock(parseSong(body).meta.duration || '') ?? 0);
 }
 
-export interface Occurrence { id: number; day: string; kind: Kind; place: string; setlist_name: string }
+export interface Occurrence { event?: number; id: number; day: string; kind: Kind; place: string; setlist_name: string }
 export interface SongHistory { gigs: number; rehearsals: number; last: Occurrence | null; lastGig: Occurrence | null; occurrences: Occurrence[] }
 
 /** One song's history; a song played twice in one entry counts once. */
@@ -30,7 +30,7 @@ export function songHistory(log: Played[], id: number): SongHistory {
   const occ: Occurrence[] = [];
   for (const p of log) {
     const its = p.items.filter(i => i.song === id);
-    if (its.length) occ.push({ id: p.id, day: p.day, kind: p.kind, place: p.place, setlist_name: p.setlist_name ?? '' });
+    if (its.length) occ.push({ ...(p.event ? {event:p.event}:{}), id: p.id, day: p.day, kind: p.kind, place: p.place, setlist_name: p.setlist_name ?? '' });
   }
   occ.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
   return {

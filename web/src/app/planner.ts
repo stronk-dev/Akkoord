@@ -16,11 +16,10 @@ import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
-import { markPlayed, goStats } from './played.ts';
+import { goStats } from './played.ts';
 import { dayRecordings, markRecordingDays } from './recordings.ts';
 import { shotButton, nightKey, isTonight } from './media.ts';
-import { agendaSlot, fillAgendaSlots } from './repetitie.ts';
-import { costsSlot, fillCosts } from './wbw.ts';
+import { nightKey } from './mediapure.ts';
 import { invalSlot, fillInval, invalFor, presetInval } from './invaller.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
@@ -261,11 +260,9 @@ function partHtml(day: string, part: Part) {
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
-      ${e.kind === 'repetitie' ? agendaSlot(e.id) : ''}
       ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
-      <div class="plactions"><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><button class="sm" data-a="played" data-id="${e.id}" data-tip="Wat jullie hier speelden: vult zich uit de opname van deze avond">${icon('check')} Gespeeld</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button></div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button></div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
       ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}
-      ${e.state !== 'geschrapt' ? costsSlot(e.id) : ''}
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
     <h3>${PART_NL[part]} <span class="small">${countLabel(c)}</span></h3>
@@ -321,8 +318,6 @@ function drawDay() {
     selected.insertAdjacentHTML('afterbegin',`<span class="small">${esc(PART_NL[plan.events.find(e=>e.id===target)!.part])}</span>`);
   }
   dayRecordings($('plRecs'), d);
-  fillAgendaSlots(b);
-  fillCosts(b);
   fillInval(b);
   if (editing) {
     // Don't open the phone keyboard over the form before a field is selected.
@@ -553,7 +548,6 @@ function dayClick(e: MouseEvent) {
     case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;
     case 'cancel': editing = null; drawDay(); break;
     case 'discuss': if (ev) void discuss('event', ev.id, ev.kind + ' · ' + ev.day); break;
-    case 'played': if (ev) markPlayed({ event: ev }); break;
     case 'sheet': if (ev) openDaySheet(ev); break;
     case 'state': if (ev) { const to = b.dataset.to as EvState; if (to === 'geschrapt') arm(b, 'Echt schrappen?', () => moveEvent(ev, to)); else moveEvent(ev, to) } break;
     case 'del': if (ev) arm(b, 'Ook agenda en aanmeldingen wissen?', () => {
