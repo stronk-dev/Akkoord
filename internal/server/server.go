@@ -254,6 +254,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/setlists/{id}", s.auth(s.getSetlist))
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
+	s.crewRoutes(mux)
 	mux.Handle("GET /api/planner", s.auth(s.getPlanner))
 	mux.Handle("PUT /api/planner/availability", s.auth(s.putAvailability))
 	mux.Handle("POST /api/planner/confirm", s.auth(s.confirmAvailability))

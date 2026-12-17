@@ -25,6 +25,12 @@ interface Destination {
 }
 export function noticePath(n: Destination): string {
   const request = n.request ? '?vraag=' + n.request : '';
+  if (n.kind === 'reminder') return n.conv ? '/overleg/onderwerpen?onderwerp=' + n.conv : eventPath(n.day, n.event) + (n.event && (n.what === 'middag' || n.what === 'avond') ? '&antwoord=' + n.what : '');
+  if (n.kind === 'crew') {
+    const [state, id] = (n.what || '').split(':');
+    if (!id || !/^\d+$/.test(id)) return '/ik';
+    return state === 'host' && n.event ? eventPath(n.day, n.event) + '&crew=' + id : '/ik?crew=' + id;
+  }
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/ik/muzikantkaart' + request;
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';

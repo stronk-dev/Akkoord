@@ -399,6 +399,9 @@ func TestAlertKinds(t *testing.T) {
 		kind string
 		body string
 	}{
+		{store.BandNotice{Notice: store.Notice{ID: 8, Kind: "crew"}}, "", ""},
+		{store.BandNotice{Notice: store.Notice{ID: 9, Kind: "reminder", Conv: 3, ConvTitle: "Secret"}}, "reminders", "Wil je nog stemmen op het voorstel?"},
+		{store.BandNotice{Notice: store.Notice{ID: 10, Kind: "reminder", Day: "2026-03-12", What: "avond", Event: 12}}, "reminders", "Wil je je beschikbaarheid voor 12 maart (avond) invullen?"},
 		{store.BandNotice{Notice: store.Notice{ID: 1, Kind: "takes", By: "Anna"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: 2, Kind: "share"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: -3, Kind: "scene-digest", Count: 4}}, "", ""},

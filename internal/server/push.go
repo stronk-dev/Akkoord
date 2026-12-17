@@ -55,7 +55,7 @@ func pushHost(u *url.URL) bool {
 // Alert is what a notification says: also in GET /api/notices, so the open
 // tab's local notification and the push message read the same.
 type Alert struct {
-	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw
+	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders
 	Title string `json:"title"` // the band, or Akkoord
 	Body  string `json:"body"`
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
@@ -110,6 +110,15 @@ func alertOf(n store.BandNotice) *Alert {
 		return label, "/scene"
 	}
 	switch n.Kind {
+	case "reminder":
+		a.Kind = "reminders"
+		if n.Conv > 0 {
+			a.Body = "Wil je nog stemmen op het voorstel?"
+			a.Path = "/overleg/onderwerpen?onderwerp=" + strconv.FormatInt(n.Conv, 10)
+		} else {
+			a.Body = "Wil je je beschikbaarheid voor " + nlDay(n.Day) + " (" + n.What + ") invullen?"
+			a.Path = "/planner/" + n.Day[:min(7, len(n.Day))] + "?event=" + strconv.FormatInt(n.Event, 10) + "&antwoord=" + n.What
+		}
 	case "mention":
 		a.Kind, a.Body, a.Path = "talk", n.By+" noemde je"+in(), conv
 	case "reply":
@@ -406,6 +415,35 @@ func has(xs []string, x string) bool {
 
 var errPushGone = errors.New("push subscription gone")
 
+// Recheck after the delivery queue or backoff. An answer, a muted thread
+// or a revoked device makes a pending reminder obsolete.
+func (p *pusher) reminderCurrent(sub store.PushSub, a *Alert) bool {
+	ctx := context.Background()
+	if p.s.st.PushOff(ctx) {
+		return false
+	}
+	subs, err := p.s.st.PushSubs(ctx, sub.Account, "")
+	if err != nil {
+		return false
+	}
+	for _, cur := range subs {
+		if cur.ID != sub.ID || cur.Endpoint != sub.Endpoint || string(cur.Session) != string(sub.Session) || !has(cur.Kinds, a.Kind) {
+			continue
+		}
+		ns, err := p.s.st.AccountNotices(ctx, sub.Account)
+		if err != nil {
+			return false
+		}
+		for _, n := range ns {
+			if n.Kind == "reminder" && !n.Read && n.At >= time.Now().Add(-pushFresh).UnixMilli() && *alertOf(n) == *a {
+				return true
+			}
+		}
+		break
+	}
+	return false
+}
+
 // send delivers one message to one subscription, with a short backoff.
 func (p *pusher) send(sub store.PushSub, a *Alert) {
 	defer p.wg.Done()
@@ -413,6 +451,9 @@ func (p *pusher) send(sub store.PushSub, a *Alert) {
 	defer func() { <-p.sem }()
 	body, _ := json.Marshal(a)
 	for try := 0; ; try++ {
+		if a.Kind == "reminders" && !p.reminderCurrent(sub, a) {
+			return
+		}
 		err := p.post(sub, body)
 		if err == nil {
 			p.s.st.PushDelivered(context.Background(), sub.ID, true)

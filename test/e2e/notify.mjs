@@ -54,7 +54,7 @@ try {
   await L.ev(`const c=document.getElementById('ntOn');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return document.getElementById('ntOn')?.checked&&!document.getElementById('ntKinds').hidden`), 'switched on: the kinds show');
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
-  check(kinds === 'talk:true,requests:true,events:true,wbw:true', 'four kinds, all on', kinds);
+  check(kinds.split(',').sort().join(',') === 'events:true,reminders:false,requests:true,talk:true,wbw:true', 'existing kinds on and reminders opt-in', kinds);
   const labels = await L.ev(`return document.getElementById('ntKinds').textContent`);
   check(labels.includes('Vermeldingen en antwoorden') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
@@ -121,6 +121,67 @@ try {
   const still = await L.until(`return window.__notes.length&&window.__notes`, 8000);
   check(still && still.length === 1 && still[0].body === 'Joris noemde je in Algemeen', 'admin off: the open tab still notifies', still);
   cli('set', 'push', 'on');
+  // Manual reminders. Joris selects a question, never a recipient. Lars
+  // follows the bell straight to the matching slot and the actual vote.
+  const day = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  const event = (await call(J, 'POST', '/api/planner/events', { day, part: 'avond', kind: 'repetitie', place: 'Studio West' })).j;
+  const question = { day, part: event.part, event: event.id };
+  const reminders = async () => (await call(L, 'GET', '/api/notices')).j.filter(n => n.kind === 'reminder');
+  async function sendQuestion(selector, name) {
+    check(await J.until(`return !!document.querySelector('${selector}')`), name + ': Herinner beside the unanswered question');
+    for (const w of [1440, 390]) {
+      await J.size(w, w === 390 ? 844 : 960);
+      await J.ev(`document.querySelector('${selector}').scrollIntoView({block:'center',behavior:'instant'})`);
+      const fits = await J.until(`const r=document.querySelector('${selector}')?.getBoundingClientRect();return r&&r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1`);
+      check(fits, name + ': reminder fits at ' + w);
+      if (process.env.E2E_SHOTS) {
+        await sleep(220);
+        await J.shot(`${process.env.E2E_SHOTS}/reminder-${name}-${w}.png`);
+      }
+    }
+    await J.click(selector);
+    check(await J.until(`return document.querySelector('${selector}')?.textContent.includes('Vandaag herinnerd')`), name + ': sent, the button confirms delivery');
+  }
+  async function follow(n) {
+    await L.click('#noticeBtn');
+    const sel = `.ntl [data-n="${n.id}"]`;
+    check(await L.until(`return !!document.querySelector('${sel}')`), 'the reminder is in the bell');
+    await L.click(sel);
+  }
+  await J.go('/planner/' + day.slice(0, 7) + '?event=' + event.id);
+  await sendQuestion('.plpart[data-part=avond] [data-remind]', 'planner');
+  const [slot] = await reminders();
+  check(slot?.event === event.id && slot?.day === day && slot.what === 'avond', 'only a slot reminder');
+  check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
+  check(!(await notes(L)).some(n => n.path?.includes('?event=' + event.id)), 'bell only until Lars enables reminders on this device');
+  await follow(slot);
+  check(await L.until(`return !!document.querySelector('.plday > .plpart:first-child[data-part=avond] .plev[data-ev="${event.id}"]')`), 'slot reminder opens the right event');
+  await L.click('.plpart[data-part=avond] [data-ans=misschien]');
+  check(await L.until(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder')`), 'an answer clears the reminder');
+
+  await L.go('/ik/instellingen');
+  check(await L.until(`return !!document.querySelector('#ikReminders input:checked:enabled')`), 'per-band bell switch is on by default');
+  await L.click('[data-ntkind=reminders]');
+  check(await L.until(`return (await (await fetch('/api/push')).json()).kinds.includes('reminders')`), 'Lars enables reminders on this device');
+  const prop = (await call(J, 'POST', '/api/convs', { kind: 'add', title: 'Wolken boven zee' })).j;
+  await J.size(1440, 960);
+  await J.go('/overleg/onderwerpen?onderwerp=' + prop.id);
+  await sendQuestion('#inspB .tkp [data-remind]', 'proposal');
+  const [vote] = await reminders();
+  check(vote?.conv === prop.id && vote.alert?.kind === 'reminders', 'the vote uses its own opt-in alert kind');
+  check(await L.until(`return window.__notes.some(n=>n.path?.endsWith('/overleg/onderwerpen?onderwerp=${prop.id}'))`), 'a local notification points at the proposal');
+  await follow(vote);
+  check(await L.until(`return !!document.querySelector('.tkp [data-vote=neutraal]')`), 'vote reminder opens the voting controls');
+  await L.click('.tkp [data-vote=neutraal]');
+  check(await L.until(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder')`), 'neutral is also a vote');
+
+  await L.go('/ik/instellingen');
+  await L.until(`return !!document.querySelector('#ikReminders input:checked:enabled')`);
+  await L.click('#ikReminders input');
+  check(await L.until(`return (await (await fetch('/api/reminders')).json()).enabled===false`), 'Lars opts out for this band');
+  const another = (await call(J, 'POST', '/api/convs', { kind: 'add', title: 'Vuurvlieg' })).j;
+  const muted = await call(J, 'POST', '/api/reminders', { conv: another.id });
+  check(muted.status === 200 && (await reminders()).length === 0, 'per-band opt-out silences even device-enabled reminders');
   void lars;
   finish();
 } catch (e) { finish(e) }

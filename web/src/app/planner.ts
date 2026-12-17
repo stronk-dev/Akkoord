@@ -1,5 +1,7 @@
+import { crewButton, openCrew } from './crew.ts';
 import { roleIcon } from './roleicon.ts';
-import { discuss } from './overleg.ts';
+import { reminderButton, sendReminder } from './reminders.ts';
+import { discuss, refreshTalk } from './overleg.ts';
 import { eventPath } from './destinations.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green when every required role is
@@ -140,7 +142,7 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
   const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true);
-  if (r.ok && !editing) { await load(); drawAll() }
+  if (r.ok && !editing) { await load(); drawAll(); if (a) void refreshTalk() }
   if (!r.ok) {
     if (before) answers.set(k, before); else answers.delete(k);
     if (beforeC !== undefined) confirmed.set(k, beforeC);
@@ -251,6 +253,8 @@ function partHtml(day: string, part: Part) {
     : plan.required.length
       ? `<p class="small">Mist: <b>${esc(c.missing.join(', '))}</b>${c.maybeCovers.length ? ` (misschien wel: ${esc(c.maybeCovers.join(', '))})` : ''}</p>`
       : `<p class="small">${c.can} van ${c.total} kunnen.</p>`;
+  const question = day >= today() && !deleting && c.by.geen.some(m => m.id !== me())
+    ? eventsOf(day, part).find(e => e.state !== 'geschrapt') : undefined;
   const evs = eventsOf(day, part).map(e => deleting?.id === e.id ? `<div class="plev" role="status" data-ev="${e.id}">
     <strong>${KIND_NL[e.kind]} · ${esc(e.start || e.part)}</strong>
     <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
@@ -262,7 +266,7 @@ function partHtml(day: string, part: Part) {
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button></div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button></div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
       ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
@@ -272,7 +276,7 @@ function partHtml(day: string, part: Part) {
     ${myAutoHtml(day, part)}
     ${status}
     ${changesOf(day, part).length ? `<p class="small plrec">${changesOf(day, part).slice(0, 4).map(x => `<span class="${x.at > lastSeen ? 'isnew' : ''}">${esc(x.name)}: ${esc(changeText(x))}, ${esc(ago(nowMs() - x.at))}</span>`).join(' · ')}</p>` : ''}
-    <h4 class="plwhoh">Wie kan er?</h4>
+    <div class="row"><h4 class="plwhoh">Wie kan er?</h4>${question ? reminderButton(question.id) : ''}</div>
     <dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</dt><dd>${names(c.by[a], day, part)}</dd>`).join('')}</dl>
     ${evs}
     ${editing && !editing.ev.id && editing.ev.part === part ? formHtml() : `<button class="sm" data-a="plan" data-tip="Een repetitie of optreden op deze ${part} zetten; iedereen ziet het, ook in de agenda-link">${icon('plus')} Plannen</button>`}
@@ -288,7 +292,9 @@ function myAutoHtml(day: string, part: Part) {
 }
 function formHtml() {
   const e = editing!.ev;
+  const previous = e.id && plan.events.find(x=>x.id===e.id);
   return `<form class="plform" id="plForm">
+    ${previous && previous.kind==='optreden' && previous.state==='bevestigd' ? `<p class="small">${icon('warn')} Wijzig je de datum, het dagdeel, de begintijd, de zaal of het soort afspraak? Dan vervallen alle taken, aanmeldingen en privélinks van dit optreden.</p>`:''}
     <div class="seg" role="group" aria-label="Soort">${(['repetitie', 'optreden'] as const).map(k => `<button type="button" data-kind="${k}" class="${e.kind === k ? 'on' : ''}">${KIND_NL[k]}</button>`).join('')}</div>
     ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="Status">${(['voorstel', 'optie', 'bevestigd'] as const).map(k => `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(STATE_TIP[k])}">${icon(STATE_IC[k])} ${STATE_NL[k]}</button>`).join('')}</div>`}
     <div class="field-pair"><label class="small">Dagdeel <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${PART_NL[p]}</option>`).join('')}</select></label>
@@ -314,7 +320,12 @@ function drawDay() {
   // bookings. Move the card rather than cloning its forms or action IDs.
   const target = Number(new URLSearchParams(location.search).get('event'));
   const selected = b.querySelector<HTMLElement>(`.plev[data-ev="${target}"]`);
-  if (selected) {
+  const slot = selected?.closest<HTMLElement>('.plpart');
+  if (selected && slot && new URLSearchParams(location.search).get('antwoord') === slot.dataset.part) {
+    // A reminder opens the actual answer, even on an evening with other bookings.
+    b.querySelector('.plday')!.prepend(slot);
+    slot.querySelector('.plev')?.before(selected);
+  } else if (selected) {
     b.querySelector('.plday')!.prepend(selected);
     selected.insertAdjacentHTML('afterbegin',`<span class="small">${esc(PART_NL[plan.events.find(e=>e.id===target)!.part])}</span>`);
   }
@@ -474,10 +485,13 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
     drawAll();
     if (!event) { toast('Afspraak laden lukte niet.'); return }
   }
-  history.replaceState(history.state, '', eventPath(event.day, target, Number(q.get('vraag'))));
+  const answering = q.get('antwoord') === event.part && event.state !== 'geschrapt';
+  history.replaceState(history.state, '', eventPath(event.day, target, Number(q.get('vraag'))) + (answering ? '&antwoord=' + event.part : ''));
   openDayPanel(event.day);
-  const card = document.querySelector<HTMLElement>(`.plev[data-ev="${target}"]`);
+  const card = document.querySelector<HTMLElement>(answering ? `.plpart[data-part="${event.part}"]` : `.plev[data-ev="${target}"]`);
   if (card) { card.tabIndex = -1; card.focus({preventScroll:true}); card.scrollIntoView({block:'start'}) }
+  const job = Number(q.get('crew'));
+  if (!following && job > 0 && event.kind === 'optreden' && event.state === 'bevestigd') openCrew(event, job);
 }
 
 function go(m: string) {
@@ -531,6 +545,12 @@ export function initPlanner() {
 function dayClick(e: MouseEvent) {
   if (!openDay) return;
   const t = e.target as HTMLElement, d = openDay;
+  const reminder = t.closest<HTMLElement>('[data-remind]');
+  if (reminder) {
+    const part = reminder.closest<HTMLElement>('[data-part]')!.dataset.part!;
+    void sendReminder(reminder, { event: +reminder.dataset.remind!, day: d, part });
+    return;
+  }
   const all = t.closest<HTMLElement>('[data-all]');
   if (all) { for (const p of PARTS) setAnswer(d, p, (all.dataset.all || undefined) as Answer | undefined); return }
   const ans = t.closest<HTMLElement>('[data-ans]');
@@ -550,8 +570,13 @@ function dayClick(e: MouseEvent) {
     case 'cancel': editing = null; drawDay(); break;
     case 'discuss': if (ev) void discuss('event', ev.id, ev.kind + ' · ' + ev.day); break;
     case 'sheet': if (ev) openDaySheet(ev); break;
-    case 'state': if (ev) { const to = b.dataset.to as EvState; if (to === 'geschrapt') arm(b, 'Echt schrappen?', () => moveEvent(ev, to)); else moveEvent(ev, to) } break;
-    case 'del': if (ev) arm(b, 'Ook agenda en aanmeldingen wissen?', () => {
+    case 'state': if (ev) {
+      const to = b.dataset.to as EvState;
+      if (ev.kind==='optreden' && ev.state==='bevestigd') arm(b, to==='optie'?'Terug naar optie en taken wissen?':'Ook taken schrappen?', () => moveEvent(ev, to));
+      else if (to === 'geschrapt') arm(b, 'Echt schrappen?', () => moveEvent(ev, to));
+      else moveEvent(ev, to);
+    } break;
+    case 'del': if (ev) arm(b, ev.kind==='optreden' && ev.state==='bevestigd'?'Ook taken en aanmeldingen wissen?':'Ook agenda en aanmeldingen wissen?', () => {
       deleting = { id: ev.id, timer: window.setTimeout(async () => {
         deleting = null;
         if (openDay !== ev.day || !inspectorOpen() || editing) return;

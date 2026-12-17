@@ -8,6 +8,7 @@
 // Pure logic lives in threads.ts.
 
 import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav } from './core.ts';
+import { reminderButton, sendReminder } from './reminders.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
 import { onLive } from './live.ts';
@@ -146,6 +147,8 @@ function proposalHtml(t: Thread) {
   const what = t.kind === 'add'
     ? `<b>${esc(t.title)}</b>${t.artist ? ` · ${esc(t.artist)}` : ''}${t.link ? ` <a href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">${icon('listen')} Luisteren</a>` : ''}${t.song ? ` · ${songLink} <span class="small">(${esc(statusLabel(t.song_status ?? ''))}${t.song_archived ? ', archief' : ''})</span>` : ''}`
     : `Uit het repertoire: ${t.song ? `${songLink}${t.song_archived ? ' <span class="small">(in het archief)</span>' : ''}` : '<i>dit liedje bestaat niet meer</i>'}`;
+  const waiting = st === 'open' && !t.recording && (t.kind !== 'drop' || t.song && !t.song_archived)
+    && (t.members ?? 0) > (t.votes?.length ?? 0) + (mine ? 0 : 1);
   const act = applyLabel(t);
   return `<div class="tkp st-${st}">
     <div>${what}</div>
@@ -153,7 +156,7 @@ function proposalHtml(t: Thread) {
       <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}</span>`).join('')}</span></div>`).join('')}</div>
     <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine ? ' · <b>jij hebt nog niet gestemd</b>' : ''}</p>
     ${closed ? `<p class="small">${t.outcome === 'applied' ? `${icon('check')} Uitgevoerd door ${esc(t.closer || '?')}${t.kind === 'add' && t.song ? ` · <a href="/liedjes/${t.song}">naar het liedje</a>` : ''}` : `Afgesloten door ${esc(t.closer || '?')}`}</p>`
-      : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}<button class="sm" data-a="pclose" data-tip="Sluit het voorstel zonder er iets mee te doen">Afsluiten</button></div>
+      : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}${waiting ? reminderButton(t.id, true) : ''}<button class="sm" data-a="pclose" data-tip="Sluit het voorstel zonder er iets mee te doen">Afsluiten</button></div>
       <p class="small">De stemming doet niets vanzelf: is het aangenomen, dan voert iemand het uit met één klik.</p>`}
   </div>`;
 }
@@ -344,6 +347,7 @@ async function onClick(e: MouseEvent) {
     case 'rename': renaming = true; draw(true); document.querySelector<HTMLInputElement>('#inspB .tkren input')?.focus(); break;
     case 'noren': renaming = false; draw(true); break;
     case 'apply': btn.setAttribute('disabled', ''); await apply(th); break;
+    case 'remind': await sendReminder(btn, { conv: th.id }); break;
     case 'pclose': arm(btn, 'Echt afsluiten?', async () => {
       const r = await api<any>('POST', `/api/threads/${th.id}/close`);
       if (r.ok || r.status === 409) { p.thread = r.ok ? r.j : r.j.current; draw(true); reloadBand(); refreshCounts() } else toast('Afsluiten lukte niet.');

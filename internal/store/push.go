@@ -15,7 +15,7 @@ import (
 
 // PushKinds are the categories a device can switch on. Never moment cards,
 // digests or anything promotional: no notice kind maps to those.
-var PushKinds = []string{"talk", "requests", "events", "wbw"}
+var PushKinds = []string{"talk", "requests", "events", "wbw", "reminders"}
 
 const keyPush, keyVAPID = "push", "vapid_key"
 

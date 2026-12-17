@@ -1,0 +1,182 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+func TestCrewJourney(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Home")
+	other, _ := st.CreateWorkspace(ctx, "Away")
+	host := joined(t, ts, st, ws, "Anna")
+	guest := joined(t, ts, st, other, "Guest")
+	fan := joined(t, ts, st, ws, "Fan")
+	sub := joined(t, ts, st, ws, "Sub")
+	setTierDB(t, st, fan, store.TierAanhang)
+	setTierDB(t, st, sub, store.TierInvaller)
+	var song struct{ ID int64 }
+	want(t, host.do("POST", "/api/songs", map[string]string{"body": "Title: Licht\n\n[Couplet]\nG\nprivate lyric\n"}, &song), 201)
+	var sl store.Setlist
+	want(t, host.do("POST", "/api/setlists", map[string]any{"name": "Stage", "items": []map[string]any{{"song": song.ID, "note": "private cue"}}}, &sl), 201)
+	var ev store.Event
+	want(t, host.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(2), "part": "avond", "place": "Hall", "kind": "optreden", "setlist": sl.ID, "state": "bevestigd", "note": "private note", "details": map[string]string{"doors": "19:30", "phone": "private phone", "address": "private address"}}, &ev), 201)
+	const path = "/api/crew"
+	board := path + "?event=" + itoa(ev.ID)
+	want(t, newClient(t, ts.URL).do("GET", board, nil, nil), 401)
+	want(t, guest.do("GET", board, nil, nil), 404)
+	create := crewRequest{Event: ev.ID, Action: "create", Role: "sound", Rev: ev.Rev, Brief: "Stage left", Contact: "Eva"}
+	for _, c := range []*client{fan, sub, guest} {
+		want(t, c.do("POST", path, create, nil), 404)
+	}
+	create.Media = []int64{999}
+	want(t, host.do("POST", path, create, nil), 400)
+	create.Media = nil
+	want(t, host.do("POST", path, create, nil), 200)
+	read := func(c *client, url string) crewJob {
+		t.Helper()
+		var b crewBoard
+		want(t, c.do("GET", url, nil, &b), 200)
+		if len(b.Jobs) != 1 {
+			t.Fatalf("jobs %+v", b)
+		}
+		return b.Jobs[0]
+	}
+	job := read(host, board)
+	req := func(c *client, action string, p int64, code int) string {
+		t.Helper()
+		var res struct{ Token string }
+		want(t, c.do("POST", path, crewRequest{ID: job.ID, Action: action, Person: p, Rev: job.Rev}, &res), code)
+		return res.Token
+	}
+	token := req(host, "invite", 0, 200)
+	var b crewBoard
+	preview := func(c *client, code int) {
+		t.Helper()
+		b = crewBoard{}
+		want(t, c.do("POST", path+"/preview", map[string]string{"token": token}, &b), code)
+	}
+	preview(guest, 200)
+	if b.Host || len(b.Jobs) != 1 || b.Jobs[0].Contact != "" || b.Jobs[0].Brief != "" || b.Jobs[0].Invite || b.Jobs[0].Times != nil {
+		t.Fatalf("preview %+v", b)
+	}
+	job = b.Jobs[0]
+	req(guest, "apply", 0, 404)
+	apply := crewRequest{Action: "apply", Token: token, ID: job.ID, Rev: job.Rev}
+	want(t, guest.do("POST", path, apply, nil), 200)
+	preview(sub, 404)
+	want(t, sub.do("POST", path, apply, nil), 404)
+	req(host, "cancel", 0, 409)
+	if len(notices(t, host, "crew")) != 1 {
+		t.Fatal("host needs a notice")
+	}
+	job = read(guest, path)
+	if job.Mine != "pending" || job.Brief != "" || job.Times != nil || len(job.People) != 0 {
+		t.Fatal(job)
+	}
+	req(fan, "apply", 0, 200)
+	job = read(host, board)
+	if len(job.People) != 2 || !job.People[0].Outside || job.People[1].Outside {
+		t.Fatal(job)
+	}
+	outside, reserve := job.People[0].ID, job.People[1].ID
+	req(sub, "accept", outside, 404)
+	req(host, "accept", outside, 200)
+	req(host, "accept", reserve, 409)
+	job = read(guest, path)
+	data, _ := json.Marshal(job)
+	if job.Mine != "confirmed" || job.Contact != "Eva" || job.Brief != "Stage left" || job.Times == nil || job.Times.Doors != "19:30" || strings.Join(job.Titles, ",") != "Licht" || strings.Contains(string(data), "private") || len(job.People) != 0 {
+		t.Fatalf("guest %s", data)
+	}
+	if len(notices(t, guest, "crew")) != 1 || tierOf(t, fan) != "aanhang" {
+		t.Fatal("lost notice or tier")
+	}
+	if j := read(fan, board); j.Mine != "pending" || !j.Filled || j.Contact != "" || j.People != nil {
+		t.Fatal(j)
+	}
+	req(host, "accept", reserve, 200)
+	var empty crewBoard
+	want(t, guest.do("GET", path, nil, &empty), 200)
+	if len(empty.Jobs) != 0 || len(notices(t, guest, "crew")) != 1 {
+		t.Fatal("replacement must leave only generic ended notice")
+	}
+	job = read(fan, path)
+	if job.Mine != "confirmed" || job.Contact != "Eva" {
+		t.Fatal(job)
+	}
+	req(fan, "withdraw", 0, 200)
+	job = read(host, board)
+	if job.Filled || len(job.People) != 0 {
+		t.Fatal(job)
+	}
+	req(sub, "apply", 0, 200)
+	job = read(host, board)
+	req(host, "decline", job.People[0].ID, 200)
+	job = read(sub, path)
+	if job.Mine != "declined" || job.Contact != "" {
+		t.Fatal(job)
+	}
+	req(sub, "apply", 0, 409)
+	req(host, "cancel", 0, 200)
+	if len(notices(t, sub, "crew")) != 0 {
+		t.Fatal("stale notice")
+	}
+}
+
+func TestCrewExpiryAndMembership(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Home")
+	other, _ := st.CreateWorkspace(ctx, "Elsewhere")
+	a, b := joined(t, ts, st, ws, "Host"), joined(t, ts, st, ws, "Volunteer")
+	mid := memberID(t, b)
+	want(t, joinWith(t, b, st, other, "B"), 200)
+	day := dayAhead(2)
+	ev := mkEvent(t, a, day, "avond", "optreden")
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := st.DB.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO crew_jobs(workspace_id,event_id,role,contact) VALUES(?,?,'merch','secret')`, ws, ev.ID)
+	add := func() {
+		exec(`INSERT INTO crew_helpers(job_id,member_id,account_id,state) SELECT j.id,m.id,m.account_id,'confirmed' FROM members m,crew_jobs j WHERE m.id=?`, mid)
+	}
+	count := func(wantN int) {
+		t.Helper()
+		var board crewBoard
+		want(t, b.do("GET", "/api/crew", nil, &board), 200)
+		if len(board.Jobs) != wantN {
+			t.Fatal(board)
+		}
+	}
+	add()
+	count(1)
+	for _, v := range []int{1, 0} {
+		exec(`UPDATE members SET minor=? WHERE workspace_id=? AND account_id=(SELECT account_id FROM members WHERE id=?)`, v, other, mid)
+		count(0)
+	}
+	add()
+	exec(`UPDATE members SET tier='wacht' WHERE id=?`, mid)
+	exec(`UPDATE members SET tier='lid' WHERE id=?`, mid)
+	count(0)
+	add()
+	exec(`UPDATE events SET place='New hall' WHERE id=?`, ev.ID)
+	exec(`UPDATE events SET place='' WHERE id=?`, ev.ID)
+	count(0)
+	exec(`UPDATE events SET day=? WHERE id=?`, time.Now().AddDate(0, 0, -2).Format(time.DateOnly), ev.ID)
+	exec(`INSERT INTO crew_jobs(workspace_id,event_id,role,contact) VALUES(?,?,'merch','expired')`, ws, ev.ID)
+	add()
+	count(0)
+	want(t, a.do("GET", "/api/crew?event="+itoa(ev.ID), nil, nil), 404)
+	if got := time.Unix(store.CrewExpiry("2027-03-27"), 0).Format("2006-01-02 15:04"); got != "2027-03-28 12:00" {
+		t.Fatal(got)
+	}
+}

@@ -1979,3 +1979,42 @@ UX in docs/UX.md §4k.
   in review order, and saves each chosen list through `POST /api/setlists`
   only after all referenced ids are available. An interrupted batch can leave
   successful imports in the band. Existing songs and lists are never updated.
+
+### Gig assignments
+
+A full member manages tasks for a confirmed *optreden*. Aanhang, Invaller
+and full members can apply. An outside musician signs in to an existing
+account and previews a private one-use link. The fragment reaches the server
+only in a POST body. Store only its digest. Applying consumes it in the same
+transaction. No membership, profile listing or RSVP changes. The host can
+replace or revoke an unused link. Only a host sees the applicant roster.
+
+An assignment belongs to one event, with one confirmed person and pending
+reserves. Check the event revision on creation and the job revision on every
+change. A single transaction replaces a confirmed helper. No automatic
+promotion. Recheck the account and original membership, under-16 flags,
+blocks and current assignment on each read. A move, cancellation, deletion,
+withdrawal or removal ends access. Otherwise it expires at local noon on the
+following calendar day. A restored event cannot reopen a cancelled task.
+
+The helper receives only the short instructions, separately entered
+contact, call times, ordered song titles and expressly selected shared
+photos or videos from the event. Sound also receives the current printable
+technical plan including its input list. Each file and range requires
+authorization. Unsharing or moving a file removes the selection. Never
+include lyrics, a recording, the internal draaiboek or transferable
+media and plot links. Existing independent band access still applies.
+Personal export contains the applicant's own role, date and decision.
+Public calendars, offline sync, stage following and music exports carry no
+assignment data. Closing a grant cannot recall previously viewed material.
+
+### Manual participation reminders
+
+A full member can remind the people still missing an answer to a current
+planner day and part or an open internal repertoire vote. A unique daily
+claim covers all senders and all events in that slot. Count automatic
+availability and neutral votes as answers. Exclude the sender, blocked
+accounts and opted-out members. Recheck pending actions for badges, bell
+and push, including retries. Reminders use generic text, a direct link to
+the question and a separate per-device push opt-in. Never disclose a list
+of recipients or deliver a reminder for a private conversation.

@@ -8,8 +8,9 @@
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, on, tier, TIER_NAME, TIER_HINT, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
+import { crewButton } from './crew.ts';
 
-interface Gig { id: number; day: string; part: string; start: string; place: string; setlist_name?: string; setlist_titles?: string[] }
+interface Gig { id: number; state: string; day: string; part: string; start: string; place: string; setlist_name?: string; setlist_titles?: string[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -31,6 +32,7 @@ function gigHTML(g: Gig, past: boolean) {
   const titles = g.setlist_titles ?? [];
   return `<li class="gig${past ? ' past' : ''}" data-gig="${g.id}"><h3>${esc(g.place || 'Optreden')}</h3>
     <span class="small">${esc(longDay(g.day))} · ${esc(g.start || (g.part === 'middag' ? 'middag' : 'avond'))}</span>
+    ${crewButton(g)}
     ${titles.length ? `<div class="small">Setlijst${g.setlist_name ? ' “' + esc(g.setlist_name) + '”' : ''}:</div><ol>${titles.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`
       : g.setlist_name ? `<div class="small">Setlijst “${esc(g.setlist_name)}”</div>` : ''}</li>`;
 }

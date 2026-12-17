@@ -68,6 +68,7 @@ const JOBS = {
   search:         { est: 12,  setup: c => [c.newBand('Zoekband')] },
   embed:          { est: 12,  setup: c => [c.newBand('Spelerband')] },
   review:         { est: 23,  setup: c => [c.newBand('Reviewband'), c.newBand('Andereband')] },
+  crew:           { est: 12, setup: c => [c.newBand('De Wolven'), c.newBand('Koperkapel')] },
   tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },

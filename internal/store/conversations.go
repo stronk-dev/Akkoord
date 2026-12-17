@@ -226,11 +226,11 @@ func ProposalResult(ja, nee, neutraal, members int) string {
 	return ResultOpen
 }
 
-func activeMembers(ctx context.Context, ws int64, db interface {
+func proposalVoters(ctx context.Context, ws int64, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }) (int, error) {
 	var n int
-	err := db.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND removed_at IS NULL`, ws).Scan(&n)
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid'`, ws).Scan(&n)
 	return n, err
 }
 
@@ -314,8 +314,8 @@ func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool
 // band's own (band and private scope), optionally by anchor.
 type ConvFilter struct {
 	Song, Setlist, Event, Recording, Space, Plein int64
-	ID                                     int64
-	Kind                                   string
+	ID                                            int64
+	Kind                                          string
 }
 
 // convs lists the conversations m may read, newest activity first.
@@ -465,13 +465,13 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 		}
 		if n < 0 {
 			var err error
-			if n, err = activeMembers(ctx, m.Workspace.ID, s.DB); err != nil {
+			if n, err = proposalVoters(ctx, m.Workspace.ID, s.DB); err != nil {
 				return err
 			}
 		}
 		c.Members, c.Votes = n, []ThreadVote{}
 		vr, err := s.DB.QueryContext(ctx, `SELECT v.member_id, mm.display_name, v.choice FROM conversation_votes v JOIN members mm ON mm.id = v.member_id
-			WHERE v.conversation_id = ? AND mm.removed_at IS NULL ORDER BY v.at, mm.id`, c.ID)
+			WHERE v.conversation_id = ? AND mm.removed_at IS NULL AND mm.tier = 'lid' AND mm.workspace_id = ? ORDER BY v.at, mm.id`, c.ID, m.Workspace.ID)
 		if err != nil {
 			return err
 		}
@@ -620,7 +620,10 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 			out.Directs[c.ID] = c.Unread
 		}
 	}
-	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM notices WHERE member_id IN (SELECT id FROM members WHERE account_id = ? AND removed_at IS NULL) AND read_at IS NULL`, m.Account).Scan(&out.Notices)
+	bands, err := s.Bands(ctx, m.Account)
+	for _, band := range bands {
+		out.Notices += band.Unread
+	}
 	out.Notices += s.SceneUnread(ctx, m.Account) // social events (social.go)
 	return out, err
 }

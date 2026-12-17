@@ -1,0 +1,229 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"time"
+)
+
+// A reminder names a question. The caller never supplies recipients or text.
+type Reminder struct {
+	Event int64  `json:"event"`
+	Day   string `json:"day"`
+	Part  string `json:"part"`
+	Conv  int64  `json:"conv"`
+}
+
+func (s *Store) RemindersEnabled(ctx context.Context, m Member) (bool, error) {
+	var enabled bool
+	err := s.DB.QueryRowContext(ctx, `SELECT NOT reminders_muted FROM members
+        WHERE id=? AND workspace_id=? AND removed_at IS NULL`, m.ID, m.Workspace.ID).Scan(&enabled)
+	return enabled, err
+}
+
+func (s *Store) SetRemindersEnabled(ctx context.Context, m Member, enabled bool) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `UPDATE members SET reminders_muted=?
+        WHERE id=? AND workspace_id=? AND removed_at IS NULL`, !enabled, m.ID, m.Workspace.ID); err != nil {
+		return err
+	}
+	if !enabled {
+		// Do not surface queued reminders again if the member opts back in.
+		if _, err = tx.ExecContext(ctx, `UPDATE notices SET read_at=coalesce(read_at,?), by_member=NULL WHERE member_id=? AND kind='reminder'`, nowMS(), m.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// Only whole-band proposals. No private conversations, recording anchors,
+// regular messages, shared spaces or proposals that have already been decided.
+func openReminderProposal(c Conv) bool {
+	return isProposal(c) && c.Scope == ScopeInternal && c.Recording == 0 && c.Archived == 0 &&
+		c.ClosedAt == 0 && c.Result == ResultOpen && (c.Kind != KindDrop || (c.Song != 0 && !c.SongArchived))
+}
+
+// The global directory supplies automatic Planner replies. A manual override
+// is also an answer, so the precedence between them does not matter here.
+func (s *Store) reminderBusy(ctx context.Context, ws int64, q Reminder) (map[int64]bool, error) {
+	if q.Event == 0 {
+		return nil, nil
+	}
+	days, err := s.cells().busyDays(ctx, ws, q.Day, q.Day)
+	if err != nil {
+		return nil, err
+	}
+	busy := map[int64]bool{}
+	for _, d := range days {
+		if d.Part == q.Part && d.Answer != "" {
+			busy[d.Member] = true
+		}
+	}
+	return busy, nil
+}
+
+// Shared by send and bell/push. Recheck both hats and the current answer.
+// For Planner the question belongs to the slot, not the event's creator.
+const waitingForReminder = `
+    JOIN members m ON m.workspace_id=sender.workspace_id AND m.id<>sender.id
+    WHERE sender.workspace_id=? AND sender.tier='lid' AND sender.removed_at IS NULL
+      AND m.removed_at IS NULL AND NOT m.reminders_muted
+      AND NOT EXISTS (SELECT 1 FROM person_blocks b WHERE
+        (b.account_id=m.account_id AND b.blocked_account=sender.account_id)
+        OR (b.account_id=sender.account_id AND b.blocked_account=m.account_id))`
+
+func (q Reminder) waiting() (string, []any) {
+	if q.Conv != 0 {
+		return waitingForReminder + ` AND m.tier='lid'
+            AND NOT EXISTS (SELECT 1 FROM conversation_votes WHERE conversation_id=? AND member_id=m.id)`, []any{q.Conv}
+	}
+	return waitingForReminder + ` AND m.tier IN ('lid','invaller')
+        AND NOT EXISTS (SELECT 1 FROM availability WHERE day=? AND part=? AND member_id=m.id)`, []any{q.Day, q.Part}
+}
+
+// The bell also checks s.Conv and openReminderProposal before disclosing a vote.
+func (s *Store) pendingReminder(ctx context.Context, m Member, n Notice) bool {
+	q := Reminder{Event: n.Event, Day: n.Day, Part: n.What, Conv: n.Conv}
+	if n.Conv == 0 {
+		if n.Event == 0 || !q.liveEvent(ctx, s.DB, m.Workspace.ID) {
+			return false
+		}
+		busy, err := s.reminderBusy(ctx, m.Workspace.ID, q)
+		if err != nil || busy[m.ID] {
+			return false
+		}
+	}
+	where, args := q.waiting()
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM notices n JOIN members sender ON sender.id=n.by_member `+where+
+		` AND n.id=? AND n.member_id=m.id AND m.id=?)`, append(append([]any{m.Workspace.ID}, args...), n.ID, m.ID)...).Scan(&ok)
+	return err == nil && ok
+}
+
+func (q Reminder) liveEvent(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, ws int64) bool {
+	var ok bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE workspace_id=? AND id=? AND day=? AND part=?
+        AND day>=date('now','localtime') AND state<>'geschrapt')`, ws, q.Event, q.Day, q.Part).Scan(&ok)
+	return err == nil && ok
+}
+
+// Check the result again under the write lock, even if a vote or tier change
+// landed between viewing the proposal and claiming today's reminder.
+func (q Reminder) check(ctx context.Context, tx *sql.Tx, ws int64) error {
+	if q.Conv == 0 {
+		if !q.liveEvent(ctx, tx, ws) {
+			return ErrNotFound
+		}
+		return nil
+	}
+	var ja, nee, neutral, total int
+	err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE v.choice='ja'),count(*) FILTER(WHERE v.choice='nee'),
+        count(*) FILTER(WHERE v.choice='neutraal'), count(*)
+        FROM conversations c JOIN members m ON m.workspace_id=c.workspace_id AND m.tier='lid' AND m.removed_at IS NULL
+        LEFT JOIN conversation_votes v ON v.conversation_id=c.id AND v.member_id=m.id
+        WHERE c.workspace_id=? AND c.id=? AND c.scope='internal' AND c.kind IN ('add','drop')
+        AND c.recording_id IS NULL AND c.closed_at IS NULL AND c.archived_at IS NULL
+        AND (c.kind='add' OR EXISTS (SELECT 1 FROM songs WHERE id=c.song_id AND archived_at IS NULL AND deleted_at IS NULL))
+        GROUP BY c.id`, ws, q.Conv).Scan(&ja, &nee, &neutral, &total)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && ProposalResult(ja, nee, neutral, total) != ResultOpen) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// Remind returns members for live invalidation only. The client learns
+// whether today's reminder was already sent, never who muted or blocked it.
+func (s *Store) Remind(ctx context.Context, m Member, q Reminder) ([]int64, bool, error) {
+	ws := m.Workspace.ID
+	question := "slot:" + q.Day + ":" + q.Part
+	if q.Conv > 0 && q.Event == 0 && q.Day == "" && q.Part == "" {
+		c, err := s.Conv(ctx, m, q.Conv)
+		if err != nil {
+			return nil, false, err
+		}
+		if !openReminderProposal(c) {
+			return nil, false, ErrNotFound
+		}
+		question = "vote:" + strconv.FormatInt(q.Conv, 10)
+		q.Part = "vote"
+	} else if q.Event <= 0 || q.Conv != 0 || !q.liveEvent(ctx, s.DB, ws) {
+		return nil, false, ErrNotFound
+	}
+	busy, err := s.reminderBusy(ctx, ws, q)
+	if err != nil {
+		return nil, false, err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	defer tx.Rollback()
+	today := time.Now().Format(time.DateOnly)
+	if _, err = tx.ExecContext(ctx, `DELETE FROM reminder_days WHERE workspace_id=? AND day<?`, ws, today); err != nil {
+		return nil, false, err
+	}
+	var allowed bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE workspace_id=? AND id=? AND removed_at IS NULL AND tier='lid')`, ws, m.ID).Scan(&allowed); err != nil {
+		return nil, false, err
+	}
+	if !allowed {
+		return nil, false, ErrNotFound
+	}
+	if err = q.check(ctx, tx, ws); err != nil {
+		return nil, false, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO reminder_days(workspace_id,question,day) VALUES(?,?,?) ON CONFLICT DO NOTHING`, ws, question, today)
+	if err != nil {
+		return nil, false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, true, nil
+	}
+	where, args := q.waiting()
+	rows, err := tx.QueryContext(ctx, `SELECT m.id FROM members sender `+where+` AND sender.id=?`, append(append([]any{ws}, args...), m.ID)...)
+	if err != nil {
+		return nil, false, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, false, err
+		}
+		if !busy[id] {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, false, err
+	}
+	at := nowMS()
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id,kind,by_member,created_at,event_id,day,what,conversation_id)
+            VALUES(?,'reminder',?,?,?,?,?,?)`, id, m.ID, at, nullable(q.Event), q.Day, q.Part, nullable(q.Conv)); err != nil {
+			return nil, false, err
+		}
+		// Replace yesterday's copy of this question, retaining the new notice id.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notices WHERE member_id=? AND kind='reminder' AND day=? AND what=?
+            AND conversation_id IS ? AND created_at<?`, id, q.Day, q.Part, nullable(q.Conv), at); err != nil {
+			return nil, false, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	for _, id := range ids {
+		s.noticed(0, id, 0)
+	}
+	return ids, false, nil
+}
