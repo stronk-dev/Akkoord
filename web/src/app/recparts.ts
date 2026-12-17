@@ -9,7 +9,7 @@ import { PARTS, PRESETS, singleFile, withoutMe, type PartPreset } from '../music
 
 interface Status {
   state: 'deferred' | 'queued' | 'running' | 'ready' | 'failed';
-  progress: number; available: boolean; retry: boolean; request?: boolean; model?: string; bytes?: number; gen?: number;
+  reason?: 'plan'|'server'; progress: number; available: boolean; retry: boolean; request?: boolean; model?: string; bytes?: number; gen?: number;
 }
 const states = new Map<number, Status>();
 const pending = new Map<number, symbol>();
@@ -35,6 +35,7 @@ function control(id: number, status?: Status) {
     return `<button type="button" class="sm" data-parts-open aria-haspopup="dialog" aria-pressed="${k !== 'all'}"
       data-tip="Partijen klaar · gemaakt op de server">${icon('sliders')} ${k === 'all' ? 'Partijen' : PRESETS[k]}</button>`;
   }
+  if (status.reason==='plan') return '<span class="small">Partijen maken staat uit voor deze band.</span>';
   if (!available) return '';
   if (state === 'deferred') return status.request
     ? `<button type="button" class="sm" data-parts-request aria-haspopup="dialog">${icon('sliders')} Partijen maken</button>` : '';
