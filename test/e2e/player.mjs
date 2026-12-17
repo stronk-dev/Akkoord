@@ -364,18 +364,24 @@ try {
       await sleep(220);
       if(view==='vIk')await B.ev('vIk.scrollTop=100');
       const start=await geometry();
+      if(view==='vPlan'||view==='vRec')await shot(B,'mini-'+view+'-'+w);
       check(await B.ev(`const r=document.querySelector('main').getBoundingClientRect(),nav=document.querySelector('nav.rail');
         return Math.abs(r.bottom-(innerWidth<=700?nav.getBoundingClientRect().top:innerHeight))<2`),'mini keeps full viewport at '+view+' '+w,start);
       await B.click('#recMini [data-m=expand]');
       await sleep(240);
       const expanded=await geometry();
-      check(await B.ev(`return recNow.offsetHeight>0&&recAudio===handoffAudio&&!!recNow.querySelector('.np-move').offsetWidth===(innerWidth>700)`) &&
+      check(await B.ev(`return recNow.offsetHeight>0&&recNow.offsetHeight<=Math.ceil(innerHeight*(innerWidth<=700 ? .38 : .48))&&recAudio===handoffAudio&&!!recNow.querySelector('.np-move').offsetWidth===(innerWidth>700)`) &&
         JSON.stringify(start)===JSON.stringify(expanded),'expanded player leaves '+view+' in place at '+w,{start,expanded});
       if(view==='vRec'){
         check(await B.ev(`return document.querySelectorAll('.rtrans .np-ctl button').length===recNow.querySelectorAll('.np-ctl button').length&&rSpeed.innerHTML===npRate.innerHTML`),'same recording workspace and panel controls at '+w);
+        check(await B.ev(`npRate.value='0.75';npRate.dispatchEvent(new Event('change',{bubbles:true}));
+          const slower=rSpeed.value==='0.75'&&recAudio.playbackRate===0.75;
+          rSpeed.value='1';rSpeed.dispatchEvent(new Event('change',{bubbles:true}));
+          return slower&&npRate.value==='1'&&recAudio.playbackRate===1`),'workspace and panel speed follow each other at '+w);
       }
       if(view==='vIk')check(await B.ev(`vIk.scrollTop=vIk.scrollHeight;const clear=vIk.querySelector('.pagewrap').lastElementChild.getBoundingClientRect().bottom<=recNow.getBoundingClientRect().top+1; vIk.scrollTop=100;return clear`),'last settings control scrolls above player at '+w);
       if(['vRec','vPlan','vTalk','vSets'].includes(view))await shot(B,'floating-'+view+'-'+w);
+      if(w===390&&view==='vSets')continue; // next route must fold the sheet itself
       await B.click('#recNow [data-n=collapse]');
       await sleep(160);
       check(JSON.stringify(start)===JSON.stringify(await geometry()),'folding leaves '+view+' in place at '+w);

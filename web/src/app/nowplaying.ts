@@ -305,7 +305,7 @@ function drawAlong(r: P.PRec) {
 }
 
 // ---------- drawing ----------
-/** Shown: expanded, and the mini player would show (not on the recording's own page, something played). */
+/** Shown: expanded, and the mini player would show (including on the recording's own page). */
 const wanted = () => open && !!P.playing() && P.loaded() && !$('recMini').hidden;
 function draw() {
   const r = P.playing();
@@ -574,6 +574,11 @@ export function expand() {
   const compact = phone.matches && P.following() && !el.classList.contains('np-more');
   el.querySelector<HTMLElement>(compact ? '#dkPlay' : '[data-n=collapse]')?.focus({ preventScroll: true });
 }
+// A large sheet would hide the destination on a phone. Desktop users
+// keep the panel where they placed it. Full screen owns its own navigation.
+export function enteringView() {
+  if (phone.matches && open && !full && $('stage').hidden) collapse();
+}
 export function collapse() {
   const had = el.contains(document.activeElement);
   resetTaps(); open = false; help = false; abA = null; draw();
@@ -649,8 +654,8 @@ function globalKey(e: KeyboardEvent) {
 }
 
 const CSS = `
-#recNow{position:fixed;right:calc(var(--safe-r) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:max(72px,min(58dvh,calc(var(--safe-h) - var(--fixed-bars,0px) - min(32dvh,240px))));overflow:hidden auto;scrollbar-gutter:stable;overscroll-behavior:contain;
-  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;animation:npIn .16s ease-out}
+#recNow{position:fixed;right:calc(var(--safe-r) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:max(72px,min(var(--panel-limit,48dvh),calc(var(--safe-h) - var(--fixed-bars,0px) - min(32dvh,240px))));overflow:hidden auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;animation:npIn .16s ease-out}
 @keyframes npIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 body.np-open #recMini{display:none!important}
 /* Keep the selected iframe mounted when Meespelen is folded. */
@@ -789,7 +794,11 @@ body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65}
 
   #recNow .np-grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 2px;touch-action:none}
   #recNow .np-h{touch-action:none}
-  #recNow .np-wave{height:120px}
+  body>#recNow{--panel-limit:38dvh;gap:4px;padding-inline:10px}
+  body>#recNow .np-wave{height:clamp(48px,8dvh,72px)}
+  body>#recNow .np-opts{gap:4px 6px}
+  body>#recNow .np-ctl .np-play{min-width:48px;min-height:48px}
+  body>#recNow .np-h{padding-block:2px}
   :is(#recNow,.rtrans) .np-ctl{gap:4px}:is(#recNow,.rtrans) .np-ctl button{min-width:42px;padding:0 6px}
 }
 :is(#recNow,.rtrans) .np-ctl button{justify-content:center}
