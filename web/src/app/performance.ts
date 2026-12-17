@@ -64,6 +64,10 @@ dialog#timingEditor{inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe
 #timingEditor :is(main,header,footer,.te-transport){padding:9px 12px}
 #timingEditor .te-wave{height:67px;margin:10px 16px 0}
 #timingEditor .te-transport{gap:5px}
+#timingEditor .te-details>.te-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#timingEditor .te-details>.te-row label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#timingEditor .te-details>.te-row :is(button,input){width:100%;padding-inline:6px;white-space:normal}
+#timingEditor .te-details>.te-row [data-te=remove]{color:var(--red,var(--ink))}
 #timingEditor .te-transport button{padding-inline:10px}
 #timingEditor button{min-height:42px}
 }
@@ -98,6 +102,7 @@ export function editTiming(h:Host){
     ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>Begin vanaf…</summary><p class="small">Neem de indeling over. Verschuif alle tijden evenveel, in seconden.</p><div class="te-row">
       <select aria-label="Bron om te kopiëren">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
       <label>Verschuif <input type="number" step=".1" value="0" aria-label="Verschuiving in seconden"></label>${btn('copy','Overnemen')}</div></details>`:''}
+    ${h.current.rev>1?`<details class="te-history"><summary>Eerdere versies</summary><div class="te-row"></div></details>`:''}
     <p class="small">Tik op Begint nu of druk op de spatiebalk bij elke inzet. Sleep de grens op de tijdbalk om bij te stellen.</p></div>
     <div class="te-list"></div></main>
     <footer><span class="small" role="status"></span>${btn('cancel','Annuleren')}<button class="pri" data-te="save">${h.current.private?'Voor mij opslaan':'Opslaan'}</button></footer>`;
@@ -216,6 +221,25 @@ export function editTiming(h:Host){
       r.status===404||r.status===403?'Geen toegang meer tot deze bron.':'Opslaan lukt niet. Controleer je verbinding en probeer opnieuw.';
     el('main').scrollTop=0;message('Niet opgeslagen');
   }
+  // History is private to the source audience. Load it only on demand.
+  // Restoring is a draft and still saves against the current revision.
+  const versions:Alignment[]=[];
+  const old=dlg.querySelector<HTMLDetailsElement>('.te-history');
+  let loadingVersions=false;
+  if(old)old.ontoggle=async()=>{
+    if(!old.open||versions.length||loadingVersions)return;
+    loadingVersions=true;
+    const box=el('.te-history .te-row');
+    box.textContent='Versies ophalen…';
+    const r=await api<{items:Alignment[]}>('GET',h.path+'/history?source='+encodeURIComponent(h.current.source),undefined,true);
+    loadingVersions=false;
+    if(!dlg.isConnected||!h.valid())return;
+    if(!r.ok){box.textContent='Versies ophalen lukt nu niet.';return}
+    versions.push(...r.j.items.filter(x=>x.rev<h.current.rev&&x.blocks.length));
+    box.innerHTML=versions.length?`<select aria-label="Versie van de timing">${versions.map((x,i)=>
+      `<option value="${i}">Versie ${x.rev} · ${esc(x.author)}${x.stale?' · nalopen':''}</option>`).join('')}</select>
+      ${btn('restore','Inladen')}`:'Geen eerdere timing beschikbaar.';
+  };
   function finish(){clearInterval(timer);observer.disconnect();dlg.close();dlg.remove();closeEditor=undefined}
   function exit(){
     if(saving)return;
@@ -236,6 +260,8 @@ export function editTiming(h:Host){
     if(f.matches('[data-start],[data-line-time]')){
       const row=f.closest<HTMLElement>('[data-line]');
       if(f.value!=='')mark(f.valueAsNumber,row?+row.dataset.line!:-1);
+      // A rejected time must never look like it will be saved.
+      if(f.isConnected)f.value=f.defaultValue;
     }
   };
   dlg.onclick=e=>{
@@ -263,6 +289,10 @@ export function editTiming(h:Host){
       case 'line':line=j;draw();break;
       case 'now':mark(h.time(),j,true);break;
       case 'proposal':apply(structuredClone(h.current.proposal!.blocks),0);break;
+      case 'restore':{
+        const prev=versions[el<HTMLSelectElement>('.te-history select').selectedIndex];
+        apply(structuredClone(prev.blocks),0);break;
+      }
       case 'copy':{
         const src=list[el<HTMLSelectElement>('.te-copy select').selectedIndex];
         const diff=el<HTMLInputElement>('.te-copy input').valueAsNumber;
@@ -272,9 +302,9 @@ export function editTiming(h:Host){
     }
   };
   dlg.onkeydown=e=>{
+    if(e.key==='Escape')e.stopPropagation();
     if((e.target as HTMLElement).matches('input,select'))return;
     if(e.code==='Space'&&!e.repeat&&!preview){e.preventDefault();e.stopPropagation();mark(h.time(),line,true)}
-    if(e.key==='Escape')e.stopPropagation();
   };
   const timeAt=(e:PointerEvent)=>Math.max(0,Math.min(length,(e.clientX-wave.getBoundingClientRect().left)*length/wave.clientWidth));
   wave.onpointerdown=e=>{

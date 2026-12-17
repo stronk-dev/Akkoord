@@ -588,6 +588,7 @@ web/src/app/recordings.ts       pitch pitchnofx
 internal/server/tuning*.go      pitch pitchnofx
 internal/store/tuning.go        pitch pitchnofx
 
+test/e2e/performance.mjs                 SELF
 web/src/app/performance.ts               performance tracksplay embed
 web/src/song/**                          performance
 web/src/app/follow.ts                    performance
