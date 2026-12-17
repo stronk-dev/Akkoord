@@ -131,6 +131,7 @@ try {
   check(await A.until(`return document.getElementById('insp').hidden`), 'Esc closes the panel');
   check(await A.ev(`return ${strip}==='/liedjes/${song}'`), 'and the song stays open');
 
+  check(await A.ev(`const n=document.querySelector('#sRecBtn .tkn');return n.offsetHeight<24&&n.getBoundingClientRect().right<=innerWidth`),'recording count stays on one line');
   await shot(A, 'header-1440');
   await A.size(1024, 800);
   await open(A);
