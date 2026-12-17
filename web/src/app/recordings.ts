@@ -706,8 +706,16 @@ function anText(id: number): string { const a = analyses.get(id); return a?.stat
 async function applyAnalysis(id: number) {
   const a = analyses.get(id);
   if (!a || a.state === 'run' || !a.result) return;
+  // The completion callback owns the handoff while this tab is uploading.
+  // Never start a second, detached save while /complete is in flight.
+  const upload = ups.get(id);
+  if (upload && !upload.done) return;
   let r = cur?.id === id ? cur : null;
-  if (!r) { const g = await api<Rec>('GET', `/api/recordings/${id}`); if (!g.ok) return; r = g.j }
+  if (!r) {
+    const g = await api<Rec>('GET', `/api/recordings/${id}`);
+    if (!g.ok || analyses.get(id) !== a) return;
+    r = cur?.id === id ? cur : g.j;
+  }
   if (r.state === 'uploading') return; // the upload's completion calls again
   analyses.delete(id);
   const res = a.result;
@@ -1305,7 +1313,13 @@ async function loadCur(id: number | null, edit: boolean, t?: number) {
   if (id === null) { cur = null }
   else {
     if (cur?.id !== id) exportOpen = false;
-    const [r] = await Promise.all([api<Rec>('GET', `/api/recordings/${id}`), loadComments(id)]);
+    let [r] = await Promise.all([api<Rec>('GET', `/api/recordings/${id}`), loadComments(id)]);
+    // A small upload can finish while this first read waits on comments.
+    // Its old uploading snapshot would prevent applyAnalysis from saving.
+    if (r.ok && r.j.state === 'uploading' && ups.get(id)?.done) {
+      r = await api<Rec>('GET', `/api/recordings/${id}`);
+      if (r.ok && isSource(r.j) && !isLoose(r.j)) edit = true;
+    }
     cur = r.ok ? r.j : null;
     if (cur && !cur.peaks?.length) cur.peaks = undefined;
   }
@@ -2695,6 +2709,7 @@ export function initRecordings() {
     if (cur && !dirty && !saving && !markFor && e.path?.startsWith(`/api/recordings/${cur.id}`)) {
       const g = await api<Rec>('GET', `/api/recordings/${cur.id}`);
       if (!cur || dirty || saving || (g.ok && g.j.id !== cur.id)) return;
+      if (g.ok && g.j.state === 'uploading' && cur.state !== 'uploading') return;
       // Saved by someone else, or the server measured, derived or rendered something, or the round changed.
       const derived = (r: Rec) => [r.duration, r.probed, r.proxy, r.peak_rate, r.visibility, r.helpers.join(), JSON.stringify(r.chapters)].join('|');
       if (g.ok && (g.j.rev !== cur.rev || g.j.short?.id !== cur.short?.id || derived(g.j) !== derived(cur)) && !dirty) {
