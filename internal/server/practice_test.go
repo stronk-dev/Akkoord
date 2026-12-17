@@ -333,3 +333,111 @@ func TestPersonalCollectiesAndShapeDrills(t *testing.T) {
 		t.Fatalf("drills %+v", pa.Drills)
 	}
 }
+
+func TestPracticeSources(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(t.Context(), "Band")
+	a, b := joined(t, ts, st, ws, "A"), joined(t, ts, st, ws, "B")
+	var song, sheet struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Songs\n[Refrein]\nAm F\nla la\n"}, &song), 201)
+	want(t, a.do("POST", "/api/sheets", map[string]any{"name": "Collection", "personal": true, "chords": []any{}}, &sheet), 201)
+	const path = "/api/practice/work"
+	post := func(c *client, src store.WorkSource, code int) store.WorkItem {
+		t.Helper()
+		var i store.WorkItem
+		want(t, c.do("POST", path, src, &i), code)
+		return i
+	}
+	bass := store.WorkSource{Song: song.ID, Section: "Refrein", Part: "role:bass", PartLabel: "Bass", Instrument: "Bass"}
+	vocal := bass
+	vocal.Part = "role:voice"
+	vocal.PartLabel = "Voice"
+	vocal.Instrument = "Voice"
+	first := post(a, bass, 201)
+	second := post(a, vocal, 201)
+	if post(a, bass, 200).ID != first.ID || first.ID == second.ID {
+		t.Fatal("part identity")
+	}
+	plain := store.WorkSource{Song: song.ID, Section: "Refrein"}
+	post(a, plain, 201)
+	pair := plain
+	pair.Change = "Am>F"
+	pair.Shapes = "guitar:x.0.2.2.1.0|guitar:1.3.3.2.1.1"
+	third := post(a, pair, 201)
+	want(t, a.do("PATCH", path+"/"+itoa(third.ID), map[string]string{"note": "private"}, nil), 200)
+	if item := post(a, pair, 200); item.ID != third.ID || item.Note != "private" {
+		t.Fatal(item)
+	}
+	coll := store.WorkSource{Sheet: sheet.ID}
+	post(b, coll, 404)
+	post(a, store.WorkSource{Song: song.ID, Sheet: sheet.ID}, 400)
+	row := post(a, coll, 201)
+	if row.Collection != "Collection" {
+		t.Fatal(row)
+	}
+	url := "/api/sheets/" + itoa(sheet.ID)
+	want(t, a.do("PUT", url, map[string]any{"name": "New", "chords": []any{}, "personal": true, "rev": 1}, nil), 200)
+	if post(a, coll, 200).Collection != "New" {
+		t.Fatal("rename")
+	}
+	want(t, a.do("PUT", path+"/order", map[string]any{"ids": []int64{row.ID, third.ID, second.ID, first.ID}}, nil), 204)
+	want(t, a.do("PATCH", path+"/"+itoa(first.ID), map[string]bool{"done": true}, nil), 200)
+	want(t, a.do("DELETE", url+"?rev=2", nil, nil), 204)
+	var p practiceRes
+	want(t, a.do("GET", "/api/practice", nil, &p), 200)
+	if len(p.Work) != 5 || p.Work[0].ID != row.ID || p.Work[0].Sheet != 0 || p.Work[0].Collection != "" || p.Work[1].ID != third.ID || p.Work[4].Done == 0 {
+		t.Fatal(p.Work)
+	}
+	want(t, b.do("GET", "/api/practice", nil, &p), 200)
+	if len(p.Work) != 0 {
+		t.Fatal("shared practice data")
+	}
+}
+
+func TestPracticeReplay(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(t.Context(), "Band")
+	a, b := joined(t, ts, st, ws, "A"), joined(t, ts, st, ws, "B")
+	var song struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Practise"}, &song), 201)
+	send := func(c *client, token string, e store.WorkEdit, code int) *store.WorkItem {
+		t.Helper()
+		e.Token = "practice-replay-" + token
+		var r struct{ Item *store.WorkItem }
+		want(t, c.do("POST", "/api/practice/work/sync", e, &r), code)
+		return r.Item
+	}
+	add := store.WorkEdit{Action: "add", Src: store.WorkSource{Song: song.ID}}
+	i := send(a, "1", add, 200)
+	if i == nil || send(a, "1", add, 200).ID != i.ID {
+		t.Fatal("not idempotent")
+	}
+	note := store.WorkEdit{ID: i.ID, Action: "note", Note: "mine"}
+	send(b, "2", note, 409)
+	send(a, "2", note, 200)
+	tick := store.WorkEdit{ID: i.ID, Action: "tick", Done: true}
+	if it := send(a, "3", tick, 200); it.Note != "mine" || it.Done == 0 {
+		t.Fatal(it)
+	}
+	if it := send(a, "1", add, 200); it.Done == 0 {
+		t.Fatal("late ack opened again")
+	}
+	if it := send(a, "4", tick, 200); it.Done == 0 {
+		t.Fatal("concurrent completion")
+	}
+	note.Note = "stale"
+	send(a, "5", note, 409)
+	send(a, "6", store.WorkEdit{ID: i.ID, Action: "remove"}, 409)
+	j := send(a, "7", add, 200)
+	add.Src.Section = "Other"
+	k := send(a, "8", add, 200)
+	order := store.WorkEdit{Action: "order", BeforeIDs: []int64{j.ID, k.ID}, IDs: []int64{k.ID, j.ID}}
+	send(a, "9", order, 200)
+	send(a, "9", order, 200)
+	send(a, "10", store.WorkEdit{Action: "tick", ID: j.ID, Done: true}, 200)
+	send(a, "11", order, 409)
+	send(a, "12", store.WorkEdit{ID: i.ID, Action: "remove", BeforeNote: "mine", BeforeDone: true}, 200)
+	if send(a, "1", add, 200) != nil {
+		t.Fatal("replayed after deletion")
+	}
+}

@@ -6,7 +6,7 @@
 // drill only remembers its tempo. Bronnen, wissels and reeksen are pure
 // (music/bron.ts); this file only fetches, draws and times.
 
-import { $, esc, api, app, owner, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, owner, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dia } from '../music/diagram.ts';
 import { parseSong, type Song } from '../song/parse.ts';
@@ -19,27 +19,36 @@ import { collecties, saveSnapshot } from './grepen.ts';
 import { findPanel } from './reeks.ts';
 import { parseMeter, parseTempo, clampBpm, barLen } from '../music/beat.ts';
 import { run, type Run } from './metronome.ts';
-import { gigLabel, gigCue, daysBetween, dayKey, splitWork, moveId, changeNote, type WorkItem, type Drill, type PGig } from '../music/practice.ts';
+import { changeWork, overlay, syncWork, workState } from './workqueue.ts';
+import { claimPlayback } from './playback.ts';
+import { filterHtml, practiceParts, partSelect } from './workparts.ts';
+import { snapshot as partSnapshot, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
+import { gigLabel, gigCue, daysBetween, dayKey, splitWork, type WorkItem, type Drill, type PGig } from '../music/practice.ts';
 
 const now = () => Math.floor(Date.now() / 1000);
 
 // ---------- data ----------
 interface Data { work: WorkItem[]; drills: Drill[]; gig: (PGig & { setlist?: number }) | null }
 let data: Data = { work: [], drills: [], gig: null };
-let loaded = false;
+
 let songs: { id: number; title: string; status: string }[] = [];
 const LS_PREF = 'akkoord.practice', pendingKey = () => 'akkoord.practice.pending.' + owner();
 // bpm: the last tempo set by hand, only when neither the drill nor the song has one.
 const pref = { bpm: 0, seconds: 60, click: true, beats: 2, ...load<any>(LS_PREF, {}) };
 const savePref = () => store(LS_PREF, pref);
 type Pending = { path: string; body: any; band?: string }; // band: where it was played (before bands: unknown, sent to the current one)
-// Only drill scores wait offline; work-list edits need the server.
+// Drill entries are append-only. Worklist edits have a separate checked queue.
 let pending: Pending[] = [];
 
 async function fetchAll(): Promise<boolean> {
   if (!app.me) return false;
-  const [p, s, l] = await Promise.all([api<Data>('GET', `/api/practice?today=${dayKey(now())}`), api<any[]>('GET', '/api/songs'), api<any[]>('GET', '/api/setlists')]);
-  if (p.ok) { data = p.j; loaded = true }
+  const who=owner();
+  if(workState().count)await syncWork();
+  if(owner()!==who)return false;
+  const [p, s, l, roles] = await Promise.all([api<Data>('GET', `/api/practice?today=${dayKey(now())}`), api<any[]>('GET', '/api/songs'), api<any[]>('GET', '/api/setlists'),practiceParts()]);
+  if(who!==owner()) return false;
+  parts=roles;
+  if (p.ok) { data = p.j; data.work=overlay(data.work); }
   if (s.ok) songs = s.j.map(x => ({ id: x.id, title: x.title || 'Naamloos', status: x.status ?? '' })).sort((a, b) => a.title.localeCompare(b.title, 'nl'));
   if (l.ok) setlists = l.j.map(x => ({ id: x.id, name: x.name || 'Setlijst', items: x.items ?? [] }));
   return p.ok;
@@ -74,15 +83,13 @@ async function flushPending() {
 
 /** Work-list calls: the item back, or null (with a toast). */
 async function work(method: string, path: string, body?: unknown): Promise<WorkItem | true | null> {
-  const r = await api<WorkItem>(method, '/api/practice/work' + path, body);
-  if (r.ok) return r.status === 204 ? true : r.j;
-  toast(r.status === 0 ? 'Offline: de werklijst bijwerken lukt alleen met verbinding.' : 'Niet bewaard: ' + (r.j?.error ?? r.status), 5000, 'shake');
-  return null;
+  const sheet=(body as Partial<WorkItem>)?.sheet;
+  return changeWork(data.work,method,path,body,sheet?collecties().find(c=>c.sid===sheet)?.name:undefined);
 }
 function upsert(it: WorkItem) { data.work = [...data.work.filter(w => w.id !== it.id), it] }
 /** Put a song or section on the list (or update the note of the open one). */
-async function addWork(song: number, section: string, note: string): Promise<WorkItem | null> {
-  const it = await work('POST', '', { song, section, note });
+async function addWork(song: number, section: string, note: string, extra:Partial<WorkItem>={}): Promise<WorkItem | null> {
+  const it = await work('POST', '', { song, section, note,...extra });
   if (!it || it === true) return null;
   upsert(it);
   mascot('nod');
@@ -95,8 +102,94 @@ async function setDone(id: number, done: boolean) {
 }
 
 const songTitle = (id: number) => songs.find(s => s.id === id)?.title ?? 'Liedje';
-const songHref = (id: number, section: string) => `/liedjes/${id}${section ? `?oefen=${encodeURIComponent(section)}` : ''}`;
-const openItem = (song: number, section: string) => data.work.find(w => !w.done && w.song === song && w.section === section);
+const songHref = (id: number, section: string) => `/liedjes/${id}?oefen=${encodeURIComponent(section)}`;
+const openItem = (song: number, section: string) => data.work.find(w => !w.done && !w.change && w.song === song && w.section === section && (w.part||'')===$<HTMLSelectElement>('prBarPart').value);
+
+// A session only remembers the order and next stop. Resolve against current
+// permissions every time. Visiting a song or closing the trainer pauses it.
+let session:Session|null=null, inSession=false, focusWork:WorkItem|undefined;
+let gigItem:SetItem|undefined, filter='', parts:PracticeParts=new Map();
+const sessionKey=()=> 'akkoord.practise.'+band()+'.'+owner();
+const gigSet=()=>setlists.find(s=>s.id===data.gig?.setlist);
+const visible=(w:WorkItem)=>visibleWork(w,parts,filter,app.me?.id??0);
+const includeGig=(id:number)=>matches(parts.get(id)??[],filter,app.me?.id??0);
+const linked=(w:WorkItem)=>!!(w.song||w.sheet);
+const workTitle=(w:WorkItem)=>w.song?songTitle(w.song):w.sheet?w.collection||'Collectie':'Collectie niet beschikbaar';
+const targetText=(w:WorkItem)=>[w.part_label,w.change?.replace('>',' → ')].filter(Boolean).join(' · ');
+const workHref=(w:WorkItem)=>!w.song||w.change?`/oefenen?item=${w.id}`:songHref(w.song,w.section)+(w.part?'&partij='+encodeURIComponent(w.part):'');
+function readSession():Session|null {
+  try {
+    const s=JSON.parse(sessionStorage.getItem(sessionKey())||'null');
+    return s && s.entries?.[s.pos] ? s : null;
+  } catch {return null}
+}
+function saveSession() {
+  try {
+    if (session) sessionStorage.setItem(sessionKey(),JSON.stringify(session));
+    else sessionStorage.removeItem(sessionKey());
+  } catch { /* usable until navigation */ }
+}
+function sessionHtml(open:WorkItem[]) {
+  const count=plan(open,gigSet(),includeGig).entries.length;
+  if (!count&&!session) return '';
+  const mine=open.some(linked), next=gigSet()?.items.some(i=>i.song&&includeGig(i.song));
+  return `<div class="prSession">
+    ${session?`<span><b>Oefensessie</b> · ${session.pos+1} van ${session.entries.length}</span>
+      <button class="sm" id="prEnd">Beëindigen</button><button class="sm pri" id="prResume">${icon('play')} Verder</button>`:
+    `<label class="small" for="prSource">Oefensessie</label>
+      <select id="prSource">${mine&&next?'<option value="both">Werklijst en optreden</option>':''}
+        ${mine?'<option value="list">Werklijst</option>':''}${next?'<option value="gig">Volgende optreden</option>':''}</select>
+      <button class="sm pri" id="prStart">${icon('play')} Start sessie</button>`}</div>`;
+}
+function trainerTarget(w?:WorkItem) {
+  focusWork=w;
+  bronSec=w?.section||undefined;
+  const sheet=w?.sheet && collecties().find(c=>c.sid===w.sheet&&!c.loc);
+  bronSel=w?.sheet?(sheet?'coll:'+sheet.id:'missing'):'song:'+(gigItem?.song??w?.song??0);
+  mode=w?.change?'wissels':'reeks';
+  setTab('wissels');
+  $('vPrac').scrollTop=0;
+}
+function sessionClick(t:HTMLElement) {
+  if(t.closest('#prPause')) {setTab('lijst');return true}
+  if(t.closest('#prEnd')) {session=null;saveSession();setTab('lijst');return true}
+  if(!t.closest('#prStart,#prResume,#prSkip,#prBack')) return false;
+  if(t.closest('#prStart')) {
+    const src=$<HTMLSelectElement>('prSource').value;
+    session=plan(src==='gig'?[]:splitWork(data.work).open.filter(visible),src==='list'?undefined:gigSet(),includeGig);
+  }
+  if(!session)return true;
+  stopDrill(false);
+  const direction=t.closest('#prBack')?-1:1, previous=session.pos;
+  if(t.closest('#prBack,#prSkip'))session.pos+=direction;
+  while (session.entries[session.pos]) {
+    const at=resolveEntry(session.entries[session.pos],data.work,gigSet());
+    if (at) {
+      saveSession();
+      inSession=true;
+      gigItem=at.item;
+      trainerTarget(at.work);
+      return true;
+    }
+    session.pos+=direction;
+    if(session.pos<0){session.pos=previous;toast('De vorige oefening is niet meer beschikbaar.');return true}
+  }
+  session=null;
+  saveSession();
+  setTab('lijst');
+  toast('Einde van de sessie. Je werklijst is ongewijzigd.');
+  return true;
+}
+function progressHtml() {
+  if(!inSession||!session)return '';
+  const current=session.pos+1,total=session.entries.length;
+  return `<div class="prSession" aria-live="polite">
+    <span><b>${current} van ${total}</b> · ${gigItem?'Optreden':'Werklijst'}${focusWork?.part_label?' · '+esc(focusWork.part_label):''}</span>
+    <div class="row"><button id="prBack" class="sm" aria-label="Vorige" ${current===1?'disabled':''}>${icon('left')}</button>
+      <button id="prPause" class="sm">Pauzeren</button>
+      <button id="prSkip" class="sm pri">${current===total?'Afronden':'Volgende'} ${icon('right')}</button></div>
+    <progress max="${total}" value="${current}"></progress></div>`;
+}
 
 // ---------- view ----------
 type Tab = 'lijst' | 'wissels';
@@ -113,21 +206,46 @@ export function initPractice() {
     <div id="prLearn" hidden></div><section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if(t.closest('#prRetry,#prDiscard')){void syncWork(!!t.closest('#prDiscard')).then(()=>showPractice());return}
+    if(sessionClick(t))return;
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
     if (tb) { setTab(tb); return }
     const w = t.closest<HTMLElement>('[data-wissel]')?.dataset.wissel;
+    if(w){
+      const target=data.work.find(x=>x.id===+(t.closest<HTMLElement>('li[data-id]')?.dataset.id||0));
+      if(target) {trainerTarget(target);return}
+    }
     if (w) { bronSel = 'song:' + w; bronSec = t.closest<HTMLElement>('[data-wissel]')!.dataset.sec || undefined; setTab('wissels'); return }
     if (!$('prWissel').hidden && trainerClick(t)) return;
     listClick(t);
   });
   v.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
-    if (t.id === 'prBron') { bronSel = t.value; bronSec = undefined; stopDrill(false); drawWissel() }
-    if (t.id === 'prAddSong') fillSections($<HTMLSelectElement>('prAddSec'), +t.value, '');
+    if(t.id==='prFilter'){filter=t.value;drawList();$('prFilter')?.focus();return}
+    if (t.id === 'prBron') { focusWork=undefined; gigItem=undefined; bronSel = t.value; bronSec = undefined; stopDrill(false); drawWissel() }
+    if (t.id === 'prAddSong') fillTarget();
   });
   v.addEventListener('submit', e => { e.preventDefault(); if ((e.target as HTMLElement).id === 'prAdd') submitAdd() });
-  on('me', () => { pending = app.me ? load<Pending[]>(pendingKey(), []).filter(p => p.path === '/api/practice/drills') : []; if ($('vPrac').classList.contains('active')) showPractice() });
-  addEventListener('online', () => flushPending());
+  let loadedFor='';
+  on('route',()=>{if(!$('vPrac').classList.contains('active')){stopDrill(false);inSession=false;gigItem=undefined;focusWork=undefined}});
+  on('me', () => {
+    if(owner()!==loadedFor){
+      stopDrill(false);
+      loadedFor=owner(); data={work:[],drills:[],gig:null}; docs.clear();rekeyed.clear();
+      parts.clear();filter='';songs=[];setlists=[];session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
+      $('prLijst').replaceChildren();$('prWissel').replaceChildren();$('prLearn').replaceChildren();
+    }
+    pending = app.me ? load<Pending[]>(pendingKey(), []).filter(p => p.path === '/api/practice/drills') : []; if ($('vPrac').classList.contains('active')) showPractice() });
+  const resume=async()=>{
+    if(!app.me)return;
+    void flushPending();
+    if(workState().count) {
+      await syncWork();
+      if($('vPrac').classList.contains('active')&&tab==='lijst'&&!$('prLijst').contains(document.activeElement))void showPractice();
+    }
+  };
+  on('me',()=>void resume());
+  addEventListener('online',()=>void resume());
   addEventListener('keydown', drillKey, true);
 }
 
@@ -136,12 +254,13 @@ function setTab(t: Tab) {
   for (const b of $('vPrac').querySelectorAll<HTMLElement>('[data-tab]')) { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', String(b.dataset.tab === t)) }
   $('prLearn').hidden = t !== 'lijst' || !$('prLearn').childElementCount;
   $('prLijst').hidden = t !== 'lijst'; $('prWissel').hidden = t !== 'wissels';
-  if (t !== 'wissels') stopDrill(false);
+  if (t !== 'wissels') {stopDrill(false);inSession=false;gigItem=undefined;focusWork=undefined}
   if (t === 'lijst') drawList();
   if (t === 'wissels') drawWissel();
 }
 
 export async function showPractice() {
+  if(!app.me) return;
   document.title = 'Oefenen · Akkoord';
   const q = new URLSearchParams(location.search);
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
@@ -159,12 +278,18 @@ export async function showPractice() {
   const who = owner();
   const [,learn] = await Promise.all([fetchAll(), api<{items:{song:number; title:string;done:boolean;reference?:number}[]}>('GET','/api/leerlijst',undefined,true)]);
   if (who !== owner()) return;
+  session=readSession();inSession=false;gigItem=undefined;focusWork=undefined;docs.clear();
   const todo = learn.ok ? (learn.j.items || []).filter(it => !it.done) : [];
   $('prLearn').innerHTML = todo.length ? `<div class="jcard">
     <div class="jhead"><h3>Mijn leerlijst · ${todo.length} te gaan</h3><a href="/band/leerlijst">Alles en afvinken</a></div>
     ${todo.slice(0,3).map(it=>`<div class="jhead"><a href="/liedjes/${it.song}">${esc(it.title)}</a>
       <span class="jlinks">${it.reference ? `<a href="/opnames/${it.reference}">Referentie</a>` : ''}
       <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks">Oefenen</a></span></div>`).join('')}</div>` : '';
+  if(q.has('item')) {
+    const item=data.work.find(x=>x.id===Number(q.get('item')));
+    if(item&&linked(item)){trainerTarget(item); return}
+    tab='lijst';toast('Deze oefening is niet meer beschikbaar.');
+  }
   setTab(tab);
 }
 
@@ -179,38 +304,57 @@ function gigLine(): string {
 }
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 function itemHtml(w: WorkItem, i: number, n: number): string {
-  const title = songTitle(w.song), cue = gigCue(w.song, data.gig, now());
+  const title = workTitle(w), cue = gigCue(w.song, data.gig, now());
   return `<li data-id="${w.id}"><button class="sm prtick" data-done="${w.id}" aria-label="Klaar: ${esc(title)}${w.section ? ' ' + esc(w.section) : ''}" data-tip="Klaar? Vink af">${icon('check')}</button>
-    <a href="${songHref(w.song, w.section)}" class="prq-a"><span class="t"><b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
+    <a ${linked(w)?`href="${workHref(w)}"`:""} class="prq-a"><span class="t"><b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
+      ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}
       <span class="small prnote">${esc(w.note)}</span></span></a>
     <span class="prbtns"><button class="sm" data-note="${w.id}" aria-label="Notitie" data-tip="Notitie bewerken">${icon('pencil')}</button>
       <button class="sm" data-move="-1" aria-label="Omhoog"${i === 0 ? ' disabled' : ''}>${icon('up')}</button><button class="sm" data-move="1" aria-label="Omlaag"${i === n - 1 ? ' disabled' : ''}>${icon('down')}</button>
-      <button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="Oefenen: ${esc(title)}" data-tip="Trainer: de wissels en reeksen van ${w.section ? 'dit stuk' : 'dit liedje'}">${icon('repeat')}</button>
+      <button class="sm" data-wissel="${w.song}"${linked(w)?'':' disabled'} data-sec="${esc(w.section)}" aria-label="Oefenen: ${esc(title)}" data-tip="Trainer: de wissels en reeksen van ${w.section ? 'dit stuk' : 'dit liedje'}">${icon('repeat')}</button>
       <button class="sm" data-del="${w.id}" aria-label="Verwijderen" data-tip="Van de lijst halen">${icon('x')}</button></span></li>`;
 }
 function drawList() {
   if (!app.me) return;
-  const { open, done } = splitWork(data.work);
+  const { open, done } = splitWork(data.work.filter(visible));
+  const options=filterHtml([...parts.values()].flat().concat(data.work.flatMap(partOf)),'prFilter',filter);
+  const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
   const prevSong = $<HTMLSelectElement>('prAddSong')?.value;
-  $('prLijst').innerHTML = `${gigLine()}
-    <form id="prAdd" class="row pradd"><select id="prAddSong" aria-label="Liedje">${songs.map(s => `<option value="${s.id}">${esc(s.title)}</option>`).join('')}</select>
+  const sync=workState();
+  $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
+    <span>Je werklijst is veranderd of de bron ontbreekt. ${sync.draft?'Je notitie · '+esc(sync.draft):''}</span>
+    <button class="sm" id="prDiscard">Lokale wijziging laten vallen</button>`:`<span>Nog te versturen · ${sync.count}</span>`}
+    <button class="sm" id="prRetry">Opnieuw proberen</button></div>`:''}${gigLine()}
+    ${sessionHtml(open)}
+    <form id="prAdd" class="row pradd"><select id="prAddSong" aria-label="Liedje of collectie"><optgroup label="Liedjes">${songs.map(s => `<option value="${s.id}">${esc(s.title)}</option>`).join('')}</optgroup>
+      ${sheets.length?`<optgroup label="Collecties">${sheets.map(c=>`<option value="c${c.sid}">${esc(c.name||'Naamloos')}</option>`).join('')}</optgroup>`:''}</select>
+      <select id="prAddPart" hidden aria-label="Partij"></select>
       <select id="prAddSec" aria-label="Welk stuk"><option value="">het hele liedje</option></select>
       <input id="prAddNote" maxlength="200" placeholder="Notitie, bv. bridge: wissel naar F#m" aria-label="Notitie">
-      <button class="pri" id="prAddGo"${songs.length ? '' : ' disabled'}>${icon('plus')} Op werklijst</button></form>
+      <button class="pri" id="prAddGo"${songs.length||sheets.length ? '' : ' disabled'}>${icon('plus')} Op werklijst</button></form>
+    ${options?`<div class="jhead"><span class="small">${open.length} te oefenen</span>${options}</div>`:''}
     ${open.length ? `<ol class="prq" id="prWork">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>`
-    : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of rechtsklik op een sectie. En vanuit de Wisseltrainer.</p></div>`}
+    : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of rechtsklik op een sectie. En vanuit de Wisseltrainer.</p></div>`}
     ${done.length ? `<details id="prDone"><summary>Klaar (${done.length})</summary><ul class="prlog">${done.map(w => `<li data-id="${w.id}"><span class="small">${esc(day(w.done!))}</span>
-      <a href="${songHref(w.song, w.section)}">${esc(songTitle(w.song))}</a>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
+      <a ${linked(w)?`href="${workHref(w)}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
       <span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} Heropenen</button><button class="sm" data-del="${w.id}" aria-label="Verwijderen">${icon('x')}</button></li>`).join('')}</ul></details>` : ''}
     <p class="small">Alleen jij ziet je werklijst.</p>`;
   const sel = $<HTMLSelectElement>('prAddSong');
-  if (prevSong && songs.some(s => String(s.id) === prevSong)) sel.value = prevSong;
-  if (sel.value) fillSections($<HTMLSelectElement>('prAddSec'), +sel.value, '');
+  if (prevSong && [...sel.options].some(o=>o.value===prevSong)) sel.value = prevSong;
+  fillTarget();
+}
+function fillTarget() {
+  const song=+$<HTMLSelectElement>('prAddSong').value;
+  const sec=$<HTMLSelectElement>('prAddSec');
+  partSelect($('prAddPart'),parts.get(song)??[],app.me!.id);
+  sec.hidden=!song;sec.value='';
+  if(song) fillSections(sec,song,'');
 }
 
 /** Fill a section select with a song's sections. */
 async function fillSections(sel: HTMLSelectElement, song: number, want: string) {
   const d = await songDoc(song);
+  if(!sel.isConnected||+$<HTMLSelectElement>('prAddSong').value!==song)return;
   const secs = [...new Set((d?.song.sections ?? []).map(s => s.name).filter(Boolean))];
   if (want && !secs.includes(want)) secs.push(want);
   sel.innerHTML = `<option value="">het hele liedje</option>${secs.map(s => `<option${s === want ? ' selected' : ''}>${esc(s)}</option>`).join('')}`;
@@ -218,8 +362,11 @@ async function fillSections(sel: HTMLSelectElement, song: number, want: string) 
 
 async function submitAdd() {
   const song = +$<HTMLSelectElement>('prAddSong').value, section = $<HTMLSelectElement>('prAddSec').value, note = $<HTMLInputElement>('prAddNote').value.trim();
-  if (!song) return;
-  const it = await addWork(song, section, note);
+  const sheet=Number($<HTMLSelectElement>('prAddSong').value.slice(1));
+  if(!song&&!sheet)return;
+  const part=parts.get(song)?.find(p=>p.key===$<HTMLSelectElement>('prAddPart').value);
+  const it=await addWork(song||0,song?section:'',note,song?partSnapshot(part):{sheet});
+  if(it&&!visible(it)) filter='';
   if (!it) return;
   drawList();
   $('prWork')?.querySelector(`[data-id="${it.id}"]`)?.classList.add('fresh');
@@ -232,11 +379,13 @@ async function listClick(t: HTMLElement) {
   if (t.closest('[data-reopen]')) { await setDone(id, false); drawList(); return }
   const mv = t.closest<HTMLElement>('[data-move]')?.dataset.move;
   if (mv) {
-    const ids = moveId(splitWork(data.work).open.map(w => w.id), id, +mv as -1 | 1);
+    const all=splitWork(data.work).open;
+    const ids=reorderWork(all,all.filter(visible),id,+mv);
+    if(!await work('PUT','/order',{ids}))return;
     ids.forEach((x, i) => { const w = data.work.find(y => y.id === x); if (w) w.pos = i + 1 });
     drawList();
     $('prWork')?.querySelector<HTMLElement>(`[data-id="${id}"] [data-move="${mv}"]:not(:disabled)`)?.focus();
-    await work('PUT', '/order', { ids });
+
     return;
   }
   const del = t.closest<HTMLButtonElement>('[data-del]');
@@ -282,7 +431,7 @@ let bronSel = '', bronSec: string | undefined, mode: Mode = 'wissels';
 let bron: Bron<Grip> | null = null;
 /** What a drill from this bron is stored against: one song, or a synced collectie. */
 let bronRef: { song: number; sheet: number; snap?: { kind: string; id: number } } = { song: 0, sheet: 0 };
-let setlists: { id: number; name: string; items: { song?: number; transpose?: number; capo?: number }[] }[] = [];
+let setlists:SetSource[]=[];
 
 const docs = new Map<number, { song: Song; sheet: Grip[]; body: string }>();
 async function songDoc(id: number) {
@@ -330,12 +479,24 @@ function bronOptions(): string {
 }
 
 /** Build the chosen bron. */
+function pairMatches(pair:Wissel<Grip>, target:WorkItem) {
+  return target.shapes ? target.shapes===pair.key : [pair.a.sym+'>'+pair.b.sym,pair.b.sym+'>'+pair.a.sym].includes(target.change||'');
+}
+async function fromWork(w:WorkItem) {
+  const c=w.sheet?collecties().find(s=>!s.loc&&s.sid===w.sheet):null;
+  const source=w.song?await songPart(w.song,w.section||undefined)
+    :c?collectieBron(c.name,c.chords.filter(g=>instOf(g)===instrument().id),c.id):null;
+  if(!w.change||!source)return source;
+  const pair=source.wissels.find(x=>pairMatches(x,w));
+  return pair?{title:source.title,grips:[pair.a,pair.b],wissels:[pair],reeksen:[]}:null;
+}
 async function loadBron(): Promise<string> {
   const [kind, idS] = bronSel.split(':'), id = +idS;
   bronRef = { song: 0, sheet: 0 };
   let note = '';
   if (kind === 'song') {
-    bron = await songPart(id, bronSec);
+    bron = await songPart(id, bronSec,gigItem?.transpose??0,gigItem?.capo??null);
+    if(gigItem?.transpose||gigItem?.capo!=null) note='In de toonsoort en met de capo van het optreden.';
     bronRef = { song: id, sheet: 0, snap: { kind: 'song', id } };
   } else if (kind === 'setlist' || kind === 'gig') {
     const sid = kind === 'gig' ? data.gig?.setlist ?? 0 : id;
@@ -353,7 +514,7 @@ async function loadBron(): Promise<string> {
     if (moved) note = `${moved === 1 ? 'Eén liedje' : moved + ' liedjes'} getransponeerd of met capo, zoals op het optreden.`;
   } else if (kind === 'lijst') {
     const parts: Bron<Grip>[] = [];
-    for (const w of splitWork(data.work).open) { const b = await songPart(w.song, w.section || undefined); if (b) parts.push(b) }
+    for (const w of splitWork(data.work).open) { const b = await fromWork(w); if (b) parts.push(b) }
     bron = mergeBronnen('Mijn werklijst', parts);
   } else if (kind === 'coll') {
     const c = collecties().find(x => x.id === idS);
@@ -373,7 +534,10 @@ const whereText = (w: Wissel<Grip>) => {
   return [...new Set(names)].slice(0, 4).join(', ') + (names.length > 4 ? ' …' : '');
 };
 
+let generation=0;
 async function drawWissel() {
+  const render=++generation;
+  stopDrill(false);
   const el = $('prWissel');
   if (!app.me) return;
   if (!bronSel) {
@@ -383,9 +547,9 @@ async function drawWissel() {
   const origin = /^(song|setlist):(\d+)$/.exec(bronSel);
   const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">Liedblad</a>`
     : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}">Setlijst</a>` : '';
-  el.innerHTML = `<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron">${bronOptions()}</select>${back}
+  el.innerHTML = `${progressHtml()}<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron" ${inSession?'disabled':''}>${bronOptions()}</select>${back}
     ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || 'zonder naam')}</span><button class="sm" data-a="whole" data-tip="Het hele liedje">${icon('x')}</button>` : ''}
-    <span class="sp"></span><button class="sm" id="prFind" hidden data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen gebruiken, of een nieuw liedje ermee beginnen">Waar zit deze reeks?</button><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
+    <span class="sp"></span><button class="sm" id="prAddColl" hidden>${icon('list')} Op werklijst</button><button class="sm" id="prFind" hidden data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen gebruiken, of een nieuw liedje ermee beginnen">Waar zit deze reeks?</button><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
     <p class="small" id="prBronNote">Grepen zoeken…</p>
     <div class="seg prmodes" role="tablist" aria-label="Soort oefening">
       <button data-mode="wissels" data-tip="Twee grepen heen en weer op de tik, lastigste eerst">Wissels</button>
@@ -395,12 +559,29 @@ async function drawWissel() {
   if (!bronSel) { $('prBronNote').textContent = 'Nog geen liedjes of collecties.'; return }
   const want = bronSel + '|' + bronSec;
   const note = await loadBron();
-  if (want !== bronSel + '|' + bronSec || !$('prBronNote')) return;
+  if (render!==generation||tab!=='wissels'||want !== bronSel + '|' + bronSec || !$('prBronNote')) return;
   const b = bron;
   $('prSnap').hidden = !b || bronSel.startsWith('coll:') || !b.grips.some(g => g.grip);
+  $('prAddColl').hidden=!bronRef.sheet||data.work.some(w=>w.sheet===bronRef.sheet&&!w.change&&!w.done);
+  $('prAddColl').onclick=async()=>{
+    if(!bronRef.sheet)return;
+    const it=await addWork(0,'','',{sheet:bronRef.sheet});
+    if(it&&render===generation){$('prAddColl').hidden=true;toast('Collectie op je werklijst.')}
+  };
   $('prFind').hidden = !b || !bronSel.startsWith('coll:');
   $('prBronNote').textContent = b ? `${b.grips.length} ${b.grips.length === 1 ? 'greep' : 'grepen'} · ${b.wissels.length} ${b.wissels.length === 1 ? 'wissel' : 'wissels'} · ${b.reeksen.length} ${b.reeksen.length === 1 ? 'reeks' : 'reeksen'}${note ? '. ' + note : ''}` : 'Niet gevonden.';
   drawMode();
+  if(!b) return;
+  if(focusWork?.change) {
+    const target=focusWork;
+    const pair=b.wissels.find(x=>pairMatches(x,target));
+    if(pair)openDrill(wisselSpec(pair));
+    else $('prBronNote').textContent='Deze wissel is gewijzigd of ontbreekt. Kies een nieuwe wissel.';
+  } else if (inSession) {
+    if(b.reeksen.length) openDrill(reeksSpec(b.reeksen[0]));
+    else if(b.wissels.length)openDrill(wisselSpec(b.wissels[0]));
+    else $('prBronNote').textContent='Geen oefenreeks beschikbaar. Open het liedblad of ga verder.';
+  }
 }
 
 function drawMode() {
@@ -487,12 +668,14 @@ function showStep(i: number) {
   $('prBig').innerHTML = `<div class="prnow" data-sym="${esc(cur.sym)}">${big(cur)}</div><span class="arr">${icon('right')}</span><div class="prnext" data-sym="${esc(next.sym)}">${big(next)}</div>`;
 }
 
+let releaseClick:(()=>void)|undefined;
 function startDrill() {
   if (!drill) return;
   const d = drill, m = parseMeter(d.spec.song ? docs.get(d.spec.song)?.song.meta.time : undefined);
   const lead = pref.click ? barLen(d.bpm, m) : 0; // one bar to count in
   if (d.spec.kind === 'mix') d.seq = d.spec.steps(); // a fresh walk every time
   d.running = true; d.secs = pref.seconds; d.start = performance.now() + lead * 1000;
+  if(pref.click)releaseClick=claimPlayback('click',()=>void stopDrill(false));
   try { d.click = pref.click ? run(0, d.bpm, m, { countIn: true, clicks: true }) : null } catch { d.click = null }
   $('prGo').hidden = true; $('prStop').hidden = false; $('prRes').hidden = true;
   for (const x of $('prDrill').querySelectorAll<HTMLButtonElement>('[data-b], #prBeats')) x.disabled = true;
@@ -517,6 +700,7 @@ function startDrill() {
 async function stopDrill(keep: boolean) {
   if (!drill || !drill.running) return;
   const d = drill;
+  releaseClick?.();releaseClick=undefined;
   d.running = false; clearTimeout(d.timer); d.click?.stop(); d.click = null;
   const secs = Math.min(d.secs, Math.round((performance.now() - d.start) / 1000));
   if (!$('prDrill')) return;
@@ -526,22 +710,26 @@ async function stopDrill(keep: boolean) {
   $('prLeft').textContent = 'Klaar.';
   const body: Drill = { song: d.spec.song, sheet: bronRef.sheet || undefined, section: d.spec.section, kind: d.spec.kind, change: d.spec.label.slice(0, 200), shapes: d.spec.shapes, bpm: d.bpm, seconds: secs, at: now() };
   if (!await sendDrill(body)) return;
+  if(drill!==d||!$('prRes'))return;
   drawMode(); // the remembered tempo shows in the list
   const step = d.bpm < 100 ? 4 : 5, res = $('prRes');
   res.hidden = false;
   res.innerHTML = `${secs >= 60 && secs % 60 === 0 ? secs / 60 + (secs === 60 ? ' minuut' : ' minuten') : secs + ' seconden'} op ${d.bpm} BPM. Nog een keer:
     <button class="sm" data-again="${d.bpm - step}">${d.bpm - step}</button><button class="sm" data-again="${d.bpm}">${d.bpm}</button><button class="sm pri" data-again="${d.bpm + step}">${d.bpm + step} BPM</button>
-    ${d.spec.kind === 'drill' && d.spec.song ? addChangeBtn(d.spec) : ''}`;
+    ${d.spec.kind === 'drill' && (d.spec.song||bronRef.sheet) ? addChangeBtn(d.spec) : ''}`;
   mascot('nod');
 }
 
-const onList = (spec: DrillSpec) => data.work.some(w => !w.done && w.song === spec.song && w.section === spec.section && w.note === changeNote(spec.label));
+const onList = (spec: DrillSpec) => data.work.some(w => !w.done && w.song === spec.song && w.section === spec.section && (w.sheet||0)===bronRef.sheet && (spec.shapes?w.shapes===spec.shapes:w.change===spec.label));
 const addChangeBtn = (spec: DrillSpec) => onList(spec) ? `<span class="small">op je werklijst</span>`
   : `<button class="sm" data-addchange data-tip="Zet deze wissel op je werklijst">${icon('list')} Op werklijst</button>`;
-/** A wissel from the trainer onto the work list, with the change as note. */
+/** A wissel from the trainer onto the work list, independent of the source note. */
 async function addChange(spec: DrillSpec, btn: HTMLButtonElement) {
   btn.disabled = true;
-  const it = await addWork(spec.song, spec.section, changeNote(spec.label));
+  const it = await addWork(spec.song,spec.section,'',{
+    sheet:bronRef.sheet||undefined, change:spec.label,shapes:spec.shapes,
+    ...(focusWork?.part?partSnapshot(partOf(focusWork)[0]):{}),
+  });
   if (it) btn.outerHTML = `<span class="small">op je werklijst</span>`; else btn.disabled = false;
 }
 
@@ -612,7 +800,7 @@ export async function coveragePanel(c: { name: string; chords: Grip[] }) {
 
 /** Space or Enter (or a foot pedal sending PageDown/arrows) starts and stops a drill. */
 function drillKey(e: KeyboardEvent) {
-  if (!drill || !$('prDrill') || e.repeat || (e.target as HTMLElement).closest?.('input,select,textarea,button:not(#prGo):not(#prStop)')) return;
+  if (tab!=='wissels'||!$('vPrac').classList.contains('active')||!drill || !$('prDrill') || e.repeat || (e.target as HTMLElement).closest?.('input,select,textarea,button:not(#prGo):not(#prStop)')) return;
   if (![' ', 'Enter', 'PageDown', 'ArrowRight', 'ArrowDown'].includes(e.key)) return;
   e.preventDefault(); e.stopPropagation();
   if (drill.running) stopDrill(true); else startDrill();
@@ -685,18 +873,22 @@ async function openBar(section: string) {
       if (t.closest('[data-x]')) bar!.hidden = true;
       if (t.closest('[data-bdone]')) barDone();
     });
-    bar.addEventListener('change', e => { if ((e.target as HTMLElement).id === 'prBarSec') barState() });
+    bar.addEventListener('change', e => { if (['prBarSec','prBarPart'].includes((e.target as HTMLElement).id)) barState() });
     bar.addEventListener('submit', e => { e.preventDefault(); barAdd() });
   }
   const secs = [...new Set(sectionsOf().filter(Boolean))];
   if (section && !secs.includes(section)) secs.push(section);
   bar.innerHTML = `<span class="lbl">${icon('list')} Werklijst</span><select id="prBarSec" aria-label="Welk stuk"><option value="">het hele liedje</option>${secs.map(s => `<option${s === section ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+    <select id="prBarPart" aria-label="Partij" hidden></select>
     <input id="prBarNote" maxlength="200" placeholder="Notitie (mag leeg)" aria-label="Notitie">
     <button class="pri" id="prBarAdd">Op werklijst</button>
     <span class="small" id="prBarMsg"></span>
     <button type="button" class="sm" data-x aria-label="Sluiten">${icon('x')}</button>`;
   bar.hidden = false;
-  if (!loaded) await fetchAll();
+  const id=barSong;
+  await fetchAll();
+  if(!id||barSong!==id||bar.hidden)return;
+  partSelect($('prBarPart'),parts.get(id)??[],app.me!.id,new URLSearchParams(location.search).get('partij')??undefined);
   barState(true);
 }
 /** Show whether the chosen part is already on the list. soft: keep what was typed meanwhile. */
@@ -709,7 +901,8 @@ function barState(soft = false) {
 }
 async function barAdd() {
   if (!barSong) return;
-  const it = await addWork(barSong, $<HTMLSelectElement>('prBarSec').value, $<HTMLInputElement>('prBarNote').value.trim());
+  const part=parts.get(barSong)?.find(p=>p.key===$<HTMLSelectElement>('prBarPart').value);
+  const it = await addWork(barSong, $<HTMLSelectElement>('prBarSec').value, $<HTMLInputElement>('prBarNote').value.trim(),partSnapshot(part));
   if (!it) return;
   barState();
   $('prBarMsg').innerHTML = `<b>Op je werklijst.</b> <a href="/oefenen" class="prnext">Naar werklijst ${icon('right')}</a>`;
@@ -724,6 +917,26 @@ async function barDone() {
 }
 
 const CSS = `
+.prSession{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.prSession span,.prSession label{margin-right:auto;overflow-wrap:anywhere}
+.prSession progress{width:100%;height:6px;accent-color:var(--acc)}
+.prSession select,.pradd select,#prBar select,#prBron,.prwrap section,.prwrap .jhead,.prq-a .t{min-width:0;max-width:100%}
+.pradd select{flex:1 1 124px}
+.pradd select:first-child{flex-basis:160px}
+.prq-a .t,.prlog{overflow-wrap:anywhere}
+#prWissel>.prSession{margin-bottom:10px}
+@media(max-width:700px){
+ .prSession .row{width:100%;justify-content:space-between}
+ .prSession select{flex:1 1 45%}
+ .prSession label{flex:1 0 100%}
+ #prBar{width:calc(100% - 20px);box-sizing:border-box}
+ #prBar .lbl{display:none!important}
+ #prBar select,#prBar input{flex:1 1 38%}
+ #prBar select,.prSession button,.prSession select,.pradd select,.pradd button,.pradd input,.prbtns button{min-height:44px!important}
+ .prbtns button{min-width:42px}
+ .prbtns{flex-wrap:wrap}
+}
+
 #vPrac{overflow:auto;width:100%}
 .prwrap{padding:14px 18px 40px;max-width:920px;width:100%;margin-inline:auto;display:grid;gap:14px;align-content:start}
 #prLijst{display:grid;gap:14px;align-content:start}#prLijst>p.small{margin:0}

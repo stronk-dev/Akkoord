@@ -1,4 +1,5 @@
 import { shareCard } from './spaceshare.ts';
+import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
 import { batch } from './batch.ts';
 // Setlijsten: ordered songs and breaks for a gig or rehearsal. Each item can
@@ -95,6 +96,7 @@ async function save() {
     if (version !== serial) { queueSave(0); return }
     if (JSON.stringify(load(key, null)) === snapshot) removeStored(key);
     dirty = false; $('lState').textContent = 'Opgeslagen voor de band.'; drawList();
+    roleSummary($('lRoles'),c.id,Number(new URLSearchParams(location.search).get('event'))||undefined);
   } else if (r.status === 409) { conflict = r.j.current; drawMain() }
   else {
     queueSave(5000);
@@ -189,6 +191,7 @@ function drawMain() {
       }).join('')}</div>` : ''}
       <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span> ${offBadge('set', c.id)}</p>
     </div>
+    <div id="lRoles"></div>
     <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
       <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>
     ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? 'Laatst gespeeld ' + fmtDate(f.last) : 'Nog nooit gespeeld')}">${icon('plus')} ${esc(f.title || 'Naamloos')} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">Alles toevoegen</button>` : '<span class="small">Niets voor te stellen: de set is al zo lang, of er zijn geen Klaar-liedjes met een Duur: die er nog niet op staan.</span>'}<button class="sm" data-a="fillx" aria-label="Voorstellen sluiten">${icon('x')}</button></div>` : ''}
@@ -198,6 +201,7 @@ function drawMain() {
       <div class="lsearch"><input id="lAdd" placeholder="Liedje toevoegen… (titel, artiest of toonsoort)" autocomplete="off" aria-label="Liedje toevoegen"><div id="lAddRes" class="lres" hidden></div></div>
       <button data-a="brk" data-tip="Een pauze tussen twee sets">${icon('plus')} Pauze</button>
     </div>`;
+  if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);
 }
 /** Lower case, no accents: "Café" finds "cafe". */
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

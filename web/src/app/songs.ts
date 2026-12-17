@@ -164,7 +164,9 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 // ---------- measuring + pages ----------
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
+import { initSongRoles, songRoles } from './songroles.ts';
 export function initSongs() {
+  initSongRoles();
   const c = document.createElement('canvas').getContext('2d')!;
   c.font = `100px ${MONO}`;
   CW = (c.measureText('M'.repeat(20)).width / 2000) * 1.01;
@@ -1330,7 +1332,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+  b.innerHTML = `<div class="row">${isBand ? '<button data-a="roles">'+icon('users')+' Bezetting</button><button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1356,6 +1358,7 @@ function infoPanel() {
   b.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
+    if (t.dataset.a === 'roles' && cur.kind === 'band') { void songRoles({song:cur.id,version:shownVersion()?.id}); return }
     if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
     if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
@@ -1874,6 +1877,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     '-',
     { label: 'Liedtekst zoeken', icon: 'search', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) startImport(true,undefined,undefined,true) }) },
     { label: 'Grepen oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
+    { label: 'Bezetting', icon: 'users', run: () => void songRoles({song:id}) },
     { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
     ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', run: () => assignSong(id, band.find(s => s.id === id)?.title || 'Liedje') }] : []),
     { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id) },

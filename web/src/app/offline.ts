@@ -189,7 +189,7 @@ async function keepBand(b: MyBand, stale: () => boolean) {
   if (active) { saved = result(); await verify(who,false); paint() }
   const cache = await cachedPaths(who);
   const fixed = [...BASE.filter(p => p !== '/api/myviews' && p !== '/api/setlists'), ...keep.months.map(plannerPath),
-    ...keep.sets.map(id => `/api/setlists/${id}`), ...keep.events.filter(e => e.kind === 'repetitie').map(e => `/api/agenda/${e.id}`)];
+    ...keep.sets.flatMap(id => [`/api/setlists/${id}`,`/api/songroles?set=${id}`]), ...keep.events.map(e=>`/api/songroles?event=${e.id}`), ...keep.events.filter(e => e.kind === 'repetitie').map(e => `/api/agenda/${e.id}`)];
   await batch(fixed, p => get(p), stale);
 
   // The head revision includes the song's grips. Views, extra versions and
@@ -305,7 +305,13 @@ export function clearOffline(slug?: string, keepBandChoice = false) {
   ++generation;
   removeStored(WARM_KEY);
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : ''))) removeStored(key);
+    if (!keepBandChoice) {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('akkoord.work.'+(slug?slug+'.':''))) removeStored(key);
+      for (const key of Object.keys(sessionStorage)) if (key.startsWith('akkoord.practise.'+(slug?slug+'.':'')))sessionStorage.removeItem(key);
+    }
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : '')) || key.startsWith('akkoord.role.draft.' + (slug ? slug + '.' : ''))) removeStored(key);
+    }
   } catch { /* unavailable */ }
   clearTimeout(liveT);
   if (!slug && !keepBandChoice) removeStored('akkoord.band');
@@ -329,12 +335,17 @@ export function initOffline() {
   if (!navigator.onLine) noteNet(false);
   on('me', () => {
     if (!app.me) { clearOffline(); lastOwner = ''; return }
+    if(Array.isArray(app.me.bands)) {
+      const allowed=new Set(app.me.bands.filter(b=>b.tier==='lid'||b.tier==='invaller').map(b=>'akkoord.work.'+b.slug+'.'+b.id+'.'+b.member));
+      if(full())allowed.add('akkoord.work.'+band()+'.'+owner());
+      try {for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.work.')&&!allowed.has(k))removeStored(k)} catch{ /* unavailable */ }
+    }
     if (owner() !== lastOwner) { reset(); lastOwner = owner() }
     schedule();
   });
   addEventListener('akkoord-library-changed', () => schedule(4000));
   onLive(e => {
-    if (e.type === 'changed' && ['songs','setlists','sheets','planner','ink','agenda','members'].includes(e.topic ?? '')) schedule(4000);
+    if (e.type === 'changed' && ['songs','songroles','setlists','sheets','planner','ink','agenda','members'].includes(e.topic ?? '')) schedule(4000);
   });
   if (!canKeep()) return;
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => schedule()).catch(() => { /* unsupported */ });
