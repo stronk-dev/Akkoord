@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -32,6 +33,8 @@ def fixture():
     h.os.chown = h.os.fchown = lambda *_: None
     h.private_system_path = lambda path: False
     h.mounted = lambda path: (path / 'mounted').exists()
+    check = h.check_address
+    h.check_address = lambda address: check('127.0.0.1:' + os.getenv('BUSY_PORT', '0'))
     h.time.sleep = lambda seconds: None
     clock = 1700000000
     status = root / 'app/etc/runtime/status.json'
@@ -149,6 +152,12 @@ STORAGE_ENCRYPTION=off
         self.run_action('plan', fail=True, **self.choice, STORAGE_APP_IP='0.0.0.0')
         self.run_action('plan', fail=True, **self.choice, STORAGE_HOST='-oProxyCommand=xx')
         self.assertIn('encrypted', self.run_action('plan', **self.choice))
+        with socket.socket() as busy:
+            busy.bind(('127.0.0.1', 0))
+            for action in ('plan', 'setup'):
+                self.assertIn('STORAGE_PORT', self.run_action(action, fail=True, **self.choice,
+                              BUSY_PORT=str(busy.getsockname()[1])))
+        self.assertFalse((self.root / 'pool/bin').exists())
         (self.root / 'a/mounted').unlink()
         self.assertIn('mount', self.run_action('setup', fail=True, **self.choice))
         self.assertFalse(self.app.exists() or self.pool.exists())

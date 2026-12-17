@@ -31,7 +31,7 @@ The example shows the defaults for port, 5 TiB worker budget, 30 GiB app cache a
 
 ## Plan and setup
 
-Pass both choices explicitly each time. Values in the deployment file are ignored for these two options. The plan reads service, path, mount and space information over SSH. It creates no services, users, markers or keys. Setup additionally checks filesystem identities, the disk marker and a fresh live heartbeat.
+Pass both choices explicitly each time. Values in the deployment file are ignored for these two options. The plan reads service, path, mount and space information over SSH. Before initial pairing, both plan and setup briefly bind the configured app IP and port without listening. If another service occupies it, pick a different private port and check the firewall. This probe cannot establish cross-host reachability. It creates no services, users, markers or keys. Setup additionally checks filesystem identities, the disk marker and a fresh live heartbeat.
 
 ```sh
 make storage ACTION=plan STORAGE_PRIVATE=no STORAGE_ENCRYPTION=on

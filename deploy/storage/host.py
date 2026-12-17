@@ -7,6 +7,7 @@ from pathlib import Path
 import pwd
 import re
 import secrets
+import socket
 import stat
 import subprocess as sp
 import sys
@@ -80,6 +81,17 @@ def mounted(path):
 
 def private_system_path(path):
     return path.parts[1] in ('home', 'root', 'tmp', 'dev', 'proc', 'sys')
+
+
+def check_address(address):
+    # No listen(), traffic or persisted reservation. The real listener and
+    # registration checks remain authoritative if the port changes later.
+    ip, port = address.rsplit(':', 1)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind((ip, int(port)))
+    except OSError as exc:
+        raise ValueError(f'cannot bind {address}: {exc.strerror}. Check STORAGE_APP_IP and STORAGE_PORT') from exc
 
 
 def preflight(config):
@@ -376,7 +388,10 @@ class Host:
                     self.service_changed = False
                     print('{"ok":true}', flush=True)
                     return
-                if verb == 'preflight':
+                if verb == 'check_address':
+                    require(self.app and self.action in ('plan', 'setup'), 'invalid listener check')
+                    result = check_address(**message)
+                elif verb == 'preflight':
                     result = preflight(**message)
                 else:
                     require(verb in ('begin','configure','install','rollback','disable','csr','issue','pair',
