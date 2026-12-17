@@ -136,3 +136,40 @@ func TestBandSessionLease(t *testing.T) {
 		t.Fatal("expired lease")
 	}
 }
+
+func TestLiveSongImport(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "One")
+	a := joined(t, ts, st, ws, "A")
+	b := joined(t, ts, st, ws, "B")
+	const path = "/api/songs"
+	body := map[string]any{"body": "Title: Los zand\nArtist: Voorbeeld\n\n[Intro]\nC F Am G\n", "if_new": true}
+	var chart struct{ ID int64 }
+	want(t, a.do("POST", path, body, &chart), 201)
+	var conflict struct{ Existing int64 }
+	body["body"] = "Title: LOS   zand\nArtist: voorbeeld\n\n[Intro]\nD\n"
+	want(t, b.do("POST", path, body, &conflict), 409)
+	if conflict.Existing != chart.ID || chart.ID == 0 {
+		t.Fatal("missing existing chart")
+	}
+	var list []sessionView
+	lead := "/api/live/sessions?client=first"
+	song := destination{View: "song", ID: chart.ID, Podium: true, Page: 2, Section: 7}
+	want(t, a.do("POST", lead, sessionCommand{Action: "start", Target: &song}, &list), 200)
+	s := list[0]
+	if s.Target == nil || *s.Target != song {
+		t.Fatal("stage state lost")
+	}
+	want(t, b.do("POST", lead, sessionCommand{Action: "take", Base: s.Seq, Session: s.Session, Target: &destination{View: "planner"}}, nil), 200)
+	body["body"] = "Title: Een late inval\n\n[Intro]\nAm\n"
+	want(t, a.do("POST", path, body, &chart), 201)
+	song.ID = chart.ID
+	want(t, a.do("POST", lead, sessionCommand{Action: "beat", Session: s.Session, Base: s.Seq, Target: &song}, nil), 409)
+	var charts []struct{ ID int64 }
+	want(t, a.do("GET", path, nil, &charts), 200)
+	if len(charts) != 2 {
+		t.Fatal("duplicate or lost chart", charts)
+	}
+	delete(body, "if_new")
+	want(t, b.do("POST", path, body, nil), 201)
+}

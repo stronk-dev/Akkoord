@@ -3,24 +3,30 @@
 import { $, api, app, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
 import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
-import { liveEntries, setBusy } from './setlists.ts';
-import { playSet, songBusy, closeStage, openStage, type SetEntry } from './songs.ts';
-import { recordingBusy } from './recordings.ts';
+import { liveEntries, liveSong, setBusy } from './setlists.ts';
+import { playSet, songBusy, closeStage, presentSong, sheetPoint, sheetSelection, positionSheet, type SetEntry } from './songs.ts';
+import { recordingBusy,recordingPoint,showRecordingPoint } from './recordings.ts';
 import { clockAnchor } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
 import { plannerBusy, plannerDay } from './planner.ts';
 import { rehearsalBusy } from './repetitie.ts';
+import { pickRequest, type RequestSong } from './tussendoor.ts';
+import { localSources, sessionPlayback } from './follow.ts';
 import { recorderBusy } from './recrecord.ts';
 
 interface Session {session:number; leader:number; seq:number; followers?:number[]; target?:Destination; return?:Destination; review?:number}
 interface Point {index:number; page:number; section:number}
-interface Stage {id?:number; rev?:number; position:()=>Point; jump:(p:Point)=>void}
+interface Stage {id?:number; rev?:number; next:()=>string|undefined; song?:{id:number;version?:number}; position:()=>Point; jump:(p:Point)=>void}
 type Mode='watch'|'lead'|'follow'|'paused';
 const url='/api/live/sessions', bookmark='akkoord.samen';
 let sessions:Session[]=[], selected=0, mode:Mode='watch', privateLook=false, unavailable=false;
 let identity='', epoch=0, generation=0, applied=0, navigating=false, joining=false;
+// Follow the presenter's reader until this device explicitly picks one.
+let presentation:'auto'|'podium'|'sheet'='auto';
 let reading:Stage|undefined, route:(current:()=>boolean)=>Promise<void>;
 let anchor:number|undefined, returning=false;
+let ready:RequestSong|undefined;
+let nextSlot:string|undefined;
 let pending=0, writing=false, again=false, stopRequested=false, refreshing=0;
 let cache:{id:number;rev:number;entries:SetEntry[]}|undefined;
 const name=(id:number)=>memberName(id)||presence().find(x=>x.member===id)?.name||'Bandlid';
@@ -31,7 +37,12 @@ const button=()=>$<HTMLButtonElement>('samen');
 
 function choose(s?:Session, role:Mode='watch'){
   ++generation;
-  mode=role; selected=s?.session||0; privateLook=false; unavailable=false;
+  if(role==='watch'||role==='lead')presentation='auto';
+  if(selected!==s?.session || role!=='lead'){
+    ready=undefined;nextSlot=undefined;
+    document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
+  }
+  mode=role;sessionPlayback(role); selected=s?.session||0; privateLook=false; unavailable=false;
   applied=0; cache=undefined; joining=returning=false; anchor=undefined;
   try {
     if(role==='follow'||role==='paused') sessionStorage.setItem(bookmark,JSON.stringify({owner:identity,session:selected}));
@@ -42,6 +53,11 @@ function choose(s?:Session, role:Mode='watch'){
 function local():Destination|undefined {
   const d=destination(here(),location.search);
   if(!reading){
+    if(d?.view==='song'||d?.view==='liedjes'){
+      const song=sheetSelection();
+      if(song && (!d.id||song.id===d.id))return {view:'song',...song,...sheetPoint()};
+    }
+    if(d?.view==='recording')return {...d,offset:recordingPoint(d.id)??d.offset};
     if(d?.view==='planner'){
       const day=plannerDay();
       if(day&&!d.id)return {...d,month:day.slice(0,7),day};
@@ -54,7 +70,7 @@ function local():Destination|undefined {
   }
   const {index,page,section}=reading.position();
   if(reading.id) return {view:'slot',id:reading.id,rev:reading.rev,index,page,section};
-  if(d?.view==='song') return {...d,page,section};
+  if(reading.song)return {view:'song',...reading.song,podium:true,page,section};
 }
 function blocked(d?:Destination){
   return plannerBusy() || rehearsalBusy() || recorderBusy() || recordingBusy() || songBusy(d?.view==='song'?d.version||d.id:undefined) ||
@@ -93,6 +109,10 @@ function openControl(anchor:HTMLElement){
   if(s&&mode==='lead'){
     items.push({label:'Jij leidt · '+describe(s.target)});
     if(privateLook||!d||unavailable)items.push({label:'Je kijkt privé. De band blijft hier.'});
+    const prepared=ready;
+    if(prepared)items.push({label:'Nu spelen',hint:prepared.title,icon:'play',off:!online(),run:()=>void callSong(s.session,prepared.id)});
+    items.push({label:'Tussendoor',hint:ready?'Ander liedje kiezen':'Liedje kiezen of importeren',icon:'search',off:!online(),run:()=>requests(s.session)});
+    if(s.return&&nextSlot)items.push({label:'Verder met '+((s.return.index??0)+2),hint:nextSlot,off:!online()||returning,run:()=>void resumeSet(s,true)});
     if(s.return)items.push({label:'Terug naar de set',hint:'Verder bij nummer '+((s.return.index??0)+1),off:!online()||returning,run:()=>void resumeSet(s)});
     if(s.review)items.push({label:'Gewijzigde set bekijken',hint:'Bekijk de nieuwe volgorde eerst privé',run:()=>{
       if(mode!=='lead'||selected!==s.session||blocked())return;
@@ -104,9 +124,17 @@ function openControl(anchor:HTMLElement){
       {label:'Stoppen',danger:true,run:()=>void send('stop')});
   }else if(s){
     items.push({label:name(s.leader)+' leidt · '+describe(s.target)});
-    if(mode==='follow')items.push({label:'Pauzeren',run:pause});
+    if(mode==='follow'){
+      items.push({label:'Pauzeren',run:pause});
+      if(presentation!=='auto')items.push({label:'Weergave weer volgen',run:()=>{
+        presentation='auto';applied=0;void refresh();
+      }});
+    }
     else items.push({label:'Weer volgen',run:()=>join(s),off:!online()});
     items.push({label:'Loslaten',run:leave});
+  }
+  if(s&&mode!=='paused'&&(reading?.song||reading?.id||d?.view==='song')){
+    items.push({label:'Meespelen hier',hint:'Geluidsbron kiezen op dit apparaat',icon:'listen',run:localSources});
   }
   if(s)items.push({label:s.followers?.length?'Volgen · '+s.followers.map(name).join(', '):'Nog geen volgers'});
   if(mode!=='lead'&&online()){
@@ -123,9 +151,56 @@ function openControl(anchor:HTMLElement){
   if(people.length)items.push('-',...people);
   menu(anchor,items,'Samen','end');
 }
+function controls(id:number){
+  return active()&&online()&&mode==='lead'&&selected===id&&current()?.leader===app.me?.id;
+}
+function requests(id:number){
+  if(!controls(id))return;
+  void pickRequest({
+    valid:()=>controls(id),
+    prepare:song=>{ready=song;toast(song.title+' staat klaar. Kies Nu spelen in Samen.')},
+    call:song=>callSong(id,song),
+  },ready);
+}
+
+// Prepare the local document first. Only the controlling tab can commit
+// the call against the observed session sequence. A failed or delayed save
+// may add a song to the library, never call it under a successor's lease.
+async function callSong(id:number,song:number):Promise<boolean>{
+  const s=current();
+  if(!s||!controls(id)||returning||blocked()){toast('Rond je bewerking af en probeer het opnieuw.');return false}
+  const token=++generation;
+  const valid=()=>token===generation&&controls(id)&&current()?.seq===s.seq&&!blocked();
+  returning=true;
+  try{
+    const entry=await liveSong(song);
+    if(!valid()||!entry||writing){toast('Het liedje of de sessie is veranderd. Probeer opnieuw.');return false}
+    const requestEpoch=epoch;
+    const target:Destination={view:'song',id:song,podium:true};
+    writing=true;
+    const r=await api<Session[]>('POST',url,{action:'beat',base:s.seq,session:id,target},true);
+    if(epoch!==requestEpoch)return false;
+    writing=false;
+    if(!controls(id))return false;
+    const now=r.ok&&r.j.find(x=>x.session===id);
+    if(!now||now.target?.id!==song||!now.target.podium){
+      toast('Het liedje of de sessie is niet meer beschikbaar.');void refresh();return false;
+    }
+    ++refreshing;sessions=r.j;
+    if(token!==generation||blocked()){schedule();return false}
+    if(reading?.id){anchor=clockAnchor();nextSlot=reading.next()}
+    privateLook=false;ready=undefined;unavailable=false;
+    presentSong(entry,false);
+    paint();return true;
+  }finally{
+    if(token===generation)returning=false;
+    if(controls(id)&&stopRequested&&!writing){stopRequested=false;void send('stop')}
+  }
+}
+
 // The leader can close the reader, show another page and resume at the
 // exact saved occurrence. Recheck both the lease and revision after I/O.
-async function resumeSet(s:Session){
+async function resumeSet(s:Session,next=false){
   const d=s.return;
   if(!d||mode!=='lead'||returning||blocked()||!online())return;
   const token=++generation;
@@ -138,14 +213,13 @@ async function resumeSet(s:Session){
     const r=await api<Session[]>('GET',url+'?session='+selected,undefined,true);
     if(!valid())return;
     const latest=r.ok&&r.j.find(x=>x.session===selected);
-    const i=d.index??0;
+    const i=(d.index??0)+(next?1:0);
     if(!latest||latest.seq!==s.seq||latest.return?.rev!==d.rev||!entries?.[i]){
       toast('De set of sessie is veranderd. Controleer de set in Samen.');void refresh();return;
     }
     privateLook=false;
-    if(reading)closeStage();
     playSet(entries,i,anchor,{id:d.id!,rev:d.rev!});
-    reading?.jump({index:i,page:d.page??0,section:d.section??-1});
+    if(!next)reading?.jump({index:i,page:d.page??0,section:d.section??-1});
     schedule();
   }finally{if(generation===token)returning=false}
 }
@@ -169,7 +243,8 @@ function leave(){
 function join(l:Session){
   if(!active()||!online()||mode==='lead'||!sessions.some(x=>x.session===l.session))return;
   if(blocked()){toast('Rond eerst je bewerking of opname af.');return}
-  leave();choose(l,'follow');joining=true;paint();
+  const previous=selected===l.session?presentation:'auto';
+  leave();choose(l,'follow');presentation=previous;joining=true;paint();
   void refresh(true);
 }
 function schedule(){
@@ -178,6 +253,7 @@ function schedule(){
 }
 async function send(action:'start'|'beat'|'take'|'stop',previous=current()){
   if(!active())return;
+  if(action==='beat'&&returning)return;
   if(writing){if(action==='stop')stopRequested=true;else if(action==='beat')again=true;return}
   const target=privateLook||action==='stop'?undefined:local();
   if((action==='start'||action==='take')&&!target)return;
@@ -227,8 +303,20 @@ async function apply(s:Session){
   try{
     let dest=d;
     const point={index:d.index??0,page:d.page??0,section:d.section??-1};
+    const podium=presentation==='auto'?d.view==='slot'||!!d.podium:presentation==='podium';
+    if(d.view==='song'&&podium){
+      if(reading?.song?.id!==d.id||reading?.song?.version!==d.version){
+        const entry=await liveSong(d.id!,d.version);
+        if(!valid())return;
+        if(!entry){unavailable=true;return}
+        if(blocked(d)){pause();return}
+        navigating=true;
+        try{presentSong(entry,true)}finally{navigating=false}
+      }
+      reading?.jump(point);applied=s.seq;unavailable=false;return;
+    }
     if(d.view==='slot'){
-      if(reading?.id===d.id&&reading.rev===d.rev){reading.jump(point);applied=s.seq;unavailable=false;return}
+      if(podium&&reading?.id===d.id&&reading.rev===d.rev){reading.jump(point);applied=s.seq;unavailable=false;return}
       if(cache?.id!==d.id||cache?.rev!==d.rev){
         const entries=await liveEntries(d.id!,d.rev!,valid);
         if(!valid())return;
@@ -241,10 +329,10 @@ async function apply(s:Session){
       }
       const entry=cache.entries[point.index];
       if(!entry){unavailable=true;return}
-      if(reading){
+      if(podium){
         if(blocked()){pause();return}
         navigating=true;
-        try{closeStage();playSet(cache.entries,point.index,undefined,{id:d.id!,rev:d.rev!});reading?.jump(point)}
+        try{playSet(cache.entries,point.index,undefined,{id:d.id!,rev:d.rev!},true);reading?.jump(point)}
         finally{navigating=false}
         applied=s.seq;unavailable=false;return;
       }
@@ -254,19 +342,15 @@ async function apply(s:Session){
     if(!path||!valid())return;
     if(blocked(dest)){pause();return}
     const same=here()+location.search+location.hash===path;
-    const stayOnStage=!!reading&&dest.view==='song';
     navigating=true;
     try{
-      if(reading&&(!same||reading.id))closeStage();
+      if(reading)closeStage();
       if(!same)history.replaceState(null,'',path);
     }finally{navigating=false}
     if(!same||(!applied&&!reading))await route(valid);
     if(!valid())return;
-    if(stayOnStage&&!reading&&!blocked()){
-      navigating=true;
-      try{openStage()}finally{navigating=false}
-    }
-    if(reading&&dest.view==='song')reading.jump({...point,index:0});
+    if(dest.view==='song')positionSheet(point);
+    if(dest.view==='recording')showRecordingPoint(dest.id!,dest.offset??0);
     applied=s.seq;unavailable=false;
   }finally{if(token===generation){joining=false;paint()}}
 }
@@ -292,14 +376,23 @@ async function refresh(renew=false){
 }
 
 export function stageView(stage?:Stage){
-  if(!stage&&reading?.id&&mode==='lead')anchor=clockAnchor();
+  if(!stage&&reading?.id&&mode==='lead'){anchor=clockAnchor();nextSlot=reading.next()}
   reading=stage;
   if(navigating)return;
   if(mode==='follow'){
+    presentation=stage?'podium':'sheet';
     if(stage?.id&&(current()?.target?.view!=='slot'||current()?.target?.id!==stage.id))pause();
     else {applied=0;void refresh()}
   }
   schedule();
+}
+export function sheetRendered(){
+  if(navigating||reading)return;
+  if(mode==='lead'){schedule();return}
+  const d=current()?.target;
+  if(mode==='follow'&&d&&applied===current()?.seq&&(d.view==='song'||d.view==='slot')){
+    positionSheet({page:d.page??0,section:d.section??-1});
+  }
 }
 export function stageMoved(manual=true){
   if(manual)pause();
@@ -321,6 +414,8 @@ function reset(){
   if(key===identity){paint();return}
   ++epoch;++refreshing;++generation;
   identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
+  ready=undefined;nextSlot=undefined;sessionPlayback('watch');
+  document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   anchor=undefined;writing=again=stopRequested=privateLook=joining=returning=unavailable=false;
   if(!key){choose();return}
   try{
@@ -350,7 +445,9 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   for(const event of ['pointerdown','keydown','input'])addEventListener(event,e=>{
     if(returning){++generation;returning=false}
     if(mode!=='follow')return;
-    if(joining||event==='input'||(e.target as Element)?.closest?.('textarea,[contenteditable=true]'))pause();
+    const target=e.target as Element;
+    if(target?.closest?.('#recNow,#recMini,#stageSrc'))return;
+    if(joining||event==='input'||target?.closest?.('textarea,[contenteditable=true]'))pause();
   },true);
   addEventListener('offline',()=>{if(mode==='follow')pause();paint()});
   addEventListener('pagehide',()=>{

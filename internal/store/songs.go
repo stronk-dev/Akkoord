@@ -175,11 +175,44 @@ func (s *Store) SetSongStatus(ctx context.Context, workspaceID, id int64, status
 }
 
 func (s *Store) CreateSong(ctx context.Context, workspaceID, authorID int64, body string) (SongDoc, error) {
+	return s.createChart(ctx, workspaceID, authorID, body, false)
+}
+
+// CreateUnlistedSong checks again inside the save transaction. Two musicians
+// preparing the same request must not silently add two copies. Ordinary
+// editing and intentionally separate charts keep the existing create path.
+func (s *Store) CreateUnlistedSong(ctx context.Context, workspaceID, authorID int64, body string) (SongDoc, error) {
+	return s.createChart(ctx, workspaceID, authorID, body, true)
+}
+
+func (s *Store) createChart(ctx context.Context, workspaceID, authorID int64, body string, unique bool) (SongDoc, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return SongDoc{}, err
 	}
 	defer tx.Rollback()
+	if unique {
+		meta := ExtractMeta(body)
+		rows, err := tx.QueryContext(ctx, `SELECT id,title,artist FROM songs WHERE workspace_id=? AND version_of IS NULL AND deleted_at IS NULL AND archived_at IS NULL ORDER BY id`, workspaceID)
+		if err != nil {
+			return SongDoc{}, err
+		}
+		defer rows.Close()
+		normalized := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+		for rows.Next() {
+			var id int64
+			var title, artist string
+			if err := rows.Scan(&id, &title, &artist); err != nil {
+				return SongDoc{}, err
+			}
+			if strings.EqualFold(normalized(title), normalized(meta.Title)) && strings.EqualFold(normalized(artist), normalized(meta.Artist)) {
+				return SongDoc{SongInfo: SongInfo{ID: id}}, ErrConflict
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return SongDoc{}, err
+		}
+	}
 	id, err := createSong(ctx, tx, workspaceID, authorID, body)
 	if err != nil {
 		return SongDoc{}, err

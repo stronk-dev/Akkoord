@@ -26,7 +26,7 @@ import { eventPath } from './destinations.ts';
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
+import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { transport } from './playercontrols.ts';
@@ -236,7 +236,28 @@ function ensure(): boolean {
   if (!mine()) { const t = idleT; P.loadRec(toP(cur), ups.get(cur.id)?.url ?? ''); if (t) P.seek(t) }
   return true;
 }
-function seek(t: number) { if (!ensure()) return; P.seek(t); tickUI() }
+// Share a deliberate chapter or waveform cue, never playback ticks.
+// A remote cue marks the chapter and leaves an active player alone.
+let selectedTime:number|undefined;
+export function recordingPoint(id?:number){
+  if(cur?.visibility==='band' && !editing && cur.id===id)return selectedTime;
+}
+function selectedAt(t:number){
+  if(!cur||editing||cur.visibility!=='band'||!Number.isFinite(t))return;
+  selectedTime=Math.min(cur.duration,Math.max(0,Math.round(t*10)/10));
+  emit('destination');
+}
+export function showRecordingPoint(id:number,t:number){
+  if(cur?.id!==id||!active()||editing||cur.visibility!=='band')return;
+  if(!mine()){idleT=t;tickUI()}
+  const i=chapterAt(t,cur.chapters);
+  for(const row of document.querySelectorAll<HTMLElement>('#rChaps > li[data-i]')){
+    const current=Number(row.dataset.i)===i;
+    row.classList.toggle('band-cue',current);
+    if(current)row.scrollIntoView({block:'nearest'});
+  }
+}
+function seek(t: number) { if (!ensure()) return; P.seek(t); selectedAt(t); tickUI() }
 function toggle() { if (ensure()) P.toggle() }
 
 // ---------- data ----------
@@ -1316,6 +1337,7 @@ async function flushRecording() {
 
 /** Load recording id as the page's recording (cur): the player takes it when idle; edit: for the editor. */
 async function loadCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean) {
+  selectedTime=undefined;
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
   else {
@@ -1418,7 +1440,8 @@ function repeatLabel(loop: ReturnType<typeof P.currentLoop>) {
 }
 function stepCh(dir: 1 | -1) {
   if (!cur || !ensure()) return;
-  if (!P.step(dir) && dir > 0) toast('Dit is het laatste hoofdstuk.');
+  if(P.step(dir))selectedAt(now());
+  else if(dir>0)toast('Dit is het laatste hoofdstuk.');
 }
 /** Time, chapter and playhead (the player's clock, or the idle position). */
 function tickUI() {

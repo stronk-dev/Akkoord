@@ -16,6 +16,7 @@ import (
 // from scratch so unrelated fields can never hitch a ride on a valid page.
 type destination struct {
 	View    string  `json:"view"`
+	Podium  bool    `json:"podium,omitempty"`
 	ID      int64   `json:"id,omitempty"`
 	Version int64   `json:"version,omitempty"`
 	Month   string  `json:"month,omitempty"`
@@ -83,7 +84,7 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 		if d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 {
 			return false
 		}
-		out.Page, out.Section = d.Page, d.Section
+		out.Page, out.Section, out.Podium = d.Page, d.Section, d.Podium
 	case "set", "slot":
 		sl, err := s.st.Setlist(ctx, ws, id)
 		if err != nil {

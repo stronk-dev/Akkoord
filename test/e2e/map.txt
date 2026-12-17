@@ -516,6 +516,11 @@ internal/server/live.go         followset
 internal/server/tiers.go        followset
 web/src/app/live.ts             followset
 web/src/app/bandsession.ts      followset
+web/src/app/tussendoor.ts       followset
+web/src/app/follow.ts           followset
+web/src/app/import.ts           followset
+internal/store/songs.go         followset
+internal/server/songs.go        followset
 web/src/app/sessionroute.ts     followset
 internal/server/bandsession.go  followset
 web/src/app/songs.ts            followset

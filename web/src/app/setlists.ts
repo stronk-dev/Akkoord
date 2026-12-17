@@ -270,6 +270,18 @@ function stageEntries(c: SetDoc, from: number, docs: Map<number, SongDoc>, views
 
 // Read the saved band version without opening the editor or touching its
 // local drafts. All documents must resolve, including pinned arrangements.
+export async function liveSong(id:number, version?:number){
+  const [doc,views]=await Promise.all([
+    api<SongDoc & {version_of?:number}>('GET','/api/songs/'+(version||id),undefined,true),
+    api<MyView[]>('GET','/api/myviews',undefined,true),
+  ]);
+  if(!doc.ok || !views.ok || doc.j.id!==(version||id) || (version && doc.j.version_of!==id))return;
+  const entry:Extract<SetEntry,{kind:'song'}>={
+    kind:'song',id,version,rev:doc.j.rev,title:doc.j.title||'Naamloos',body:doc.j.body,
+    chords:doc.j.sheet?.chords??[],transpose:0,capo:null,note:'',mine:views.j?.find(v=>v.song===id)
+  };
+  return entry;
+}
 export async function liveEntries(id: number, rev: number, current: () => boolean) {
   const r = await api<SetDoc>('GET', '/api/setlists/'+id, undefined, true);
   if (!current() || !r.ok || r.j.id !== id || r.j.rev !== rev) return;

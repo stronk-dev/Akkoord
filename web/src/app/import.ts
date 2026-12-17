@@ -25,6 +25,8 @@ interface Target {
   destination: string;
 }
 interface Options {
+  title?:string;
+  saveLabel?:string;
   current?: Target;
   search?: boolean;
   destination: string;
@@ -51,7 +53,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       <form id="imLookup" hidden><fieldset>
         <div class="row">
           <label>Artiest<input name="artist" value="${esc(current?.meta.artist)}" required maxlength="160" autocomplete="off"></label>
-          <label>Titel<input name="title" value="${esc(current?.meta.title)}" required maxlength="160" autocomplete="off"></label>
+          <label>Titel<input name="title" value="${esc(current?.meta.title??opts.title)}" required maxlength="160" autocomplete="off"></label>
         </div>
         <span class="small">Tekst zoeken deelt artiest en titel met LRCLIB. De lokale catalogus bevat MIDI-schattingen van akkoorden.</span>
         <div class="imActions"><button class="pri" id="imFind">Tekst + akkoorden zoeken</button>
@@ -402,7 +404,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         el('Extra').hidden=merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
           (!data.metadataOnly && !data.cues.length) || data.cues.some(c=>c.at===undefined);
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
-        save.textContent = merge || timingOnly || durationOnly ? 'Nieuwe versie bewaren' : 'Nieuw liedje bewaren';
+        save.textContent = merge || timingOnly || durationOnly ? 'Nieuwe versie bewaren' : opts.saveLabel??'Nieuw liedje bewaren';
         output.scrollTop = 0;
         refreshReview();
       };

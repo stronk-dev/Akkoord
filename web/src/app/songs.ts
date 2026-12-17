@@ -34,7 +34,7 @@ import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
-import { stageView, stageMoved, stageReflow } from './bandsession.ts';
+import { stageView, stageMoved, stageReflow, sheetRendered } from './bandsession.ts';
 import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
@@ -419,7 +419,10 @@ function render() {
 }
 // Next frame, or soon anyway: background tabs get no frames but must stay current.
 let rq = 0, rt = 0;
-const renderNow = () => { cancelAnimationFrame(rq); clearTimeout(rt); render() };
+const renderNow = () => {
+  cancelAnimationFrame(rq); clearTimeout(rt); render();
+  if ($('stage').hidden && $('vSongs').classList.contains('active')) sheetRendered();
+};
 export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq = requestAnimationFrame(renderNow); rt = window.setTimeout(renderNow, 120) };
 
 function drawHead() {
@@ -1537,6 +1540,7 @@ let prevPage = 0; // screen shown in the podium preview
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
 export type SetEntry = { kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView } | { kind: 'break'; note: string };
 let queue: SetEntry[] | null = null, qi = 0;
+let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
 /** Gig plus personal: sounding = song + gig transpose + my view + extra (Podium ±); capo = mine ?? gig ?? song. Print leaves mine out. */
 function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal = true): View {
@@ -1546,7 +1550,7 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal =
   const m = personal ? e.mine : undefined;
   return viewOf(e.body, base, e.chords, e.transpose + (m?.semis ?? 0) + extra, m?.capo ?? e.capo ?? capoOf(base));
 }
-const curEntry = () => (queue ? queue[qi] : null);
+const curEntry = () => (queue ? queue[qi] : soloEntry);
 function stageQueueInfo() {
   if (!queue) { $('stageQ').textContent = ''; nextCard(null); return }
   const next = queue.slice(qi + 1).find(e => e.kind === 'song') as any;
@@ -1565,6 +1569,30 @@ function nextShow() {
   nextCard({ title: n.title, key: base.meta.key ? transposeKey(base.meta.key, n.transpose) : '', first, capo: g, tuning: t.id === 'std' ? '' : t.name });
 }
 let remoteTurn=false;
+// The reader has state that never appears in history. Translate a position
+// to the same musical section on another layout, including continuous paper.
+export function sheetSelection(){
+  if (!$('vSongs').classList.contains('has-song') || cur?.kind!=='band' || viewing || trying) return;
+  return {id:cur.id,version:cur.v};
+}
+export function sheetPoint(){
+  const box=$('pages'), top=box.getBoundingClientRect().top+box.clientHeight*.12;
+  const first=[...box.querySelectorAll<HTMLElement>('.pw:not([hidden]) [data-seq]')]
+    .find(el=>el.getBoundingClientRect().bottom>top);
+  return {page:prevPage,section:Number(first?.dataset.seq??-1)};
+}
+export function positionSheet(p:{page:number;section:number}){
+  const box=$('pages');
+  const el=box.querySelector<HTMLElement>(`[data-seq="${p.section}"]`);
+  if(box.querySelector('.pnav')){
+    const i=el?[...box.children].indexOf(el.closest('.pw')!):p.page;
+    if(i>=0 && prevPage!==i){prevPage=i;render()}
+  }else if(el){
+    const r=el.getBoundingClientRect(), parent=box.getBoundingClientRect();
+    box.scrollTop+=r.top-parent.top-12;
+    if(r.left<parent.left||r.left>=parent.right)box.scrollLeft+=r.left-parent.left-12;
+  }
+}
 function stagePosition() {
   const st=$('stage');
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
@@ -1595,10 +1623,10 @@ function stageSong(d: number) {
   if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
 }
 /** Play a set on stage, starting at entry i. */
-export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }) {
+export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }, remote=false) {
   if (!entries.length) return;
-  queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
-  stageOpen(source);
+  soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
+  stageOpen(source,remote);
   clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }
 /** Print a set: an overview page, then every song (with its gig transpose and capo). */
@@ -1731,7 +1759,7 @@ function drawDots() {
 // the pages, scaled by a speed you can change live. Per device, per song.
 let auto = 0, autoP = 0, autoLast = 0, stageFull = false;
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
-const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? 'q' + e.title : songKeyOpen() };
+const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? (e.id?'b'+e.id:'q'+e.title) : songKeyOpen() };
 const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
 
 // ---------- play-along hooks (follow.ts) ----------
@@ -1799,9 +1827,25 @@ async function keepAwake() {
 }
 export const openStage=()=>void stageOpen();
 export const closeStage=()=>stageClose();
-async function stageOpen(source?:{id:number;rev:number}) {
+// Present a saved song without routing the editor, applying a draft or
+// synthesizing a one-item set. The document is loaded for this member.
+export function presentSong(entry:Extract<SetEntry,{kind:'song'}>, remote:boolean){
+  soloEntry=entry;queue=null;qi=0;
+  clockStop();
+  void stageOpen(undefined,remote);
+}
+async function stageOpen(source?:{id:number;rev:number}, remote=false) {
+  const replacing=!$('stage').hidden;
+  if(replacing){autoStop();inkStop();viewSemis=0}
+  $('stage').scrollTop=0;
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
-  stageView({id:source?.id, rev:source?.rev,position:stagePosition,jump:jumpToCue});
+  const e=curEntry();
+  const solo=queue ? undefined : e?.kind==='song' && e.id ? {id:e.id,version:e.version} : sheetSelection();
+  stageView({id:source?.id, rev:source?.rev,next:()=>{
+    const e=queue?.[qi+1];
+    return e?.kind==='break'?'Pauze':e?.title;
+  },song:source?undefined:solo,position:stagePosition,jump:jumpToCue});
+  if(replacing){$('stage').focus({preventScroll:true});return}
   ($('stageMascot') as any).play?.('sing');
   stageReturn = document.activeElement as HTMLElement;
   stagePackOpen();
@@ -1810,13 +1854,13 @@ async function stageOpen(source?:{id:number;rev:number}) {
   }
   $('stage').focus({ preventScroll: true });
   stageFull = false;
-  try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
+  if(!remote)try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
   await keepAwake();
 }
 function stageClose() {
   stageView();
   stagePackClose();
-  autoStop(); viewSemis = 0; queue = null; inkStop(); render();
+  autoStop(); viewSemis = 0; queue = null; soloEntry=null; inkStop(); render();
   $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
@@ -2232,15 +2276,19 @@ function bind() {
   }).observe($('pages'));
   $('pages').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.pnav [data-pg]');
-    if (b) { e.stopPropagation(); prevPage += +b.dataset.pg!; rerender() }
+    if (b) { e.stopPropagation(); stageMoved(); prevPage += +b.dataset.pg!; rerender() }
   }, true);
+  for(const event of ['touchmove','wheel'])$('pages').addEventListener(event,()=>{
+    if($('stage').hidden && !$('pages').querySelector('.pnav'))stageMoved();
+  },{passive:true});
+  $('pages').addEventListener('scroll',()=>{if($('stage').hidden)stageMoved(false)},{passive:true});
   // Wheel / swipe over the preview flips screens too.
   let wheelT = 0;
   $('pages').addEventListener('wheel', e => {
     if (!$('pages').querySelector('.pnav')) return;
     e.preventDefault();
     if (Date.now() - wheelT < 350 || Math.abs(e.deltaY) < 10) return;
-    wheelT = Date.now(); prevPage += e.deltaY > 0 ? 1 : -1; rerender();
+    wheelT = Date.now(); stageMoved(); prevPage += e.deltaY > 0 ? 1 : -1; rerender();
   }, { passive: false });
   // Esc in fullscreen is taken by the browser (it leaves fullscreen, no keydown reaches us):
   // leaving fullscreen while the stage is open closes the stage in one go.
