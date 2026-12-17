@@ -2392,7 +2392,7 @@ Open **Taken** on a confirmed gig in Planner or Agenda. A host posts a
 role and can copy a one-use invitation. The musician signs in, checks the
 band, day and role, and chooses whether to apply. The host opens the bell
 notice to confirm one applicant or keep a reserve. Replacing a helper asks
-for confirmation. Return through **Ik → Taken bij optredens**. The online
+for confirmation. Return through **Ik → Mijn taken bij optredens**. The online
 dialog clears private content when hidden and checks access on return.
 
 A full member uses **Herinner** in a Planner slot or open proposal. The

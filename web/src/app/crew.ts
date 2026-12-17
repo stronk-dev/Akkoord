@@ -349,4 +349,3 @@ function openBoard(event?:EventRef, target=0, token='') {
   msg.textContent = 'Taken laden…';
   void refresh();
 }
-

@@ -638,8 +638,8 @@ internal/store/nightlink.go              sessies sessionpage
 internal/store/nightindex.go             sessies sessionpage
 
 # Gig assignments and manual participation reminders
-internal/server/crew*.go         crew tiers
-internal/store/crew.go           crew
+internal/server/crew*.go         crew tiers availability
+internal/store/crew.go           crew availability
 web/src/app/crew.ts              crew
 test/e2e/crew.mjs                SELF
 web/src/app/ik.ts                crew notify
