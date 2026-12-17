@@ -89,11 +89,12 @@ try {
       await b.ev(`const t=document.getElementById('toast');t.hidden=false;t.textContent='Opgeslagen.'`);
       await sleep(220);
       const rects=await b.ev(`const n=document.querySelector('nav.rail');
-        return [document.querySelector('main'),inkBar,leadBar,${mode==='mini'?'recMini':'recNow'},...(innerWidth<=700?[n]:[]),document.getElementById('toast')].map(e=>{
+        return [document.querySelector('main'),${mode==='mini'?'recMini':'recNow'},inkBar,leadBar,...(innerWidth<=700?[n]:[]),document.getElementById('toast')].map(e=>{
           const {top,left,right,bottom,height}=e.getBoundingClientRect();return {top,left,right,bottom,height};
         })`);
-      const toast=rects.pop(),player=rects[3];
-      check(!!toast.height&&toast.top>=0&&toast.bottom<=rects[1].top&&rects.every((r,i)=>r.height>0&&r.left>=0&&r.right<=w+1&&r.bottom<=h+1&&(!i||r.top>=rects[i-1].bottom-1)),mode+' reserves the page above ink, lead, player and navigation at '+w,rects);
+      const toast=rects.pop(),main=rects.shift(),player=rects[0];
+      check(!!toast.height&&toast.top>=0&&toast.bottom<=rects[0].top&&rects.every((r,i)=>r.height>0&&r.left>=0&&r.right<=w+1&&r.bottom<=h+1&&(!i||r.top>=rects[i-1].bottom-1)),mode+' separates ink, lead, player and navigation at '+w,rects);
+      check(main.height>0&&main.bottom<=rects[1].top+1&&main.bottom>=player.bottom-1,mode+' reserves only docked controls at '+w,{main,rects});
       if(mode==='row'&&w===390)check(player.height<=72,'one-row phone player with both toolbars',player);
       if(shots)await b.shot(`${shots}/bottom-${mode}-${w}.png`);
     }
