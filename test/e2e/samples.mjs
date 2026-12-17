@@ -36,16 +36,16 @@ try {
   await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>b.textContent.includes('Kortjakje')).click()`);
   await A.until(`return document.getElementById('sTitle').textContent.includes('Kortjakje')`);
   const want = 'https://www.youtube.com/results?search_query=Altijd+is+Kortjakje+ziek+Traditioneel+karaoke';
-  await tap('#sRecBtn');
-  const kar = await A.until(`const a=document.querySelector('#sRecs a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);
+  await tap('#sAddLink');
+  const kar = await A.until(`const a=document.querySelector('.linkpop a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);
   check(kar && kar.href === want && kar.target === '_blank' && /noopener/.test(kar.rel), 'Zoek karaoke op YouTube: the search URL, in a new tab', kar);
-  await tap('#inspX');
+  await tap('.linkpop .popDismiss button');
   await tap('#sLinks [data-play]');
   const trackBtn = await A.until(`const b=[...document.querySelectorAll('#dkSrc [data-src]')].find(b=>b.textContent.includes('Instrumentaal'));return b&&b.dataset.src`, 8000);
   check(!!trackBtn, 'Meespelen offers the generated Instrumentaal');
   if (SHOTS) await A.shot(`${SHOTS}/samples-dock.png`);
   const dkKar = await A.ev(`const a=document.querySelector('#dkSrc a[data-karaoke]');return a&&[a.href,a.target]`);
-  check(!dkKar, 'one karaoke search in Bronnen, no duplicate in Meespelen');
+  check(!dkKar, 'one karaoke search in Link toevoegen, no duplicate in Meespelen');
   check(await A.until(`return !document.getElementById('dkSing').hidden`), 'Meezingen is offered');
   await tap('#recNow.np-along [data-a=sing]');
   check(await A.until(`return !!document.getElementById('sing')&&document.querySelectorAll('#sing .sg-l').length===6`), 'Meezingen opens with the six sung lines',

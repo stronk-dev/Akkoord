@@ -85,7 +85,7 @@ try {
 
   // Header: the song's title, a count, close.
   check(await A.ev(`return document.getElementById('inspT').textContent.includes('Lange avond')&&!document.getElementById('inspX').hidden`), 'header: the song title and a close button', await A.ev(`return document.getElementById('inspT').textContent`));
-  check(await A.ev(`return document.querySelector('#sRecs .srh-n')?.textContent.trim()==='${n} versies'`), 'the panel counts the versions', await A.ev(`return document.querySelector('#sRecs .srh-n')?.textContent`));
+  check(await A.ev(`return document.querySelector('#sRecs .srh-n')?.textContent.trim()==='${n} uitvoeringen in beeld'`), 'the panel counts the versions', await A.ev(`return document.querySelector('#sRecs .srh-n')?.textContent`));
   check(await A.ev(`return !document.querySelector('#sRecs h2,#sRecs h3.srdup')`), 'no second title inside the panel');
 
   // Each line: a date and part of the day, linking to the sessie.

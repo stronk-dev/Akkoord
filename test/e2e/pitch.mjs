@@ -113,7 +113,9 @@ try {
   await A.click('#lMain [data-a=listen]');
   check(await A.until(`return !recAudio.paused&&recAudio.currentTime>.1`),'setlist plays');
   await tone(A,-170,'gig transpose plus shared cents ignores capo');
+  check(await A.ev(`return document.querySelector('#lItems .tr b').textContent==='−1' && recMini.textContent.includes('Optreden −1')`),'set row and mini both show a whole tone down');
   await A.click('#recMini [data-m=expand]');
+  check(await A.until(`return document.querySelector('#recNow [data-pitch]').textContent.startsWith('−1 · ')`),'player uses the same tones with fine tuning separate');
   await A.click('#recNow [data-pitch]');
   await A.click('#pitchDialog [data-original]');
   await tone(A,0,'setlist original remains selectable');

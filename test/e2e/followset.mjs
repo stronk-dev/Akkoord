@@ -232,7 +232,7 @@ try {
   check(await b.until("return !stage.hidden && stageQ.textContent.startsWith('2/2')"),'late join already at slot two');
   await b.click('#stageX');
   check(await at(b,'/liedjes/'+song.id)&&await status(b,'Volgt Lars')&&await b.ev('return stage.hidden'),'set slot follows on the ordinary sheet');
-  check(await b.until("return sSub.textContent.includes('Set · 2 · +3 · capo 1') && src.readOnly && src.value.includes('G       D')"),'sheet preserves gig key and capo without changing the source');
+  check(await b.until("return sSub.textContent.includes('Set · 2 · +1½ · capo 1') && src.readOnly && src.value.includes('G       D')"),'sheet preserves gig key and capo without changing the source');
   if(shots)await b.shot(shots+'/sheet-set-1440.png');
   await action(b,'Pauzeren');
   check(await b.ev("return sSub.textContent.includes('Set · 2')"),'a local pause does not change the gig key');

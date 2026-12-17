@@ -689,14 +689,20 @@ function tipShow(el: HTMLElement) {
   const t = el.dataset.tip; if (!t) return;
   tipEl ||= Object.assign(document.createElement('div'), { id: 'tip', role: 'tooltip' });
   if (!tipEl.isConnected) document.body.append(tipEl);
-  if (document.querySelector('.ctx') || !el.isConnected) return;
+  if (document.querySelector('.ctx') || !el.getClientRects().length) return;
+  tipHide();
   if (!el.hasAttribute('aria-describedby')) el.setAttribute('aria-describedby', 'tip');
-  tipEl.textContent = t; tipEl.hidden = false; tipFor = el;
+  tipEl.textContent = t; tipEl.hidden = false; tipFor = el; tipWatch.observe(el);
   const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
   const below = r.bottom + 8 + h < innerHeight;
   placePopup(tipEl, r.left + (r.width - w) / 2, below ? r.bottom + 8 : r.top - h - 8);
 }
-export function tipHide() { clearTimeout(tipT); if (tipEl) tipEl.hidden = true; if (tipFor?.getAttribute('aria-describedby') === 'tip') tipFor.removeAttribute('aria-describedby'); tipFor = null }
+// The router can replace a hovered control after a delayed response,
+// without a pointerout, focusout or scroll event.
+const tipWatch = new ResizeObserver(() => {
+  if (tipFor && (!tipFor.getClientRects().length || tipFor.dataset.tip !== tipEl?.textContent)) tipHide();
+});
+export function tipHide() { tipWatch.disconnect(); clearTimeout(tipT); if (tipEl) tipEl.hidden = true; if (tipFor?.getAttribute('aria-describedby') === 'tip') tipFor.removeAttribute('aria-describedby'); tipFor = null }
 export function initTips() {
   const target = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>('[data-tip]') ?? null;
   document.addEventListener('mouseover', e => {
@@ -713,6 +719,7 @@ export function initTips() {
     const el = target(e); if (el) tipT = window.setTimeout(() => tipShow(el), 550);
   });
   document.addEventListener('pointerup', () => clearTimeout(tipT));
+  document.addEventListener('click', tipHide, true);
   document.addEventListener('pointercancel', tipHide);
   document.addEventListener('pointermove', e => { if (e.pointerType === 'touch') tipHide() });
   addEventListener('scroll', tipHide, true);

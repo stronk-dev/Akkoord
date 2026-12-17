@@ -40,7 +40,7 @@ try {
   // ---- Bekijken: −½ twice ----
   const n0 = (await revs(A, id)).length;
   await A.click('#sDn'); await A.click('#sDn');
-  check(await A.until(`return !document.getElementById('sMine').hidden && document.getElementById('sMineT').textContent==='−2 · alleen voor jou'`), 'chip: "−2 · alleen voor jou"', await A.text('#sMine'));
+  check(await A.until(`return !document.getElementById('sMine').hidden && document.getElementById('sMineT').textContent==='−1 · alleen voor jou'`), 'chip: "−1 · alleen voor jou"', await A.text('#sMine'));
   check(await A.until(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'sheet shows the chords two semitones down', await sheetChords(A));
   check(await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym).join(' ')`) === 'D G A', 'chord strip follows the view');
   check(await A.ev(`const t=document.getElementById('src');return t.readOnly && t.value.includes('Key: E')`), 'editor keeps the band text and is paused');
@@ -53,7 +53,7 @@ try {
 
   // Reload: still there. Bas: not.
   await A.go(`/liedjes/${id}`);
-  check(await A.until(`return document.getElementById('sMineT').textContent.startsWith('−2') && !document.getElementById('sMine').hidden`), 'reload keeps the personal view');
+  check(await A.until(`return document.getElementById('sMineT').textContent.startsWith('−1') && !document.getElementById('sMine').hidden`), 'reload keeps the personal view');
   check(await A.until(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'reload: sheet still transposed');
   await B.go(`/liedjes/${id}`);
   await B.until(`return document.querySelectorAll('#pages .ak-c').length>=3`);
@@ -63,11 +63,11 @@ try {
   // ---- Podium starts from the view; its ± is on top ----
   await A.click('#sStage'); await sleep(300);
   check(await A.until(`return [...new Set([...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'Podium starts transposed');
-  check((await A.text('#stageT')) === '−2', 'Podium shows my view', await A.text('#stageT'));
+  check((await A.text('#stageT')) === '−1', 'Podium shows my view', await A.text('#stageT'));
   await A.click('#stageUp'); await sleep(100);
-  check((await A.text('#stageT')) === '−1' && (await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)[0]`)) === 'Eb', 'Podium ± adjusts on top');
+  check((await A.text('#stageT')) === '−½' && (await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)[0]`)) === 'Eb', 'Podium ± adjusts on top');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
-  check((await A.text('#sMineT')).startsWith('−2'), 'closing Podium keeps my view (its ± was temporary)');
+  check((await A.text('#sMineT')).startsWith('−1'), 'closing Podium keeps my view (its ± was temporary)');
 
   // ---- Proberen: Terug changes nothing ----
   await A.click('#sApply');
@@ -84,17 +84,17 @@ try {
   await A.click('#tryApply');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Key: D')`), 'Toepassen saves the transposed text');
   let rs = await revs(A, id);
-  check(rs.length === n0 + 1 && rs[0].label === 'Getransponeerd −2', 'one labelled revision', rs.slice(0, 2));
+  check(rs.length === n0 + 1 && rs[0].label === 'Getransponeerd −1', 'one labelled revision', rs.slice(0, 2));
   check(await A.until(`return document.getElementById('sMine').hidden`), 'my view is back to 0');
   check(await A.until(`return (await (await fetch('/api/songs/${id}/myview')).json()).semis===0`), 'my stored view is cleared');
   check(await A.until(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'the band sheet is now in D');
   check((await A.text('#sStatus')) === 'Opgeslagen voor de band.', 'scope: "Opgeslagen voor de band."', await A.text('#sStatus'));
-  check((await A.text('#toast')).includes('Getransponeerd −2 voor de band'), 'undo toast names the change', await A.text('#toast'));
+  check((await A.text('#toast')).includes('Getransponeerd −1 voor de band'), 'undo toast names the change', await A.text('#toast'));
   await undo(A);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Key: E')`), 'undo restores the old text');
   rs = await revs(A, id);
-  check(rs.length === n0 + 2 && rs[0].label === 'Ongedaan: Getransponeerd −2' && rs[1].label === 'Getransponeerd −2', 'undo is a new revision; history is kept', rs.slice(0, 3));
-  check(await A.until(`return document.getElementById('sMineT').textContent.startsWith('−2')`), 'undo brings my view back');
+  check(rs.length === n0 + 2 && rs[0].label === 'Ongedaan: Getransponeerd −1' && rs[1].label === 'Getransponeerd −1', 'undo is a new revision; history is kept', rs.slice(0, 3));
+  check(await A.until(`return document.getElementById('sMineT').textContent.startsWith('−1')`), 'undo brings my view back');
   await A.click('#sMineX');
   check(await A.until(`return document.getElementById('sMine').hidden && !document.getElementById('src').readOnly`), '× clears my view and unpauses the editor');
   await sleep(600);
@@ -123,7 +123,7 @@ try {
   check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items.length===0`), 'removed from the setlist');
   await undo(A);
   check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items.length===1`), 'undo puts the song back on the setlist');
-  // Gig +1 and my view −2: on stage −1 (E → Eb).
+  // Gig +½ and my view −1 give −½ on stage (E → Eb).
   await call(A, 'PUT', `/api/songs/${id}/myview`, { semis: -2 });
   await A.until(`return !document.getElementById('lState').textContent.includes('Niet')`);
   await A.click('#lItems [data-a=up]');
@@ -151,7 +151,7 @@ try {
   await C.ev(`const t=document.getElementById('src');t.value='Title: Lokaal\\n[V]\\nC\\nla\\n';t.dispatchEvent(new Event('input'))`);
   check(await C.until(`return document.getElementById('sStatus').textContent==='Alleen op dit apparaat.'`, 5000), 'scope: device song says "Alleen op dit apparaat."', await C.text('#sStatus'));
   await C.click('#sUp');
-  check(await C.until(`return document.getElementById('sMineT').textContent.startsWith('+1') && document.getElementById('src').value.includes('\\nC\\n')`), 'device song: ± is a view too');
+  check(await C.until(`return document.getElementById('sMineT').textContent.startsWith('+½') && document.getElementById('src').value.includes('\\nC\\n')`), 'device song: ± is a view too');
   finish();
 } catch (e) {
   finish(e);

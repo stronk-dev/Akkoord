@@ -6,7 +6,7 @@ import { transposeKey } from '../song/chord.ts';
 import type { Alignment } from '../song/performance.ts';
 
 export interface SourceContext {
-  version?: number; key?: string; semis: number; links: string[]; search: string; add?: () => void;
+  version?: number; key?: string; semis: number; links: string[];
 }
 
 export interface SourceTiming { items: Alignment[]; automatic?: boolean; reason?: string }
@@ -18,18 +18,21 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
   const embed = embedsAllowed();
   const maps = new Map(timing?.items?.map(m => [m.source, m]));
   const status = (clock: string) => !timing ? 'Timing niet beschikbaar' : timingLabel(maps.get(clock));
+  // A sheet key is known. A recording key cannot be inferred from a
+  // tuning correction, nor from a link to a different arrangement.
+  const detail = (clock:string, kind:string) => [ctx.key ? 'Blad in '+transposeKey(ctx.key, ctx.semis) : 'Toonsoort blad onbekend',
+    'Brontoonsoort onbekend',status(clock),capabilities(kind,embed)].map(esc).join(' · ');
   const controls = (id: string, clock: string, kind: string, label = 'Meespelen') => {
     const align = maps.get(clock)?.writable && (embed || !['youtube','spotify'].includes(kind));
     return `<div class="source-line small">
       <button class="sm" data-along="${esc(id)}">${icon('metro')} ${esc(label)}</button>
       ${align ? `<button class="sm" data-align="${esc(id)}">Timing…</button>` : ''}
-      <span>${esc(status(clock))} · ${capabilities(kind, embed)}</span></div>`;
+      <span>${detail(clock,kind)}</span></div>`;
   };
   const key = ctx.key ? 'Liedje in ' + esc(ctx.key) + (ctx.semis ? ' · jouw blad in ' + esc(transposeKey(ctx.key, ctx.semis)) : '') : 'Toonsoort liedje onbekend';
   const unavailable = timing?.automatic === false ? (timing.reason === 'plan' ? 'Automatische timing valt buiten het bandplan.' : 'Automatische timing staat uit op de server.') : '';
   panel.innerHTML = `<p class="small">${key}. De opname heeft een eigen toonhoogte. Je blad transponeren verandert het geluid niet.</p>
     ${unavailable ? `<p class="small">${unavailable} Je kunt de timing zelf instellen.</p>` : ''}
-    <div class="row">${ctx.add ? `<button class="sm" id="sAddLink">${icon('plus')} Link toevoegen</button>` : ''}${ctx.search}</div>
     ${ctx.links.map((url,i) => {
       const l = sources.links.find(l => l.m.url === url);
       const a = `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(l?.label || url.split('/')[2] || 'Link')} ↗</a>`;
@@ -38,9 +41,8 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
   el.prepend(panel);
   const takes = new Set(sources.takes.map(t => t.clock));
   el.addEventListener('click', e => {
-    const b = (e.target as Element).closest<HTMLElement>('#sAddLink,[data-along],[data-align]');
+    const b = (e.target as Element).closest<HTMLElement>('[data-along],[data-align]');
     if (!b) return;
-    if (b.id === 'sAddLink') { closeInspector(); ctx.add?.(); return }
     const id = b.dataset.along || b.dataset.align!;
     const link = id.startsWith('link:') ? sources.links.find(l => l.m.url === ctx.links[+id.slice(5)]) : null;
     closeInspector();
@@ -54,10 +56,13 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
       const label = 'Meespelen · ' + esc(status(id));
       return `<button class="sm source-take" data-along="${esc(id)}" aria-label="${label}" data-tip="${label}">${icon('metro')}</button>`;
     },
+    takeInfo(id:string) {
+      return takes.has(id) ? `<small class="source-facts">${detail(id,'take')}</small>` : '';
+    },
     track(id: number) {
       return sources.tracks.filter(t => t.tracks[0].id === id)
         .map(t => controls(t.id, t.clock, t.kind, t.kind === 'parts' || t.kind === 'no-vocals' || t.kind === 'stems' ? t.label : 'Meespelen')).join('');
     },
-    summary: takes.size ? `<p class="small">Meespelen · ${takes.size} speelbare ${takes.size === 1 ? 'take' : 'takes'} inclusief losse hoofdstukken · ${capabilities('take', true)}</p>` : '',
+    summary: takes.size ? `<p class="small">Meespelen · ${takes.size} speelbare ${takes.size === 1 ? 'take' : 'takes'} inclusief losse hoofdstukken</p>` : '',
   };
 }

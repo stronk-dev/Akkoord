@@ -3,7 +3,7 @@
 // keep Nu speelt's own seekable waveform and moving head instead.
 import { load, store } from './core.ts';
 
-const modes = ['bars', 'scope', 'ring', 'echo', 'off'] as const;
+const modes = ['bars', 'scope', 'ring', 'echo', 'meter', 'off'] as const;
 type Mode = typeof modes[number];
 const labels = { bars: 'Spectrum', scope: 'Oscilloscoop', ring: 'Cirkel', echo: 'Nabeeld', off: 'Uit', meter: 'Niveaumeter' };
 const key = 'akkoord.rec.visual';
@@ -13,8 +13,9 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
   const button = root.querySelector<HTMLButtonElement>('[data-n=visual]')!;
   const canvas = root.querySelector<HTMLCanvasElement>('.pf-art')!;
   const g = canvas.getContext('2d');
-  let mode = load<Mode>(key, 'bars');
-  if (!modes.includes(mode)) mode = 'bars';
+  const saved = load<Mode | null>(key, null);
+  let choice = saved && modes.includes(saved) ? saved : null;
+  const current = (): Mode => choice ?? (motion.matches ? 'meter' : 'bars');
   let ctx: AudioContext | undefined, stream: MediaStream | undefined, source: MediaStreamAudioSourceNode | undefined;
   let analyser: AnalyserNode | undefined, frame = 0, last = 0;
   let activeSrc = '';
@@ -34,12 +35,13 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     release();
     canvas.dataset.mode = 'wave';
     root.classList.add('pf-static');
+    const mode = current();
     button.textContent = mode === 'off' ? 'Beeld uit' : 'Golfvorm';
     button.title = mode === 'off' ? 'Beeld aan (V)' : 'Geen livebeeld in deze browser. Je ziet de golfvorm.';
     button.disabled = mode !== 'off';
   }
   function update() {
-    const kind = motion.matches && mode !== 'off' ? 'meter' : mode;
+    const kind = current();
     if (document.hidden || !canvas.isConnected) { release(); return }
     if (kind === 'off' || !g) { fallback(); return }
     const a = audio as HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
@@ -48,7 +50,9 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     if (activeSrc !== audio.src || (stream && !stream.active)) release();
     button.disabled = false;
     button.textContent = labels[kind];
-    button.title = 'Wissel beeld (V)';
+    button.title = !choice && motion.matches
+      ? 'Je apparaat vraagt om minder beweging. Druk op V om een ander beeld te kiezen.'
+      : 'Wissel beeld (V)';
     // When jumping to another take, loadedmetadata can still precede the
     // new audio track. Capture only once this source has decoded samples.
     const waiting = audio.paused || audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || audio.currentSrc !== audio.src;
@@ -171,8 +175,8 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
   return {
     next() {
       if (button.disabled) return;
-      mode = motion.matches ? (mode === 'off' ? 'bars' : 'off') : modes[(modes.indexOf(mode) + 1) % modes.length];
-      store(key, mode);
+      choice = modes[(modes.indexOf(current()) + 1) % modes.length];
+      store(key, choice);
       update();
     },
     close() {

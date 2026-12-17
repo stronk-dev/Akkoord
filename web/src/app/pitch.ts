@@ -1,6 +1,7 @@
 // Tuning is a revision on the audio. A personal key and bypass are local.
 // The rest of the player owns time, speed, looping, stems and source access.
 import { api, esc, full, load, on, owner, store } from './core.ts';
+import { fmtSteps } from '../song/chord.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import { listenCtx, listenResume, mediaNode, pitchOutput } from './listen.ts';
 
@@ -130,7 +131,7 @@ function caption(t: Session) {
   if (t.loading) return 'Toon laden…';
   if (t.original) return 'Origineel';
   const correction = t.preview ?? t.tuning?.cents ?? 0;
-  return [t.steps ? signed(t.steps) + ' ½' : '', correction ? signed(correction) + ' ct' : ''].filter(Boolean).join(' · ') || 'Toonhoogte';
+  return [fmtSteps(t.steps), correction ? signed(correction) + ' ct' : ''].filter(Boolean).join(' · ') || 'Toonhoogte';
 }
 // An open recording can differ from the one that is still playing.
 export function pitchSlot(recording?: number) {
@@ -174,12 +175,12 @@ async function save(t: Session) {
 function draw(t: Session, message = '') {
   if (!dialog) return;
   const fine = t.preview ?? t.tuning?.cents ?? 0;
-  const options = Array.from({length:25}, (_,i) => `<option value="${i-12}"${i-12 === t.steps ? ' selected' : ''}>${signed(i-12)}</option>`).join('');
+  const options = Array.from({length:25}, (_,i) => `<option value="${i-12}"${i-12 === t.steps ? ' selected' : ''}>${fmtSteps(i-12) || '±0'}</option>`).join('');
   dialog.innerHTML = `<header><h2 id="pitchHeading">Toonhoogte</h2><button class="sm" data-close-pitch>Sluiten</button></header>
     <output aria-live="polite"></output>
-    <label>Voor mij · halve tonen <select data-steps>${options}</select></label>
+    <label>Voor mij · tonen <select data-steps>${options}</select></label>
     <div class="row"><button class="sm" data-original aria-pressed="${t.original}">Origineel</button>
-    <button class="sm" data-reset-pitch>${t.gig != null ? 'Optreden (' + signed(t.gig) + ')' : 'Zonder transpositie'}</button></div>
+    <button class="sm" data-reset-pitch>${t.gig != null ? 'Optreden (' + (fmtSteps(t.gig) || '±0') + ')' : 'Zonder transpositie'}</button></div>
     <p class="small">${t.gig != null ? 'Je start in de toonsoort van het optreden.' : 'Alleen voor jou op dit apparaat.'} Het tempo en het blad blijven gelijk.</p>
     ${t.tuning ? `<section><b>Stemming van de opname</b>
       <p class="small">Voor iedereen met toegang · ${signed(t.tuning.cents)} cent</p>

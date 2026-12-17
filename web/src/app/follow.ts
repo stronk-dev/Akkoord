@@ -47,6 +47,8 @@ export interface FollowHooks {
 }
 
 let hooks: FollowHooks;
+let setSource: Shown | null = null;
+const shownSource = () => setSource ?? hooks.shown();
 let dock: HTMLElement | null = null;
 // Keep the audio rack outside of the panel. Moving an HTMLMediaElement
 // into or out of a full-screen dialog can interrupt playback on Safari.
@@ -202,7 +204,7 @@ function copies(){
 function bindMap(opts:TimelineOpts,duration:number){
   const k=concrete(),plain=timeline(song,opts);
   activeMap=k?mappings.find(x=>x.source===k):undefined;
-  const s=hooks.shown();
+  const s=shownSource();
   const compatible=!s?.dirty&&(!s?.rev||s.rev===activeMap?.song_rev);
   const old=k&&k===originalKey()&&sourcesLoaded&&!activeMap?.rev?legacy(song,opts):[];
   sourceLength=duration||Math.max(plain.at(-1)?.end??1,activeMap?.blocks?.length?(activeMap.blocks.at(-1)!.start+15):1);
@@ -232,7 +234,7 @@ function alignSource(copy=false,fromSing?:Block[]){
   const line=take?takeLine(take):null;
   const valid=()=>!!dock&&session===gen&&sourceBody===body&&current.source===activeMap?.source&&!!activeMap?.writable;
   editTiming({current,automaticReason,path:mappingPath,title:song.title+' · '+sourceName(),song,duration:sourceLength,
-    available:copies(),initial:fromSing??passes,changed:!!fromSing,copy,recording,toRaw:t=>line?toR(line,t):t,
+    available:copies(),initial:fromSing??passes,changed:!!fromSing,copy,recording,waves:waveforms,toRaw:t=>line?toR(line,t):t,
     time:now,playing,toggle:P.toggle,seek,saved:saveTiming,valid});
 }
 
@@ -243,7 +245,7 @@ export function alignTake(recording:number,chapter:string){
 }
 
 export function openSource(source: string, align = false) {
-  if (!full() || !hooks.shown()?.song) return;
+  if (!full() || !shownSource()?.song) return;
   if (dock) closeDock();
   openDock({ source, align });
 }
@@ -291,7 +293,7 @@ async function loadTracks(want: number) {
   if (dock) draw();
   pendingStart?.();
 }
-function sync(s = hooks.shown()): boolean {
+function sync(s = shownSource()): boolean {
   if (!s) return false;
   if (key && refFor && refFor === s.song) key = s.key; // same song on stage
   if (s.key !== key || refFor !== (s.song ?? 0)) { // another song: start over
@@ -367,10 +369,10 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 let sessionRole='watch';
 export function sessionPlayback(role:string){sessionRole=role}
 function detached(){
-  return sessionRole!=='watch' && !!dock && (mode!=='none'||!!pendingStart) && refFor!==hooks.shown()?.song;
+  return sessionRole!=='watch' && !!dock && (mode!=='none'||!!pendingStart) && refFor!==shownSource()?.song;
 }
 export function localSources(){
-  if(!hooks.shown()?.song){toast('Kies eerst een liedje.');return}
+  if(!shownSource()?.song){toast('Kies eerst een liedje.');return}
   if(detached())closeDock();
   if(!dock)openDock({pickOnly:true});
   else expand();
@@ -378,9 +380,10 @@ export function localSources(){
   $('dkSources').focus({preventScroll:true});
 }
 function tick() {
+  if (setSource && (stageOpen() || $('vSongs').matches('.active.has-song'))) setSource = null;
   drawStage();
   if (!dock) return;
-  const shown = hooks.shown();
+  const shown = shownSource();
   const independent=detached();
   if (!independent && shown && shown.semis !== shownSteps) practicePitch(shown.semis);
   if (!independent && !sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
@@ -456,7 +459,7 @@ function takePicker() {
 // "YouTube of Spotify…" for a song without such a link: the song's own Link toevoegen (search in a new tab, paste the link).
 let awaitLink = -1;
 function addLinkButton(links: number) {
-  if (links || !app.me || !hooks.shown()?.editable) return '';
+  if (links || !app.me || !shownSource()?.editable) return '';
   return `<button class="sm" data-src="addlink" data-tip="Nog geen YouTube- of Spotify-link bij dit liedje. Zoek het nummer (opent een nieuw tabblad; Akkoord haalt zelf niets op), plak de link, en het speelt hier mee.">${icon('plus')} YouTube of Spotify…</button>`;
 }
 function drawSources() {
@@ -521,7 +524,7 @@ function practicePitch(steps?: number) {
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
   if (!dock) return;
-  practicePitch(hooks.shown()?.semis);
+  practicePitch(shownSource()?.semis);
   const live = mode === 'media' && !!media && media.synced;
   $('dkPrac').hidden = !live;
   $('dkTakeInfo').hidden = !activeTake;
@@ -867,8 +870,21 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
   if (!requested && !isTakePick(selected) && mediaLinks().length) setTimeout(start, 1500);
 }
 /** Plays one of the song's links in the dock right away (opens the dock if needed). */
+// Explicit row activation only. Scope the clock to the selected set
+// version, without changing the remembered choice on the song sheet.
+export function playSetLink(entry: Shown, index: number) {
+  if (!app.me || !entry.song || !linkSources(parseSong(entry.body).meta.link)[index]) return;
+  closeDock();
+  setSource = entry;
+  openDock({pickOnly:true});
+  showSources(false);
+  wantPlay = true;
+  void choose('m' + index);
+}
+
 export async function playLink(url: string) {
-  const s = hooks.shown();
+  if (setSource) closeDock();
+  const s = shownSource();
   if (s) {
     if (dock) sync(s);
     else { key = s.key; refFor = s.song ?? 0 }
@@ -883,6 +899,8 @@ export async function playLink(url: string) {
 export function closeDock() { if (dock) P.closePlayer() }
 function unmount() {
   if (!dock) return;
+  setSource = null;
+  stageAudio(false);
   rack.remove();
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
   mappingEpoch++;mappings=[];activeMap=undefined;mappingPath='';mapChange++;
@@ -960,7 +978,7 @@ export function initFollow(h: FollowHooks) {
     if (!b) return;
     if (b.dataset.ss === 'play') {
       if (!dock) { openDock({ min: true, play: true }); return }
-      if (mode === 'none') { const p = pickId(); if (p) { wantPlay = true; void choose(p) } else { expand(); draw() } return }
+      if (mode === 'none' && !wantPlay) { void play(); return }
       P.toggle();
     } else {
       if (!dock) openDock();
@@ -968,7 +986,24 @@ export function initFollow(h: FollowHooks) {
     }
     drawStage();
   };
-  sb.after(ss);
+  const opts = document.createElement('span');
+  opts.id = 'stageAudio'; opts.className = 'grp'; opts.hidden = true;
+  opts.setAttribute('role','group'); opts.setAttribute('aria-label','Geluid van de speler');
+  sb.after(ss, opts);
+}
+
+// Lend the actual rate and tuning controls to the compact bar. Keep
+// their handlers, provider restrictions and selected values on one node.
+function stageAudio(show: boolean) {
+  const box = $('stageAudio');
+  if (!box || box.hidden === !show) return;
+  const rate = $('dkRate'), home = $('dkAB');
+  if (!rate || !home) return;
+  if (show) {
+    const pitch = $('dkPrac').querySelector<HTMLElement>('[data-pitch]')!;
+    box.append(rate, pitch);
+  } else home.before(...Array.from(box.children));
+  box.hidden = !show;
 }
 
 let onStage = false, restorePanel = false;
@@ -986,6 +1021,7 @@ function drawStage() {
       if (restorePanel) collapse();
     } else if (restorePanel && dock) expand();
   }
+  stageAudio(stageOpen() && !!dock?.classList.contains('np-folded') && mode === 'media' && !!media?.synced && !detached());
   if (!stageOpen() || (!dock && !sync())) { ss.hidden = true; return }
   const name = sourceName();
   ss.hidden = !name;

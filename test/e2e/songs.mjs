@@ -407,8 +407,7 @@ try {
   await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // Link toevoegen: paste a YouTube Music link; it lands as a Link: line and shows in the header.
-  await A.click('#sRecBtn');
-  await A.until(`return document.querySelector('#sRecs #sAddLink')`);
+  check(await A.ev(`return ['sStage','sLinks','sRecBtn','pEdit','sTranspose','sPractice','sRoles','sTalk'].map(id=>document.getElementById(id)?.closest('.song-job')?.ariaLabel).join(',')==='Spelen,Spelen,Voorbereiden,Voorbereiden,Voorbereiden,Samen,Samen,Samen'`),'song actions grouped by intent');
   await A.click('#sAddLink'); await sleep(200);
   await A.type('#lpUrl', 'https://music.youtube.com/watch?v=dQw4w9WgXcQ');
   await A.click('.linkpop .pri');
@@ -450,7 +449,7 @@ try {
   // Stage: transpose for this screen only, and auto page-turn.
   await A.click('#sStage'); await sleep(300);
   await A.click('#stageUp'); await sleep(100);
-  check(await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')`) === 'Eb Bb' && (await A.text('#stageT')) === '+1', 'stage: view-only transpose', await A.ev(`return [[...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent), document.getElementById('stageT').textContent]`));
+  check(await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')`) === 'Eb Bb' && (await A.text('#stageT')) === '+½', 'stage: view-only transpose', await A.ev(`return [[...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent), document.getElementById('stageT').textContent]`));
   await A.click('#stageLay'); await A.click('#stageLay'); await sleep(200);
   check(await A.ev(`return document.getElementById('stage').classList.contains('scroll')`), 'stage: scroll layout');
   await A.click('#stageLay'); await sleep(100);

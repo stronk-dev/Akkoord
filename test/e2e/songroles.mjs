@@ -31,7 +31,8 @@ try{
   await call(a,'PUT','/api/planner/availability',{day:'2030-07-12',part:'avond',answer:'niet'});
   await call(b,'PUT','/api/planner/availability',{day:'2030-07-12',part:'avond',answer:'kan'});
   await a.go('/liedjes/'+song);
-  await a.click('#sInfo');await a.click('#inspB [data-a=roles]');
+  check(await text(a,'#sMineParts','Jij speelt'),'sheet names my own parts');
+  await a.click('#sTogether #sRoles');
   check(await text(a,path+'[data-part="0"]','Anna')&&await text(a,path+'[data-part="1"]','Pim'),'usual players visible on song without extra setup');
   const before=(await call(b,'GET',roles)).j;
   check(!before.history?.length&&before.parts.length===3,'opening a song writes no exceptions');
@@ -83,6 +84,7 @@ try{
   await a.click(path+'[data-close]');
   await b.go('/repetitie/'+first);
   check(await text(b,'.srSummary','Vervanging nodig'),'rehearsal identifies uncovered parts');
+  check(await text(b,'.srSummary','1 afwezig'),'summary includes absent players');
   await b.click('.srSummary summary');
   check(await text(b,'.srSong','Anna kan niet'),'actual missing player is shown');
   await shots(b,'rehearsal');

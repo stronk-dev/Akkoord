@@ -149,6 +149,14 @@ try {
   await A.ev('plAudio.pause();plAudio.currentTime=0;window.releaseTracks()');
   await A.size(1440,900); await sleep(230);
   check(await A.until(`return !recNow.hidden && !!recNow.querySelector(':scope > .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
+  await A.ev('window.stageRateNode=dkRate;window.stagePitchNode=dkPrac.querySelector("[data-pitch]")');
+  await A.click('#sStage');
+  check(await A.until("return stageAudio.contains(stageRateNode)&&stageAudio.contains(stagePitchNode)&&!stagePlay.querySelector('svg')"),'Podium uses the actual player controls and distinguishes page turning');
+  await A.ev("dkRate.value='0.75';dkRate.dispatchEvent(new Event('change'))");
+  check(await A.until("return plAudio.playbackRate===0.75&&stageSpd.textContent==='100%'"),'stage player speed changes audio only');
+  await A.click('#stageX');
+  check(await A.until("return dkPrac.contains(stageRateNode)&&dkPrac.contains(stagePitchNode)&&dkRate.value==='0.75'"),'same controls and rate return to Meespelen');
+  await A.ev("dkRate.value='1';dkRate.dispatchEvent(new Event('change'))");
   // A real waveform has opaque peaks away from the centre line. The
   // coloured chapter bands alone are translucent and cannot satisfy this.
   const realPeaks = `const c=recNow.querySelector('.np-wave canvas');if(!c||!c.width||c.clientHeight<60)return false;
@@ -488,8 +496,7 @@ try {
     await shot('along-setlist-'+w);
     await A.ev('history.back()');
     await A.until(`return vSongs.matches('.active.has-song')&&document.querySelector('#pages [data-seq="1"] .ak-sh')`);
-    await tap('#recMini [data-m=expand]');
-    check(await A.until(`return recNow.offsetWidth>0&&testPart.isConnected&&dkLoop.getAttribute('aria-pressed')==='true'`),'same practice loop after returning at '+w);
+    check(await A.until(`return !recNow.hidden&&recNow.offsetWidth>0&&testPart.isConnected&&dkLoop.getAttribute('aria-pressed')==='true'`),'same practice loop after returning at '+w);
     await tap('#dkLoop');
   }
   await A.size(1440,900);

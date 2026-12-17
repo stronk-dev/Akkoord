@@ -78,6 +78,12 @@ try {
   check(await A.until(`return document.querySelector('#playerFull[open] .pf-blocks')?.childElementCount===3 && document.querySelector('.pf-next').textContent.includes('Lange lijnen') && document.querySelector('.pf-context').textContent.includes('Yara')`), 'Vergroten shows the session, uploader, chapters and next song');
   await advancing('one advancing native stream while analysing', true);
   await art('bars');
+  const reduce = on => A.send('Emulation.setEmulatedMedia',{features:on?[{name:'prefers-reduced-motion',value:'reduce'}]:[]});
+  await reduce(true);
+  await art('meter');
+  check(await A.ev("return document.querySelector('[data-n=visual]').title.includes('minder beweging')"), 'meter explains the system default');
+  await reduce(false);
+  await art('bars');
   await A.ev("tracks.find(t=>t.readyState==='live').stop()");
   await advancing('an ended capture is renewed without replacing the native player', true);
   check(await A.until(`return document.querySelectorAll('.pf-points button').length===2 && document.querySelector('#pfPanel').textContent.includes('Gitaar valt in') && document.querySelector('#pfPanel').textContent.includes('Mooie overgang')`), 'permitted timed comments and markers appear in the lane and sidebar');
@@ -96,7 +102,7 @@ try {
   await key('Escape');
   check(await A.ev(`return pfPanel.hidden && playerFull.open`), 'first Esc returns from the sheet');
   await A.size(1440,900);
-  for (const mode of ['scope','ring','echo']) {
+  for (const mode of ['scope','ring','echo','meter']) {
     if (mode === 'scope') await A.click('[data-n=visual]'); else await key('v');
     await art(mode);
     await shot(mode);
@@ -105,9 +111,8 @@ try {
   check(await A.ev(`return playerFull.classList.contains('pf-static') && document.querySelector('.np-wave').clientHeight>100`), 'Uit keeps a large, seekable waveform');
   await advancing('Uit releases capture without seeking or rerouting', false);
   await key('v');
-  await A.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  await art('meter');
-  await A.send('Emulation.setEmulatedMedia',{features:[]});
+  await reduce(true);
+  await art('bars');
   await A.ev("npRate.value='0.75';npRate.dispatchEvent(new Event('change',{bubbles:true}))");
   await A.type('#npVol .vc-r', '65');
   await A.click('#npVol .vc-b');
@@ -124,6 +129,8 @@ try {
   check(await A.ev(`return !document.querySelector('#playerFull') && document.activeElement.matches('[data-n=full]')`), 'Esc returns focus to Vergroten');
   await advancing('after exit the same playing element is native with speed and volume intact', false, .75, false, .65);
   await key('f');
+  await art('scope');
+  await reduce(false);
   await art('scope');
   await button('play');
   await A.until('return recAudio.paused');

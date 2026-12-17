@@ -581,6 +581,21 @@ export function expand(fromMini = false) {
 }
 // A large sheet would hide the destination on a phone. Desktop users
 // keep the panel where they placed it. Full screen owns its own navigation.
+let sheetReturn: {player: ReturnType<typeof P.following>; path:string; top:number; sources:number} | undefined;
+export function leaveSheet() {
+  if (!open || !P.following() || !$('stage').hidden) return;
+  sheetReturn = {player:P.following(), path:$('vSongs').dataset.sheetKey || '', top:el.scrollTop, sources:$('dkSrc').scrollTop};
+  collapse();
+}
+export function restoreSheet() {
+  if (!$('vSongs').matches('.active.has-song')) return;
+  const saved = sheetReturn;
+  sheetReturn = undefined;
+  if (!saved || saved.player !== P.following() || !saved.path || saved.path !== $('vSongs').dataset.sheetKey || inspectorOpen()) return;
+  expand();
+  el.scrollTop = saved.top;
+  $('dkSrc').scrollTop = saved.sources;
+}
 export function enteringView() {
   if (phone.matches && open && !full && $('stage').hidden) collapse();
 }
@@ -883,7 +898,8 @@ export function initNowPlaying() {
   let reading = songs.matches('.active.has-song');
   new MutationObserver(() => {
     const next = songs.matches('.active.has-song');
-    if (reading && !next && open && P.following() && $('stage').hidden) collapse();
+    if (reading && !next) leaveSheet();
+    if (!reading && next) restoreSheet();
     reading = next;
   }).observe(songs, { attributes: true, attributeFilter: ['class'] });
   mini.addEventListener('click', e => {
