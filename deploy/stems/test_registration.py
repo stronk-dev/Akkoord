@@ -13,8 +13,9 @@ import manage
 
 
 @contextlib.contextmanager
-def process(command):
+def process(command, settings=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith('AKKOORD_')}
+    env.update(settings or {})
     with sp.Popen(command, env=env) as proc:
         try:
             yield
@@ -59,12 +60,17 @@ def test(directory):
         args = shlex.split(next(l for l in unit.decode().splitlines() if l.startswith('ExecStart='))[10:])
         args[args.index('%d/stems-token')] = str(token)
         worker = [*args, '-server', address, '-state', directory/'state']
-        server = [app, '-data', db, '-addr', '127.0.0.1:0', '-ffmpeg', 'none',
-                  '-stems-listen', address, '-stems-token-file', token]
-        if scope:
-            assert f'AKKOORD_STEMS_WORKSPACE={scope}' in listener.decode()
-            server += ['-stems-workspace', str(scope)]
-        with process(server):
+        # Follow the generated service settings, substituting only the
+        # ephemeral port and the temporary credential used by this test.
+        lines = listener.decode().splitlines()
+        assert [x for x in lines if x.startswith('IPAddress')] == ['IPAddressAllow=127.0.0.1/32']
+        settings = dict(x.removeprefix('Environment=').split('=', 1)
+                        for x in lines if x.startswith('Environment='))
+        assert settings['AKKOORD_STEMS_LISTEN'] == '127.0.0.1:42082'
+        assert settings['AKKOORD_STEMS_TOKEN_FILE'] == '%d/stems-token'
+        settings.update(AKKOORD_STEMS_LISTEN=address, AKKOORD_STEMS_TOKEN_FILE=str(token))
+        server = [app, '-data', db, '-addr', '127.0.0.1:0', '-ffmpeg', 'none']
+        with process(server, settings):
             wait(lambda: manage.ready(scope))
             assert not manage.ready(scope, True)
             with process(worker):
