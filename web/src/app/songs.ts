@@ -23,7 +23,7 @@ import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
 import { nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
-import { inkAttach, inkPrint, inkStop } from './ink.ts';
+import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
@@ -2226,7 +2226,7 @@ function bind() {
   new ResizeObserver(() => {
     const b = $('pages'), k = `${b.clientWidth}x${b.clientHeight}`;
     if (k === boxSz) return;
-    boxSz = k; rerender();
+    boxSz = k; refitAfterInk(b, rerender);
   }).observe($('pages'));
   $('pages').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.pnav [data-pg]');

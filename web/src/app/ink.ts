@@ -245,6 +245,23 @@ function scroller(el: HTMLElement): HTMLElement {
   return document.scrollingElement as HTMLElement;
 }
 
+// Replacing a page while it owns pointer capture detaches the stroke
+// from its coordinate system. Refit once after release, including cancel.
+const refits = new WeakSet<HTMLElement>();
+export function refitAfterInk(root: HTMLElement, fit: () => void) {
+  const page = drawing?.page;
+  if (!page || !root.contains(page) || !page.hasPointerCapture(drawing!.pid)) {
+    fit();
+    return;
+  }
+  if (refits.has(page)) return;
+  refits.add(page);
+  page.addEventListener('lostpointercapture', () => {
+    refits.delete(page);
+    if (page.isConnected) fit();
+  }, { once: true });
+}
+
 function bindPage(page: HTMLElement) {
   if (page.dataset.inkBound) return;
   page.dataset.inkBound = '1';
@@ -280,6 +297,7 @@ function bindPage(page: HTMLElement) {
   };
   page.addEventListener('pointerup', end);
   page.addEventListener('pointercancel', end);
+  page.addEventListener('lostpointercapture', end);
 }
 
 function addPoint(e: PointerEvent) {
