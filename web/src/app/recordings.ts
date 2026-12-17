@@ -1,3 +1,4 @@
+import { pitchSlot } from './pitch.ts';
 import { initJudge, loadJudge, judgeButton, judged, ratingLine, suggestions, revealButton, openJudge, JUDGE_CSS } from './judge.ts';
 import { shareCard } from './spaceshare.ts';
 import { assignSong, practiceLater } from './prepare.ts';
@@ -1052,7 +1053,7 @@ function playerHtml(r: Rec) {
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
       <span id="rNow" class="small"></span>
       <span class="sp"></span>
-      <label class="small" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">Snelheid <select id="rSpeed">${SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label>
+      <label class="small" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">Snelheid <select id="rSpeed">${SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label> ${pitchSlot()}
       ${volHtml({ id: 'rVol' })}
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>

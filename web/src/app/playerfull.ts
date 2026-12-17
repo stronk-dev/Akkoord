@@ -13,6 +13,14 @@ const narrow = matchMedia('(max-width: 980px)');
 const chapter = (r: P.PRec, i: number) => r.chapters[i]?.title || `Nummer ${i + 1}`;
 const title = (r: P.QItem) => (r.qs == null ? '' : r.chapters.find(c => c.start === r.qs)?.title) || r.name || 'Opname';
 
+// A plain append disconnects mounted iframes, even within the same document.
+// On older engines, only enter and leave full screen without a live embed.
+export const canMovePlayer = () => typeof document.body.moveBefore === 'function';
+function placePanel(host:HTMLElement,panel:HTMLElement) {
+  if(canMovePlayer())host.moveBefore(panel,null);
+  else host.append(panel);
+}
+
 export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () => void) {
   const box = document.createElement('dialog');
   box.id = 'playerFull';
@@ -41,11 +49,39 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   const get = (sel: string) => box.querySelector<HTMLElement>(sel)!;
   const main = get('.pf-main'), side = get('#pfPanel'), toggle = get('[data-panel]');
   const lane = get('.pf-lane'), next = get('.pf-next'), top = get('.pf-context');
-  main.append(panel);
+  const along=!!P.following();
+  const restore: Array<()=>void>=[];
+  // Only the controls travel to the side sheet. Keep the provider itself
+  // on the main surface, and never reconstruct a source selector or fader.
+  if(along){
+    box.classList.add('pf-along');
+    side.classList.add('np-along');
+    for(const node of [side,toggle])node.setAttribute('aria-label','Meespelen');
+    get('#pfPanel h2').textContent=get('[data-panel] span').textContent='Meespelen';
+    get('[data-fold]').setAttribute('aria-label','Terug naar afspelen');
+    for(const sel of ['#dkSources','.np-source','.np-song-tools']){
+      const node=panel.querySelector<HTMLElement>(sel)!;
+      const marker=document.createComment(sel);
+      node.before(marker);
+      side.append(node);
+      restore.push(()=>marker.replaceWith(node));
+    }
+  }
   box.append(bubble);
   document.body.append(box);
+  placePanel(main,panel);
   box.showModal();
-  let audio = P.audioEl(), art = visualizer(audio, box, P.mixBus());
+  // Provider frames and manual clocks do not have an analysable audio node.
+  let audio:HTMLAudioElement|null=null, art:ReturnType<typeof visualizer>|undefined;
+  function syncVisual(){
+    const next=along?document.querySelector<HTMLAudioElement>('#plAudio'):P.audioEl();
+    get('[data-n=visual]').hidden=!next;
+    if(next===audio)return;
+    art?.close();
+    audio=next;
+    art=audio?visualizer(audio,box,P.mixBus()):undefined;
+  }
+  syncVisual();
   let current = -1, index = -2, activeChapter = -1;
   let notes: { t: number; label: string }[] = [];
   let stopComments: (() => void) | undefined;
@@ -106,10 +142,12 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     }).join('')}` : '';
   }
   function refresh(r: P.PRec, line: Line, context: string, links: string) {
-    if (audio !== P.audioEl()) {
-      art.close();
-      audio = P.audioEl();
-      art = visualizer(audio, box, P.mixBus());
+    syncVisual();
+    if(along){
+      top.innerHTML=`<b>${context}</b><nav></nav>`;
+      moments(r,line);
+      index=-2;
+      return;
     }
     if (current !== r.id) {
       if (!loaded && r.band) reload();
@@ -145,7 +183,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     if (index === i && activeChapter === active) return;
     index = i;
     activeChapter = active;
-    drawRating();
+    if(!along)drawRating();
     const q = P.queueState(), item = q.at >= 0 ? P.queueItems()[q.at + 1] : undefined;
     const text = line.marks[i + 1] ? chapter(r, line.marks[i + 1].ch) : item ? title(item) : '';
     next.textContent = text ? `Hierna · ${text}` : '';
@@ -162,7 +200,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     if (!b) return;
     if (b.hasAttribute('data-exit')) leave();
     if (b.hasAttribute('data-panel') || b.hasAttribute('data-fold')) show(side.hidden, true);
-    if (b.dataset.n === 'visual') art.next();
+    if (b.dataset.n === 'visual') art?.next();
     if (b.dataset.item != null || b.dataset.seek != null) {
       if (P.currentLoop()) P.setLoop(null);
       if (b.dataset.item != null) P.queueTo(+b.dataset.item);
@@ -173,15 +211,17 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   const back = () => { if (narrow.matches && !side.hidden) show(false, true); else leave() };
   box.addEventListener('cancel', e => { e.preventDefault(); back() });
   return {
-    refresh, position, back, cycle: () => art.next(),
+    refresh, position, back, cycle: () => art?.next(),
     close() {
       stopComments?.();
       window.removeEventListener('judgechange', syncRatings);
       document.removeEventListener('visibilitychange', reload);
       narrow.removeEventListener('change', layout);
-      art.close();
+      art?.close();
       box.close();
-      document.body.append(panel, bubble);
+      for(const reset of restore)reset();
+      placePanel(document.body,panel);
+      document.body.append(bubble);
       box.remove();
     },
   };
@@ -191,17 +231,28 @@ export const FULL_CSS = `
 #playerFull{position:fixed;inset:0;padding:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);margin:0;width:100%;height:100dvh;max-width:none;max-height:none;overflow:hidden;border:0;background:var(--bg);color:var(--ink);--pf-pad:clamp(12px,2.4vw,48px)}
 #playerFull[open]{display:flex;flex-direction:column}
 #playerFull .pf-top{display:flex;align-items:center;gap:8px;padding:12px var(--pf-pad);border-bottom:1px solid var(--line);background:var(--bg)}
-#playerFull .pf-context{flex:1}
+#playerFull .pf-context{flex:1;min-width:0}
 #playerFull .pf-context b,#playerFull .pf-next{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #playerFull .pf-context nav{display:flex;gap:16px}
 #playerFull .pf-context a{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:13px}
 #playerFull .pf-context a:hover{color:var(--ink)}
 #playerFull .pf-top button,#pfPanel [data-fold]{min-height:44px;min-width:44px;flex-shrink:0}
 #playerFull .pf-body{display:flex;flex:1;min-height:0}
-#playerFull .pf-main{flex:1;display:flex;flex-direction:column;gap:clamp(6px,1.3vh,16px);padding:var(--pf-pad);overflow:hidden auto;overscroll-behavior:contain}
+#playerFull .pf-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(6px,1.3vh,16px);padding:var(--pf-pad);overflow:hidden auto;overscroll-behavior:contain}
 #playerFull .pf-main>*{flex-shrink:0}
 #playerFull .pf-art{display:block;flex:1 1 88px;width:100%;height:0;min-height:76px;color:var(--accent-text);border-top-color:var(--ink);border-left-color:var(--sup)}
-#playerFull.pf-static .pf-art{display:none}
+#playerFull.pf-static .pf-art,#playerFull.pf-along:has([data-n=visual][hidden]) .pf-art{display:none}
+#playerFull.pf-along .pf-main{justify-content:safe center}
+#playerFull.pf-along #pfPanel{flex-shrink:0}
+#playerFull.pf-along #pfPanel .np-source{margin:8px 0 16px}
+#playerFull.pf-along #pfPanel .dk-tr{justify-content:start}
+#playerFull.pf-along #pfPanel .dk-picks,#playerFull.pf-along #pfPanel .dk-stem{background:var(--bg)}
+#playerFull.pf-along #pfPanel .dk-picks button{white-space:normal;height:auto}
+#playerFull.pf-along #pfPanel button{min-height:44px}
+#playerFull.pf-along #dkMedia{min-width:0}
+#playerFull.pf-along #dkMedia .pl-yt{width:min(100%,65vh)}
+#playerFull.pf-along #dkMus .vc-s{display:flex}
+#playerFull.pf-along .pf-body{min-width:0}
 #playerFull #recNow{display:contents;animation:none}
 #playerFull #recNow .np-grab,#playerFull #recNow .np-marks,#playerFull #recNow .np-h button,#playerFull #recNow .np-ctx,#playerFull #recNow .np-links,#playerFull #recNow .np-help{display:none}
 #playerFull #recNow .np-wave{margin:0;height:clamp(52px,10vh,140px);touch-action:none;order:3}
@@ -254,6 +305,9 @@ export const FULL_CSS = `
   #playerFull .pf-context nav{grid-row:2;grid-column:1/2;gap:4px 10px;flex-wrap:wrap}
   #playerFull .pf-context a{min-height:28px}
   #playerFull .pf-top [data-panel] span{display:none}
+  #playerFull.pf-along .pf-top [data-panel] span{display:inline}
+  #playerFull.pf-along .pf-top [data-panel] .ic{display:none}
+  #playerFull.pf-along .pf-context nav:empty{display:none}
   #playerFull .pf-top [data-n=visual]{grid-row:2;grid-column:2/4;justify-self:end;min-height:36px}
   #playerFull .pf-context nav a{font-size:12px}
   #playerFull .pf-hint{font-size:11px}

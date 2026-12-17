@@ -25,7 +25,10 @@ import { drawPeaks, levelsOf, onPeaks } from './recpeaks.ts';
 import { nightKey } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
-import { fullscreen, FULL_CSS } from './playerfull.ts';
+import { pitchSlot } from './pitch.ts';
+import { RATES } from '../music/stems.ts';
+import { PRESETS } from '../music/parts.ts';
+import { fullscreen, FULL_CSS, canMovePlayer } from './playerfull.ts';
 
 const clock = P.clock;
 const SPEEDS = [0.75, 1, 1.25];
@@ -116,37 +119,121 @@ function timelineBar(chapter: boolean, r?: P.PRec, l?: Line) {
     </div>`;
 }
 
-/** Keep the iframe, pickers and mixer mounted while redrawing the shared
- * player. Detaching an iframe to redraw the panel throws away playback. */
-export function mountAlong(panel: HTMLElement, folded: boolean) {
-  panel.querySelector('[data-timeline]')!.outerHTML = timelineBar(false);
-  panel.querySelector('[data-transport]')!.outerHTML = transport('sectie', true);
-  el.replaceChildren(panel);
-  el.classList.add('np-along');
-  el.classList.remove('np-preview');
-  open = !folded;
-  wave = panel.querySelector('.np-wave')!;
+/** Both modes use the same direct children of #recNow. Recording state
+ * changes can rebuild them. A song session keeps them mounted until close
+ * because recreating a provider iframe would restart the performance. */
+type Panel = {
+  context:string; title:string; pills?:string; overview?:string; time:string;
+  unit:string; options:string; extra?:string; song?:boolean; chapter?:boolean;
+  recording?:P.PRec; line?:Line;
+};
+function markup(p:Panel) {
+  return `<div class="np-grab" aria-hidden="true"></div>
+    <header class="np-h">
+      <div class="np-t">${p.context}<b class="np-title">${esc(p.title)}</b>${p.pills?`<span class="np-pills">${p.pills}</span>`:''}</div>
+      <button class="sm" data-n="full" aria-keyshortcuts="F" data-tip="Vergroten (F)">Vergroten</button>
+      ${p.song?'':`<button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>`}
+      <button class="sm" ${p.song?'id="dkMin"':''} data-n="collapse" aria-label="Nu speelt kleiner maken" data-tip="Kleiner (Esc)">${icon('down')}</button>
+      <button class="sm" data-n="close" data-a="close" aria-label="Stoppen en sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
+    </header>
+    ${p.overview||''}
+    ${timelineBar(!!p.chapter,p.recording,p.line)}
+    <div class="np-time">${p.time}</div>
+    ${transport(p.unit,p.song)}
+    <div class="np-opts" ${p.song?'id="dkOpts"':''}>${p.options}</div>
+    ${p.extra||''}`;
+}
+function attachTimeline() {
+  wave = el.querySelector('.np-wave')!;
   cv = wave.querySelector('canvas')!;
   sizeWatch.disconnect(); sizeWatch.observe(wave);
   bindWave();
-  el.scrollTop = 0;
-  resetTaps(); contextKey = ''; waveKey = '';
+  waveKey = '';
+}
+
+let actions:AbortController|undefined;
+export function mountAlong(folded:boolean) {
+  el.classList.add('np-along');
+  el.classList.remove('np-preview');
+  el.classList.toggle('np-folded',folded);
+  open=!folded;
+  el.innerHTML=markup({
+    song:true, title:'Meespelen', unit:'sectie',
+    context:`<button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="Geluidsbron kiezen"><span class="np-ctx"></span>${icon('down')}</button>`,
+    overview:`<div class="np-source">
+        <div id="dkSrc" class="dk-src" role="group" aria-label="Geluidsbron"></div>
+        <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
+        <div id="dkTakeInfo" class="small" hidden></div>
+        <div class="dk-row np-timing">
+          <span id="dkTiming" class="small" hidden></span>
+          <button class="sm" data-a="align" id="dkAlign" hidden>Timing…</button>
+          <button class="sm" data-a="copyTiming" id="dkCopyTiming" hidden>Begin vanaf…</button>
+          <button class="sm" id="dkOrig" data-a="orig" data-tip="Naar de originele opname" hidden>${icon('flag')} Origineel als klok</button>
+        </div>
+      </div>
+      <div id="dkMedia" class="dk-media"></div>
+      <div id="dkNote" class="dk-note small" role="status" hidden></div>
+      <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door. Druk hier en in de speler tegelijk op afspelen.</div>`,
+    time:'<span id="dkTime" class="dk-time"></span><b id="dkSec" class="dk-sec">·</b><button class="sm" id="dkMore" data-n="more" aria-controls="dkOpts dkTools" aria-expanded="false">Meer</button>',
+    options:`<div id="dkPrac" class="dk-row" hidden>
+        <button class="sm" id="dkLoop" data-a="loop"></button>
+        <select id="dkRate" aria-label="Snelheid van de opname" data-tip="Afspeelsnelheid">${RATES.map(r => `<option value="${r}">${r === 1 ? 'Normaal tempo' : Math.round(r * 100) + '%'}</option>`).join('')}</select>
+        ${pitchSlot()}
+      </div>
+      <button class="sm" id="dkSing" data-a="sing" data-tip="De tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
+      <span id="dkMus"></span>`,
+    extra:`<div id="dkTools" class="np-song-tools">
+      <div class="dk-row dk-tr">
+        <button class="sm" id="dkCount" data-a="count" data-tip="Eén maat aftellen voor het begint">Aftellen</button>
+        <span class="dk-grp" data-tip="Tempo en maatsoort"><button class="sm" data-a="slower" aria-label="Langzamer">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="Sneller">+</button><button class="sm" data-a="tap" data-tip="Tik een paar keer mee in de maat">Tik</button></span>
+        <span class="dk-klik"><span class="vc-l" aria-hidden="true">Klik</span><input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik (de metronoom en het aftellen)"></span>
+      </div>
+      <label id="dkPartLabel" hidden>Partijen <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
+      <div class="dk-row dk-mix" id="dkMix" hidden></div>
+    </div>`,
+  });
+  attachTimeline();
+  el.scrollTop=0;
+  resetTaps(); contextKey=''; abA=null;
+  return el;
+}
+
+/** Full screen puts the existing song tools in its side panel. Delegate to
+ * the same handlers in both places, only for this playback session. */
+export function listenAlong(run:(e:MouseEvent)=>void) {
+  actions?.abort();
+  actions=new AbortController();
+  document.addEventListener('click',e=>{
+    const t=e.target as HTMLElement;
+    if(!t.closest('#recNow.np-along,#playerFull.pf-along #pfPanel'))return;
+    if(full&&(t.closest('[data-a=align],[data-a=copyTiming],[data-a=sing],[data-src=addlink]')||
+      (!canMovePlayer()&&t.closest('[data-src^=m]:not([data-src=metro])'))))toggleFull();
+    run(e);
+  },{signal:actions.signal});
+}
+export function unmountAlong() {
+  actions?.abort(); actions=undefined;
+  closeFull();
+  resetTaps(); sizeWatch.disconnect();
+  el.replaceChildren();
+  el.hidden=true;
+  document.body.classList.remove('np-open');
+  delete el.dataset.choice;
+  el.inert=false;
+  el.classList.remove('np-along','np-folded','np-more','dk-emb');
 }
 
 function drawAlong(r: P.PRec) {
-  const panel = $('dock');
   const collapsed = !open;
-  panel.classList.toggle('dk-min', collapsed);
   el.inert = collapsed;
-  el.hidden = collapsed && !panel.querySelector('iframe');
+  el.hidden = collapsed && !el.querySelector('iframe');
   el.classList.toggle('np-folded', collapsed);
   document.body.classList.toggle('np-open', open);
   syncMiniBtn();
   const finite = P.duration() > 0;
   wave.hidden = !finite;
-  const audio = !!document.getElementById('plAudio');
-  el.querySelector<HTMLButtonElement>('[data-n=full]')!.hidden = !audio;
-  if (!audio || !open) closeFull();
+  el.querySelector<HTMLButtonElement>('[data-n=full]')!.hidden = !canMovePlayer() && !!el.querySelector('iframe');
+  if (!open) closeFull();
   if (!open) return;
   const l = P.line(), marks = wave.querySelector('.np-marks')!;
   // Estimated section spans may change with a tap-tempo or text edit.
@@ -155,7 +242,8 @@ function drawAlong(r: P.PRec) {
     return `<span class="np-mk" style="left:${m.v / l.length * 100}%;width:${(end-m.v)/l.length*100}%" data-ch="${m.ch}"><b>${esc(m.title)}</b></span>`;
   }).join('');
   waveKey = '';
-  full?.refresh(r, l, 'Meespelen · ' + esc(P.following()!.source()), '');
+  const source=P.following()!.source();
+  full?.refresh(r,l,source==='Meespelen'?source:'Meespelen · '+esc(source),'');
   drawWave(); tick();
 }
 
@@ -182,38 +270,27 @@ function draw() {
   // A redraw keeps the keyboard focus on the same control.
   const f = document.activeElement as HTMLElement | null;
   const fk = f && el.contains(f) ? (f.classList.contains('np-wave') ? '.np-wave' : f.dataset.n ? `[data-n="${f.dataset.n}"]${f.dataset.i ? `[data-i="${f.dataset.i}"]` : ''}${f.dataset.v ? `[data-v="${f.dataset.v}"]` : ''}` : '') : '';
-  el.innerHTML = `<div class="np-grab" aria-hidden="true"></div>
-    <header class="np-h">
-      <div class="np-t"><span class="np-ctx">${d.ctx}</span><b class="np-title">${esc(d.title)}</b>${r.pills ? `<span class="np-pills">${r.pills}</span>` : ''}</div>
-      <button class="sm" data-n="full" aria-keyshortcuts="F" data-tip="Vergroten (F)">Vergroten</button>
-      <button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>
-      <button class="sm" data-n="collapse" aria-label="Nu speelt kleiner maken" data-tip="Kleiner (Esc)">${icon('down')}</button>
-    </header>
-    ${ov ? `<div class="np-ov" role="group" aria-label="Hoofdstukken van ${esc(recName(r))}">${r.chapters.map((c, i) => {
+  el.innerHTML=markup({
+    context:`<span class="np-ctx">${d.ctx}</span>`, title:d.title, pills:r.pills,
+    unit, chapter:kind==='chapter', recording:r, line:l,
+    overview:ov ? `<div class="np-ov" role="group" aria-label="Hoofdstukken van ${esc(recName(r))}">${r.chapters.map((c, i) => {
       const D = P.duration(), a = (c.start / D) * 100, w = Math.max(0.8, ((c.end - c.start) / D) * 100), cur = i === P.boundChapter();
       return `<button class="np-ovc${cur ? ' on' : ''}" data-n="ch" data-i="${i}" style="left:${a}%;width:${w}%" aria-label="Hoofdstuk ${i + 1}: ${esc(chTitle(r, i))}"${cur ? ' aria-current="true"' : ''} data-tip="${i + 1}. ${esc(chTitle(r, i))}"></button>`;
-    }).join('')}<i class="np-ovh"></i></div>` : ''}
-    ${timelineBar(kind === 'chapter', r, l)}
-    <div class="np-time"><span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? '<span class="pf-hint">Sleep om te herhalen</span>' : ''}<span class="np-rem"></span></div>
-    ${transport(unit)}
-    <div class="np-opts">
-      <span class="np-speed" role="group" aria-label="Snelheid">${speeds.map(v => `<button class="sm" data-n="speed" data-v="${v}" aria-pressed="${v === sp}" data-tip="Snelheid ${String(v).replace('.', ',')}× (de toonhoogte blijft gelijk)">${String(v).replace('.', ',')}×</button>`).join('')}</span>
+    }).join('')}<i class="np-ovh"></i></div>` : '',
+    time:`<span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? '<span class="pf-hint">Sleep om te herhalen</span>' : ''}<span class="np-rem"></span>`,
+    options:`<span class="np-speed" role="group" aria-label="Snelheid">${speeds.map(v => `<button class="sm" data-n="speed" data-v="${v}" aria-pressed="${v === sp}" data-tip="Snelheid ${String(v).replace('.', ',')}× (de toonhoogte blijft gelijk)">${String(v).replace('.', ',')}×</button>`).join('')}</span>
+      ${pitchSlot()}
       <span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="Herhalen uitzetten">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} uit</button>`
         : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? 'Herhalen: zet A op deze plek, daarna B' : 'Zet B: herhaal van A tot hier'}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="A wissen">${icon('x')}</button>` : ''}`}</span>
       ${full ? '' : partsSlot(r.id, 'npParts')}
       ${volHtml({ id: 'npVol', kind: full ? 'inline' : 'auto' })}
-      ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}
-    </div>
-    ${d.links ? `<nav class="np-links small" aria-label="Naar">${d.links}</nav>` : ''}
-    ${help ? `<dl class="np-help small">${NP_KEYS.map(([k, t]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd>`).join('')}</dl>` : ''}`;
-  wave = el.querySelector('.np-wave')!;
+      ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}`,
+    extra:`${d.links ? `<nav class="np-links small" aria-label="Naar">${d.links}</nav>` : ''}
+    ${help ? `<dl class="np-help small">${NP_KEYS.map(([k, t]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd>`).join('')}</dl>` : ''}`,
+  });
+  attachTimeline();
   if (fk) el.querySelector<HTMLElement>(fk)?.focus({ preventScroll: true });
-  cv = wave.querySelector('canvas')!;
-  sizeWatch.disconnect();
-  sizeWatch.observe(wave);
   full?.refresh(r, l, d.ctx, d.links);
-  bindWave();
-  waveKey = '';
   drawWave();
   tick();
   syncMiniBtn();
@@ -404,7 +481,7 @@ function closeFull() {
   drag = null;
 }
 function toggleFull() {
-  if (!wanted() || P.following() && !document.getElementById('plAudio')) return;
+  if (!wanted() || (!full && !canMovePlayer() && el.querySelector('iframe'))) return;
   if (full) {
     closeFull(); draw();
     el.querySelector<HTMLElement>('[data-n=full]')?.focus({ preventScroll: true });
@@ -430,8 +507,16 @@ export function collapse() {
 function act(n: string, b: HTMLElement) {
   const l = P.line();
   switch (n) {
+    case 'close': P.closePlayer(); return;
     case 'collapse': collapse(); return;
     case 'full': toggleFull(); return;
+    case 'more': {
+      const shown = el.classList.toggle('np-more');
+      b.setAttribute('aria-expanded', String(shown));
+      b.textContent = shown ? 'Minder' : 'Meer';
+      el.scrollTop = 0;
+      return;
+    }
     case 'keys': help = !help; draw(); return;
     case 'play': P.toggle(); break;
     case 'b5': P.skipBy(-5); break;
@@ -489,19 +574,87 @@ function globalKey(e: KeyboardEvent) {
 
 const CSS = `
 #recNow{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:calc(var(--safe-h) - 84px);overflow:hidden auto;scrollbar-gutter:stable;overscroll-behavior:contain;
-  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;gap:10px;animation:npIn .16s ease-out}
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;animation:npIn .16s ease-out}
 @keyframes npIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 body.np-open #recMini{display:none!important}
+body.has-recmini:not(.np-open) #toast{bottom:calc(var(--safe-end) + 22px + var(--mini-h,80px))}
+body.np-open #toast{bottom:min(calc(var(--safe-end) + 22px + var(--panel-h,0px)),calc(var(--safe-h) - 80px))}
+@media(max-width:700px){
+  body.has-recmini:not(.np-open) #toast{bottom:calc(var(--safe-end) + 80px + var(--mini-h,80px))}
+  body.np-open #toast{bottom:min(calc(10px + var(--panel-h,0px)),calc(var(--safe-h) - 80px))}
+}
 /* Keep the selected iframe mounted when Meespelen is folded. */
 body>#recNow.np-folded{left:-10000px;right:auto;pointer-events:none;opacity:0;animation:none}
 body>#recNow.np-along .np-wave{height:28px}
-body>#recNow.np-along .np-h{align-items:center}
-#dock .np-mk{container-type:inline-size}
-@container (max-width:32px){#dock .np-mk b{display:none}}
-#playerFull #dock{display:contents}
-#playerFull #dock :is(#dkSrc,.dk-tools){display:none}
-#playerFull #dock :is(.dk-prac,.dk-tr){order:9;justify-content:center}
-#playerFull #dock #dkMix{order:10}
+#recNow.np-along .np-mk{container-type:inline-size}
+@container (max-width:32px){#recNow.np-along .np-mk b{display:none}}
+body>#recNow .np-h{position:sticky;top:-10px;padding-block:4px;align-items:center;background:var(--bg);z-index:2}
+body>#recNow .np-h button{min-width:40px;min-height:40px}
+body>#recNow #dkSources,#playerFull #dkSources{display:flex;align-items:center;justify-content:start;min-width:0;max-width:100%;min-height:28px;padding:0;gap:4px;background:none;border:0}
+#playerFull #dkSources .np-ctx{font-weight:600;color:var(--accent-text);white-space:normal;overflow-wrap:anywhere;text-align:left}
+.np-source,.np-song-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:13.5px}
+.np-timing:not(:has(>:not([hidden]))),.np-source:not(:has(>:not([hidden],.np-timing),.np-timing>:not([hidden]))){display:none!important}
+#recNow.np-along .np-opts{gap:6px;min-width:0}
+#recNow.np-along .np-opts button{min-height:40px}
+#recNow.np-along #dkPrac:not([hidden]){display:contents}
+body>#recNow #dkMus{margin-left:auto}
+#recNow .np-time .dk-time{flex-shrink:0}
+body>#recNow.np-along .np-time{justify-content:space-between}
+#dkMore{display:none}
+@media(max-width:700px){
+  body>#recNow.np-along{gap:6px;max-height:min(78dvh,calc(var(--safe-h) - 80px))}
+  body>#recNow.np-along #dkMore{display:inline-flex;min-height:44px;flex-shrink:0;align-items:center}
+  body>#recNow.np-along .dk-sec{flex:1;text-align:center}
+  body>#recNow.np-along:not(.np-more) :is(.np-opts,.np-song-tools,.np-timing,#dkTakeInfo){display:none}
+  body>#recNow.np-along:not(.np-more) .np-source:has(#dkSrc[hidden]){display:none}
+  body>#recNow.np-along:not(.np-more) .np-ctl :is([data-n=b15],[data-n=f15]){display:none}
+}
+#recNow.np-along #dkMedia{min-width:0}
+#recNow.np-along .dk-tr{gap:8px}
+@media(max-width:700px){
+  body>#recNow .np-h{top:-4px}
+  body>#recNow .np-h button,body>#recNow .np-opts button{min-height:44px}
+  body>#recNow #dkSources{min-height:32px}
+}
+#dkSources .ic{width:16px;height:16px;flex:none;color:var(--accent-text)}
+#dkSources[aria-expanded=true] .ic{transform:rotate(180deg)}
+.np-along .dk-row,.np-along .dk-src{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.np-along .dk-row button,.np-along .dk-src :is(button,a),.np-along #dkRate{min-height:36px}
+.np-along .dk-src [aria-pressed=true],.np-along .dk-row button[aria-pressed=true]:not([data-lvb]){background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.np-along .dk-picks{display:flex;flex-wrap:wrap;gap:6px;min-width:0;width:100%;padding:8px;background:var(--card);border-radius:10px}
+.np-along .dk-picks button{flex:1 1 auto;white-space:normal;height:auto}
+.np-along #dkTake,.np-along #dkTakePart{min-width:0;max-width:100%;min-height:44px;padding:4px 8px;text-overflow:ellipsis}
+.np-along #dkTake{width:100%}
+.np-along #dkTakeInfo{overflow-wrap:anywhere;line-height:1.35}
+.np-along #dkPartLabel{display:flex;gap:6px;align-items:center;min-width:0;max-width:100%}
+.np-along .dk-media:empty{display:none}
+.np-along .dk-media iframe{display:block;margin:auto;border:0;border-radius:10px}
+.np-along .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}
+.np-along .dk-media>iframe:not(.pl-yt){width:100%;height:80px}
+.np-along .np-time{justify-content:space-between;align-items:center}
+.np-along .dk-time{font-variant-numeric:tabular-nums}
+.np-along .dk-sec{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-text)}
+.np-along .dk-grp,.np-along .dk-klik{display:inline-flex;align-items:center;gap:4px}
+.np-along .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
+.np-along .dk-grp button{min-width:36px;padding:0 6px}
+.np-along .dk-tr{border-top:1px solid var(--line);padding-top:10px;justify-content:space-between}
+.np-along .dk-klik .vc-l{font-size:13px;color:var(--mut)}
+.np-along #dkVol{width:80px;min-height:0;padding:0}
+.np-along input[type=range]{accent-color:var(--ink)}
+.np-along .vc .vc-s{width:96px}
+.np-along #dkRate{padding:3px 6px;width:auto}
+.np-along .dk-mix{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:6px}
+.np-along .dk-mixt{display:inline-flex;gap:4px;align-items:center;grid-column:1/-1}
+.np-along .dk-stem{display:flex;gap:4px;align-items:center;padding:4px 8px;border-radius:8px;background:var(--card)}
+.np-along .dk-stem b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.np-along .dk-stem.off b{opacity:.55;text-decoration:line-through}
+.np-along .dk-stem input[type=range]{width:30%;min-height:0;padding:0}
+.np-along .dk-stem button{min-width:36px;padding-inline:4px}
+@media(max-width:700px){
+  .np-along .dk-row button,.np-along .dk-src :is(button,a),.np-along #dkRate{min-height:44px}
+}
+.np-along .dk-fail,.np-along .dk-note{display:flex;gap:6px;align-items:flex-start;padding:6px 8px;border-radius:10px;background:var(--card);line-height:1.35}.np-along .dk-note[hidden]{display:none}
+.np-along .dk-fail .ic,.np-along .dk-note .ic{flex:none;color:var(--acc)}.np-along .dk-fail a,.np-along .dk-note a{white-space:nowrap;font-weight:600}
 body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65;bottom:calc(var(--safe-end) + 64px);max-height:calc(var(--safe-h) - 80px)}
 
 
@@ -600,6 +753,23 @@ export function initNowPlaying() {
   });
   // The mini player: its chevron expands; on a phone the whole bar does (the panel has the links).
   const mini = $('recMini');
+  // Reserve the actual height of the visible player, including a wrapped
+  // queue title or source. Hidden controls in the full-screen dialog and
+  // off-screen frames in compact mode never contribute to the stack.
+  const stack = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      $('toast').style.setProperty(target === mini ? '--mini-h' : '--panel-h', (target as HTMLElement).offsetHeight + 'px');
+    }
+  });
+  stack.observe(mini); stack.observe(el);
+  // Leaving the sheet should free the next view without stopping playback.
+  const songs = $('vSongs');
+  let reading = songs.matches('.active.has-song');
+  new MutationObserver(() => {
+    const next = songs.matches('.active.has-song');
+    if (reading && !next && open && P.following() && $('stage').hidden) collapse();
+    reading = next;
+  }).observe(songs, { attributes: true, attributeFilter: ['class'] });
   mini.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-m=expand]') || (phone.matches && t.closest('.rmt') && !t.closest('.tpill'))) { e.preventDefault(); e.stopPropagation(); expand() }
@@ -610,7 +780,7 @@ export function initNowPlaying() {
     if (!P.playing()) { open = false; help = false; abA = null }
     if (!P.following() && (open && shown) === el.hidden) draw(); else tick();
   });
-  P.onPlayer(ev => { if (ev === 'state') { if (open) draw(); else tick() } else { tick(); if (open) drawWave() } });
+  P.onPlayer(ev => { if (ev === 'state') { if (open || P.following()) draw(); else tick() } else { tick(); if (open) drawWave() } });
   onPeaks(() => { waveKey = ''; drawWave() });
   addEventListener('resize', () => { waveKey = ''; drawWave() });
   addEventListener('keydown', globalKey);
