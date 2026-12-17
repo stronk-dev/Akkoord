@@ -267,7 +267,7 @@ internal/store/recchanges.go    recchanges datarights judge
 internal/server/recchanges.go   recchanges
 web/src/app/recordings.ts       recchanges judge partijen
 web/src/app/recstudio.ts        recchanges partijen
-web/src/app/recplayer.ts        recchanges judge partijen
+web/src/app/recplayer.ts        recchanges judge partijen followset
 web/src/app/recpeaks.ts         recchanges
 web/src/music/timeline.ts       recchanges
 internal/server/recordings.go   recchanges judge partijen

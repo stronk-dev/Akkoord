@@ -1587,6 +1587,8 @@ export function positionSheet(p:{page:number;section:number}){
   if(box.querySelector('.pnav')){
     const i=el?[...box.children].indexOf(el.closest('.pw')!):p.page;
     if(i>=0 && prevPage!==i){prevPage=i;render()}
+  }else if(p.page===0 && p.section<=0){
+    box.scrollTop=box.scrollLeft=0;
   }else if(el){
     const r=el.getBoundingClientRect(), parent=box.getBoundingClientRect();
     box.scrollTop+=r.top-parent.top-12;
@@ -1607,7 +1609,8 @@ function jumpToCue(p:{index:number;page:number;section:number}) {
     autoStop();
     if (queue && qi!==p.index) stageSong(p.index-qi);
     if (queue?.[qi].kind==='break') return;
-    if (p.section>=0 && $('stage').querySelector(`[data-seq="${p.section}"]`)) stageFollow(p.section);
+    if (scrolling && p.page===0 && p.section<=0) $('stage').scrollTop=0;
+    else if (p.section>=0 && $('stage').querySelector(`[data-seq="${p.section}"]`)) stageFollow(p.section);
     else if (!scrolling) turnTo(p.page);
   } finally {remoteTurn=false}
 }

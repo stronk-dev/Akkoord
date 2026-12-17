@@ -243,13 +243,20 @@ export function recordingPoint(id?:number){
   if(cur?.visibility==='band' && !editing && cur.id===id)return selectedTime;
 }
 function selectedAt(t:number){
-  if(!cur||editing||cur.visibility!=='band'||!Number.isFinite(t))return;
+  if(!cur||editing||cur.visibility!=='band'||!Number.isFinite(t)||!cur.duration)return;
   selectedTime=Math.min(cur.duration,Math.max(0,Math.round(t*10)/10));
   emit('destination');
+}
+export function clearRecordingPoint(){
+  const cue=document.getElementById('rSamen');
+  if(cue)cue.hidden=true;
+  document.querySelectorAll('#rChaps .band-cue').forEach(el=>el.classList.remove('band-cue'));
 }
 export function showRecordingPoint(id:number,t:number){
   if(cur?.id!==id||!active()||editing||cur.visibility!=='band')return;
   if(!mine()){idleT=t;tickUI()}
+  const cue=document.getElementById('rSamen');
+  if(cue){cue.hidden=t<=0;cue.textContent='Samen · '+clock(t)}
   const i=chapterAt(t,cur.chapters);
   for(const row of document.querySelectorAll<HTMLElement>('#rChaps > li[data-i]')){
     const current=Number(row.dataset.i)===i;
@@ -257,7 +264,7 @@ export function showRecordingPoint(id:number,t:number){
     if(current)row.scrollIntoView({block:'nearest'});
   }
 }
-function seek(t: number) { if (!ensure()) return; P.seek(t); selectedAt(t); tickUI() }
+function seek(t: number) { if (!ensure()) return; P.seek(t); tickUI() }
 function toggle() { if (ensure()) P.toggle() }
 
 // ---------- data ----------
@@ -1076,7 +1083,7 @@ function playerHtml(r: Rec) {
     <div class="rtrans" data-lv-scope>
       ${transport(r.chapters.length > 1 ? 'hoofdstuk' : '', playingHere, 'inline')}
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
-      <span id="rNow" class="small"></span>
+      <span id="rSamen" class="small" hidden></span><span id="rNow" class="small"></span>
       <span class="sp"></span>
       ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)}
       ${volHtml({ id: 'rVol' })}
@@ -1440,8 +1447,7 @@ function repeatLabel(loop: ReturnType<typeof P.currentLoop>) {
 }
 function stepCh(dir: 1 | -1) {
   if (!cur || !ensure()) return;
-  if(P.step(dir))selectedAt(now());
-  else if(dir>0)toast('Dit is het laatste hoofdstuk.');
+  if(!P.step(dir) && dir>0)toast('Dit is het laatste hoofdstuk.');
 }
 /** Time, chapter and playhead (the player's clock, or the idle position). */
 function tickUI() {
@@ -2654,6 +2660,7 @@ export function initRecordings() {
   P.initPlayer();
   P.onPlayer(e => {
     if (!active()) return;
+    if (mine() && e==='cue') selectedAt(P.pos());
     if (mine()) tickUI();
     if (e !== 'state') return;
     if (nightCur) drawNightParts();
