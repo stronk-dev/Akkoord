@@ -490,16 +490,16 @@ try {
   await B.click('#rCms [data-a=cmcancel]');
   // Member feedback (16 Dec): the "Alleen op tijd" filter belongs to one recording. It shows only with both kinds of
   // comments and is off again on the next recording, even after it was switched on here.
-  const postCm = (rec, body) => B.ev(`return (await fetch('/api/recordings/${rec}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})})).status`);
+  const postCm = async body => { await B.click('#rCms [data-a=cmgeneral]'); await B.until(`return document.querySelector('#rCms > .rcf textarea')`); await B.ev(`const t=document.querySelector('#rCms > .rcf textarea');t.value=${JSON.stringify(body)};document.querySelector('#rCms > .rcf [type=submit]').click()`); };
   check(await B.ev(`return !document.querySelector('#rCms [data-a=cmtimed]')`), 'only timed comments: no "Alleen op tijd" filter');
-  await postCm(id, { body: 'Over de hele opname' });
+  await postCm('Over de hele opname');
   check(await B.until(`return document.querySelector('#rCms [data-a=cmtimed]')`), 'timed and general comments: the filter appears');
   await B.click('#rCms [data-a=cmtimed]');
   check(await B.until(`return document.querySelector('#rCms [data-a=cmtimed]').getAttribute('aria-pressed')==='true' && !document.querySelector('#rCms .rcms').textContent.includes('Over de hele opname')`), 'the filter hides the general comment');
   const goRec = async rec => { await B.ev(`const a=document.createElement('a');a.href=location.pathname.replace(/\/opnames\/\d+.*/, '/opnames/${rec}');document.body.append(a);a.click();a.remove()`); await B.until(`return location.pathname.endsWith('/opnames/${rec}') && document.querySelector('#rCms .rcms')`); };
   await goRec(take.id);
   check(await B.until(`return document.querySelector('#rCms .rcms').textContent.includes('Mooie overgang') && !document.querySelector('#rCms [data-a=cmtimed]')`), 'another recording with only timed comments: no filter and nothing hidden', await B.ev(`return document.querySelector('#rCms')?.textContent`));
-  await postCm(take.id, { body: 'Algemeen over de take' });
+  await postCm('Algemeen over de take');
   check(await B.until(`const b=document.querySelector('#rCms [data-a=cmtimed]');return b && b.getAttribute('aria-pressed')==='false' && document.querySelector('#rCms .rcms').textContent.includes('Algemeen over de take')`), 'the filter starts off on the next recording');
   await goRec(id);
   await B.until(`return document.querySelector('#rCl .rcm')`);
