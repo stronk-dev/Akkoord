@@ -2807,8 +2807,8 @@ export function initRecordings() {
       const r = await api<Rec>('GET', e.path.replace(/\/share$/, ''), undefined, true);
       if (r.ok && r.j.visibility === 'band') {
         // One toast per sessie: the first take of a batch announces it; the rest arrive quietly.
-        if (r.j.batch) { if (!toasted.has(r.j.batch)) { toasted.add(r.j.batch); toast(`${e.by || 'Iemand'} publiceerde takes voor de band (${fmtDay(r.j.day)}).`, 7000, 'nod') } }
-        else toast(`${e.by || 'Iemand'} deelde een opname met de band: ${takeLine(nameOf(r.j))}.`, 7000, 'nod');
+        if (r.j.batch) { if (!toasted.has(r.j.batch)) { toasted.add(r.j.batch); toast(`${e.by || 'Iemand'} publiceerde takes voor de band (${fmtDay(r.j.day)}).`, 7000, 'nod', true) } }
+        else toast(`${e.by || 'Iemand'} deelde een opname met de band: ${takeLine(nameOf(r.j))}.`, 7000, 'nod', true);
       }
       refreshRecBadge();
     }

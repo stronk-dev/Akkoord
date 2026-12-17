@@ -282,9 +282,11 @@ export const emit = (e: Ev) => { for (const f of subs[e] || []) f() };
 // ---------- toast ----------
 let toastT = 0;
 /** Short status message. mood: 'nod' for good news from/for the band, 'shake' for problems. */
-export function toast(t: string, ms = 5000, mood?: Mood) {
+export function toast(t: string, ms = 5000, mood?: Mood, background=false) {
+  if(background && !$('stage').hidden)return;
   if (mood) setTimeout(() => mascot(mood), 30);
   const el = $('toast');
+  el.classList.toggle('background-news',background);
   el.classList.remove('act'); el.onmouseenter = el.onmouseleave = null;
   el.textContent = t; el.hidden = !t;
   clearTimeout(toastT);
@@ -310,7 +312,7 @@ export function actToast(label: string, acts: { label: string; icon?: string; ru
     b.onclick = () => { clearTimeout(toastT); el.hidden = true; el.classList.remove('act'); void a.run() };
     return b;
   });
-  el.replaceChildren(span, ...btns); el.classList.add('act'); el.hidden = false;
+  el.replaceChildren(span, ...btns); el.classList.remove('background-news'); el.classList.add('act'); el.hidden = false;
   const arm = () => { clearTimeout(toastT); toastT = window.setTimeout(() => { el.hidden = true }, ms) };
   el.onmouseenter = () => clearTimeout(toastT); el.onmouseleave = arm;
   arm();

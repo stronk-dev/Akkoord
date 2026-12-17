@@ -1002,18 +1002,23 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageSrc .ss-name b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:13px}#stageSrc .ss-t{font-variant-numeric:tabular-nums;font-size:12px;color:#6b645c}#stageSrc .ss-t:empty{display:none}
 #stageSrc[hidden]{display:none!important}
 #stageMore{display:none}
+body:has(#stage:not([hidden])) #toast.background-news{display:none}
 @media(max-width:1220px){
-  #stageNav:has(#stageSrc:not([hidden])){background:#fff;border-radius:12px;align-items:flex-end}
-  #stageNav:has(#stageSrc:not([hidden])) #stageMore{display:flex;align-items:center;justify-content:center;min-width:40px;flex:none}
-  #stageNav:has(#stageSrc:not([hidden])) #stageTools{flex-wrap:wrap;justify-content:flex-end;overflow:hidden auto;max-height:calc(var(--safe-h) - 24px)}
-  #stageNav:has(#stageSrc:not([hidden])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc,#stageP,#stageDots,.grp:has(#stageT),#stageLay){display:none}
+  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])){background:#fff;border-radius:12px;align-items:flex-end}
+  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])) #stageMore{display:flex;align-items:center;justify-content:center;min-width:40px;flex:none}
+  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])) #stageTools{flex-wrap:wrap;justify-content:flex-end;overflow:hidden auto;max-height:calc(var(--safe-h) - 24px)}
+  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc,#stageP,#stageDots,.grp:has(#stageT),#stageLay){display:none}
   #stageNav #stageMore[aria-expanded=true]{background:#141210;color:#fff}
 }
 @media(max-width:760px){
   #stageNav:has(#stageSrc:not([hidden])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc){display:none}
   #stageNav:has(#stageSrc:not([hidden])) button{min-height:40px}
   #stageNav #stagePlayAlong{min-width:40px}
-  #stageSrc{max-width:calc(var(--safe-w) - 152px)}
+  #stageNav:has(#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])) button{min-height:40px}
+  #stageNav:has(#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])):has(#stageMore[aria-expanded=false]) #stageTools>:is(#stageDots,#stageLay){display:none}
+  #stageTools{min-width:0}
+  #stageSrc{max-width:min(calc(var(--safe-w) - 152px),calc(100% - 44px))}
+  #stageNav .grp:has(#stagePlay){max-width:100%;flex-wrap:wrap;justify-content:center}
 }
 #sing{position:fixed;inset:0;z-index:80;background:#0d0c0b;color:#f4efe9;display:grid;grid-template-rows:auto auto minmax(0,1fr);padding:calc(10px + var(--safe-y,0px)) calc(16px + var(--safe-r,0px)) 0 calc(16px + var(--safe-l,0px))}
 #sing .sg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#sing .sg-bar .sp{flex:1}#sing .sg-title{font-size:18px}#sing .sg-src{color:#b7afa6}
