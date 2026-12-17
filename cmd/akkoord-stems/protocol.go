@@ -23,6 +23,7 @@ import (
 type client struct {
 	http        *http.Client
 	base, token string
+	workspace   *int64 // nil keeps the original unpinned worker protocol
 }
 
 type claim struct {
@@ -49,6 +50,9 @@ func newClient(addr, token string) (*client, error) {
 
 func (c *client) send(req *http.Request, lease string) (*http.Response, error) {
 	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.workspace != nil && req.URL.Path != "/ready" {
+		req.Header.Set("X-Workspace", strconv.FormatInt(*c.workspace, 10))
+	}
 	if lease != "" {
 		req.Header.Set("X-Lease", lease)
 	}
@@ -71,6 +75,28 @@ func (c *client) send(req *http.Request, lease string) (*http.Response, error) {
 	}
 }
 
+// Confirm scope before each claim, including after an app restart. Missing
+// workspace is never interpreted as an explicit all-band confirmation.
+func (c *client) checkScope(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/ready", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.send(req, "")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var ready struct {
+		Workspace *int64 `json:"workspace"`
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
+	if err != nil || len(data) > 4096 || json.Unmarshal(data, &ready) != nil || ready.Workspace == nil || *ready.Workspace != *c.workspace {
+		return errors.New("Partijen workspace mismatch")
+	}
+	return nil
+}
+
 // Control requests have short deadlines independent of audio transfers.
 // Nothing received from the server is copied to logs or subprocess arguments.
 func (c *client) post(ctx context.Context, path, lease string, data any, out *claim) error {
@@ -88,6 +114,11 @@ func (c *client) post(ctx context.Context, path, lease string, data any, out *cl
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if path == "/claim" {
+		if c.workspace != nil {
+			if err := c.checkScope(ctx); err != nil {
+				return err
+			}
+		}
 		req.Header.Set("X-Model", "mel-ht-v1")
 	}
 	resp, err := c.send(req, lease)
@@ -95,6 +126,9 @@ func (c *client) post(ctx context.Context, path, lease string, data any, out *cl
 		return err
 	}
 	defer resp.Body.Close()
+	if path == "/claim" && c.workspace != nil && resp.Header.Get("X-Workspace") != strconv.FormatInt(*c.workspace, 10) {
+		return errors.New("unconfirmed Partijen workspace")
+	}
 	if resp.StatusCode == 204 {
 		return nil
 	}

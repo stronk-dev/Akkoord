@@ -69,7 +69,7 @@ func TestStemsLoopback(t *testing.T) {
 	call := func(route string, body []byte, code int) []byte {
 		t.Helper()
 		method := "POST"
-		if route == "/source" {
+		if route == "/source" || route == "/ready" {
 			method = "GET"
 		}
 		req, e := http.NewRequestWithContext(ctx, method, endpoint+route, bytes.NewReader(body))
@@ -110,6 +110,10 @@ func TestStemsLoopback(t *testing.T) {
 	}
 	if s.partsAvailable() {
 		t.Fatal("no telemetry yet")
+	}
+	var ready struct{ Workspace *int64 }
+	if json.Unmarshal(call("/ready", nil, 200), &ready) != nil || ready.Workspace == nil || *ready.Workspace != 0 {
+		t.Fatal("default worker scope must report all bands")
 	}
 	call("/status", []byte(`{"device":"unexpected"}`), 400)
 	call("/status", []byte(`{"device":"cpu","devices":[{"id":"cpu"}]}`), 204)
@@ -209,5 +213,109 @@ func TestStemsLoopback(t *testing.T) {
 	closed = true
 	if totals, e := s.st.PartsQueue(ctx); e != nil || totals["queued"] != 1 || totals["running"] != 0 {
 		t.Fatal("shutdown left a lease", totals, e)
+	}
+}
+
+func TestStemsWorkspace(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	token := filepath.Join(dir, "token")
+	const secret = "local-workspace-scope-fixture-123456789"
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(os.WriteFile(token, []byte(secret), 0600))
+	conn, err := db.Open(ctx, filepath.Join(dir, "test.db"))
+	check(err)
+	defer conn.Close()
+	// A preinstalled set on the band that will no longer have a worker.
+	recDir := t.TempDir()
+	old := New(conn, WithRecordings(recDir, 1<<20), WithFakeParts(true), func(s *server) { s.fakeDelay = time.Millisecond }).(Handler)
+	ts := httptest.NewServer(old)
+	other, err := old.jobs.s.st.CreateWorkspace(ctx, "Other")
+	check(err)
+	ws, err := old.jobs.s.st.CreateWorkspace(ctx, "Trial")
+	check(err)
+	b := joined(t, ts, old.jobs.s.st, other, "Two")
+	data := partFixture()
+	saved, id := partUpload(t, b, data)
+	awaitPart(t, old.jobs.s, other, id, "local")
+	ts.Close()
+	old.Close()
+	// Existing synthetic bytes stand in for a non-test model's output.
+	_, err = conn.Exec("UPDATE recording_parts SET model_set='previous' WHERE recording_id=?", id)
+	check(err)
+	if _, err := ScopedStemsOption("", "", false, ws); err == nil {
+		t.Fatal("scope accepted without a private listener")
+	}
+	opt, err := ScopedStemsOption("127.0.0.1:0", token, false, ws)
+	check(err)
+	h := New(conn, WithRecordings(recDir, 1<<20), opt).(Handler)
+	defer h.Close()
+	ts = httptest.NewServer(h)
+	defer ts.Close()
+	b.url = ts.URL
+	s := h.jobs.s
+	a := joined(t, ts, s.st, ws, "One")
+	worker := newClient(t, "http://"+s.stems.listener.Addr().String())
+	want(t, worker.do("GET", "/ready", nil, nil), 403)
+	auth := map[string]string{"Authorization": "Bearer " + secret, "X-Model": stemsModel}
+	ready := func(connected bool) {
+		t.Helper()
+		code, raw, _ := worker.raw("GET", "/ready", nil, map[string]string{"Authorization": "Bearer " + secret})
+		want(t, code, 200)
+		var status struct {
+			Workspace int64
+			Connected bool
+		}
+		check(json.Unmarshal(raw, &status))
+		if status.Workspace != ws || status.Connected != connected {
+			t.Fatal(status)
+		}
+	}
+	ready(false)
+	auth["X-Workspace"] = "0"
+	status := []byte(`{"device":"cpu","devices":[{"id":"cpu"}]}`)
+	code, _, _ := worker.raw("POST", "/status", status, auth)
+	want(t, code, 409)
+	ready(false)
+	auth["X-Workspace"] = itoa(ws)
+	code, _, _ = worker.raw("POST", "/status", status, auth)
+	want(t, code, 204)
+	ready(true)
+	var v partStatus
+	want(t, b.do("GET", saved+"/parts", nil, &v), 200)
+	if v.State != "ready" || v.Available {
+		t.Fatal("prior set hidden or worker advertised", v)
+	}
+	code, body, _ := b.raw("GET", saved+"/audio?v=part:bass", nil, nil)
+	if code != 200 || len(body) != len(data) {
+		t.Fatal("prior set not playable", code, len(body))
+	}
+	foreign, rid := partUpload(t, b, data)
+	want(t, b.do("GET", foreign+"/parts", nil, &v), 200)
+	if v.Available || v.Retry || v.State != "queued" {
+		t.Fatal("worker offered to another band", v)
+	}
+	want(t, b.do("POST", foreign+"/parts", nil, nil), 409)
+	if p, err := s.st.Parts(ctx, other, rid, 0); err != nil || p.JobID != 0 {
+		t.Fatal("queued out-of-scope upload", err)
+	}
+	path, _ := partUpload(t, a, data)
+	want(t, a.do("GET", path+"/parts", nil, &v), 200)
+	if !v.Available || v.State != "queued" {
+		t.Fatal("worker missing on selected band", v)
+	}
+	auth["X-Workspace"] = itoa(other)
+	code, _, _ = worker.raw("POST", "/claim", []byte("{}"), auth)
+	want(t, code, 409)
+	auth["X-Workspace"] = itoa(ws)
+	code, _, hdr := worker.raw("POST", "/claim", []byte("{}"), auth)
+	want(t, code, 200)
+	if hdr.Get("X-Workspace") != itoa(ws) {
+		t.Fatal("claim omitted workspace confirmation")
 	}
 }

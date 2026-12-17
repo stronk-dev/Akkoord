@@ -25,6 +25,9 @@ var (
 // Store wraps the database handle.
 type Store struct {
 	DB *sql.DB
+	// PartsWorkspace restricts new separation work, never access to existing
+	// results. Set once at startup. Zero preserves the all-band queue.
+	PartsWorkspace int64
 	// Now is the clock of the reclaim wait (nil: time.Now); tests skip ahead.
 	Now func() time.Time
 	// Noticed, when set, hears that a notice was recorded for a person

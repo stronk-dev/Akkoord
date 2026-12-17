@@ -66,6 +66,9 @@ func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 // export or a newer selection may replace a finished job. Derivation scans
 // must never renew an exhausted retry budget. Attempts only increase.
 func (s *Store) EnqueueJob(ctx context.Context, spec JobSpec) (Job, error) {
+	if spec.Kind == "parts" && !s.PartsAllowed(spec.Workspace) {
+		return Job{}, sql.ErrNoRows
+	}
 	b, err := json.Marshal(spec.Input)
 	if err != nil {
 		return Job{}, err
@@ -120,11 +123,15 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	}
 	defer tx.Rollback()
 	now := nowMS()
-	_, err = tx.ExecContext(ctx, `UPDATE jobs SET `+failJob+` WHERE state='leased' AND lease_until<=?1`, now, "lease expired", true, MaxJobAttempts)
+	// Leave other bands' old parts attempts intact, even when the ordinary
+	// encoder sweeps expired leases. They can resume if scope changes.
+	scope := r.Store.PartsWorkspace
+	_, err = tx.ExecContext(ctx, `UPDATE jobs SET `+failJob+` WHERE state='leased' AND lease_until<=?1
+ AND (?5=0 OR kind!='parts' OR workspace_id=?5)`, now, "lease expired", true, MaxJobAttempts, scope)
 	if err != nil {
 		return Job{}, err
 	}
-	args := []any{now, r.ID, now + JobLease.Milliseconds(), r.Limit}
+	args := []any{now, r.ID, now + JobLease.Milliseconds(), r.Limit, scope}
 	for _, kind := range r.Kinds {
 		args = append(args, kind)
 	}
@@ -137,7 +144,8 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs)
  WHERE id=(
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
- AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2)<?4
+ AND (?5=0 OR q.kind!='parts' OR q.workspace_id=?5)
+ AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1)<?4
  AND q.kind IN (`+kinds+`)`+duration+`
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
  q.priority DESC, q.media_id IS NOT NULL, q.created_at,q.id LIMIT 1) RETURNING `+jobColumns, args...))
@@ -156,8 +164,8 @@ const failJob = `updated_at=?1,error=?2,lease_until=0,failures=failures+1,
 
 func (r LocalRunner) finish(ctx context.Context, j Job, set string, args ...any) error {
 	args = append([]any{nowMS()}, args...)
-	args = append(args, j.ID, j.Attempt, r.ID)
-	res, err := r.Store.DB.ExecContext(ctx, `UPDATE jobs SET `+set+` WHERE id=? AND attempt=? AND runner_id=? AND state='leased' AND lease_until>?1`, args...)
+	args = append(args, j.ID, j.Attempt, r.ID, r.Store.PartsWorkspace, r.Store.PartsWorkspace)
+	res, err := r.Store.DB.ExecContext(ctx, `UPDATE jobs SET `+set+` WHERE id=? AND attempt=? AND runner_id=? AND state='leased' AND lease_until>?1 AND (?=0 OR kind!='parts' OR workspace_id=?)`, args...)
 	if err != nil {
 		return err
 	}
@@ -257,7 +265,8 @@ func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
  j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
- ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`)
+ WHERE ?1=0 OR j.kind!='parts' OR j.workspace_id=?1
+ ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`, s.PartsWorkspace)
 	if err != nil {
 		return nil, err
 	}
@@ -277,9 +286,9 @@ func (s *Store) RetryJob(ctx context.Context, id int64, a Actor, kinds []string)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var kind string
 		err := tx.QueryRowContext(ctx, `UPDATE jobs SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?
- WHERE id=? AND state='failed' AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
+ WHERE id=? AND state='failed' AND (?3=0 OR kind!='parts' OR workspace_id=?3) AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=jobs.recording_id AND rev=json_extract(jobs.spec_json,'$.rev')))
- RETURNING kind`, nowMS(), id).Scan(&kind)
+ RETURNING kind`, nowMS(), id, s.PartsWorkspace).Scan(&kind)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrStale
 		}
