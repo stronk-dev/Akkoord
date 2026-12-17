@@ -105,8 +105,16 @@ try {
   // ---------- release → it clears ----------
   await front(L);
   await L.until(`return document.querySelector('#inspB .plev')?.textContent.includes('Melkweg')`, 8000);
+  const staffing = '/api/b/'+W+'/crew';
+  const eventBoard = staffing+'?event='+gig.id;
+  const board = (await call(L,'GET',eventBoard)).j;
+  check((await call(L,'POST',staffing,{action:'create',event:gig.id,rev:board.rev,role:'door'})).status===200,'release: a real volunteer task is attached');
   await move(L, 'optie');
+  const armed = '#inspB [data-a=state][data-to=optie][data-armed]';
+  check(await L.ev(`return document.querySelector('${armed}')?.textContent.includes('taken wissen')`) && (await call(L,'GET',eventBoard)).j.jobs.length===1, 'release: the first click warns and preserves the task');
+  await L.click(armed);
   await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-optie')`);
+  check((await call(L,'GET',eventBoard)).status===404,'release: the old task is no longer available');
   await front(Kp);
   await move(L, 'voorstel');
   check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'release: "Vrijgeven" makes it a voorstel again');
