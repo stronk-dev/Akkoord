@@ -10,7 +10,8 @@ Setup enrols one destination with remote-only placement disabled. It leaves plac
 - Both hosts need systemd, OpenSSL, Python 3.9+, root SSH access with verified host keys and noninteractive authentication. The app account is `akkoord`. On the operator machine use Bash, Python 3.9+ and the repository's Go toolchain. Setup builds a static Linux worker locally.
 - Pick stable, distinct IPv4 LAN addresses in RFC 1918 space. Allow TCP from the worker address alone to the private app port. The listener also checks the worker IP and certificate. Keep clocks synchronized.
 - Prepare the pool mount and **all** backing mounts as distinct filesystems. Arrange for them to mount after reboot. Pre-create one dedicated, empty, root-owned directory under the pool, mode 0700. Use absolute paths without spaces or symlinks. The installer hands this directory to the system user `akkoord-storage`. It never recursively changes permissions. Ensure that user can traverse the parent directories and inspect each backing mount. For FUSE this may require explicitly allowing access to other users and restricting directory permissions separately.
-- Inform members about the operator's access. `STORAGE_PRIVATE=no` excludes private recordings. `yes` includes them. With `STORAGE_ENCRYPTION=off` the storage operator can read copied audio. With `on` the app encrypts stored copies and retains decryption keys. Both modes use authenticated transport and integrity checks. Neither choice encrypts the database, local cache, scratch or backups.
+- Akkoord applies the same placement rules to every recording and its Partijen, regardless of who can listen. Sharing and unsharing only change access in Akkoord. The storage worker has no audience, membership or encryption settings.
+- For a new destination the app encrypts objects before sending them. To opt out, the app operator can put the single word `off` in the root-managed file `/etc/akkoord/storage-encryption` on the **app host** before pairing. The default is `on`. The app pins that choice at first setup. With encryption off the storage operator can read all copied audio, including private recordings. Inform members accordingly. Both modes authenticate transfers and stored data. This setting does not cover the database, local recordings, scratch or backups.
 
 Add the following to the gitignored `deploy/deploy.env` alongside the existing `DEPLOY_HOST`. Substitute your own SSH alias and paths.
 
@@ -31,11 +32,11 @@ The example shows the defaults for port, 5 TiB worker budget, 30 GiB app cache a
 
 ## Plan and setup
 
-Pass both choices explicitly each time. Values in the deployment file are ignored for these two options. The plan reads service, path, mount and space information over SSH. Before initial pairing, both plan and setup briefly bind the configured app IP and port without listening. If another service occupies it, pick a different private port and check the firewall. This probe cannot establish cross-host reachability. It creates no services, users, markers or keys. Setup additionally checks filesystem identities, the disk marker and a fresh live heartbeat.
+The plan reports the application’s encryption mode. The plan reads service, path, mount and space information over SSH. Before initial pairing, both plan and setup briefly bind the configured app IP and port without listening. If another service occupies it, pick a different private port and check the firewall. This probe cannot establish cross-host reachability. It creates no services, users, markers or keys. Setup additionally checks filesystem identities, the disk marker and a fresh live heartbeat.
 
 ```sh
-make storage ACTION=plan STORAGE_PRIVATE=no STORAGE_ENCRYPTION=on
-make storage-setup STORAGE_PRIVATE=no STORAGE_ENCRYPTION=on
+make storage ACTION=plan
+make storage-setup
 make storage
 ```
 
@@ -44,6 +45,12 @@ Setup restarts Akkoord, enables the worker at boot and requires a newly connecte
 Each host keeps its own TLS private key. A temporary CA on the app host signs both leaves, then its private signing key is discarded. The app pins the worker leaf. Only the public request and signed certificates cross the SSH sessions. The app uses a managed systemd drop-in with a narrow peer allowlist. Worker credentials, configuration and the app's recovery material stay in `/etc/akkoord-storage` on their respective hosts.
 
 **Back up the app configuration, target identity and entire keys directory independently and securely.** The 32-byte `keys/integrity.key` is required even for plaintext recovery. Never regenerate it in place. Preserve every encryption key ID and corresponding file. Also retain the worker configuration, matching pool marker, data and a consistent app database backup. Exercise a restore into isolation. Changing a key setting cannot convert existing objects. The installer rejects changes to an existing target's settings during reinstallation.
+
+## Upgrading an existing installation
+
+Remove obsolete `STORAGE_PRIVATE` and `STORAGE_ENCRYPTION` arguments and entries in `deploy.env`. Existing destinations keep their encryption mode and key IDs. A normal app deployment leaves the old binary running if an enabled managed destination still excludes private material.
+
+For an old exclusion, first review the server default and every band override. Set the affected policies to local and verify recovery on the old app if private audio must stay on the app host. Once approved, change only `allow_private` from `false` to `true` in the app host's `/etc/akkoord-storage/config.json` while preserving owner, permissions and keys. Deploy the new app. This field is kept for compatibility with the earlier binary on rollback. A manual binary upgrade with the old exclusion disables the listener until reviewed. Do not edit the worker configuration.
 
 ## Maintenance
 
@@ -68,7 +75,7 @@ After CLI revocation or removal, re-enrol only a trusted host using setup with t
 ## Pool acceptance and rollback
 
 1. Use a disposable pool directory and isolated app database. Check that the **unpaired** app works on its own. Run the plan and inspect every mount identity. Pair with explicit settings. Test each at-rest mode in its own empty destination.
-2. Mirror synthetic recordings, including a Partijen set. Compare checksums, small seeks, upload time and space. Confirm an excluded round stays local. Interrupt a transfer and restart only the test services in both orders. An unavailable backing disk must block writes and cleanup. Restore it, wait for inventory and compare checksums again.
+2. Mirror synthetic recordings, including a Partijen set. Compare checksums, small seeks, upload time and space. Confirm a private round follows placement. Share it and withdraw access. Check that the same object keys remain and bandmates immediately lose playback access. Interrupt a transfer and restart only the test services in both orders. An unavailable backing disk must block writes and cleanup. Restore it, wait for inventory and compare checksums again.
 3. Independently restore matching database, [keys and objects](../../internal/vaultcodec/FORMAT.md) to isolation. Verify full reads and member permissions. Record mount layout, throughput, seek latency and restore results. Get separate approval before mirroring any real band.
 4. To detach, choose local for affected bands and the server default while the worker is healthy. Wait for transfers and retirements, verify local files and playback, then uninstall. Leave remote-only disabled until a separately reviewed recovery procedure exists.
 

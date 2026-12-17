@@ -28,7 +28,6 @@ type Config struct {
 	PeerIP          string `json:"peer_ip"`
 	CacheMiB        int64  `json:"cache_mib"`
 	ActiveKey       string `json:"active_key"`
-	AllowPrivate    bool   `json:"allow_private"`
 	AllowRemoteOnly bool   `json:"allow_remote_only"`
 	Enabled         bool   `json:"enabled"`
 }
@@ -63,10 +62,19 @@ func address(s string) bool {
 }
 
 func ReadConfig(dir string) (Config, error) {
-	var c Config
-	if err := load(dir, &c); err != nil {
-		return c, err
+	// Old managed installations explicitly persisted an exclusion. Never
+	// silently widen their scope when upgrading the app outside make deploy.
+	var wire struct {
+		Config
+		LegacyScope json.RawMessage `json:"allow_private"`
 	}
+	if err := load(dir, &wire); err != nil {
+		return Config{}, err
+	}
+	if wire.LegacyScope != nil && string(wire.LegacyScope) != "true" {
+		return Config{}, errors.New("review legacy storage scope before upgrading")
+	}
+	c := wire.Config
 	peer, err := netip.ParseAddr(c.PeerIP)
 	if err != nil || !private(peer) || !address(c.Listen) || !validID.MatchString(c.ID) || c.CacheMiB < 0 || c.CacheMiB > 1<<40 {
 		return c, errConfig

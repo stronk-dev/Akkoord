@@ -48,9 +48,6 @@ func (s *Store) placementSQL() string {
 	if s.MirrorOnly {
 		rule = "(CASE WHEN " + rule + "='s3' THEN 'local+s3' ELSE " + rule + " END)"
 	}
-	if s.LocalPrivate {
-		rule = "(CASE WHEN r.visibility='private' THEN 'local' ELSE " + rule + " END)"
-	}
 	return rule
 }
 

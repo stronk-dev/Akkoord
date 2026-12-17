@@ -129,12 +129,9 @@ STORAGE_ROOT={r}/mount/data
 STORAGE_MOUNT={r}/mount
 STORAGE_BACKING={r}/a,{r}/b
 ACTION=uninstall
-STORAGE_PRIVATE=yes
-STORAGE_ENCRYPTION=off
 ''')
         self.env = dict(PATH=str(r / 'bin') + os.pathsep + os.environ['PATH'],
                         FIXTURE=str(Path(__file__).resolve()), BUILD='one')
-        self.choice = dict(STORAGE_PRIVATE='no', STORAGE_ENCRYPTION='on')
         self.app, self.pool = r / 'app/etc', r / 'pool/etc'
 
     def run_action(self, action='', fail=False, **settings):
@@ -148,26 +145,36 @@ STORAGE_ENCRYPTION=off
     def test_preflight(self):
         self.run_action()
         self.run_action('follow')
-        self.assertIn('specify STORAGE_PRIVATE', self.run_action('setup', fail=True))
-        self.run_action('plan', fail=True, **self.choice, STORAGE_APP_IP='0.0.0.0')
-        self.run_action('plan', fail=True, **self.choice, STORAGE_HOST='-oProxyCommand=xx')
-        self.assertIn('encrypted', self.run_action('plan', **self.choice))
+        for flag in ('STORAGE_PRIVATE', 'STORAGE_ENCRYPTION'):
+            self.assertIn('Remove STORAGE_PRIVATE', self.run_action('setup', fail=True, **{flag:'off'}))
+        policy = self.app.parent / 'akkoord/storage-encryption'
+        policy.parent.mkdir()
+        policy.write_text('typo')
+        self.assertIn('invalid app storage encryption mode', self.run_action('plan', fail=True))
+        policy.unlink()
+        self.run_action('plan', fail=True, STORAGE_APP_IP='0.0.0.0')
+        self.run_action('plan', fail=True, STORAGE_HOST='-oProxyCommand=xx')
+        self.assertIn('encrypted', self.run_action('plan'))
         with socket.socket() as busy:
             busy.bind(('127.0.0.1', 0))
             for action in ('plan', 'setup'):
-                self.assertIn('STORAGE_PORT', self.run_action(action, fail=True, **self.choice,
+                self.assertIn('STORAGE_PORT', self.run_action(action, fail=True,
                               BUSY_PORT=str(busy.getsockname()[1])))
         self.assertFalse((self.root / 'pool/bin').exists())
         (self.root / 'a/mounted').unlink()
-        self.assertIn('mount', self.run_action('setup', fail=True, **self.choice))
+        self.assertIn('mount', self.run_action('setup', fail=True))
         self.assertFalse(self.app.exists() or self.pool.exists())
 
     def test_plaintext_and_missing_mount(self):
-        choice = dict(STORAGE_PRIVATE='yes', STORAGE_ENCRYPTION='off')
-        self.assertIn('readable by the storage operator', self.run_action('setup', **choice))
+        policy = self.app.parent / 'akkoord/storage-encryption'
+        policy.parent.mkdir()
+        policy.write_text('off')
+        self.assertIn('readable by the storage operator', self.run_action('setup'))
         cfg = text(self.app / 'config.json')
         self.assertTrue(cfg['allow_private'])
         self.assertEqual(cfg['active_key'], '')
+        policy.unlink()
+        self.assertIn('readable by the storage operator', self.run_action('plan'))
         self.assertEqual([x.name for x in (self.app / 'keys').iterdir()], ['integrity.key'])
         self.run_action('pause')
         (self.pool / 'cert.pem').unlink()
@@ -176,14 +183,23 @@ STORAGE_ENCRYPTION=off
         self.run_action('revoke')
         root = self.root / 'mount/data'
         root.rename(self.root / 'saved')
-        self.run_action('setup', fail=True, **choice)
+        self.run_action('setup', fail=True)
         self.assertFalse(root.exists())
         root.mkdir()
-        self.assertIn('unexpectedly empty', self.run_action('setup', fail=True, **choice))
+        self.assertIn('unexpectedly empty', self.run_action('setup', fail=True))
         self.assertFalse(any(root.iterdir()))
 
+    def test_legacy_scope(self):
+        self.run_action('setup')
+        path = self.app / 'config.json'
+        cfg = text(path)
+        cfg['allow_private'] = False
+        path.write_text(json.dumps(cfg))
+        self.assertIn('review legacy', self.run_action('plan', fail=True))
+        self.assertEqual(text(path), cfg)
+
     def test_revoked_from_app(self):
-        self.run_action('setup', **self.choice)
+        self.run_action('setup')
         marker = self.app / 'runtime/revoked'
         marker.touch()
         cert = (self.app / 'peer.pem').read_bytes()
@@ -195,10 +211,12 @@ STORAGE_ENCRYPTION=off
         self.assertNotEqual(cert, (self.app / 'peer.pem').read_bytes())
 
     def test_lifecycle(self):
-        self.run_action('setup', **self.choice)
+        self.run_action('setup')
         a, b = self.app, self.pool
         cfg = text(a / 'config.json')
-        self.assertFalse(cfg['allow_remote_only'] or cfg['allow_private'])
+        self.assertFalse(cfg['allow_remote_only'])
+        self.assertTrue(cfg['active_key'] and cfg['allow_private'])
+        self.assertEqual(set(text(b / 'config.json')), {'id','server','root','mount','backing','budget_mib'})
         self.assertEqual(cfg['id'], text(b / 'config.json')['id'])
         self.assertIn('IPAddressAllow=10.63.1.3/32', (self.root / 'app/units/app.d/80-storage.conf').read_text())
         unit = (self.root / 'pool/units/akkoord-storage').read_text()
@@ -231,7 +249,7 @@ STORAGE_ENCRYPTION=off
         self.assertFalse((a / 'peer.pem').exists())
         self.run_action('uninstall')
         self.assertFalse(version.exists() or (b / 'key.pem').exists())
-        self.run_action('setup', **self.choice)
+        self.run_action('setup')
         self.assertEqual(text(a / 'config.json'), cfg)
         self.assertEqual({p.name:p.read_bytes() for p in (a / 'keys').iterdir()}, keys)
 

@@ -919,9 +919,12 @@ const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s
 interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number }
 interface StorageWorker {
   enabled:boolean; connected:boolean; healthy:boolean; ready:boolean; revoked:boolean; session?:string;
-  encrypted:boolean; private:boolean; remote_only:boolean; seen:number; expires:number;
+  encrypted:boolean; remote_only:boolean; seen:number; expires:number;
   free:number; used:number; cache:number; limit:number; missing:number; unknown:number;
 }
+
+const storageProtection=(w:StorageWorker)=>w.encrypted?
+  'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan de bestanden beluisteren, ook privéopnames.';
 
 function storageWorkerCard(w:StorageWorker) {
   const bytes=(n:number)=>n>=2**40?(n/2**40).toLocaleString('nl-NL',{maximumFractionDigits:2})+' TiB':
@@ -939,8 +942,7 @@ function storageWorkerCard(w:StorageWorker) {
     ${warning?`<p class="small" role="alert">${warning}</p>`:''}
     ${w.healthy?`<dl>${stat('Beschikbaar',bytes(w.free))}${stat('In gebruik',bytes(w.used))}${stat('Lokale cache',bytes(w.cache)+' / '+bytes(w.limit))}</dl>`:''}
     ${w.unknown?`<p class="small">${w.unknown} onbekende bestanden blijven staan.</p>`:''}
-    <p class="small">${w.private?'Inclusief privéopnames.':'Privéopnames blijven lokaal.'}
-    ${w.encrypted?'Nieuwe kopieën worden versleuteld.':'De opslagbeheerder kan nieuwe kopieën beluisteren.'}</p>
+    <p class="small">${storageProtection(w)}</p>
     ${w.expires?`<p class="small" ${expiring?'role="alert"':''}>Certificaat geldig tot ${day(w.expires)}.${expiring?' Vernieuw de koppeling.':''}</p>`:''}
     <div class="admrow"><span class="small">${w.seen?'Laatste contact · '+day(w.seen):'Nog geen contact'}</span>
       ${w.session?'<button type="button" class="sm" data-revoke>Toegang intrekken</button>':''}</div>
@@ -975,7 +977,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     ${worker?storageWorkerCard(worker):''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
-    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
+    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames. Wie ze kan beluisteren in Akkoord blijft gelijk. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
     <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
@@ -1009,8 +1011,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
       const policy=choice.value;
       if(worker&&(policy||data.default).includes('s3')){
         const who=id?data.bands.find(b=>b.id===id)?.band:'alle bands zonder eigen keuze';
-        const scope=worker.private?'Ook privéopnames gaan mee.':'Privéopnames blijven lokaal.';
-        const note=`Dit geldt voor bestaande en nieuwe opnames van ${esc(who||"deze band")}. ${scope} ${worker.encrypted?'Nieuwe kopieën worden versleuteld.':'De opslagbeheerder kan deze kopieën beluisteren.'}`+
+        const note=`Dit geldt voor alle bestaande en nieuwe opnames van ${esc(who||"deze band")}. De toegangsrechten in Akkoord blijven gelijk. ${storageProtection(worker)}`+
           ((policy||data.default)==='s3'?' Na controle verwijdert Akkoord de lokale originelen.':'');
         if(!await modal({title:'Opnames kopiëren?',note,ok:'Opslaan'})||!form.isConnected||policy!==choice.value){button.disabled=choice.value===initial;return}
       }

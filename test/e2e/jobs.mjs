@@ -113,7 +113,7 @@ try {
   // test exercises a paired disk, stale approvals and an actual revocation.
   await p.ev(`window.vaultFetch=window.fetch;
     window.workerSample={enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
-      private:false,remote_only:false,seen:Date.now()/1000,expires:Date.now()/1000+86400*90,free:2**40,used:2**36,
+      remote_only:false,seen:Date.now()/1000,expires:Date.now()/1000+86400*90,free:2**40,used:2**36,
       cache:2**29,limit:30*2**30,missing:0,unknown:0};
     window.fetch=async(path,options)=>{
       const r=await window.vaultFetch.call(window,path,options);
@@ -123,8 +123,8 @@ try {
   const refreshStorage=()=>p.click('#admStorage [data-refresh]');
   await refreshStorage();
   check(await p.until(`const root=document.querySelector('#admStorage');return root.textContent.includes('Verbonden')&&
-    root.textContent.includes('Privéopnames blijven lokaal')&&root.querySelector('[value=s3]').disabled&&
-    !root.querySelector('[value="local+s3"]').disabled`),'worker permits mirrors with explicit privacy scope');
+    root.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&root.querySelector('[value=s3]').disabled&&
+    !root.querySelector('[value="local+s3"]').disabled`),'app encrypts before sending to the mirror');
   for(const [w,h] of sizes){
     await p.size(w,h);
     await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
@@ -133,7 +133,7 @@ try {
     if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/worker-'+w+'.png');
   }
   await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value='local+s3';s.dispatchEvent(new Event('change'));f.requestSubmit()`);
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Privéopnames blijven lokaal')`),'confirm before copying existing recordings');
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('De toegangsrechten in Akkoord blijven gelijk')`),'confirm before copying existing recordings');
   await p.click('.dlg[open] [type=button]');
   await p.click('#admStorage [data-revoke]');
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Bestanden blijven bewaard')`),'revocation requires confirmation');

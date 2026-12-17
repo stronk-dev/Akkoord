@@ -40,14 +40,12 @@ def amount(name, default, limit=2**40):
     return value
 
 
-def options(identity, private, encryption):
-    require(private in ('yes', 'no') and encryption in ('on', 'off'),
-            'specify STORAGE_PRIVATE=yes/no and STORAGE_ENCRYPTION=on/off on the command line')
+def options(identity):
     addr, peer = private_ip('APP_IP'), private_ip('WORKER_IP')
     require(addr != peer, 'storage and app require distinct addresses')
     server = addr + ':' + str(amount('PORT', 42083, 65535))
     app = dict(id=identity, listen=server, peer_ip=peer, cache_mib=amount('CACHE_MIB', 30720),
-               allow_private=private == 'yes', allow_remote_only=False, enabled=True)
+               enabled=True)
     worker = dict(id=identity, server=server, root=setting('ROOT'), mount=setting('MOUNT'),
                   backing=setting('BACKING').split(','), budget_mib=amount('BUDGET_MIB', 5242880))
     return app, worker
@@ -95,22 +93,15 @@ def release():
                     unit=(HERE / 'akkoord-storage.service').read_text())
 
 
-def scope(app, encrypted):
-    print('Private recordings:', 'included' if app['allow_private'] else 'excluded',
-          '| Stored audio:', 'encrypted' if encrypted else 'readable by the storage operator',
-          '| Remote-only placement:', 'allowed' if app['allow_remote_only'] else 'disabled')
-
-
-def operate(action, private, encryption):
+def operate(action):
     require(action in ACTIONS, 'unknown action. Choose ' + ', '.join(ACTIONS))
     if action in ('setup', 'plan'):
-        options('', private, encryption)  # reject incomplete plans before connecting
+        options('')  # reject incomplete plans before connecting
     app_host, worker_host = os.getenv('DEPLOY_HOST'), os.getenv('STORAGE_HOST')
     with session(app_host, 'app', action) as (app, server):
         print('App:', json.dumps(server, sort_keys=True))
-        if server['id'] and server['enabled']:
-            print('Private recordings:', 'included' if server['private'] else 'excluded',
-                  '| Stored audio:', 'encrypted' if server['encrypted'] else 'readable by the storage operator')
+        if server['id'] or action in ('plan', 'setup'):
+            print('Akkoord copies:', 'encrypted' if server['encrypted'] else 'readable by the storage operator')
         if action == 'follow' and (not server['enabled'] or server['revoked']):
             return
         if action == 'revoke':
@@ -130,8 +121,7 @@ def operate(action, private, encryption):
             identity = server['id']
             if action in ('plan', 'setup'):
                 require(not client['id'] or client['id'] == identity, 'worker belongs to a different target')
-                cfg, disk = options(identity, private, encryption)
-                scope(cfg, encryption == 'on')
+                cfg, disk = options(identity)
                 print('Plan:', json.dumps(disk, sort_keys=True), 'cache MiB:', cfg['cache_mib'])
                 if not server['enabled']:
                     app('check_address', address=cfg['listen'])
@@ -161,7 +151,7 @@ def operate(action, private, encryption):
                 # Prepare both credentials before touching the running services.
                 csr = worker('csr')
                 if action == 'setup':
-                    app('configure', config=cfg, encrypted=encryption == 'on')
+                    app('configure', config=cfg)
                     worker('configure', config=disk)
                 certs = app('issue', csr=csr)
                 worker('pair', **certs)

@@ -28,8 +28,8 @@ type Store struct {
 	// PartsWorkspace restricts new separation work, never access to existing
 	// results. Set once at startup. Zero preserves the all-band queue.
 	PartsWorkspace int64
-	// Immutable operator restrictions for a private filesystem destination.
-	LocalPrivate, MirrorOnly bool
+	// Keep verified local copies when required by the app.
+	MirrorOnly bool
 	// Now is the clock of the reclaim wait (nil: time.Now); tests skip ahead.
 	Now func() time.Time
 	// Noticed, when set, hears that a notice was recorded for a person
