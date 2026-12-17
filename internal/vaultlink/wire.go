@@ -1,0 +1,54 @@
+package vaultlink
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+)
+
+const blockSize = 1 << 20
+const maxList = 16 << 20
+const protocol = "/storage/v1/"
+const (
+	control = "inventory"
+	bulk    = "transfer"
+	listen  = "read"
+)
+
+// One bounded metadata line and a raw payload. The worker has no route
+// for requesting a key. Each response belongs to a single live request.
+type frame struct {
+	Token  string `json:"token,omitempty"`
+	Op     string `json:"op,omitempty"`
+	Key    string `json:"key,omitempty"`
+	Digest string `json:"digest,omitempty"`
+	Offset int64  `json:"off,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+	Code   string `json:"code,omitempty"`
+	Free   int64  `json:"free,omitempty"`
+	Used   int64  `json:"used,omitempty"`
+	Data   []byte `json:"-"`
+}
+
+func (f frame) reader() io.Reader {
+	h, _ := json.Marshal(f)
+	return io.MultiReader(bytes.NewReader(append(h, '\n')), bytes.NewReader(f.Data))
+}
+
+var errFrame = errors.New("invalid storage response")
+
+func decode(r io.Reader, maxLen int64) (frame, error) {
+	var f frame
+	b := bufio.NewReaderSize(r, 2048)
+	h, err := b.ReadSlice('\n')
+	if err != nil || json.Unmarshal(h, &f) != nil {
+		return frame{}, errFrame
+	}
+	f.Data, err = io.ReadAll(io.LimitReader(b, maxLen+1))
+	if err != nil || int64(len(f.Data)) > maxLen {
+		return frame{}, errFrame
+	}
+	return f, nil
+}
