@@ -23,6 +23,9 @@ import (
 type Config struct {
 	Target, CacheDir, KeyDir, ActiveKey string
 	CacheBytes, ReserveBytes            int64
+	// ExtraReserve returns pending upload bytes on this filesystem. Called
+	// during cache admission under the cache mutex, so it must not block.
+	ExtraReserve func() int64
 }
 
 type Storage struct {
