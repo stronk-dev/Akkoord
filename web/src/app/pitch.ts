@@ -104,7 +104,7 @@ export function setPitchTarget(target: Target | null) {
   const prev = current;
   if (!prev && !target) return;
   const member = owner();
-  const same = !!target && !!prev && member === prev.member && prev.key === target.key &&
+  const same = !!target && !!prev && (!!target.key || target.audio === prev.audio) && member === prev.member && prev.key === target.key &&
     prev.gig === target.gig && prev.recording === target.recording;
   if (same && prev.audio === target.audio) return;
   dismiss();
@@ -132,13 +132,15 @@ function caption(t: Session) {
   const correction = t.preview ?? t.tuning?.cents ?? 0;
   return [t.steps ? signed(t.steps) + ' ½' : '', correction ? signed(correction) + ' ct' : ''].filter(Boolean).join(' · ') || 'Toonhoogte';
 }
-export function pitchSlot() {
-  return `<button type="button" class="sm" data-pitch aria-haspopup="dialog" aria-label="Toonhoogte en stemming"${current ? '' : ' hidden'}>${current ? caption(current) : ''}</button>`;
+// An open recording can differ from the one that is still playing.
+export function pitchSlot(recording?: number) {
+  const target = !recording || recording === current?.recording ? current : null;
+  return `<button type="button" class="sm" data-pitch="${recording ?? ''}" aria-haspopup="dialog" aria-label="Toonhoogte en stemming"${target ? '' : ' hidden'}>${target ? caption(target) : ''}</button>`;
 }
 function update() {
   document.querySelectorAll<HTMLButtonElement>('[data-pitch]').forEach(b => {
-    b.hidden = !current;
-    b.textContent = current ? caption(current) : '';
+    b.hidden = !current || !!b.dataset.pitch && +b.dataset.pitch !== current.recording;
+    b.textContent = current && !b.hidden ? caption(current) : '';
   });
   const result = dialog?.querySelector('output');
   if (result && current) result.textContent = current.failed ? 'Toonregeling niet beschikbaar. Je hoort het origineel.' :
@@ -229,7 +231,7 @@ export function initPitch() {
     #pitchDialog select{width:auto}#pitchDialog :is(button,select){min-height:40px}
     #pitchDialog [aria-pressed=true]{color:var(--bg);background:var(--ink)}`}));
   document.addEventListener('click', e => {
-    if (!(e.target as HTMLElement).closest('[data-pitch]') || !current || dialog) return;
+    if (!(e.target as HTMLElement).closest('[data-pitch]:not([hidden])') || !current || dialog) return;
     dialog = document.createElement('dialog');
     dialog.id = 'pitchDialog'; dialog.className = 'dlg'; dialog.setAttribute('aria-labelledby', 'pitchHeading');
     dialog.oncancel = e => { e.preventDefault(); dismiss() };
