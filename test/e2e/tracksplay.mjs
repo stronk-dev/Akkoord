@@ -157,7 +157,7 @@ try {
       return {bottom,limit}`);
     check(end.bottom<=end.limit+1,'last line and page controls can scroll clear of Meespelen at '+w,end);
     if(w===390){
-      check(await A.ev(`return recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&recNow.getBoundingClientRect().bottom<=document.querySelector("nav.rail").getBoundingClientRect().top+1`),'phone keeps one row with play, source and Meer above navigation');
+      check(await A.ev(`return !recNow.querySelector(".np-move").offsetWidth&&recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&recNow.getBoundingClientRect().bottom<=document.querySelector("nav.rail").getBoundingClientRect().top+1`),'phone keeps one row with play, source and Meer above navigation');
       await tap('#dkMore');
       check(await A.ev(`return dkMore.getAttribute('aria-expanded')==='true'&&dkCount.offsetWidth>0&&dkRate.offsetWidth>0`),'Meer reveals the practice options');
       await sleep(180);
@@ -167,6 +167,30 @@ try {
     }else check(await A.ev('return !dkMore.offsetWidth&&dkRate.offsetWidth&&dkCount.offsetWidth'),'practice options directly available at '+w);
   }
   await A.size(1440,900);
+  await sleep(220);
+  const panelRect=()=>A.ev(`const r=recNow.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}`);
+  const original=await panelRect();
+  const grip=await A.ev(`const r=recNow.querySelector('.np-move').getBoundingClientRect();
+    window.originalAudio=plAudio;return {x:r.x+r.width/2,y:r.y+r.height/2}`);
+  for(const [type,dx,dy] of [['mousePressed',0,0],['mouseMoved',-440,-85],['mouseReleased',-440,-85]]){
+    await A.send('Input.dispatchMouseEvent',{type,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,x:grip.x+dx,y:grip.y+dy});
+  }
+  const dragged=await panelRect();
+  check(Math.abs(dragged.left-original.left+440)<2&&Math.abs(dragged.top-original.top+85)<2,'dragging the handle moves only the player',{original,dragged});
+  await stableSheet(1440,'Dragging Meespelen');
+  await shot('along-moved-1440');
+  await A.size(820,680); await sleep(200);
+  const constrained=await panelRect();
+  check(constrained.left>=88&&constrained.top>=0&&constrained.right<=820&&constrained.bottom<=680,'moved player stays reachable after shrinking the window',constrained);
+  await A.size(1440,900); await sleep(220);
+  const moveKey=key=>A.ev(`const b=recNow.querySelector('.np-move');b.focus({preventScroll:true});b.dispatchEvent(new KeyboardEvent('keydown',{key:'${key}',bubbles:true,cancelable:true}))`);
+  await moveKey('ArrowLeft');
+  check(Math.abs((await panelRect()).left-dragged.left+24)<2,'arrow key moves the player without seeking');
+  await moveKey('Home');
+  check(Math.abs((await panelRect()).left-original.left)<2&&await A.ev('return plAudio===originalAudio&&plAudio.currentTime===0'),'Home restores the player without replacing or seeking the audio');
+  await tap('.np-move');
+  check((await panelRect()).left<120,'click switches sides without a drag');
+  await tap('.np-move');
   // The dock stays beside an open inspector instead of hiding (band leader, 17 Dec: one player that never hides).
   await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
   await A.click('#sRecBtn');
