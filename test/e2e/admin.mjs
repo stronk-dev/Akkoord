@@ -8,6 +8,7 @@
 // appears; a second admin added in Beheerders; a band badged Officieel shows
 // in the directory and on its band page; phone layouts.
 // usage: node test/e2e/admin.mjs <baseURL> <setup invite> <direct invite> <akkoord binary> <db>   (see run.sh)
+import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, INV2, BIN, DB] = process.argv.slice(2);
@@ -76,20 +77,17 @@ try {
       const near = (a,b) => Math.abs(a-b)<2;
       const cards = all('#admPauses form').map(rect), tabs = all('.admtabs button').map(rect);
       const n = cards.filter(c=>near(c.top,cards[0].top)).length;
-      const planRows = all('.admplanfields').map(row=>[...row.querySelectorAll('input[type=number]')].map(rect));
       return {
         columns:n,
-        tabs:tabs.length===9 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
+        tabs:tabs.length===8 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
         pauses:cards.length===4 && cards.every((c,i)=>near(c.left,cards[i%n].left)) &&
           all('#admPauses form').every(f=>{const b=rect(f.querySelector('button')), t=rect(f.querySelector('input[name=message]'));
             return near(b.bottom,t.bottom) || (b.top>=t.bottom && near(b.left,t.left))}),
-        numbers:planRows.length>=2 && planRows.every(row=>row.length===3 && row.every((r,i)=>
-          near(r.top,row[0].top) && near(r.left,planRows[0][i].left) && r.width>=60 && r.right<=innerWidth)),
         hit:all('#admBtn,#noticeBtn,#srchBtn').every(b=>rect(b).width>=30),
         fits:all('#admBody form, #vAdmin').every(f=>f.scrollWidth<=f.clientWidth+1)
       }`);
-    check(layout.columns===cols && layout.tabs && layout.pauses && layout.numbers && layout.hit && layout.fits,
-      `Beheer ${w}px: aligned pause cards, tabs, plan limits and header targets`,layout);
+    check(layout.columns===cols && layout.tabs && layout.pauses && layout.hit && layout.fits,
+      `Beheer ${w}px: aligned pause cards, tabs and header targets`,layout);
   }
   await A.size(1366,860);
   await A.type('#pm-bands','Nog niet opgeslagen');
@@ -97,10 +95,7 @@ try {
   await A.ev(`const c=document.querySelector('[data-pause=invites] [name=on]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`return document.querySelector('[data-pause=invites]')?.classList.contains('on')`), 'pause invites: the switch is on');
   check(await A.ev(`return document.getElementById('pm-bands').value==='Nog niet opgeslagen'`),'saving one pause keeps the neighbouring draft');
-  await A.ev(`const f=document.querySelector('form[data-plan=""]'); f.elements.key.value='proef'; f.elements.label.value='Proef'; f.requestSubmit()`);
-  check(await A.until(`return document.querySelector('form[data-plan=proef] input[name=label]')?.value==='Proef' && document.getElementById('pm-bands').value==='Nog niet opgeslagen'`), 'a plan is added without resetting other forms');
-  await A.ev(`const f=document.querySelector('form[data-plan=proef]');f.elements.max_members.value='8';f.requestSubmit()`);
-  check(await A.until(`return document.querySelector('form[data-plan=proef] input[name=max_members]')?.defaultValue==='8'`),'the updated plan reflects the stored limit');
+  check(await A.ev(`return !admIncident.hidden&&admIncident.textContent.includes('Nieuwe uitnodigingen')`),'active pause is visible at the top');
   await B.send('Page.bringToFront');
   const refused = await makeInvite(B);
   check(/staat op deze server even stil/.test(refused) && refused.includes('Even dicht tot maandag'), 'pause invites: a member who invites sees the pause message', refused);
@@ -110,6 +105,20 @@ try {
   await B.send('Page.bringToFront');
   const ok = await makeInvite(B);
   check(/14 dagen geldig/.test(ok), 'unpause invites: the invite is made again', ok);
+
+  await A.send('Page.bringToFront');
+  await tab(A,'plannen');
+  for(const w of [1440,1024,390,320]) {
+    await A.size(w,844);
+    check(await A.until(`const groups=[...document.querySelectorAll('.admplanfields')].map(g=>[...g.querySelectorAll('input[type=number]')].map(x=>x.getBoundingClientRect()));
+      return groups.length>=2&&groups.every(row=>row.length===4&&row.every((r,i)=>Math.abs(r.left-groups[0][i].left)<2&&r.width>=60&&r.right<=innerWidth+1&&Math.abs(r.top-row[i-i%2].top)<2))`),'plan fields align and fit at '+w);
+  }
+  await A.size(1366,860);
+  await A.type('#admBasis [name=label]','Nog niet opgeslagen');
+  await A.ev(`const f=document.querySelector('form[data-plan=""]'); f.elements.key.value='proef'; f.elements.label.value='Proef'; f.elements.parts.value='auto'; f.elements.video.checked=true; f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('form[data-plan=proef] input[name=label]')?.value==='Proef' && document.querySelector('#admBasis [name=label]').value==='Nog niet opgeslagen'`),'adding a plan preserves an unrelated plan draft');
+  await A.ev(`const f=document.querySelector('form[data-plan=proef]');f.elements.max_members.value='8';f.elements.max_file_mb.value='80';f.elements.alignment.checked=true;f.requestSubmit()`);
+  check(await A.until(`const f=document.querySelector('form[data-plan=proef]');return f?.elements.max_members.defaultValue==='8'&&f.elements.max_file_mb.defaultValue==='80'&&f.elements.alignment.defaultChecked`),'saved limits and capabilities rendered');
 
   // ---- Band aanvragen: public, proof of work, approved, start code ----
   await P.send('Page.bringToFront');
@@ -132,7 +141,8 @@ try {
   check(await P.until(`return document.getElementById('aqState')?.dataset.state==='open'`), 'Band aanvragen: status "Wacht op de beheerder"');
   await A.send('Page.bringToFront');
   await A.go('/beheer');
-  await tab(A, 'aanvragen');
+  await A.until(`return !!document.querySelector('.admattention [href*="aanvragen"]')`);
+  await A.click('.admattention [href*="aanvragen"]');
   const req = await A.until(`const c=document.querySelector('#admReqs [data-req]');return c&&c.textContent`);
   check(req && req.includes('De Nieuwe') && req.includes('Instagram @lotte') && req.includes('Ik speel bas'), 'admin: the request is in the queue with note and contact', req);
   check(await A.until(`const n=document.querySelector('#admBtn .nb');return n&&+n.textContent>=1&&document.getElementById('admBtn').getAttribute('aria-current')==='page'`, 70000), 'admin: the header button counts the waiting request and is marked on /beheer');
@@ -152,6 +162,7 @@ try {
   // ---- allowlist mode: a band not on the list cannot invite ----
   await A.send('Page.bringToFront');
   await A.go('/beheer');
+  await tab(A,'server');
   await A.until(`return !!document.querySelector('[name=access][value=allowlist]')`);
   await A.ev(`const r=document.querySelector('[name=access][value=allowlist]');r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`return (await fetch('/api/admin')).ok&&(await (await fetch('/api/admin')).json()).config.access==='allowlist'`), 'allowlist: switched on');
@@ -179,10 +190,11 @@ try {
   // ---- a second admin, from Beheerders ----
   await A.send('Page.bringToFront');
   await A.go('/beheer');
-  await tab(A, 'beheerders');
+  await tab(A, 'mensen');
+  await A.until(`return !!document.querySelector('#admAcctQ')`);
   await A.type('#admAcctQ [name=q]', 'Bas');
   await A.ev(`document.querySelector('#admAcctQ button').click()`);
-  const grant = await A.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Bas'));return c&&c.querySelector('[data-grant]')&&c.textContent`);
+  const grant = await A.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Bas'));return location.search.includes('q=Bas')&&document.querySelectorAll('#admAccts [data-acct]').length===1&&c&&c.querySelector('[data-grant]')&&c.textContent`);
   check(grant && grant.includes('Wolven'), 'Beheerders: search finds Bas with his band', grant);
   await A.ev(`[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Bas')).querySelector('[data-grant]').click()`);
   await A.ev(`[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Bas')).querySelector('[data-grant]').click()`);
@@ -197,10 +209,12 @@ try {
   await A.go('/beheer');
   await tab(A, 'bands');
   await A.until(`return [...document.querySelectorAll('#admBands [data-band]')].some(c=>c.textContent.includes('De Nieuwe'))`);
-  await A.ev(`[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('De Nieuwe')).querySelector('[data-badges]').click()`);
+  await A.ev(`[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('De Nieuwe')).click()`);
+  await A.until(`return !!document.querySelector('#admBand [data-badges]')`);
+  await A.click('#admBand [data-badges]');
   await A.until(`return !!document.querySelector('#admBadgeDlg [value=officieel]')`);
   await A.ev(`document.querySelector('#admBadgeDlg [value=officieel]').checked=true;document.querySelector('#admBadgeDlg .pri').click()`);
-  check(await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('De Nieuwe'));return c&&!!c.querySelector('[data-badge=officieel]')`), 'badge: De Nieuwe shows Officieel in Beheer → Bands');
+  check(await A.until(`const c=document.querySelector('#admBand');return c&&!!c.querySelector('[data-badge=officieel]')`), 'badge: De Nieuwe shows Officieel in Beheer → Bands');
   const nieuweId = (await call(A, 'GET', '/api/admin/bands')).j.find(b => b.name === 'De Nieuwe').id;
   await B.send('Page.bringToFront');
   await B.go('/scene/bands');
@@ -216,10 +230,12 @@ try {
   await A.go('/beheer');
   await tab(A, 'bands');
   await A.until(`return [...document.querySelectorAll('#admBands [data-band]')].some(c=>c.textContent.includes('Wolven'))`);
-  await A.ev(`[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('Wolven')).querySelector('[data-statebtn]').click()`);
+  await A.ev(`[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('Wolven')).click()`);
+  await A.until(`return !!document.querySelector('#admBand [data-statebtn]')`);
+  await A.click('#admBand [data-statebtn]');
   await A.until(`return !!document.querySelector('#admStateDlg [name=state][value=readonly]')`);
   await A.ev(`const d=document.getElementById('admStateDlg');d.querySelector('[name=state][value=readonly]').checked=true;d.querySelector('[name=reason]').value='plan';d.querySelector('[name=note]').value='Verlengen kan bij Anna';d.querySelector('.pri').click()`);
-  check(await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('Wolven'));return c&&c.querySelector('[data-state=readonly]')?.textContent.includes('plan verlopen')`), 'band state: Wolven set read-only (plan verlopen) in Beheer → Bands');
+  check(await A.until(`const c=document.querySelector('#admBand');return c&&c.querySelector('[data-state=readonly]')?.textContent.includes('plan verlopen')`), 'band state: Wolven set read-only (plan verlopen) in Beheer → Bands');
   await B.send('Page.bringToFront');
   await B.go('/liedjes');
   const bar = await B.until(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden&&b.dataset.state==='readonly'&&b.textContent`);
@@ -245,9 +261,10 @@ try {
   const pb = await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')];return c.length&&{fit:c.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.getElementById('vAdmin').scrollWidth<=innerWidth+1}`);
   check(pb && pb.fit && pb.wide, 'phone: Beheer → Bands fits', pb);
   // On a phone the tabs are a select (Onderdeel): choosing Pleinen opens it.
-  await A.ev(`const s=document.querySelector('.admSelect select'); s.value='pleinen'; s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.ev(`const s=document.querySelector('.admSelect select'); s.value='moderatie'; s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.click('[data-view=pleinen]');
   check(await A.until(`return !!document.querySelector('#admPKind') && getComputedStyle(document.querySelector('.admtabs')).display==='none'`),'phone: the Onderdeel select replaces the tabs and opens Pleinen');
-  await A.ev(`const k=document.querySelector('#admPKind'); k.value='regio'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.ev(`document.getElementById('admCreatePlein').open=true; const k=document.querySelector('#admPKind'); k.value='regio'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.ev(`const fields=[...document.querySelectorAll('#admPlein label.field :is(select,input)')].map(x=>x.getBoundingClientRect());
     return fields.length===5&&fields.every(r=>r.width>0&&Math.abs(r.left-fields[0].left)<1&&Math.abs(r.width-fields[0].width)<1)`),'phone: conditional region aligns with all the other fields');
   const Q = await page();
@@ -255,5 +272,68 @@ try {
   await Q.go('/aanvragen');
   const pf = await Q.until(`const f=document.getElementById('aqForm');return f&&{fit:[...f.querySelectorAll('input:not([name=website]),textarea,button')].every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1&&document.getElementById('vAanvraag').scrollWidth<=innerWidth+1}`);
   check(pf && pf.fit && pf.wide, 'phone: the Band aanvragen form fits', pf);
+  // Scale fixture deliberately excludes accounts, song data and storage.
+  execFileSync('sqlite3',['-cmd','.timeout 5000',DB,`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<120)
+    INSERT INTO workspaces(name,slug,plan,allowed) SELECT printf('Tourband %03d',i),printf('tourband-%03d',i),'proef',i%2 FROM seq`]);
+  await A.go('/beheer?tab=bands&plan=proef&q=Tourband');
+  check(await A.until(`return document.querySelectorAll('#admBands [data-band]').length===50 && document.querySelector('.admpager')?.textContent.includes('1 van 3')`),'120 bands use 50-row server pages');
+  await A.click('.admpager [rel=next]');
+  check(await A.until(`return location.search.includes('page=2') && document.querySelector('#admBands')?.textContent.includes('Tourband 051')`),'page two retains plan and search');
+  await A.click('.admpager [rel=next]');
+  check(await A.until(`return document.querySelectorAll('#admBands [data-band]').length===20`),'last 20 bands only');
+  await A.ev('history.back()');
+  check(await A.until(`return location.search.includes('page=2') && document.querySelector('#admBands')?.textContent.includes('Tourband 051')`),'browser back restores page and filters');
+  await A.click('#admBands [data-band]');
+  check(await A.until(`return document.getElementById('admBand')?.textContent.includes('Tourband 051') && !!document.querySelector('#admStorage [name=policy]')`),'band page brings plan, storage and members together');
+  const current=await A.ev(`return +admBand.dataset.band`);
+  await A.type('#admExceptions [name=parts]','request');
+  await A.type('#admExceptions [name=video]','off');
+  await A.click('#admExceptions .pri');
+  check(await A.until(`return (await (await fetch('/api/admin/bands/${current}')).json()).band.overrides.parts==='request' &&
+    document.querySelector('#admExceptions [name=video]')?.selectedOptions[0].defaultSelected && document.querySelector('#admExceptions [name=video]').value==='off'`),'individual exceptions persist');
+  await A.click('#admExceptions [data-inherit]');
+  await A.click('#admExceptions .pri');
+  check(await A.until(`const b=(await (await fetch('/api/admin/bands/${current}')).json()).band; return !b.overrides?.parts && b.effective.parts==='auto'`),'reset inherits the plan');
+  await A.go('/beheer?tab=logboek&category=cli');
+  check(await A.until(`return document.getElementById('admLog')?.textContent.includes('CLI')`),'CLI category in audit log');
+  // Simulate infrastructure outages without creating disk pressure or failing a real backup.
+  const {identifier}=await A.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const original=window.fetch;
+    window.fetch=async(...args)=>{
+      const r=await original(...args);
+      if(!r.ok||!new URL(r.url).pathname.endsWith('/admin'))return r;
+      const j=await r.clone().json();
+      return Response.json({...j,open_requests:2,open_reports:3,open_problems:4,held_invites:5,
+        attention:{failed_jobs:6,offline_workers:['parts','storage'],stale_backup:true,disks:['db','recordings','media']}});
+    }`});
+  await A.go('/beheer');
+  const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admStems','focus=admStorage','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
+  check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'all eleven attention links target their specific queue, worker, disk or backup');
+  await A.click('.admattention [href*="admBackup"]');
+  check(await A.until(`return document.activeElement?.id==='admBackup'`),'attention link focuses the backup rather than opening a generic server page');
+  await A.send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  await A.go('/beheer?tab=beheerders');
+  check(await A.until(`return !!document.querySelector('#admAcctQ')`),'legacy accounts link still opens');
+  if (process.env.E2E_SHOTS) {
+    mkdirSync(process.env.E2E_SHOTS,{recursive:true});
+    for(const [name,query,selector] of [
+      ['overzicht','overzicht','#admNotice'],['bands','bands&plan=proef','#admBands a'],
+      ['band','bands&band=1','#admBandLog ul'],['plannen','plannen','#admBasis'],
+      ['mensen','mensen','#admAcctQ'],['aanvragen','mensen&view=aanvragen&category=all','#admReqs'],
+      ['uitnodigingen','mensen&view=uitnodigingen','#admHeld'],['moderatie','moderatie','#admReports'],
+      ['problemen','moderatie&view=problemen','#admProbs'],['pleinen','moderatie&view=pleinen','#admPlein'],
+      ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['server','server','#admHealth'],
+      ['publiek','publiek','#admAbout'],['beleid','publiek&view=beleid','[data-policy=privacy]'],
+      ['logboek','logboek','#admLog']]) {
+      await A.go('/beheer?tab='+query);
+      check(await A.until(`return !!document.querySelector('${selector}')`),'screen ready '+name);
+      for(const width of [1440,1024,390]) {
+        await A.size(width,width===390?844:920);
+        await sleep(110);
+        check(await A.ev(`return vAdmin.scrollWidth<=vAdmin.clientWidth+1 && [...document.querySelectorAll('#admWrap form,#admWrap button')].every(f=>!f.offsetWidth||f.scrollWidth<=f.clientWidth+1)`),'Beheer '+name+' fits '+width);
+        await A.shot(process.env.E2E_SHOTS+'/beheer-'+name+'-'+width+'.png');
+      }
+    }
+  }
   finish();
 } catch (e) { finish(e) }
