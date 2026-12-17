@@ -69,7 +69,10 @@ try {
     const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Test',day:'2026-12-17',size:128})})).json();
     const data=new Uint8Array(128);data.set([73,68,51,4]);
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers,body:data});
-    await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers});return r.id`);
+    await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers});
+    const src=await(await fetch('/api/recordings/'+r.id)).json();
+    const update=await fetch('/api/recordings/'+r.id,{method:'PUT',headers,body:JSON.stringify({name:src.name,day:src.day,state:'draft',rev:src.rev,duration:90,chapters:[],skips:[]})});
+    if(!update.ok)throw Error('fixture duration '+update.status);return r.id`);
   await nav(a,'/opnames/'+rec);await sleep(420);
   check(await at(b,'/opnames')&&await status(a,'Privé'),'private round stays local');
   await nav(a,'/planner/2026-12');
@@ -80,6 +83,9 @@ try {
   check(await at(b,'/opnames/'+rec),'shared recording opens');
   await sleep(350);
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'no read receipt or playback');
+  await a.click('#rMain [data-a=f15]');
+  check(await b.until("return document.getElementById('rSamen')?.textContent.includes('0:15') && rTime.textContent.includes('0:15')"),'a deliberate recording cue updates the idle view');
+  check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'a cue does not play audio or mark the recording seen');
   await a.ev('history.back()');
   check(await at(b,'/planner/2026-12'),'Back follows leader');
   await c.closeTab();
@@ -112,7 +118,7 @@ try {
   check(await b.until("return stage.scrollTop>0 || stageP.textContent.startsWith('2/')"),'standalone stage turns follow');
   await b.click('#stageX');
   await key(a,'ArrowLeft');
-  check(await b.until("return stage.hidden && pages.scrollTop===0")&&await status(b,'Volgt Lars'),'local sheet preference preserves following');
+  check(await b.until("return stage.hidden && pages.scrollTop===0")&&await status(b,'Volgt Lars'),'local sheet preference preserves following',await b.ev("return [stage.hidden,pages.scrollTop,samen.textContent,pages.querySelector('[data-seq]')?.dataset.seq]"));
   await action(b,'Weergave weer volgen');
   check(await b.until("return !stage.hidden"),'one action follows presentation again');
   await a.click('#stageX');
@@ -284,12 +290,29 @@ try {
   await b.click('#stageX');
   await b.go('/planner');
   await action(b,'Sessie starten');
+  check(await status(b,'Jij leidt'),'phone owns the session before preparing');
   await pick(b,'Los zand');
   check(await b.ev("const r=tussendoor.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && tussendoor.scrollWidth<=tussendoor.clientWidth+1"),'phone picker fits');
   if(shots)await b.shot(shots+'/picker-390.png');
   await b.click('#tussendoor [data-call]');
   check(await b.until("return !stage.hidden&&stage.textContent.includes('Los zand')"),'call without a set');
-  await action(b,'Stoppen');
+  await pick(b,'In de wacht');
+  await b.click('#tussendoor .td-import');
+  await b.click('#songImport [data-tab=Text]');
+  await b.type('#imRaw',extra.replace('Los zand','In de wacht'));await b.click('#imShow');
+  await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
+    if(String(u).endsWith('/api/songs')&&o?.method==='POST'){
+      window.fetch=old;await new Promise(resolve=>window.releaseSave=resolve);
+    }
+    return old(u,o);
+  }`);
+  await b.click('#imSave');
+  check(await b.until('return !!window.releaseSave'),'save in flight');
+  await action(a,'Overnemen');
+  check(await status(b,'Lars leidt'),'leader changes during import');
+  await b.ev('window.releaseSave?.()');
+  check(await b.until("return !document.querySelector('#songImport[open]')")&&await a.ev(`const l=await(await fetch('/api/songs')).json();return l.some(x=>x.title==='In de wacht') && stage.hidden && location.pathname.endsWith('/setlijsten/${plan.id}')`),'late save adds the chart without taking the band along');
+  await action(a,'Stoppen');
   await b.click('#stageX');
 } catch(e){finish(e)}
 finish();

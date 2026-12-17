@@ -5,7 +5,7 @@ import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName,
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, liveSong, setBusy } from './setlists.ts';
 import { playSet, songBusy, closeStage, presentSong, sheetPoint, sheetSelection, positionSheet, type SetEntry } from './songs.ts';
-import { recordingBusy,recordingPoint,showRecordingPoint } from './recordings.ts';
+import { recordingBusy,recordingPoint,showRecordingPoint,clearRecordingPoint } from './recordings.ts';
 import { clockAnchor } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
 import { plannerBusy, plannerDay } from './planner.ts';
@@ -42,6 +42,7 @@ function choose(s?:Session, role:Mode='watch'){
     ready=undefined;nextSlot=undefined;
     document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   }
+  if(mode==='follow' && role!=='follow')clearRecordingPoint();
   mode=role;sessionPlayback(role); selected=s?.session||0; privateLook=false; unavailable=false;
   applied=0; cache=undefined; joining=returning=false; anchor=undefined;
   try {
@@ -133,7 +134,7 @@ function openControl(anchor:HTMLElement){
     else items.push({label:'Weer volgen',run:()=>join(s),off:!online()});
     items.push({label:'Loslaten',run:leave});
   }
-  if(s&&mode!=='paused'&&(reading?.song||reading?.id||d?.view==='song')){
+  if(s&&mode!=='paused'&&(reading?.song||(reading?.id && !$('stage').querySelector('.ak-pause'))||d?.view==='song')){
     items.push({label:'Meespelen hier',hint:'Geluidsbron kiezen op dit apparaat',icon:'listen',run:localSources});
   }
   if(s)items.push({label:s.followers?.length?'Volgen · '+s.followers.map(name).join(', '):'Nog geen volgers'});
@@ -341,7 +342,10 @@ async function apply(s:Session){
     const path=readPath(dest);
     if(!path||!valid())return;
     if(blocked(dest)){pause();return}
-    const same=here()+location.search+location.hash===path;
+    // Keep the open recording, scroll position and player while the
+    // leader cues another instant in that same take.
+    const same=here()+location.search+location.hash===path ||
+      (dest.view==='recording' && !!applied && here()==='/opnames/'+dest.id);
     navigating=true;
     try{
       if(reading)closeStage();

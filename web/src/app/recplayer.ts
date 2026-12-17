@@ -62,7 +62,7 @@ export interface PRec {
   peaks?: number[]; // the stored overview (pairs), for Nu speelt's waveform
 }
 export type Source = 'short' | 'proxy' | 'orig';
-type Ev = 'tick' | 'state';
+type Ev = 'tick' | 'state' | 'cue';
 
 let au: HTMLAudioElement;
 let rec: PRec | null = null;
@@ -335,6 +335,7 @@ export function seek(t: number) {
   plan = null;
   if (bound && (t < bound.start - 0.5 || t > bound.end + 0.5)) { bound = null; emit('state') }
   seekTo(t);
+  if (!follow) emit('cue');
 }
 function seekTo(t: number) {
   if (!rec) return;
@@ -369,9 +370,9 @@ export function play() {
 export const pause = () => { if (follow) follow.pause(); else if (mixing) mixing.source.pause(); else au.pause() };
 export function toggle() { if (!rec) return; if (isPlaying()) pause(); else play() }
 /** ±s on the context's line: clamped to a chapter, never into a skip (playline.ts). */
-export function skipBy(s: number) { if (!rec) return; plan = null; seekTo(follow && !dur() ? pos() + s : nudge(line(), pos(), s)) }
+export function skipBy(s: number) { if (!rec) return; plan = null; seekTo(follow && !dur() ? pos() + s : nudge(line(), pos(), s)); if (!follow) emit('cue') }
 /** Go to time v on the context's line. */
-export function seekLine(v: number) { if (!rec) return; plan = null; seekTo(toR(line(), v)) }
+export function seekLine(v: number) { if (!rec) return; plan = null; seekTo(toR(line(), v)); if (!follow) emit('cue') }
 export function step(dir: 1 | -1): boolean {
   if (!rec) return false;
   const i = stepChapter(pos(), rec.chapters, dir);
