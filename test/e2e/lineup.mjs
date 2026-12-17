@@ -167,7 +167,9 @@ try {
   check(await B.until(`return !(await (await fetch('/api/rust')).json()).resting`, 9000), 'wekken: two former lids wake the band');
   const ed2 = await call(A, 'POST', '/api/songs', { body: 'Title: Reünie\n\n[Couplet]\nC\nla\n' });
   check(ed2.status === 201, 'wekken: edits work again', ed2.status);
-  check(await tierOf(S) === 'lid', 'wekken: Sanne has her place back');
+  // The live tier change reloads Sanne's tab. Wait through that navigation
+  // and verify the restored membership on the same account.
+  check(await S.until(`const r=await fetch('/api/me');const me=await r.json();return me.id===${sid}&&me.tier==='lid'`,9000), 'wekken: Sanne has her place back');
   await A.go('/overleg');
   check(await A.until(`return document.getElementById('vTalk').textContent.includes('De band is wakker')`, 9000), 'wekken: the band hears it in Algemeen');
   finish();
