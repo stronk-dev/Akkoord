@@ -24,6 +24,7 @@ UNIT = 'akkoord-stems.service'
 BUNDLE = ('akkoord-stems', 'worker.py', 'trial.py', 'weights.py', 'separate.py',
           'requirements.txt', 'requirements-cuda.txt', 'listener.conf', UNIT, 'cuda.conf', 'VERSION')
 MARK = '# Managed by make stems\n'
+PORT = 42082
 GIB = 1 << 30
 
 
@@ -199,7 +200,7 @@ def plan(scope, enforce=False):
 
 
 def ready(scope, connected=False):
-    conn = http.client.HTTPConnection('127.0.0.1', 42082, timeout=2)
+    conn = http.client.HTTPConnection('127.0.0.1', PORT, timeout=2)
     try:
         token = (CONF/'token').read_text().strip()
         conn.request('GET', '/ready', headers={'Authorization': 'Bearer '+token})
