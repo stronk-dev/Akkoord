@@ -134,15 +134,20 @@ try {
       await gate;
       return response;
     }`);
+  await A.size(390,844); await sleep(220);
   await tap('#sLinks [data-play]');
   check(await A.until('return window.initialTracksHeld'), 'Meespelen: first permission response held');
+  check(await A.ev('return dkSrc.hidden&&recNow.offsetHeight<=72'),'opening on the phone does not cover the song with the picker');
+  await tap('#dkPlay');
   await A.ev("dispatchEvent(new Event('judgechange'))");
   check(await A.until(`return document.querySelectorAll('#dkSrc [data-src^=t]').length===3&&!!document.querySelector('#dkSrc [data-src^=g]')`, 8000),
     'Meespelen: Origineel, Instrumentaal, Karaoke and the stem group are sources',
     await A.ev(`return document.getElementById('dkSrc')?.textContent`));
   check(await A.until(`const b=document.querySelector('#dkSrc [aria-pressed=true]');return b&&b.dataset.src==='t${ids.orig}'&&document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')`),
     'anchor: a newer check selects the Origineel without waiting for the older response');
-  await A.ev('window.releaseTracks()');
+  check(await A.until('return !plAudio.paused&&plAudio.currentTime>0'),'immediate play waits for the selected source');
+  await A.ev('plAudio.pause();plAudio.currentTime=0;window.releaseTracks()');
+  await A.size(1440,900); await sleep(230);
   check(await A.until(`return !recNow.hidden && !!recNow.querySelector(':scope > .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
   // A real waveform has opaque peaks away from the centre line. The
   // coloured chapter bands alone are translucent and cannot satisfy this.
@@ -170,6 +175,7 @@ try {
     check(end.bottom<=end.limit+1,'last line and page controls can scroll clear of Meespelen at '+w,end);
     if(w===390){
       check(await A.ev(`return !recNow.querySelector(".np-move").offsetWidth&&recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&recNow.getBoundingClientRect().bottom<=document.querySelector("nav.rail").getBoundingClientRect().top+1`),'phone keeps one row with play, source and Meer above navigation');
+      check(await A.ev(`const r=pages.getBoundingClientRect();return (recNow.getBoundingClientRect().top-r.top)/r.height>=.75`),'at least three quarters of the actual sheet remain visible');
       await tap('#dkMore');
       check(await A.ev(`return dkMore.getAttribute('aria-expanded')==='true'&&dkCount.offsetWidth>0&&dkRate.offsetWidth>0`),'Meer reveals the practice options');
       await sleep(180);

@@ -111,7 +111,14 @@ const playing = () => (mode === 'metro' ? !!metro : mode === 'media' && !!media 
 
 async function play() {
   if (busy || playing()) return;
-  if (mode === 'none') { expand(); showSources(true); toast('Kies eerst wat er speelt: een opname, een bestand of de metronoom.'); return }
+  if (mode === 'none') {
+    // A quick tap can precede the authorized track list or the iframe clock.
+    // Wait for that same selection. A second tap can cancel the pending play.
+    if (pendingStart || mediaId) { audio(); wantPlay = true; draw(); return }
+    const source = preferred() || defaultTake();
+    if (source) { audio(); wantPlay = true; await choose(source); return }
+    expand(); showSources(true); return;
+  }
   audio(); // unlock audio inside the click
   if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: countOn, clicks: true }); draw(); return }
   if (!media) return;
@@ -326,6 +333,12 @@ function pickId(): string {
   const orig = tracks.find(t => t.kind === 'original');
   return orig ? orig.id : links.length ? 'm0' : tracks[0]?.id ?? '';
 }
+// Only an explicit play action can choose an unselected band take. Never
+// silently replace a saved source or start a private round or outside link.
+function defaultTake(): string {
+  if (picked(key) || mediaLinks().length) return '';
+  return takeFor(takes, 'ref') ? 'ref' : takeFor(takes, 'newest') ? 'newest' : '';
+}
 /** The source to start when the dock opens: a link only as an embed (a new tab is never opened unasked). */
 function preferred(): string {
   const id = pickId();
@@ -387,7 +400,7 @@ function updateTransport() {
   const choice = mode === 'none' ? '' : mediaId || mode;
   if (dock.dataset.choice !== choice) {
     dock.dataset.choice = choice;
-    showSources(!choice);
+    showSources(!choice && !matchMedia('(max-width:700px)').matches);
   }
   // For a chapter the audio element covers the whole recording, whereas
   // media.duration() has already removed the pre-roll and any skipped spans.
@@ -709,7 +722,7 @@ export function openDock(o: { min?: boolean; play?: boolean; source?: string; al
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
     waveforms: () => waveforms,
-    time: now, playing: () => playing() || busy, play, pause, seek,
+    time: now, playing: () => playing() || busy || wantPlay, play, pause, seek,
     speed: () => media?.videoRates?.current() ?? (media?.setRate ? rate : 1),
     loop: () => loop ? { start: loop.a, end: loop.b } : null,
     setLoop(r) {
@@ -819,7 +832,7 @@ export function openDock(o: { min?: boolean; play?: boolean; source?: string; al
       });
       return;
     }
-    const first = o.play ? pickId() : preferred(); // the stage's play button asks for it: a new tab is fine then
+    const first = (o.play ? pickId() : preferred()) || (wantPlay ? defaultTake() : '');
     if (first) void choose(first);
     else if (isTakePick(selected)) {
       if (!sourcesLoaded) {
@@ -828,7 +841,7 @@ export function openDock(o: { min?: boolean; play?: boolean; source?: string; al
       }
       else unavailable('Je bewaarde take is niet meer beschikbaar. Kies een andere geluidsbron.');
     }
-    else if (wantPlay) { wantPlay = false; expand(); draw() }
+    else if (wantPlay) { wantPlay = false; expand(); draw(); showSources(true) }
   };
   pendingStart = start;
   // Keep the link fallback on slow connections. Never substitute an

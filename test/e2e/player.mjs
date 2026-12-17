@@ -293,6 +293,45 @@ try {
   check(await A.until(`return !document.getElementById('recNow').hidden&&!${au}.paused`), 'expanded again: still playing');
   await pause(A);
 
+  // A populated set exposed the original clipping bug. Exercise real rows,
+  // the sheet and a rehearsal while the same expanded session stays open.
+  const list=(await A.ev(req('POST','/api/setlists',{name:'Vrijdagavond',items:[s1,s2,s3,s2,s3,s1].map(song=>({song}))}))).j.id;
+  const visit=async (href,ready)=>{
+    await A.ev(`const a=document.createElement('a');a.href=${JSON.stringify(href)};document.body.append(a);a.click();a.remove()`);
+    check(await A.until(`return !recNow.hidden&&document.querySelector('${ready}')?.offsetHeight>0`),'opened '+href+' during expanded playback');
+  };
+  await A.ev('window.floatingAudio=recAudio');
+  for(const [href,ready,scroll,label] of [
+    ['/setlijsten/'+list,'#vSets.active #lItems [data-i="5"]','.setl','set'],
+    ['/liedjes/'+s1,'#vSongs.active #pages .pw:not([hidden])','#pages','song'],
+    ['/repetitie/'+ev.id,'#vReh.active .rAgendaHead','#vReh','rehearsal']
+  ]){
+    await visit(href,ready);
+    for(const [w,h] of [[1440,900],[1366,768],[1024,768]]){
+      await A.size(w,h); await sleep(285);
+      const state=await A.ev(`const m=document.querySelector('main'),v=m.querySelector('.view.active'),s=document.querySelector('${scroll}');
+        const pos=recNow.getBoundingClientRect(),r=s.getBoundingClientRect();
+        const controls=${label==='set'?"[...lItems.querySelectorAll('li[data-i]'),lAdd]":label==='song'?"[...s.querySelectorAll('.pw:not([hidden])')]":"[...s.querySelectorAll('.rwrap > *')].filter(e=>e.offsetHeight)"};
+        const before=s.scrollTop;
+        s.scrollTop=s.scrollHeight;
+        const last=controls.at(-1),end=last.getBoundingClientRect().bottom;
+        s.scrollTop=0;
+        const reachable=controls.every(el=>{
+          if(!el.offsetHeight)return false;
+          const box=el.getBoundingClientRect();
+          s.scrollTop+=box.top-r.top-15;
+          const b=el.getBoundingClientRect();
+          return b.top<pos.top&&b.bottom>r.top;
+        });
+        s.scrollTop=before;
+        return {height:v.clientHeight,main:m.clientHeight,bottom:m.getBoundingClientRect().bottom,
+          same:floatingAudio===recAudio,top:pos.top,end,reachable,count:controls.length}`);
+      check(state?.same&&state.height===state.main&&Math.abs(state.bottom-h)<2&&state.end<=state.top+2&&state.reachable&&
+        (label!=='set'||state.count===7),label+' content reaches above the expanded player at '+w,state);
+      await shot(A,'floating-'+label+'-'+w);
+    }
+  }
+
   // ----- the phone: a bottom sheet, double-tap -----
   const B = await newPage(BASE, { with: A });
   await B.size(390, 844);
