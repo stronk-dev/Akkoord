@@ -15,6 +15,9 @@ try {
     (await fetch('/api/admin/jobs/1/retry',{method:'POST',headers:{'X-Akkoord':'1'}})).status===404`), 'a member cannot read or retry jobs');
   check(await p.ev(`return (await fetch('/api/admin/storage')).status===404 &&
     (await fetch('/api/admin/storage',{method:'PUT',headers:{'X-Akkoord':'1'}})).status===404`), 'a member cannot read or change storage');
+  check(await p.ev(`for(const method of ['GET','POST','PUT']){
+    if((await fetch('/api/admin/parts-policy',{method,headers:{'X-Akkoord':'1'}})).status!==404)return false;
+  }return true`),'a member cannot read, preview or change automatic separation policy');
   const ff = await p.ev(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg`);
   if (ff) {
     // One second, 16-bit mono silence.
@@ -69,7 +72,21 @@ try {
   check(Array.isArray(jobs)&&jobs.every(j=>Object.keys(j).every(k=>['id','kind','band','state','since','attempt','retry'].includes(k))) && !JSON.stringify(jobs).includes('Secret'), 'admin gets only operational metadata', jobs);
   if (ff) check(await p.until(`const j=document.querySelector('.admjob');return j?.textContent.includes('Testband')&&j.textContent.includes('Mislukt')&&!!j.querySelector('[data-retry]')`), 'failed tasks first with retry');
   else check(!jobs.length,'no ffmpeg, no encoder jobs');
-  for (const [w,h] of [[1440,900],[390,844]]) {
+  const choose = (key,v)=>p.ev(`const s=document.querySelector('#admPartPolicy [name=${key}]');
+    s.value=${JSON.stringify(String(v))};s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  const policy = `(await (await fetch('/api/admin/parts-policy')).json())`;
+  const impact = '#admPartPolicy [data-impact]';
+  const review = async rule=>{
+    await choose('rule',rule);
+    check(await p.until(`return !!document.querySelector('${impact} [type=submit]')`),'preview '+(rule||'inheritance')+' before saving');
+  };
+  check(await p.until(`return document.querySelector('#admPartPolicy [name=rule]')?.value==='all'`),'all recordings processed by default');
+  await review('takes');
+  check(await p.ev(`const d=${policy}, t=document.querySelector('${impact}').textContent;
+    return d.default==='all'&&!JSON.stringify(d).includes('Secret')&&
+      t.includes('${ff?'1 opname uit de wachtrij':'De wachtrij blijft gelijk'}')`),'preview shows aggregate impact without applying');
+  const sizes = [[1440,900],[390,844]];
+  for (const [w,h] of sizes) {
     await p.size(w,h);
     await p.ev(`document.getElementById('admStems').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
@@ -79,11 +96,16 @@ try {
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admStorage,.admpl,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage fits at '+w);
     if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/storage-'+w+'.png');
+    await p.ev(`document.getElementById('admPartPolicy').scrollIntoView({block:'center',behavior:'instant'})`);
+    check(await p.ev(`return !!document.querySelector('${impact}')&&[...document.querySelectorAll('#admPartPolicy,#admPartPolicy select,#admPartPolicy button,${impact}')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'policy controls and preview fit at '+w);
+    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/parts-policy-'+w+'.png');
     await p.ev(`document.getElementById('admJobs').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admJobs,.admjob,#admJobs button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'jobs fit at '+w);
     if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/jobs-'+w+'.png');
   }
+  await p.click(impact+' [type=button]');
+  check(await p.ev(`return !document.querySelector('${impact}')&&document.querySelector('#admPartPolicy [name=rule]').value==='all'`),'cancel returns to saved policy');
   await report(true);
   await p.click('#admStems button');
   check(await p.until(`return document.querySelector('#admStems progress')?.value===.47 && !!document.querySelector('#admStems details[open]')`),'refresh shows active separation and retains the expanded profile');
@@ -125,6 +147,51 @@ try {
     check(sql("SELECT count(*) FROM jobs WHERE kind='parts' AND state='queued' AND failures=0")==='2','backfill yields without burning retries');
     await p.click('#admStems button');
     check(await p.until(`return [...document.querySelectorAll('#admStems dd')].map(e=>e.textContent).join()==='2,0,0,0'`),'refreshed counts reflect released work');
+  }
+  // A concurrent save must invalidate the admin's preview. Clear the override
+  // through the UI and apply the narrower server default to existing jobs.
+  check(await p.until(`return document.querySelector('#admPartPolicy [name=rule]')?.value==='all'`),'policy ready');
+  await review('takes');
+  const band=await p.ev(`const d=${policy}, band=(await (await fetch('/api/me')).json()).workspace.id;
+    const r=await fetch('/api/admin/parts-policy',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({band,policy:'all',rev:d.rev})});return r.ok&&band`);
+  check(!!band,'another administrator sets a band override');
+  await p.click(impact+' [type=submit]');
+  check(await p.until(`return document.querySelector('#admPartPolicy [role=status]')?.textContent.includes('Iemand heeft')&&
+    document.querySelector('#admPartPolicy [name=rule]').value==='all'&&!document.querySelector('${impact}')`),'stale preview rejected and latest policy shown');
+  await choose('scope',band);
+  check(await p.ev(`return document.querySelector('#admPartPolicy [name=rule]').value==='all'`),'latest band override shown');
+  await review('');
+  await p.click(impact+' [type=submit]');
+  check(await p.until(`return !document.querySelector('#admPartPolicy [name=scope]').disabled&&
+    ${policy}.bands.find(b=>b.id===${band}).override===''`),'band inherits the default again');
+  await choose('scope',0);
+  await review('takes');
+  await p.click(impact+' [type=submit]');
+  check(await p.until(`return ${policy}.default==='takes'&&document.querySelector('#admPartPolicy [name=rule]')?.value==='takes'&&
+    !document.querySelector('#admPartPolicy [name=rule]').disabled`),'apply the reviewed server default');
+  await review('all');
+  check(await p.ev(`return document.querySelector('${impact}').textContent.includes('${ff?'2 opnames extra in de wachtrij':'De wachtrij blijft gelijk'}')`),'returning to all previews the deferred backlog');
+  await p.click(impact+' [type=button]');
+  if(ff){
+    await report(false);
+    await p.go('/opnames/1');
+    const request='#rParts [data-parts-request]';
+    check(await p.until(`return !!document.querySelector('${request}')`),'uploader can request the deferred session');
+    for(const [w,h] of sizes){
+      await p.size(w,h);
+      await p.ev(`document.querySelector('${request}').scrollIntoView({block:'center',behavior:'instant'})`);
+      check(await p.ev(`const b=document.querySelector('${request}'),r=b.getBoundingClientRect();
+        return r.left>=0&&r.right<=innerWidth+1&&r.width>0&&b.scrollWidth<=b.clientWidth+1`),'request fits at '+w);
+      if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/parts-manual-'+w+'.png');
+    }
+    await p.click(request);
+    await p.click('.dlg[open] [type=button]');
+    check(await p.ev(`return (await (await fetch('/api/recordings/1/parts')).json()).state==='deferred'`),'cancel leaves full session deferred');
+    await p.click(request);
+    await p.click('.dlg[open] .pri');
+    check(await p.until(`return !!document.querySelector('#rParts [data-parts-state=queued]')&&
+      (await (await fetch('/api/recordings/1/parts')).json()).state==='queued'`),'explicit request queues the full recording');
   }
 } catch(e){finish(e)}
 finally { server?.kill() }

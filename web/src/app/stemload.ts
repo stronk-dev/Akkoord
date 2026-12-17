@@ -82,7 +82,7 @@ export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<St
     const count = (label:string, n:number) => `<div><dt class="small">${label}</dt><dd>${n.toLocaleString('nl-NL')}</dd></div>`;
     const queue = q ? `<dl>${count('Wacht',q.queued)}${count('Bezig',q.running)}${count('Klaar',q.done)}${count('Mislukt',q.failed)}</dl>` : '';
     if (!status) {
-      list.innerHTML = queue+'<p role="status">Geen verbinding met de verwerker. Nieuwe en oudere opnames blijven in de wachtrij.</p>';
+      list.innerHTML = queue+'<p role="status">Geen verbinding met de verwerker. Zodra de verbinding terug is, gaat de verwerker verder met de wachtrij.</p>';
       return;
     }
     const open = new Set([...list.querySelectorAll<HTMLDetailsElement>('details[open]')].map(d=>d.dataset.card));
