@@ -13,6 +13,17 @@ Each `test/e2e/<name>.mjs` drives headless Chromium (or Chrome/Brave, `CHROME=â€
 
 **Landing rule.** Before landing on master, run a full `make e2e` and keep it green. While iterating, `make e2e-changed` is enough.
 
+## Disposable remote run
+
+Run `make e2e-remote REMOTE=my-ssh-alias` on a clean committed branch for the full check. For a focused run append `ONLY=played,rehearse`. The output names the exact commit. No push or deployment is involved. The local browser runner is unchanged.
+
+Use only reviewed commits and a trusted Linux x86-64 test host with SSH permission to start system services via systemd-run. It needs systemd with DynamicUser, private tmpfs and cgroup v2, working unprivileged user and network namespaces, Bash, GNU tar and coreutils, Go with automatic toolchain support, Node 22.18+, Make, curl, unzip, sqlite3, FFmpeg, iproute2, util-linux and Chrome runtime libraries and fonts. The remote Go proxy and Chrome for Testing download need HTTPS access. The browser build is pinned by version and SHA-256 in `remote.sh`.
+
+- Only the tracked HEAD archive travels over SSH. Untracked files, local config, optional catalogue downloads and Git history stay local. The remote service extracts the source as a temporary user.
+- One `akkoord-e2e` unit runs per host. A 4 GiB memory filesystem holds source, toolchain, dependencies, caches, browser profiles and results. The service has a 6 GiB total memory limit, no swap, three CPUs worth of quota, low priority, one browser lane and a 90-minute timeout. Test traffic stays on a fresh loopback network. Browser sandboxing stays enabled.
+- The service disappears on exit, including failure. After a lost connection, check `systemctl status akkoord-e2e` on the host. Stop your own run with `systemctl stop akkoord-e2e` if needed. No persistent remote workspace or image cache is created.
+- By default only console output returns. Add `REMOTE_SHOTS=1` for screenshots from scripts supporting the shared player, agenda, history and catch-up screenshot flags. A successful run prints the path to a local compressed archive under ignored `bin/`. Keep only the images you need.
+
 ## How a run works
 
 - **One server per script.** Each script gets a fresh akkoord server, data dir and bands and invites of its own (the `JOBS` table in `runner.mjs`). No script depends on another's state, and workspace ids count from 1. `recnoff` runs its server with `-ffmpeg none -ffprobe none`. `signin` runs at `localhost` with `-public-url`, because passkeys need a domain. `admin` starts with no admin yet. `datarights` runs its server with `-backup-stamp` (a file next to its database that the script ages). `offline` stops its server and starts one of its own on the same address.
