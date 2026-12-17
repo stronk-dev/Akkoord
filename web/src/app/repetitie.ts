@@ -343,7 +343,7 @@ export async function showRehearsal(id: number) {
   const st = await loadAgenda(id);
   if(requested!==id)return;
   if (st !== 200) { ag = base = null; v.innerHTML = gone(); return }
-  draw();
+  draw(false);
   if (await loadBodies(ag!.items.flatMap(i => i.song ? [i.song] : []))) draw(false);
 }
 

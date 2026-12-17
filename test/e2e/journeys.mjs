@@ -46,7 +46,7 @@ try {
   await p.click(`#jdNext a[href*="event=${ev.id}"]`);
   await see(`.plev[data-ev="${ev.id}"]`);
   await shot('planner-phone');
-  await p.click(`a[href="/repetitie/${ev.id}"]`);
+  await p.click(`#inspB [data-session="${ev.id}"]`);
   await see('#rAdd');
   await p.ev('document.getElementById("rAdd").focus()');
   await p.type('#rAdd','Wind');
@@ -60,7 +60,7 @@ try {
   await p.click('.ritem [data-a=work]');
   await p.until(`return document.getElementById('toast').textContent.includes('eigen werklijst')`);
   await shot('rehearsal-phone');
-  await p.click('#vReh [data-a=discuss]');
+  await p.click('#rnSession [data-discuss]');
   await see('#inspB [data-topic]');
   await p.click('#inspB [data-topic]');
   await see('.tknew [name=title]');
@@ -69,7 +69,7 @@ try {
   check(await p.until(`return (await (await fetch('/api/convs?event=${ev.id}&kind=topic')).json()).some(t=>t.title.includes('Wie opent'))`),'discussion created on the correct event');
   await see('#inspB a[href*="/repetitie/"]');
   await p.click('#inspX');
-  await p.click('#vReh a[href*="/opnames?dag"]');
+  await p.click('#rnSession a[href*="/opnames?dag"]');
   await see('#rForm select[name=event]');
   check(await p.until(`return document.querySelector('#rForm select[name=event]').value==='${ev.id}'`),'upload selects this rehearsal among two events');
   await p.go('/oefenen?lijst=1');

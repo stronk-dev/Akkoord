@@ -608,3 +608,17 @@ web/src/app/sing.ts                      performance
 web/src/app/songs.ts                     performance
 internal/store/align*.go                 performance offlinenext
 internal/server/alignment.go             performance offlinenext embed
+
+# Shared session detail, wrap-up and catalogue
+web/src/app/sessionpage.ts               sessies sessionpage
+web/src/app/sessies.ts                   sessies sessionpage
+web/src/app/repetitie.ts                 sessies sessionpage
+web/src/app/played.ts                    sessies sessionpage
+web/src/app/planner.ts                   sessies sessionpage
+web/src/app/recordings.ts                sessies sessionpage
+web/src/app/wbw.ts                       sessies sessionpage
+web/src/app/today.ts                     sessies sessionpage
+internal/server/nightlink.go             sessies sessionpage
+internal/server/nightindex.go            sessies sessionpage
+internal/store/nightlink.go              sessies sessionpage
+internal/store/nightindex.go             sessies sessionpage

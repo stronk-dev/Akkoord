@@ -1572,9 +1572,19 @@ to the conversation. They do not notify people who have yet to vote.
   Safari). A file no piece decoder takes is decoded whole up to
   400 MB, beyond that it is listened to at 4× (slow, but any format the browser plays).
 ## 4d. Overleg: rehearsals, threads, proposals (built Dec 2026, reworked)
-- **Repetitie.** A planner rehearsal has an agenda. The day inspector shows it
-  in short (items, done count, minutes) with *Agenda openen*, which opens the
-  full-width view `/repetitie/{eventId}` (the rail keeps Planner lit). Items are a
+- **Sessies.** Enter from the desktop rail or *Meer* on a phone. Keep
+  *Opnames* on the phone rail. Two upcoming appointments precede the paged
+  history, including sessions with media alone. Filter by song, room, positive
+  availability or unfinished work. A *Kan* answer does not prove attendance.
+  *Sessie vastleggen* creates a confirmed appointment. *Afspraak maken*
+  attaches an existing loose session without changing its audience.
+- **Session detail.** *Sessie openen* in Planner and existing
+  `/repetitie/{eventId}` links lead to `/opnames/sessie/{key}`. *Repetitie*
+  or *Afspraak* opens planning and discussion. *Opnames* shows media and takes.
+  *Afronden* groups the play log and the viewer's costs. Vandaag links to each
+  remaining task on the latest past session. Hiding that reminder applies to
+  the current member on this browser and has an undo action.
+- **Repetitie.** A rehearsal has a live agenda inside its session. Items are a
   song (optionally one section) or a free topic, each with an optional time box
   in minutes. *Voorstellen* previews the next set and your open practice goals.
   Only selected songs and sections reach the band. *Volgorde* supports dragging,
@@ -1801,7 +1811,7 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
 Rules in DESIGN §10.7. A ledger only: a line on every screen says Akkoord pays and collects nothing.
 
 - **Where (band leader, 16 Dec 2026).** The pot stays the band's books under Band → Pot. Wie betaalde wat is personal, your balances with people across bands, so it lives under **Ik → Wie betaalde wat** (`/ik/wiebetaaldwat`), like Mijn agenda. Adding an expense is done on the event itself. The pot links to it.
-- **Kosten on the event.** On a planner event (in the day panel) and on its scene page (open jam, open repetitie, gig) a *Kosten* section lists the expenses you are in: description, amount, *betaald door*, your part ("je krijgt € 32,00" / "jouw deel € 8,00") and everyone's amount, with *Aangepast door …* or, struck, *Weggehaald door …*, and *Geschiedenis*. Only for people who were there (host band's lids and invallers, everyone going); anyone else sees no section.
+- **Kosten on the event.** On a session (under *Afronden*) and on its scene page (open jam, open repetitie, gig) a *Kosten* section lists the expenses you are in: description, amount, *betaald door*, your part ("je krijgt € 32,00" / "jouw deel € 8,00") and everyone's amount, with *Aangepast door …* or, struck, *Weggehaald door …*, and *Geschiedenis*. Only for people who were there (host band's lids and invallers, everyone going); anyone else sees no section.
 - **Uitgave.** Omschrijving, Bedrag, *Betaald door* (you by default), then everyone who was there, grouped by band, ticked:
   - *Naar gewicht* (default): a − / + stepper per person over 0, ½, 1, 2, 3, everyone 1 to start. "2 people left early": set them to 1 and the rest to 2.
   - *Precieze bedragen*: an amount per person; the line under the list says "Nog € 2,00 te verdelen" until it adds up.

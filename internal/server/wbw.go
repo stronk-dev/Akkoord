@@ -75,6 +75,11 @@ func (s *server) wbwOverview(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// Only link into a private session for a member in its own workspace.
+	for i := range v.Expenses {
+		x := &v.Expenses[i]
+		x.Session = store.Full(m.Tier) && x.EventWorkspace == m.Workspace.ID && x.Event != 0
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"overview": v, "band": m.Workspace.Name, "lid": m.Tier == store.TierLid})
 }
 

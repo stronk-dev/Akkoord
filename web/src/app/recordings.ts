@@ -1004,7 +1004,7 @@ function playerHtml(r: Rec) {
   const t = now();
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
-    r.event_kind ? `<a href="${eventPath(r.day,r.event)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
+    r.event_kind ? `<a href="${full()&&r.event?'/repetitie/'+r.event:eventPath(r.day,r.event)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
     r.duration ? clock(r.duration) : '', r.uploaded_by ? `door ${esc(r.uploaded_by)}` : ''].filter(Boolean);
   const playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
   const sh = shortOf(r), prop = proposals.get(r.id);
@@ -1149,7 +1149,7 @@ function wholeOf(n: Night, edit = false): number {
 /** The page's URL: the night's (with ?rec= for another recording than its default, ?groep=), or the recording's. */
 function pageUrl(): string {
   if (nightUrl && nightCur) {
-    const p = new URLSearchParams(libQS().slice(1));
+    const p = new URLSearchParams(nightSection?'':libQS().slice(1));
     if (cur && cur.id !== wholeOf(nightCur, editing)) p.set('rec', String(cur.id));
     if (groupHi) p.set('groep', String(groupHi));
     if (nightSection && !editing) p.set('deel',nightSection);
@@ -1198,7 +1198,7 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
   nightSection=n&&(!planning||ev)?section:'';
   nightCur = n; nightUrl = !!n; groupHi = n ? o.group ?? 0 : 0;
   recOpen = !!o.rec || !!o.edit || nightSection==='opnames';
-  await loadCur(n ? o.rec || wholeOf(n, !!o.edit) || null : null, !!o.edit, o.t, o.following);
+  await loadCur(n ? o.rec || wholeOf(n, !!o.edit) || null : null, !!o.edit, o.t, o.following,current);
   if(o.following && !o.following())return;
   if (!current())return;
   if (n && !o.following && !planning) seenNight(n);
@@ -1383,7 +1383,7 @@ async function flushRecording() {
 }
 
 /** Load recording id as the page's recording (cur): the player takes it when idle; edit: for the editor. */
-async function loadCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean) {
+async function loadCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean, current?:()=>boolean) {
   selectedTime=undefined;
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
@@ -1397,6 +1397,7 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
       if (r.ok && isSource(r.j) && !isLoose(r.j)) edit = true;
     }
     if(following && !following())return;
+    if(current&&!current())return;
     if(following && (!r.ok || r.j.visibility!=='band')){
       cur=null; toast('Niet beschikbaar.'); return;
     }
@@ -2863,6 +2864,8 @@ export function initRecordings() {
       clearTimeout(saveT); dirty = false; unresolved = null;
       for (const u of ups.values()) { u.failed = true; URL.revokeObjectURL(u.url) }
       document.querySelectorAll('.rec-recovery,.rrec').forEach(el => el.remove());
+      ++nightRequest; nightSection=''; nightEvent=undefined;
+      $('rMain').replaceChildren(); $('rLib').replaceChildren();
       ups.clear(); list = []; cur = null; nightCur = null; nightUrl = false; groupHi = 0; libFor = ''; P.closePlayer(); closeStudio();
       document.querySelectorAll<HTMLDialogElement>('.rec-decision').forEach(d => d.close());
       checkReview();
@@ -2889,10 +2892,10 @@ export function initRecordings() {
     }
     if(e.type==='changed' && e.topic==='planner'){
       listAt=0;libStale=true;
-      if(active() && nightCur && nightUrl && !recordingBusy() && !editing && !nightSection){
-        const k=nightCur.key;
+      if(active() && nightCur && nightUrl && !recordingBusy() && !editing && !parseNight(nightCur.key)?.event){
+        const k=nightCur.key, seq=nightRequest;
         const to=await resolveNight(k);
-        if(to!==k && active() && nightCur?.key===k && !recordingBusy())await openNight(to,false);
+        if(to!==k && seq===nightRequest && active() && nightCur?.key===k && !recordingBusy())await openNight(to,false,{section:nightSection});
       }
     }
     if (e.type !== 'changed' || e.topic !== 'recordings' || e.path?.endsWith('/changes/seen')) return;
