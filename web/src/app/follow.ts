@@ -29,6 +29,7 @@ import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
 import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
 import { onLive, onLiveOpen, setDoing } from './live.ts';
 import { volHtml } from './listen.ts';
+import { setPitchTarget } from './pitch.ts';
 import { drawSpeed } from './speed.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
@@ -259,6 +260,7 @@ function tick() {
   drawStage();
   if (!dock) return;
   const shown = hooks.shown();
+  if (shown && (shown.semis ?? 0) !== shownSteps) practicePitch(shown.semis ?? 0);
   if (!sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
@@ -399,9 +401,20 @@ function drawVol() {
   h.dataset.k = k;
   h.innerHTML = volFor(volKind(), 'Muziek');
 }
+let shownSteps = 0;
+function practicePitch(steps: number) {
+  shownSteps = steps;
+  const audio = rack?.querySelector<HTMLAudioElement>('#plAudio');
+  if (media?.kind !== 'audio' || !audio) { setPitchTarget(null); return }
+  const track = tracks.find(x => x.id === mediaId);
+  const recording = activeTake?.recording ?? (track && track.kind !== 'stems' ? track.tracks[0].id : 0);
+  const key = recording ? 'r' + recording : track ? 'group.' + refFor + '.' + track.id : '';
+  setPitchTarget({ recording, audio, gig: steps || undefined, key });
+}
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
   if (!dock) return;
+  practicePitch(hooks.shown()?.semis ?? 0);
   const live = mode === 'media' && !!media && media.synced;
   $('dkPrac').hidden = !live;
   $('dkTakeInfo').hidden = !activeTake;
