@@ -24,6 +24,7 @@ Open the printed link to join your local band. [SELFHOST.md](SELFHOST.md) explai
 | `make test` | Always. Go tests plus the pure TypeScript modules on Node's built-in test runner. |
 | `make e2e-changed` | While iterating: only the browser scripts that [test/e2e/map.txt](test/e2e/map.txt) picks for your diff against `master`. |
 | `make e2e` | **Before you open or update a PR**: the full browser suite, green. |
+| `make verify-remote REMOTE=my-ssh-alias` | Run TypeScript, Go vet, Go tests and the complete browser suite in one temporary job. |
 | `make e2e-remote REMOTE=my-ssh-alias` | Run the same browser suite on a [disposable Linux runner](test/e2e/README.md#disposable-remote-run) from a clean commit. |
 | `make e2e-clean` | Kills browsers and servers left behind by an interrupted run. |
 

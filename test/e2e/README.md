@@ -15,6 +15,8 @@ Each `test/e2e/<name>.mjs` drives headless Chromium (or Chrome/Brave, `CHROME=â€
 
 ## Disposable remote run
 
+Use `make verify-remote REMOTE=my-ssh-alias` to run TypeScript tests, Go vet, Go tests and the entire browser suite in sequence in one temporary workspace. It rejects a partial selection.
+
 Run `make e2e-remote REMOTE=my-ssh-alias` on a clean committed branch for the full check. For a focused run append `ONLY=played,rehearse`. The output names the exact commit. No push or deployment is involved. The local browser runner is unchanged.
 
 Use only reviewed commits and a trusted Linux x86-64 test host with SSH permission to start system services via systemd-run. It needs systemd with DynamicUser, private tmpfs and cgroup v2, working unprivileged user and network namespaces, Bash, GNU tar and coreutils, Go with automatic toolchain support, Node 22.18+, Make, curl, unzip, sqlite3, FFmpeg, iproute2, util-linux and Chrome runtime libraries and fonts. The remote Go proxy and Chrome for Testing download need HTTPS access. The browser build is pinned by version and SHA-256 in `remote.sh`.

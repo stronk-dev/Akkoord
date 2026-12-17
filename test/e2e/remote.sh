@@ -39,8 +39,14 @@ run_job() {
     ip link add test0 type dummy
     ip addr add 192.0.2.1/32 dev test0
     ip link set test0 up
+    if [[ "$2" == verify ]]; then
+      export CGO_ENABLED=0
+      make test-web VERSION=dev
+      make vet VERSION=dev
+      make test-go VERSION=dev
+    fi
     exec make e2e VERSION=dev ARGS="${1:+--only $1}"
-  ' bash "$1" || result=$?
+  ' bash "$1" "$3" || result=$?
   if ((result)); then
     grep -hE '^(FAIL|Error:|TypeError:|ReferenceError:|panic:)' bin/e2e/last/*.log 2>/dev/null | cut -c1-240 | head -40 || :
   fi
@@ -49,7 +55,7 @@ run_job() {
 }
 
 if [[ ${1-} == --job ]]; then
-  run_job "$2" "$3" >&2
+  run_job "$2" "$3" "$4" >&2
   echo akkoord-e2e-passed
   if [[ "$3" == 1 ]]; then
     tar -C /work/shots -czf - .
@@ -61,6 +67,12 @@ cd "$(dirname "$0")/../.."
 host=${REMOTE:?Set REMOTE to a trusted SSH host}
 only=${ONLY-}
 shots=${REMOTE_SHOTS:-0}
+mode=${1:-browser}
+if [[ "$mode" == verify && -n "$only" ]]; then
+  echo 'verify-remote requires the full suite. Use e2e-remote for a selection.' >&2
+  exit 2
+fi
+[[ "$mode" == verify || "$mode" == browser ]] || exit 2
 [[ "$host" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ && "$only" =~ ^[a-zA-Z0-9_,]*$ && "$shots" =~ ^[01]$ ]] ||
   { echo 'Invalid REMOTE, ONLY or REMOTE_SHOTS' >&2; exit 2; }
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before testing HEAD remotely.' >&2; exit 2; }
@@ -78,7 +90,7 @@ remote() {
     -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private' \
     -p MemoryMax=6G -p MemorySwapMax=0 -p CPUQuota=300% -p Nice=12 \
     -p TasksMax=1400 -p RuntimeMaxSec=5400 -p KillMode=control-group \
-    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots'"
+    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode'"
 }
 # A manual systemctl stop can make systemd-run exit zero. Require a receipt
 # written by the job itself after make has succeeded, even without screenshots.
