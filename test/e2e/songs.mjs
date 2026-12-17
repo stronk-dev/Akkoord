@@ -538,7 +538,7 @@ try {
   const row = await B.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('.ctxh,[data-ci],.ctxi')].map(r=>r.textContent).join('|')`);
   check(row && row.startsWith('Nu in Akkoord|') && row.includes(`Anna bewerkt ${title}Ga erheen`), 'presence: the dot opens a list with Ga erheen', row);
   check(await B.ev(`const d=document.querySelector('#here').getBoundingClientRect(),s=document.getElementById('srchBtn').getBoundingClientRect();return s.left-d.right<40`), 'presence: the dots sit next to search, at the right');
-  await B.shot('/private/tmp/claude-501/s/271738675158/scratchpad/shots/presence.png');
+  if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/presence.png`);
   await B.ev(`[...document.querySelectorAll('.pop.ctx [data-ci]')].find(b=>b.textContent.includes('Ga erheen')).click()`);
   check(await B.until(`return location.pathname.endsWith('/liedjes/${id}')`), 'presence: Ga erheen opens her song');
   check(await B.until(`const n=document.getElementById('coEdit');return !n.hidden&&n.textContent.startsWith('Anna bewerkt dit liedje ook')`, 8000), 'presence: the editor says "Anna bewerkt dit liedje ook"', await B.ev(`return document.getElementById('coEdit').textContent`));
