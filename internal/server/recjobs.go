@@ -217,14 +217,6 @@ func (s *server) sweepRenders() {
 	}
 }
 
-// roomFor fails when the disk cannot take about bytes more.
-func (s *server) roomFor(bytes int64) error {
-	if free, ok := diskFree(s.recDir); ok && free < uint64(bytes)+diskReserve {
-		return errDiskFull
-	}
-	return nil
-}
-
 func (s *server) runJob(ctx context.Context, q *job) (err error) {
 	defer func() {
 		if err != nil && ctx.Err() != nil && !errors.Is(err, errGone) {

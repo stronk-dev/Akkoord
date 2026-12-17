@@ -50,6 +50,7 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-stems-workspace` | all | Limit the live worker to a single existing positive band ID. Managed setup pins the same scope on both services. |
 | `-stems-listen`, `-stems-token-file` | off | Optional [local Partijen worker](deploy/stems/README.md). Use a dedicated loopback address and private token file. After deploying, `make stems-setup STEMS_DEVICES=cuda` enables automatic processing for old and new recordings in every band, including private rounds. `make stems` shows status. |
 | `-max-recording-mb` | 2048 | Largest recording upload. |
+| `-recording-reserve-mib` | `$AKKOORD_RECORDING_RESERVE_MIB` or 256 | Keep this many MiB free on the local recordings volume. Use a positive whole number. An explicit flag takes precedence. |
 | `-media` | `media/` next to the database | Session photos and videos. |
 | `-media-max-file` | 4096 | Largest photo or video upload in MB (0: no limit). |
 | `-media-band-quota` | 500 | Photos and videos per band in GB (0: no limit). |
@@ -60,6 +61,12 @@ After that, members invite each other in the app, and new bands can ask for a pl
 Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
 
 `akkoord -h` and `akkoord admin help` print the full list.
+
+### Local recording space
+
+On Linux and macOS, Akkoord checks free space before accepting a new recording, even when the final copy goes to S3. It sets aside the remaining bytes of every unfinished recording upload across bands, including after a restart. New uploads that would use the reserve receive HTTP 507. Accepted uploads can still finish.
+
+Derived audio jobs and the Partijen worker wait when their estimated writes would leave less than one extra upload chunk (32 MiB) above that floor. They retry automatically without spending the failure budget. To keep 30 GiB free, set `AKKOORD_RECORDING_RESERVE_MIB=30720` and restart Akkoord. Allow separately for worker scratch files, concurrent writes and anything else sharing the volume. This is an admission check, not filesystem preallocation. If the OS cannot report free space, the check is skipped.
 
 ### As a systemd service
 

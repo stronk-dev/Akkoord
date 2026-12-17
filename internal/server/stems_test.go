@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,7 +55,11 @@ func TestStemsLoopback(t *testing.T) {
 	ts.Close()
 	old.Close()
 	_, fp := FindFFmpeg("none", "")
-	now := New(conn, WithRecordings(recDir, 1<<20), WithFFmpeg("", fp), opt).(Handler)
+	var free atomic.Uint64
+	free.Store(diskReserve)
+	now := New(conn, WithRecordings(recDir, 1<<20), WithFFmpeg("", fp), opt, func(s *server) {
+		s.recFree = func(string) (uint64, bool) { return free.Load(), true }
+	}).(Handler)
 	closed := false
 	defer func() {
 		if !closed {
@@ -136,13 +141,32 @@ func TestStemsLoopback(t *testing.T) {
 		lease = v.Lease
 		return v.Key
 	}
+	// Disk pressure must neither claim a new lease nor burn a retry.
+	call("/claim", []byte("{}"), 204)
+	var attempts int
+	if err := conn.QueryRow("SELECT attempt FROM jobs WHERE kind='parts'").Scan(&attempts); err != nil || attempts != 0 {
+		t.Fatalf("low-space claim: attempts=%d, %v", attempts, err)
+	}
+	free.Store(1 << 30)
 	key := claim()
 	call("/claim", []byte("{}"), 204)
 	if !bytes.Equal(call("/source", nil, 200), data) {
 		t.Fatal("bad source")
 	}
 	call("/heartbeat", []byte(`{"progress":0.3}`), 204)
+	free.Store(diskReserve)
+	call("/heartbeat", []byte("{}"), 507)
+	// A bundle may already be in flight when space runs out. The same
+	// worker can yield this lease and resume with the original key.
+	sizes = strings.TrimSuffix(strings.Repeat("64,", len(partNames)), ",")
+	hash = strings.Repeat("0", 64)
+	call("/complete", make([]byte, 64*len(partNames)), 507)
 	call("/yield", nil, 204)
+	var failures int
+	if err := conn.QueryRow("SELECT failures FROM jobs WHERE kind='parts'").Scan(&failures); err != nil || failures != 0 {
+		t.Fatalf("low-space yield: failures=%d, %v", failures, err)
+	}
+	free.Store(1 << 30)
 	call("/source", nil, 409)
 	first := lease
 	if _, err = conn.Exec("UPDATE jobs SET not_before=0 WHERE kind='parts'"); err != nil {

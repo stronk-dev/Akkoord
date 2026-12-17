@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -50,6 +51,7 @@ func main() {
 		endpoint := flag.String("s3-endpoint", os.Getenv("AKKOORD_S3_ENDPOINT"), "optional S3 endpoint for recording placement")
 		bucket := flag.String("s3-bucket", os.Getenv("AKKOORD_S3_BUCKET"), "private S3 bucket")
 		region := flag.String("s3-region", os.Getenv("AKKOORD_S3_REGION"), "S3 signing region")
+		reserveMiB := flag.String("recording-reserve-mib", os.Getenv("AKKOORD_RECORDING_RESERVE_MIB"), "keep this many MiB free on the recording volume (default 256)")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		stemsListen := flag.String("stems-listen", os.Getenv("AKKOORD_STEMS_LISTEN"), "optional private Partijen runner address (loopback only)")
@@ -89,6 +91,11 @@ func main() {
 		if *check {
 			err = db.CheckUpgrade(context.Background(), *dataPath)
 		} else {
+			reserve, e := recordingReserve(*reserveMiB)
+			if e != nil {
+				slog.Error("invalid recording reserve", "err", e)
+				os.Exit(1)
+			}
 			ff, fp := server.FindFFmpeg(*ffmpeg, *ffprobe)
 			if ff == "" {
 				slog.Info("no ffmpeg: recordings are analysed and exported in the browser only")
@@ -118,7 +125,8 @@ func main() {
 				slog.Error("invalid Partijen configuration", "err", e)
 				os.Exit(1)
 			}
-			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
+			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
+				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
 				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp))
 		}
 	}
@@ -126,6 +134,17 @@ func main() {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+func recordingReserve(raw string) (uint64, error) {
+	if raw == "" {
+		return server.DefaultRecordingReserveMiB << 20, nil
+	}
+	n, err := strconv.ParseUint(raw, 10, 64-20)
+	if err != nil || n == 0 {
+		return 0, errors.New("-recording-reserve-mib or AKKOORD_RECORDING_RESERVE_MIB must be a positive whole number of MiB that fits in bytes")
+	}
+	return n << 20, nil
 }
 
 func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) error {

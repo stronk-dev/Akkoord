@@ -642,12 +642,12 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	if free, ok := diskFree(s.recDir); ok && free < uint64(q.Size)+diskReserve {
+	rec.Size = q.Size
+	rec, err := s.admitRecording(r.Context(), member(r), rec)
+	if errors.Is(err, errDiskFull) {
 		writeErr(w, http.StatusInsufficientStorage, "not enough disk space")
 		return
 	}
-	rec.Size = q.Size
-	rec, err := s.st.CreateRecording(r.Context(), member(r), rec)
 	if err == nil {
 		s.recAudience(w, r, rec) // an upload in progress: its uploader only
 	}
