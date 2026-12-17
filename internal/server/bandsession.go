@@ -19,6 +19,7 @@ type destination struct {
 	ID      int64   `json:"id,omitempty"`
 	Version int64   `json:"version,omitempty"`
 	Month   string  `json:"month,omitempty"`
+	Day     string  `json:"day,omitempty"`
 	Night   string  `json:"night,omitempty"`
 	Rev     int64   `json:"rev,omitempty"`
 	Index   int     `json:"index,omitempty"`
@@ -44,6 +45,13 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 				return false
 			}
 			out.Month = d.Month
+			if d.Day != "" && id == 0 {
+				date, err := time.Parse(time.DateOnly, d.Day)
+				if err != nil || date.Format("2006-01") != d.Month {
+					return false
+				}
+				out.Day = d.Day
+			}
 		}
 		if id != 0 || d.View == "repetitie" {
 			if _, err := s.st.Event(ctx, ws, id); err != nil {
@@ -316,7 +324,21 @@ func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
 	}
 	// Resolve again for every observer, including reconnects. No target at
 	// all on denial, even when the recipient knows the session identifier.
-	valid := func(id int64) bool { tier, err := s.st.TierOf(ctx, id); return err == nil && store.Full(tier) }
+	if len(list) == 0 {
+		writeJSON(w, 200, list)
+		return
+	}
+	// One membership snapshot per read, even for a whole room of followers.
+	members, err := s.st.Members(ctx, m.Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	allowed := make(map[int64]bool, len(members))
+	for _, member := range members {
+		allowed[member.ID] = store.Full(member.Tier)
+	}
+	valid := func(id int64) bool { return allowed[id] }
 	list = slices.DeleteFunc(list, func(v sessionView) bool { return !valid(v.Leader) })
 	for i := range list {
 		v := &list[i]

@@ -58,7 +58,7 @@ function open() {
   close();
   if (leaving || !app.me || typeof EventSource === 'undefined' || document.hidden && !wantBackground()) return;
   loadMembers();
-  es = new EventSource(bp(`/api/live?client=${clientId}${document.hidden ? '&bg=1' : app.me.hide_where ? '' : `&where=${encodeURIComponent(path())}`}`));
+  es = new EventSource(bp(`/api/live?client=${clientId}${document.hidden ? '&bg=1' : app.me.hide_where || withheld ? '' : `&where=${encodeURIComponent(path())}`}`));
   sentKey = ''; if (doingNow()) sendWhere(); // a reconnect while recording or editing
   es.onopen = () => { for (const f of openSubs) f() };
   es.onmessage = m => {
@@ -89,12 +89,17 @@ export function setDoing(kind: 'edit' | 'play' | 'record' | 'listen', on: boolea
   if (doingNow() !== before) sendWhere();
 }
 
-let whereT = 0, sentKey = '';
+let whereT = 0, sentKey = '', withheld=false;
+// Privé kijken must also withhold the passive one-time visit shortcut.
+export function withholdPresence(hide:boolean){
+  if(hide===withheld)return;
+  withheld=hide;sendWhere();
+}
 function sendWhere() {
   clearTimeout(whereT);
   whereT = window.setTimeout(() => {
     if (!es || !app.me || app.me.hide_where) return; // switched off: the page says nothing
-    const body = { where: path(), doing: doingNow() }, key = JSON.stringify(body);
+    const body = withheld ? {where:'',doing:''} : { where: path(), doing: doingNow() }, key = JSON.stringify(body);
     if (key === sentKey) return;
     sentKey = key;
     fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: key }).catch(() => { sentKey = '' });

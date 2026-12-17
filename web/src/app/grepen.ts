@@ -11,7 +11,7 @@ import { icon } from './icons.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
-import { $, esc, api, app, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav, full } from './core.ts';
+import { $, esc, api, app, emit, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav, full } from './core.ts';
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
@@ -295,7 +295,7 @@ export function saveSnapshot(name: string, chords: Grip[], src: { kind: string; 
 
 // ---------- wiring ----------
 export function initGrepen() {
-  for (const b of document.querySelectorAll<HTMLElement>('[data-gtab]')) b.onclick = () => { lv.tab = b.dataset.gtab as any; saveLS(); drawTabs() };
+  for (const b of document.querySelectorAll<HTMLElement>('[data-gtab]')) b.onclick = () => { lv.tab = b.dataset.gtab as any; saveLS(); drawTabs(); emit('destination') };
   $('gFind').addEventListener('submit', e => {
     e.preventDefault();
     const f = findChord($<HTMLInputElement>('gQ').value);
@@ -322,7 +322,7 @@ export function initGrepen() {
     g.classList.add('cur');
   });
   $('gBlank').onclick = () => gripPanel(blankGrip(), {});
-  $('gSets').onchange = () => { pendingCollection = 0; st.cur = $<HTMLSelectElement>('gSets').value; saveLS(); drawColl() };
+  $('gSets').onchange = () => { pendingCollection = 0; st.cur = $<HTMLSelectElement>('gSets').value; saveLS(); drawColl(); emit('destination') };
   $('gName').addEventListener('input', () => { cur().name = $<HTMLInputElement>('gName').value; persist() });
   $('gName').addEventListener('change', drawColl);
   $('gNew').onclick = () => { snap(); const s: Coll = { id: uid(), name: 'Nieuwe collectie', chords: [], ...(app.me ? { own: true } : { loc: true }) }; st.sets.push(s); st.cur = s.id; persist(); drawColl(); $<HTMLInputElement>('gName').select() };
@@ -395,9 +395,15 @@ function revealCollection() {
   pendingCollection = 0;
   st.cur = match.id; lv.tab = 'coll'; saveLS(); drawTabs(); drawColl();
 }
-export function showGrepen() {
+export function sharedCollection(){
+  if(lv.tab!=='coll')return 0;
+  const c=cur();
+  return c.own||c.loc||!c.sid?undefined:c.sid;
+}
+export function showGrepen(following=false) {
   pendingCollection = Number(new URLSearchParams(location.search).get('collectie'));
   if (pendingCollection > 0) revealCollection();
+  else if(following){lv.tab='lib';drawTabs()}
   useTuning(TUNINGS[0]); // the library is standard tuning; songs set their own
   drawAll();
 }

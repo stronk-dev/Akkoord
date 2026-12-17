@@ -12,7 +12,7 @@ const details:Record<string,string> = { planner:'Planner', repetitie:'Repetitie'
   set:'Setlijst', slot:'Setlijst', grepen:'Grepen', recording:'Opname', night:'Sessie',
   album:'Album', post:'Prikbord', card:'Band', gig:'Scene' };
 export interface Destination {
-  view:string; id?:number; version?:number; month?:string; night?:string; offset?:number;
+  view:string; id?:number; version?:number; month?:string; day?:string; night?:string; offset?:number;
   rev?:number; index?:number; page?:number; section?:number;
 }
 export const describe = (d?:Destination) => d ? pages[d.view] || details[d.view] : 'Niet beschikbaar';
@@ -49,10 +49,10 @@ function recording(id:number,q:URLSearchParams):Destination{
   return {view:'recording',id,offset:Number.isFinite(t)&&t>0?t:undefined};
 }
 export function readPath(d:Destination): string|undefined {
-  const {view,id,month,version,night,offset}=d;
+  const {view,id,month,day,version,night,offset}=d;
   if (Object.hasOwn(pages,view)) return '/'+view;
   switch(view){
-    case 'planner':return '/planner'+(month?'/'+month:'')+(id?'?event='+id:'');
+    case 'planner':return '/planner'+(month?'/'+month:'')+(id?'?event='+id:day?'?dag='+day:'');
     case 'repetitie':return '/repetitie/'+id;
     case 'grepen':return '/grepen'+(id?'?collectie='+id:'');
     case 'set':return '/setlijsten/'+id;

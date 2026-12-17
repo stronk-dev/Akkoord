@@ -1,11 +1,14 @@
 // The band shell owns the lease and the opt-in. Podium only supplies
 // position and rendering callbacks while this device is reading there.
 import { $, api, app, bp, clientId, full, here, menu, on, owner, toast, type CtxItem } from './core.ts';
-import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation } from './live.ts';
+import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, setBusy } from './setlists.ts';
 import { playSet, songBusy, closeStage, openStage, type SetEntry } from './songs.ts';
 import { recordingBusy } from './recordings.ts';
+import { sharedCollection } from './grepen.ts';
+import { plannerBusy, plannerDay } from './planner.ts';
+import { rehearsalBusy } from './repetitie.ts';
 import { recorderBusy } from './recrecord.ts';
 
 interface Session {session:number; leader:number; seq:number; followers?:number[]; target?:Destination}
@@ -36,13 +39,23 @@ function choose(s?:Session, role:Mode='watch'){
 }
 function local():Destination|undefined {
   const d=destination(here(),location.search);
-  if(!reading) return d;
+  if(!reading){
+    if(d?.view==='planner'){
+      const day=plannerDay();
+      if(day&&!d.id)return {...d,month:day.slice(0,7),day};
+    }
+    if(d?.view==='grepen'){
+      const id=sharedCollection();
+      return id===undefined?undefined:{view:d.view,id:id||undefined};
+    }
+    return d;
+  }
   const {index,page,section}=reading.position();
   if(reading.id) return {view:'slot',id:reading.id,rev:reading.rev,index,page,section};
   if(d?.view==='song') return {...d,page,section};
 }
 function blocked(d?:Destination){
-  return recorderBusy() || recordingBusy() || songBusy(d?.view==='song'?d.version||d.id:undefined) ||
+  return plannerBusy() || rehearsalBusy() || recorderBusy() || recordingBusy() || songBusy(d?.view==='song'?d.version||d.id:undefined) ||
     setBusy(d?.view==='set'?d.id:undefined) || !!document.querySelector('dialog[open],.pop.ctx, #inkBar:not([hidden])') ||
     !!document.activeElement?.matches('input:not([type=button]):not([type=range]),textarea,select,[contenteditable=true]');
 }
@@ -50,6 +63,11 @@ function blocked(d?:Destination){
 function paint(){
   const b=button(), s=current();
   b.hidden=!active();
+  // A member-specific object (for example a Scene invitation) must
+  // never also go out over the unfiltered presence channel.
+  const path=here();
+  withholdPresence(!b.hidden && mode==='lead' && (privateLook||!local()||unavailable||
+    /^\/(?:opnames|scene|overleg)\//.test(path)));
   if(b.hidden)return;
   const leader=s||sessions[0];
   const subject=leader?name(leader.leader):'';
@@ -207,9 +225,12 @@ async function apply(s:Session){
       if(reading&&(!same||reading.id))closeStage();
       if(!same)history.replaceState(null,'',path);
     }finally{navigating=false}
-    if(!same)await route(valid);
+    if(!same||(!applied&&!reading))await route(valid);
     if(!valid())return;
-    if(stayOnStage&&!reading&&!blocked())openStage();
+    if(stayOnStage&&!reading&&!blocked()){
+      navigating=true;
+      try{openStage()}finally{navigating=false}
+    }
     if(reading&&dest.view==='song')reading.jump({...point,index:0});
     applied=s.seq;unavailable=false;
   }finally{if(token===generation){joining=false;paint()}}
@@ -239,7 +260,7 @@ export function stageView(stage?:Stage){
   reading=stage;
   if(navigating)return;
   if(mode==='follow'){
-    if(stage?.id&&current()?.target?.id!==stage.id)pause();
+    if(stage?.id&&(current()?.target?.view!=='slot'||current()?.target?.id!==stage.id))pause();
     else {applied=0;void refresh()}
   }
   schedule();
@@ -287,6 +308,7 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   });
   onLiveOpen(()=>{paint();void refresh(true);if(mode==='lead')schedule()});
   onPresence(paint);
+  on('destination',()=>{if(!joining)moved()});
   watchLocation(push=>{if(push||!joining)moved()});
   for(const event of ['pointerdown','keydown','input'])addEventListener(event,e=>{
     if(mode!=='follow')return;

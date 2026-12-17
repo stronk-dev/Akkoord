@@ -11,7 +11,7 @@ import { eventPath } from './destinations.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, tier, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
+import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -345,11 +345,13 @@ function keepEvent() {
   if (deleting) clearTimeout(deleting.timer);
   deleting = null;
 }
+export const plannerBusy=()=>!!editing;
+export const plannerDay=()=>openDay;
 function openDayPanel(d: string) {
   const caption = matchMedia('(max-width:420px)').matches ? fmtDay(d,{ weekday:'short', day:'numeric', month:'short', year:'numeric' }) : fmtDay(d);
   // inspector() first: it runs the close handler of the day open before (which clears openDay).
-  const b = inspector(caption, () => { keepEvent(); openDay = null; editing = null; document.querySelector('.pday.sel')?.classList.remove('sel') });
-  openDay = d; editing = null;
+  const b = inspector(caption, () => { keepEvent(); openDay = null; editing = null; emit('destination'); document.querySelector('.pday.sel')?.classList.remove('sel') });
+  openDay = d; editing = null; emit('destination');
   // The inspector body is shared: replace whatever handlers the last panel set.
   b.onclick = dayClick; b.onsubmit = daySubmit; b.onchange = null; b.oninput = null;
   document.querySelectorAll('.pday.sel').forEach(x => x.classList.remove('sel'));
@@ -441,16 +443,16 @@ function drawAll() {
   if (openDay) drawDay();
 }
 
-export async function showPlanner(m: string | null) {
+export async function showPlanner(m: string | null, following?:()=>boolean) {
   const want = parseMonth(m) ?? month;
   if (want !== month) { month = want; openDay = null }
   if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
   drawAll();
-  setBadge(0);
+  if (!following) setBadge(0);
   const url = location.href, q = new URLSearchParams(location.search);
   const target = Number(q.get('event'));
-  await Promise.all([load(true), loadSetlists()]);
-  if (location.href !== url) return;
+  await Promise.all([load(!following), loadSetlists()]);
+  if ((following && !following()) || location.href !== url) return;
   drawAll();
   // A link from a moment card (moments.ts): ?dag=YYYY-MM-DD opens that day;
   // &inval=<event>&inst=a,b opens Invaller zoeken on the event with those instruments on.
@@ -458,7 +460,7 @@ export async function showPlanner(m: string | null) {
   if (!target && dag && /^\d{4}-\d{2}-\d{2}$/.test(dag) && dag.slice(0, 7) === month) {
     const ev = +(q.get('inval') ?? 0);
     if (ev) presetInval(ev, (q.get('inst') ?? '').split(',').filter(Boolean));
-    history.replaceState(null, '', location.pathname);
+    if(!following)history.replaceState(null, '', location.pathname);
     openDayPanel(dag);
     if (ev) setTimeout(() => document.querySelector(`[data-inval="${ev}"]`)?.scrollIntoView({ block: 'center' }), 400);
   }
