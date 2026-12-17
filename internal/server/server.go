@@ -45,6 +45,7 @@ type server struct {
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
 	ff        tools
 	jobs      *jobRunner
+	transfers *jobRunner
 	parts     *jobRunner
 	stems     *stemsBridge
 	fakeParts bool
@@ -102,11 +103,20 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		o(s)
 	}
 	s.jobs = newJobRunner(s)
+	if s.recDir != "" && s.remote != nil {
+		s.transfers = newJobRunner(s)
+		s.transfers.kinds = []string{"storage"}
+		s.transfers.runner = store.LocalRunner{Store: s.st, ID: "storage", Limit: 1, Kinds: s.transfers.kinds}
+	}
 	if s.recDir != "" {
 		s.startParts()
 	}
 	s.push = newPusher(s)
-	if s.ffEnabled() || s.mediaFF() || s.remote != nil && s.recDir != "" {
+	if s.transfers != nil {
+		s.transfers.wg.Add(1)
+		go s.transfers.work()
+	}
+	if s.ffEnabled() || s.mediaFF() {
 		s.jobs.start()
 	}
 	mux := http.NewServeMux()

@@ -87,7 +87,7 @@ func TestPartsReplacementFences(t *testing.T) {
 		p, err := s.Parts(ctx, 1, 1, 0)
 		check(err)
 		p.Gen, p.Key, p.Policy, p.Bytes, p.Model = gen, key, p.WantedPolicy, 123, "test"
-		check(s.ReserveParts(lease, p))
+		check(s.ReserveParts(lease, &p, ""))
 		return lease, p
 	}
 	current := func(want string) {

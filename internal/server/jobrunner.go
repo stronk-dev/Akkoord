@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -38,9 +40,6 @@ func newJobRunner(s *server) *jobRunner {
 			kinds = append(kinds, "probe")
 		}
 	}
-	if s.remote != nil && s.recDir != "" {
-		kinds = append(kinds, "storage")
-	}
 	if s.mediaFF() {
 		kinds = append(kinds, "mprep", "mstream")
 	}
@@ -51,8 +50,13 @@ func newJobRunner(s *server) *jobRunner {
 
 func (j *jobRunner) close() {
 	j.stop()
-	if j == j.s.jobs && j.s.parts != nil {
-		j.s.parts.close()
+	if j == j.s.jobs {
+		if j.s.transfers != nil {
+			j.s.transfers.close()
+		}
+		if j.s.parts != nil {
+			j.s.parts.close()
+		}
 	}
 	j.wg.Wait()
 }
@@ -118,6 +122,9 @@ func (j *jobRunner) of(id int64) []jobView {
 // replaced the store removes the old entries inside the replacement tx.
 func (j *jobRunner) forget(rec int64) {
 	j.cancelSubject(rec, 0)
+	if j == j.s.jobs && j.s.transfers != nil {
+		j.s.transfers.cancelSubject(rec, 0)
+	}
 	if j == j.s.jobs && j.s.parts != nil {
 		j.s.parts.cancelSubject(rec, 0)
 	}
@@ -137,7 +144,7 @@ func (j *jobRunner) work() {
 	// between claims so a slow bucket cannot monopolize the worker.
 	var nextSweep time.Time
 	for j.ctx.Err() == nil {
-		if j == j.s.jobs && j.s.remote != nil && time.Now().After(nextSweep) {
+		if j == j.s.transfers && time.Now().After(nextSweep) {
 			nextSweep = time.Now().Add(time.Minute)
 			j.place(0)
 			j.s.cleanRetired(j.ctx)
@@ -217,6 +224,18 @@ func (j *jobRunner) execute(c store.Job) {
 		j.mu.Lock()
 		q.State, q.Progress = "done", 1
 		j.mu.Unlock()
+	} else if errors.Is(err, errDiskFull) || errors.Is(err, syscall.ENOSPC) {
+		finish = j.runner.Yield(j.ctx, c, time.Minute)
+		j.mu.Lock()
+		q.State, q.Progress = "queued", 0
+		j.mu.Unlock()
+	} else if q.Kind == "storage" && errors.Is(err, store.ErrRecordingBusy) {
+		finish = j.runner.Yield(j.ctx, c, 5*time.Second)
+	} else if q.Kind == "storage" && (errors.Is(err, recstore.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded)) {
+		// Persist the next attempt without exhausting a recording's failure
+		// budget during a long destination outage. One transfer at a time.
+		delay := min(5*time.Minute, time.Second<<min(c.Attempt, 9))
+		finish = j.runner.Yield(j.ctx, c, delay)
 	} else if q.Kind == "parts" && errors.Is(err, store.ErrStale) {
 		// A policy move won the race to install. Re-read the current
 		// placement on the next attempt without charging a model failure.
@@ -226,7 +245,19 @@ func (j *jobRunner) execute(c store.Job) {
 		j.mu.Unlock()
 	} else {
 		msg := jobError(err)
-		retry := !errors.Is(err, errFakeInput) && !errors.Is(err, errGone) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, store.ErrLease) && !errors.Is(err, store.ErrStale)
+		if q.Kind == "storage" {
+			switch {
+			case errors.Is(err, recstore.ErrAccess):
+				msg = "storage access"
+			case errors.Is(err, errChecksum):
+				msg = "storage checksum"
+			case errors.Is(err, store.ErrStale):
+				msg = "storage generation"
+			case errors.Is(err, errTarget):
+				msg = "storage target"
+			}
+		}
+		retry := !errors.Is(err, recstore.ErrAccess) && !errors.Is(err, errTarget) && !errors.Is(err, errFakeInput) && !errors.Is(err, errGone) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, store.ErrLease) && !errors.Is(err, store.ErrStale)
 		finish = j.runner.Fail(j.ctx, c, msg, retry)
 		if finish == nil {
 			j.mu.Lock()
@@ -245,6 +276,10 @@ func (j *jobRunner) execute(c store.Job) {
 		return
 	}
 	if q.Kind == "storage" {
+		// A part bundle can be published between the last check and Complete.
+		if err == nil {
+			j.place(q.Recording)
+		}
 		return
 	}
 	if q.media != 0 {
@@ -262,10 +297,14 @@ func (j *jobRunner) execute(c store.Job) {
 }
 
 func (s *server) retryKinds() []string {
-	if s.partsAvailable() {
-		return append(slices.Clone(s.jobs.kinds), "parts")
+	kinds := slices.Clone(s.jobs.kinds)
+	if s.transfers != nil {
+		kinds = append(kinds, "storage")
 	}
-	return s.jobs.kinds
+	if s.partsAvailable() {
+		kinds = append(kinds, "parts")
+	}
+	return kinds
 }
 
 func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
@@ -296,6 +335,9 @@ func (s *server) adminRetryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.jobs.signal()
+	if s.transfers != nil {
+		s.transfers.signal()
+	}
 	if s.parts != nil {
 		s.parts.signal()
 	}

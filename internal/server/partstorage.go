@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -42,6 +41,8 @@ func (s *server) openParts(ctx context.Context, p store.PartSet) (io.ReadSeekClo
 	return nil, os.ErrNotExist
 }
 
+func dualPolicy(policy string) bool { return policy == "local+s3" || policy == "s3+local" }
+
 // A placement change uses the same verified install as a new model, keeping
 // the previous generation readable until the entire set has been copied.
 func (s *server) moveParts(ctx context.Context, q *job) error {
@@ -49,7 +50,8 @@ func (s *server) moveParts(ctx context.Context, q *job) error {
 	if err != nil {
 		return err
 	}
-	if p.Key == "" || p.Policy == p.WantedPolicy {
+	pending := p.Policy == "local" && p.Target != ""
+	if p.Key == "" || p.Policy == p.WantedPolicy && !pending {
 		return nil
 	}
 	f, err := s.openParts(ctx, p)
@@ -57,40 +59,81 @@ func (s *server) moveParts(ctx context.Context, q *job) error {
 		return err
 	}
 	defer f.Close()
-	return s.saveParts(ctx, p, f)
+	if pending && dualPolicy(p.WantedPolicy) {
+		if p.Target != s.target {
+			return errTarget
+		}
+		// The local generation owns this key on both targets until retirement.
+		// Reuse a verified object if a previous PUT lost its acknowledgement.
+		sum, err := digest(f, p.Bytes)
+		if err != nil {
+			return err
+		}
+		if sum != p.Digest {
+			return errChecksum
+		}
+		if err := s.mirror(ctx, p.Key, f, p.Bytes, p.Digest, true); err != nil {
+			return err
+		}
+		return s.st.ConfirmPartMirror(ctx, p)
+	}
+	return s.writeParts(ctx, p, f, p.WantedPolicy)
 }
 
 func (s *server) saveParts(ctx context.Context, p store.PartSet, f io.ReadSeeker) error {
+	policy := p.WantedPolicy
+	if dualPolicy(policy) {
+		policy = "local"
+	}
+	if err := s.writeParts(ctx, p, f, policy); err != nil {
+		return err
+	}
+	if policy != p.WantedPolicy {
+		s.jobs.place(p.Recording)
+	}
+	return nil
+}
+
+func (s *server) writeParts(ctx context.Context, p store.PartSet, f io.ReadSeeker, policy string) error {
 	previous := p.Key
-	p.Key, p.Policy, p.Target = rand.Text(), p.WantedPolicy, ""
-	var targets []recstore.Storage
-	if strings.Contains(p.Policy, "local") {
+	p.Key, p.Policy, p.Target = rand.Text(), policy, ""
+	if policy != p.WantedPolicy {
+		p.Target = s.target
+	}
+	local, remote := strings.Contains(policy, "local"), strings.Contains(policy, "s3")
+	if !remote && !local {
+		return errors.New("invalid storage policy")
+	}
+	if remote {
+		if s.remote == nil || s.target == "" {
+			return errTarget
+		}
+		p.Target = s.target
+	}
+	if local {
 		if err := s.roomFor(p.Bytes); err != nil {
 			return err
 		}
-		targets = append(targets, s.localStore())
 	}
-	if strings.Contains(p.Policy, "s3") {
-		if s.remote == nil || s.target == "" {
-			return errors.New("S3 unavailable")
-		}
-		p.Target = s.target
-		targets = append(targets, s.remote)
-	}
-	if len(targets) == 0 {
-		return errors.New("invalid storage policy")
-	}
-	if err := s.st.ReserveParts(ctx, p); err != nil {
+	fresh := p.Key
+	if err := s.st.ReserveParts(ctx, &p, previous); err != nil {
 		return err
 	}
-	for _, t := range targets {
+	// For a dual migration stage the destination first. The existing set
+	// stays playable, without filling the local disk on every failed retry.
+	if remote {
+		if err := s.mirror(ctx, p.Key, f, p.Bytes, p.Digest, p.Key != fresh); err != nil {
+			return err
+		}
+	}
+	if local {
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			return err
 		}
-		if err := t.Put(ctx, p.Key, f, p.Bytes, p.Digest); err != nil {
+		if err := s.localStore().Put(ctx, p.Key, f, p.Bytes, p.Digest); err != nil {
 			return err
 		}
-		sum, err := checksum(ctx, t, p.Key, p.Bytes)
+		sum, err := checksum(ctx, s.localStore(), p.Key, p.Bytes)
 		if err != nil {
 			return err
 		}
@@ -102,7 +145,7 @@ func (s *server) saveParts(ctx context.Context, p store.PartSet, f io.ReadSeeker
 		return err
 	}
 	if previous != "" {
-		s.cleanRetiredParts(ctx, true)
+		s.cleanRetiredParts(ctx, false)
 	}
 	return nil
 }

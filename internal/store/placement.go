@@ -3,8 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 )
+
+var ErrRecordingBusy = errors.New("recording in use")
 
 const storageSetting = "recording_storage"
 const ruleSQL = `coalesce(p.policy,(SELECT value FROM server_settings WHERE key='recording_storage'),'local')`
@@ -103,7 +106,7 @@ func (s *Store) ScheduleStorage(ctx context.Context, id int64) error {
  (CASE `+ruleSQL+` WHEN 'local' THEN c.object_key IS NOT NULL
  WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
  ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END
- OR EXISTS (SELECT 1 FROM recording_parts rp WHERE rp.recording_id=r.id AND rp.policy!=`+ruleSQL+`))
+ OR EXISTS (SELECT 1 FROM recording_parts rp WHERE rp.recording_id=r.id AND (rp.policy!=`+ruleSQL+` OR (rp.policy='local' AND rp.target!=''))))
  ON CONFLICT(recording_id,kind,chapter) DO UPDATE SET state='queued',failures=0,error='',not_before=0,updated_at=?1 WHERE jobs.state='done'`, nowMS(), id)
 	return err
 }
@@ -126,6 +129,18 @@ func (s *Store) UpdateCopy(ctx context.Context, id int64, p Placement, install f
 		}
 		if policy != p.Policy || !p.Local && !p.Remote || !p.Local && policy != "s3" {
 			return ErrStale
+		}
+		// The transfer lane now runs beside ffmpeg. Never remove its input
+		// between a local stat and the child opening the source. This check
+		// and the removal run under the same writer lock as job claims.
+		if !p.Local && install != nil {
+			var busy bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE recording_id=? AND kind!='storage' AND state='leased' AND lease_until>?)`, id, nowMS()).Scan(&busy); err != nil {
+				return err
+			}
+			if busy {
+				return ErrRecordingBusy
+			}
 		}
 		if install != nil {
 			if err := install(); err != nil {
