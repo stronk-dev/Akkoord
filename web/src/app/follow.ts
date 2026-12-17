@@ -357,23 +357,39 @@ function sourceName(): string {
 function paint() {
   for (const el of document.querySelectorAll('.ak-b.ak-now')) el.classList.remove('ak-now');
   const seq=passes[cur]?.seq??cur;
-  if (!dock || seq < 0) return;
+  if (!dock || seq < 0 || detached()) return;
   for (const el of document.querySelectorAll(`#pages [data-seq="${seq}"], #stage [data-seq="${seq}"]`)) el.classList.add('ak-now');
 }
 const watch = new MutationObserver(() => { if (dock) paint() });
 
+// When another member changes the chart, the sound desk stays with the
+// local musician. The remote sheet cannot start, seek or replace a source.
+let sessionRole='watch';
+export function sessionPlayback(role:string){sessionRole=role}
+function detached(){
+  return sessionRole!=='watch' && !!dock && (mode!=='none'||!!pendingStart) && refFor!==hooks.shown()?.song;
+}
+export function localSources(){
+  if(!hooks.shown()?.song){toast('Kies eerst een liedje.');return}
+  if(detached())closeDock();
+  if(!dock)openDock({pickOnly:true});
+  else expand();
+  showSources(true);
+  $('dkSources').focus({preventScroll:true});
+}
 function tick() {
   drawStage();
   if (!dock) return;
   const shown = hooks.shown();
-  if (shown && shown.semis !== shownSteps) practicePitch(shown.semis);
-  if (!sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
+  const independent=detached();
+  if (!independent && shown && shown.semis !== shownSteps) practicePitch(shown.semis);
+  if (!independent && !sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
   if (loop && media && mode === 'media' && media.playing()) { const j = loopJump(loop, t); if (j !== null) media.seek(j) }
   const seq=passes[cur]?.seq??cur;
-  if (stageOpen() && seq >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(seq) }
+  if (!independent && sessionRole!=='follow' && stageOpen() && seq >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(seq) }
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
@@ -718,7 +734,8 @@ function setBpm(b: number) {
 }
 
 /** Open the dock; it starts this device's pick for the song (or its first link, embedded). min: folded away (stage). */
-export function openDock(o: { min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
+export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
+  if(detached())closeDock();
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
     waveforms: () => waveforms,
@@ -807,6 +824,7 @@ export function openDock(o: { min?: boolean; play?: boolean; source?: string; al
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
+  if(o.pickOnly){showSources(true);return}
   // A reconnect or a vote can supersede the first request while opening.
   // Only the latest list can resolve the pick. Closing, changing songs or
   // choosing a source manually cancels this one-shot start in stopAll().
@@ -911,7 +929,7 @@ export function initFollow(h: FollowHooks) {
   $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) openDock() });
   // Tapping a section title while playing along jumps there.
   document.addEventListener('click', e => {
-    if (!dock || mode === 'none') return;
+    if (!dock || mode === 'none' || detached()) return;
     const sh = (e.target as HTMLElement).closest('.ak-sh'), b = sh?.closest<HTMLElement>('[data-seq]');
     if (!b || !b.closest('#pages,#stage')) return;
     const seq=+b.dataset.seq!;

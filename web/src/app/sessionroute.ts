@@ -13,9 +13,9 @@ const details:Record<string,string> = { planner:'Planner', repetitie:'Repetitie'
   album:'Album', post:'Prikbord', card:'Band', gig:'Scene' };
 export interface Destination {
   view:string; id?:number; version?:number; month?:string; day?:string; night?:string; offset?:number;
-  rev?:number; index?:number; page?:number; section?:number;
+  podium?:boolean; rev?:number; index?:number; page?:number; section?:number;
 }
-export const describe = (d?:Destination) => d ? pages[d.view] || details[d.view] : 'Niet beschikbaar';
+export const describe = (d?:Destination) => d?.view==='slot' ? 'Set · '+((d.index??0)+1) : d?.podium ? 'Podium' : d ? pages[d.view] || details[d.view] : 'Niet beschikbaar';
 export function destination(path:string, search:string): Destination | undefined {
   const view=path.replace(/^\/|\/$/g,'');
   const q=new URLSearchParams(search);

@@ -1381,6 +1381,23 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 .gig.past{opacity:.7}
 .waitwrap{text-align:center}
 .waitwrap akkoord-mascot{width:96px;display:inline-block}
+#rChaps .band-cue{box-shadow:inset 4px 0 var(--acc)}
+#tussendoor{width:min(33rem,calc(var(--safe-w) - 24px));max-height:calc(var(--safe-h) - 32px);max-width:100%;margin:auto;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);box-shadow:0 12px 60px #0003}
+#tussendoor::backdrop{background:#1c140ea6}
+#tussendoor[open]{display:flex;flex-direction:column;gap:12px}
+#tussendoor :is(header,footer>div),#tussendoor .td-list button{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#tussendoor :is(p,h2){margin:0}
+#tussendoor input{font-size:16px;flex:none;width:100%;min-height:44px}
+#tussendoor .td-list{max-height:36dvh;min-height:64px;overflow:auto;overscroll-behavior:contain}
+#tussendoor .td-list button{width:100%;min-height:48px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 12px}
+#tussendoor .td-list button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 10%,var(--card));box-shadow:inset 4px 0 var(--acc)}
+#tussendoor .td-list button:focus-visible{outline-offset:-3px}
+#tussendoor .td-list span{overflow-wrap:anywhere}
+#tussendoor small{display:block;color:var(--mut);font-weight:400}
+#tussendoor .td-import{align-self:start;border:none;background:none;color:var(--acc)}
+#tussendoor footer{border-top:1px solid var(--line);padding-top:12px;display:grid;min-width:0;gap:10px}
+#tussendoor footer strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tussendoor footer button{flex:1;min-height:44px}
 #samenGroup{display:inline-flex;align-items:center;flex:none;border-radius:20px;overflow:hidden;margin-left:auto}
 #samenGroup:has(#samen[hidden]){display:none}
 #samenGroup:not(:has(#samen[hidden]))~:is(#here,#srchBtn,#admBtn,#noticeBtn,#who),#net:not([hidden])~#samenGroup{margin-left:0}

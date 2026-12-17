@@ -33,13 +33,26 @@ func (s *server) listSongs(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createSong(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Body string `json:"body"`
+		IfNew bool   `json:"if_new"`
+		Body  string `json:"body"`
 	}
 	if !readJSON(w, r, &req) || !validSongBody(w, req.Body) {
 		return
 	}
 	m := member(r)
-	d, err := s.st.CreateSong(r.Context(), m.Workspace.ID, m.ID, req.Body)
+	create := s.st.CreateSong
+	if req.IfNew {
+		if store.ExtractMeta(req.Body).Title == "" {
+			writeErr(w, 400, "title")
+			return
+		}
+		create = s.st.CreateUnlistedSong
+	}
+	d, err := create(r.Context(), m.Workspace.ID, m.ID, req.Body)
+	if errors.Is(err, store.ErrConflict) {
+		writeJSON(w, 409, map[string]int64{"existing": d.ID})
+		return
+	}
 	if err != nil {
 		serverErr(w, err)
 		return
