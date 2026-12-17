@@ -63,3 +63,19 @@ export function changeFor(items:WorkItem[],method:string,path:string,body:any,to
   return body.done===undefined ? {token,action:'note',id,before_note:item.note,note:body.note} :
     {token,action:'tick',id,before_done:!!item.done,done:body.done};
 }
+
+/** Queue and cursor storage follow membership, not the currently selected band.
+ * Switching bands keeps pending edits. A new member in the same band must never
+ * inherit a previous member's queue. No owners means logout or leaving a band. */
+type Membership = { slug:string; id:number; member:number; tier?:string };
+export function workOwners(bands:Membership[], current?:string) {
+  const allowed=new Set(bands.filter(b=>b.tier==='lid'||b.tier==='invaller')
+    .map(b=>b.slug+'.'+b.id+'.'+b.member));
+  if(current)allowed.add(current);
+  return allowed;
+}
+export function staleWorkKeys(keys:string[], area:'work'|'practise', owners?:Set<string>, slug?:string) {
+  const prefix='akkoord.'+area+'.';
+  const scope=prefix+(slug?slug+'.':'');
+  return keys.filter(k=>k.startsWith(scope)&&!owners?.has(k.slice(prefix.length)));
+}
