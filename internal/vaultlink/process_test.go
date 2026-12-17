@@ -134,7 +134,7 @@ func TestVaultProcesses(t *testing.T) {
 	addr := l.Addr().String()
 	processCheck(t, l.Close())
 	cfg := Config{ID: "0123456789abcdef0123456789abcdef", Listen: addr, PeerIP: "127.0.0.1", Enabled: true}
-	wc := WorkerConfig{ID: cfg.ID, Root: filepath.Join(workerDir, "fixture"), Server: addr, BudgetMiB: 4}
+	wc := WorkerConfig{ID: cfg.ID, Root: filepath.Join(workerDir, "fixture"), Server: addr, BudgetMiB: 8}
 	processCheck(t, os.Mkdir(wc.Root, 0700))
 	b, err := json.Marshal(wc)
 	processCheck(t, err)
@@ -180,7 +180,7 @@ func TestVaultProcesses(t *testing.T) {
 	f := frame{Key: key, Op: "begin", Size: int64(len(data)), Digest: fmt.Sprintf("%x", sha256.Sum256(data))}
 	stop := startChild(t, workerDir, "write")
 	processWait(t, "first connection", healthy)
-	if v := call(f); v.Offset != 0 {
+	if v := call(f); v.Offset != 0 || v.WriteMax != writeSize {
 		t.Fatal("unexpected initial offset", v.Offset)
 	}
 	disconnected := lost(frame{Op: "write", Key: key, Data: data[:blockSize]})
@@ -260,6 +260,21 @@ func TestVaultProcesses(t *testing.T) {
 	if _, err := h.Stat(ctx, key); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("deleted object returned", err)
 	}
+	// Exceed the legacy write limit and cross the new frame boundary.
+	large := bytes.Repeat(pattern, writeSize/len(pattern)+1)
+	fresh := rand.Text()
+	processCheck(t, h.Put(ctx, fresh, bytes.NewReader(large), int64(len(large)), fmt.Sprintf("%x", sha256.Sum256(large))))
+	stream, e := h.Get(ctx, fresh)
+	processCheck(t, e)
+	_, e = stream.Seek(writeSize-1, io.SeekStart)
+	processCheck(t, e)
+	tail, e := io.ReadAll(stream)
+	processCheck(t, e)
+	processCheck(t, stream.Close())
+	if !bytes.Equal(tail, large[writeSize-1:]) {
+		t.Fatal("multi-frame tail differs")
+	}
+	processCheck(t, h.Delete(ctx, fresh))
 	stop()
 
 	// A second client under the same CA must be rejected until explicitly
