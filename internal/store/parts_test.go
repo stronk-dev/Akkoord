@@ -176,3 +176,74 @@ func TestPartsRetroactiveAndFreshPriority(t *testing.T) {
 		t.Fatal(j, err)
 	}
 }
+
+func TestPartsWorkspaceScope(t *testing.T) {
+	ctx := t.Context()
+	s, encoder, _ := jobFixture(t)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Existing installations already queued the other band's recordings.
+	check(s.ScheduleParts(ctx, 0, 1))
+	_, err := s.DB.Exec("UPDATE recordings SET duration=120; UPDATE jobs SET priority=99999999999 WHERE workspace_id=2")
+	check(err)
+	s.PartsWorkspace = 1
+	r := LocalRunner{Store: s, ID: "stems", Limit: 1}
+	check(s.ScheduleParts(ctx, 0, 2))
+	check(s.ScheduleParts(ctx, 3, 2))
+	for _, short := range []bool{true, false} {
+		j, err := r.ClaimParts(ctx, short)
+		check(err)
+		if j.Workspace != 1 || j.Input.Gen != 2 {
+			t.Fatal("wrong workspace or generation", j)
+		}
+		check(r.Complete(ctx, j, 0))
+	}
+	if _, err := r.ClaimParts(ctx, false); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("out-of-scope work remained eligible", err)
+	}
+	var untouched int
+	check(s.DB.QueryRow("SELECT count(*) FROM jobs WHERE workspace_id=2 AND state='queued' AND attempt=0 AND json_extract(spec_json,'$.gen')=1").Scan(&untouched))
+	if untouched != 2 {
+		t.Fatal("foreign queue mutated")
+	}
+	totals, err := s.PartsQueue(ctx)
+	check(err)
+	if totals["queued"] != 0 || totals["done"] != 2 {
+		t.Fatal(totals)
+	}
+	// No retry, even by job ID. Leave a prior expired attempt untouched.
+	var failed int64
+	check(s.DB.QueryRow("UPDATE jobs SET state='failed' WHERE recording_id=3 RETURNING id").Scan(&failed))
+	if err := s.RetryJob(ctx, failed, Actor{}, []string{"parts"}); !errors.Is(err, ErrStale) {
+		t.Fatal("admin retried another band's parts", err)
+	}
+	var oldID int64
+	check(s.DB.QueryRow("UPDATE jobs SET state='leased',runner_id='stems',attempt=1,lease_until=? WHERE recording_id=4 RETURNING id", nowMS()+60000).Scan(&oldID))
+	old := Job{ID: oldID, Attempt: 1, Workspace: 2, Recording: 4, Kind: "parts", RunnerID: "stems"}
+	if err := r.Heartbeat(ctx, old); !errors.Is(err, ErrLease) {
+		t.Fatal("foreign attempt renewed", err)
+	}
+	_, err = s.DB.Exec("UPDATE jobs SET lease_until=1 WHERE recording_id=4")
+	check(err)
+	// Regular derivations for other bands must still run.
+	mustJob(t, s, JobSpec{Workspace: 2, Recording: 3, Kind: "peaks"})
+	j, err := encoder.Claim(ctx)
+	check(err)
+	if j.Workspace != 2 || j.Kind != "peaks" {
+		t.Fatal(j)
+	}
+	check(s.DB.QueryRow("SELECT count(*) FROM jobs WHERE recording_id=4 AND state='leased' AND failures=0").Scan(&untouched))
+	if untouched != 1 {
+		t.Fatal("ordinary lease sweep charged out-of-scope attempt")
+	}
+	check(s.ScheduleParts(ctx, 1, 3))
+	j, err = r.ClaimParts(ctx, false)
+	check(err)
+	if j.Workspace != 1 || j.Input.Gen != 3 {
+		t.Fatal(j)
+	}
+}

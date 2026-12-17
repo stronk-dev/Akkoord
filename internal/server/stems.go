@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,14 @@ const stemsWeights = "455a8c456ecd1a6bd6d362636cd775048ded8b13873d9a6029cae810c5
 // StemsOption binds a separate socket. Never register worker routes on the
 // app, even when the reverse proxy itself runs on loopback.
 func StemsOption(addr, path string, fake bool) (Option, error) {
+	return ScopedStemsOption(addr, path, fake, 0)
+}
+
+// ScopedStemsOption limits the live separator to a single workspace.
+func ScopedStemsOption(addr, path string, fake bool, workspace int64) (Option, error) {
+	if workspace < 0 || workspace != 0 && addr == "" {
+		return nil, errors.New("need a positive workspace and a live Partijen listener")
+	}
 	if addr == "" && path == "" {
 		return func(*server) {}, nil
 	}
@@ -52,7 +61,10 @@ func StemsOption(addr, path string, fake bool) (Option, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(s *server) { s.stems = &stemsBridge{listener: ln, auth: sha256.Sum256([]byte("Bearer " + token))} }, nil
+	return func(s *server) {
+		s.st.PartsWorkspace = workspace
+		s.stems = &stemsBridge{listener: ln, auth: sha256.Sum256([]byte("Bearer " + token))}
+	}, nil
 }
 
 type stemsBridge struct {
@@ -133,7 +145,15 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route := r.Method + " " + r.URL.Path
+	scope := strconv.FormatInt(s.st.PartsWorkspace, 10)
+	if want := r.Header.Values("X-Workspace"); len(want) != 0 && (len(want) != 1 || want[0] != scope) {
+		w.WriteHeader(409)
+		return
+	}
 	switch route {
+	case "GET /ready":
+		writeJSON(w, 200, map[string]any{"workspace": s.st.PartsWorkspace, "connected": b.status() != nil})
+		return
 	case "POST /status":
 		var st stemload.Status
 		if !stemJSON(r, &st) || !st.Valid() {
@@ -147,6 +167,7 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	case "POST /claim":
+		w.Header().Set("X-Workspace", scope)
 		s.claimStem(w, r)
 		return
 	case "GET /source", "POST /heartbeat", "POST /yield", "POST /complete", "POST /fail":
@@ -157,7 +178,7 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	a := b.current
 	b.mu.Unlock()
-	if a == nil || a.ctx.Err() != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Lease")), []byte(a.lease)) != 1 {
+	if a == nil || !s.st.PartsAllowed(a.claim.Workspace) || a.ctx.Err() != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Lease")), []byte(a.lease)) != 1 {
 		w.WriteHeader(409)
 		return
 	}

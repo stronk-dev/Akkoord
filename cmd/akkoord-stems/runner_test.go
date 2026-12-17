@@ -268,3 +268,56 @@ func TestCannotResumeAcrossSourceChange(t *testing.T) {
 		t.Fatal("checkpoints shared after source change")
 	}
 }
+
+func TestPinnedWorkspace(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		scope         int64
+		ready, echo   string
+		wantClaim, ok bool
+	}{
+		{"band", 7, `{"workspace":7,"connected":false}`, "7", true, true},
+		{"all", 0, `{"workspace":0,"connected":true}`, "0", true, true},
+		{"missing", 0, `{}`, "", false, false},
+		{"null", 0, `{"workspace":null}`, "", false, false},
+		{"widened", 7, `{"workspace":0}`, "", false, false},
+		{"different", 7, `{"workspace":9}`, "", false, false},
+		{"restart", 7, `{"workspace":7}`, "0", true, false},
+		{"downgrade", 7, `{"workspace":7}`, "", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ready, claimed atomic.Bool
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer "+credential {
+					t.Error("missing authentication")
+				}
+				switch r.Method + " " + r.URL.Path {
+				case "GET /ready":
+					ready.Store(true)
+					io.WriteString(w, tc.ready)
+				case "POST /claim":
+					claimed.Store(true)
+					if !ready.Load() || r.Header.Get("X-Workspace") != fmt.Sprint(tc.scope) {
+						t.Error("missing scope preflight or pin")
+					}
+					if tc.echo != "" {
+						w.Header().Set("X-Workspace", tc.echo)
+					}
+					w.WriteHeader(204)
+				default:
+					t.Error("unexpected request")
+				}
+			}))
+			defer srv.Close()
+			c, err := newClient(srv.Listener.Addr().String(), credential)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.workspace = &tc.scope
+			err = c.post(t.Context(), "/claim", "", map[string]bool{"short": true}, &claim{})
+			if !ready.Load() || claimed.Load() != tc.wantClaim || (err == nil) != tc.ok {
+				t.Fatal(ready.Load(), claimed.Load(), err)
+			}
+		})
+	}
+}

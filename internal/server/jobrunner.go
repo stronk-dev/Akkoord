@@ -155,7 +155,8 @@ func (j *jobRunner) work() {
 			delay = 30 * time.Second
 			var at sql.NullInt64
 			if j.s.st.DB.QueryRowContext(j.ctx, `SELECT min(CASE WHEN state='leased' THEN lease_until ELSE not_before END)
- FROM jobs WHERE state IN ('queued','leased') AND (state='leased' OR not_before>?)`, time.Now().UnixMilli()).Scan(&at) == nil && at.Valid {
+ FROM jobs WHERE state IN ('queued','leased') AND (state='leased' OR not_before>?)
+ AND (?2=0 OR kind!='parts' OR workspace_id=?2)`, time.Now().UnixMilli(), j.s.st.PartsWorkspace).Scan(&at) == nil && at.Valid {
 				delay = min(delay, max(100*time.Millisecond, time.Until(time.UnixMilli(at.Int64))))
 			}
 		} else if j.ctx.Err() == nil {

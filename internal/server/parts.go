@@ -14,7 +14,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// All installations queue eligible recordings. The regular encoder cannot
+// By default all installations queue eligible recordings. The regular encoder cannot
 // claim this kind, including when a separate worker is absent.
 func (s *server) startParts() {
 	if s.fakeParts || s.stems != nil {
@@ -129,12 +129,13 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	editor := partsEditor(rec, m.ID)
+	allowed := s.st.PartsAllowed(m.Workspace.ID)
 	if r.Method == http.MethodPost {
 		if !editor {
 			writeErr(w, 403, "not allowed")
 			return
 		}
-		if !s.partsAvailable() {
+		if !allowed || !s.partsAvailable() {
 			writeErr(w, 409, "no worker")
 			return
 		}
@@ -152,10 +153,12 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	v := partStatus{State: "queued", Available: s.partsAvailable()}
+	v := partStatus{State: "queued", Available: allowed && s.partsAvailable()}
 	switch {
 	case p.Key != "":
 		v.State, v.Progress, v.Gen, v.Model, v.Bytes, v.MadeAt = "ready", 1, p.Gen, p.Model, p.Bytes, p.MadeAt
+	case !allowed:
+		// Inactive bands may still have queued work from an earlier scope.
 	case p.State == "failed":
 		if editor {
 			v.State, v.Retry = "failed", v.Available
