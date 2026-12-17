@@ -104,4 +104,18 @@ else
   echo "    To enable the server side: ssh $DEPLOY_HOST 'apt install ffmpeg' (then restart: systemctl restart akkoord)"
 fi
 
+# Follow an existing managed installation. Never provision or activate on a
+# plain app deployment. Do not silently report success if the update fails.
+managed=$(ssh "$DEPLOY_HOST" 'if test -f /opt/akkoord-stems/managed.json && test -f /etc/systemd/system/akkoord-stems.service; then echo installed; else echo absent; fi')
+if [[ $managed == installed ]]; then
+  echo "==> updating the managed Partijen worker"
+  env -u STEMS_WORKSPACE -u STEMS_CONFIRM -u STEMS_DEVICES \
+    DEPLOY_HOST="$DEPLOY_HOST" DEPLOY_DIR="$DEPLOY_DIR" AKKOORD_ADDR="$AKKOORD_ADDR" \
+    deploy/stems.sh update || {
+      echo "App deployed, worker update failed. Inspect make stems before retrying." >&2
+      exit 1
+    }
+else
+  echo "==> no managed Partijen worker (optional: make stems-setup STEMS_DEVICES=cuda)"
+fi
 echo "==> deployed"

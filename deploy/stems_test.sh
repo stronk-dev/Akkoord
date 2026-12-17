@@ -98,3 +98,4 @@ check_run 'update|--dir|/srv/next app|--addr|[::1]:9090' env DEPLOY_HOST=user@te
   DEPLOY_DIR='/srv/next app' AKKOORD_ADDR='[::1]:9090' deploy/stems.sh update
 [[ $(cat host) == user@test-override ]]
 echo 'Partijen launcher checks passed'
+check_run "enable|$base|--workspace|all|--devices|cuda" make -s stems-setup STEMS_DEVICES=cuda
