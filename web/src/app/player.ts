@@ -8,6 +8,7 @@ import { youtubeEmbed, spotifyUri, type Media } from '../song/media.ts';
 import { correct, stemGains, type StemState } from '../music/stems.ts';
 import { takeLine, type PracticeTake } from '../music/practicetake.ts';
 import { toR, toV } from '../music/playline.ts';
+import { videoRates } from './speed.ts';
 import { youtubeVol } from '../music/volume.ts';
 import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
 
@@ -23,7 +24,8 @@ export interface Source {
   pause(): void;
   seek(t: number): void;
   destroy(): void;
-  /** Slow down / speed up with the pitch kept (media elements only: not the embeds). */
+  /** Local pitch-preserving playbackRate or an iframe rate suggestion. */
+  videoRates?: ReturnType<typeof videoRates>;
   setRate?(r: number): void;
   /** Stems: mute/solo/volume per part. */
   mix?: StemMix;
@@ -282,27 +284,31 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
       w.onYouTubeIframeAPIReady = () => { prev?.(); done() };
     });
     let p: any, state = -1;
+    const speeds = videoRates(() => p);
     await timeout(new Promise<void>(res => {
       p = new w.YT.Player(f, { events: {
         onReady: () => res(),
-        onStateChange: (e: any) => { state = e.data },
+        onStateChange: (e: any) => { state = e.data; speeds.changed() },
+        onPlaybackRateChange: (e: any) => speeds.changed(e.data),
         onError: (e: any) => problem({ fatal: true, msg: youtubeProblem(+e.data) }),
         onAutoplayBlocked: () => problem({ fatal: false, msg: 'De browser hield het starten tegen: druk in de speler zelf op afspelen.' }),
       } });
     }), 12000);
+    speeds.changed();
     // The listening volume, through the player's own volume (0..100: YouTube cannot boost).
     const vol = () => { try { const y = youtubeVol(listenVol(), listenMuted()); p.setVolume?.(y.volume); if (y.mute) p.mute?.(); else p.unMute?.() } catch { /* gone */ } };
     vol();
     const off = onListen(vol);
     return {
       kind: 'youtube', label, synced: true, volume: 'capped',
+      videoRates: speeds, setRate: speeds.request,
       time: () => p.getCurrentTime?.() ?? 0,
       duration: () => p.getDuration?.() || null,
       playing: () => (p.getPlayerState?.() ?? state) === 1,
       play() { p.playVideo() },
       pause() { p.pauseVideo() },
       seek(t) { p.seekTo(Math.max(0, t), true) },
-      destroy() { off(); try { p.destroy() } catch { /* gone */ } f.remove() },
+      destroy() { speeds.listen(() => {}); off(); try { p.destroy() } catch { /* gone */ } f.remove() },
     };
   } catch (e) { f.remove(); throw e }
 }
