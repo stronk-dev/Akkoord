@@ -1,5 +1,6 @@
 import { reviewRehearsal } from './rehearsallog.ts';
 import { dayRecordings } from './recordings.ts';
+import { prepChecks } from './moments.ts';
 import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
 import { assignSong, practiceLater } from './prepare.ts';
@@ -230,7 +231,7 @@ function draw(force = true) {
       <button class="sm" data-a="discuss">Overleg</button>
       ${a.event.setlist ? `<a class="btn sm" href="/oefenen?bron=setlist:${a.event.setlist}">Setlijst oefenen</a>` : ''}
     </div>
-    <div id="rPrep"></div><div id="rRoles"></div>
+    <div id="rRoles"></div><div id="rPrep"></div>
     ${a.event.note ? `<p class="small plnote">${esc(a.event.note)}</p>` : ''}
     <div class="rAgendaHead"><h3>Agenda</h3>
       <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="Voorstellen uit het volgende optreden en mijn werklijst">${icon('bulb')} Voorstellen</button>
@@ -247,6 +248,7 @@ function draw(force = true) {
     <section id="rehRecs"></section>
   </div>`;
   if(a.event.setlist||a.items.some(i=>i.song))roleSummary($('rRoles'),0,a.event.id);
+  void prepChecks($('rPrep'),a.event.id);
   void dayRecordings($('rehRecs'), a.event.day, a.event.id);
   for (const row of v.querySelectorAll<HTMLElement>('.ritem')) {
     if (editing.has(row.dataset.id)) setConfig(row, true);

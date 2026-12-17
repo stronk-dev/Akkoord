@@ -546,3 +546,31 @@ web/src/app/nowplaying.ts         jam profile lineup import tracksplay embed par
 web/src/app/playback.ts           play embed partijen import lineup profile jam
 web/src/app/main.ts               tiers prikbord
 web/src/app/links.ts              tiers
+
+# Rehearsal planning and review, selected takes and member catch-up
+web/src/app/agenda.ts                    rehearse
+web/src/app/agendatools.ts               rehearse
+web/src/app/talkcss.ts                   rehearse
+internal/server/overleg.go               rehearse
+internal/store/overleg.go                rehearse
+internal/server/practice.go              rehearse
+internal/store/practice.go               rehearse
+web/src/app/repetitie.ts                 rehearse played catchup
+internal/store/rehearsallog.go           played
+internal/server/rehearsallog_test.go     played
+web/src/app/rehearsallog.ts              played
+web/src/music/practicetake*.ts           partijen tracksplay
+internal/store/practicetakes.go          partijen tracksplay
+internal/server/practicetakes_test.go    partijen tracksplay
+internal/server/tracks.go                partijen tracksplay
+internal/server/moments.go               catchup moments
+internal/server/catchup_test.go          catchup moments
+internal/store/moments.go                catchup moments
+internal/store/catchup.go                catchup moments
+internal/store/prep.go                   catchup moments
+web/src/app/moments.ts                   catchup moments
+web/src/app/today.ts                     catchup moments
+internal/store/songroles.go              catchup
+internal/store/recordings.go             catchup
+web/src/app/songroles.ts                 catchup
+internal/store/planner.go                catchup
