@@ -981,7 +981,18 @@ body:has(#stage:not([hidden])) #dock.dk-min{left:-10000px;opacity:0;pointer-even
 #sing .sg-lines{position:relative;grid-row:3;overflow:auto;overscroll-behavior:contain;text-align:center;scrollbar-width:none}
 #sing .sg-lines:before,#sing .sg-lines:after{content:"";display:block;height:35%}
 #sing .sg-lines:after{height:60%}
-@media(max-width:600px){#sing .sg-sync .sg-status{flex-basis:100%}#sing .sg-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%}}
+#sing .sg-title,#sing .sg-src{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:35vw}
+#sing .sg-lines{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+  #sing .sg-bar{display:grid;grid-template-columns:repeat(3,44px) minmax(0,1fr) 44px;gap:4px 8px}
+  #sing .sg-bar .sp{display:none}
+  #sing .sg-title{grid-column:1/4;max-width:none}
+  #sing .sg-src{max-width:none;text-align:right;font-size:13px}
+  #sing .sg-bar [data-sg=close]{grid-area:1/5}
+  #sing .sg-bar button{min-width:44px;min-height:44px}
+  #sing .sg-sync .sg-status{flex-basis:100%}
+  #sing .sg-sync button{flex:1}
+}
 #sing .sg-sec{font-size:clamp(13px,1.6vw,18px);text-transform:uppercase;letter-spacing:.12em;color:#8f877e;margin:1.4em 0 .3em;font-weight:600}
 #sing .sg-l{font-size:clamp(26px,5.2vw,72px);line-height:1.18;margin:.18em auto;max-width:24em;color:#6f6861;transition:color .25s,opacity .25s;cursor:pointer;font-weight:600}
 #sing .sg-l.past{opacity:.35}#sing .sg-l.nx{color:#b7afa6}
