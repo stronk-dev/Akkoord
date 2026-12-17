@@ -522,6 +522,7 @@ web/src/app/import.ts           followset
 internal/store/songs.go         followset
 internal/server/songs.go        followset
 web/src/app/sessionroute.ts     followset
+web/src/app/sessionpanes.ts     followset
 internal/server/bandsession.go  followset
 web/src/app/songs.ts            followset
 web/src/app/stagepack.ts        followset

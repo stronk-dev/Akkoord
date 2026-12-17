@@ -80,7 +80,7 @@ function localView():Destination|undefined {
 }
 function blocked(d?:Destination){
   return plannerBusy() || rehearsalBusy() || recorderBusy() || recordingBusy() || songBusy(d?.view==='song'?d.version||d.id:undefined) ||
-    setBusy(d?.view==='set'?d.id:undefined) || !!document.querySelector('dialog[open],.pop.ctx, #inkBar:not([hidden])') ||
+    setBusy(d?.view==='set'?d.id:undefined) || !!document.querySelector('dialog[open],.pop.ctx, #inkBar:not([hidden]), #vRec.active .wbwform, #insp:not([hidden]) #pfForm') ||
     !!document.activeElement?.matches('input:not([type=button]):not([type=range]),textarea,select,[contenteditable=true]');
 }
 
