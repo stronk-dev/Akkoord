@@ -75,6 +75,8 @@ const JOBS = {
   // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
   photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
+  pitch:          { est: 14, setup: c => [c.newBand('Stemtoon'), c.direct(1), 'standard'] },
+  pitchnofx:      { est: 14, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Stemtoon'), c.direct(1), 'noff'] },
   player:         { est: 45,  setup: c => [c.newBand('Spelerband')] },
   partijen:       { est: 17, server: ['-fake-parts', '-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Oefenruimte'), c.direct(1), c.newBand('Andere band')] },
   playerfull:     { est: 15,  setup: c => [c.newBand('Luisterclub')] },

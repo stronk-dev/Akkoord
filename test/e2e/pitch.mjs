@@ -1,0 +1,121 @@
+// Exercise the actual speaker route, not a mock processor or an assumed
+// playbackRate. The same journey runs with and without server ffmpeg.
+import { page, check, finish, sleep } from './cdp.mjs';
+import { mkdirSync } from 'node:fs';
+const [base, invite, second, variant] = process.argv.slice(2);
+const shots = process.env.E2E_SHOTS || process.env.SHOTS;
+async function shot(p, name) {
+  if (!shots) return;
+  mkdirSync(shots,{recursive:true});
+  await sleep(220);
+  await p.shot(`${shots}/pitch-${variant}-${name}.png`);
+}
+const request = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{
+  method:'${method}',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})});
+  return {status:r.status,ok:r.ok,json:await r.json().catch(()=>null)}`);
+const get = (p,path) => request(p,'GET',path);
+
+// A tap from the last node connected to the destination. AnalyserNode has
+// no outgoing connection, so the test cannot change the audible gain.
+function speaker() {
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function(...args) {
+    const result = connect.apply(this,args);
+    if (args[0] === this.context.destination) {
+      const probe = window.__speaker = this.context.createAnalyser();
+      probe.fftSize = 16384;
+      connect.call(this,probe);
+    }
+    return result;
+  };
+  window.__hz = () => {
+    const a=window.__speaker;
+    if (!a) return 0;
+    const values=new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(values);
+    let first=0,last=0,n=0;
+    for(let i=1;i<values.length;i++) if(values[i-1]<=0&&values[i]>0) {
+      last=i-values[i]/(values[i]-values[i-1]);
+      if (!n++) first=last;
+    }
+    return n>30?(n-1)*a.context.sampleRate/(last-first):0;
+  };
+}
+async function sine() {
+  const rate=24000,n=rate*36,b=new Uint8Array(44+2*n),v=new DataView(b.buffer);
+  const u32=(i,x)=>v.setUint32(i,x,true);
+  const tag=(i,text)=>[...text].forEach((ch,j)=>v.setUint8(i+j,ch.charCodeAt(0)));
+  tag(0,'RIFF');u32(4,b.length-8);tag(8,'WAVEfmt ');u32(16,16);u32(20,65537);
+  u32(24,rate);u32(28,rate*2);u32(32,1048578);tag(36,'data');u32(40,n*2);
+  for(let i=0;i<n;i++)v.setInt16(44+2*i,12000*Math.sin(i*440*2*Math.PI/rate),true);
+  const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+  const {id}=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({
+    name:'Stemtoon',day:'2026-12-10',type:'audio/wav',size:b.length})})).json();
+  const path='/api/recordings/'+id;
+  for (const [part,method,body] of [['chunk?offset=0','PUT',b],['complete','POST',undefined]]) {
+    const r=await fetch(path+'/'+part,{method,headers,body});
+    if(!r.ok)throw Error(part+' failed '+r.status);
+  }
+  return id;
+}
+async function tone(p,cents,message) {
+  const want=440*2**(cents/1200);
+  await sleep(500);
+  const ok=await p.until(`return Math.abs(1200*Math.log2(__hz()/${want}))<10`,3000);
+  check(ok,message,{measured:await p.ev('return __hz()'),want});
+}
+try {
+  const A=await page(base), B=await page(base);
+  await A.join(invite,'Noor'); await B.join(second,'Bas');
+  await A.send('Page.addScriptToEvaluateOnNewDocument',{source:`(${speaker.toString()})()`});
+  const ff=(await get(A,'/api/recordings/caps')).json.ffmpeg;
+  if (variant==='noff') check(!ff,'ffmpeg explicitly disabled');
+  else console.log('ffmpeg available:',ff);
+  const song=(await request(A,'POST','/api/songs',{body:'Title: Stemtoon\n\n[Intro @0:00]\nA E\n'})).json;
+  const id=await A.ev(`return (${sine.toString()})()`), path='/api/recordings/'+id;
+  const ready=await A.until(`const r=await (await fetch('${path}')).json();return r.state!=='uploading'&&(!${!!ff}||r.probed)&&r`,30000);
+  const draft=(await request(A,'PUT',path,{name:'Stemtoon',day:'2026-12-10',rev:ready.rev,state:'draft',
+    duration:36,chapters:[{start:0,end:36,song:song.id}],skips:[]})).json;
+  check((await get(B,path+'/tuning')).status===404,'private correction hidden');
+  await A.size(1440,900);
+  await A.go('/opnames/'+id);
+  await A.until('return document.getElementById("rPlay")');
+  await A.click('#rPlay');
+  check(await A.until('return !recAudio.paused && recAudio.currentTime>.2'),'original plays');
+  await A.click('[data-pitch]:not([hidden])');
+  check(await A.until('return !!document.querySelector("#pitchDialog [data-cents]")'),'uploader has fine tuning');
+  await A.type('#pitchDialog [data-steps]','2');
+  await tone(A,200,'personal +2 semitones shifts the speaker sine');
+  check(await A.ev('return recAudio.playbackRate===1&&!recAudio.paused'),'pitch leaves playback speed unchanged');
+  check((await get(A,path+'/tuning')).json.cents===0,'personal setting never changes band tuning');
+  await A.type('#pitchDialog [data-cents]','30');
+  await tone(A,230,'preview adds 30 cents to the personal key');
+  await shot(A,'1440');
+  await A.click('#pitchDialog [data-save-cents]');
+  check(await A.until(`return document.querySelector('#pitchDialog [role=status]')?.textContent.includes('opgeslagen')`),'saved shared correction');
+  await A.click('#pitchDialog [data-original]');
+  await tone(A,0,'bypass restores the unmodified sine');
+  await A.click('#pitchDialog [data-reset-pitch]');
+  await tone(A,30,'band tuning without personal transpose');
+  await A.size(390,844);
+  check(await A.ev(`const b=pitchDialog.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1&&pitchDialog.scrollWidth<=pitchDialog.clientWidth+1&&b.top>=0`),'phone pitch controls fit');
+  await shot(A,'390');
+  await A.click('#pitchDialog [data-close-pitch]');
+  await A.ev('recAudio.pause()');
+  check((await request(A,'POST',path+'/share',{band:true,rev:draft.rev})).ok,'share without incrementing chapter revision');
+  const heard=await get(B,path+'/tuning');
+  check(heard.json.cents===30&&!heard.json.writable,'listener reads shared correction');
+  check((await request(B,'PUT',path+'/tuning',{...heard.json,cents:0})).status===403,'listener cannot retune the recording');
+  check((await request(A,'PUT','/api/recordings/refs',{song:song.id,recording:id})).ok,'set reference');
+  const set=(await request(A,'POST','/api/setlists',{name:'Op het podium',items:[{song:song.id,transpose:-2,capo:1}]})).json;
+  await A.go('/setlijsten/'+set.id);
+  await A.until(`return !!document.querySelector('#lMain [data-a=listen]')`);
+  await A.click('#lMain [data-a=listen]');
+  check(await A.until(`return !recAudio.paused&&recAudio.currentTime>.1`),'setlist plays');
+  await tone(A,-170,'gig transpose plus shared cents ignores capo');
+  await A.click('#recMini [data-m=expand]');
+  await A.click('#recNow [data-pitch]');
+  await A.click('#pitchDialog [data-original]');
+  await tone(A,0,'setlist original remains selectable');
+  finish();
+} catch(e) { finish(e) }

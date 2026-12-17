@@ -43,6 +43,7 @@ import { toShort, toLong } from '../music/export.ts';
 import { loopTarget, type Range } from '../music/recmarks.ts';
 import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
+import { initPitch, setPitchTarget } from './pitch.ts';
 import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './listen.ts';
 
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
@@ -151,12 +152,21 @@ let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: A
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows
 // A listening queue (a setlist's reference takes, a sessie): played in turn, each from the start.
-export type QItem = PRec & { qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
+export type QItem = PRec & { gig?: number; qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
 let queue: QItem[] = [], qi = -1;
 let raf = 0;
 let pending: number | null = null; // element time to go to once the metadata is there
 const subs: Array<(e: Ev) => void> = [];
-const emit = (e: Ev) => { for (const f of subs) f(e) };
+function recordingPitch() {
+  if (follow) return;
+  setPitchTarget(rec && rec.id > 0 && !preview && !edit && !srcOverride ? {
+    recording: rec.id, key: 'r' + rec.id, audio: au, gig: (rec as QItem).gig,
+  } : null);
+}
+const emit = (e: Ev) => {
+  if (e === 'state') recordingPitch();
+  for (const f of subs) f(e);
+};
 
 export const onPlayer = (f: (e: Ev) => void) => { subs.push(f) };
 export const playing = () => rec;
@@ -334,6 +344,7 @@ function seekAudio(x: number) {
 export function play() {
   if (!rec) return;
   if (follow) { follow.play(); return }
+  recordingPitch();
   if (bound && !plan && pos() >= bound.end - 0.1) seekTo(toR(line(), 0)); // at the end of the chapter: from its start
   if (skipping() && !shortOn && !plan) { const k = skipTarget(pos(), rec.skips); if (k !== null) seekTo(k) }
   graph();
@@ -714,6 +725,7 @@ const CSS = `
 @media print{#recMini{display:none!important}}`;
 
 export function initPlayer() {
+  initPitch();
   au = document.createElement('audio');
   au.id = 'recAudio'; au.preload = 'metadata';
   document.body.append(au);

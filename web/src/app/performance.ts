@@ -134,7 +134,7 @@ export function editTiming(h:Host){
     const idx=spanAt(performanceSpans(h.song,blocks,length,true),t);
     if(active!==idx){
       active=idx;
-      for(const row of dlg.querySelectorAll<HTMLElement>('[data-pass]'))row.classList.toggle('active',+row.dataset.pass!===idx);
+      for(const row of dlg.querySelectorAll<HTMLElement>('[data-pass]'))row.classList.toggle('active',+row.dataset.pass! === idx);
       if(preview)el('.te-preview [data-pass].active')?.scrollIntoView({block:'center'});
     }
     if(preview)for(const l of dlg.querySelectorAll<HTMLElement>('[data-from]'))l.classList.toggle('active',t>=+l.dataset.from!&&t<+l.dataset.to!);

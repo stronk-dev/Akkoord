@@ -150,6 +150,23 @@ function applyEl(el: HTMLMediaElement) {
   try { el.volume = want } catch { /* read-only on iOS */ }
   if (want === 1) weVol.delete(el); else weVol.add(el);
 }
+// Exclusive local playback passes through one optional shifter after its
+// mixer, before the boost limiter. Never put a metronome or iframe through it.
+let shift: AudioWorkletNode | null = null;
+function routeOutput() {
+  if (!ctx || !master || !lim) return;
+  master.disconnect();
+  const end = shift ?? master;
+  if (shift) { shift.disconnect(); master.connect(shift) }
+  end.connect(limOn ? lim : ctx.destination);
+  if (tap && !limOn) end.connect(tap);
+}
+export function pitchOutput(node: AudioWorkletNode | null) {
+  if (node === shift) return;
+  shift?.disconnect();
+  shift = node;
+  routeOutput();
+}
 function applyBus() {
   if (!ctx || !master || !lim) return;
   // Through the limiter, its automatic makeup gain is divided out: below the threshold 150 % is 150 %.
@@ -157,9 +174,7 @@ function applyBus() {
   master.gain.setTargetAtTime(g, ctx.currentTime, 0.015);
   if (boost !== limOn) {
     limOn = boost;
-    try { master.disconnect() } catch { /* not connected */ }
-    master.connect(boost ? lim : ctx.destination);
-    if (tap && !boost) master.connect(tap); // (the limiter is always connected to the tap)
+    routeOutput();
   }
 }
 function apply() {
@@ -381,7 +396,7 @@ export function initListen() {
     /** RMS of what reaches the destination (an analyser on the last node: the limiter or the master gain; made on first use). */
     rms: async () => {
       if (!ctx || !master || !lim) return null;
-      if (!tap) { tap = ctx.createAnalyser(); tap.fftSize = 2048; lim.connect(tap); if (!limOn) master.connect(tap); await new Promise(r => setTimeout(r, 120)) }
+      if (!tap) { tap = ctx.createAnalyser(); tap.fftSize = 2048; lim.connect(tap); if (!limOn) (shift ?? master).connect(tap); await new Promise(r => setTimeout(r, 120)) }
       const b = new Float32Array(tap.fftSize); tap.getFloatTimeDomainData(b);
       let s = 0; for (const x of b) s += x * x;
       return Math.sqrt(s / b.length);
