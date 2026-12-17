@@ -53,6 +53,49 @@ try {
   const npv = P => P.ev(`const w=document.querySelector('#recNow .np-wave');return w&&{now:+w.getAttribute('aria-valuenow'),max:+w.getAttribute('aria-valuemax'),text:w.getAttribute('aria-valuetext'),role:w.getAttribute('role')}`);
   const pause = async P => { await P.ev(`${au}.pause()`); await P.until(`return ${au}.paused`) };
 
+  // Same paused 60 s recording, with a full-width timeline on each surface.
+  // Read the box again each time: committing a loop can rebuild the player.
+  async function gestures(label, selector, clear) {
+    await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    for (const [width, height] of [[390,844], [1440,900]]) {
+      await A.size(width, height); await sleep(280);
+      for (const touch of [false, true]) {
+        const name = label + ' ' + width + (touch ? ' touch' : ' mouse');
+        const act = async (start, end) => {
+          const [left, y, w] = await A.ev(`const el=document.querySelector('${selector}');
+            el.scrollIntoView({block:'center',behavior:'instant'});
+            const r=el.getBoundingClientRect();return [r.left,r.top+r.height/2,r.width]`);
+          const x = t => left + w * t / 60;
+          if (touch) {
+            const send = (type,t) => A.send('Input.dispatchTouchEvent', {type,touchPoints:t ? [{x:x(t),y,id:1}] : []});
+            await send('touchStart', start);
+            if (end) await send('touchMove', end);
+            await send('touchEnd');
+          } else {
+            const send = (type,t) => A.send('Input.dispatchMouseEvent', {type,x:x(t),y,button:'left',clickCount:1});
+            await send('mousePressed', start);
+            if (end) await send('mouseMoved', end);
+            await send('mouseReleased', end ?? start);
+          }
+        };
+        const repeating = clear ? `!!document.querySelector('${clear}')` : `recMiniT.textContent.includes('herhalen')`;
+        const at = (t,loop=false) => A.until(`return Math.abs(recAudio.currentTime-${t})<.45 && ${repeating}===${loop}`, 1600);
+        await act(10);
+        check(await at(10), name + ' tap seeks', await nowT());
+        await act(10, 25);
+        check(await at(25), name + ' dragging the head scrubs', await nowT());
+        await act(49, 34);
+        if (!clear) {
+          check(await at(34), name + ' dragging anywhere on the mini bar only seeks', await nowT());
+          continue;
+        }
+        check(await at(34, true), name + ' a reverse drag loops from its lower edge', await nowT());
+        await A.ev(`document.querySelector('${clear}')?.click()`);
+      }
+    }
+    await A.send('Emulation.setTouchEmulationEnabled', { enabled:false });
+  }
+
   // ----- one chapter, from the song's Opnames panel -----
   await A.go(`/liedjes/${s2}`);
   await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
@@ -99,7 +142,7 @@ try {
 
   // Drag-scrub on the waveform: a bubble while dragging, the audio follows on release.
   const wr = await A.ev(`const r=document.querySelector('#recNow .np-wave').getBoundingClientRect();return {x:r.left,y:r.top+r.height/2,w:r.width}`);
-  await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: wr.x + wr.w * 0.1, y: wr.y, button: 'left', clickCount: 1 });
+  await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: wr.x + wr.w * 0.75, y: wr.y, button: 'left', clickCount: 1 });
   await A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: wr.x + wr.w * 0.25, y: wr.y, button: 'left' });
   const bub = await A.ev(`const b=document.getElementById('npBub');return !b.hidden&&b.textContent`);
   check(/^0:03 · Tweede lied$/.test(bub || ''), 'drag: a time bubble with the chapter', bub);
@@ -202,6 +245,9 @@ try {
   // ----- the whole session, as the band hears it -----
   await A.go(`/opnames/${id}`);
   await A.until(`return document.getElementById('rPlay')`, 8000);
+  await A.until('return recAudio.readyState>=1 && recAudio.paused');
+  await gestures('Opnames', '#rCanvas', '.rtrans [data-a=loop][aria-pressed=true]');
+  await A.ev('recAudio.currentTime=2');
   await A.send('Runtime.evaluate', { expression: `document.getElementById('rPlay').click()`, userGesture: true });
   await A.until(`return !${au}.paused`);
   await A.click('nav.rail a[href="/liedjes"]');
@@ -278,6 +324,13 @@ try {
   await A.until(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hele opname')`);
   w = await npv(A);
   check(w.max === 60, 'Alles afspelen: the line is the full recording', w);
+  await gestures('Nu speelt', 'body>#recNow .np-wave', '#recNow [data-n=abx]');
+  await A.click('#recNow [data-n=full]');
+  await gestures('Vergroten', '#playerFull .np-wave', '#recNow [data-n=abx]');
+  await A.click('#playerFull [data-exit]');
+  await A.click('#recNow [data-n=collapse]');
+  await gestures('Mini', '#recMini .rmbar');
+  await A.click('#recMini [data-m=expand]');
   await A.click('#recNow input[data-n=all]');
   w = await A.until(`const w=document.querySelector('#recNow .np-wave');return +w.getAttribute('aria-valuemax')===46&&w`);
   check(!!w, 'and back: the session as played');

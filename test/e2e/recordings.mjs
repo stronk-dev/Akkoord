@@ -6,7 +6,7 @@
 // listening (playback jumps over the skipped talk), the song's Opnames (song bar),
 // sessies, the reference take, A/B, Luisteren and Meespelen (TAKES.md),
 // the editor (undo/redo, S, snapping to silence, chapter gain, auditioning a
-// cut, J/K/L; the rest in recedit.mjs), grab-to-pan when listening, the server's ffmpeg jobs (measured duration,
+// cut, J/K/L; the rest in recedit.mjs), zoom and pan when listening, the server's ffmpeg jobs (measured duration,
 // peaks, proxy, renders) when the server has ffmpeg, and resuming an upload
 // that was broken off. The listening volume on the recording's page, a take's
 // and the mini player (Player volume, 16 Dec).
@@ -623,14 +623,16 @@ try {
     await B.click('[data-a=export]');
   } else console.log('note: no ffmpeg on the server; its jobs are not tested here');
 
-  // ----- listening: grab to pan when zoomed in, a click seeks -----
+  // ----- listening: Shift-drag to pan when zoomed in, a click seeks -----
   await A.go('/opnames/' + id);
   await A.until(`return document.querySelector('[data-a=zin]')&&${au}.readyState>=1`, 8000);
   for (let i = 0; i < 4; i++) await A.click('[data-a=zin]');
   await A.ev(`${au}.currentTime=50`);
-  const ptr = (type, x) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,clientX:r.left+${x},clientY:r.top+90,button:0}))}`;
-  await A.ev(`${ptr('pointerdown', 100)};${ptr('pointermove', 160)};${ptr('pointermove', 260)};${ptr('pointerup', 260)}`);
-  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) < 0.01, 'dragging the zoomed waveform pans without seeking');
+  const ptr = (type, x, shift = false) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,shiftKey:${shift},clientX:r.left+${x},clientY:r.top+90,button:0}))}`;
+  await A.ev(`${ptr('pointerdown', 100, true)};${ptr('pointermove', 160)};${ptr('pointermove', 260)};${ptr('pointerup', 260)}`);
+  check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) < 0.01, 'Shift-dragging the zoomed waveform pans without seeking');
+  await A.ev(`${ptr('pointerdown', 100)};${ptr('pointermove', 360)};${ptr('pointercancel', 360)}`);
+  check(await A.ev(`return !document.querySelector('.rtrans [data-a=loop][aria-pressed=true]') && Math.abs(recAudio.currentTime-50)<.01`), 'cancelling a zoomed selection leaves playback alone');
   await A.ev(`${ptr('pointerdown', 30)};${ptr('pointerup', 30)}`);
   check(Math.abs((await A.ev(`return ${au}.currentTime`)) - 50) > 0.5, 'a click on it seeks');
 
