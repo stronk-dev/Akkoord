@@ -66,6 +66,7 @@ def hashfiles(names):
 
 
 def provision(directory, build):
+    require(not directory.is_symlink(), 'Unexpected install symlink')
     if (directory / '.complete').is_file():
         return
     require(not directory.exists(), f'Incomplete install at {directory}, run cleanup first')
@@ -99,6 +100,7 @@ def prepare(devices):
     for tool in ('ffmpeg', 'ffprobe', 'python3.14'):
         require(shutil.which(tool), 'Missing host dependency: ' + tool)
     devices_check(devices)
+    sp.run(['python3.14', '-I', '-c', 'import venv, ensurepip'], check=True)
     req = 'requirements.txt' if devices == 'cpu' else 'requirements-cuda.txt'
     release = dict(version=Path('VERSION').read_text().strip(), devices=devices,
                    code=hashfiles(BUNDLE), runtime=hashfiles([req]), models=hashfiles(['weights.py']))
@@ -133,7 +135,9 @@ def paths(release):
     dirs = []
     for key in ('code', 'runtime', 'models'):
         require(re.fullmatch('[a-f0-9]{24}', release[key]), 'Invalid install manifest')
-        dirs.append(ROOT / key / release[key])
+        directory = ROOT/key/release[key]
+        require(not directory.is_symlink(), 'Unexpected release symlink')
+        dirs.append(directory)
     return dirs
 
 
@@ -275,10 +279,15 @@ def save(config):
 
 def managed():
     unit, listener, token, manifest = inventory()
-    for path in (ROOT, CONF, unit, listener, token, manifest):
+    for path in (ROOT, CONF, unit, listener, token, manifest, ROOT/'code', ROOT/'runtime', ROOT/'models'):
         require(not path.is_symlink(), f'Unexpected symlink at {path}')
     if not manifest.exists():
         return None
+    for target in (ROOT, CONF, manifest, token, unit, listener):
+        if target.exists():
+            st = target.stat()
+            require(st.st_uid == os.geteuid() and st.st_mode & 0o022 == 0,
+                    f'Unexpected owner or permissions at {target}')
     data = json.loads(manifest.read_text())
     require(data.get('format') == 1, 'Unrecognized installation')
     for file in (unit, listener):
@@ -392,9 +401,8 @@ def operate(args):
         cleanup([current, config.get('previous')], [paths(config['cached'])[2]] if config.get('cached') else [])
         return
     require(action == 'install' or (current and unit.exists()), 'Install the worker first')
-    if action == 'enable' and args.workspace is not None and scope == args.workspace and running() and ready(scope, True):
-        print('Already enabled for', scope or 'all')
-        return
+    if action in ('resume', 'rotate', 'enable') and args.devices:
+        require(args.devices == current['devices'], 'Use update to change devices')
     if action == 'pause':
         system('disable', '--now', UNIT)
         return
@@ -411,7 +419,7 @@ def operate(args):
             validate(candidate)
         else:
             candidate = prepare(args.devices or (current and current['devices']) or 'cpu')
-        if candidate == current and unit.exists():
+        if candidate == current and unit.exists() and unit.read_bytes() == render(candidate, scope)[0]:
             print('Worker already current')
             return
         with changing(args, config.get('scope')):
@@ -427,10 +435,14 @@ def operate(args):
                 require(scope is not None, 'Cannot restart an unconfigured worker')
                 start(scope)
             save(config)
+        cleanup([candidate, config.get('previous')])
         print('Installed', candidate['version'], candidate['devices'], 'running' if active else 'stopped')
         return
     if action == 'enable':
         require(args.workspace is not None, 'Choose STEMS_WORKSPACE=all or a positive band ID')
+        if scope == args.workspace and running() and ready(scope, True):
+            print('Already enabled for', scope or 'all')
+            return
         scope = args.workspace
         plan(scope, True)
     elif action == 'rotate':

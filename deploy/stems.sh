@@ -34,7 +34,7 @@ if [[ -n $devices && $devices != cpu && $devices != cuda ]]; then
   seen=()
   for index in "${indices[@]}"; do
     n=$((10#$index))
-    [[ $n -le 255 && -z ${seen[$n]:-} ]] || usage_error 'GPU indices must be distinct and between 0 and 255'
+    [[ $index == "$n" && $n -le 255 && -z ${seen[$n]:-} ]] || usage_error 'GPU indices must be distinct and between 0 and 255'
     seen[n]=1
   done
 fi
@@ -67,7 +67,7 @@ if [[ $action == install || $action == update ]]; then
 fi
 # Finish the archive locally before opening SSH. No models, tokens, local
 # configuration, or other checkout files are part of the transfer.
-(cd "$out/send" && COPYFILE_DISABLE=1 tar -cf "$out/bundle.tar" .)
+(cd "$out/send" && COPYFILE_DISABLE=1 tar --format=ustar -cf "$out/bundle.tar" .)
 remote=$(cat <<'REMOTE'
 set -eu
 umask 077
