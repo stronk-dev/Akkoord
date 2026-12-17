@@ -8,7 +8,6 @@ export function initBottom() {
   const main = document.querySelector<HTMLElement>('body > main')!;
   const stage = $('stageNav'), player = $('recNow'), mini = $('recMini');
   const lead = $('leadBar'), ink = $('inkBar'), toast = $('toast'), inspector = $('insp');
-  const songs = $('vSongs');
   const phone = matchMedia('(max-width:700px)');
   const gap = 6;
   const undo = $('sheetUndo');
@@ -26,32 +25,29 @@ export function initBottom() {
     const expanded = player.parentElement === document.body && !player.classList.contains('np-folded');
     const transport = expanded && player.offsetHeight ? player : mini;
     const tools = [lead, ink, undo].filter(node => node.offsetHeight);
-    // Meespelen is a floating panel. Its source list, mixer and provider
-    // can change height during playback. Never feed that height back into
-    // the sheet fitter or move the drawing and live controls with it.
-    const floating = player.classList.contains('np-along') && songs.classList.contains('active') &&
-      !onStage && transport.offsetHeight > 0;
-    main.classList.toggle('along-float', floating);
-    const order = floating ? [...tools, transport] : [transport, ...tools];
-    const rows = order.map(node => ({ node, height: node.offsetHeight }));
-    const fixed = tools.reduce((total, node) => total + node.offsetHeight + gap, nav);
+    // The transport always floats. Only editing and live tools reserve
+    // layout space. Never resize the active view when playback changes.
     let offset = nav;
-    for (const {node, height} of rows) {
-      if (!height) continue;
+    for (const node of tools) {
       set(node, '--below', offset + gap);
+      offset += gap + node.offsetHeight;
+    }
+    const docked = tools.length ? offset - nav + gap : 0;
+    set(player, '--fixed-bars', offset);
+    set(ink, '--bars', offset);
+    const height = transport.offsetHeight;
+    if (height) {
+      set(transport, '--below', offset + gap);
       offset += gap + height;
     }
-    const reserved = offset === nav ? 0 : offset - nav + gap;
-    set(player, '--fixed-bars', fixed);
-    set(toast, '--below', offset + 10);
-    set(ink, '--bars', offset);
-    const docked = floating ? (tools.length ? fixed - nav + gap : 0) : reserved;
+    const overlap = height && !onStage ? offset - nav + gap - docked : 0;
+    main.classList.toggle('player-float', overlap > 0);
     set(main, '--reserved', onStage ? 0 : docked);
-    set(main, '--along-overlap', onStage ? 0 : reserved - docked);
+    set(main, '--player-overlap', overlap);
     set(inspector, '--reserved', onStage ? 0 : docked);
-    // A modal sheet covers navigation when it is the only bottom surface.
-    // Keep an active transport and contextual controls reachable otherwise.
-    set(inspector, '--bars', reserved ? offset : 0);
+    // The phone inspector is itself a floating sheet above the controls.
+    set(inspector, '--bars', offset > nav ? offset : 0);
+    set(toast, '--below', offset + 10);
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(layout);
@@ -63,6 +59,5 @@ export function initBottom() {
   // collapse. Watch that transition separately from intrinsic size changes.
   const visibility = new MutationObserver(schedule);
   visibility.observe(player, { attributes: true, attributeFilter: ['class', 'hidden'] });
-  visibility.observe(songs, { attributes: true, attributeFilter: ['class'] });
   layout();
 }

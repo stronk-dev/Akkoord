@@ -132,9 +132,10 @@ try {
   await A.click('#recNow [data-n=prev]');
   check(await A.until(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hoofdstuk 2')`) && near(await nowT(), 22, 0.3), 'previous chapter: chapter 2 is the context', await nowT());
   // Speed and A–B inside the chapter.
-  await A.click('#recNow [data-n=speed][data-v="1.25"]');
-  check(await A.ev(`return ${au}.playbackRate===1.25&&document.querySelector('#recNow [data-n=speed][data-v="1.25"]').getAttribute('aria-pressed')==='true'`), 'speed 1,25×');
-  await A.click('#recNow [data-n=speed][data-v="1"]');
+  const rate = value => A.ev(`const rate=document.getElementById('npRate');rate.value="${value}";rate.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await rate(1.25);
+  check(await A.ev(`return ${au}.playbackRate===1.25&&npRate.value==='1.25'`), 'speed 1,25×');
+  await rate(1);
   await A.click('#recNow [data-n=ab]'); await A.click('#recNow [data-n=f5]'); await A.click('#recNow [data-n=ab]');
   check(await A.until(`return !document.querySelector('#recNow .np-loop').hidden&&document.querySelector('#recNow [data-n=abx]')`), 'A–B: a loop set from two points, shown on the waveform');
   await A.click('#recNow [data-n=abx]');
@@ -349,6 +350,38 @@ try {
   await B.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await B.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('recNow').hidden&&!document.getElementById('recMini').hidden`), 'phone: Esc collapses the sheet');
+  // The actual recording player over different shell layouts. Keep the
+  // same audio element while navigating, expanding and folding it.
+  await B.ev('window.handoffAudio=recAudio');
+  const geometry = () => B.ev(`const main=document.querySelector('body>main'),view=main.querySelector('.view.active');
+    return [main.offsetHeight,view.offsetHeight,main.getBoundingClientRect().top,view.scrollTop,
+      ...[...view.querySelectorAll('.recm,.rl-body,.setl,.slist,.tkmain,.tkside')].map(e=>e.clientHeight)]`);
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await B.size(w,h);
+    for(const [href,view] of [['/setlijsten','vSets'],['/planner','vPlan'],['/opnames/'+id,'vRec'],['/overleg','vTalk'],['/oefenen','vPrac'],['/ik/instellingen','vIk']]){
+      await B.ev(`const a=document.createElement('a');a.href=${JSON.stringify(href)};document.body.append(a);a.click();a.remove()`);
+      check(await B.until(`return document.getElementById('${view}').classList.contains('active')&&recMini.offsetHeight>0&&recAudio===handoffAudio`),'recording mini reaches '+view+' at '+w);
+      await sleep(220);
+      if(view==='vIk')await B.ev('vIk.scrollTop=100');
+      const start=await geometry();
+      check(await B.ev(`const r=document.querySelector('main').getBoundingClientRect(),nav=document.querySelector('nav.rail');
+        return Math.abs(r.bottom-(innerWidth<=700?nav.getBoundingClientRect().top:innerHeight))<2`),'mini keeps full viewport at '+view+' '+w,start);
+      await B.click('#recMini [data-m=expand]');
+      await sleep(240);
+      const expanded=await geometry();
+      check(await B.ev(`return recNow.offsetHeight>0&&recAudio===handoffAudio&&!!recNow.querySelector('.np-move').offsetWidth===(innerWidth>700)`) &&
+        JSON.stringify(start)===JSON.stringify(expanded),'expanded player leaves '+view+' in place at '+w,{start,expanded});
+      if(view==='vRec'){
+        check(await B.ev(`return document.querySelectorAll('.rtrans .np-ctl button').length===recNow.querySelectorAll('.np-ctl button').length&&rSpeed.innerHTML===npRate.innerHTML`),'same recording workspace and panel controls at '+w);
+      }
+      if(view==='vIk')check(await B.ev(`vIk.scrollTop=vIk.scrollHeight;const clear=vIk.querySelector('.pagewrap').lastElementChild.getBoundingClientRect().bottom<=recNow.getBoundingClientRect().top+1; vIk.scrollTop=100;return clear`),'last settings control scrolls above player at '+w);
+      if(['vRec','vPlan','vTalk','vSets'].includes(view))await shot(B,'floating-'+view+'-'+w);
+      await B.click('#recNow [data-n=collapse]');
+      await sleep(160);
+      check(JSON.stringify(start)===JSON.stringify(await geometry()),'folding leaves '+view+' in place at '+w);
+    }
+  }
+
   // ----- a take: its own timeline -----
   if (ff) {
     const cur = (await A.ev(req('GET', `/api/recordings/${id}`))).j;

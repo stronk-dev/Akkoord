@@ -97,6 +97,7 @@ function storedPart(): PartPreset {
 function rememberPart(value: PartPreset) {
   store(LS_PART, { ...load<Record<string, PartPreset>>(LS_PART, {}), [pickKey(key)]:value });
 }
+let waveforms: P.WaveSource[] = [];
 let gen = 0; // bumps when the source changes: a late embed load is dropped
 let wantPlay = false; // play as soon as the chosen source is ready (the stage's play button)
 
@@ -147,7 +148,7 @@ function stopAll() {
   cancelCount();
   loop = null;
   if (metro) { metro.stop(); metro = null }
-  gen++; activeTake = undefined; takePart = 'all';
+  gen++; waveforms = []; activeTake = undefined; takePart = 'all';
   media?.destroy(); media = null; mediaId = ''; metroPos = 0; mode = 'none';
   if (dock) { $('dkMedia').replaceChildren(); note('') }
 }
@@ -388,6 +389,12 @@ function updateTransport() {
     dock.dataset.choice = choice;
     showSources(!choice);
   }
+  // For a chapter the audio element covers the whole recording, whereas
+  // media.duration() has already removed the pre-roll and any skipped spans.
+  if (activeTake && waveforms.length) {
+    const raw = rack.querySelector<HTMLAudioElement>('#plAudio')?.duration;
+    if (raw && Number.isFinite(raw)) waveforms[0].duration = raw;
+  }
   P.updateFollow(title, lastDuration, tl.map(x => ({ start: x.start, end: x.end, title: x.name })));
 }
 
@@ -584,6 +591,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
     : urlSource(base + (takePart === 'all' ? '' : '?v=part:' + takePart), label, rack);
   const clock = $<HTMLAudioElement>('plAudio');
   media = chapterSource(raw, clock, t, () => loop);
+  waveforms = [{ id: t.recording, duration: 0, line: takeLine(t) }];
   media.setRate?.(rate);
   clock.addEventListener('seeked', tick);
   const session = gen;
@@ -623,6 +631,9 @@ async function choose(id: string, pick = false) {
     stopAll(); mediaId = id;
     const url = (rid: number) => bp(`/api/recordings/${rid}/audio`);
     const base = url(original.id);
+    // A group of uploaded stems has several envelopes. Partijen share the
+    // original recording's timeline and stored waveform.
+    waveforms = tr.tracks.map(track => ({ id: track.id, duration: track.duration || 0 }));
     if (tr.kind === 'parts') {
       media = stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), tr.label, rack);
     } else if (tr.kind === 'stems') {
@@ -697,6 +708,7 @@ function setBpm(b: number) {
 export function openDock(o: { min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
+    waveforms: () => waveforms,
     time: now, playing: () => playing() || busy, play, pause, seek,
     speed: () => media?.videoRates?.current() ?? (media?.setRate ? rate : 1),
     loop: () => loop ? { start: loop.a, end: loop.b } : null,

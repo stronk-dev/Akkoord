@@ -76,7 +76,16 @@ let preview: Preview | null = null;
 
 // Meespelen owns the provider clock and sheet-specific behaviour. The same
 // transport drives Nu speelt, the mini player, stage and lock screen.
+// Source time stays separate from the player's virtual chapter/section
+// clock. A follow session must never impersonate a recording or its owner.
+export interface WaveSource {
+  id: number;
+  duration: number;
+  peaks?: number[];
+  line?: Line;
+}
 export interface PlayAlong {
+  waveforms(): WaveSource[];
   time(): number;
   playing(): boolean;
   play(): void;
