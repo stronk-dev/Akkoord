@@ -60,6 +60,12 @@ try {
       document.querySelector('#rnSession .wbwx')?.textContent.includes('Zaalhuur')&&
       document.querySelectorAll('#rnSession .wbwx').length===1`), 'both edits survive a direct link to costs');
     await shot(a, width, 'played', '#rnSession .rnLog');
+    await a.go('/ik/wiebetaaldwat');
+    const back=`#wbwList a[href="/repetitie/${id}?deel=kosten"]`;
+    check(await a.until(`return !!document.querySelector('${back}')`),'own expense links to session costs');
+    await a.click(back);
+    check(await a.until(`return location.pathname.endsWith('${path}')&&location.search==='?deel=kosten'&&!!document.querySelector('#rnSession .wbwx')`),'expense reopens its own costs');
+
   }
 
   // Seed recording metadata only. Opening either bookmark must not start playback.

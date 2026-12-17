@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0078 adds `night_links` for old session bookmarks. The authenticated
+  `/api/sessions` index, `/resolve` and `/link` handlers share existing recording
+  and media visibility rules. Existing rehearsal URLs still open the live agenda.
+  The recording batch API `/api/sessies` is unchanged.
+
 ## v2026.12.17.7 (2026-12-17)
 
 - Beheer distinguishes media storage, video processing and worker availability.

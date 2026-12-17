@@ -102,7 +102,7 @@ async function run() {
   await p.click(answer);
   await visible(cell+' .dn');
   await p.click(cell+' .dn');
-  const agenda=`#inspB [data-agenda="${rehearsal}"] a[href="/repetitie/${rehearsal}"]`;
+  const agenda=`#inspB [data-session="${rehearsal}"]`;
   await visible(agenda);
   await p.click(agenda);
   await focus('#rAdd');

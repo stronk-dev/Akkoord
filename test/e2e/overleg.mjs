@@ -18,14 +18,13 @@ try {
   const ev = (await call(A, 'POST', '/api/planner/events', { day: day(3), part: 'avond', kind: 'repetitie', start: '19:30' })).j;
   check(song?.id && ev?.id, 'setup: song and rehearsal', { song, ev });
 
-  // Planner day inspector: the rehearsal card carries its agenda.
+  // Planner day inspector: the rehearsal card opens the shared session.
   await A.go(`/planner/${day(3).slice(0, 7)}`);
   await A.click(`.pday[data-day="${day(3)}"] .dn`);
-  check(await A.until(`return !!document.querySelector('#inspB [data-agenda="${ev.id}"] a[href="/repetitie/${ev.id}"]')`), 'planner: rehearsal shows its agenda slot');
-  check(await A.until(`return document.querySelector('#inspB [data-agenda]').textContent.includes('Nog geen agenda')`), 'planner: empty agenda says so');
-  await A.click(`#inspB [data-agenda] a`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/repetitie/${ev.id}'&&document.getElementById('vReh').classList.contains('active')&&!!document.querySelector('#vReh .ritems')`), 'repetitie: full view opens from the planner');
-  check(await A.ev(`return document.querySelector('[data-nav=planner]').classList.contains('on')`), 'repetitie: rail keeps Planner lit');
+  check(await A.until(`return !!document.querySelector('#inspB [data-session="${ev.id}"]')&&!document.querySelector('#inspB [data-wbw],#inspB [data-a=played],#inspB [data-agenda]')`),'planner opens one session without duplicate editors');
+  await A.click(`#inspB [data-session="${ev.id}"]`);
+  check(await A.until(`return location.pathname.endsWith('/opnames/sessie/n${ev.day}_avond_${ev.id}')&&!!document.querySelector('#vReh.active .ritems')`),'live rehearsal on the session page');
+  check(await A.ev(`return document.querySelector('[data-nav=sessies]').classList.contains('on')`),'session keeps Sessies lit');
 
   // Build the agenda: a song and a topic.
   await A.ev(`document.getElementById('rAdd').focus()`);

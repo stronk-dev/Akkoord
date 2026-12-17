@@ -58,11 +58,13 @@ export function initSessionPage(){
 }
 
 // Keep editors mounted through playback ticks, live library updates and resizing.
+const mounted=new WeakMap<HTMLElement,{token:string;event?:Appointment}>();
 export function mountSession(box:HTMLElement,key:string,section:string,ev?:Appointment) {
   const panel=rehearsalPanel();
-  const identity=JSON.stringify([owner(),key,section,ev]);
-  if(box.dataset.identity===identity) return;
-  box.dataset.identity=identity;
+  const token=[owner(),tier(),key,section].join('/');
+  const prev=mounted.get(box);
+  if(prev?.token===token&&prev.event===ev)return;
+  mounted.set(box,{token,event:ev});
   panel.classList.remove('active');
   box.replaceChildren();
   if(!key||!app.me||!full())return;
@@ -70,7 +72,7 @@ export function mountSession(box:HTMLElement,key:string,section:string,ev?:Appoi
   if(!night)return;
   const back=`<a class="small" href="/sessies">${icon('back')} Sessies</a>`;
   if(!night.event){
-    box.innerHTML=`<div class="sessionLinks">${back}${tier()==='lid'?' <button class="sm" data-link-night>Afspraak maken</button>':''}</div>`;
+    box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?' <button class="sm" data-link-night>Afspraak maken</button>':''}</div>`;
     box.querySelector<HTMLButtonElement>('[data-link-night]')?.addEventListener('click',()=>makeAppointment(key));
     return;
   }
@@ -81,8 +83,12 @@ export function mountSession(box:HTMLElement,key:string,section:string,ev?:Appoi
     ${tab('plan',ev?.kind==='repetitie'?'Repetitie':'Afspraak',plan)}
     ${tab('opnames','Opnames',!plan&&!wrap)}
     ${tab('gespeeld','Afronden',wrap)}</div></div>`;
-  if(!ev||(!plan&&!wrap))return;
+  if(!ev)return;
   const upload=`<a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}">${icon('upload')} Opname toevoegen</a>`;
+  if(!plan&&!wrap){
+    if(section==='opnames')box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}</div>`);
+    return;
+  }
   const set=ev.setlist?`<a href="/setlijsten/${ev.setlist}?event=${ev.id}">${esc(ev.setlist_name||'Setlijst')}</a>`:'';
   const info=`<div class="sessionInfo"><div>${[ev.start,ev.place,ev.state==='bevestigd'?'':ev.state].filter(Boolean).map(esc).concat(set||[]).join(' · ')}</div>
     <a class="small" href="${eventPath(ev.day,ev.id)}">${icon('calendar')} In Planner</a></div>`;
@@ -94,7 +100,11 @@ export function mountSession(box:HTMLElement,key:string,section:string,ev?:Appoi
     box.querySelector('[data-discuss]')!.addEventListener('click',()=>void discuss('event',ev.id,(ev.kind==='repetitie'?'Repetitie':'Optreden')+' · '+ev.day));
     if(ev.kind==='repetitie'){
       box.append(panel); panel.classList.add('active');
-      void showRehearsal(ev.id);
+      void showRehearsal(ev.id).then(()=>{
+        if(section!=='notities'||mounted.get(box)?.event!==ev||!panel.closest('#vRec.active'))return;
+        const summary=panel.querySelector<HTMLDetailsElement>('#rSum');
+        if(summary){summary.open=true;summary.scrollIntoView({block:'start'})}
+      });
     }else if(ev.setlist){
       const roles=document.createElement('div');box.append(roles);roleSummary(roles,ev.setlist,ev.id);
     }

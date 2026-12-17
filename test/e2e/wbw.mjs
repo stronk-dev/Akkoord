@@ -82,6 +82,7 @@ try {
   await Kp.go(`/b/${K}/ik/wiebetaaldwat`);
   check(await Kp.until(`return document.querySelector('#ikTabs a[data-tab=wiebetaaldwat].on')&&document.querySelector('#wbwPeople li[data-m="${sanne}"]')?.textContent.includes('jij bent € 16,00 schuldig')`, 10000), 'Kees: Ik → Wie betaalde wat, he owes Sanne € 16,00');
   check((await Kp.text('#wbwTotal')).includes('Je bent in totaal € 16,00 schuldig'), 'Kees: the overall total');
+  check(await Kp.ev(`return !!document.querySelector('#wbwList a[href="/scene/${ev.id}"]')&&!document.querySelector('#wbwList a[href*="/repetitie/"]')`),'cross-band costs retain their Scene link');
   await Kp.click(`#wbwPeople li[data-m="${sanne}"] [data-w=fill]`);
   check(await Kp.until(`return document.querySelector('#wbwPayForm [name=amount]')?.value==='16,00'&&document.querySelector('#wbwPayForm [name=other]').value==='${sanne}'`), 'Kees: Betaling invullen prefills € 16,00 to Sanne');
   await Kp.ev(`document.getElementById('wbwPayForm').requestSubmit()`);
@@ -121,6 +122,10 @@ try {
   // The planner: Lars sees the Kosten under the event, too.
   await L.go(`/b/${W}/planner/${TODAY.slice(0, 7)}`);
   await L.click(`.pday[data-day="${TODAY}"] .dn`);
-  check(await L.until(`return document.querySelector('#inspB [data-wbw="${ev.id}"] .wbwx')?.textContent.includes('Pizza na de jam')`, 10000), 'planner: the event shows its Kosten');
+  await L.until(`return !!document.querySelector('#inspB [data-session="${ev.id}"]')`);
+  await L.click(`#inspB [data-session="${ev.id}"]`);
+  await L.until(`return !!document.querySelector('#rnSession a[href*="deel=gespeeld"]')`);
+  await L.click('#rnSession a[href*="deel=gespeeld"]');
+  check(await L.until(`return document.querySelector('#rnSession [data-wbw="${ev.id}"] .wbwx')?.textContent.includes('Pizza na de jam')`, 10000), 'planner: the event shows its Kosten');
   finish();
 } catch (e) { finish(e) }

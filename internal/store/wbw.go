@@ -62,21 +62,23 @@ type WbwLog struct {
 
 // WbwExpense is one expense, as one viewer sees it.
 type WbwExpense struct {
-	ID          int64     `json:"id"`
-	Event       int64     `json:"event,omitempty"`
-	EventLabel  string    `json:"event_label"`
-	Day         string    `json:"day"`
-	Description string    `json:"description"`
-	Amount      int64     `json:"amount"`
-	Mode        string    `json:"mode"` // weights | exact
-	Payer       WbwPerson `json:"payer"`
-	CreatedBy   string    `json:"created_by"`
-	UpdatedBy   string    `json:"updated_by,omitempty"`
-	DeletedBy   string    `json:"deleted_by,omitempty"`
-	UpdatedAt   int64     `json:"updated_at"`
-	Rev         int64     `json:"rev"`
-	Parts       []WbwPart `json:"parts"`
-	Log         []WbwLog  `json:"log,omitempty"`
+	ID             int64     `json:"id"`
+	Event          int64     `json:"event,omitempty"`
+	EventWorkspace int64     `json:"-"`
+	Session        bool      `json:"session,omitempty"`
+	EventLabel     string    `json:"event_label"`
+	Day            string    `json:"day"`
+	Description    string    `json:"description"`
+	Amount         int64     `json:"amount"`
+	Mode           string    `json:"mode"` // weights | exact
+	Payer          WbwPerson `json:"payer"`
+	CreatedBy      string    `json:"created_by"`
+	UpdatedBy      string    `json:"updated_by,omitempty"`
+	DeletedBy      string    `json:"deleted_by,omitempty"`
+	UpdatedAt      int64     `json:"updated_at"`
+	Rev            int64     `json:"rev"`
+	Parts          []WbwPart `json:"parts"`
+	Log            []WbwLog  `json:"log,omitempty"`
 	// Viewer-relative: their part (+ owed to them, − they owe) and whether
 	// they may change it (the payer or who filled it in).
 	Mine    int64 `json:"mine"`
@@ -555,7 +557,7 @@ func (s *Store) WbwExpense(ctx context.Context, id int64) (WbwExpense, error) {
 // wbwLoad loads expenses matching where (newest first) with their parts,
 // people and log.
 func (s *Store) wbwLoad(ctx context.Context, where string, args ...any) ([]WbwExpense, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, coalesce(e.event_id, 0), e.event_label, e.day, e.description, e.amount, e.mode, e.payer, e.created_by,
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, coalesce(e.event_id, 0), coalesce((SELECT workspace_id FROM events WHERE id=e.event_id), 0), e.event_label, e.day, e.description, e.amount, e.mode, e.payer, e.created_by,
 		coalesce(e.updated_by, 0), coalesce(e.Deleted_by, 0), e.Deleted_at IS NOT NULL, e.updated_at, e.rev FROM wbw_expenses e WHERE `+where+` ORDER BY e.day DESC, e.id DESC`, args...)
 	if err != nil {
 		return nil, err
@@ -568,7 +570,7 @@ func (s *Store) wbwLoad(ctx context.Context, where string, args ...any) ([]WbwEx
 	idx := map[int64]int{}
 	for rows.Next() {
 		var r raw
-		if err := rows.Scan(&r.x.ID, &r.x.Event, &r.x.EventLabel, &r.x.Day, &r.x.Description, &r.x.Amount, &r.x.Mode, &r.payer, &r.by, &r.upd, &r.del,
+		if err := rows.Scan(&r.x.ID, &r.x.Event, &r.x.EventWorkspace, &r.x.EventLabel, &r.x.Day, &r.x.Description, &r.x.Amount, &r.x.Mode, &r.payer, &r.by, &r.upd, &r.del,
 			&r.x.Deleted, &r.x.UpdatedAt, &r.x.Rev); err != nil {
 			rows.Close()
 			return nil, err

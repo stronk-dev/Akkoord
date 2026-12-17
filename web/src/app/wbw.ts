@@ -8,7 +8,7 @@
 // A ledger only: Akkoord moves no money and links no payment service. The
 // server decides who may see and tick whom (internal/store/wbw.go).
 
-import { esc, api, toast, arm } from './core.ts';
+import { esc, api, toast, arm, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
 import { splitWeights, exactLeft, weightText, step } from './wbwmoney.ts';
@@ -17,7 +17,7 @@ interface Person { member: number; name: string; band: string }
 interface Part extends Person { weight: number; amount: number }
 interface Log { action: string; by: string; summary: string; at: number }
 export interface Expense {
-  id: number; event?: number; event_label: string; day: string; description: string; amount: number; mode: 'weights' | 'exact';
+  id: number; event?: number; session?: boolean; event_label: string; day: string; description: string; amount: number; mode: 'weights' | 'exact';
   payer: Person; created_by: string; updated_by?: string; deleted_by?: string; rev: number; parts: Part[]; log?: Log[];
   mine: number; can_edit?: boolean; deleted?: boolean;
 }
@@ -47,12 +47,14 @@ interface FormState {
 }
 interface Slot { page: EventPage | null; form: FormState | null; open?: number }
 const slots = new Map<number, Slot>();
+let slotsOwner = "";
 
 /** A Kosten slot for event id; fillCosts() fills every slot in root. */
 export const costsSlot = (id: number, heading: 'h3' | 'h4' = 'h4') => `<section class="wbwcosts" data-wbw="${id}" data-h="${heading}" hidden></section>`;
 
 /** Fill (and keep up to date) every Kosten slot under root. */
 export function fillCosts(root: ParentNode) {
+  if(slotsOwner!==owner()){ slots.clear(); slotsOwner=owner() }
   css();
   for (const el of root.querySelectorAll<HTMLElement>('[data-wbw]')) {
     const id = +el.dataset.wbw!;
@@ -64,7 +66,9 @@ export function fillCosts(root: ParentNode) {
 }
 
 async function loadSlot(el: HTMLElement, id: number) {
+  const who=owner();
   const r = await api<EventPage>('GET', `/api/wbw/events/${id}`, undefined, true);
+  if(who!==owner()||!el.isConnected)return;
   const st = slots.get(id) ?? { page: null, form: null };
   slots.set(id, st);
   st.page = r.ok ? r.j : null;
@@ -90,7 +94,7 @@ function partsLine(x: Expense) {
 
 export function expenseHtml(x: Expense, open = false, withEvent = false) {
   const mine = x.mine > 0 ? `je krijgt ${euro(x.mine)}` : x.mine < 0 ? `jouw deel ${euro(-x.mine)}` : '';
-  const meta = [withEvent ? (x.event ? `<a href="/scene/${x.event}">${esc(x.event_label)}</a>` : esc(x.event_label)) : '', `betaald door ${who(x.payer)}`, mine ? `<b>${mine}</b>` : ''].filter(Boolean);
+  const meta = [withEvent ? (x.event ? `<a href="${x.session?`/repetitie/${x.event}?deel=kosten`:`/scene/${x.event}`}">${esc(x.event_label)}</a>` : esc(x.event_label)) : '', `betaald door ${who(x.payer)}`, mine ? `<b>${mine}</b>` : ''].filter(Boolean);
   return `<li data-x="${x.id}" class="wbwx${x.deleted ? ' wbwdel' : ''}"><div class="wbwline"><b class="wbwdesc">${esc(x.description)}</b><span class="wbwamt">${euro(x.amount)}</span></div>
     <div class="small">${meta.join(' · ')}</div>
     <div class="wbwparts small">${partsLine(x)}</div>
@@ -255,7 +259,9 @@ async function save(el: HTMLElement, id: number, p: EventPage, f: FormState) {
     body.parts = ids.map(m => f.mode === 'weights' ? { member: m, weight: f.w[m] ?? 2 } : { member: m, amount: cents(f.exact[m] ?? '') });
   }
   if (f.id) body.rev = f.rev;
+  const who=owner();
   const r = await api(f.id ? 'PUT' : 'POST', f.id ? `/api/wbw/expenses/${f.id}` : `/api/wbw/events/${id}/expenses`, body);
+  if(who!==owner())return;
   if (r.status === 409) { toast('Iemand anders wijzigde dit net; bekijk het opnieuw.', 6000, 'shake'); slots.get(id)!.form = null; await loadSlot(el, id); return }
   if (!r.ok) {
     toast(r.j?.person ? 'Iemand in deze lijst kan hier niet worden aangevinkt.' : r.j?.split ? 'De verdeling klopt niet.' : f.pot ? 'Naar de pot lukte niet: wie betaalde moet in de band zitten.' : 'Opslaan lukte niet.', 5000, 'shake');
@@ -282,7 +288,9 @@ export async function showWbw(el: HTMLElement) {
   css();
   ikEl = el;
   if (!el.dataset.bound) { el.dataset.bound = '1'; bindIk(el) }
+  const who=owner();
   const r = await api<{ overview: Overview; band: string; lid: boolean }>('GET', '/api/wbw');
+  if(owner()!==who||el!==ikEl)return;
   if (!r.ok) { el.innerHTML = '<h2>Wie betaalde wat</h2><p class="small">Laden lukte niet.</p>'; return }
   ov = { ...r.j.overview, band: r.j.band, lid: r.j.lid };
   drawIk();
@@ -300,7 +308,7 @@ function drawIk() {
   const sugBtn = (s: Suggestion) => `<button class="sm" data-w="fill" data-other="${s.other.member}" data-ipay="${s.from_me ? 1 : 0}" data-amount="${s.amount}">${icon('check')} Betaling invullen</button>`;
   const pending = o.payments.filter(p => p.can_confirm && p.state === 'open');
   el.innerHTML = `<h2>Wie betaalde wat</h2>
-    <p class="small">Wat je voor anderen voorschoot of met ze deelde, over alle avonden en bands heen. Uitgaven zet je bij de avond zelf, onder <b>Kosten</b> (planner of Scene). Niemand hoeft af te rekenen: de stand loopt door tot jullie zelf iets regelen.</p>
+    <p class="small">Wat je voor anderen voorschoot of met ze deelde, over alle avonden en bands heen. Uitgaven zet je bij de avond zelf, onder <b>Kosten</b> (Sessies of Scene). Niemand hoeft af te rekenen: de stand loopt door tot jullie zelf iets regelen.</p>
     <p class="small">Een notitie, geen bank: Akkoord betaalt en int niets en stuurt geen betaalverzoeken. Alleen jij en de mensen in een uitgave zien hem.</p>
     <section class="wbwcard" id="wbwTotal"><h3>${icon('euro')} Jouw stand</h3><p class="wbwtot ${o.total < 0 ? 'neg' : o.total > 0 ? 'pos' : ''}">${totalText(o.total)}</p>
       ${o.red ? `<div class="wbwred" id="wbwRed">${icon('warn')} <div><b>Je staat flink in het rood</b> (de rode vlag van ${esc(o.band)} staat op ${euro(o.threshold).replace(' ', '&nbsp;')}). Met zo min mogelijk betalingen:

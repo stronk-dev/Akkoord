@@ -609,6 +609,21 @@ Audio itself used to be on this list. It came off in Dec 2026 for one narrow use
 
 ## 9. Session recordings ("Opnames")
 
+**Session identity.** A workspace, local day, day part and optional planner
+event identify a night. `GET /api/sessions` serves members and substitutes
+a paginated, visibility-filtered view over appointments, media, recordings
+and play history. Upcoming results use the viewer's day and hour. The cost
+flag uses the viewer's running balance with people in visible expenses.
+Payments have no per-expense allocation. `/api/sessies` still lists batches.
+
+**Linking a loose night.** `POST /api/sessions/link` creates a planner event
+and changes the grouping keys, recording revisions and review references in
+one transaction. It keeps file paths, ownership and audiences. Migration
+0078 stores prior keys in `night_links`. `GET /api/sessions/resolve` prefers
+a new visible session at the original address, then a linked night with
+visible material. A private target is indistinguishable from an unknown key.
+The live notification announces only a planner change.
+
 - **Partijen** (migration 0066). Completing or replacing an eligible original, including a private one, queues a `parts` job. Startup reconciles older originals. A dedicated lane claims only this kind. Without a worker jobs wait and ordinary playback continues. A runner can yield a lease without spending a failure. The optional [Partijen runner](../deploy/stems/README.md) uses a separate, authenticated loopback listener. The public handler exposes no runner routes. Only the worker fetches inputs by opaque lease, with a matching row, attempt and deadline. It reports progress every 15 seconds. The server verifies all eight AAC files together, including the bundle checksum, byte boundaries, container and duration, plus codec and channels when ffprobe is available. The final transaction fences the source revision, policy and lease. The runner retains private checkpoints on yield and sweeps abandoned ones after 24 hours. An absent worker leaves completed sets playable. The explicit test flag `-fake-parts` is for disposable databases only. It splits short synthetic PCM WAVs by frequency.
 - **Automatic selection** (migration 0067). The `part_sources` view selects complete originals, including published takes with their own audio. The default `all` preserves previous behavior. Under `takes`, published takes, home recordings, original songs and explicitly requested sources qualify. Backfill, upload completion, estimates and claims use this selection. Deferred jobs keep their attempts and delay. A policy edit preserves leases and installed sets. Admins read, preview and save via GET, POST and PUT on `/api/admin/parts-policy`. A stale policy revision returns 409. Each revision snapshots the default and overrides. Preview counts can change as work finishes.
 - **Managed worker.** The app authenticates worker traffic on a dedicated loopback socket. Private `GET /ready` returns the workspace and recent registration state. Managed workers pin either all workspaces or a single ID, checking before every claim. The scope also applies to the atomic claim, retries and completion. Changing it leaves previously published sets under the original recording permissions. Installation, updates, pause and removal are covered in the [operator guide](../deploy/stems/README.md).
