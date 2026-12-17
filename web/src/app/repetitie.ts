@@ -238,6 +238,7 @@ function draw(force = true) {
       ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} Volgorde</button>`:''}</div>
     ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
+    ${!n && a.event.setlist ? `<button class="primary" data-a="from-set">${icon('list')} Liedjes uit ${esc(a.event.setlist_name || 'de setlijst')} toevoegen</button>` : ''}
     <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || '<li class="small pad">Nog niets op de agenda. Voeg hieronder liedjes of onderwerpen toe.</li>'}</ol>
     <p class="small">${a.items.length ? `${a.items.reduce((t, i) => t + (i.minutes ?? 0), 0)} min gepland · ` : ''}${a.rev ? `bijgewerkt door ${esc(a.updated_by || '?')}` : 'nog niet opgeslagen'}</p>
     <div class="radd">
@@ -275,6 +276,25 @@ function drawResults() {
   box.hidden = !res.length || document.activeElement !== inp;
   box.innerHTML = res.map((s, i) => `<button type="button" data-add="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || 'Naamloos')}</b><span class="small">${esc([s.artist, s.key].filter(Boolean).join(' · '))}${ag?.items.some(it => it.song === s.id && isOpen(it)) ? ' · staat er al op' : ''}</span></button>`).join('');
 }
+// Agendas contain songs, not gig-specific arrangements. Repeats are
+// intentional. If someone filled the agenda while we were saving, a 409
+// replay must not insert the whole set again.
+async function addLinkedSet(button: HTMLButtonElement) {
+  const event = ag?.event;
+  if (!event?.setlist || ag?.items.length || button.disabled) return;
+  button.disabled = true;
+  const r = await api<{ items: { song?: number; break?: boolean }[] }>('GET', '/api/setlists/' + event.setlist);
+  button.disabled = false;
+  if (!visible() || ag?.event.id !== event.id || ag.event.setlist !== event.setlist || ag.items.length) return;
+  if (!r.ok) return toast('De setlijst kon niet worden opgehaald.');
+  const ids = r.j.items.flatMap(it => it.song && !it.break && songOf(it.song) ? [it.song] : []);
+  if (!ids.length) return toast('Geen beschikbare liedjes in deze setlijst.');
+  if (ids.length > 100) return toast('Deze set is te lang. Kies maximaal 100 agendapunten.');
+  const items = ids.map(song => ({ id: newId(), song }));
+  apply(a => a.items.length || (a as Agenda).event.setlist !== event.setlist ? null : { ...a, items });
+  if (await loadBodies(ids) && ag?.event.id === event.id) draw(false);
+}
+
 async function addSong(id: number) {
   apply(addItem({ id: newId(), song: id }));
   const inp = document.getElementById('rAdd') as HTMLInputElement | null;
@@ -439,6 +459,7 @@ function onClick(e: MouseEvent) {
     case 'now': if (it) apply(setCurrent(ag.current === id ? '' : id, now)); break;
     case 'next': apply(setDone(b.dataset.id!, true, now)); mascot('nod'); break;
     case 'stop': apply(setCurrent('', now)); break;
+    case 'from-set': void addLinkedSet(b as HTMLButtonElement); break;
     case 'suggest': void suggestAgenda(tools); break;
     case 'order': orderAgenda(tools); break;
     case 'up': if(i>0)apply(moveBeside(id,ag.items[i-1].id,false)); break;
