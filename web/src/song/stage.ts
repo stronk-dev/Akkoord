@@ -121,19 +121,24 @@ interface Candidate extends StageFit {
 function repeatBreak(lines: Line[]) {
   if (lines.length < 4) return 0;
   const rows: number[] = [], pattern: string[] = [];
+  const starts = new Map<number, number>();
   for (const [i, l] of lines.entries()) {
     if (l.kind === 'blank') continue;
     if (l.kind !== 'pair' && l.kind !== 'chords' && l.kind !== 'lyric') return 0;
     rows.push(i);
-    pattern.push(l.kind === 'lyric' ? '' : l.chords.trim().replace(/\s+/g, ' '));
+    if (l.kind === 'lyric') continue;
+    starts.set(pattern.length, rows.length - 1);
+    for (const token of tokenize(l.chords)) if (token.chord) pattern.push(bareToken(token.text));
   }
-  const mid = rows.length / 2;
-  if (mid < 2 || !Number.isInteger(mid)) return 0;
-  const cut = rows[mid];
-  if (lines[cut - 1].kind === 'blank') return cut;
-  if (!pattern[mid]) return 0;
-  for (let i = 0; i < mid; i++) if (pattern[i] !== pattern[i + mid]) return 0;
-  return cut;
+  if (rows.length < 4) return 0;
+  const mid = pattern.length / 2;
+  const pivot = starts.get(mid);
+  // A line with no chord can belong to the preceding phrase. Count the
+  // chord sequence rather than requiring identical lyric line breaks.
+  if (mid >= 2 && pivot !== undefined && pivot >= 2 && rows.length - pivot >= 2 &&
+      pattern.slice(0, mid).every((symbol, i) => symbol === pattern[mid + i])) return rows[pivot];
+  const cut = rows[rows.length / 2];
+  return cut && lines[cut - 1].kind === 'blank' ? cut : 0;
 }
 
 interface Break { line: number; rows: number }

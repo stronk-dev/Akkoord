@@ -405,7 +405,6 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       let previous = mode.value as keyof typeof drafts;
       const paint = () => {
         clearUndo();
-        output.readOnly=false;el('Tools').hidden=false;
         const merge = mode.value === 'merge';
         el('Layout').hidden=!merge;
         save.disabled=merge && !planner?.valid();
@@ -447,7 +446,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           output.readOnly=true;el('Tools').hidden=true;
         }
         if(['catalogue','extend'].includes(mode.value))
-          el('Hint').textContent='Los schema zonder tijdcodes · '+progression!.source+' · '+progression!.license+'. Controleer volgorde en wissels.';
+          el('Hint').textContent='Los schema zonder tijdcodes · '+progression!.source+' · '+progression!.license+'. Controleer de volgorde en wissels. Niet-herkende akkoorden kunnen ontbreken.';
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) stopPreview(player);
