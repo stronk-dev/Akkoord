@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/stronk-dev/akkoord/internal/recstore"
 )
@@ -33,6 +34,8 @@ type Storage struct {
 	cfg       Config
 	integrity []byte
 	cache     *cache
+	mu        sync.Mutex
+	streams   map[*reader]struct{}
 }
 
 var _ recstore.Storage = (*Storage)(nil)
@@ -85,7 +88,7 @@ func New(raw recstore.Storage, c Config) (*Storage, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Storage{raw: raw, cfg: c, integrity: integrity}
+	s := &Storage{raw: raw, cfg: c, integrity: integrity, streams: make(map[*reader]struct{})}
 	if c.ActiveKey != "" {
 		if _, err = s.encryptionKey(c.ActiveKey); err != nil {
 			return nil, err
@@ -227,6 +230,14 @@ func (s *Storage) Delete(ctx context.Context, k string) error {
 	if err := s.raw.Delete(ctx, k); err != nil {
 		return err
 	}
+	// Invalidate outstanding headers, reads and cached data before purging.
+	s.mu.Lock()
+	for r := range s.streams {
+		if r.key == k {
+			r.cancel(os.ErrNotExist)
+		}
+	}
+	s.mu.Unlock()
 	if s.cache != nil {
 		s.cache.purge(hex.EncodeToString(s.identity(k)) + "-")
 	}

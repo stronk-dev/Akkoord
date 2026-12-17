@@ -175,3 +175,51 @@ func TestInterruptedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeleteRevokesPinnedAndInflightReads(t *testing.T) {
+	b, cfg, p := setup(t, "a")
+	cfg.CacheBytes = 3 * chunkSize
+	s := openStore(t, b, cfg)
+	put(t, s, object, p)
+	pinned := sample(t, s, 0, p)
+	defer pinned.Close()
+	remote, err := s.Get(t.Context(), object)
+	check(t, err)
+	defer remote.Close()
+	_, err = remote.Seek(chunkSize, io.SeekStart)
+	check(t, err)
+	// A local file handle remains readable across unlink, simulating a
+	// delayed range reply from a worker which has already acknowledged Delete.
+	started, release := make(chan struct{}), make(chan struct{})
+	b.pauseRead = func() { close(started); <-release }
+	done := make(chan error, 1)
+	go func() {
+		n, err := remote.Read(make([]byte, 16))
+		if n != 0 {
+			err = errors.New("deleted bytes returned")
+		}
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("expected a pending read, got %v", err)
+	}
+	err = s.Delete(t.Context(), object)
+	close(release)
+	check(t, err)
+	if err := <-done; !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if n, err := pinned.Read(make([]byte, 1)); n != 0 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(n, err)
+	}
+	if _, err := pinned.Seek(0, io.SeekStart); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	check(t, pinned.Close())
+	check(t, remote.Close())
+	if s.CacheUsed() != 0 || len(s.streams) != 0 {
+		t.Fatal("retained revoked copy")
+	}
+}

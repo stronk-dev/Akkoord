@@ -2,6 +2,7 @@ package vaultcodec
 
 import (
 	"container/list"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -174,9 +175,14 @@ func (c *cache) load(name string, f *format, i int64) (*entry, []byte) {
 	return nil, nil
 }
 
-func (c *cache) store(name string, b []byte) *entry {
+func (c *cache) store(ctx context.Context, name string, b []byte) *entry {
 	c.Lock()
 	defer c.Unlock()
+	// An outstanding read that finishes after Delete must not repopulate
+	// the cache. Cancellation precedes purge, which holds this same lock.
+	if ctx.Err() != nil {
+		return nil
+	}
 	if l := c.byName[name]; l != nil {
 		e := l.Value.(*entry)
 		if e.remove {

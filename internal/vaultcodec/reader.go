@@ -10,6 +10,9 @@ import (
 type reader struct {
 	*format
 	ctx        context.Context
+	key        string
+	owner      *Storage
+	cancel     context.CancelCauseFunc
 	raw        io.ReadSeekCloser
 	cache      *cache
 	pos, index int64
@@ -41,8 +44,14 @@ func (s *Storage) get(ctx context.Context, k string, c *cache) (*reader, error) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	r := &reader{ctx: ctx, key: k, owner: s, cancel: cancel, cache: c, index: -1}
+	s.mu.Lock()
+	s.streams[r] = struct{}{}
+	s.mu.Unlock()
 	raw, err := s.raw.Get(ctx, k)
 	if err != nil {
+		r.detach()
 		return nil, err
 	}
 	f := new(format)
@@ -56,11 +65,16 @@ func (s *Storage) get(ctx context.Context, k string, c *cache) (*reader, error) 
 			err = ErrIntegrity
 		}
 	}
+	if err == nil {
+		err = context.Cause(ctx)
+	}
 	if err != nil {
+		r.detach()
 		raw.Close()
 		return nil, err
 	}
-	return &reader{format: f, ctx: ctx, raw: raw, cache: c, index: -1}, nil
+	r.raw, r.format = raw, f
+	return r, nil
 }
 
 func (s *Storage) Inspect(ctx context.Context, k string) (Info, error) {
@@ -85,6 +99,13 @@ func (r *reader) release() {
 	r.data = nil
 }
 
+func (r *reader) detach() {
+	r.owner.mu.Lock()
+	delete(r.owner.streams, r)
+	r.owner.mu.Unlock()
+	r.cancel(nil)
+}
+
 func (r *reader) Close() error {
 	if r.raw == nil {
 		return nil
@@ -92,6 +113,7 @@ func (r *reader) Close() error {
 	r.release()
 	err := r.raw.Close()
 	r.raw = nil
+	r.detach()
 	return err
 }
 
@@ -99,7 +121,7 @@ func (r *reader) Seek(offset int64, whence int) (int64, error) {
 	if r.raw == nil {
 		return 0, os.ErrClosed
 	}
-	if err := r.ctx.Err(); err != nil {
+	if err := context.Cause(r.ctx); err != nil {
 		return r.pos, err
 	}
 	var err error
@@ -114,7 +136,7 @@ func (r *reader) Read(b []byte) (int, error) {
 	if r.raw == nil {
 		return 0, os.ErrClosed
 	}
-	if err := r.ctx.Err(); err != nil {
+	if err := context.Cause(r.ctx); err != nil {
 		return 0, err
 	}
 	if r.pos >= r.Size {
@@ -131,7 +153,10 @@ func (r *reader) Read(b []byte) (int, error) {
 		}
 		r.index = i
 	}
-	if err := r.ctx.Err(); err != nil {
+	// No bytes from a revoked handle can escape after Delete returns.
+	r.owner.mu.Lock()
+	defer r.owner.mu.Unlock()
+	if err := context.Cause(r.ctx); err != nil {
 		return 0, err
 	}
 	n := copy(b, r.data[r.pos%chunkSize:])
@@ -159,7 +184,7 @@ func (r *reader) fetch(i int64) error {
 		return err
 	}
 	if r.cache != nil {
-		r.pin = r.cache.store(name, b)
+		r.pin = r.cache.store(r.ctx, name, b)
 	}
 	r.data = p
 	return nil
