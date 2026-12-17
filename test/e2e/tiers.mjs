@@ -252,6 +252,11 @@ try {
   // downgrade so it cannot include her earlier, authorised song response.
   await V.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
   await V.size(390, 844);
+  // Bringing the hidden song tab forward triggers its membership check and
+  // a reload. Wait for the downgrade before navigating away from that tab.
+  await V.send('Page.bringToFront');
+  check(await V.until(`return document.body?.dataset.tier==='aanhang' && document.body.dataset.ready==='1'
+    && !document.body.innerText.toLowerCase().includes('vlinderkoorts')`, 15000), 'phone: the returning song tab drops the previous role and lyrics');
   await V.go('/agenda');
   const phone = await V.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none');const rail=document.querySelector('nav.rail').getBoundingClientRect();
     return document.querySelector('#gigsNext .gig')&&{n:r.length,fit:r.every(a=>{const b=a.getBoundingClientRect();return b.left>=rail.left-1&&b.right<=rail.right+1&&b.width>40}),more:getComputedStyle(document.getElementById('railMore')).display,wide:document.scrollingElement.scrollWidth<=innerWidth+1}`);

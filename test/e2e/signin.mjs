@@ -206,9 +206,14 @@ try {
   await redeemOn(N2, code);
   sql(`UPDATE reclaims SET due_at = unixepoch() - 1 WHERE state = 'waiting'`); // the clock skip
   await N2.pull();
-  check(await N2.until(`return (await fetch('/api/me')).ok`, 9000), 'after the wait: the new device is signed in');
-  const n2 = (await call(N2, 'GET', '/api/me')).j;
-  check(n2.id === tId && n2.name === 'Tessa' && n2.bands.length === 1 && n2.account !== tAccount, 'after the wait: the same member, a new account, one band', n2);
+  // The claim cookie arrives before signedIn() redirects. Read the session
+  // on the newly booted band page, across any CDP context change.
+  const n2 = await N2.until(`
+    if (document.body?.dataset.ready !== '1' || !document.body.dataset.tier || document.getElementById('reclaimWait')) return null;
+    const r = await fetch('/api/me');
+    return r.ok ? await r.json() : null`, 15000);
+  check(!!n2, 'after the wait: the new device is signed in');
+  check(n2?.id === tId && n2.name === 'Tessa' && n2.bands.length === 1 && n2.account !== tAccount, 'after the wait: the same member, a new account, one band', n2);
   check((await call(T, 'GET', `/api/b/${slug1}/me`)).status === 404, 'old account: lost Wolven');
   check((await call(T, 'GET', `/api/b/koperkapel/me`)).status === 200, 'old account: keeps Koperkapel');
   check((await call(N2, 'GET', '/api/account')).j.first === true, 'new account: no credentials came along');
