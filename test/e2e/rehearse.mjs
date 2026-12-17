@@ -116,5 +116,11 @@ try {
   await a.click('#rSum [data-a=carry]');
   check(await a.until(`const j=await(await fetch('/api/agenda/${next}')).json();return j.items.length===4&&j.items.every(i=>i.from===${first}&&!['${x}','${y}','${z}','peer'].includes(i.id))&&j.items[0].song===${intro}&&j.items[2].song===${intro}`),'carry preserves both repeats in the new order with fresh ids');
   check(await a.until(`const j=await(await fetch('${path}')).json();return j.items.every(i=>i.moved===${next})&&!j.current`),'source marked only after carrying the items');
+  const linked=(await event(12,'repetitie',set)).id;
+  await a.go('/repetitie/'+linked);
+  check(await seen(a,'[data-a=from-set]')&&!(await call(b,'/api/agenda/'+linked)).items.length,'linked agenda starts empty');
+  await shots(a,'linked');
+  await a.click('[data-a=from-set]');
+  check(await a.until(`const j=await(await fetch('/api/agenda/${linked}')).json();return j.items.map(i=>i.song).join()==='${[intro,skip,intro,last].join()}' && new Set(j.items.map(i=>i.id)).size===4&&!document.querySelector('[data-a=from-set]')`),'one action keeps repeated songs, skips breaks and cannot add twice');
   finish();
 } catch(e){finish(e)}
