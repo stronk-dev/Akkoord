@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+## v2026.12.17.9 (2026-12-17)
+
 - Migration 0080 adds a member-scoped registration receipt for browser
   recordings, the reported input channel count and an optional link to a
   previous recording. Replaying a request after deletion cannot recreate it.
