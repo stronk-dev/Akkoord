@@ -35,6 +35,7 @@
 import { $, esc, toast, load, store, bp, owner, full } from './core.ts';
 import { PARTS, singleFile, type PartPreset, type PartFile } from '../music/parts.ts';
 import { stemsSource, type Source as StemSource } from './player.ts';
+import { claimPlayback } from './playback.ts';
 import { icon } from './icons.ts';
 import { setDoing } from './live.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
@@ -64,6 +65,27 @@ type Ev = 'tick' | 'state';
 
 let au: HTMLAudioElement;
 let rec: PRec | null = null;
+let relinquish: (() => void) | null = null;
+let ephemeralID = -1;
+interface Preview {
+  url: string; name: string; context: string; start?: number; duration?: number;
+  onClose?: () => void;
+}
+let preview: Preview | null = null;
+export const currentPreview = () => preview;
+export function closePreview() { if (preview) closePlayer() }
+
+/** A short-lived audition uses the recording transport, never a recording ID,
+ * saved mixer preference, request for peaks, rating or discussion. */
+export function playPreview(item: Preview) {
+  closePlayer();
+  preview = item;
+  relinquish = claimPlayback('preview', closePlayer);
+  rec = { id: ephemeralID--, name: item.name, day: '', duration: item.duration || 0, skips: [], chapters: [] };
+  srcOverride = item.url;
+  setSrc(item.start || 0);
+  media(); play(); emit('state'); drawMini();
+}
 let srcOverride = ''; // a local file (the uploader listens while uploading)
 let shortOn = false;
 let all = load('akkoord.rec.all', false);
@@ -191,6 +213,7 @@ export function selectPartPreset(next: PartPreset, remember = true) {
 
 /** Put a recording in the player (paused), keeping it if it is already there. src: play a local file instead. */
 export function loadRec(r: PRec, src = '') {
+  relinquish = claimPlayback('recording', closePlayer);
   if (qi >= 0 && queue[qi]?.id !== r.id) { queue = []; qi = -1 } // something else: the queue ends
   if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantSrc(r)) setSrc(pos()); emit('state'); return }
   stopMix();
@@ -205,6 +228,8 @@ export function loadRec(r: PRec, src = '') {
 /** Play recordings one after another from the start (a setlist, a sessie). */
 export function playQueue(items: QItem[], start = 0) {
   if (!items.length) return;
+  // Retire any preview before installing the queue. Its teardown clears it.
+  relinquish = claimPlayback('recording', closePlayer);
   queue = items; qi = -1;
   queueTo(Math.max(0, Math.min(start, items.length - 1)));
 }
@@ -466,6 +491,9 @@ export const loaded = () => !!rec && started;
 
 /** Stop and forget (the mini player's close button). */
 export function closePlayer() {
+  relinquish?.(); relinquish = null;
+  const cleanup = preview?.onClose;
+  preview = null;
   if (mixing) {
     stopMix();
     setDoing('listen', false);
@@ -474,7 +502,12 @@ export function closePlayer() {
   preset = 'all';
   au.pause(); rec = null; loop = null; bound = null; plan = null; shuttleRate = null; started = false; srcOverride = ''; queue = []; qi = -1;
   au.removeAttribute('src'); delete au.dataset.src; au.load();
-  if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = null;
+    navigator.mediaSession.playbackState = 'none';
+    try { navigator.mediaSession.setPositionState() } catch { /* unavailable */ }
+  }
+  cleanup?.();
   emit('state'); drawMini();
 }
 
@@ -532,7 +565,7 @@ function media() {
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : rec.name || 'Opname',
-      artist: 'Akkoord', album: rec.name || rec.day,
+      artist: 'Akkoord', album: preview?.context || rec.name || rec.day,
       artwork: [{ src: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
     });
   } catch { /* old browsers */ }
@@ -577,7 +610,7 @@ function drawMini() {
   el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="Vorige" data-tip="Vorige in de rij"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>`}
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
     ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
-    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
+    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
     ${volHtml({ kind: 'pop' })}
     <button class="sm rmup" data-m="expand" aria-label="Nu speelt openen" aria-expanded="false" data-tip="Groter: scrubben, hoofdstukken, snelheid">${icon('up')}</button>
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
@@ -642,9 +675,13 @@ export function initPlayer() {
 /** Ignore delayed events from the previous clock after changing sources. */
 function bindAudio(el: HTMLAudioElement) {
   const bind = (type: string, f: () => void) => el.addEventListener(type, () => { if (el === au) f() });
-  bind('error', () => { if (el.error && singleFile(preset)) partsFailed() });
+  bind('error', () => {
+    if (el.error && preview) { closePlayer(); toast('Dit fragment is niet beschikbaar.'); return }
+    if (el.error && singleFile(preset)) partsFailed();
+  });
   bind('ended', () => { if (qi >= 0) queueStep(1) });
   for (const ev of ['play', 'pause', 'ended']) bind(ev, () => {
+    if (!rec) return;
     if (ev === 'play') started = true;
     if (ev !== 'play' && shuttleRate) { shuttleRate = null; au.playbackRate = speed } // a pause ends the shuttle
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';

@@ -79,6 +79,8 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
     case 'short': ctx = `Ingekorte versie · ${recLink}`; title = here || title; break;
     default: ctx = `${r.skips.length ? 'Hele opname, ook de overgeslagen stukken' : 'Hele opname'}${r.chapters.length ? ` · ${recLink}` : ''}`; title = here && here !== title ? here : title;
   }
+  const preview = P.currentPreview();
+  if (preview) ctx = esc(preview.context);
   if (inQ) ctx = `${q.at + 1} van ${q.items.length} in de rij · ` + ctx;
   const links: string[] = [];
   if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? 'Naar de take' : 'Naar de opname'}</a>`);
@@ -95,6 +97,7 @@ function draw() {
   const r = P.playing();
   if (!el) return;
   if (!r || !wanted()) { closeFull(); el.hidden = true; document.body.classList.remove('np-open'); syncMiniBtn(); return }
+  el.classList.toggle('np-preview', !!P.currentPreview());
   el.hidden = false; document.body.classList.add('np-open');
   if (!drag) { clearTimeout(bubT); bub.hidden = true }
   const l = P.line(), kind = P.ctxKind(), d = describe(r, l), q = P.queueState(), inQ = q.at >= 0 && q.items.length > 1;
@@ -103,7 +106,7 @@ function draw() {
   const ov = kind === 'chapter' && r.chapters.length > 1 && P.duration() > 0;
   const loop = P.currentLoop(), sp = P.playSpeed();
   const speeds = SPEEDS.includes(sp) ? SPEEDS : [...SPEEDS, sp].sort((a, b) => a - b);
-  const unit = inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
+  const unit = P.currentPreview() ? '' : inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
   // A redraw keeps the keyboard focus on the same control.
   const f = document.activeElement as HTMLElement | null;
   const fk = f && el.contains(f) ? (f.classList.contains('np-wave') ? '.np-wave' : f.dataset.n ? `[data-n="${f.dataset.n}"]${f.dataset.i ? `[data-i="${f.dataset.i}"]` : ''}${f.dataset.v ? `[data-v="${f.dataset.v}"]` : ''}` : '') : '';
@@ -195,7 +198,7 @@ function drawWave() {
   g.globalAlpha = 1;
   g.fillStyle = ink;
   const step = l.length / W;
-  drawPeaks(g, { id: r.id, peaks: r.peaks, duration: P.duration(), W, mid: H / 2, amp: H / 2 - 4, seconds: l.length,
+  if (r.id > 0) drawPeaks(g, { id: r.id, peaks: r.peaks, duration: P.duration(), W, mid: H / 2, amp: H / 2 - 4, seconds: l.length,
     at: c => { const t0 = toR(l, c * step); return [t0, t0 + step] } });
   // where skips were taken out: a short dotted seam
   g.fillStyle = cs.borderTopColor || ink; g.globalAlpha = 0.7;
@@ -305,7 +308,10 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
     }
     taps = { at: now, side, acc: 0, from: P.pos() };
     clearTimeout(single);
-    single = window.setTimeout(() => { P.seekLine(v); tick() }, 300);
+    const item = P.playing();
+    single = window.setTimeout(() => {
+      if (item === P.playing() && host.isConnected) { P.seekLine(v); tick() }
+    }, 300);
   }
   host.onkeydown = e => {
     const l = P.line();
@@ -433,6 +439,7 @@ body:has(#dock) #recNow{bottom:auto;top:calc(64px + var(--safe-y))}
 #recNow .np-ov::before{content:"";position:absolute;inset:-8px 0}
 #recNow .np-ovh{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none}
 #recNow .np-wave{position:relative;height:104px;margin:14px 0 0;touch-action:none;cursor:pointer;border-radius:8px;background:var(--card);outline-offset:3px}
+#recNow.np-preview .np-wave{height:20px;margin-top:8px}
 #recNow .np-wave canvas{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);border-color:var(--mut)}
 #recNow .np-played{position:absolute;left:0;top:0;bottom:0;width:calc(var(--f,0)*100%);background:var(--acc);opacity:.2;border-radius:8px 0 0 8px;pointer-events:none}
 #recNow .np-head{position:absolute;top:-6px;bottom:-6px;left:calc(var(--f,0)*100%);width:2px;margin-left:-1px;background:var(--acc);pointer-events:none}
