@@ -38,10 +38,21 @@ try {
   // Song bar: put the Refrein on the list with a note.
   await A.go(`/liedjes/${song.id}`);
   check(await A.until(`return !document.getElementById('sPractice').hidden`), 'song bar: werklijst button');
+  await A.ev(`const original=window.fetch;
+    const wait=new Promise(resolve=>window.releaseWork=resolve);
+    window.fetch=async(...args)=>{
+      if(String(args[0]?.url??args[0]).includes('/practice?today=')){
+        window.fetch=original;await wait;
+      }
+      return original(...args)
+    }`);
   await A.click('#sPractice');
   check(await A.until(`const b=document.getElementById('prBar');return b&&!b.hidden`), 'werklijst bar opens');
   await A.type('#prBarSec', 'Refrein');
   await A.type('#prBarNote', 'wissel naar Bm');
+  check(await A.ev('return prBarAdd.disabled && !prBarNote.disabled'),'wait for the part and current work item before allowing submission');
+  await A.ev('window.releaseWork()');
+  check(await A.until("return !prBarAdd.disabled && prBarNote.value==='wissel naar Bm'"),'note survives a delayed practice response');
   await A.click('#prBarAdd');
   check(await A.until(`return /Op je werklijst/.test(document.getElementById('prBarMsg').textContent)`), 'added from the song bar', await A.text('#prBarMsg'));
 
@@ -50,7 +61,7 @@ try {
   const item = await A.until(`return [...document.querySelectorAll('.ctx button')].find(b=>/Op mijn werklijst/.test(b.textContent))?.textContent`);
   check(item, 'section context menu: Op mijn werklijst');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Op mijn werklijst/.test(b.textContent)).click()`);
-  check(await A.until(`return document.getElementById('prBarSec').value==='Couplet' && !document.getElementById('prBar').hidden`), 'bar opens on the section');
+  check(await A.until(`return document.getElementById('prBarSec').value==='Couplet' && !document.getElementById('prBar').hidden && !document.getElementById('prBarAdd').disabled`), 'bar opens on the section');
   await A.click('#prBarAdd');
   await A.until(`return /Op je werklijst/.test(document.getElementById('prBarMsg').textContent)`);
 
