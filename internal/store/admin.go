@@ -195,7 +195,16 @@ func (s *Store) SetNumber(ctx context.Context, a Actor, key string, n int) error
 }
 
 func (s *Store) tx(ctx context.Context, f func(*sql.Tx) error) error {
-	tx, err := s.DB.BeginTx(ctx, nil)
+	return s.transaction(ctx, nil, f)
+}
+
+// snapshot keeps read-only views concurrent with the encoder's writes.
+func (s *Store) snapshot(ctx context.Context, f func(*sql.Tx) error) error {
+	return s.transaction(ctx, &sql.TxOptions{ReadOnly: true}, f)
+}
+
+func (s *Store) transaction(ctx context.Context, opts *sql.TxOptions, f func(*sql.Tx) error) error {
+	tx, err := s.DB.BeginTx(ctx, opts)
 	if err != nil {
 		return err
 	}

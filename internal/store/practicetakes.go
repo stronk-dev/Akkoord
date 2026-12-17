@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 )
 
@@ -34,7 +35,7 @@ type PracticeSkip struct {
 // Goed votes in one read snapshot. The projection omits unrelated chapters,
 // private parent identifiers, vote keys, notes and other members' ratings.
 func (s *Store) PracticeTakes(ctx context.Context, m Member, song int64) ([]PracticeTake, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}

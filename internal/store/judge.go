@@ -85,7 +85,7 @@ func judgeAccess(ctx context.Context, tx *sql.Tx, m Member) error {
 // cannot outlive a change of audience between queries.
 func (s *Store) Judge(ctx context.Context, m Member) (Judge, error) {
 	out := Judge{Takes: []JudgeTake{}, Progress: map[string]string{}}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return out, err
 	}

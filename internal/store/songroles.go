@@ -480,7 +480,7 @@ func (s *Store) editRoles(ctx context.Context, m Member, t SongRoleTarget, q *Ro
 
 func (s *Store) ListSongRoles(ctx context.Context, m Member, t SongRoleTarget) ([]SongRoles, error) {
 	var p rolePlan
-	if err := s.tx(ctx, func(tx *sql.Tx) error { return p.load(ctx, tx, m, t) }); err != nil {
+	if err := s.snapshot(ctx, func(tx *sql.Tx) error { return p.load(ctx, tx, m, t) }); err != nil {
 		return nil, err
 	}
 	out := []SongRoles{}
