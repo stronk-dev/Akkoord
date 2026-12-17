@@ -316,6 +316,10 @@ try {
   check(await A.until(`return !!document.querySelector('#admAcctQ')`),'legacy accounts link still opens');
   if (process.env.E2E_SHOTS) {
     mkdirSync(process.env.E2E_SHOTS,{recursive:true});
+    // The test administrator has received the grant notices exercised
+    // above. Acknowledge them through the UI before capturing the pages.
+    await A.ev(`document.querySelector('#secAlerts [data-all], #secAlerts [data-seen]')?.click()`);
+    check(await A.until(`return !document.querySelector('#secAlerts [data-alert]')`),'grant notices clear before reviewing the dashboard');
     for(const [name,query,selector] of [
       ['overzicht','overzicht','#admNotice'],['bands','bands&plan=proef','#admBands a'],
       ['band','bands&band=1','#admBandLog ul'],['plannen','plannen','#admBasis'],
