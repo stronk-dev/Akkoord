@@ -353,7 +353,7 @@ function tick() {
   drawStage();
   if (!dock) return;
   const shown = hooks.shown();
-  if (shown && (shown.semis ?? 0) !== shownSteps) practicePitch(shown.semis ?? 0);
+  if (shown && shown.semis !== shownSteps) practicePitch(shown.semis);
   if (!sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
@@ -474,20 +474,20 @@ function drawVol() {
   h.dataset.k = k;
   h.innerHTML = volFor(volKind(), 'Muziek');
 }
-let shownSteps = 0;
-function practicePitch(steps: number) {
+let shownSteps: number | undefined;
+function practicePitch(steps?: number) {
   shownSteps = steps;
   const audio = rack?.querySelector<HTMLAudioElement>('#plAudio');
   if (media?.kind !== 'audio' || !audio) { setPitchTarget(null); return }
   const track = tracks.find(x => x.id === mediaId);
   const recording = activeTake?.recording ?? (track && track.kind !== 'stems' ? track.tracks[0].id : 0);
   const key = recording ? 'r' + recording : track ? 'group.' + refFor + '.' + track.id : '';
-  setPitchTarget({ recording, audio, gig: steps || undefined, key });
+  setPitchTarget({ recording, audio, gig: steps, key });
 }
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
   if (!dock) return;
-  practicePitch(hooks.shown()?.semis ?? 0);
+  practicePitch(hooks.shown()?.semis);
   const live = mode === 'media' && !!media && media.synced;
   $('dkPrac').hidden = !live;
   $('dkTakeInfo').hidden = !activeTake;
