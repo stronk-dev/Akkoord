@@ -48,6 +48,7 @@ const PAUSES: [string, string, string][] = [
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
 const ACTION: Record<string, string> = {
+  storage_revoke: 'toegang van opslagwerker ingetrokken', storage: 'opslagkeuze gewijzigd',
   job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
@@ -117,6 +118,12 @@ ${partPolicyCSS}
 .admbandplan .admswitch{min-height:38px;font-size:14px}
 #admJobs{display:grid;gap:12px}
 #admJobs h3,#admStorage h3{margin-right:auto}
+.admWorker{display:grid;gap:10px;padding:12px;background:var(--bg);border-radius:10px}
+.admWorker .admrow{justify-content:space-between}
+.admWorker dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:10px;margin:0}
+.admWorker dd{margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
+.admWorker button{min-height:42px}
+.admWorker [role=alert]{color:var(--accent-text)}
 .admpl{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:12px;align-items:end;border-top:1px solid var(--line);padding-top:12px}
 .admpl label,.admpl>div{display:grid;gap:6px;min-width:0}
 .admpl select{width:100%;min-width:0;text-overflow:ellipsis}
@@ -696,7 +703,37 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
 interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number }
+interface StorageWorker {
+  enabled:boolean; connected:boolean; healthy:boolean; ready:boolean; revoked:boolean; session?:string;
+  encrypted:boolean; private:boolean; remote_only:boolean; seen:number; expires:number;
+  free:number; used:number; cache:number; limit:number; missing:number; unknown:number;
+}
+
+function storageWorkerCard(w:StorageWorker) {
+  const bytes=(n:number)=>n>=2**40?(n/2**40).toLocaleString('nl-NL',{maximumFractionDigits:2})+' TiB':
+    n>=2**30?(n/2**30).toLocaleString('nl-NL',{maximumFractionDigits:1})+' GiB':Math.ceil(n/2**20)+' MiB';
+  const state=w.revoked?'Toegang ingetrokken':!w.enabled?'Uitgeschakeld':!w.connected?'Geen verbinding':
+    !w.healthy?'Opslag niet beschikbaar':w.missing?'Kopieën ontbreken':w.ready?'Verbonden':'Bestanden controleren';
+  const warning=w.revoked?'Laat de beheerder van de machines de koppeling controleren en nieuwe certificaten uitgeven.':
+    !w.enabled?'Controleer de instellingen op de server.':
+    !w.healthy?'Lokale opnames blijven beschikbaar. Kopiëren gaat verder zodra de opslag terug is.':
+    w.missing?`${w.missing} ontbrekende kopieën. Controleer de schijven. Opruimen wacht op de controle.`:'';
+  const expiring=w.expires && w.expires<Date.now()/1000+30*86400;
+  const stat=(label:string,value:string)=>`<div><dt class="small">${label}</dt><dd>${value}</dd></div>`;
+  return `<div class="admWorker">
+    <div class="admrow"><b>Opslagwerker</b><span class="admpill ${w.ready?'':'warn'}">${state}</span></div>
+    ${warning?`<p class="small" role="alert">${warning}</p>`:''}
+    ${w.healthy?`<dl>${stat('Beschikbaar',bytes(w.free))}${stat('In gebruik',bytes(w.used))}${stat('Lokale cache',bytes(w.cache)+' / '+bytes(w.limit))}</dl>`:''}
+    ${w.unknown?`<p class="small">${w.unknown} onbekende bestanden blijven staan.</p>`:''}
+    <p class="small">${w.private?'Inclusief privéopnames.':'Privéopnames blijven lokaal.'}
+    ${w.encrypted?'Nieuwe kopieën worden versleuteld.':'De opslagbeheerder kan nieuwe kopieën beluisteren.'}</p>
+    ${w.expires?`<p class="small" ${expiring?'role="alert"':''}>Certificaat geldig tot ${day(w.expires)}.${expiring?' Vernieuw de koppeling.':''}</p>`:''}
+    <div class="admrow"><span class="small">${w.seen?'Laatste contact · '+day(w.seen):'Nog geen contact'}</span>
+      ${w.session?'<button type="button" class="sm" data-revoke>Toegang intrekken</button>':''}</div>
+  </div>`;
+}
 interface PlacementReport {
+  worker?:StorageWorker;
   space: { known:boolean; free:number; reserve:number; pending:number; paused:boolean };
   transfers: { queued:number; waiting:number; running:number; access:number; checksum:number; target:number; generation:number; other:number };
   default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
@@ -704,21 +741,24 @@ async function drawStorage(box:HTMLElement, band=0) {
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
   if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
   const data=r.j;
-  const {space, transfers:t}=data;
+  const {space, transfers:t,worker}=data;
   const problems=[t.access && `${t.access} geen toegang`, t.checksum && `${t.checksum} afwijkende inhoud`,
     t.target && `${t.target} andere bestemming`, t.generation && `${t.generation} verouderde versie`, t.other && `${t.other} overige fouten`].filter(Boolean);
-  const labels:Record<string,string>={local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
+  const labels:Record<string,string>=worker?
+    {local:'Alleen lokaal','local+s3':'Lokaal + kopie bij werker',s3:'Alleen bij werker','s3+local':'Werker + lokale kopie'}:
+    {local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
   const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
-    ${inherit?`<option value="">Standaard · ${labels[data.default]}</option>`:''}
-    ${Object.entries(labels).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''} ${v.includes('s3')&&!data.s3?'disabled':''}>${label}</option>`).join('')}</select></label>`;
+    ${inherit?`<option value="" ${worker&&!worker.session?"disabled":""}>Standaard · ${labels[data.default]}</option>`:''}
+    ${Object.entries(labels).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''} ${v.includes('s3')&&(!data.s3&&!worker?.healthy||v==='s3'&&worker&&!worker.remote_only)?'disabled':''}>${label}</option>`).join('')}</select></label>`;
   const save='<button class="sm" disabled>Opslaan</button>';
   box.innerHTML=`<div class="admrow"><h3>${icon('wave')} Opslag van opnames</h3><button class="sm" data-refresh>Vernieuwen</button></div>
     <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
     ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
-    ${data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
+    ${worker?storageWorkerCard(worker):''}
+    ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
-    <p class="small">${data.s3?'De keuze geldt voor originelen en partijen. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
-    ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare S3-opslag. Controleer de serverinstellingen.</p>`:''}
+    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
+    ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
     <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
     ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
@@ -726,6 +766,16 @@ async function drawStorage(box:HTMLElement, band=0) {
   const [global,one]=box.querySelectorAll<HTMLFormElement>('form');
   const current=()=>Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
   box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current());
+  const revoke=box.querySelector<HTMLButtonElement>('[data-revoke]');
+  if(revoke&&worker) revoke.onclick=async()=>{
+    if(!await modal({title:'Toegang intrekken?',note:'De opslagwerker wordt direct losgekoppeld. Bestanden blijven bewaard. Alleen de beheerder van de machines kan de verbinding herstellen.',ok:'Toegang intrekken'})) return;
+    if(!revoke.isConnected)return;
+    revoke.disabled=true;
+    const r=await adm('POST','/api/admin/storage/revoke',{session:worker.session});
+    if(!r.ok) toast('Controleer de koppeling op de server. Intrekken kon niet worden bevestigd.',7000,'shake');
+    else toast('Toegang ingetrokken.');
+    await drawStorage(box,current());
+  };
   const bind=(form:HTMLFormElement,id:number,initial:string)=>{
     const choice=form.querySelector<HTMLSelectElement>('[name=policy]')!, button=form.querySelector('button')!;
     choice.onchange=()=>{button.disabled=choice.value===initial};
@@ -734,7 +784,15 @@ async function drawStorage(box:HTMLElement, band=0) {
       e.preventDefault();
       if(button.disabled)return;
       button.disabled=true;
-      const res=await adm('PUT','/api/admin/storage',{band:id,policy:choice.value});
+      const policy=choice.value;
+      if(worker&&(policy||data.default).includes('s3')){
+        const who=id?data.bands.find(b=>b.id===id)?.band:'alle bands zonder eigen keuze';
+        const scope=worker.private?'Ook privéopnames gaan mee.':'Privéopnames blijven lokaal.';
+        const note=`Dit geldt voor bestaande en nieuwe opnames van ${esc(who||"deze band")}. ${scope} ${worker.encrypted?'Nieuwe kopieën worden versleuteld.':'De opslagbeheerder kan deze kopieën beluisteren.'}`+
+          ((policy||data.default)==='s3'?' Na controle verwijdert Akkoord de lokale originelen.':'');
+        if(!await modal({title:'Opnames kopiëren?',note,ok:'Opslaan'})||!form.isConnected||policy!==choice.value){button.disabled=choice.value===initial;return}
+      }
+      const res=await adm('PUT','/api/admin/storage',{band:id,policy,session:worker?.session});
       if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current());
       else button.disabled=false;
     };
@@ -745,7 +803,7 @@ async function drawStorage(box:HTMLElement, band=0) {
     const b=data.bands.find(b=>b.id===current())!;
     one.querySelector('div')!.innerHTML=pick(b.override,true);
     bind(one,b.id,b.override);
-    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd in S3`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
+    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'bij de werker':'in S3'}`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
   };
   one.querySelector<HTMLSelectElement>('[name=band]')!.onchange=show;
   show();

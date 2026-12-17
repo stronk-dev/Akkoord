@@ -111,12 +111,15 @@ def operate(action, private, encryption):
         if server['id'] and server['enabled']:
             print('Private recordings:', 'included' if server['private'] else 'excluded',
                   '| Stored audio:', 'encrypted' if server['encrypted'] else 'readable by the storage operator')
-        if action == 'follow' and not server['enabled']:
+        if action == 'follow' and (not server['enabled'] or server['revoked']):
             return
         if action == 'revoke':
             app('disable')
             print('Listener revoked. The worker cannot reconnect.')
             return
+        if server['revoked']:
+            require(action in ('status', 'rotate', 'pause', 'uninstall', 'setup', 'plan'),
+                    'Access revoked in Beheer. Review the worker and explicitly rotate credentials first.')
         if action == 'status' and not worker_host:
             return
         require(app_host != worker_host, 'use a separate storage host')

@@ -176,7 +176,7 @@ class Host:
                               '-noout', check=False).returncode != 0)
         if self.app:
             enabled = self.config.get('enabled', False)
-            result.update(enabled=enabled, status=pulse(identity) if enabled else {},
+            result.update(enabled=enabled, revoked=(RUNTIME.parent / 'revoked').exists(), status=pulse(identity) if enabled else {},
                           private=self.config.get('allow_private', False),
                           encrypted=bool(self.config.get('active_key')), remote_only=self.config.get('allow_remote_only', False))
         else:
@@ -243,6 +243,10 @@ class Host:
         self.private(CONF / 'key.pem', (Path(self.temp.name) / 'key').read_bytes())
 
     def listen(self, unit):
+        blocked = RUNTIME.parent / 'revoked'
+        if blocked.exists():
+            require(self.action in ('rotate', 'setup'), 'new storage credentials required')
+            self.change(blocked, None)
         self.change(CONFIG, json.dumps(self.config), 0o640, (0, account(self.unit)[1]))
         self.change(LISTENER, unit.replace('@PEER@', self.config['peer_ip']), 0o644)
         self.service_changed = True

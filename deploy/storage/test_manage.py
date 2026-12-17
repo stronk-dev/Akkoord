@@ -173,6 +173,18 @@ STORAGE_ENCRYPTION=off
         self.assertIn('unexpectedly empty', self.run_action('setup', fail=True, **choice))
         self.assertFalse(any(root.iterdir()))
 
+    def test_revoked_from_app(self):
+        self.run_action('setup', **self.choice)
+        marker = self.app / 'runtime/revoked'
+        marker.touch()
+        cert = (self.app / 'peer.pem').read_bytes()
+        self.run_action('follow')
+        self.run_action('upgrade', fail=True)
+        self.assertTrue(marker.exists())
+        self.run_action('rotate')
+        self.assertFalse(marker.exists())
+        self.assertNotEqual(cert, (self.app / 'peer.pem').read_bytes())
+
     def test_lifecycle(self):
         self.run_action('setup', **self.choice)
         a, b = self.app, self.pool

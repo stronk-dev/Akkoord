@@ -35,13 +35,21 @@ func WithS3(t *recstore.S3) Option {
 func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		var q struct {
-			Band   int64  `json:"band"`
-			Policy string `json:"policy"`
+			Band    int64  `json:"band"`
+			Policy  string `json:"policy"`
+			Session string `json:"session"`
 		}
 		if !readJSON(w, r, &q) {
 			return
 		}
-		if s.recDir == "" || strings.Contains(q.Policy, "s3") && s.remote == nil {
+		// A pre-pairing (or stale) admin page cannot approve a different
+		// destination. Clearing a band override can also enable remote copies.
+		if q.Policy != "local" && (s.vault == nil && q.Session != "" ||
+			s.vault != nil && (q.Session == "" || q.Session != s.vault.session || s.vault.revoked.Load())) {
+			writeErr(w, 409, "storage session changed")
+			return
+		}
+		if s.recDir == "" || strings.Contains(q.Policy, "s3") && (s.remote == nil || s.vault != nil && !s.vaultReport().Healthy) {
 			writeErr(w, 400, "target unavailable")
 			return
 		}
