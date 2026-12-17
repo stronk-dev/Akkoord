@@ -200,6 +200,8 @@ function sync(s = hooks.shown()): boolean {
     body = s.body; song = parseSong(body); meter = parseMeter(song.meta.time);
     if (!bpmSet) bpm = parseTempo(song.meta.tempo) ?? 100;
     if (dock) drawSources(); // the links may have changed
+    // A link added from "YouTube of Spotify…" plays at once.
+    if (dock && awaitLink >= 0) { const n = mediaLinks().length; if (n > awaitLink) { awaitLink = -1; void choose('m' + (n - 1), true) } }
   }
   // Without stamps, section lengths follow the tempo: the metronome's own, or the song's Tempo:.
   const tk = [mode, bpm, meter.beats, body].join('|');
@@ -336,12 +338,19 @@ function takePicker() {
       `<option value="${esc(specific(t))}"${specific(t)===mediaId ? ' selected' : ''}>${esc(takeDescription(t))}${t.parts_ready ? ' · Partijen' : ''}</option>`).join('')}</select>
   </div>`;
 }
+// "YouTube of Spotify…" for a song without such a link: the song's own Link toevoegen (search in a new tab, paste the link).
+let awaitLink = -1;
+function addLinkButton(links: number) {
+  if (links || !app.me || !document.getElementById('sAddLink')?.offsetParent) return '';
+  return `<button class="sm" data-src="addlink" data-tip="Nog geen YouTube- of Spotify-link bij dit liedje. Zoek het nummer (opent een nieuw tabblad; Akkoord haalt zelf niets op), plak de link, en het speelt hier mee.">${icon('plus')} YouTube of Spotify…</button>`;
+}
 function drawSources() {
   const links = mediaLinks(), emb = embedsAllowed();
   $('dkSrc').innerHTML = links.map(({ label }, i) =>
     `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="${emb ? `${label} speelt hier, ingesloten. Het blad volgt de speler.` : `Open ${label} in een nieuw tabblad. Start de klok zelf.${app.me ? ' (Insluiten staat uit in Instellingen.)' : ''}`}">${icon(emb ? 'play' : 'listen')} ${esc(label)}${emb ? '' : ' ↗'}</button>`).join('') +
     tracks.map(t => `<button class="sm" data-src="${esc(t.id)}" aria-pressed="${mediaId === t.id}" data-tip="${esc(TRACK_TIP[t.kind])}">${icon(t.kind === 'parts' ? 'sliders' : t.kind === 'stems' ? 'list' : 'wave')} ${esc(t.label)}</button>`).join('') +
     takePicker() +
+    addLinkButton(links.length) +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>` +
     karaokeLink(song.title, song.artist);
@@ -496,6 +505,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
 
 async function choose(id: string, pick = false) {
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
+  if (id === 'addlink') { awaitLink = mediaLinks().length; document.getElementById('sAddLink')?.click(); return }
   if (isTakePick(id)) {
     const t = takeFor(takes, id);
     if (!t) { unavailable(); return }
