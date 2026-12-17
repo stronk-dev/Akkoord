@@ -15,7 +15,7 @@ interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
-interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
+interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
@@ -63,7 +63,8 @@ ${dashboardStyle}
 ${stemLoadCSS}
 ${partPolicyCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
-.admwrap{max-width:1024px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
+#vAdmin.active{display:block}
+.admwrap{width:100%;max-width:1024px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
 .admwrap h2,.admwrap h3{margin:0;display:flex;align-items:center;gap:8px;line-height:1.3}
 .admwrap h2{font-size:22px}
 .admwrap h3{font-size:17px;flex-wrap:wrap}
@@ -380,12 +381,21 @@ async function drawTab() {
       drawAccess($('admAccess'));
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
+      panel.addEventListener('click',async e=>{
+        if (!(e.target as HTMLElement).closest('#admPartPolicy [data-refresh],#admJobs [data-refresh]')) return;
+        const latest=await adm<Overview>('GET','/api/admin');
+        if (latest.ok && panel.isConnected && ov) {
+          ov.ceilings=latest.j.ceilings;
+          updateQueue(panel);
+        }
+      });
       await Promise.all([drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage')),
         drawPartPolicy($('admPartPolicy'),adm,size,()=>{
           if (!panel.isConnected)return;
           void drawJobs($('admJobs'));
           panel.querySelector<HTMLButtonElement>('#admStems button')?.click();
-        })]);
+        },band)]);
+      if (panel.isConnected) updateQueue(panel);
       break;
     }
   }
@@ -531,7 +541,12 @@ const capText=(value:boolean|Parts)=>typeof value==='boolean'?value?'Aan':'Uit':
 const keys=Object.keys(features) as (keyof Features)[];
 const numeric=(n:number)=>n?n+' MB':'geen limiet';
 const smaller=(a:number,b:number)=>a&&b?Math.min(a,b):a||b||0;
-const ceiling=(k:keyof Features)=>ov!.ceilings[k]?'':k==='live'?'Nog niet beschikbaar':'Uit op de server';
+function ceiling(k:keyof Features) {
+  const c=ov!.ceilings;
+  if (k==='parts' && c.parts && !c.parts_online) return 'Werker offline';
+  if (k==='video' && c.media && !c.video) return 'Uit op de server · ffmpeg of ffprobe ontbreekt';
+  return c[k]?'':k==='live'?'Nog niet beschikbaar':'Uit op de server';
+}
 
 function planRow(p:Plan) {
   const num=(key:string,label:string,n:number)=>`<label class="field"><span>${label}</span><input type="number" name="${key}" required min="0" value="${n}"></label>`;
@@ -651,16 +666,16 @@ async function drawBand(body:HTMLElement,id:number) {
     <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
       <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
       <div class="admfeature">${keys.map(select).join('')}</div>
+      <p class="small">${link('Partijen op Server','server',{focus:'admPartPolicy',band:id})} · Kies welke opnames van deze band automatisch worden verwerkt.</p>
       <div class="admrow"><button class="sm pri" disabled>Uitzonderingen opslaan</button>
         <button type="button" class="sm" data-inherit>Alles volgens plan</button></div>
       <p role="status" class="small"></p>
     </form>
     <section class="admcard"><div class="admrow"><h3 class="grow">Leden (${members.length})</h3>
       ${link('Accounts bekijken','mensen',{band:id})}</div>
-      <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{q:m.account,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
+      <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{account:m.account,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
     </section>
     <section class="admcard" id="admStorage"></section>
-    <section class="admcard" id="admPartPolicy"></section>
     <section><div class="admrow"><h3 class="grow">Laatste wijzigingen</h3>${link('Volledig logboek','logboek',{band:id})}</div><div id="admBandLog"></div></section>`;
   const box=body.querySelector<HTMLElement>('#admBand')!;
   const form=body.querySelector<HTMLFormElement>('#admExceptions')!;
@@ -699,7 +714,7 @@ async function drawBand(body:HTMLElement,id:number) {
   box.querySelector<HTMLButtonElement>('[data-badges]')!.onclick=()=>{if(!draft())badgeDialog(b,()=>{if(body.isConnected)void reload()})};
   box.querySelector<HTMLButtonElement>('[data-unreview]')?.addEventListener('click',()=>{if(!draft())void put({invite_review:false},'Uitnodigingen weer vrij.')});
   const log=$('admBandLog');
-  await Promise.all([drawStorage($('admStorage'),id,true),drawPartPolicy($('admPartPolicy'),adm,size,()=>{},id),
+  await Promise.all([drawStorage($('admStorage'),id,true),
     adm<Page<Entry>>('GET','/api/admin/log?page=1&band='+id).then(res=>{
       log.innerHTML=res.ok?logRows(res.j.items.slice(0,5)):'Logboek laden lukte niet.';
     })]);
@@ -764,7 +779,7 @@ function badgeDialog(b: ABand, done: () => void) {
 
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement) {
-  const ui=list({title:'Accounts',form:'admAcctQ',placeholder:'Naam, gebruikersnaam of band',band:true,
+  const ui=list({title:'Accounts',form:'admAcctQ',placeholder:'Naam, gebruikersnaam of band',band:true,account:true,
     categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',member:'Geen beheerder'},sorts:{name:'Naam',activity:'Laatst actief',newest:'Nieuwste eerst'}});
   const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
@@ -1110,17 +1125,34 @@ const jobLabels:Record<string,string> = {
 };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
 
+// The queue survives a disabled processor and an offline worker. Update both
+// cards in place so a new heartbeat never discards an open policy preview.
+function updateQueue(panel: HTMLElement) {
+  if (!ov) return;
+  const c=ov.ceilings;
+  const reason=!c.parts?'Partijen staan uit op de server':!c.parts_online?'De Partijenwerker is offline':'';
+  for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
+    note.hidden=!reason;
+    note.textContent=reason ? reason+'. Taken blijven in de wachtrij staan.' : '';
+  }
+  for (const badge of panel.querySelectorAll<HTMLElement>('[data-parts-wait]')) {
+    badge.textContent=!c.parts?'Wacht · uit op de server':!c.parts_online?'Wacht · werker offline':'Wacht';
+  }
+}
+
 async function drawJobs(body: HTMLElement) {
   const r = await adm<Job[]>('GET', '/api/admin/jobs');
+  if (!body.isConnected) return;
   const rows = r.ok ? r.j.map(j => `<div class="admjob" data-job="${j.id}">
     <div><b>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${esc(j.band)}</span></div>
     <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}</span>` : ''}</div>
-    <span class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}</span>
+    <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}</span>
     ${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">Opnieuw proberen</button>` : ''}
   </div>`).join('') : '';
   body.innerHTML = `<div class="admrow"><h3>${icon('list')} Verwerking</h3><button class="sm" data-refresh>Vernieuwen</button></div>
     <div aria-live="polite">${rows || `<p class="small">${r.ok ? 'Nog geen taken.' : 'Laden lukte niet.'}</p>`}</div>
     ${r.ok && r.j.length === 50 ? '<p class="small">Maximaal 50 taken. Mislukte taken staan bovenaan.</p>' : ''}`;
+  updateQueue(body);
   body.querySelectorAll<HTMLButtonElement>('button').forEach(btn => {
     btn.onclick = async () => {
       body.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.disabled = true);
@@ -1151,8 +1183,16 @@ async function drawHealth(body: HTMLElement) {
       ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">Verbruik van opnames en media per band, met de limieten van het plan.</span>${link('Bekijk per band','bands',{sort:'size'},'admjump')}</div>`;
+  function syncWorker(status: Health) {
+    if (ov && body.isConnected && status.stems_queue) {
+      ov.ceilings.parts_online=!!status.stems;
+      updateQueue(body.parentElement!);
+    }
+  }
+  syncWorker(h);
   if (h.stems || h.stems_queue) drawStemLoad(body.querySelector<HTMLElement>('#admStems')!, h, async () => {
     const status = await adm<Health>('GET', '/api/admin/health');
+    if (status.ok) syncWorker(status.j);
     return status.ok ? status.j : null;
   });
 }
@@ -1211,7 +1251,7 @@ async function drawLog(body:HTMLElement) {
   ui.bind(body);
 }
 async function drawHistory(body:HTMLElement) {
-  const categories:Record<string,string>={'':'Alle',reports:'Meldingen',pleinen:'Pleinen',problems:'Problemen'};
+  const categories:Record<string,string>={'':'Alle',reports:'Meldingen',accounts:'Accounts',bands:'Bands',pleinen:'Pleinen',problems:'Problemen',other:'Overig'};
   const ui=list({title:'Moderatiegeschiedenis',placeholder:'Naam, actie of reden',categories});
   const r=await adm<Page<History>>('GET','/api/admin/moderation?'+ui.query);
   if(!body.isConnected)return;

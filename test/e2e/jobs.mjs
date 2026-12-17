@@ -50,10 +50,14 @@ try {
   });
   await p.go('/beheer?tab=server');
   check(await p.until(`return document.querySelector('#admStems')?.textContent.includes('Geen verbinding')`),'waiting for the first device sample');
+  check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.textContent.includes('offline') &&
+    (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent.includes('offline'))`),'offline worker explains the queue before the first sample');
   check((await report(false)).ok,'loopback accepts synthetic device measurements');
   await p.click('#admStems button');
   check(await p.until(`return document.querySelector('#admStems dd')?.textContent==='${ff?1:0}' &&
     document.querySelector('#admStems')?.textContent.includes('Videoverwerking bezig')`),'Partijen shows aggregate backlog and live veto');
+  check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.hidden &&
+    (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent==='Wacht')`),'connection clears offline labels in both queue views');
   await p.click('#admStems summary');
   check(await p.ev(`return document.querySelectorAll('#admStems details[open] .admweek i').length===168 &&
     document.querySelector('#admStems details[open]').textContent.includes('di 22:00')`),'hourly week and next quiet slot');

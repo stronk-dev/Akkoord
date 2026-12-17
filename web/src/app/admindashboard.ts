@@ -8,7 +8,6 @@ export interface Attention {
 }
 interface Check {
   version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
-  stems?:unknown;
 }
 interface About { about: { operator_name:string; operator_contact:string } }
 interface Placement { default:string; worker?:{healthy:boolean} }
@@ -35,7 +34,7 @@ export function count(o:Attention,tab:Tab):number {
   if (tab==='server') return attentionCount(o)-count(o,'mensen')-count(o,'moderatie');
   return 0;
 }
-export async function dashboard(el:HTMLElement,o:Attention & {me:number},adm:Fetch,ago:(s:number)=>string) {
+export async function dashboard(el:HTMLElement,o:Attention & {me:number;ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string) {
   const items=tasks(o);
   el.innerHTML=`<div class="admrow"><h3 class="grow">${items.length?'Vraagt aandacht':'Alles bijgewerkt'}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
     <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}"><b>${t.n}</b> ${esc(t.title)} ${icon('right')}</a>`).join('')}</div>
@@ -46,7 +45,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number},adm:Fet
   const summary=el.querySelector('#admSummary')!;
   if(!health.ok){summary.textContent='Serverstatus laden lukte niet.';return}
   const h=health.j, a=info.ok?info.j.about:null, s=storage.ok?storage.j:null;
-  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · Partijen ${h.stems?'verbonden':'geen verbinding'} · ${s?.worker?s.worker.healthy?'opslagwerker verbonden':'opslagwerker offline':s?'opslag '+esc(s.default):'opslag onbekend'} · ${link('Server bekijken','server')}`;
+  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · Partijen ${!o.ceilings.parts?'uit':o.ceilings.parts_online?'beschikbaar':'werker offline'} · ${s?.worker?s.worker.healthy?'opslagwerker verbonden':'opslagwerker offline':s?'opslag '+esc(s.default):'opslag onbekend'} · ${link('Server bekijken','server')}`;
   const list=el.querySelector<HTMLElement>('#admChecklist')!;
   const key='akkoord.admin.setup.'+o.me;
   const reviewed=load<Record<string,boolean>>(key,{});
@@ -62,10 +61,12 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number},adm:Fet
   ];
   const render=()=>{
     const done=rows.filter(([k,,,ok])=>ok??reviewed[k]).length;
-    list.innerHTML=`<details${!reviewed.hidden&&done<rows.length?' open':''}><summary>Server inrichten · ${done} van ${rows.length}</summary>
-      <p class="small">Controleer de instellingen via de links. Vink een keuze af na controle. Optionele onderdelen mag je uit laten.</p>
+    list.hidden=done===rows.length;
+    if(list.hidden){list.replaceChildren();return}
+    list.innerHTML=`<details${!reviewed.hidden?' open':''}><summary>Server inrichten · ${done} van ${rows.length}</summary>
+      <p class="small">Vink handmatige controles zelf af. Deze vinkjes gelden alleen voor jou in deze browser. Optionele onderdelen mag je uit laten.</p>
       <div class="admchecks">${rows.map(([k,label,url,ok])=>`<div><input type="checkbox" data-checked="${k}" aria-label="${label} gecontroleerd"${(ok??reviewed[k])?' checked':''}${ok!=null?' disabled':''}>
-      <a href="${esc(url)}">${label}</a></div>`).join('')}</div></details>`;
+      <div><a href="${esc(url)}">${label}</a><div class="small">${ok==null?'Handmatig':ok?'Automatisch gecontroleerd':'Automatisch · nog niet in orde'}</div></div></div>`).join('')}</div></details>`;
     const d=list.querySelector('details')!;
     d.ontoggle=()=>{reviewed.hidden=!d.open;store(key,reviewed)};
     list.querySelectorAll<HTMLInputElement>('[data-checked]').forEach(x=>x.onchange=()=>{

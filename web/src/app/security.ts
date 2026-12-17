@@ -254,7 +254,6 @@ function drawBanner() {
   if (!a) { if (el) { el.hidden = true; el.replaceChildren() } return }
   if (!el) {
     el = document.createElement('section'); el.id = 'secAlerts'; el.setAttribute('aria-label', 'Beveiligingsmeldingen'); el.setAttribute('role', 'status');
-    document.body.append(el);
     el.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!b) return;
@@ -276,6 +275,17 @@ function drawBanner() {
     ${a.kind === 'contact_request' ? `<button class="pri" data-go="/ik/privacy" data-seen="${mine}">Bekijken</button>` : ''}
     ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>Alles gezien (${rest.length + 1})</button>` : ''}
     <button data-seen="${mine}">${stop ? 'Later' : 'Gezien'}</button></div></div>`;
+  placeBanner(el);
+}
+
+// Keep routine notices in the admin scroll area. A time-sensitive reclaim
+// must stay visible even if the administrator is far down the page.
+function placeBanner(el = document.getElementById('secAlerts')) {
+  if (!el) return;
+  const admin = document.querySelector('#vAdmin.active');
+  if (admin && !el.querySelector('.urgent')) {
+    if (el.parentElement !== admin) admin.prepend(el);
+  } else if (el.parentElement !== document.body) document.body.append(el);
 }
 
 /** Ik → Account: the person's notices of the last 30 days. */
@@ -297,6 +307,8 @@ async function stopReclaim(id: number, b: HTMLButtonElement) {
 
 const CSS = `
 #secAlerts{position:fixed;z-index:60;top:64px;right:12px;width:min(440px,calc(100vw - 24px));display:grid;gap:8px}
+#vAdmin>#secAlerts{position:static;width:min(984px,calc(100% - 24px));margin:12px auto 0}
+#vAdmin>#secAlerts .secA{box-shadow:none}
 #secAlerts[hidden]{display:none}
 #secAlerts .secA{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px 10px;box-shadow:0 8px 30px #0003}
 #secAlerts .secA.urgent{border-color:var(--acc)}
@@ -312,6 +324,7 @@ const CSS = `
 
 export function initSecurity() {
   const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
+  new MutationObserver(() => placeBanner()).observe(document.getElementById('vAdmin')!, {attributeFilter:['class']});
   on('me', loadAlerts);
   onLive(e => { if (e.type === 'changed' && (e.topic === 'security' || e.topic === 'bands')) { loadAlerts(); if (document.getElementById('aSignin')?.isConnected && acc) refresh() } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && app.me) loadAlerts() });

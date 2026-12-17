@@ -59,7 +59,9 @@ export function list(options: Options) {
   const plan = options.plans?.find(p=>p.key === params.get('plan'))?.key;
   const band = options.band ? positive(params.get('band')) : undefined;
   const account = options.account ? positive(params.get('account')) : undefined;
-  const fields: Query = {page,q,category,sort,plan,band,account};
+  const bandName = options.band && !band ? params.get('bandName')?.trim().slice(0,100) : undefined;
+  const accountName = options.account && tab==='logboek' && !account ? params.get('accountName')?.trim().slice(0,100) : undefined;
+  const fields: Query = {page,q,category,sort,plan,band,account,bandName,accountName};
   const query = new URLSearchParams();
   for (const [k,v] of Object.entries(fields)) if (v) query.set(k,String(v));
   const url = (values: Query) => path(tab,{view,...fields,page:1,...values});
@@ -71,18 +73,20 @@ export function list(options: Options) {
     return {items:selected.slice((current-1)*limit,current*limit).map(x=>x.item),total:selected.length,page:current};
   }
   function controls(result: {total:number;page:number}) {
-    const extra = (name:string, label:string, value?:number) => `<label class="field"><span>${label}</span>
-      <input type="number" min="1" name="${name}" value="${value ?? ''}" placeholder="Alle"></label>`;
+    const extra = (name:string, label:string, id?:number, value?:string) => `<label class="field"><span>${label}</span>
+      <input type="search" maxlength="100" name="${name}" value="${id?'#'+id:esc(value || '')}" placeholder="Naam of #nummer"></label>`;
     const filters = Object.entries(categories).map(([v,label])=>`<button type="button" class="sm" data-category="${esc(v)}" aria-pressed="${v===category}">${esc(label)}</button>`).join('');
     return `<div class="admfilters"><h3>${esc(options.title)} <span class="admpill" role="status">${result.total}</span></h3>
       <form class="admfind" data-search id="${options.form ?? 'admFind'}">
         <label class="field"><span>Zoeken</span><input type="search" name="q" maxlength="100" value="${esc(q)}" placeholder="${esc(options.placeholder || options.title)}"></label>
         ${options.plans ? `<label class="field"><span>Plan</span><select name="plan">${choices({'':'Alle plannen',...Object.fromEntries(options.plans.map(p=>[p.key,p.label]))},plan || '')}</select></label>` : ''}
-        ${options.band ? extra('band','Bandnummer',band) : ''}${options.account ? extra('account','Accountnummer',account) : ''}
+        ${options.band ? extra('bandName','Band',band,bandName) : ''}
+        ${options.account && tab==='logboek' ? extra('accountName','Account',account,accountName) : ''}
         <label class="field"><span>Sorteren</span><select name="sort">${choices(sorts,sort)}</select></label>
         <button class="sm pri" type="submit">Zoeken</button>
       </form><div class="admrow admchips" role="group" aria-label="Filter">${filters}
-      ${q || category !== (options.category||'') || band || account || plan || page>1 || sort!==Object.keys(sorts)[0] ? link('Wissen',tab,{view}) : ''}</div></div>`;
+      ${account && tab==='mensen' ? link('Account #'+account+' ×',tab,{view,...fields,account:undefined,page:1}) : ''}
+      ${q || category !== (options.category||'') || band || bandName || account || accountName || plan || page>1 || sort!==Object.keys(sorts)[0] ? link('Wissen',tab,{view}) : ''}</div></div>`;
   }
   function paging(result: {total:number;page:number}) {
     if (!result.total) return '<p class="small admempty" role="status">Geen resultaten. Kies een ander filter of wis je zoekopdracht.</p>';
@@ -93,7 +97,17 @@ export function list(options: Options) {
   }
   function bind(body:HTMLElement) {
     const form=body.querySelector<HTMLFormElement>('form[data-search]')!;
-    const go = (change:Query={})=>nav(url({...Object.fromEntries(new FormData(form)) as Record<string,string>,...change}));
+    const go = (change:Query={})=>{
+      const values:Query=Object.fromEntries(new FormData(form)) as Record<string,string>;
+      for (const key of ['band','account']) {
+        const name=key+'Name';
+        if (!(name in values)) continue;
+        const text=String(values[name]).trim();
+        values[key]=text.startsWith('#') ? positive(text.slice(1)) : undefined;
+        values[name]=values[key] ? undefined : text;
+      }
+      nav(url({...values,...change}));
+    };
     form.onsubmit=e=>{e.preventDefault();go()};
     form.querySelectorAll('select').forEach(el=>el.onchange=()=>go());
     body.querySelectorAll<HTMLButtonElement>('[data-category]').forEach(el=>el.onclick=()=>go({category:el.dataset.category}));

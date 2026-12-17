@@ -67,6 +67,12 @@ try {
   check(await A.until(`return document.getElementById('vAdmin').classList.contains('active')&&document.getElementById('admH')?.textContent.includes('Beheer')`), 'admin: /beheer opens', await A.ev(path));
   check(await A.ev(path) === '/beheer', 'admin: the URL stays /beheer (band prefix tolerated)', await A.ev(path));
 
+  await A.size(1366,844);
+  check(await A.until(`const banner=document.querySelector('#vAdmin>#secAlerts'),tabs=document.querySelector('.admtabs');
+    return banner?.querySelector('[data-kind=admin_granted]') && tabs && banner.getBoundingClientRect().bottom<=tabs.getBoundingClientRect().top`),'grant notice sits above the tabs');
+  check(await A.until(`const checks=[...document.querySelectorAll('#admChecklist [data-checked]')];
+    return checks.length===8 && checks.every(x=>x.parentElement.textContent.includes(x.disabled?'Automatisch':'Handmatig'))`),'all eight setup checks say who verifies them');
+
   // ---- pause invites: Bas's invite shows the message; unpause ----
   await A.until(`return !!document.querySelector('[data-pause=invites]')`);
   // A page can fit and still have detached labels or staggered number fields.
@@ -95,7 +101,9 @@ try {
   await A.ev(`const c=document.querySelector('[data-pause=invites] [name=on]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`return document.querySelector('[data-pause=invites]')?.classList.contains('on')`), 'pause invites: the switch is on');
   check(await A.ev(`return document.getElementById('pm-bands').value==='Nog niet opgeslagen'`),'saving one pause keeps the neighbouring draft');
-  check(await A.ev(`return !admIncident.hidden&&admIncident.textContent.includes('Nieuwe uitnodigingen')`),'active pause is visible at the top');
+  check(await A.ev(`const notice=document.querySelector('#vAdmin>#secAlerts');
+    return !admIncident.hidden&&admIncident.textContent.includes('Nieuwe uitnodigingen') &&
+      notice.getBoundingClientRect().bottom<=admIncident.querySelector('a').getBoundingClientRect().top`),'active pause is visible at the top');
   await B.send('Page.bringToFront');
   const refused = await makeInvite(B);
   check(/staat op deze server even stil/.test(refused) && refused.includes('Even dicht tot maandag'), 'pause invites: a member who invites sees the pause message', refused);
@@ -114,6 +122,9 @@ try {
       return groups.length>=2&&groups.every(row=>row.length===4&&row.every((r,i)=>Math.abs(r.left-groups[0][i].left)<2&&r.width>=60&&r.right<=innerWidth+1&&Math.abs(r.top-row[i-i%2].top)<2))`),'plan fields align and fit at '+w);
   }
   await A.size(1366,860);
+  check(await A.ev(`const f=document.querySelector('#admBasis'),c=(await (await fetch('/api/admin')).json()).ceilings;
+    return f.elements.parts.value==='auto'&&f.elements.video.checked&&f.elements.alignment.checked&&
+      (c.video||f.elements.video.closest('label').textContent.includes('Uit op de server'))`),'Basis allows processing subject to the server switches');
   await A.type('#admBasis [name=label]','Nog niet opgeslagen');
   await A.ev(`const f=document.querySelector('form[data-plan=""]'); f.elements.key.value='proef'; f.elements.label.value='Proef'; f.elements.parts.value='auto'; f.elements.video.checked=true; f.requestSubmit()`);
   check(await A.until(`return document.querySelector('form[data-plan=proef] input[name=label]')?.value==='Proef' && document.querySelector('#admBasis [name=label]').value==='Nog niet opgeslagen'`),'adding a plan preserves an unrelated plan draft');
@@ -294,14 +305,45 @@ try {
   await A.click('#admExceptions [data-inherit]');
   await A.click('#admExceptions .pri');
   check(await A.until(`const b=(await (await fetch('/api/admin/bands/${current}')).json()).band; return !b.overrides?.parts && b.effective.parts==='auto'`),'reset inherits the plan');
+  await A.go('/beheer?tab=bands&band=1');
+  check(await A.until(`return document.querySelectorAll('#admExceptions [name=parts]').length===1 && !document.querySelector('#admPartPolicy') &&
+    !!document.querySelector('#admExceptions a[href*="admPartPolicy"]')`),'one Partijen selector on the band page');
+  await A.click('#admExceptions a[href*="admPartPolicy"]');
+  check(await A.until(`return document.querySelector('#admPartPolicy [name=scope]')?.value==='1' &&
+    document.querySelector('[data-parts-queue]')?.textContent.includes('uit op de server')`),'server rule opens on the selected band and explains disabled processing');
+  await A.go('/beheer?tab=bands&band=1');
+  await A.until(`return !!document.querySelector('.admmembers a')`);
+  await A.ev(`[...document.querySelectorAll('.admmembers a')].find(a=>a.textContent==='Anna').click()`);
+  check(await A.until(`const rows=document.querySelectorAll('#admAccts [data-acct]');return rows.length===1 && rows[0].dataset.acct==='${id}' &&
+    location.search.includes('account=${id}') && !location.search.includes('q=')`),'a member link selects only the matching account');
+  await A.go('/beheer?tab=logboek');
+  await A.until(`return !!document.querySelector('#admLog')`);
+  await A.type('#admFind [name=bandName]','Wolven');
+  await A.type('#admFind [name=accountName]','Anna');
+  await A.click('#admFind button');
+  check(await A.until(`return location.search.includes('bandName=Wolven') && location.search.includes('accountName=Anna') &&
+    document.querySelector('#admLog')?.textContent.includes('Wolven') && !document.querySelector('#admLog').textContent.includes('CLI')`),'filter log entries by band and account names');
+  execFileSync('sqlite3',['-cmd','.timeout 5000',DB,"INSERT INTO mod_log(at,actor_name,action,target) VALUES(unixepoch(),'Anna','lift_probation','Bas')"]);
+  await A.go('/beheer?tab=moderatie&view=geschiedenis&category=accounts');
+  check(await A.until(`return document.querySelector('#admModLog .admpill')?.textContent==='Accounts' &&
+    document.querySelector('#admModLog').textContent.includes('proeftijd opgeheven')`),'probation changes appear under Accounts');
   await A.go('/beheer?tab=logboek&category=cli');
   check(await A.until(`return document.getElementById('admLog')?.textContent.includes('CLI')`),'CLI category in audit log');
+  await A.size(1440,900);
+  const adminWidth=await A.ev('return document.getElementById("admWrap").offsetWidth');
   // Simulate infrastructure outages without creating disk pressure or failing a real backup.
   const {identifier}=await A.send('Page.addScriptToEvaluateOnNewDocument',{source:`
     const original=window.fetch;
     window.fetch=async(...args)=>{
       const r=await original(...args);
-      if(!r.ok||!new URL(r.url).pathname.endsWith('/admin'))return r;
+      if(!r.ok||!r.url)return r;
+      const path=new URL(r.url).pathname;
+      if(path.endsWith('/admin/about')){
+        const j=await r.clone().json();
+        return Response.json({...j,about:{...j.about,operator_name:'Anna',operator_contact:'Anna'}});
+      }
+      if(path.endsWith('/admin/health'))return Response.json({...await r.clone().json(),backup:{configured:true,at:Date.now()/1000,stale_after:129600}});
+      if(!path.endsWith('/admin'))return r;
       const j=await r.clone().json();
       return Response.json({...j,open_requests:2,open_reports:3,open_problems:4,held_invites:5,
         attention:{failed_jobs:6,offline_workers:['parts','storage'],stale_backup:true,disks:['db','recordings','media']}});
@@ -309,9 +351,14 @@ try {
   await A.go('/beheer');
   const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admStems','focus=admStorage','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
   check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'all eleven attention links target their specific queue, worker, disk or backup');
+  check(await A.until(`return document.querySelector('[data-checked=backup]')?.checked && document.querySelector('[data-checked=contact]')?.checked`),'healthy backup and contact complete automatically');
+  check(await A.ev(`for(const key of ['storage','workers','access','plan','ffmpeg']) document.querySelector('[data-checked='+key+']:enabled')?.click();
+    return document.getElementById('admChecklist').hidden && !!document.querySelector('.admattention a')`),'completed checklist disappears and warnings stay visible');
+  check(await A.ev(`return document.getElementById('admWrap').offsetWidth===${adminWidth} && ${adminWidth}===1024`),'dashboard and log share the desktop width');
   await A.click('.admattention [href*="admBackup"]');
   check(await A.until(`return document.activeElement?.id==='admBackup'`),'attention link focuses the backup rather than opening a generic server page');
   await A.send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  await A.size(390,844);
   await A.go('/beheer?tab=beheerders');
   check(await A.until(`return !!document.querySelector('#admAcctQ')`),'legacy accounts link still opens');
   if (process.env.E2E_SHOTS) {
