@@ -135,7 +135,8 @@ func TestCapabilityQueueGates(t *testing.T) {
 	// Legacy selection on the band is unchanged by plan overrides.
 	policy, err := s.PartsPolicy(ctx, 1)
 	check(err)
-	if len(policy.Bands) != 1 || policy.Bands[0].Override != "takes" {
+	if len(policy.Bands) != 2 || policy.Bands[0].ID != 1 || policy.Bands[0].Override != "takes" ||
+		policy.Bands[1].ID != 2 || policy.Bands[1].Override != "" {
 		t.Fatal(policy)
 	}
 }

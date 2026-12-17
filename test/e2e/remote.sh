@@ -44,9 +44,14 @@ run_job() {
       make test-web VERSION=dev
       make vet VERSION=dev
       make test-go VERSION=dev
+    elif [[ -n "$3" ]]; then
+      # Repair a failed Go check before a pending browser phase. Reuse
+      # this same disposable workspace, dependency fetch and build cache.
+      export CGO_ENABLED=0
+      go test -v -run "^(${3//,/|})$" ./internal/server ./internal/store
     fi
     exec make e2e VERSION=dev ARGS="${1:+--only $1}"
-  ' bash "$1" "$3" || result=$?
+  ' bash "$1" "$3" "${4-}" || result=$?
   if ((result)); then
     grep -hE '^(FAIL|Error:|TypeError:|ReferenceError:|panic:)' bin/e2e/last/*.log 2>/dev/null | cut -c1-240 | head -40 || :
   fi
@@ -55,7 +60,7 @@ run_job() {
 }
 
 if [[ ${1-} == --job ]]; then
-  run_job "$2" "$3" "$4" >&2
+  run_job "$2" "$3" "$4" "${5-}" >&2
   echo akkoord-e2e-passed
   if [[ "$3" == 1 ]]; then
     tar -C /work/shots -czf - .
@@ -68,6 +73,11 @@ host=${REMOTE:?Set REMOTE to a trusted SSH host}
 only=${ONLY-}
 shots=${REMOTE_SHOTS:-0}
 mode=${1:-browser}
+checks=${REMOTE_GO_TESTS-}
+if [[ -n "$checks" ]] && [[ "$mode" != browser || ! "$checks" =~ ^Test[A-Za-z0-9_]+(,Test[A-Za-z0-9_]+)*$ ]]; then
+  echo 'REMOTE_GO_TESTS takes comma-separated server/store Go test names with e2e-remote' >&2
+  exit 2
+fi
 if [[ "$mode" == verify && -n "$only" ]]; then
   echo 'verify-remote requires the full suite. Use e2e-remote for a selection.' >&2
   exit 2
@@ -90,7 +100,7 @@ remote() {
     -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private' \
     -p MemoryMax=6G -p MemorySwapMax=0 -p CPUQuota=300% -p Nice=12 \
     -p TasksMax=1400 -p RuntimeMaxSec=5400 -p KillMode=control-group \
-    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode'"
+    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $checks'"
 }
 # A manual systemctl stop can make systemd-run exit zero. Require a receipt
 # written by the job itself after make has succeeded, even without screenshots.

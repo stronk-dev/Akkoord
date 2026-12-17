@@ -19,6 +19,8 @@ Use `make verify-remote REMOTE=my-ssh-alias` to run TypeScript tests, Go vet, Go
 
 Run `make e2e-remote REMOTE=my-ssh-alias` on a clean committed branch for the full check. For a focused run append `ONLY=played,rehearse`. The output names the exact commit. No push or deployment is involved. The local browser runner is unchanged.
 
+When only individual server or store tests failed before the browser phase, append e.g. `REMOTE_GO_TESTS=TestAdminPages,TestCapabilityQueueGates` to `make e2e-remote`. These exact Go test names run first in the same disposable workspace. Keep the prior result for unaffected checks. This option is separate from `verify-remote`.
+
 Use only reviewed commits and a trusted Linux x86-64 test host with SSH permission to start system services via systemd-run. It needs systemd with DynamicUser, private tmpfs and cgroup v2, working unprivileged user and network namespaces, Bash, GNU tar and coreutils, Go with automatic toolchain support, Node 22.18+, Make, curl, unzip, sqlite3, FFmpeg, iproute2, util-linux and Chrome runtime libraries and fonts. The remote Go proxy and Chrome for Testing download need HTTPS access. The browser build is pinned by version and SHA-256 in `remote.sh`.
 
 - Only the tracked HEAD archive travels over SSH. Untracked files, local config, optional catalogue downloads and Git history stay local. The remote service extracts the source as a temporary user.
