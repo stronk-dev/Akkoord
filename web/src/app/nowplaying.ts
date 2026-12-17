@@ -130,6 +130,7 @@ type Panel = {
 function markup(p:Panel) {
   return `<div class="np-grab" aria-hidden="true"></div>
     <header class="np-h">
+      ${p.song?`<button type="button" class="sm np-move" aria-label="Speler verplaatsen" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" data-tip="Sleep of gebruik de pijltjestoetsen. Klik om van kant te wisselen. Home zet de speler terug.">${icon('move')}</button>`:''}
       <div class="np-t">${p.context}<b class="np-title">${esc(p.title)}</b>${p.pills?`<span class="np-pills">${p.pills}</span>`:''}</div>
       <button class="sm" data-n="full" aria-keyshortcuts="F" data-tip="Vergroten (F)">Vergroten</button>
       ${p.song?'':`<button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>`}
@@ -149,6 +150,57 @@ function attachTimeline() {
   sizeWatch.disconnect(); sizeWatch.observe(wave);
   bindWave();
   waveKey = '';
+}
+
+// Only the handle takes pointer capture. Seeking, source selection and the
+// phone's swipe gesture never initiate a move. CSS clamps the offset when
+// the panel grows, the inspector opens or the viewport changes.
+function bindPosition(handle: HTMLButtonElement) {
+  function position() {
+    const rect = el.getBoundingClientRect();
+    return { x: rect.left - el.offsetLeft, y: rect.top - el.offsetTop };
+  }
+  function move(x: number, y: number) {
+    el.style.setProperty('--move-x', Math.round(x) + 'px');
+    el.style.setProperty('--move-y', Math.round(y) + 'px');
+  }
+  let moved = false;
+  handle.onpointerdown = e => {
+    if (e.button !== 0 || !e.isPrimary || phone.matches) return;
+    const start = position();
+    moved = false;
+    handle.setPointerCapture(e.pointerId);
+    handle.onpointermove = m => {
+      if (m.pointerId !== e.pointerId) return;
+      const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true;
+      move(start.x + dx, start.y + dy);
+    };
+    handle.onpointercancel = () => move(start.x, start.y);
+    handle.onlostpointercapture = () => {
+      handle.onpointermove = handle.onpointercancel = handle.onlostpointercapture = null;
+    };
+  };
+  handle.onclick = e => {
+    if (moved && e.detail) return;
+    const {x, y} = position();
+    move(x < -1 ? 0 : -el.offsetLeft, y);
+  };
+  handle.onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const {x, y} = position(), step = e.shiftKey ? 80 : 24;
+    switch (e.key) {
+      case 'Home': move(0, 0); break;
+      case 'ArrowLeft': move(x - step, y); break;
+      case 'ArrowRight': move(x + step, y); break;
+      case 'ArrowUp': move(x, y - step); break;
+      case 'ArrowDown': move(x, y + step); break;
+      default: return;
+    }
+    e.stopPropagation();
+    e.preventDefault();
+  };
 }
 
 let actions:AbortController|undefined;
@@ -192,6 +244,7 @@ export function mountAlong(folded:boolean) {
       <div class="dk-row dk-mix" id="dkMix" hidden></div>
     </div>`,
   });
+  bindPosition(el.querySelector<HTMLButtonElement>('.np-move')!);
   attachTimeline();
   el.scrollTop=0;
   resetTaps(); contextKey=''; abA=null;
@@ -219,6 +272,8 @@ export function unmountAlong() {
   el.hidden=true;
   document.body.classList.remove('np-open');
   delete el.dataset.choice;
+  el.style.removeProperty('--move-x');
+  el.style.removeProperty('--move-y');
   el.inert=false;
   el.classList.remove('np-along','np-folded','np-more','dk-emb');
 }
@@ -727,11 +782,19 @@ body>#recNow .np-ctl{container-type:inline-size;container-name:transport}
 @container transport (max-width:240px){
   #recNow .np-ctl :is([data-n=prev],[data-n=next]){display:none}
 }
+#recNow .np-move{display:none}
 @media(min-width:701px){
   body:has(#insp:not([hidden]):not(.dock))>#recNow{
-    right:calc(var(--safe-r) + min(var(--iw,400px),var(--safe-w) - 300px) + 12px);
-    width:min(580px,calc(var(--safe-w) - min(var(--iw,400px),var(--safe-w) - 300px) - 112px))
+    --panel-side:min(var(--iw,400px),var(--safe-w) - 300px);
+    right:calc(var(--safe-r) + var(--panel-side) + 12px);
+    width:min(580px,calc(var(--safe-w) - var(--panel-side) - 112px))
   }
+  body>#recNow.np-along:not(.np-folded){
+    translate:clamp(min(0px,calc(100% + 112px + var(--panel-side,0px) - var(--safe-w))),var(--move-x,0px),0px)
+              clamp(min(0px,calc(100% + 8px + var(--below,8px) - var(--safe-h))),var(--move-y,0px),0px)
+  }
+  body>#recNow.np-along .np-move{display:inline-flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;user-select:none;flex:none}
+  body>#recNow.np-along .np-move:active{cursor:grabbing}
 }
 @keyframes npUp{from{transform:translateY(40%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){#recNow{animation:none}}

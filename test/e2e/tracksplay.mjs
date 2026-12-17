@@ -107,6 +107,21 @@ try {
   // ---- Meespelen: the Origineel is the default, the Instrumentaal plays and the sheet follows ----
   await A.go(`/liedjes/${song}`);
   await A.until(`return !!document.querySelector('#sLinks [data-play]')&&document.querySelectorAll('#pages .ak-sh').length>=4`);
+  // Measure the actual page, shell and scroll positions, not just the bar.
+  const sheetGeometry = () => A.ev(`return [scrollY, ...['main','#vSongs .song','#pages','#pages .pw:not([hidden])'].flatMap(selector=>{
+    const e=document.querySelector(selector),r=e.getBoundingClientRect();
+    return [r.left,r.top,r.width,r.height,e.scrollTop];
+  })]`);
+  const baseline = new Map();
+  for(const [w,h] of [[390,844],[1024,768],[1440,900]]){
+    await A.size(w,h); await sleep(220);
+    baseline.set(w,await sheetGeometry());
+    await shot('along-before-'+w);
+  }
+  async function stableSheet(w,label) {
+    const before=baseline.get(w),after=await sheetGeometry();
+    check(after.every((x,i)=>Math.abs(x-before[i])<=1),label+' keeps the page, sheet scale and scroll position at '+w,{before,after});
+  }
   // A live update supersedes the first permission check before it returns.
   // Keep the first request pending until the fresh list has chosen a source.
   await A.ev(`const original=window.fetch;
@@ -133,15 +148,49 @@ try {
     await A.size(w,h); await sleep(220);
     check(await A.ev(`return [recNow,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
     await shot('along-'+w);
+    await stableSheet(w,'Meespelen');
+    const end=await A.ev(`const sc=document.getElementById('pages'), top=sc.scrollTop;
+      sc.scrollTop=sc.scrollHeight;
+      const bottom=Math.max(...[...sc.querySelectorAll('.pw:not([hidden]),.pnav')].map(e=>e.getBoundingClientRect().bottom));
+      const limit=recNow.getBoundingClientRect().top;
+      sc.scrollTop=top;
+      return {bottom,limit}`);
+    check(end.bottom<=end.limit+1,'last line and page controls can scroll clear of Meespelen at '+w,end);
     if(w===390){
-      check(await A.ev(`return recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&pages.getBoundingClientRect().bottom<=recNow.getBoundingClientRect().top+1`),'phone leaves the sheet above one row with play, source and Meer');
+      check(await A.ev(`return !recNow.querySelector(".np-move").offsetWidth&&recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&recNow.getBoundingClientRect().bottom<=document.querySelector("nav.rail").getBoundingClientRect().top+1`),'phone keeps one row with play, source and Meer above navigation');
       await tap('#dkMore');
       check(await A.ev(`return dkMore.getAttribute('aria-expanded')==='true'&&dkCount.offsetWidth>0&&dkRate.offsetWidth>0`),'Meer reveals the practice options');
+      await sleep(180);
+      await stableSheet(w,'Meer');
       await shot('along-more-390');
       await tap('#dkMore');
     }else check(await A.ev('return !dkMore.offsetWidth&&dkRate.offsetWidth&&dkCount.offsetWidth'),'practice options directly available at '+w);
   }
   await A.size(1440,900);
+  await sleep(220);
+  const panelRect=()=>A.ev(`const r=recNow.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}`);
+  const original=await panelRect();
+  const grip=await A.ev(`const r=recNow.querySelector('.np-move').getBoundingClientRect();
+    window.originalAudio=plAudio;return {x:r.x+r.width/2,y:r.y+r.height/2}`);
+  for(const [type,dx,dy] of [['mousePressed',0,0],['mouseMoved',-440,-85],['mouseReleased',-440,-85]]){
+    await A.send('Input.dispatchMouseEvent',{type,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,x:grip.x+dx,y:grip.y+dy});
+  }
+  const dragged=await panelRect();
+  check(Math.abs(dragged.left-original.left+440)<2&&Math.abs(dragged.top-original.top+85)<2,'dragging the handle moves only the player',{original,dragged});
+  await stableSheet(1440,'Dragging Meespelen');
+  await shot('along-moved-1440');
+  await A.size(820,680); await sleep(200);
+  const constrained=await panelRect();
+  check(constrained.left>=88&&constrained.top>=0&&constrained.right<=820&&constrained.bottom<=680,'moved player stays reachable after shrinking the window',constrained);
+  await A.size(1440,900); await sleep(220);
+  const moveKey=key=>A.ev(`const b=recNow.querySelector('.np-move');b.focus({preventScroll:true});b.dispatchEvent(new KeyboardEvent('keydown',{key:'${key}',bubbles:true,cancelable:true}))`);
+  await moveKey('ArrowLeft');
+  check(Math.abs((await panelRect()).left-dragged.left+24)<2,'arrow key moves the player without seeking');
+  await moveKey('Home');
+  check(Math.abs((await panelRect()).left-original.left)<2&&await A.ev('return plAudio===originalAudio&&plAudio.currentTime===0'),'Home restores the player without replacing or seeking the audio');
+  await tap('.np-move');
+  check((await panelRect()).left<120,'click switches sides without a drag');
+  await tap('.np-move');
   // The dock stays beside an open inspector instead of hiding (band leader, 17 Dec: one player that never hides).
   await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
   await A.click('#sRecBtn');
@@ -170,6 +219,7 @@ try {
   for(const [w,h] of views){
     await A.size(w,h); await sleep(120);
     check(await A.ev(`const r=recMini.getBoundingClientRect();return recMini.scrollWidth<=recMini.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1`),'mini fits at '+w);
+    await stableSheet(w,'Folding Meespelen');
     await shot('along-mini-'+w);
   }
   await A.size(1440,900);

@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-17-zwevend",
+    "date": "2026-12-17",
+    "title": "Meespelen zonder verschuiven",
+    "items": [
+      "Je blad houdt zijn formaat als je de speler opent of inklapt. Schuif de laatste regels boven de speler door verder te scrollen.",
+      "Op een breed scherm kun je de speler aan het pijltjeskruis verslepen. Klik erop om van kant te wisselen of gebruik de pijltjestoetsen. Met Home zet je de speler terug."
+    ]
+  },
+  {
     "id": "2026-12-17-bronnen",
     "date": "2026-12-17",
     "title": "Van setlijst naar repetitie",
