@@ -3,6 +3,7 @@
 // suggestions. The log itself is a list of frozen snapshots (server side);
 // the pure logic lives in playlog.ts and sethints.ts.
 
+import { fmtSteps } from '../song/chord.ts';
 import { $, esc, api, app, toast, arm, on, inspector, closeInspector, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -122,7 +123,7 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
 
 /** Saved already (or an event, which saves on the first change): every change is stored at once. */
 const live = (d: Draft) => !!d.id || !!d.event;
-const trOf = (r: Row) => [r.transpose ? (r.transpose > 0 ? '+' : '') + r.transpose : '', r.capo !== undefined && r.capo !== null ? (r.capo ? `capo ${r.capo}` : 'geen capo') : ''].filter(Boolean).join(' · ');
+const trOf = (r: Row) => [r.transpose ? fmtSteps(r.transpose) : '', r.capo !== undefined && r.capo !== null ? (r.capo ? `capo ${r.capo}` : 'geen capo') : ''].filter(Boolean).join(' · ');
 const keyOf = (r: { song: number; title: string }) => r.song ? `#${r.song}` : `t:${r.title.trim().toLowerCase()}`;
 
 function drawForm() {
