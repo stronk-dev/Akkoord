@@ -22,7 +22,7 @@ export interface MItem {
 }
 interface Album {
   night: { key: string; day: string; part: string; event: number; aanhang: boolean; aanhang_by?: string; cover?: number; cover_by?: string };
-  items: MItem[]; tray: MItem[]; can_manage: boolean; quota?: { used: number; max?: number; warn?: boolean }; caps: { ffmpeg: boolean; max_file: number };
+  items: MItem[]; tray: MItem[]; can_manage: boolean; quota?: { used: number; max?: number; warn?: boolean }; caps: { ffmpeg: boolean; video?:boolean; max_file: number };
 }
 export interface NightSum { key: string; day: string; part?: string; event?: number; count: number; videos?: number; tray?: number; cover?: string; thumbs?: string[] }
 
@@ -101,12 +101,13 @@ function tile(it: MItem, tray: boolean, key: string) {
 function albumInner(a: Album) {
   const key = a.night.key, n = a.items.length;
   const shareable = a.tray.filter(it => it.state === 'ready' && !it.warn), chosen = shareable.filter(it => !unsel.has(it.id));
-  const q = a.quota;
+  const q = a.quota, photoOnly=a.caps?.video===false;
   return `<header class="malb-h">
       <h3>${icon('camera')} Foto's en video's${n ? ` <span class="small">(${n})</span>` : ''}</h3>
-      ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="Foto's en video's van deze avond kiezen (of sleep ze hierheen). Ze komen eerst in je eigen uploads; alleen jij ziet ze tot je ze deelt.">${icon('upload')} Foto's/video's toevoegen</button>` : ''}
+      ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="${photoOnly?"Foto's":"Foto's en video's"} van deze avond kiezen (of sleep ze hierheen). Ze komen eerst in je eigen uploads; alleen jij ziet ze tot je ze deelt.">${icon('upload')} ${photoOnly?"Foto's toevoegen":"Foto's/video's toevoegen"}</button>` : ''}
       ${a.can_manage ? `<label class="chk small maanh" data-tip="De hele avond ook laten zien aan aanhang (partners, vrienden). Staat er iemand op die geen lid is? Vraag het even."><input type="checkbox" data-m="aanhang" data-night="${esc(key)}"${a.night.aanhang ? ' checked' : ''}> Ook voor aanhang${a.night.aanhang && a.night.aanhang_by ? ` <span class="small">(aangezet door ${esc(a.night.aanhang_by)})</span>` : ''}</label>` : ''}
     </header>
+    ${full() && photoOnly?`<p class="small">${esc(blockedVideo)}</p>`:''}
     ${q?.warn ? `<p class="rnote small">${icon('warn')} De ruimte voor foto's en video's van de band is bijna op: ${fmtBytes(q.used)} van ${fmtBytes(q.max ?? 0)}.</p>` : ''}
     ${a.tray.length ? `<div class="mtray" data-night="${esc(key)}">
       <div class="mtray-h"><b>Mijn uploads, nog niet gedeeld (${a.tray.length})</b><span class="small">Alleen jij ziet ze.</span>
@@ -124,7 +125,8 @@ function albumInner(a: Album) {
 export const nightChip = (key: string) => (nights || void loadNights(), `<span class="mchip" data-night="${esc(key)}">${chipInner(key)}</span>`);
 function chipInner(key: string) {
   const n = nights?.find(x => x.key === key);
-  const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="Foto's/video's toevoegen" data-tip="Foto's/video's toevoegen aan deze avond">${icon('camera')}<b>+</b></button>`;
+  const addLabel=videoAllowed(key)?"Foto's/video's toevoegen":"Foto's toevoegen";
+  const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="${addLabel}" data-tip="${addLabel} aan deze avond">${icon('camera')}<b>+</b></button>`;
   if (!n || !n.count) return add;
   return `<button class="sm mchip-c" data-m="go" data-href="/opnames/sessie/${esc(key)}" data-tip="${n.count} ${n.count === 1 ? 'foto of video' : "foto's en video's"} van deze avond">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
 }
@@ -175,6 +177,11 @@ const LS_PEND = 'akkoord.mup';
 type Pend = { id: number; night: string; name: string; size: number };
 const pend = () => load<Pend[]>(LS_PEND, []);
 const setPend = (p: Pend[]) => store(LS_PEND, p.slice(-200));
+const blockedVideo='Video uploaden staat uit voor deze band. Je kunt wel foto’s toevoegen.';
+const videoAllowed=(key:string)=>{
+  const album=albums.get(key);
+  return !album || album==='loading' || album.caps?.video!==false;
+};
 const ACCEPT = 'image/*,video/*,.heic,.heif,.mov,.mp4';
 
 // ---------- the quick Foto/video during a session ----------
@@ -186,7 +193,8 @@ const SHOT_ACCEPT = 'image/*,video/*';
 /** The quick button for a night ('' for aanhang, who never add). label: show the text (else the icon only). */
 export function shotButton(key: string, label = true, cls = '') {
   if (!full() || !parseNight(key)) return '';
-  return `<button type="button" class="sm mshot${cls ? ' ' + cls : ''}" data-m="shot" data-night="${esc(key)}" aria-label="Foto/video maken voor het album van vanavond" data-tip="Foto of video maken; hij komt in het album van vanavond (eerst alleen voor jou)">${icon('camera')}${label ? ' Foto/video' : ''}</button>`;
+  const kind=videoAllowed(key)?'Foto/video':'Foto';
+  return `<button type="button" class="sm mshot${cls ? ' ' + cls : ''}" data-m="shot" data-night="${esc(key)}" aria-label="${kind} maken voor het album van vanavond" data-tip="${kind} maken voor het album van vanavond. Eerst alleen voor jou.">${icon('camera')}${label ? ' '+kind : ''}</button>`;
 }
 /** Open the camera for a night (a file picker where there is no camera app). */
 export function quickShot(key: string) {
@@ -198,6 +206,7 @@ export function quickShot(key: string) {
     inp.onchange = () => { const i = inp!; if (i.files?.length) addFiles([...i.files], i.dataset.night!, true); i.value = '' };
     document.body.append(inp);
   }
+  inp.accept=videoAllowed(key)?SHOT_ACCEPT:'image/*';
   inp.dataset.night = key;
   inp.multiple = !matchMedia('(pointer:coarse)').matches; // the camera takes one at a time; a picker may take several
   inp.click();
@@ -205,7 +214,7 @@ export function quickShot(key: string) {
 
 /** Open the file picker for a night. */
 export function pickFiles(key: string) {
-  const inp = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: ACCEPT });
+  const inp = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: videoAllowed(key)?ACCEPT:'image/*,.heic,.heif' });
   inp.onchange = () => { if (inp.files?.length) addFiles([...inp.files], key) };
   inp.click();
 }
@@ -267,6 +276,7 @@ async function send(u: Up) {
   const r = await api<any>('POST', '/api/media', body, true);
   if (u.who !== owner()) return;
   if (!r.ok) {
+    if (r.status===403 && r.j?.capability==='video') return fail(u,blockedVideo);
     if (r.status === 413) return fail(u, `Te groot (maximaal ${fmtBytes(r.j?.max ?? 0)}).`);
     if (r.status === 507) return fail(u, r.j?.error === 'quota' ? 'De ruimte voor foto\'s en video\'s van de band is op.' : 'Er is niet genoeg ruimte op de server.');
     return fail(u, 'Toevoegen lukte niet.');
@@ -291,6 +301,8 @@ async function send(u: Up) {
       if (stuck > 3) return fail(u, 'De server neemt het bestand niet aan.');
       u.sent = j.received; wait = 1500; u.err = ''; drawRow(u); continue;
     }
+    if (res?.status===403 && j?.capability==='video')return fail(u,blockedVideo);
+    if (res?.status===413 && j?.max)return fail(u,'Te groot (maximaal '+fmtBytes(j.max)+').');
     if (res?.status === 415) { setPend(pend().filter(p => p.id !== u.id)); return fail(u, MSG415[j?.code] ?? MSG415.type) }
     if (res?.status === 422) return fail(u, 'Dit bestand verschilt van wat er al stond.');
     if (res && [401, 403, 404].includes(res.status)) return fail(u, 'Deze upload bestaat niet meer.');
@@ -308,6 +320,8 @@ async function send(u: Up) {
       if (done.kind === 'video' && done.state === 'ready' && !done.poster) await sendPoster(done.id, f);
       u.state = 'done'; changed(u.key); return;
     }
+    if (c.status===403 && c.j?.capability==='video')return fail(u,blockedVideo);
+    if (c.status===413 && c.j?.max)return fail(u,'Te groot (maximaal '+fmtBytes(c.j.max)+').');
     if (c.status === 415) return fail(u, MSG415[c.j?.code] ?? MSG415.unreadable);
     if (c.status === 404 || c.status === 403) return fail(u, 'Deze upload bestaat niet meer.');
     u.err = 'Afronden lukte nog niet, ik probeer het zo opnieuw…'; drawRow(u);

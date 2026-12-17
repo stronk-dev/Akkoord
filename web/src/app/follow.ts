@@ -150,6 +150,7 @@ function stopAll() {
   if (dock) { $('dkMedia').replaceChildren(); note('') }
 }
 
+let automaticReason:'plan'|'server'|undefined;
 let mappings:Alignment[]=[], mappingPath='', mappingEpoch=0, mapChange=0;
 let activeMap:Alignment|undefined, passes:Block[]=[], sourceLength=0, inherited=false;
 let requestedTake='', manualSelection=false, mappedRev:number|undefined;
@@ -172,8 +173,9 @@ function originalKey(){
 async function refreshMappings(){
   const epoch=++mappingEpoch;
   if(!mappingPath||!app.me||!full())return;
-  const r=await api<{items:Alignment[]}>('GET',mappingPath,undefined,true);
+  const r=await api<{items:Alignment[];automatic?:boolean;reason?:'plan'|'server'}>('GET',mappingPath,undefined,true);
   if(epoch!==mappingEpoch||!dock)return;
+  automaticReason=r.ok && r.j.automatic===false?r.j.reason:undefined;
   mappings=r.ok?r.j.items??[]:[];
   mapChange++;
   tick();
@@ -224,7 +226,7 @@ function alignSource(copy=false,fromSing?:Block[]){
   const take=activeTake,recording=take?.recording??tracks.find(t=>t.id===mediaId)?.tracks[0].id;
   const line=take?takeLine(take):null;
   const valid=()=>!!dock&&session===gen&&sourceBody===body&&current.source===activeMap?.source&&!!activeMap?.writable;
-  editTiming({current,path:mappingPath,title:song.title+' · '+sourceName(),song,duration:sourceLength,
+  editTiming({current,automaticReason,path:mappingPath,title:song.title+' · '+sourceName(),song,duration:sourceLength,
     available:copies(),initial:fromSing??passes,changed:!!fromSing,copy,recording,toRaw:t=>line?toR(line,t):t,
     time:now,playing,toggle:P.toggle,seek,saved:saveTiming,valid});
 }

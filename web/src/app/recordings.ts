@@ -146,7 +146,7 @@ const ups = new Map<number, Up>();
 const analyses = new Map<number, An>();
 const regionsOf = new Map<number, Region[]>();
 let lastAn: { id: number; a: Analysis; real: number } | null = null; // the last analysis, to propose again at once
-let caps = { ffmpeg: false };
+let caps = { ffmpeg: false, max_file: 0 };
 let members: Member[] = [];
 let helpersOpen = false, moreOpen = false;
 const hist = new History();
@@ -836,6 +836,7 @@ function formHtml() {
     <div id="recRecoveries">${recoveryList()}</div>
     ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}" multiple><span>${icon('upload')} ${pick}</span></label>
+    ${caps.max_file?`<span class="small">Maximaal ${fmtBytes(caps.max_file)} per bestand.</span>`:''}
     <b class="small">Wat is het?</b>
     ${kindPicker(k)}
     ${!k ? '<p class="small rnote">Kies wat je uploadt: een opname van een avond, of een losse opname bij een liedje.</p>' : k === 'session' ? session : looseHtml}
