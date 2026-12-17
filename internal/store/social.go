@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// Social events and open jams (docs/DESIGN.md §7.0.2, docs/social/02 §2.1
-// and §2.6). A planner event gets a scene side: who may see it beyond the
+// Social events and open jams (docs/DESIGN.md §7.0.2).
+// A planner event gets a scene side: who may see it beyond the
 // band, an event page with RSVPs, and for an open jam signups per
 // instrument, a voted song pool and suggested line-ups. The rules that decide
 // who sees what are pure functions below (social_test.go).

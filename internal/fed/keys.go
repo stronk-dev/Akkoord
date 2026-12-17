@@ -37,7 +37,7 @@ func KeyID(pub ed25519.PublicKey) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])[:16]
 }
 
-// Succession says "new replaces old", signed by old (docs/federation/02 §2.1).
+// Succession says "new replaces old", signed by old (docs/FEDERATION.md).
 type Succession struct {
 	T      string `json:"t"` // "akkoord.key-succession"
 	V      int    `json:"v"`

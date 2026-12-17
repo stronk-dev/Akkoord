@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The trust layer (docs/social/04, DESIGN §10.5): person blocks, contact
+// The trust layer (DESIGN §10.5): person blocks, contact
 // requests, probation, the "jonger dan 16" mark, reports with a moderation
 // queue and log, and the invite chain. The rules that combine these live in
 // server/trust.go (mayReach); this file stores them. Account ids never leave

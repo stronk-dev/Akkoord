@@ -1,4 +1,4 @@
--- Pleinen (docs/SOCIAL.md §6, docs/social/01 §2.1, 04 §2–5): signed-in
+-- Pleinen (docs/SOCIAL.md §6): signed-in
 -- channels for the scene, by region, genre, instrument or topic. Admins seed
 -- them in /beheer; a band (a lid) proposes one and an admin approves it.
 --

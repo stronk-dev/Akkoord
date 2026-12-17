@@ -1,4 +1,4 @@
-// Browser test of Gespeeld from the recording (AUDIT "Planner gig/jam (16 Dec)"):
+// Browser test of Gespeeld from the recording (Planner gig/jam, 16 Dec):
 // a gig in the planner with a recording tagged with three band songs and one
 // unlinked segment "Superstition". The event's Gespeeld shows those four by
 // itself, in recorded order, with the takes to play; a hand edit (one song

@@ -27,7 +27,7 @@ try {
   const health = await (await fetch(BASE + '/healthz')).text();
   check(!!version && health === `ok ${version}\n`, '/healthz and /api/status carry the version', [health, version]);
 
-  // ---- Ik in the rail; the avatar menu is short (AUDIT "Ik in the rail", 16 Dec) ----
+  // ---- Ik in the rail; the avatar menu is short (Ik in the rail, 16 Dec) ----
   await A.size(1440, 900);
   await A.go('/liedjes');
   if (await A.until(`return !!document.querySelector('[data-seen]')`, 2000)) { await A.click('[data-seen]'); await sleep(300) } // the admin grant's security notice

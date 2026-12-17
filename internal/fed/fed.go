@@ -11,7 +11,7 @@ import (
 
 // Protocol versioning: the protocol this binary speaks and the oldest one
 // it still talks to. A breaking change bumps ProtocolVersion; both versions
-// are served for 6 months (docs/federation/02 §5) before MinPeerProtocol moves.
+// are served for 6 months (docs/FEDERATION.md) before MinPeerProtocol moves.
 const (
 	ProtocolVersion = 0
 	MinPeerProtocol = 0

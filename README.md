@@ -242,14 +242,13 @@ compose.yaml has HTTPS with Caddy and database backups with Litestream ready to 
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Why the rules are what they are |
 | [docs/UX.md](docs/UX.md) | The app shell and navigation |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | The work queue |
-| [docs/AUDIT.md](docs/AUDIT.md) | Every request and decision, with the test that proves it |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Changes for developers and admins |
 | [docs/BANDS.md](docs/BANDS.md) | One person in several bands |
 | [docs/PRACTICE.md](docs/PRACTICE.md) | Practice, collections and grips |
 | [docs/ANCHORING.md](docs/ANCHORING.md) | How chords stay on their syllables |
 | [docs/IMPORT.md](docs/IMPORT.md) | Song import |
 | [docs/TAKES.md](docs/TAKES.md), [docs/TRACKS.md](docs/TRACKS.md), [docs/SESSION_PHOTOS.md](docs/SESSION_PHOTOS.md) | Recordings, takes, tracks, photos and videos |
-| [docs/SCALE.md](docs/SCALE.md), [docs/SOCIAL.md](docs/SOCIAL.md), [docs/META.md](docs/META.md), [docs/IDEAS.md](docs/IDEAS.md) | Research and ideas: scale, the social hub, the project around the app |
+| [docs/SCALE.md](docs/SCALE.md), [docs/SOCIAL.md](docs/SOCIAL.md), [docs/META.md](docs/META.md) | Scale, the social hub, the project around the app |
 | [test/e2e/README.md](test/e2e/README.md) | The browser tests |
 
 ## Contributing

@@ -36,7 +36,7 @@ const CHOICES: [Choice, string, string][] = [
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const msDay = (ms: number) => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
-/** The prompts a band agreement covers (docs/social/06 §4.1). */
+/** The prompts a band agreement covers (docs/SOCIAL.md). */
 export const AGREEMENT_TEMPLATE = `Naam
 - Wie mag de bandnaam gebruiken als iemand stopt of als de band stopt?
 
