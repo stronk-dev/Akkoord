@@ -95,3 +95,22 @@ test('a short sheet keeps the original unwrapped print layout', () => {
   const sections = [verse(4)];
   assert.deepEqual(paperFit(sections, a4(), PRINT), fit(sections, a4(), PRINT));
 });
+
+test('Scherm shares the opening column with two of four cycles even when the verse fits alone', () => {
+  const song = parseSong('[Intro]\nC F G\n[Couplet @0:12]\n' +
+    Array.from({length: 4}, (_, i) => 'C' + ' '.repeat(2 + i) + 'G\nDe trein gaat naar huis\nF   C\nDe klok staat stil\n').join('') +
+    '[Refrein]\n' + 'G   F\nZing nog eens mee\n'.repeat(3) + '[Solo]\n' + 'F G C\n'.repeat(7));
+  const f = stageFit(song.sections, wide, opts, false);
+  assert.deepEqual([f.pages, f.columns, f.font], [1, 3, 30]);
+  const parts = f.blocks.filter(b => b.seq === 1);
+  assert.deepEqual(parts.map(b => b.section.lines.length), [4, 4]);
+  assert.deepEqual(parts.map(b => b.at), [12, undefined]);
+  assert.deepEqual(parts.flatMap(b => b.keys!), lineKeys(song.sections[1].lines));
+  assert.deepEqual(f.placed.slice(0, 3).map(p => p.col), [0, 0, 1]);
+  assert.deepEqual(parts.flatMap(b => b.section.lines), song.sections[1].lines);
+  assert.equal(stageFit(song.sections, wide, opts, true).blocks.length, 4);
+  // A different second half gives no authority to split.
+  const changed = structuredClone(song.sections);
+  changed[1].lines[6] = {kind: 'pair', chords: 'G7 C', lyric: 'De trein gaat naar huis'};
+  assert.equal(stageFit(changed, wide, opts, false).blocks.filter(b => b.seq === 1).length, 1);
+});
