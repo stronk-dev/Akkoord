@@ -604,17 +604,6 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if max := s.st.MediaQuota(ctx, v.ws, s.mediaQuota); max > 0 {
-		if used, err := s.st.BandMediaBytes(ctx, v.ws); err == nil && used+q.Size > max {
-			writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "used": used, "max": max})
-			return
-		}
-	}
-	// The plan's storage limit counts recordings and media together (admin.go).
-	if quota, over := s.st.StorageRefused(ctx, v.ws, q.Size); over {
-		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "used": s.st.BandStorage(ctx, v.ws), "max": quota, "plan": true})
-		return
-	}
 	s.purgeAbandonedMedia(ctx)
 	if err := s.media.Ensure(); err != nil {
 		serverErr(w, err)
@@ -629,8 +618,16 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 	if !plausibleTime(q.TakenAt) || (src != "exif" && src != "meta" && src != "file") {
 		q.TakenAt, src = time.Now().UnixMilli(), "upload"
 	}
-	it, err := s.st.CreateMedia(ctx, store.Media{Workspace: v.ws, Night: n, Uploader: m.ID, Name: cleanName(q.Name, 200), Size: q.Size,
-		ClientKey: q.ClientKey, TakenAt: q.TakenAt, TakenSrc: src})
+	var it store.Media
+	err := s.reserveUpload(w, r, q.Size, true, func() error {
+		var err error
+		it, err = s.st.CreateMedia(ctx, store.Media{Workspace: v.ws, Night: n, Uploader: m.ID, Name: cleanName(q.Name, 200), Size: q.Size,
+			ClientKey: q.ClientKey, TakenAt: q.TakenAt, TakenSrc: src})
+		return err
+	})
+	if errors.Is(err, errPlanLimit) {
+		return
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

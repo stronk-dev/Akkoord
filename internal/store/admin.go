@@ -632,14 +632,24 @@ func (s *Store) MediaQuota(ctx context.Context, ws, def int64) int64 {
 	return def
 }
 
-// StorageRefused: would adding size bytes go over the band's plan?
-func (s *Store) StorageRefused(ctx context.Context, ws, size int64) (quota int64, refused bool) {
-	l, err := s.BandLimits(ctx, ws)
-	if err != nil || l.Plan.StorageMB <= 0 {
-		return 0, false
-	}
-	quota = l.Plan.StorageMB << 20
-	return quota, s.BandStorage(ctx, ws)+size > quota
+// UploadQuota compares both limits and reservations in one read. A failed
+// read is an error, never an exemption from the plan.
+type UploadQuota struct {
+	Used, Limit, MediaUsed, MediaLimit int64
+}
+
+func (s *Store) UploadQuota(ctx context.Context, ws, mediaLimit int64) (UploadQuota, error) {
+	var q UploadQuota
+	err := s.DB.QueryRowContext(ctx, `SELECT p.storage_mb*1048576,p.media_mb*1048576,
+ CASE WHEN p.storage_mb>0 THEN
+ coalesce((SELECT sum(size) FROM recordings WHERE workspace_id=w.id),0)+
+ coalesce((SELECT sum(bytes) FROM recording_parts WHERE workspace_id=w.id),0) ELSE 0 END,
+ CASE WHEN p.storage_mb>0 OR p.media_mb>0 OR ?2>0 THEN
+ coalesce((SELECT sum(max(bytes,size)) FROM media WHERE workspace_id=w.id),0) ELSE 0 END
+ FROM workspaces w JOIN plans p ON p.key=w.plan WHERE w.id=?1`, ws, mediaLimit).Scan(&q.Limit, &q.MediaLimit, &q.Used, &q.MediaUsed)
+	q.Used += q.MediaUsed
+	q.MediaLimit = Ceiling(q.MediaLimit, mediaLimit)
+	return q, err
 }
 
 // AdminBand is a band as /beheer lists it.
