@@ -13,6 +13,7 @@ import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
+import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
@@ -47,7 +48,7 @@ const PAUSES: [string, string, string][] = [
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
 const ACTION: Record<string, string> = {
-  job_retry: 'verwerking opnieuw gestart',
+  job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
@@ -60,6 +61,7 @@ const ACTION: Record<string, string> = {
 
 const CSS = `
 ${stemLoadCSS}
+${partPolicyCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 .admwrap{max-width:1024px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
 .admwrap h2,.admwrap h3{margin:0;display:flex;align-items:center;gap:8px;line-height:1.3}
@@ -290,10 +292,14 @@ function drawTab() {
     case 'beleid': return drawPolicies(body);
     case 'server': {
       // The broadcast and Over deze server (about.ts), then the server's health (data rights).
-      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admJobs"></section><div id="admHealthBox"></div>';
+      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admPartPolicy"></section><section class="admcard" id="admJobs"></section><div id="admHealthBox"></div>';
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
-      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage'))]);
+      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage')),
+        drawPartPolicy($('admPartPolicy'), adm, size, () => {
+          void drawJobs($('admJobs'));
+          body.querySelector<HTMLButtonElement>('#admStems button')?.click();
+        })]);
     }
     case 'logboek': return drawLog(body);
   }

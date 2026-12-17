@@ -1,15 +1,15 @@
 // Partijen live with the recording player, not a particular view. The three
 // controls share one status and one dialog. Nothing is shown without a worker
 // (previously completed parts still play).
-import { api, app, bp, esc, full, on, owner, settings, toast } from './core.ts';
+import { api, app, bp, esc, full, modal, on, owner, settings, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import * as P from './recplayer.ts';
 import { PARTS, PRESETS, singleFile, withoutMe, type PartPreset } from '../music/parts.ts';
 
 interface Status {
-  state: 'queued' | 'running' | 'ready' | 'failed';
-  progress: number; available: boolean; retry: boolean; model?: string; bytes?: number; gen?: number;
+  state: 'deferred' | 'queued' | 'running' | 'ready' | 'failed';
+  progress: number; available: boolean; retry: boolean; request?: boolean; model?: string; bytes?: number; gen?: number;
 }
 const states = new Map<number, Status>();
 const pending = new Map<number, symbol>();
@@ -36,6 +36,8 @@ function control(id: number, status?: Status) {
       data-tip="Partijen klaar · gemaakt op de server">${icon('sliders')} ${k === 'all' ? 'Partijen' : PRESETS[k]}</button>`;
   }
   if (!available) return '';
+  if (state === 'deferred') return status.request
+    ? `<button type="button" class="sm" data-parts-request aria-haspopup="dialog">${icon('sliders')} Partijen maken</button>` : '';
   if (state === 'failed') return retry ? 'Partijen maken lukte niet. <button type="button" class="sm" data-parts-retry>Opnieuw</button>' : '';
   return state === 'running' ? `Partijen worden gemaakt… ${Math.floor(100 * progress)}%` : 'Partijen in de wachtrij';
 }
@@ -180,15 +182,23 @@ function draw(box: HTMLDialogElement) {
 export function initParts(ensure: (id: number) => boolean) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   document.addEventListener('click', async e => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-parts-open],[data-parts-retry]');
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-parts-open],[data-parts-retry],[data-parts-request]');
     const slot = b?.closest<HTMLElement>('[data-parts-id]');
     if (!allowed() || !slot || !b) return;
     const id = Number(slot.dataset.partsId);
-    if (b.hasAttribute('data-parts-retry')) {
+    const request = b.hasAttribute('data-parts-request');
+    if (request || b.hasAttribute('data-parts-retry')) {
+      const who = owner();
+      if (request) {
+        if (!await modal({ title: 'Partijen maken?', icon: 'sliders', ok: 'Partijen maken',
+          note: 'Akkoord verwerkt de hele opname, ook als je één hoofdstuk afspeelt. Je kunt ondertussen doorluisteren.' })) return;
+        if (who !== owner() || !allowed() || !states.get(id)?.request || !slots(id).length) return;
+      }
       b.disabled = true;
       const r = await api('POST', path(id));
       b.disabled = false;
-      if (!r.ok) toast('Opnieuw proberen lukte niet.');
+      if (who !== owner()) return;
+      if (!r.ok) toast(request ? 'Partijen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.');
       void refresh(id);
     } else if (P.playing()?.id === id || (slot.id === 'rParts' && ensure(id))) open(id, slot.id);
   });
@@ -202,8 +212,12 @@ export function initParts(ensure: (id: number) => boolean) {
   });
   P.onPlayer(e => { if (e === 'state') update() });
   function recheck() {
+    // A policy change can affect hidden recordings too. Let them fetch
+    // fresh controls when opened, without fetching the entire library.
     const ids = new Set(Array.from(slots(), el => Number(el.dataset.partsId)));
     if (P.playing()) ids.add(P.playing()!.id);
+    for (const [id, s] of states) if (s.state !== 'ready' && !ids.has(id)) states.delete(id);
+    pending.clear();
     for (const id of ids) if (id > 0) void refresh(id);
   }
   onLiveOpen(recheck);
@@ -222,6 +236,7 @@ export function initParts(ensure: (id: number) => boolean) {
       } else void refresh(id);
     }
     if (e.type === 'changed') {
+      if (e.path === '/api/recordings/parts-policy') return recheck();
       const m = /^\/api\/recordings\/(\d+)(?:\/(?:share|helpers|parts|complete))?$/.exec(e.path ?? '');
       if (m) {
         const id = Number(m[1]);
