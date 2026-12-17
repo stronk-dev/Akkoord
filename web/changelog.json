@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-17-opmerkingen",
+    "date": "2026-12-17",
+    "title": "Opmerkingen bij opnames",
+    "items": [
+      "Het filter \"Alleen op tijd\" geldt per opname. Je ziet het alleen als een opname zowel opmerkingen op tijd als algemene opmerkingen heeft, en bij een volgende opname staat het weer uit."
+    ]
+  },
+  {
     "id": "2026-12-17-zwevend",
     "date": "2026-12-17",
     "title": "Meespelen zonder verschuiven",
