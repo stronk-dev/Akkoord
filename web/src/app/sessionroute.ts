@@ -29,6 +29,8 @@ export function destination(path:string, search:string): Destination | undefined
   if (view==='grepen') return {view,id:number('collectie')};
   if ((m=/^opnames\/(sessie|album)\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)$/.exec(view))) {
     if (m[1]==='album') return {view:'album',night:m[2]};
+    const event=Number(m[2].split('_')[2]);
+    if (event && ['agenda','plan','notities'].includes(q.get('deel')||'')) return {view:'repetitie',id:event};
     if (!number('rec')) return {view:'night',night:m[2]};
     return recording(number('rec')!, q);
   }

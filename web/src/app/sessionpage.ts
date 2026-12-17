@@ -1,0 +1,108 @@
+// A section URL is a read destination. It never submits an edit or starts media.
+import { $, api, app, esc, full, owner, tier } from './core.ts';
+import { eventPath } from './destinations.ts';
+import { nightKey, parseNight } from './mediapure.ts';
+import { icon } from './icons.ts';
+import { discuss } from './overleg.ts';
+import { showRehearsal, rehearsalPanel } from './repetitie.ts';
+import { roleSummary } from './songroles.ts';
+import { markPlayed, type EventLike, onPlayed } from './played.ts';
+import { costsSlot, fillCosts } from './wbw.ts';
+import { makeAppointment } from './sessies.ts';
+import type { Played } from './playlog.ts';
+
+export interface Appointment extends EventLike {
+  part:string; start:string; state:string; note?:string; setlist_name?:string;
+}
+export function sectionOf(){
+  const part = new URLSearchParams(location.search).get('deel');
+  return part && ['plan','agenda','notities','kosten','gespeeld','opnames'].includes(part) ? part : '';
+}
+export async function appointment(id:number) {
+  if(!id || !app.me || !full()) return;
+  const r = await api<Appointment>('GET','/api/planner/events/'+id,undefined,true);
+  if(r.ok) return r.j;
+  if(!r.status || !navigator.onLine || r.status===503){
+    // The offline text library stores upcoming agendas and their event.
+    const a=await api<{event:Appointment}>('GET','/api/agenda/'+id,undefined,true);
+    if(a.ok)return a.j.event;
+  }
+}
+export async function eventSession(id:number){
+  const ev=await appointment(id);
+  if(!ev)return;
+  return {key:nightKey(ev.day,ev.part,ev.id),section:sectionOf() || (ev.kind==='repetitie'?'agenda':'plan'),ev};
+}
+export function sessionHref(key:string,section:string) {
+  return '/opnames/sessie/'+key+'?deel='+section;
+}
+export async function resolveNight(key:string){
+  const night=parseNight(key);
+  if(!night || night.event || !app.me) return key;
+  const r=await api<{key:string}>('GET','/api/sessions/resolve?key='+encodeURIComponent(key),undefined,true);
+  return r.ok && parseNight(r.j.key) ? r.j.key : key;
+}
+
+async function playedSummary(){
+  const el=document.querySelector<HTMLElement>('#rnPlayed');
+  if(!el)return;
+  const who=owner(), id=el.dataset.event;
+  const r=await api<Played[]>('GET','/api/played?event='+id,undefined,true);
+  if(!el.isConnected||owner()!==who)return;
+  const rows=r.ok?r.j[0]?.items:undefined;
+  el.innerHTML=!r.ok?'Logboek niet bereikbaar.':!rows?'Nog niet vastgelegd.':!rows.length?'Geen liedjes gespeeld.':
+    `<ol>${rows.map(i=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}</li>`).join('')}</ol>`;
+}
+export function initSessionPage(){
+  onPlayed(()=>{ if($('vRec').classList.contains('active')) void playedSummary() });
+}
+
+// Keep editors mounted through playback ticks, live library updates and resizing.
+export function mountSession(box:HTMLElement,key:string,section:string,ev?:Appointment) {
+  const panel=rehearsalPanel();
+  const identity=JSON.stringify([owner(),key,section,ev]);
+  if(box.dataset.identity===identity) return;
+  box.dataset.identity=identity;
+  panel.classList.remove('active');
+  box.replaceChildren();
+  if(!key||!app.me||!full())return;
+  const night=parseNight(key);
+  if(!night)return;
+  const back=`<a class="small" href="/sessies">${icon('back')} Sessies</a>`;
+  if(!night.event){
+    box.innerHTML=`<div class="sessionLinks">${back}${tier()==='lid'?' <button class="sm" data-link-night>Afspraak maken</button>':''}</div>`;
+    box.querySelector<HTMLButtonElement>('[data-link-night]')?.addEventListener('click',()=>makeAppointment(key));
+    return;
+  }
+  const plan=!['kosten','gespeeld','opnames',''].includes(section);
+  const wrap=section==='kosten'||section==='gespeeld';
+  const tab=(part:string,label:string,selected:boolean)=>`<a class="btn sm" href="${sessionHref(key,part)}"${selected?' aria-current="page"':''}>${label}</a>`;
+  box.innerHTML=`<div class="sessionLinks">${back}<div role="group" aria-label="Onderdelen van de sessie">
+    ${tab('plan',ev?.kind==='repetitie'?'Repetitie':'Afspraak',plan)}
+    ${tab('opnames','Opnames',!plan&&!wrap)}
+    ${tab('gespeeld','Afronden',wrap)}</div></div>`;
+  if(!ev||(!plan&&!wrap))return;
+  const upload=`<a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}">${icon('upload')} Opname toevoegen</a>`;
+  const set=ev.setlist?`<a href="/setlijsten/${ev.setlist}?event=${ev.id}">${esc(ev.setlist_name||'Setlijst')}</a>`:'';
+  const info=`<div class="sessionInfo"><div>${[ev.start,ev.place,ev.state==='bevestigd'?'':ev.state].filter(Boolean).map(esc).concat(set||[]).join(' · ')}</div>
+    <a class="small" href="${eventPath(ev.day,ev.id)}">${icon('calendar')} In Planner</a></div>`;
+  box.insertAdjacentHTML('beforeend',info);
+  if(plan){
+    box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}<button class="sm" data-discuss>${icon('chat')} Overleg</button>
+      ${ev.setlist?`<a class="btn sm" href="/oefenen?bron=setlist:${ev.setlist}">Setlijst oefenen</a>`:''}</div>
+      ${ev.note?`<p class="small plnote">${esc(ev.note)}</p>`:''}`);
+    box.querySelector('[data-discuss]')!.addEventListener('click',()=>void discuss('event',ev.id,(ev.kind==='repetitie'?'Repetitie':'Optreden')+' · '+ev.day));
+    if(ev.kind==='repetitie'){
+      box.append(panel); panel.classList.add('active');
+      void showRehearsal(ev.id);
+    }else if(ev.setlist){
+      const roles=document.createElement('div');box.append(roles);roleSummary(roles,ev.setlist,ev.id);
+    }
+    return;
+  }
+  const played=`<section class="rnLog"><div class="sessionInfo"><h3>Gespeeld</h3><button class="sm" data-a="played" data-id="${ev.id}">${icon('pencil')} Gespeeld bijwerken</button></div><div class="small" id="rnPlayed" data-event="${ev.id}">Laden…</div></section>`;
+  const costs=ev.state==='geschrapt'?'':costsSlot(ev.id,'h3');
+  box.insertAdjacentHTML('beforeend',section==='kosten'?costs+played:played+costs);
+  box.querySelector('[data-a=played]')!.addEventListener('click',()=>void markPlayed({event:ev}));
+  fillCosts(box);void playedSummary();
+}

@@ -340,8 +340,8 @@ export async function playedInto(el: HTMLElement, id: number) {
   el.innerHTML = `<h3>Gespeeld</h3>` + (total ? `
     <p class="pfcount"><b>${total}× gespeeld</b> <span class="small">${[h.gigs ? `${h.gigs}× live` : '', h.rehearsals ? `${h.rehearsals}× op repetitie` : ''].filter(Boolean).join(', ')}</span></p>
     <p class="small">Laatst: ${esc([fmtDay(h.last!.day), h.last!.place].filter(Boolean).join(', '))}${h.lastGig && h.lastGig !== h.last ? ` · laatste optreden ${esc(fmtDay(h.lastGig.day))}` : ''}</p>
-    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li><span>${esc(fmtDay(o.day))}</span> <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul></details>`
-    : '<p class="small">Nog niet gespeeld. Markeer een setlijst als gespeeld (Setlijsten of Planner).</p>') +
+    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="/repetitie/${o.event}?deel=gespeeld">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul></details>`
+    : '<p class="small">Nog niet gespeeld. Leg de nummers vast via Sessies of Setlijsten.</p>') +
     `<p><button class="sm" data-stats>Statistiek van de band</button></p>`;
   el.querySelector<HTMLElement>('[data-stats]')!.onclick = e => { e.stopPropagation(); closeInspector(); goStats() };
 }

@@ -32,13 +32,15 @@ import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 import { showToday, startToday } from './today.ts';
-type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over';
-const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie: 'vReh', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
+type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over';
+const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
 import { showAfscheid } from './lineup.ts';
-import { initRehearsal, showRehearsal } from './repetitie.ts';
+import { initRehearsal } from './repetitie.ts';
+import { initSessies, showSessies } from './sessies.ts';
+import { eventSession, initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { initOverleg } from './overleg.ts';
 import { showSceneView, scenePath } from './sceneview.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
@@ -61,6 +63,7 @@ async function route(following?:()=>boolean) {
   const moved = scenePath(here());
   if (moved) history.replaceState(null, '', moved + location.search + location.hash);
   const p = here();
+  let resolvedEvent: Appointment | undefined;
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
   if (/^\/vandaag\/?$/.test(p)) v = 'vandaag';
   else if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
@@ -71,6 +74,7 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/opnames\/sessie\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)(\/bewerken)?\/?$/.exec(p))) { v = 'opnames'; id = null; night = m[1]; edit = !!m[2] }
   else if ((m = /^\/opnames\/album\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; album = m[1] }
+  else if (/^\/sessies\/?$/.test(p)) v = 'sessies';
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|instellingen|pot))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
@@ -91,6 +95,18 @@ async function route(following?:()=>boolean) {
       const keep = v === 'agenda' && new URLSearchParams(location.search).has('event');
       history.replaceState(null, '', '/' + v + (keep ? location.search : '')); id = null; batch = 0; edit = false }
   }
+  if (v === 'repetitie' && !gated()) {
+    const current=location.href;
+    const dest=await eventSession(id!);
+    if (location.href!==current || (following&&!following())) return;
+    if(dest){
+      v='opnames'; night=dest.key; id=null; resolvedEvent=dest.ev;
+      history.replaceState(history.state,'','/opnames/sessie/'+night+'?deel='+dest.section);
+    }else{
+      toast('Deze afspraak is niet beschikbaar.');
+      v='planner'; id=null; history.replaceState(history.state,'','/planner');
+    }
+  }
   if (landing()) { // signed out at /: the landing page, not the app
     for (const el of [...Object.values(VIEWS), 'vSkel']) $(el).classList.remove('active');
     closeInspector(); leaveEditor(false);
@@ -101,12 +117,13 @@ async function route(following?:()=>boolean) {
   const skel = gated();
   if (v !== 'liedjes' && $('vSongs').matches('.active.has-song')) leaveSheet();
   if (!skel && !$(VIEWS[v]).classList.contains('active')) enteringView();
-  for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', !skel && k === v);
+  for (const el of new Set(Object.values(VIEWS))) $(el).classList.toggle('active', !skel && el === VIEWS[v]);
+  const selected = night && sectionOf() ? 'sessies' : v;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
-    if (a.classList.toggle('on', a.dataset.nav === (v === 'repetitie' ? 'planner' : v))) a.setAttribute('aria-current', 'page');
+    if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('railMore').classList.toggle('on', ['vandaag','oefenen','overleg','scene','grepen','band','ik'].includes(v));
+  $('railMore').classList.toggle('on', ['vandaag','sessies','oefenen','overleg','scene','grepen','band','ik'].includes(selected));
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
@@ -116,8 +133,8 @@ async function route(following?:()=>boolean) {
   if (v === 'planner') await showPlanner(month, following);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
-  if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following);
-  if (v === 'repetitie') await showRehearsal(id!);
+  if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
+  if (v === 'sessies') await showSessies();
   if (v === 'grepen') { showGrepen(!!following); document.title = 'Grepen · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
@@ -323,6 +340,8 @@ initRecordings();
 initPreviews();
 initMedia();
 initRehearsal();
+initSessies();
+initSessionPage();
 initOverleg();
 initTalk();
 initSearch();
@@ -359,7 +378,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|oefenen|opnames|planner|repetitie|overleg|scene|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|oefenen|opnames|sessies|planner|repetitie|overleg|scene|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
@@ -379,7 +398,7 @@ addEventListener('popstate', async e => {
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda' && (a.dataset.nav !== 'vandaag' || !!app.me));
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda' && (a.dataset.nav !== 'sessies' || ['lid','invaller'].includes(document.body.dataset.tier??'')) && (a.dataset.nav !== 'vandaag' || !!app.me));
   const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
   // The band's work first; Ik (yours) apart at the bottom, as in the rail.
   menu(b, links.flatMap((a): CtxItem[] => [...(['overleg','band','ik'].includes(a.dataset.nav!) ? ['-' as const] : []), {
