@@ -72,7 +72,7 @@ export function initLeadBar() {
 body:has(#stage:not([hidden])) #leadBar{top:auto;bottom:calc(var(--safe-end) + 12px)}
 #leadBar{padding-block:3px}#leadBar button{min-height:30px}
 @media (max-width:900px){#leadBar{top:auto;bottom:calc(var(--safe-end) + 12px)}}
-@media (max-width:700px){#leadBar{bottom:calc(70px + var(--safe-end))}body.has-recmini #leadBar{bottom:calc(140px + var(--safe-end))}body:has(#dock:not([hidden])) #leadBar{display:none}}
+@media (max-width:700px){#leadBar{bottom:calc(70px + var(--safe-end))}body.has-recmini #leadBar{bottom:calc(140px + var(--safe-end))}body:has(#recNow.np-along:not([hidden],.np-folded)) #leadBar{display:none}}
 @media print{#leadBar{display:none!important}}`;
   document.head.append(css);
   onLive(e => { if (e.type === 'stage') take(e.data as Lead) });
