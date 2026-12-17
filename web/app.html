@@ -921,53 +921,71 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 /* ---- play-along dock (follow.ts) ---- */
 #sLinks .lnk+.lnk{margin-left:4px}.linkpop{width:min(420px,calc(100vw - 12px));max-width:none}.linkpop input{flex:1;min-width:0}.linkpop .row a{text-decoration:none}
 #sLinks .lnk{min-height:26px;padding:0 8px;font-size:12.5px;vertical-align:middle}#sLinks .lnk .ic{width:15px;height:15px}
-#dock{position:fixed;left:var(--safe-center);transform:translateX(-50%);bottom:calc(12px + var(--safe-end));z-index:53;width:min(820px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 80px);overflow:hidden auto;overscroll-behavior:contain;grid-auto-rows:max-content;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:8px 10px;display:grid;gap:6px;font-size:13.5px}
-body:has(#stage:not([hidden])) #dock{top:calc(8px + var(--safe-y));bottom:auto}
-body:has(#recEd:not([hidden]),#scatView) :is(#dock,#recMini,#inkBar){display:none}body:has(#insp:not([hidden])) #inkBar{display:none}
-/* Players stay while the inspector is open: beside it on a wide screen, over the bottom of its sheet on a phone (with room to scroll past them). */
-@media(min-width:701px){body:has(#insp:not([hidden]):not(.dock)) #recMini{right:calc(var(--safe-r) + min(var(--iw,400px),var(--safe-w) - 300px) + 12px);width:min(460px,calc(var(--safe-w) - min(var(--iw,400px),var(--safe-w) - 300px) - 112px))}
-body:has(#insp:not([hidden]):not(.dock)) #dock{left:calc(var(--safe-l) + 88px + (var(--safe-w) - 88px - min(var(--iw,400px),var(--safe-w) - 300px)) / 2);width:min(820px,calc(var(--safe-w) - 88px - min(var(--iw,400px),var(--safe-w) - 300px) - 16px))}}
-body:is(.has-recmini,:has(#dock:not([hidden]))) #inspB{padding-bottom:160px}
+body:has(#recEd:not([hidden]),#scatView) :is(#recNow,#recMini,#inkBar){display:none}body:has(#insp:not([hidden])) #inkBar{display:none}
+@media(min-width:701px){body:has(#insp:not([hidden]):not(.dock)) #recMini{right:calc(var(--safe-r) + min(var(--iw,400px),var(--safe-w) - 300px) + 12px);width:min(460px,calc(var(--safe-w) - min(var(--iw,400px),var(--safe-w) - 300px) - 112px))}}
+body.has-recmini #inspB{padding-bottom:160px}
 body:has(#stage:not([hidden])) #recMini{display:none}
+#dock{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:13.5px}
+#dock .np-h{position:sticky;top:-10px;padding-block:4px;align-items:center;background:var(--bg);z-index:2}
+#dock .np-h button{min-width:40px;min-height:40px}
+body>#recNow #dock #dkSources{display:flex;align-items:center;justify-content:start;min-width:0;min-height:28px;padding:0;gap:4px;background:none;border:0}
+#dkSources .ic{width:16px;height:16px;flex:none;color:var(--accent-text)}
+#dkSources[aria-expanded=true] .ic{transform:rotate(180deg)}
+#dock .dk-row,#dock .dk-src{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#dock .dk-row button,#dock .dk-src :is(button,a),#dock #dkRate{min-height:36px}
+#dock .dk-src [aria-pressed=true],#dock .dk-row button[aria-pressed=true]:not([data-lvb]){background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#dock .dk-media:empty{display:none}
+#dock .dk-media iframe{display:block;margin:auto;border:0;border-radius:10px}
+#dock .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}
+#dock .dk-media>iframe:not(.pl-yt){width:100%;height:80px}
+#dock .np-time{justify-content:space-between;align-items:center}
+#dock .dk-time{font-variant-numeric:tabular-nums}
+#dock .dk-sec{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-text)}
+#dock .dk-grp,#dock .dk-vols,#dock .dk-klik{display:inline-flex;align-items:center;gap:4px}
+#dock .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
+#dock .dk-grp button{min-width:36px;padding:0 6px}
+#dock .dk-tr{border-top:1px solid var(--line);padding-top:10px;justify-content:space-between}
+#dock .dk-vols{gap:16px;flex-wrap:wrap}
+#dock .dk-klik .vc-l{font-size:13px;color:var(--mut)}
+#dock #dkVol{width:80px;min-height:0;padding:0}
+#dock input[type=range]{accent-color:var(--ink)}
+#dock .vc .vc-s{width:96px}
+#dock #dkRate{padding:3px 6px;width:auto}
+#dock .dk-tools{order:8}
+#dock .dk-tr{order:9}
+#dock .dk-mix{order:10;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:6px}
+#dock .dk-mixt{display:inline-flex;gap:4px;align-items:center;grid-column:1/-1}
+#dock .dk-stem{display:flex;gap:4px;align-items:center;padding:4px 8px;border-radius:8px;background:var(--card)}
+#dock .dk-stem b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dock .dk-stem.off b{opacity:.55;text-decoration:line-through}
+#dock .dk-stem input[type=range]{width:30%;min-height:0;padding:0}
+#dock .dk-stem button{min-width:36px;padding-inline:4px}
 @media(max-width:700px){
-  #dock{bottom:calc(66px + var(--safe-end))}
-  #dock .dk-row:first-child{display:grid;grid-template-columns:1fr repeat(3,auto);position:sticky;top:-8px;background:var(--bg);padding-block:4px;z-index:1}
-  #dock .dk-row:first-child .sp{display:none}
-  #dock .dk-src{grid-row:2;grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto}
-  #dock .dk-src button{flex:none}
-}
-#dock .dk-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#dock .sp{flex:1}
-#dock .dk-t{display:inline-flex;gap:5px;align-items:center;margin-right:4px}
-#dock .dk-src{display:inline-flex;flex-wrap:wrap;gap:4px}#dock [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-#dock .dk-media:empty{display:none}#dock .dk-media iframe{border:0;border-radius:10px;display:block}
-/* YouTube asks for a player of at least 200×200 px; Spotify's compact embed is 80 px high and at least 280 px wide. */
-#dock .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}#dock .dk-media>iframe:not(.pl-yt){width:100%;min-width:min(280px,100%);height:80px}
-/* Wide screens: the player beside the controls, so the dock stays low over the sheet. */
-@media (min-width:900px){
-  #dock.dk-emb:not(.dk-min){width:min(980px,calc(var(--safe-w) - 16px));grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:start}
-  #dock.dk-emb:not(.dk-min)>*{grid-column:2}
-  #dock.dk-emb:not(.dk-min)>.dk-media{grid-column:1;grid-row:1/span 5;width:356px}
-  #dock .dk-row:first-child{flex-wrap:nowrap;align-items:flex-start}#dock .dk-row:first-child .dk-src{flex:1;min-width:0}#dock .dk-row:first-child .sp{display:none}#dock .dk-row:first-child .dk-t{padding-top:5px;white-space:nowrap}
+  #dock .np-h{top:-4px}
+  #dock .dk-row button,#dock .dk-src :is(button,a),#dock #dkRate{min-height:40px}
+  #dock .dk-vols{width:100%;justify-content:space-between}
 }
 #dock .dk-fail,#dock .dk-note{display:flex;gap:6px;align-items:flex-start;padding:6px 8px;border-radius:10px;background:var(--card);line-height:1.35}#dock .dk-note[hidden]{display:none}
 #dock .dk-fail .ic,#dock .dk-note .ic{flex:none;color:var(--acc)}#dock .dk-fail a,#dock .dk-note a{white-space:nowrap;font-weight:600}
-/* Folded away: the player keeps playing out of sight (never display:none, which would stop it). */
-#dock.dk-min .dk-media,#dock.dk-min .dk-note{position:fixed;left:-10000px;top:0;width:400px;pointer-events:none}#dock.dk-min .dk-src{display:none}
-body:has(#stage:not([hidden])) #dock.dk-min{left:-10000px;opacity:0;pointer-events:none}
 #sLinks a.srcchip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--card);min-height:26px}
 #sLinks a.srcchip:hover{border-color:var(--acc)}
-#stageSrc{max-width:min(46vw,260px)}#stageSrc .ss-name{display:inline-flex;gap:5px;align-items:baseline;min-width:0;overflow:hidden}
+#stageSrc{max-width:min(46vw,260px)}#stageSrc .ss-name{display:inline-flex;gap:5px;align-items:center;min-width:0;overflow:hidden}
 #stageSrc .ss-name b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:13px}#stageSrc .ss-t{font-variant-numeric:tabular-nums;font-size:12px;color:#6b645c}#stageSrc .ss-t:empty{display:none}
 #stageSrc[hidden]{display:none!important}
-#dock .dk-time{font-variant-numeric:tabular-nums;min-width:5.5em;text-align:center}
-#dock .dk-sec{min-width:6em;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--acc)}
-#dock .dk-grp{display:inline-flex;gap:3px;align-items:center;background:var(--card);border-radius:10px;padding:2px 4px}#dock .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
-#dock .dk-vols{display:inline-flex;align-items:center;gap:12px}#dock .dk-klik{display:inline-flex;align-items:center;gap:4px}#dock .dk-klik .vc-l{font-size:13px;color:var(--mut)}#dock #dkVol{width:80px;min-height:0;padding:0}#dock input[type=range]{accent-color:var(--ink)}#dock .vc .vc-s{width:96px}
-#dock .pri .ic{width:18px;height:18px}
-#dock .dk-prac[hidden],#dock .dk-mix[hidden],#dock #dkPitch[hidden]{display:none}#dock #dkRate{min-height:0;padding:3px 6px;width:auto}
-#dock .dk-mix{background:var(--card);border-radius:10px;padding:4px 6px}#dock .dk-mixt{display:inline-flex;gap:4px;align-items:center;margin-right:2px}
-#dock .dk-stem{display:inline-flex;gap:3px;align-items:center;padding:2px 6px;border-radius:8px;background:var(--bg)}#dock .dk-stem.off b{opacity:.45;text-decoration:line-through}
-#dock .dk-stem input[type=range]{width:70px;min-height:0;padding:0}#dock .dk-stem button{min-width:28px;padding-inline:4px}
+#stageMore{display:none}
+@media(max-width:1220px){
+  #stageNav:has(#stageSrc:not([hidden])){background:#fff;border-radius:12px;align-items:flex-end}
+  #stageNav:has(#stageSrc:not([hidden])) #stageMore{display:flex;align-items:center;justify-content:center;min-width:40px;flex:none}
+  #stageNav:has(#stageSrc:not([hidden])) #stageTools{flex-wrap:wrap;justify-content:flex-end;overflow:hidden auto;max-height:calc(var(--safe-h) - 24px)}
+  #stageNav:has(#stageSrc:not([hidden])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc,#stageP,#stageDots,.grp:has(#stageT),#stageLay){display:none}
+  #stageNav #stageMore[aria-expanded=true]{background:#141210;color:#fff}
+}
+@media(max-width:760px){
+  #stageNav:has(#stageSrc:not([hidden])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc){display:none}
+  #stageNav:has(#stageSrc:not([hidden])) button{min-height:40px}
+  #stageNav #stagePlayAlong{min-width:40px}
+  #stageSrc{max-width:calc(var(--safe-w) - 152px)}
+}
 #sing{position:fixed;inset:0;z-index:80;background:#0d0c0b;color:#f4efe9;display:grid;grid-template-rows:auto auto minmax(0,1fr);padding:calc(10px + var(--safe-y,0px)) calc(16px + var(--safe-r,0px)) 0 calc(16px + var(--safe-l,0px))}
 #sing .sg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#sing .sg-bar .sp{flex:1}#sing .sg-title{font-size:18px}#sing .sg-src{opacity:.7}
 #sing .sg-time{font-variant-numeric:tabular-nums;min-width:4em;text-align:center;opacity:.8}
@@ -1574,7 +1592,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <button id="stageLay" data-tip="Indeling: automatisch (staand scrollt, liggend bladert), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren"></button><button id="stageSlow" aria-label="Langzamer">−</button><b id="stageSpd"></b><button id="stageFast" aria-label="Sneller">+</button></span>
   <span id="stageQ"></span><button id="stageInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad"></button>
-  <button id="stageLight" data-tip="Podiumlicht: normaal, amber of rood op zwart" aria-label="Podiumlicht"></button><button id="stageLockBtn" aria-pressed="false" data-tip="Vergrendelen: tikken doet niets meer, het pedaal werkt wel. Houd het slot vast om te ontgrendelen" aria-label="Vergrendelen"><span data-ic="lock"></span></button><button id="stagePedal" data-tip="Pedaal testen en instellen" aria-label="Pedaal"><span data-ic="key"></span></button><button id="stageTune" data-tip="Stemmen met de microfoon" aria-label="Stemmen"><span data-ic="note"></span></button></div><button id="stageX" aria-label="Sluiten">Sluiten (Esc)</button></div>
+  <button id="stageLight" data-tip="Podiumlicht: normaal, amber of rood op zwart" aria-label="Podiumlicht"></button><button id="stageLockBtn" aria-pressed="false" data-tip="Vergrendelen: tikken doet niets meer, het pedaal werkt wel. Houd het slot vast om te ontgrendelen" aria-label="Vergrendelen"><span data-ic="lock"></span></button><button id="stagePedal" data-tip="Pedaal testen en instellen" aria-label="Pedaal"><span data-ic="key"></span></button><button id="stageTune" data-tip="Stemmen met de microfoon" aria-label="Stemmen"><span data-ic="note"></span></button></div><button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen"><span data-ic="dots"></span></button><button id="stageX" aria-label="Sluiten">Sluiten (Esc)</button></div>
 <div id="inkBar" hidden></div>
 <div id="print"></div>
 <script src="/assets/app.js"></script>

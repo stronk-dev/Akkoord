@@ -209,12 +209,18 @@ try {
   await A.click('#stageSrc [data-ss=play]');
   check(await A.until(`return window.__yt.players[0].s===1&&document.querySelector('#stageSrc [data-ss=play]').dataset.on==='true'`), 'stage play button plays it again');
   check(await A.until(`return !!document.querySelector('#stage .ak-now')`), 'stage follows the sections');
-  for (const [w, h] of [[390, 844], [820, 1180], [1366, 860]]) {
+  for (const [w, h] of [[390, 844], [820, 1180], [1024, 768], [1366, 860], [1440, 900]]) {
     await A.size(w, h); await sleep(300); await shot('stage-' + w);
     const lay = await A.ev(`const s=document.getElementById('stageSrc').getBoundingClientRect(),x=document.getElementById('stageX').getBoundingClientRect(),n=document.getElementById('stageNav').getBoundingClientRect();
       return {s:[s.left,s.right,s.top,s.bottom],x:[x.left,x.right],n:[n.left,n.right],ok:s.width>0&&s.left>=n.left-1&&s.right<=x.left+1&&s.right<=innerWidth}`);
-    // The tools row scrolls on a phone: the control is reachable there, never under Sluiten.
-    check(lay.ok || (w < 700 && await A.ev(`return document.getElementById('stageTools').scrollWidth>document.getElementById('stageTools').clientWidth`)), `stage ${w}px: the source control sits in the bar, clear of Sluiten`, lay);
+    check(lay.ok && await A.ev(`return stageTools.scrollWidth<=stageTools.clientWidth+1`), `stage ${w}px: the source and controls fit without clipping under Sluiten`, lay);
+    if (w === 390) {
+      check(await A.ev(`return stageMore.offsetWidth>0&&!stageLay.offsetWidth`), 'secondary stage controls are tucked under More');
+      await A.click('#stageMore');
+      check(await A.ev(`return stageMore.getAttribute('aria-expanded')==='true'&&stageLay.offsetWidth>0&&stageTune.offsetWidth>0&&stageTools.scrollWidth<=stageTools.clientWidth+1`), 'More reveals layout, tuner and secondary tools without horizontal scrolling');
+      await shot('stage-more-'+w);
+      await A.click('#stageMore');
+    }
   }
   await A.size(1366, 860);
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
@@ -225,6 +231,8 @@ try {
   await A.click('#sLinks [data-play]');
   await A.until(`return document.querySelector('#dock [data-src=m1]')`);
   await A.size(390, 844); await sleep(400); await shot('dock-phone'); await A.size(1366, 860);
+  await A.until(`return document.getElementById('dkSrc').hidden`);
+  await A.click('#dkSources');
   await A.click('#dock [data-src=m1]');
   check(await A.until(`return window.__sp?.uris.at(-1)==='spotify:track:${SP_ID}'&&!!document.querySelector('#dkMedia iframe.sp-stub')`), 'Spotify: the iFrame API controller loads the track uri');
   check(hits.some(u => u.startsWith('https://open.spotify.com/embed/iframe-api/v1')), 'Spotify API script from open.spotify.com/embed/iframe-api/v1', hits);

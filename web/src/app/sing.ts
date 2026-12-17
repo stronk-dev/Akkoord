@@ -115,7 +115,7 @@ const keys = (e: KeyboardEvent) => {
   if (!el || !host) return;
   const line = (e.target as HTMLElement).closest?.('.sg-l') as HTMLElement | null;
   if (line && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) line.click() }
-  else if (e.key === 'Escape') { e.preventDefault(); closeSing() }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSing() }
   else if (e.key === ' ' && !(e.target as HTMLElement).closest('button,input,select,textarea')) { e.preventDefault(); host.toggle(); tick() }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); host.seek(host.time() - 5); tick() }
   else if (e.key === 'ArrowRight') { e.preventDefault(); host.seek(host.time() + 5); tick() }
