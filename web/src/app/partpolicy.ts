@@ -32,12 +32,12 @@ export const partPolicyCSS = `
 
 export async function drawPartPolicy(box: HTMLElement,
   adm: <T>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>,
-  size: (bytes: number) => string, onSaved: () => void, fixedBand=0) {
+  size: (bytes: number) => string, onSaved: () => void, initialBand=0) {
   box.innerHTML = `<div class="admrow"><h3>${icon('sliders')} Partijen maken</h3>
     <button class="sm" type="button" data-refresh>Vernieuwen</button></div><p class="small">Deze selectie geldt voor bands met automatische partijen. Plan en uitzonderingen bepalen of dat mag.</p><form>
       <div class="field-pair"><label class="field"><span>Geldt voor</span><select name="scope"></select></label>
       <label class="field"><span>Automatisch verwerken</span><select name="rule" aria-describedby="admRuleHint"></select></label></div>
-      <p class="small" id="admRuleHint"></p><p class="small" data-counts></p>
+      <p class="small" id="admRuleHint"></p><p class="small" data-parts-queue></p><p class="small" data-counts></p>
       <div role="status"></div>
     </form>`;
   const form = box.querySelector('form')!;
@@ -69,16 +69,18 @@ export async function drawPartPolicy(box: HTMLElement,
     status.replaceChildren();
   }
   function show(data: Report, selected: number) {
-    if (fixedBand) {
-      selected=fixedBand;
-      data.bands=data.bands.filter(b=>b.id===fixedBand);
-      if (!data.bands.length) {status.textContent='Geen keuze voor deze band.';refresh.disabled=false;return}
-    }
     report = data;
     scope.innerHTML = '<option value="0">Serverstandaard</option>' +
       report.bands.map(b => `<option value="${b.id}">${esc(b.band)}</option>`).join('');
-    if (report.bands.some(b => b.id === selected)) scope.value = String(selected);
-    scope.disabled = !!fixedBand; refresh.disabled = false;
+    scope.disabled = refresh.disabled = false;
+    scope.value = String(selected);
+    if (scope.selectedIndex < 0) {
+      rule.replaceChildren();
+      rule.disabled = true;
+      hint.textContent = counts.textContent = '';
+      status.textContent = 'Deze band bestaat niet meer. Kies een andere band.';
+      return;
+    }
     selectScope();
   }
   function lock() {
@@ -87,7 +89,7 @@ export async function drawPartPolicy(box: HTMLElement,
   }
   async function load(stale = false) {
     lock();
-    const id = Number(scope.value);
+    const id = scope.options.length ? Number(scope.value) : initialBand;
     status.textContent = 'Instellingen ophalen…';
     const r = await adm<Report>('GET', path);
     if (!form.isConnected) return;
@@ -123,7 +125,7 @@ export async function drawPartPolicy(box: HTMLElement,
       ${p.resume ? impact(p.resume, p.resume_bytes, 'extra in de wachtrij', 'meer') : ''}
       ${!p.defer && !p.resume ? '<p>De wachtrij blijft gelijk.</p>' : ''}
       ${p.unknown ? `<p class="small">Duur onbekend voor ${recordings(p.unknown)}. Die tellen niet mee in de schatting.</p>` : ''}
-      <p class="small">Bestaande partijen blijven bewaard. Lopende taken en handmatige aanvragen gaan door.</p>
+      <p class="small">Bestaande partijen blijven bewaard. Deze keuze verandert lopende taken en handmatige aanvragen niet.</p>
       <div class="admrow"><button type="button" class="sm">Annuleren</button><button type="submit" class="sm pri">Toepassen</button></div>
       </div>`;
     status.querySelector('button')!.onclick = () => { selectScope(); rule.focus({ preventScroll: true }) };
@@ -137,7 +139,7 @@ export async function drawPartPolicy(box: HTMLElement,
       if (!form.isConnected) return;
       if (saved.status === 409) return load(true);
       if (!saved.ok) {
-        scope.disabled = !!fixedBand; rule.disabled = refresh.disabled = false;
+        scope.disabled = rule.disabled = refresh.disabled = false;
         status.innerHTML = '<div class="admrow">Opslaan lukte niet. <button type="button" class="sm">Opnieuw berekenen</button></div>';
         status.querySelector('button')!.onclick = preview;
         return;
