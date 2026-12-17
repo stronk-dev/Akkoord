@@ -17,11 +17,11 @@ import { partsSlot } from './recparts.ts';
 // work anywhere (space, ←/→, J/K/L, [ ], , .) and double-tap ±10 s on the
 // expanded waveform.
 
-import { $, api, esc, inspectorOpen, tipHide } from './core.ts';
+import { $, esc, inspectorOpen, tipHide } from './core.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
 import { toV, toR, markAt, type Line } from '../music/playline.ts';
-import { drawPeaks, levelsOf, onPeaks } from './recpeaks.ts';
+import { drawPeaks, loadOverview, onPeaks } from './recpeaks.ts';
 import { nightKey } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
@@ -361,21 +361,12 @@ function syncMiniBtn() { document.querySelector('#recMini [data-m=expand]')?.set
 
 // Every uploaded source uses the same server peaks. Never use a follow
 // session's temporary player ID, or a stale response for an earlier track.
-const requested = new WeakSet<P.WaveSource>();
 function sources(r: P.PRec): P.WaveSource[] {
   return P.following()?.waveforms() ?? (r.id > 0 ? [r] : []);
 }
 async function overview(source: P.WaveSource) {
-  if (requested.has(source) || source.peaks?.length) return;
-  requested.add(source);
-  if (await levelsOf(source.id)) return;
   const current = () => open && !!P.playing() && sources(P.playing()!).includes(source);
-  if (!current()) { requested.delete(source); return }
-  const res = await api<{ peaks?: number[]; duration: number }>('GET', `/api/recordings/${source.id}`, undefined, true);
-  if (!res.ok || !current()) { requested.delete(source); return }
-  if (res.j.peaks?.length) {
-    source.peaks = res.j.peaks;
-    if (source.line && res.j.duration > 0) source.duration = res.j.duration;
+  if (await loadOverview(source, current)) {
     waveKey = '';
     drawWave();
   }

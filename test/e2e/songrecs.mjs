@@ -29,7 +29,7 @@ try {
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
   await A.size(1440, 900); await B.size(1440, 900);
   await A.go('/liedjes');
-  const mk = async t => (await A.ev(req('POST', '/api/songs', { body: `Title: ${t}\n\n[Couplet]\nC G\nZomaar een regel\nAm F\nNog een regel\n\n[Refrein]\nF G C\nLa la la\n` }))).j.id;
+  const mk = async t => (await A.ev(req('POST', '/api/songs', { body: `Title: ${t}\nKey: C\n\n[Couplet]\nC G\nZomaar een regel\nAm F\nNog een regel\n\n[Refrein]\nF G C\nLa la la\n` }))).j.id;
   const song = await mk('Lange avond'), other = await mk('Korte dag');
   const ff = (await A.ev(req('GET', '/api/recordings/caps'))).j?.ffmpeg;
 
@@ -41,6 +41,7 @@ try {
     { day: '2026-12-12', part: 'middag', own: true },
   ];
   const takes = [], whole = [];
+  let own;
   for (const s of sessions) {
     const ev = s.kind ? (await A.ev(req('POST', '/api/planner/events', { day: s.day, part: s.part, kind: s.kind, place: s.place }))).j : null;
     const meta = { name: s.kind ? `Sessie ${s.day}` : 'Eigen ronde', day: s.day, part: s.part, ...(ev ? { event: ev.id } : {}) };
@@ -48,7 +49,10 @@ try {
     const done = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state!=='uploading'&&(!${!!ff}||r.probed)&&r`, 30000);
     if (!done) throw new Error('upload: ' + JSON.stringify(await A.ev(req('GET', `/api/recordings/${id}`))).slice(0, 300));
     const chapters = [{ start: 1, end: 13, title: s.own ? 'heel rustig' : '', song }, { start: 16, end: 28, title: '', song: other }];
-    const put = (await A.ev(req('PUT', `/api/recordings/${id}`, { ...meta, state: 'draft', duration: 30, rev: done.rev, chapters, skips: [] }))).j;
+    // A browser overview with a loud passage at recording seconds 4–7.
+    const peaks = s.own ? Array.from({length: 30}, (_, i) => i >= 4 && i < 7 ? [-112,112] : [-8,8]).flat() : undefined;
+    const put = (await A.ev(req('PUT', `/api/recordings/${id}`, { ...meta, state: 'draft', duration: 30, rev: done.rev, chapters, skips: [], peaks }))).j;
+    if (s.own) own = id + ':' + put.chapters[0].id;
     if (s.publish && ff) {
       await A.ev(req('POST', `/api/recordings/${id}/publish`, { rev: put.rev }));
       const pubs = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();const p=(r.published||[]).filter(x=>x.take);return p.length===2&&p`, 60000);
@@ -65,11 +69,17 @@ try {
     await A.ev(req('PUT', `/api/recordings/${takes[0]}/keep`, { kept: true }));
   }
 
+  // The shared chapter has confirmed cues. Those can start a private draft.
+  const timing = `/api/songs/${song}/alignments`;
+  const {source, rev, song_rev, signature} = (await A.ev(req('GET', timing))).j.items.find(x => x.source.startsWith('take:' + whole[0] + ':'));
+  const saved = await A.ev(req('PUT', timing, {source, rev, song_rev, signature, blocks: [{seq:0,start:2},{seq:1,start:7}]}));
+  check(saved.status === 200 && saved.j.author === 'Anna', 'shared chapter has a confirmed timing', saved.status);
+
   const open = async (P) => {
     await P.go(`/liedjes/${song}`);
     await P.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden&&/\\d/.test(b.textContent)`, 8000);
     await P.click('#sRecBtn');
-    return P.until(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length>=3`, 8000);
+    return P.until(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length>=${P === A ? 4 : ff ? 3 : 1}`, 8000);
   };
   const shot = async (P, name) => { if (SHOTS) { await sleep(400); await P.shot(`${SHOTS}/${PREFIX}-${name}.png`) } };
 
@@ -78,6 +88,14 @@ try {
   check(await A.ev(`return document.querySelector('#inspT').textContent.includes('Bronnen') &&
     !!document.querySelector('#sRecs [data-along^="take:"]') &&
     !document.querySelector('#sLinks [data-karaoke]') && document.querySelectorAll('.song-job[role=group]').length===3`),'Bronnen groups playable takes and link search by song');
+  const details = await A.ev(`return [...document.querySelectorAll('#sRecs li.sr-t')].map(row=>{
+    const f=row.querySelector('.source-facts');
+    return {source:'take:'+row.dataset.k, text:f?.offsetHeight ? f.innerText : ''};
+  })`);
+  check(details.length===4 && details.every(d => d.text.includes('Blad in C') && d.text.includes('Toonsoort bron onbekend') &&
+    d.text.includes('Snelheid · herhalen · toonhoogte') &&
+    d.text.includes(d.source===source ? 'Uitgelijnd door Anna' : 'Secties geschat')),
+    'each take shows sheet and source keys, its own timing and controls in visible text', details);
   await shot(A, '1440');
   const n = await A.ev(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length`);
   check(await A.ev(`return document.querySelectorAll('#sRecs .rtl .sr-timing[href*="uitlijnen="]').length===4`),'owner can align each linked chapter');
@@ -153,8 +171,12 @@ try {
   check(ph.l <= 1 && ph.r >= ph.w - 1 && ph.b >= ph.h - 2 && ph.t > 40 && ph.modal === 'true', 'phone: a bottom sheet over the full width', ph);
   g = await B.ev(geo);
   check(!g.out.length && !g.sw && g.play === 1, 'phone: nothing sticks out, the play buttons aligned', g);
-  const tall = await B.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].every(l=>l.querySelector('.rl-when')&&l.getBoundingClientRect().height<130)`);
-  check(tall, 'phone: each line still has its date, compact',await B.ev(`return [...document.querySelectorAll('#sRecs li.sr-t')].map(l=>l.offsetHeight)`));
+  const rows = await B.ev(`return [...document.querySelectorAll('#sRecs li.sr-t')].map(l=>{
+    const info=l.querySelector('.source-facts');
+    return {height:l.offsetHeight, info:info?.offsetHeight, date:!!l.querySelector('.rl-when a')};
+  })`);
+  check(rows.length && rows.every(r=>r.date && r.info>0 && r.info<=53 && r.height-r.info<130),
+    'phone: compact dated rows with at most three lines of visible source details', rows);
   check(!ff || await B.ev(`return [...document.querySelectorAll('#sRecs .rtl .sr-timing')].every(a=>a.href.includes('uitlijnen=${whole[0]}:'))&&document.querySelectorAll('#sRecs .rtl .sr-timing').length===1`),'member sees Timing only for the editable shared round');
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('insp').hidden`), 'phone: Esc closes the sheet');
@@ -168,5 +190,34 @@ try {
   await open(A);
   await shot(A, 'light');
   check(await A.ev(`const bg=getComputedStyle(document.getElementById('insp')).backgroundColor,light=matchMedia('(prefers-color-scheme: light)').matches,li=document.querySelector('#sRecs .rtl > li.sr-t');return light&&bg===getComputedStyle(document.body).backgroundColor&&getComputedStyle(li).color===getComputedStyle(document.body).color`), 'light theme: the panel follows the theme');
+  // The normal runner has ffmpeg. Hide only this recording's server levels
+  // so both canvases must use its real stored overview and chapter clock.
+  const id = own.split(':')[0];
+  await A.send('Page.addScriptToEvaluateOnNewDocument', {source: `{
+    const original=window.fetch;
+    window.fetch=async (input,opts)=>{
+      const url=new URL(input.url||input,location.href);
+      if(url.pathname.endsWith('/recordings/${id}/peaks'))return Response.json({error:'no peaks'},{status:404});
+      return original(input,opts);
+    };
+  }`});
+  await A.go('/liedjes/'+song+'?uitlijnen='+own);
+  check(await A.until(`const label=document.querySelector('#timingEditor[open] .te-copy summary');
+    if(!label?.textContent.includes('Begin vanaf'))return false;
+    const r=label.getBoundingClientRect();
+    return r.height>0 && label.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),
+    'Begin vanaf is visible when another chapter has a confirmed timing');
+  check(await A.until(`return ['.te-wave canvas','#recNow .np-wave canvas'].every(sel=>{
+    const c=document.querySelector(sel);
+    if(!c?.offsetHeight)return false;
+    const ink=t=>c.getContext('2d').getImageData(Math.floor(c.width*t/12),Math.floor(c.height*.25),1,1).data[3]>160;
+    return !ink(2.5)&&ink(3.5)&&ink(5.5)&&!ink(6.5);
+  })`), 'Timing and Nu speelt show the stored peaks at playable seconds 3–6 without server levels');
+  await shot(A, 'timing-overview');
+  await A.click('.te-copy summary');
+  await A.click('[data-te=copy]');
+  check(await A.ev(`return document.querySelector('#timingEditor [data-start]').value==='2' &&
+    document.querySelector('#timingEditor [data-te=save]').textContent==='Voor mij opslaan'`),
+    'Begin vanaf loads the shared cues into a private draft');
   finish();
 } catch (e) { finish(e) }

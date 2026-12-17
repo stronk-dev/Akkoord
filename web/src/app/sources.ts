@@ -23,8 +23,9 @@ export function songSources(tracks: Track[], takes: PracticeTake[], value = '') 
 }
 
 export function timingLabel(m?: Alignment, inherited = false) {
-  return m?.stale ? 'Gewijzigd · nalopen' : m?.blocks?.length ? 'Uitgelijnd door ' + m.author :
-    inherited ? 'Overgenomen uit de tekst · nalopen' : m?.proposal?.blocks.length ? 'Secties geschat · voorstel nalopen' : 'Secties geschat';
+  if (m?.stale) return 'Gewijzigd · nalopen';
+  if (m?.blocks?.length) return m.author ? 'Uitgelijnd door ' + m.author : 'Uitgelijnd';
+  return inherited ? 'Overgenomen uit de tekst · nalopen' : m?.proposal?.blocks.length ? 'Secties geschat · voorstel nalopen' : 'Secties geschat';
 }
 
 export function capabilities(kind: string, embed: boolean) {
