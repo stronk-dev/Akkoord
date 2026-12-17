@@ -1,4 +1,4 @@
-.PHONY: e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots release corpus deploy stems stems-setup test-stems storage storage-setup test-storage invite admin clean
+.PHONY: e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy stems stems-setup test-stems storage storage-setup test-storage invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -113,6 +113,9 @@ release:
 
 screenshots:
 	test/e2e/run-screenshots.sh
+
+screenshots-remote:
+	bash test/e2e/remote.sh gallery
 
 # First invite on the server, e.g. make invite ARGS='-new-workspace "De Band"'
 invite:

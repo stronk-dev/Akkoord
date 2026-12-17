@@ -39,6 +39,14 @@ run_job() {
     ip link add test0 type dummy
     ip addr add 192.0.2.1/32 dev test0
     ip link set test0 up
+    if [[ "$2" == gallery ]]; then
+      IFS=: read -r SHOT_VIEWS SHOT_DEVICE SHOT_THEME <<< "$1"
+      if [[ "$SHOT_VIEWS" == all ]]; then unset SHOT_VIEWS; fi
+      if [[ "$SHOT_DEVICE" == both ]]; then unset SHOT_DEVICE; fi
+      if [[ "$SHOT_THEME" == both ]]; then unset SHOT_THEME; fi
+      export SHOT_VIEWS SHOT_DEVICE SHOT_THEME SHOTS_OUT=/work/shots
+      exec make screenshots VERSION=dev
+    fi
     if [[ "$2" == verify ]]; then
       export CGO_ENABLED=0
       make test-web VERSION=dev
@@ -82,9 +90,15 @@ if [[ "$mode" == verify && -n "$only" ]]; then
   echo 'verify-remote requires the full suite. Use e2e-remote for a selection.' >&2
   exit 2
 fi
-[[ "$mode" == verify || "$mode" == browser ]] || exit 2
+[[ "$mode" == verify || "$mode" == browser || "$mode" == gallery ]] || exit 2
 [[ "$host" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ && "$only" =~ ^[a-zA-Z0-9_,]*$ && "$shots" =~ ^[01]$ ]] ||
   { echo 'Invalid REMOTE, ONLY or REMOTE_SHOTS' >&2; exit 2; }
+if [[ "$mode" == gallery ]]; then
+  [[ -z "$only" ]] || { echo "Use SHOT_VIEWS instead of ONLY for screenshots" >&2; exit 2; }
+  only=$(node test/e2e/gallery.mjs selection)
+  [[ "$only" =~ ^[a-z,]+:(desktop|phone|both):(light|dark|both)$ ]] || exit 2
+  shots=1
+fi
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before testing HEAD remotely.' >&2; exit 2; }
 commit=$(git rev-parse --verify HEAD)
 echo "Testing $commit on $host" >&2
@@ -113,6 +127,15 @@ checked() {
   cat
 }
 if [[ "$shots" == 1 ]]; then
+  if [[ "$mode" == gallery ]]; then
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    git archive --format=tar.gz "$commit" | remote | checked | tar -xzf - -C "$tmp"
+    [[ "$(git rev-parse HEAD)" == "$commit" ]] && git diff --quiet HEAD -- docs/img ||
+      { echo "Checkout or gallery changed during capture. No images installed." >&2; exit 1; }
+    node test/e2e/gallery.mjs install "$tmp"
+    exit
+  fi
   mkdir -p bin
   dest=$(mktemp bin/remote-shots.XXXXXXXX)
   git archive --format=tar.gz "$commit" | remote | checked >"$dest"
