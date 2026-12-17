@@ -122,9 +122,12 @@ function renderApprovals(box: HTMLElement | null) {
 function renderOneLid(box: HTMLElement | null) {
   if (!box) return;
   const q = approvalList.find(a => a.kind === 'one_lid');
+  const pending = approvalList.filter(a => a.kind !== 'one_lid');
   box.hidden = !q;
   changed(box, q ? `<div class="grant" data-approval="${q.id}"><div><b>${q.mine ? 'Je vroeg' : esc(q.name) + ' vraagt'} om terug te gaan naar: wie uitnodigt, beslist</b>
-      <span class="small">${q.mine ? 'Een ander lid moet dat goedkeuren. Tot dan keurt een tweede lid nieuwe leden en invallers goed.' : 'Keur je het goed, dan is één lid weer genoeg; wat nu op goedkeuring wacht, gaat dan door.'}</span></div>
+      <span class="small">${q.mine ? 'Een ander lid moet dat goedkeuren. Tot dan keurt een tweede lid nieuwe leden en invallers goed.' : 'Keur je het goed, dan is één lid weer genoeg; wat nu op goedkeuring wacht, gaat dan door.'}</span>
+      ${pending.length ? `<div class="small" data-pending-tiers>Na goedkeuring ook meteen actief<ul>${pending.map(a =>
+        `<li>${esc(a.name)} · ${a.joining ? 'nieuw als' : 'van ' + esc(TIER_NAME[a.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[a.tier].toLowerCase())}</li>`).join('')}</ul></div>` : ''}</div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">Goedkeuren</button><button data-treject="${q.id}">Afwijzen</button>`
         : q.mine ? `<button data-treject="${q.id}">Intrekken</button>` : '<span class="small">Wacht op een ander lid.</span>'}</div></div>` : '');
 }

@@ -1,3 +1,4 @@
+import { listenShots } from './listenshots.mjs';
 // An import must remain a draft until the user applies it.
 import { readFileSync } from 'node:fs';
 import { zip } from '../../web/src/app/zip.ts';
@@ -104,14 +105,17 @@ try {
   await a.ev(`pickAudio('#imRecording',true)`);
   check(await a.until(`return document.querySelector('#imBody').value.includes('[Schema A 2 @') && document.querySelectorAll('#imWeak details button').length>=2`),'audio: named repeats and playable occurrences');
   await a.click('#imWeak summary');await a.click('#imWeak button:nth-child(2)');
-  check(await a.until(`return document.querySelector('#imPlayer').currentTime>=7.5 && calls.length===2`),'audio: jump to second progression locally');
+  check(await a.until(`return document.querySelector('#imPlayer ak-preview[data-current]') && document.querySelector('#recAudio').currentTime>=7.5 && calls.length===2`),'audio: jump to second progression locally');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
   await a.click('#sImport');await a.click('[data-tab=Audio]');
   await a.ev(`pickAudio('#imRecording',false,true)`);
   check(await a.until(`return document.querySelector('#imBody').value.includes('Tempo map: 0:00=90 0:15=120') && document.querySelector('#imWeak').textContent.includes('120 BPM')`),'audio: changing tempo shows both local grids');
   await a.click('#imWeak summary');await a.click('#imWeak button:nth-child(2)');
-  check(await a.until(`return document.querySelector('#imPlayer').currentTime>=15 && calls.length===2`),'audio: listen from the tempo change');
+  check(await a.until(`return document.querySelector('#imPlayer ak-preview[data-current]') && document.querySelector('#recAudio').currentTime>=15 && calls.length===2`),'audio: listen from the tempo change');
+  await listenShots(a,'import','#imPlayer');
+  check(await a.ev(`return document.querySelector('#recAudio').src.startsWith('blob:')&&!document.querySelector('#songImport audio')`),'preview uses shared player with local file');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
+  check(await a.ev(`return !document.querySelector('#recAudio').hasAttribute('src')`),'closing import releases local file');
   await a.click('#sAdd'); await a.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Opzoeken')).click()`);
   check(await a.until(`return document.querySelector('#songImport')?.open && !document.querySelector('#imLookup').hidden`),'song create: Opzoeken opens the lookup');
   await a.type('#imLookup [name=title]','Fietspad');

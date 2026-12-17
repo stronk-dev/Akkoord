@@ -1,3 +1,5 @@
+import { closePreview } from './recplayer.ts';
+import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
@@ -49,6 +51,9 @@ import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route() {
+  // A scoped preview belongs to the originating page, even if a cached
+  // view stays mounted while another band or section becomes active.
+  closePreview();
   // The scene left Overleg (16 Dec 2026): its old paths open their new place.
   const moved = scenePath(here());
   if (moved) history.replaceState(null, '', moved + location.search + location.hash);
@@ -228,6 +233,7 @@ async function links(): Promise<boolean> {
   }
   if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {
     const tok = m[1] || m[2], r = await api('GET', '/api/invites/' + tok);
+    const as = r.j?.tier === 'invaller' ? ' als <b>invaller</b>' : r.j?.tier === 'aanhang' ? ' als <b>aanhang</b>' : r.j?.tier === 'lid' ? ' als <b>lid</b>' : '';
     let sending = false;
     const join = async (name?: string, force = false) => {
       if (sending) return;
@@ -261,13 +267,13 @@ async function links(): Promise<boolean> {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       const mine = (app.me.bands ?? []).map(b => b.name);
-      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>. Meedoen als <b>${esc(app.me.name)}</b>? Je blijft ook lid van ${esc(mine.join(', ') || app.me.workspace.name)}. Je naam in deze band:`,
+      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>${as}. Meedoen als <b>${esc(app.me.name)}</b>? Je blijft ook lid van ${esc(mine.join(', ') || app.me.workspace.name)}. Je naam in deze band:`,
         [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>. Hoe heet je?`, [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
+      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>${as}. Hoe heet je?`, [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
     }
     return true;
   }
@@ -309,6 +315,7 @@ initSets();
 initPlanner();
 initPractice();
 initRecordings();
+initPreviews();
 initMedia();
 initRehearsal();
 initOverleg();

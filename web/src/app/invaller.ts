@@ -1,3 +1,4 @@
+import { offerTrial } from './trialinvite.ts';
 import { revealRequest } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
 // UX §4x, docs/DISCOVERY.md §2 items 3 and 7). Four places, one module:
@@ -14,7 +15,7 @@ import { revealRequest } from './core.ts';
 // never learns who was busy, how many were asked, or which band anyone is
 // in (internal/server/invaller.go). This file only draws and sends.
 
-import { esc, api, toast, arm, app, tier, nav, copy, uid } from './core.ts';
+import { esc, api, toast, arm, app, tier, nav, uid } from './core.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { playedHint } from './samen.ts';
@@ -308,7 +309,7 @@ function answerRow(q: Req, a: Answer, res: BandRes) {
   let acts = '';
   if (a.picked) {
     acts = `${a.conv ? `<button class="sm pri" data-iv="conv" data-conv="${a.conv}">${icon('chat')} Naar het gesprek</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} Naar de ruimte</button>` : ''}
-      ${res.lid ? `<button class="sm" data-iv="invite" data-tip="Een uitnodigingslink als invaller van jullie band: stuur hem in jullie gesprek">${icon('link')} Uitnodigen als invaller</button>` : ''}`;
+      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-tip="Een uitnodigingslink als invaller van jullie band: stuur hem in jullie gesprek">${icon('link')} Uitnodigen als invaller</button>` : ''}`;
   } else if (q.state === 'open') {
     acts = `<button class="sm pri" data-iv="pick" data-req="${q.id}" data-ask="${a.id}" data-name="${esc(a.name)}">${icon('check')} Kiezen</button>`;
   }
@@ -374,7 +375,7 @@ async function slotClick(e: MouseEvent, el: HTMLElement, id: number) {
     case 'cancel': st.open = false; drawSlot(el, id); return;
     case 'conv': nav(`/overleg/${b.dataset.conv}`); return;
     case 'space': nav(`/overleg/ruimte/${b.dataset.space}`); return;
-    case 'invite': return invite();
+    case 'invite': return offerTrial(b, b.dataset.name || '', +b.dataset.conv!);
     case 'close': arm(b, 'Echt intrekken?', async () => {
       const r = await api('POST', `/api/invaller/verzoeken/${b.dataset.req}/close`);
       toast(r.ok ? 'Ingetrokken. Wie de vraag kreeg, hoort dat het niet meer nodig is.' : 'Dat lukte niet.', 4000, r.ok ? 'nod' : 'shake');
@@ -447,15 +448,6 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
   };
   d.showModal();
   f.querySelector<HTMLInputElement>('.pairpick input:checked')?.focus();
-}
-
-/** The band's existing invite flow: a link as invaller, copied. */
-async function invite() {
-  const r = await api<{ path: string; held?: boolean }>('POST', '/api/invites', { tier: 'invaller' });
-  if (!r.ok) { toast(r.j?.message ?? 'Een link maken lukte niet.', 5000, 'shake'); return }
-  const url = location.origin + r.j.path;
-  const ok = await copy(url);
-  toast(ok ? `Uitnodiging als invaller gekopieerd. Plak hem in jullie gesprek.${r.j.held ? ' Hij werkt zodra beheer hem goedkeurt.' : ''}` : url, 7000, 'nod');
 }
 
 onLive(e => {

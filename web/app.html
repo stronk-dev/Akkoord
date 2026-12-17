@@ -340,7 +340,27 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 #imExtra{padding:10px;border:1px solid var(--line);border-radius:10px}
 #imTools summary{cursor:pointer;font-size:14px}
 #imTools .row{margin-top:7px}
-#imPlayer{width:100%;margin-bottom:6px}
+#trialInvite form{overflow-wrap:anywhere}
+#trialResult:not([hidden]){display:grid;gap:8px;padding:12px;background:var(--bg);border-radius:12px;min-width:0}
+#trialResult input{width:100%;min-width:0}
+#trialResult .row{flex-wrap:wrap}
+#oneLidReq [data-pending-tiers]{margin-top:8px;overflow-wrap:anywhere}
+#oneLidReq ul{padding-inline-start:18px;margin:2px 0}
+#imPlayer,.pv-row,ak-preview,.pv-track{display:flex;align-items:center;gap:10px;min-width:0}
+#imPlayer{margin:4px 0 10px}
+#imPlayer ak-preview,.pv-track,.pv-row>span{flex:1}
+.pv-row{flex-wrap:wrap;padding:6px 0}
+.pv-row>span{min-width:min(100%,140px);overflow-wrap:anywhere}
+.pv-row small{display:block;color:var(--mut)}
+ak-preview button[data-listen]{min-height:42px;min-width:86px;justify-content:center;flex:none}
+ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:currentColor}
+.pv-row ak-preview[data-current][data-inline]{flex:1 1 270px;max-width:100%}
+.pv-track[hidden]{display:none}
+.pv-track{flex-wrap:wrap;justify-content:flex-end;gap:0 10px}
+.pv-track input[type=range]{accent-color:var(--acc);height:34px;padding:0;min-width:min(90px,100%);flex:1;margin:0;cursor:pointer}
+.pv-time{font-variant-numeric:tabular-nums;white-space:nowrap}
+#scatView .scjt:not(:empty){max-height:36dvh;overflow:auto;overscroll-behavior:contain}
+@media(max-width:700px){ak-preview button[data-listen]{min-height:44px}}
 #imProgress{color:var(--mut);font-size:14px}
 #sFilter button{min-height:28px;padding:0 8px;font-size:12.5px}
 .dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
@@ -781,7 +801,7 @@ textarea#src:focus-visible{outline:none}
 /* the band page (bandpage.ts), another band's card, the Muzikantkaart (muzikant.ts) */
 .bplist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .bplist li{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
-.bplist .grow{flex:1 1 220px;min-width:0}.bplist audio{display:block;width:100%;margin-top:6px}
+.bplist .grow{flex:1 1 220px;min-width:0}.bplist:has(ak-preview) .grow{flex-basis:135px}
 .bplist .bpwho button{min-height:30px;font-size:13px;padding:0 10px;white-space:nowrap}.bplist .bpwho .ic{width:14px;height:14px}
 .bptakeadd{margin-top:8px}
 #bpAsk p .ic{width:16px;height:16px;vertical-align:-3px;color:var(--accent-text)}
@@ -1295,7 +1315,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 .lnextras{display:grid;gap:6px}
 .byewrap{max-width:720px;margin:0 auto;padding:16px}
 .byewrap>akkoord-mascot{width:88px;display:block;margin:0 auto}.byewrap>h2{text-align:center}
-.lnbye audio{width:min(320px,100%);height:36px}
+.lnbye li:has(ak-preview)>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .tiersel{display:grid;gap:6px;margin:6px 0 10px;border:0;padding:0;min-width:0}.tiersel>legend{padding:0;margin-bottom:6px}
 .tiersel label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .tiersel label:has(input:checked){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 6%,var(--bg))}

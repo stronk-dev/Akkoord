@@ -201,6 +201,15 @@ try {
   await A.go('/band');
   check(await A.until(`const c=[...document.querySelectorAll('#bGallery .mcard')];return c.find(x=>x.textContent.includes('Vera'))?.querySelector('.tierpill')?.textContent==='Aanhang'&&c.find(x=>x.textContent.includes('Groupie'))?.querySelector('.tierpill')?.textContent==='Invaller'&&!c.find(x=>x.textContent.includes('Anna'))?.querySelector('.tierpill')`), 'pills: tiers on the band page');
 
+  // Two different outstanding changes will go through on the same vote.
+  const J = await page();
+  await invite(A,A,J,'invaller','Jolien');
+  check(await tierOf(J)==='wacht','pending join waits for the second member');
+  await A.go('/band/leden');
+  await A.until(`return document.querySelector('[data-tier-of="${gid}"]')?.value==='invaller'`);
+  await A.ev(`const s=document.querySelector('[data-tier-of="${gid}"]');s.value='lid';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`return document.querySelectorAll('#approvals [data-approval]').length===2`) && await tierOf(G)==='invaller','promotion and join are both pending');
+
   // ---- switching the setting off needs the other lid ----
   await A.size(1440, 900);
   await A.go('/band/instellingen');
@@ -222,10 +231,16 @@ try {
   const fit = await B.ev(`const f=document.getElementById('secondLid');return f.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1`);
   check(fit, 'setting: fits on a phone');
   if (process.env.SHOTS) await B.shot(process.env.SHOTS + '/secondlid-390.png');
+  check(await B.until(`const x=document.querySelector('#oneLidReq [data-pending-tiers]');return x?.textContent.includes('Jolien · nieuw als invaller')&&x.textContent.includes('Groupie · van invaller naar lid')&&x.getBoundingClientRect().right<=innerWidth+1`),'decision names both pending changes on mobile');
   await B.click('#oneLidReq [data-tapprove]');
   check(await B.until(`return document.getElementById('toast').textContent.includes('wie uitnodigt, beslist weer')`), 'setting off: the other lid approves');
   check(await B.until(`return document.getElementById('oneLidReq').hidden&&document.querySelector('#secondLid input[value="0"]').checked`), 'setting off: Bandinstellingen shows one lid deciding');
   check((await call(A, 'GET', '/api/band')).j?.second_lid === false, 'setting off: off for the band');
+  check(await tierOf(J)==='invaller' && await tierOf(G)==='lid','one decision admits the joiner and promotes the existing player');
+  await B.go('/band/leden');
+  check(await B.until(`const a=await (await fetch('/api/approvals')).json();return !a.length && document.querySelector('#approvals')?.hidden && document.querySelector('[data-tier-of="${gid}"]')?.value==='lid'`),'approval queue clears and the new role is visible');
+  await J.go('/liedjes/'+song.id);
+  check(await J.until(`return document.body.dataset.tier==='invaller' && document.getElementById('vSongs')?.textContent.includes('vlinderkoorts')`),'admitted musician can open the band song');
   await B.size(1280, 860);
 
   // ---- phone ----

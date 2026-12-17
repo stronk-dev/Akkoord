@@ -1,3 +1,4 @@
+import { claimPlayback } from './playback.ts';
 // Photos and videos of a night (docs/SESSION_PHOTOS.md, UX.md §4e): the
 // album on the sessie and album pages, the uploader's own tray, uploads with
 // per-file progress (the recordings' chunked, resumable protocol), the
@@ -367,6 +368,11 @@ function drawRow(u: Up) {
 
 // ---------- the lightbox ----------
 let lb: HTMLDialogElement | null = null, lbItems: MItem[] = [], lbAt = 0, lbKey = '', view: View = { scale: 1, x: 0, y: 0 };
+let releaseVideo: (() => void) | undefined;
+function stopVideo() {
+  lb?.querySelector('video')?.pause();
+  releaseVideo?.(); releaseVideo = undefined;
+}
 function lbAlbum() { const a = albums.get(lbKey); return a && a !== 'loading' ? a : null }
 export function openLightbox(items: MItem[], at: number, key = '') {
   lbItems = items.filter(it => it.state !== 'uploading'); lbAt = Math.max(0, Math.min(at, lbItems.length - 1)); lbKey = key;
@@ -375,7 +381,7 @@ export function openLightbox(items: MItem[], at: number, key = '') {
     lb = Object.assign(document.createElement('dialog'), { className: 'mlb' });
     lb.setAttribute('aria-label', "Foto's en video's");
     document.body.append(lb);
-    lb.addEventListener('close', () => { lb!.querySelector('video')?.pause(); lb!.innerHTML = '' });
+    lb.addEventListener('close', () => { stopVideo(); lb!.innerHTML = '' });
     lb.addEventListener('keydown', e => {
       if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
       else if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
@@ -403,12 +409,21 @@ function drawLb() {
     a?.can_manage && it.shared_at && a.night.cover !== it.id ? `<button class="sm" data-m="lbcover" data-tip="De omslag van deze avond in de bibliotheek">${icon('image')} Als omslag</button>` : '',
     it.can_delete ? `<button class="sm" data-m="lbdel">${icon('x')} Verwijderen</button>` : '',
   ].filter(Boolean).join('');
+  stopVideo();
   lb.innerHTML = `<div class="mlb-stage" data-kind="${it.kind}">${media}</div>
     <button class="mlb-x" data-m="lbclose" aria-label="Sluiten (Esc)">${icon('x')}</button>
     ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="Vorige (←)">${icon('left')}</button>` : ''}
     ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="Volgende (→)">${icon('right')}</button>` : ''}
     <footer class="mlb-f"><span class="small"><b>${esc(it.uploaded_by || 'Oud lid')}</b> · ${esc(when(it.taken_at))}${it.taken_src === 'upload' ? ' (upload)' : ''} · ${lbAt + 1} van ${lbItems.length}${!it.shared_at ? ' · <span class="rbadge own">Alleen jij</span>' : ''}${it.kind === 'video' && it.stream !== 'copy' && it.stream !== 'orig' ? ' · de afspeelversie wordt nog gemaakt' : ''}</span>
       <span class="mlb-a">${acts}</span></footer>`;
+  const video = lb.querySelector('video');
+  if (video) {
+    video.onplay = () => {
+      if (!lb?.open || !lb.contains(video) || video.paused) { video.pause(); return }
+      releaseVideo = claimPlayback('video', () => video.pause());
+    };
+    video.onpause = () => { if (lb?.contains(video) && video.paused) { releaseVideo?.(); releaseVideo = undefined } };
+  }
   const nx = lbItems[lbAt + 1];
   if (nx?.src.d) { const im = new Image(); im.src = srcOf(nx.src.d) }
 }
