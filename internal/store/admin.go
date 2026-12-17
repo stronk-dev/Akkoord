@@ -290,6 +290,12 @@ func (s *Store) AccountName(ctx context.Context, acct int64) string {
 // admin_revoked, admin_changed).
 func (s *Store) SetAdmin(ctx context.Context, a Actor, acct int64, on bool) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		// Reserve the writer before reading the current and last-admin state.
+		// A background job can otherwise invalidate the read snapshot before
+		// the UPDATE, bypassing SQLite's busy timeout on promotion to a writer.
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET admin_at=admin_at WHERE 0`); err != nil {
+			return err
+		}
 		var was sql.NullInt64
 		if err := tx.QueryRowContext(ctx, `SELECT admin_at FROM accounts WHERE id = ?`, acct).Scan(&was); err != nil {
 			return ErrNotFound
