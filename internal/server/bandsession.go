@@ -15,18 +15,32 @@ import (
 // A closed vocabulary of read destinations. Rebuild the permitted value
 // from scratch so unrelated fields can never hitch a ride on a valid page.
 type destination struct {
-	View    string  `json:"view"`
-	Podium  bool    `json:"podium,omitempty"`
-	ID      int64   `json:"id,omitempty"`
-	Version int64   `json:"version,omitempty"`
-	Month   string  `json:"month,omitempty"`
-	Day     string  `json:"day,omitempty"`
-	Night   string  `json:"night,omitempty"`
-	Rev     int64   `json:"rev,omitempty"`
-	Index   int     `json:"index,omitempty"`
-	Page    int     `json:"page,omitempty"`
-	Section int     `json:"section,omitempty"`
-	Offset  float64 `json:"offset,omitempty"`
+	View        string  `json:"view"`
+	Podium      bool    `json:"podium,omitempty"`
+	ID          int64   `json:"id,omitempty"`
+	Version     int64   `json:"version,omitempty"`
+	Month       string  `json:"month,omitempty"`
+	Day         string  `json:"day,omitempty"`
+	Night       string  `json:"night,omitempty"`
+	Rev         int64   `json:"rev,omitempty"`
+	Index       int     `json:"index,omitempty"`
+	Page        int     `json:"page,omitempty"`
+	Section     int     `json:"section,omitempty"`
+	Offset      float64 `json:"offset,omitempty"`
+	Part        string  `json:"part,omitempty"`
+	Panel       string  `json:"panel,omitempty"`
+	Library     string  `json:"library,omitempty"`
+	Scroll      int     `json:"scroll,omitempty"`
+	Side        int     `json:"side,omitempty"`
+	PanelScroll int     `json:"panelScroll,omitempty"`
+}
+
+func sessionPart(part string) bool {
+	switch part {
+	case "agenda", "plan", "notities", "kosten", "gespeeld", "opnames":
+		return true
+	}
+	return false
 }
 
 func (s *server) shareable(ctx context.Context, m store.Member, d destination) bool {
@@ -34,13 +48,22 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 		return false
 	}
 	ws, id := m.Workspace.ID, d.ID
-	out := destination{View: d.View}
-	if id < 0 {
+	// Fractions in ten-thousandths. No selectors, text or device dimensions.
+	out := destination{View: d.View, Scroll: d.Scroll}
+	if id < 0 || d.Scroll < 0 || d.Scroll > 10000 || d.Side < 0 || d.Side > 10000 || d.PanelScroll < 0 || d.PanelScroll > 10000 {
 		return false
 	}
 	switch d.View {
-	case "liedjes", "setlijsten", "vandaag", "opnames", "oefenen", "band", "band/statistiek", "band/podium", "band/podiumplan", "band/leden", "band/leerlijst", "band/afspraken", "band/kroniek", "band/pot", "scene", "scene/prikbord", "scene/muzikanten", "scene/bands", "over", "afspraken", "nieuw":
+	case "liedjes", "setlijsten", "opnames":
+		out.Side = d.Side
+	case "sessies", "vandaag", "oefenen", "band", "band/statistiek", "band/podium", "band/podiumplan", "band/leden", "band/leerlijst", "band/afspraken", "band/kroniek", "band/pot", "scene", "scene/prikbord", "scene/muzikanten", "scene/bands", "over", "afspraken", "nieuw":
 	case "planner", "repetitie":
+		if d.View == "repetitie" && sessionPart(d.Part) {
+			out.Part = d.Part
+		}
+		if d.View == "planner" && (d.Day != "" || id != 0) {
+			out.PanelScroll = d.PanelScroll
+		}
 		if d.View == "planner" && d.Month != "" {
 			if _, err := time.Parse("2006-01", d.Month); err != nil {
 				return false
@@ -85,7 +108,21 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 			return false
 		}
 		out.Page, out.Section, out.Podium = d.Page, d.Section, d.Podium
+		if !d.Podium {
+			if d.Library == "open" || d.Library == "closed" {
+				out.Library = d.Library
+			}
+			if d.Library == "open" {
+				out.Side = d.Side
+			}
+			if d.Panel == "actions" || d.Panel == "sources" {
+				out.Panel, out.PanelScroll = d.Panel, d.PanelScroll
+			}
+		}
 	case "set", "slot":
+		if d.View == "set" {
+			out.Side = d.Side
+		}
 		sl, err := s.st.Setlist(ctx, ws, id)
 		if err != nil {
 			return false
@@ -102,6 +139,7 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 			}
 		}
 	case "recording":
+		out.Side = d.Side
 		r, err := s.st.Recording(ctx, ws, id)
 		if err != nil || r.Visibility != "band" || r.Parent != 0 || r.State == "uploading" || d.Offset < 0 || d.Offset > r.Duration {
 			return false
@@ -112,6 +150,10 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 		}
 		out.ID, out.Offset = id, d.Offset
 	case "night", "album":
+		out.Side = d.Side
+		if d.View == "night" && sessionPart(d.Part) && d.Part != "agenda" && d.Part != "plan" && d.Part != "notities" {
+			out.Part = d.Part
+		}
 		n, ok := store.ParseNight(d.Night)
 		if !ok || n.Key() != d.Night {
 			return false
