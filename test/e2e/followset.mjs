@@ -97,12 +97,22 @@ try {
   check(await at(b,'/planner/2026-12'),'explicit month');
   await a.ev(`const r=await fetch('/api/recordings/${rec}/share',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:'{"band":true}'});if(!r.ok)throw Error('share '+r.status)`);
   await b.ev(`window.seen=[];const old=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/seen'))window.seen.push(u);return old(u,o)}`);
+  await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
+    if(location.pathname.endsWith('/opnames/${rec}') && String(u).endsWith('/api/recordings/${rec}') && !window.releaseRecording){
+      await new Promise(resolve=>window.releaseRecording=resolve);
+    }
+    return old(u,o);
+  }`);
   await nav(a,'/opnames/'+rec);
-  check(await at(b,'/opnames/'+rec),'shared recording opens');
-  await sleep(350);
+  check(await at(b,'/opnames/'+rec)&&await b.until('return !!window.releaseRecording'),'shared recording starts loading');
+  check(await a.until("return !!document.querySelector('#rMain [data-a=f15]') && samen.textContent.includes('Opname')"),'leader can cue while a peer loads');
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'no read receipt or playback');
   await a.click('#rMain [data-a=f15]');
-  check(await b.until("return document.getElementById('rSamen')?.textContent.includes('0:15') && rTime.textContent.includes('0:15')"),'a deliberate recording cue updates the idle view',await a.ev('return [rTime.textContent,samen.textContent]'),await b.ev("return [rTime.textContent,rSamen.textContent,samen.textContent]"));
+  const cued="return document.getElementById('rSamen')?.textContent.includes('0:15') && document.getElementById('rTime')?.textContent.includes('0:15')";
+  check(await b.until(cued),'the new position can open before the stale read completes');
+  await b.ev('window.releaseRecording?.()');
+  await sleep(180);
+  check(await b.ev(cued),'a deliberate recording cue updates the idle view',await b.ev("return [document.getElementById('rTime')?.textContent,document.getElementById('rSamen')?.textContent,samen.textContent]"));
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'a cue does not play audio or mark the recording seen');
   await a.ev('history.back()');
   check(await at(b,'/planner/2026-12'),'Back follows leader');

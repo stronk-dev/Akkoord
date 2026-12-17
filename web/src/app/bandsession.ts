@@ -353,7 +353,13 @@ async function apply(s:Session){
       if(reading)closeStage();
       if(!same)history.replaceState(null,'',path);
     }finally{navigating=false}
-    if(!same||(!applied&&!reading))await route(valid);
+    if(!same||!applied){
+      // A URL is visible before the async reader has loaded. If another
+      // cue supersedes this one, it must finish opening the destination
+      // even when it targets the exact same URL.
+      applied=0;
+      await route(valid);
+    }
     if(!valid())return;
     followGig(d.view==='slot'?cache?.entries[point.index]:undefined, point.index);
     if(dest.view==='set')showSetPoint(dest.rev?{id:dest.id!,rev:dest.rev,index:point.index}:undefined);
