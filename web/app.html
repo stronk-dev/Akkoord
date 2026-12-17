@@ -374,6 +374,11 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 .stitle{display:flex;flex-direction:column;flex:1;min-width:0}
 .song-tools{display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
 .song-tools button{min-height:32px}
+.song-job{display:contents}
+#sFiles:empty{display:none}
+#sFiles,#sFiles button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.listen-via{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:center;flex:1 0 100%;grid-column:1/-1;border-top:1px solid var(--line);padding-top:5px}
+.listen-via a{margin-left:auto;color:var(--accent-text)}
 #sTranspose{display:flex;gap:3px;position:relative}
 #sTranspose button{min-width:36px;min-height:36px}
 #sTranspose.selection button{background:var(--ink);color:var(--bg);padding-bottom:10px}
@@ -383,7 +388,18 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
   .stitle{flex-basis:125px}
   #sLinks{flex:1 1 144px;min-width:0}
   .song-tools{flex-wrap:wrap}
-  .song-tools #sPrint{margin-left:auto}
+  .song-job{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%;position:relative;padding-top:16px}
+  .song-job::before{content:attr(aria-label);position:absolute;inset:0 auto auto 0;color:var(--mut);font-weight:650;font-size:11px}
+  .song-job:first-child{flex:1 1 190px}
+  .song-tools{gap:6px 16px;align-items:flex-start}
+  #sLinks{margin:0;flex-basis:102px}
+  #sLinks [data-play]{order:-1}
+  #sTogether:not(:has(#sTalk:not([hidden])))::before{content:"Meer"}
+  @container song (max-width:720px){
+    #sLinks a.srcchip,#sLinks a[data-link]{display:none}
+    #sPrint{font-size:12px}
+    .song-tools{column-gap:9px}
+  }
   .song-tools button:not(.lnk){padding:0 10px}
   .song-tools #sPractice,.song-tools #sTrain{gap:5px;align-items:center;display:inline-flex}
   @container song (min-width:830px){
@@ -1098,7 +1114,7 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar{flex:none;display:grid;grid-template-columns:repeat(2,minmax(32px,38px)) minmax(0,1fr) repeat(4,minmax(32px,38px));padding:6px;gap:4px}
   .song-tools{display:contents}
   .sbar>.stitle{display:contents}
-  .sbar>button,.sbar .song-tools>button{padding:0 4px;min-height:38px;justify-content:center;min-width:0}
+  .sbar>button,.sbar .song-job>button{padding:0 4px;min-height:38px;justify-content:center;min-width:0}
   #sBack{grid-area:1/1}
   .strow,.ssub{grid-area:1/2/2/5;margin-inline:3px}
   .strow{align-self:start;gap:6px}#sTitle{font-size:16px;line-height:20px}.verchip{min-height:20px;font-size:11.5px;max-width:45%}.verchip .k{display:none}
@@ -1122,7 +1138,18 @@ dialog.pdfsplit:not([open]){display:none}
   #sPractice::after{content:"Werklijst"}#sTrain::after{content:"Oefenen"}#sInfo::after{content:"Liedacties"}
   #sPractice,#sTrain,#sInfo{font-size:12px}
   #sPractice .ic,#sTrain .ic{display:none}
-  .sbar:has(#sActions[aria-expanded=true]) #sLinks{grid-row:4/6}
+  .sbar:has(#sActions[aria-expanded=true]) .song-tools{
+    display:grid;grid-area:3/1/4/-1;gap:6px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+  .sbar:has(#sActions[aria-expanded=true]) .song-job{display:flex;gap:4px;flex-wrap:wrap;align-items:center;min-width:0}
+  .sbar:has(#sActions[aria-expanded=true]) .song-job::before{content:attr(aria-label);font-size:12px;width:86px;font-weight:650;color:var(--mut)}
+  .sbar:has(#sActions[aria-expanded=true]) .song-job>button{flex:auto;min-width:0}
+  .sbar:has(#sActions[aria-expanded=true]) #sLinks{flex:1 1 110px;min-width:0}
+  .sbar:has(#sActions[aria-expanded=true]) #sLinks [data-play]{order:-1}
+  .sbar:has(#sActions[aria-expanded=true]) #sState{grid-area:4/1/5/-1}
+  .sbar:has(#sActions[aria-expanded=true]) #sRecBtn .tkn,.sbar:has(#sActions[aria-expanded=true]) #sTalk .tkn{position:static}
+  .sbar:has(#sActions[aria-expanded=true]) :is(#sRecBtn,#sTalk)>.tkl{display:inline}
+  .sbar:has(#sActions[aria-expanded=true]) :is(.strow,.ssub){grid-column-end:7}
+  .sbar:has(#sActions[aria-expanded=false]) #sFiles{display:none}
   .sbar:has(#sActions[aria-expanded=false]):has(#sRecBtn[data-audio=true]) #sLinks{display:flex;grid-area:3/1/4/8;margin:0}
   .sbar:has(#sActions[aria-expanded=false]) #sLinks>:not([data-play]){display:none}
   .sbar:has(#sActions[aria-expanded=false]) #sLinks [data-play]{min-height:36px;width:100%;margin:0;justify-content:center}
@@ -1448,9 +1475,12 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)"><span data-ic="page"></span></button>
         </div>
         <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch">Podium</button>
-        <div class="song-tools"><span id="sLinks"></span><span id="sFiles"></span>
-        <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier">Afdrukken</button>
-        <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen"><span data-ic="dots"></span></button>
+        <div class="song-tools">
+          <div class="song-job" role="group" aria-label="Spelen"><span id="sLinks"></span></div>
+          <div class="song-job" role="group" aria-label="Voorbereiden" id="sPrepare"><span id="sFiles"></span>
+        <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier">Afdrukken</button></div>
+          <div class="song-job" role="group" aria-label="Samen" id="sTogether">
+        <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen"><span data-ic="dots"></span></button></div>
         </div>
       </div>
       <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>

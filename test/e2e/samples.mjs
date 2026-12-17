@@ -4,7 +4,7 @@
 // generated backing track that Meezingen plays with the highlighted line
 // advancing (timed by the section stamps that match the audio); the
 // Voorbeeld-sessie is in Opnames; "Zoek karaoke op YouTube" is a plain link to
-// YouTube's search in a new tab (links area and Meespelen dock); Voorbeelden
+// YouTube's search in a new tab (Bronnen); Voorbeelden
 // verwijderen clears all of it. SHOTS=<dir>: screenshots of the empty state
 // and Meezingen.
 // usage: node test/e2e/samples.mjs <baseURL> <invite>
@@ -36,14 +36,16 @@ try {
   await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>b.textContent.includes('Kortjakje')).click()`);
   await A.until(`return document.getElementById('sTitle').textContent.includes('Kortjakje')`);
   const want = 'https://www.youtube.com/results?search_query=Altijd+is+Kortjakje+ziek+Traditioneel+karaoke';
-  const kar = await A.until(`const a=document.querySelector('#sLinks a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);
+  await tap('#sRecBtn');
+  const kar = await A.until(`const a=document.querySelector('#sRecs a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);
   check(kar && kar.href === want && kar.target === '_blank' && /noopener/.test(kar.rel), 'Zoek karaoke op YouTube: the search URL, in a new tab', kar);
+  await tap('#inspX');
   await tap('#sLinks [data-play]');
   const trackBtn = await A.until(`const b=[...document.querySelectorAll('#dkSrc [data-src]')].find(b=>b.textContent.includes('Instrumentaal'));return b&&b.dataset.src`, 8000);
   check(!!trackBtn, 'Meespelen offers the generated Instrumentaal');
   if (SHOTS) await A.shot(`${SHOTS}/samples-dock.png`);
   const dkKar = await A.ev(`const a=document.querySelector('#dkSrc a[data-karaoke]');return a&&[a.href,a.target]`);
-  check(dkKar?.[0] === want && dkKar?.[1] === '_blank', 'the dock has Zoek karaoke op YouTube too', dkKar);
+  check(!dkKar, 'one karaoke search in Bronnen, no duplicate in Meespelen');
   check(await A.until(`return !document.getElementById('dkSing').hidden`), 'Meezingen is offered');
   await tap('#recNow.np-along [data-a=sing]');
   check(await A.until(`return !!document.getElementById('sing')&&document.querySelectorAll('#sing .sg-l').length===6`), 'Meezingen opens with the six sung lines',

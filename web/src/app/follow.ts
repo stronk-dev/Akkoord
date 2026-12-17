@@ -18,12 +18,13 @@ import { mountAlong, unmountAlong, listenAlong, expand, collapse } from './nowpl
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline.ts';
+import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
 import { aliases, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
-import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
+import { songTracks, type TrackSource } from './trackplay.ts';
 import { loopJump, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
 import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
@@ -40,6 +41,7 @@ export interface Shown { key: string; body: string; editable: boolean; song?: nu
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
+  addLink(anchor: HTMLElement): void;
   /** Show this section (index in play order) on stage: page turn or scroll. */
   stageFollow(seq: number): void;
 }
@@ -64,7 +66,7 @@ let cur = -1, staged = -1, timer = 0, busy = false;
 let takes: PracticeTake[] = [], activeTake: PracticeTake | undefined;
 let refFor = 0, takePart: PartPreset = 'all';
 // The song's tracks as sources (Origineel, Instrumentaal, Karaoke, stems, home takes), and when they are known.
-let tracks: TrackSource[] = [];
+let tracks: ReturnType<typeof songSources>['tracks'] = [];
 let pendingStart: (() => void) | undefined;
 let loop: Loop | null = null, rate = 1;
 
@@ -152,16 +154,15 @@ function stopAll() {
 
 let mappings:Alignment[]=[], mappingPath='', mappingEpoch=0, mapChange=0;
 let activeMap:Alignment|undefined, passes:Block[]=[], sourceLength=0, inherited=false;
-let requestedTake='', manualSelection=false, mappedRev:number|undefined;
+let manualSelection=false, mappedRev:number|undefined;
 
 function concrete(){
   if(activeTake)return specific(activeTake);
   if(mediaId.startsWith('m')){
-    const link=mediaLinks()[+mediaId.slice(1)]?.m;
-    return link?link.kind+':'+link.id:'';
+    return mediaLinks()[+mediaId.slice(1)]?.clock ?? '';
   }
   const track=tracks.find(t=>t.id===mediaId);
-  return track?'t'+track.tracks[0].id:'';
+  return track?.clock ?? '';
 }
 function originalKey(){
   const original=tracks.find(t=>t.kind==='original');
@@ -178,11 +179,7 @@ async function refreshMappings(){
   mapChange++;
   tick();
 }
-function timingStatus(){
-  const m=activeMap;
-  return m?.stale?'Gewijzigd · nalopen':m?.blocks?.length?'Uitgelijnd door '+m.author:
-    inherited?'Overgenomen uit de tekst · nalopen':m?.proposal?.blocks.length?'Secties geschat · voorstel nalopen':'Secties geschat';
-}
+function timingStatus() { return timingLabel(activeMap, inherited) }
 function copies(){
   return mappings.filter(m=>(m!==activeMap?!m.stale:!!m.stale)&&(!m.private||activeMap?.private)).flatMap(m=>{
     const old=m.blocks.length?m.blocks:m.source===originalKey()?legacy(song,{}):[];
@@ -232,10 +229,13 @@ function alignSource(copy=false,fromSing?:Block[]){
 /** Direct entry from a linked chapter or the song inspector, never via
  * a reference shortcut that could have changed since the user clicked. */
 export function alignTake(recording:number,chapter:string){
-  if(!full()||!hooks.shown()?.song)return;
-  if(dock)closeDock();
-  requestedTake='take:'+recording+':'+chapter;
-  openDock();
+  openSource('take:'+recording+':'+chapter, true);
+}
+
+export function openSource(source: string, align = false) {
+  if (!full() || !hooks.shown()?.song) return;
+  if (dock) closeDock();
+  openDock({ source, align });
 }
 
 // ---------- the song ----------
@@ -255,8 +255,9 @@ async function loadTracks(want: number) {
   if (!data) { pendingStart?.(); return }
   sourcesLoaded = true; mapChange++;
   const old = tracks.find(t => t.id === mediaId);
-  tracks = trackSources(data.tracks);
-  takes = data.takes;
+  const sources = songSources(data.tracks, data.takes);
+  tracks = sources.tracks;
+  takes = sources.takes;
   if (activeTake) {
     const current = takeFor(takes, specific(activeTake));
     if (!current || !sameTake(activeTake, current)) { unavailable(); return }
@@ -310,13 +311,7 @@ function sync(s = hooks.shown()): boolean {
   bindMap({ bpm: mode === 'metro' ? bpm : parseTempo(song.meta.tempo), beats: meter.beats },duration);
   return true;
 }
-function mediaLinks(): { m: Media; label: string }[] {
-  return (song.meta.link || '').split('\n').map(l => l.trim()).flatMap(l => {
-    const m = mediaOf(l);
-    return m ? [{ m, label: mediaLabel(m, l) }] : [];
-  });
-}
-export const mediaLabel = (m: Media, url: string) => m.kind === 'spotify' ? 'Spotify' : /music\.youtube/.test(url) ? 'YouTube Music' : 'YouTube';
+function mediaLinks() { return linkSources(song.meta.link) }
 /** This device's pick for the song, else its first link. */
 function pickId(): string {
   const p = picked(key), links = mediaLinks();
@@ -423,7 +418,7 @@ function takePicker() {
 // "YouTube of Spotify…" for a song without such a link: the song's own Link toevoegen (search in a new tab, paste the link).
 let awaitLink = -1;
 function addLinkButton(links: number) {
-  if (links || !app.me || !document.getElementById('sAddLink')?.offsetParent) return '';
+  if (links || !app.me || !hooks.shown()?.editable) return '';
   return `<button class="sm" data-src="addlink" data-tip="Nog geen YouTube- of Spotify-link bij dit liedje. Zoek het nummer (opent een nieuw tabblad; Akkoord haalt zelf niets op), plak de link, en het speelt hier mee.">${icon('plus')} YouTube of Spotify…</button>`;
 }
 function drawSources() {
@@ -434,8 +429,7 @@ function drawSources() {
     takePicker() +
     addLinkButton(links.length) +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
-    `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>` +
-    karaokeLink(song.title, song.artist);
+    `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>`;
 }
 const TRACK_TIP: Record<TrackSource['kind'], string> = {
   original: 'Het origineel, geüpload bij dit liedje (alleen voor de band). Tijden die je markeert horen bij deze opname.',
@@ -609,7 +603,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
 async function choose(id: string, pick = false) {
   if(pick)manualSelection=true;
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
-  if (id === 'addlink') { awaitLink = mediaLinks().length; document.getElementById('sAddLink')?.click(); return }
+  if (id === 'addlink') { awaitLink = mediaLinks().length; hooks.addLink($('dkSrc')); return }
   if (isTakePick(id)) {
     const t = takeFor(takes, id);
     if (!t) { unavailable(); return }
@@ -698,7 +692,7 @@ function setBpm(b: number) {
 }
 
 /** Open the dock; it starts this device's pick for the song (or its first link, embedded). min: folded away (stage). */
-export function openDock(o: { min?: boolean; play?: boolean } = {}) {
+export function openDock(o: { min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus(); return }
   P.beginFollow({
     time: now, playing: () => playing() || busy, play, pause, seek,
@@ -781,8 +775,8 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     }
   });
   watch.observe($('pages'), { childList: true }); watch.observe($('stage'), { childList: true, subtree: true });
-  const requested=requestedTake;
-  requestedTake=''; manualSelection=!!requested;
+  const requested=o.source;
+  manualSelection=!!requested;
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
@@ -796,9 +790,14 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     pendingStart = undefined;
     if (!dock || mode !== 'none') return;
     if(requested){
-      if(!takeFor(takes,requested)){unavailable();return}
-      void choose(requested,true).then(async()=>{
-        const openGen=gen;
+      const index = mediaLinks().findIndex(l => l.clock === requested);
+      const id = index >= 0 ? 'm' + index : requested;
+      if(index < 0 && !takeFor(takes,id) && !tracks.some(t => t.id === id)){unavailable();return}
+      const choosing = choose(id,true);
+      const openGen=gen;
+      if (!o.align) return;
+      void choosing.then(async()=>{
+        if(!dock||openGen!==gen||mediaId!==id)return;
         await refreshMappings();
         if(!dock||openGen!==gen)return;
         if(!activeMap?.writable){toast('Deze uitvoering kun je niet uitlijnen.');return}
@@ -820,7 +819,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   pendingStart = start;
   // Keep the link fallback on slow connections. Never substitute an
   // external player for a saved take awaiting fresh permissions.
-  if (!isTakePick(selected) && mediaLinks().length) setTimeout(start, 1500);
+  if (!requested && !isTakePick(selected) && mediaLinks().length) setTimeout(start, 1500);
 }
 /** Plays one of the song's links in the dock right away (opens the dock if needed). */
 export async function playLink(url: string) {

@@ -76,6 +76,9 @@ try {
 
   // ----- wide: the panel next to the sheet -----
   check(await open(A), 'Liedjes: the song bar\'s Opnames opens the panel with the song\'s versions');
+  check(await A.ev(`return document.querySelector('#inspT').textContent.includes('Bronnen') &&
+    !!document.querySelector('#sRecs [data-along^="take:"]') &&
+    !document.querySelector('#sLinks [data-karaoke]') && document.querySelectorAll('.song-job[role=group]').length===3`),'Bronnen groups playable takes and link search by song');
   await shot(A, '1440');
   const n = await A.ev(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length`);
   check(await A.ev(`return document.querySelectorAll('#sRecs .rtl .sr-timing[href*="uitlijnen="]').length===4`),'owner can align each linked chapter');
@@ -128,6 +131,10 @@ try {
   check(await A.until(`return document.getElementById('insp').hidden`), 'Esc closes the panel');
   check(await A.ev(`return ${strip}==='/liedjes/${song}'`), 'and the song stays open');
 
+  await shot(A, 'header-1440');
+  await A.size(1024, 800);
+  await open(A);
+  await shot(A,'1024');
   // ----- 1100 px: an overlay beside the sheet -----
   await A.ev(`dispatchEvent(new Event('resize'))`);
   await A.size(1100, 800);
@@ -152,6 +159,9 @@ try {
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('insp').hidden`), 'phone: Esc closes the sheet');
 
+  await B.click('#sActions');
+  await shot(B, 'header-390');
+  check(await B.ev(`return [...document.querySelectorAll('.song-job')].every(g=>g.scrollWidth<=g.clientWidth+1&&g.offsetHeight>0)`),'expanded phone groups fit');
   // The other theme: the panel uses the theme's colours.
   await A.size(1440, 900);
   await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
