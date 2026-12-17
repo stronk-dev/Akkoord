@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -452,7 +454,7 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 	if old == nil {
 		_, err = s.st.CreateTake(ctx, ws, src.ID, t.SourceRev, by, t, func(id int64) error {
 			dest := s.audioPath(id, t.Ext)
-			if err := os.Rename(file, dest); err != nil {
+			if err := installSynced(file, dest); err != nil {
 				return err
 			}
 			installed = dest
@@ -460,15 +462,21 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 			return nil
 		})
 	} else {
-		s.jobs.forget(old.ID) // its derivations were of the old audio
+		unlock := s.recLocks.lock(old.ID)
+		defer unlock()
+		t.LocalToken = rand.Text()
+		if err = s.st.ReserveTakeFile(ctx, old.ID, t.LocalToken, t.Ext); err != nil {
+			return err
+		}
+		s.jobs.forget(old.ID)
 		shift := parseSpec(t.SourceSpec).start() - parseSpec(old.SourceSpec).start()
-		dest := s.audioPath(old.ID, t.Ext)
-		err = s.st.ReplaceTake(ctx, ws, old.ID, checkRev, t, shift, drop, func() error {
-			if err := os.Rename(file, dest); err != nil {
+		dest := filepath.Join(s.recDir, localKey(old.ID, t.Ext, t.LocalToken))
+		err = s.st.ReplaceTake(ctx, ws, old.ID, checkRev, t, old.LocalToken, shift, drop, func() error {
+			// Preserve the input too: a browser upload still owns its path on rollback.
+			if err := os.Link(file, dest); err != nil {
 				return err
 			}
-			installed = dest
-			return nil
+			return syncInstalled(dest)
 		})
 		t.ID = old.ID
 	}
@@ -491,10 +499,11 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 	// New audio in place: what was derived from the old file goes, and is made again.
 	files, _ := filepath.Glob(filepath.Join(s.recDir, strconv.FormatInt(old.ID, 10)+".*"))
 	for _, f := range files {
-		if f != installed {
+		if name := filepath.Base(f); strings.Contains(name, ".peaks.") || strings.Contains(name, ".proxy.") || strings.Contains(name, ".chapter-") {
 			os.Remove(f)
 		}
 	}
+	s.sweepTakeFiles(ctx)
 	s.cleanRetiredParts(ctx, false)
 	s.dropShorts(ctx, ws, old.ID, 0)
 	s.derive(ws, old.ID)

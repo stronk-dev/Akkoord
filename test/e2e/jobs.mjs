@@ -88,24 +88,25 @@ try {
   check(await p.ev(`const d=${policy}, t=document.querySelector('${impact}').textContent;
     return d.default==='all'&&!JSON.stringify(d).includes('Secret')&&
       t.includes('${ff?'1 opname uit de wachtrij':'De wachtrij blijft gelijk'}')`),'preview shows aggregate impact without applying');
+  const shots=process.env.JOB_SHOTS||process.env.E2E_SHOTS;
   const sizes = [[1440,900],[390,844]];
   for (const [w,h] of sizes) {
     await p.size(w,h);
     await p.ev(`document.getElementById('admStems').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
     check(await p.ev(`const chart=document.querySelector('#admStems details[open] .admweek');return chart && chart.offsetHeight<=190 && chart.querySelectorAll('i').length===168 && [...chart.querySelectorAll('i')].every(e=>e.offsetWidth>=5 && e.offsetWidth<42 && e.offsetHeight===13) && [...document.querySelectorAll('#admStems, #admStems dl, #admStems details[open] .admweek, #admStems summary')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'Partijen queue and profile fit at '+w);
-    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/stems-'+w+'.png');
+    if(shots) await p.shot(shots+'/stems-'+w+'.png');
     await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admStorage,.admpl,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage fits at '+w);
-    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/storage-'+w+'.png');
+    if(shots) await p.shot(shots+'/storage-'+w+'.png');
     await p.ev(`document.getElementById('admPartPolicy').scrollIntoView({block:'center',behavior:'instant'})`);
     check(await p.ev(`return !!document.querySelector('${impact}')&&[...document.querySelectorAll('#admPartPolicy,#admPartPolicy select,#admPartPolicy button,${impact}')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'policy controls and preview fit at '+w);
-    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/parts-policy-'+w+'.png');
+    if(shots) await p.shot(shots+'/parts-policy-'+w+'.png');
     await p.ev(`document.getElementById('admJobs').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admJobs,.admjob,#admJobs button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'jobs fit at '+w);
-    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/jobs-'+w+'.png');
+    if(shots) await p.shot(shots+'/jobs-'+w+'.png');
   }
   await p.click(impact+' [type=button]');
   check(await p.ev(`return !document.querySelector('${impact}')&&document.querySelector('#admPartPolicy [name=rule]').value==='all'`),'cancel returns to saved policy');
@@ -113,7 +114,7 @@ try {
   // test exercises a paired disk, stale approvals and an actual revocation.
   await p.ev(`window.vaultFetch=window.fetch;
     window.workerSample={enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
-      remote_only:false,seen:Date.now()/1000,expires:Date.now()/1000+86400*90,free:2**40,used:2**36,
+      trust:{app_expires:Date.now()/1000+86400*90,worker_expires:Date.now()/1000+86400*90,fingerprint:'a1'.repeat(32)},remote_only:false,seen:Date.now()/1000,expires:Date.now()/1000+86400*90,free:2**40,used:2**36,
       cache:2**29,limit:30*2**30,missing:0,unknown:0};
     window.fetch=async(path,options)=>{
       const r=await window.vaultFetch.call(window,path,options);
@@ -125,12 +126,15 @@ try {
   check(await p.until(`const root=document.querySelector('#admStorage');return root.textContent.includes('Verbonden')&&
     root.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&root.querySelector('[value=s3]').disabled&&
     !root.querySelector('[value="local+s3"]').disabled`),'app encrypts before sending to the mirror');
+  await p.click('#admStorage [data-trust] summary');
+  check(await p.ev(`const root=document.querySelector('#admStorage');return root.querySelector('[data-trust]').open &&
+    root.querySelector('.admPin').textContent==='a1'.repeat(32)&&!root.querySelector('[value="s3+local"]')&&root.textContent.includes('TLS 1.3')`),'trust details and a single worker mirror');
   for(const [w,h] of sizes){
     await p.size(w,h);
     await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admStorage,.admWorker,.admWorker dd,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'worker status and actions fit at '+w);
-    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/worker-'+w+'.png');
+    if(shots) await p.shot(shots+'/worker-'+w+'.png');
   }
   await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value='local+s3';s.dispatchEvent(new Event('change'));f.requestSubmit()`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('De toegangsrechten in Akkoord blijven gelijk')`),'confirm before copying existing recordings');
@@ -222,7 +226,7 @@ try {
       await p.ev(`document.querySelector('${request}').scrollIntoView({block:'center',behavior:'instant'})`);
       check(await p.ev(`const b=document.querySelector('${request}'),r=b.getBoundingClientRect();
         return r.left>=0&&r.right<=innerWidth+1&&r.width>0&&b.scrollWidth<=b.clientWidth+1`),'request fits at '+w);
-      if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/parts-manual-'+w+'.png');
+      if(shots) await p.shot(shots+'/parts-manual-'+w+'.png');
     }
     await p.click(request);
     await p.click('.dlg[open] [type=button]');

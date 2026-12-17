@@ -124,6 +124,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.startVault()
 	}
 	if s.recDir != "" {
+		s.startFileMaintenance()
 		s.startParts()
 	}
 	s.push = newPusher(s)

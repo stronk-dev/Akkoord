@@ -239,7 +239,7 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 	tctx, cancel := context.WithTimeout(ctx, s.jobs.timeout(rec.Duration))
 	defer cancel()
 	ctx = tctx
-	file := s.audioPath(rec.ID, rec.Ext)
+	file := filepath.Join(s.recDir, localKey(rec.ID, rec.Ext, rec.LocalToken))
 	if _, err := os.Stat(file); err != nil {
 		p, e := s.st.Placement(ctx, rec.ID)
 		if e != nil || !p.Remote {

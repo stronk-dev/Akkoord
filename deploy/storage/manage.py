@@ -1,6 +1,7 @@
 """Coordinate the two root SSH sessions. Only public CSRs/certificates cross hosts."""
 import base64
 import contextlib
+import hashlib
 import ipaddress
 import json
 import os
@@ -12,7 +13,7 @@ import tempfile
 
 HERE = Path(__file__).parent
 ACTIONS = ('status', 'plan', 'setup', 'pause', 'resume', 'upgrade', 'follow',
-           'rotate', 'rollback', 'revoke', 'uninstall')
+           'rotate', 'renew', 'rollback', 'revoke', 'uninstall')
 
 
 def require(ok, message):
@@ -86,7 +87,7 @@ def release():
     require(arch in ('amd64', 'arm64'), 'STORAGE_GOARCH must be amd64 or arm64')
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / 'akkoord-storage'
-        sp.run(['go', 'build', '-trimpath', '-ldflags', '-s -w', '-o', binary, './cmd/akkoord-storage'],
+        sp.run(['go', 'build', '-trimpath', '-ldflags', '-s -w', '-o', binary, '-buildvcs=false', './cmd/akkoord-storage'],
                env=dict(os.environ, GOOS='linux', GOARCH=arch, CGO_ENABLED='0'), check=True)
         return dict(version=sp.check_output(['deploy/version.sh'], text=True).strip(),
                     binary=base64.b64encode(binary.read_bytes()).decode(),
@@ -102,7 +103,8 @@ def operate(action):
         print('App:', json.dumps(server, sort_keys=True))
         if server['id'] or action in ('plan', 'setup'):
             print('Akkoord copies:', 'encrypted' if server['encrypted'] else 'readable by the storage operator')
-        if action == 'follow' and (not server['enabled'] or server['revoked']):
+        if action in ('follow','renew') and (not server['enabled'] or server['revoked']):
+            print('Storage disabled or revoked. Skipping maintenance.')
             return
         if action == 'revoke':
             app('disable')
@@ -142,9 +144,21 @@ def operate(action):
                 worker('pause')
                 return
             rotate = action in ('setup', 'rotate') or (
-                action in ('upgrade', 'follow', 'resume') and (server['expiring'] or client['expiring']))
+                action in ('upgrade', 'follow', 'resume', 'renew') and (server['expiring'] or client['expiring']))
+            if action == 'renew' and not rotate:
+                print('Neither certificate is due for renewal.')
+                return
             if action in ('setup', 'upgrade', 'follow'):
-                worker('install', **release())
+                build = release()
+                unchanged = (
+                    client.get('binary_sha256') == hashlib.sha256(base64.b64decode(build['binary'])).hexdigest()
+                    and client.get('unit_sha256') == hashlib.sha256(build['unit'].encode()).hexdigest())
+                if action == 'follow' and unchanged:
+                    if not rotate and (client['paused'] or client['active']):
+                        print('Storage worker unchanged. No restart.')
+                        return
+                else:
+                    worker('install', **build)
             if action == 'rollback':
                 worker('rollback')
             if rotate:

@@ -18,6 +18,7 @@ const object = "0123456789abcdef0123456789abcdef"
 
 type backend struct {
 	recstore.Local
+	reads     int
 	read      int
 	puts      int
 	mutate    func()
@@ -38,6 +39,7 @@ func (s stream) Read(p []byte) (int, error) {
 		return 0, recstore.ErrUnavailable
 	}
 	n, err := s.ReadSeekCloser.Read(p)
+	s.raw.reads++
 	s.raw.read += n
 	return n, err
 }
@@ -301,5 +303,28 @@ func TestVersionOneFixtures(t *testing.T) {
 		if got := digest(f); got != want {
 			t.Errorf("%q %s", key, got)
 		}
+	}
+}
+
+func TestVerificationBatchesReadsAndSupportsSeek(t *testing.T) {
+	b, c, data := setup(t, "a")
+	s := openStore(t, b, c)
+	data = bytes.Repeat(data, 5)
+	put(t, s, object, data)
+	f, err := s.GetUncached(t.Context(), object)
+	check(t, err)
+	defer f.Close()
+	got, err := io.ReadAll(f)
+	check(t, err)
+	if !bytes.Equal(got, data) || b.reads != 4 {
+		t.Fatalf("expected header plus three wire blocks, got %d reads", b.reads)
+	}
+	_, err = f.Seek(chunkSize-2, io.SeekStart)
+	check(t, err)
+	buf := make([]byte, 16)
+	_, err = io.ReadFull(f, buf)
+	check(t, err)
+	if !bytes.Equal(buf, data[chunkSize-2:chunkSize+14]) {
+		t.Fatal("buffer survived non-sequential seek")
 	}
 }

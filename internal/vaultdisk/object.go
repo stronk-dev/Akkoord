@@ -15,6 +15,7 @@ const (
 	headerSize = int64(len(magic) + 8 + sha256.Size)
 	maxObject  = 1 << 40
 	maxChunk   = 1 << 20
+	maxWrite   = 4 << 20
 	ready      = ".object"
 	pending    = ".part"
 	creating   = ".creating"
@@ -141,7 +142,7 @@ func (d *Disk) Begin(key string, size int64, digest string) (int64, error) {
 // Write accepts only contiguous bytes. A repeated prefix must be identical,
 // including after a broken connection or an interrupted write.
 func (d *Disk) Write(key string, off int64, b []byte) (err error) {
-	if !validKey.MatchString(key) || off < 0 || len(b) == 0 || len(b) > maxChunk {
+	if !validKey.MatchString(key) || off < 0 || len(b) == 0 || len(b) > maxWrite {
 		return ErrConflict
 	}
 	d.writer.Lock()

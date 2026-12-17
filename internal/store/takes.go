@@ -98,8 +98,13 @@ func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Rec
 // time (they join the general discussion). rev: the source revision it was
 // cut from (checked when checkRev). install moves the file in, inside the
 // transaction. drop: an upload row whose file this was, removed with it.
-func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, t Recording, shift float64, drop int64, install func() error) error {
-	tx, err := s.DB.BeginTx(ctx, nil)
+func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, t Recording, previous string, shift float64, drop int64, install func() error) error {
+	c, closeConn, err := s.takeConn(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeConn()
+	tx, err := c.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -116,15 +121,29 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 			return err
 		}
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',
+	if t.LocalToken == "" || t.LocalToken == previous {
+		return ErrConflict
+	}
+	reserved, err := tx.ExecContext(ctx, "DELETE FROM take_file_cleanup WHERE recording_id=? AND token=? AND ext=? AND due>unixepoch()", take, t.LocalToken, t.Ext)
+	if err != nil {
+		return err
+	}
+	if n, _ := reserved.RowsAffected(); n != 1 {
+		return ErrStale
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO take_file_cleanup(recording_id,token,ext,due)
+ SELECT id,local_token,ext,0 FROM recordings WHERE workspace_id=? AND (id=? OR (id=? AND state!='published' AND source_rev>0))`, ws, take, drop); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE recordings SET local_token=?, name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',
 		peaks_json = ?, audio_rev = rev + 1, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading'`,
-		t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take)
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading' AND local_token=?`,
+		t.LocalToken, t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take, previous)
 	if err != nil {
 		return err
 	}
 	if k, _ := res.RowsAffected(); k != 1 {
-		return ErrNotFound
+		return ErrStale
 	}
 	// A republished take has new bytes under the same id. Retire only the
 	// previous generation's opaque key, inside the replacement transaction.

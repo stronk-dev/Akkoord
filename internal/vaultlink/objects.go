@@ -18,7 +18,10 @@ func (h *Hub) Stat(ctx context.Context, key string) (int64, error) {
 	return v.Size, nil
 }
 func (h *Hub) List(ctx context.Context) ([]string, error) {
-	v, err := h.call(ctx, control, frame{Op: "list"})
+	return h.inventory(ctx, false)
+}
+func (h *Hub) inventory(ctx context.Context, stages bool) ([]string, error) {
+	v, err := h.call(ctx, control, frame{Op: "list", Stages: stages})
 	if err != nil {
 		return nil, err
 	}
@@ -33,6 +36,9 @@ func (h *Hub) List(ctx context.Context) ([]string, error) {
 		return nil, ErrIntegrity
 	}
 	for _, k := range keys {
+		if stages {
+			k = strings.TrimPrefix(k, "~")
+		}
 		if !validKey.MatchString(k) {
 			return nil, ErrIntegrity
 		}
@@ -62,13 +68,17 @@ func (h *Hub) Put(ctx context.Context, key string, src io.Reader, size int64, su
 			return err
 		}
 	}
+	limit := int64(blockSize)
+	if resp.WriteMax == writeSize {
+		limit = writeSize
+	}
 	for off < size {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
 		// An interrupted HTTP response may still be copying this buffer.
 		// Allocate a fresh slice for each dispatched command.
-		buf := make([]byte, min(int64(blockSize), size-off))
+		buf := make([]byte, min(limit, size-off))
 		if _, err = io.ReadFull(src, buf); err != nil {
 			return err
 		}

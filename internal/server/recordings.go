@@ -932,6 +932,9 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		f.Close()
 		if err == nil {
 			err = os.Rename(s.partPath(rec.ID), final)
+			if err == nil {
+				err = syncDirectory(s.recDir)
+			}
 		}
 		if err != nil {
 			serverErr(w, err)

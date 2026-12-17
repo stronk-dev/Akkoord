@@ -81,6 +81,9 @@ func TestResumeAfterRestartAndLostReceipt(t *testing.T) {
 	if got, err := d.List(t.Context()); err != nil || len(got) != 0 {
 		t.Fatalf("staging visible: %v %v", got, err)
 	}
+	if got, err := d.Inventory(t.Context(), true); err != nil || !slices.Equal(got, []string{"~" + key}) {
+		t.Fatalf("missing resumable stage %v %v", got, err)
+	}
 	want(t, d.Commit(key, size, sum(nil)), ErrConflict)
 	check(t, d.Commit(key, size, hash))
 	f := filepath.Join(c.Root, key+ready)
@@ -213,7 +216,7 @@ func TestInvalidRequestsAndLinks(t *testing.T) {
 	check(t, err)
 	want(t, d.Write(key, math.MaxInt64, data), ErrConflict)
 	want(t, d.Write(key, -1, data), ErrConflict)
-	want(t, d.Write(key, 0, make([]byte, maxChunk+1)), ErrConflict)
+	want(t, d.Write(key, 0, make([]byte, maxWrite+1)), ErrConflict)
 	check(t, d.Write(key, 0, data))
 	check(t, d.Commit(key, 4, sum(data)))
 	for _, v := range [][2]int64{{-1, 1}, {0, 0}, {0, maxChunk + 1}, {0, 5}, {math.MaxInt64, 1}} {
