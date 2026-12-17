@@ -3,7 +3,7 @@ import { type PracticePart, type PracticeParts } from '../music/workplan.ts';
 
 export async function practiceParts():Promise<PracticeParts> {
   const r=await api<{song:number;parts:PracticePart[]}[]>('GET','/api/songroles',undefined,true);
-  return new Map((r.ok?r.j:[]).map(x=>[x.song,x.parts.filter(p=>p.state!=='skip')]));
+  return new Map((r.ok?r.j:[]).map(x=>[x.song,(x.parts??[]).filter(p=>p.state!=='skip')]));
 }
 
 export function filterHtml(parts:PracticePart[], id:string, value='') {
