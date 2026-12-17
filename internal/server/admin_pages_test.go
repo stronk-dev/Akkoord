@@ -78,8 +78,10 @@ func TestAdminPages(t *testing.T) {
 	if log.Total != 1 || log.Items[0].Action != "admin_grant" {
 		t.Fatal(log)
 	}
+	// Name searches include the account as a subject and as a historical
+	// actor, even when the moderation row only retains the display name.
 	want(t, a.do("GET", "/api/admin/log?page=1&accountName=Anna", nil, &log), 200)
-	if log.Total != 1 || log.Items[0].Action != "admin_grant" {
+	if log.Total != 2 || log.Items[0].Action != "admin_grant" || log.Items[1].Action != "dismiss" {
 		t.Fatal(log)
 	}
 	want(t, a.do("GET", "/api/admin/accounts?page=1&account="+itoa(admin), nil, &accounts), 200)
